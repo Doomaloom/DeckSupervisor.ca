@@ -42,7 +42,7 @@ function InstructorColumn(props: InstructorColumnProps) {
                         <button
                             type="button"
                             aria-label={`Delete empty column ${columnIndex + 1}`}
-                            className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-accent/60 bg-accent/10 px-1 py-2 text-sm font-semibold text-accent transition hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-accent/60 bg-accent/10 px-1 py-2 text-sm font-semibold text-accent transition hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-lg:min-h-11"
                             onClick={() => onRemoveColumn?.(columnIndex)}
                         >
                             <TrashIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -58,7 +58,7 @@ function InstructorColumn(props: InstructorColumnProps) {
                         )
                         : (
                             <select
-                                className="w-full min-w-0 rounded-lg border border-secondary/30 bg-accent px-1 py-2 text-[clamp(0.75rem,0.85vw,1rem)] font-medium text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                                className="w-full min-w-0 rounded-lg border border-secondary/30 bg-accent px-1 py-2 text-[clamp(0.75rem,0.85vw,1rem)] font-medium text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-lg:min-h-11 max-lg:text-base"
                                 value={instructorId === undefined
                                     ? instructor
                                     : instructorId ?? ""}

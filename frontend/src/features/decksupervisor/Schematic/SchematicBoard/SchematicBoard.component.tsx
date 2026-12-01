@@ -38,11 +38,16 @@ function SchematicBoard(props: SchematicBoardProps) {
                         Schematic
                     </h2>
                     <p className="text-sm text-secondary/75">{sessionLabel}</p>
+                    {!readOnly && columns.length > 0 && (
+                        <p className="text-xs text-secondary/75 lg:hidden">
+                            On a touch screen, press and hold a class, then drag it to another column.
+                        </p>
+                    )}
                 </div>
                 {!readOnly && onAddColumn && (
                     <button
                         type="button"
-                        className="inline-flex items-center gap-2 rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm font-semibold text-secondary transition hover:border-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="inline-flex items-center gap-2 rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm font-semibold text-secondary transition hover:border-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-lg:min-h-11"
                         onClick={onAddColumn}
                     >
                         <PlusIcon className="h-4 w-4" aria-hidden="true" />
@@ -107,7 +112,7 @@ function SchematicBoard(props: SchematicBoardProps) {
                                     />
                                 ))}
                                 <div
-                                    className="sticky right-0 z-10 shrink-0 bg-accent"
+                                    className="sticky right-0 z-10 shrink-0 bg-accent max-sm:hidden"
                                     aria-hidden="true"
                                 >
                                     <TimeRail

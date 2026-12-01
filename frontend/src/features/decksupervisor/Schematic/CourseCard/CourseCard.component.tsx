@@ -15,7 +15,7 @@ function CourseCard(props: CourseCardProps) {
     } = viewModel;
     return (
         <div
-            className={`absolute inset-x-0 flex cursor-pointer flex-col overflow-x-hidden overflow-y-auto border border-secondary/50 text-[clamp(0.8125rem,0.95vw,1.05rem)] leading-tight text-secondary transition-colors ${backgroundClass} ${requestClass}`}
+            className={`absolute inset-x-0 flex cursor-pointer flex-col overflow-x-hidden overflow-y-auto border border-secondary/50 text-[clamp(0.8125rem,0.95vw,1.05rem)] leading-tight text-secondary transition-colors ${backgroundClass} ${requestClass} ${draggable ? "lg:touch-none max-lg:select-none max-lg:[-webkit-touch-callout:none]" : ""}`}
             data-course-code={course.code}
             data-course-selected={selected}
             draggable={false}
@@ -28,7 +28,7 @@ function CourseCard(props: CourseCardProps) {
                 }
                 onClick();
             }}
-            style={{ ...style, touchAction: draggable ? "none" : undefined, userSelect: "none" }}
+            style={{ ...style, userSelect: "none" }}
         >
             <div className="flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-0.5 text-center">
                 <p className="w-full break-words font-semibold">

@@ -57,7 +57,7 @@ function SchematicPage() {
                         <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                             Location
                             <select
-                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                                 value={fullTimeView.selectedLocationKey}
                                 onChange={(event) =>
                                     fullTimeView.setSelectedLocationKey(

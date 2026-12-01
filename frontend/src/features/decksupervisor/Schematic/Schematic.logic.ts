@@ -117,7 +117,7 @@ export function useSchematicLogic() {
     const isReadOnly = access.mode === "shared";
     const tabButtonClass = (isActive: boolean, isDisabled: boolean) =>
         [
-            "rounded-2xl border px-4 py-2 text-sm font-semibold transition",
+            "rounded-2xl border px-4 py-2 text-sm font-semibold transition max-lg:min-h-11",
             isActive
                 ? "border-secondary bg-secondary text-accent"
                 : "border-secondary/30 bg-bg text-secondary hover:bg-accent",
