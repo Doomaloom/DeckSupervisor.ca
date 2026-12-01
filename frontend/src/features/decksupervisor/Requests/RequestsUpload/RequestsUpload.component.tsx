@@ -30,7 +30,7 @@ export default function RequestsUpload({ model }: Props) {
             </div>
             <button
                 type="button"
-                className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
                 onClick={handleAnalyze}
                 disabled={!requestsFile || !rosterFile || isLoading}
             >

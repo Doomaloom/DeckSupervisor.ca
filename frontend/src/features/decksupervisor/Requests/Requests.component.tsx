@@ -22,7 +22,7 @@ function RequestsPage() {
             data-component="requests-page"
             className="mx-auto flex w-full max-w-6xl flex-col gap-6"
         >
-            <div className="relative overflow-hidden rounded-card border-2 border-secondary/20 bg-accent p-8 text-secondary shadow-md">
+            <div className="relative overflow-hidden rounded-card border-2 border-secondary/20 bg-accent p-8 text-secondary shadow-md max-lg:shrink-0">
                 <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-secondary/15" />
                 <div className="absolute -bottom-12 left-10 h-24 w-24 rounded-full bg-secondary/10" />
                 <div className="relative">
@@ -40,7 +40,7 @@ function RequestsPage() {
                 </div>
             </div>
 
-            <section className="sticky top-4 z-10 rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md">
+            <section className="sticky top-4 z-10 rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md max-sm:static">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-secondary/70">
@@ -108,7 +108,7 @@ function RequestsPage() {
                                             </p>
                                             <button
                                                 type="button"
-                                                className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+                                                className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
                                                 onClick={() =>
                                                     void handleAutoAssignMissing()}
                                                 disabled={assignmentSaving ||

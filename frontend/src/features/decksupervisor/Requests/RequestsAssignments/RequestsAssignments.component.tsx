@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useRequestsLogic } from "../Requests.logic";
 type Props = { model: ReturnType<typeof useRequestsLogic> };
 export default function RequestsAssignments({ model }: Props) {
@@ -13,9 +14,14 @@ export default function RequestsAssignments({ model }: Props) {
         handleEditAssignment,
         handleDeleteAssignment,
     } = model;
-    return (<section className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+    const formRef = useRef<HTMLFormElement>(null);
+    const revealFormOnSmallScreen = () => { if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1023.98px)").matches) { formRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => { if (assignmentDraft.eventId) revealFormOnSmallScreen(); }, []);
+    return (<section className="grid gap-6 max-lg:grid-cols-1 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <form
-            className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md"
+            ref={formRef}
+            className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md sm:max-lg:scroll-mt-32"
             onSubmit={handleSaveAssignment}
         >
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-secondary/70">
@@ -36,7 +42,7 @@ export default function RequestsAssignments({ model }: Props) {
                 <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                     Event ID
                     <input
-                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                         value={assignmentDraft.eventId}
                         onChange={(event) =>
                             setAssignmentDraft((current) => ({
@@ -49,7 +55,7 @@ export default function RequestsAssignments({ model }: Props) {
                 <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                     Term
                     <input
-                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                         value={assignmentDraft.term}
                         onChange={(event) =>
                             setAssignmentDraft((current) => ({
@@ -63,7 +69,7 @@ export default function RequestsAssignments({ model }: Props) {
                 <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                     Location
                     <input
-                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                         value={assignmentDraft.location}
                         onChange={(event) =>
                             setAssignmentDraft((current) => ({
@@ -76,7 +82,7 @@ export default function RequestsAssignments({ model }: Props) {
                 <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                     Instructor
                     <input
-                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                         value={assignmentDraft.instructor}
                         onChange={(event) =>
                             setAssignmentDraft((current) => ({
@@ -91,7 +97,7 @@ export default function RequestsAssignments({ model }: Props) {
             <div className="mt-5 flex flex-wrap gap-3">
                 <button
                     type="submit"
-                    className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
                     disabled={assignmentSaving}
                 >
                     {assignmentSaving
@@ -102,7 +108,7 @@ export default function RequestsAssignments({ model }: Props) {
                 </button>
                 <button
                     type="button"
-                    className="rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10"
+                    className="rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10 max-lg:min-h-11"
                     onClick={resetAssignmentDraft}
                     disabled={assignmentSaving}
                 >
@@ -144,9 +150,9 @@ export default function RequestsAssignments({ model }: Props) {
                         </p>
                     )
                     : (
-                        <div className="mt-5 overflow-hidden rounded-2xl border border-secondary/20">
-                            <table className="min-w-full border-collapse text-left text-sm">
-                                <thead className="bg-bg">
+                        <div className="mt-5 overflow-hidden rounded-2xl border border-secondary/20 max-lg:overflow-x-auto">
+                            <table className="min-w-full border-collapse text-left text-sm max-sm:block">
+                                <thead className="bg-bg max-sm:hidden">
                                     <tr>
                                         <th className="px-4 py-3 font-semibold text-secondary">
                                             Event ID
@@ -165,43 +171,45 @@ export default function RequestsAssignments({ model }: Props) {
                                         </th>
                                     </tr>
                                 </thead>
-                                <tbody>
+                                <tbody className="max-sm:block">
                                     {assignments.map((
                                         assignment,
                                     ) => (
                                         <tr
                                             key={assignment.id}
-                                            className="border-t border-secondary/15"
+                                            className="border-t border-secondary/15 max-sm:block max-sm:py-2 max-sm:first:border-t-0"
                                         >
-                                            <td className="px-4 py-3">
+                                            <td data-label="Event ID" className="px-4 py-3 max-sm:block max-sm:py-1 max-sm:before:content-[attr(data-label)_':_'] max-sm:before:font-semibold">
                                                 {assignment.eventId}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td className="px-4 py-3 max-sm:block max-sm:py-1">
                                                 {assignment.term}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td className="px-4 py-3 max-sm:block max-sm:py-1">
                                                 {assignment
                                                     .location}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td data-label="Instructor" className="px-4 py-3 max-sm:block max-sm:py-1 max-sm:before:content-[attr(data-label)_':_'] max-sm:before:font-semibold">
                                                 {assignment
                                                     .instructor}
                                             </td>
-                                            <td className="px-4 py-3">
-                                                <div className="flex justify-end gap-2">
+                                            <td className="px-4 py-3 max-sm:block max-sm:pt-2">
+                                                <div className="flex justify-end gap-2 max-sm:justify-start">
                                                     <button
                                                         type="button"
-                                                        className="rounded-xl border border-secondary/30 bg-accent px-3 py-1.5 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10"
-                                                        onClick={() =>
+                                                        className="rounded-xl border border-secondary/30 bg-accent px-3 py-1.5 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10 max-lg:min-h-11 max-lg:min-w-11"
+                                                        onClick={() => {
                                                             handleEditAssignment(
                                                                 assignment,
-                                                            )}
+                                                            );
+                                                            revealFormOnSmallScreen();
+                                                        }}
                                                     >
                                                         Edit
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-1.5 text-sm font-semibold text-danger transition hover:-translate-y-0.5"
+                                                        className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-1.5 text-sm font-semibold text-danger transition hover:-translate-y-0.5 max-lg:min-h-11 max-lg:min-w-11"
                                                         onClick={() =>
                                                             void handleDeleteAssignment(
                                                                 assignment,

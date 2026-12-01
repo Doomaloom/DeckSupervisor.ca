@@ -38,7 +38,7 @@ export const emptyAssignmentDraft: AssignmentDraft = {
 
 export function tabButtonClass(active: boolean) {
     return [
-        "rounded-2xl border px-4 py-2 text-sm font-semibold transition",
+        "rounded-2xl border px-4 py-2 text-sm font-semibold transition max-lg:min-h-11",
         active
             ? "border-secondary bg-secondary text-accent"
             : "border-secondary/30 bg-bg text-secondary hover:bg-accent",

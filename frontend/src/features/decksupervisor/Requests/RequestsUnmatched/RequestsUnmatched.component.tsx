@@ -30,7 +30,9 @@ export default function RequestsUnmatched({ model }: Props) {
                 </p>
             )
             : (
-                <div className="mt-5 overflow-hidden rounded-2xl border border-secondary/20">
+                <>
+                <p className="mt-4 text-xs font-semibold text-secondary/70 sm:hidden">Scroll sideways to see every column.</p>
+                <div className="mt-5 overflow-hidden rounded-2xl border border-secondary/20 max-sm:mt-2 max-lg:overflow-x-auto">
                     <table className="min-w-full border-collapse text-left text-sm">
                         <thead className="bg-bg">
                             <tr>
@@ -98,6 +100,7 @@ export default function RequestsUnmatched({ model }: Props) {
                         </tbody>
                     </table>
                 </div>
+                </>
             )}
     </section>);
 }

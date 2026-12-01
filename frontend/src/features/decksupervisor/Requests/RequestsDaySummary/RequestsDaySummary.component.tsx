@@ -96,7 +96,7 @@ export default function RequestsDaySummary({ model }: Props) {
                                     </p>
                                     <button
                                         type="button"
-                                        className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10"
+                                        className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10 max-lg:min-h-11"
                                         onClick={() =>
                                             handleAddFromSummary(
                                                 dayGroup
