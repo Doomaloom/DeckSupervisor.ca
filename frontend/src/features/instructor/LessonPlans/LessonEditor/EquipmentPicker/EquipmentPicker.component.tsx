@@ -23,7 +23,7 @@ export default function EquipmentPicker({ value = [], rowNumber, onChange }: {
     }
     return (
         <details className="min-w-44 text-left text-sm">
-            <summary className="cursor-pointer rounded-2xl border-2 border-secondary p-2">
+            <summary className="cursor-pointer rounded-2xl border-2 border-secondary p-2 max-lg:py-2.5">
                 {value.length ? value.join(", ") : "Select equipment"}
             </summary>
             <fieldset
@@ -32,8 +32,9 @@ export default function EquipmentPicker({ value = [], rowNumber, onChange }: {
             >
                 <legend className="sr-only">Equipment required</legend>
                 {choices.map(item => (
-                    <label key={item} className="flex items-center gap-2">
+                    <label key={item} className="flex items-center gap-2 max-lg:min-h-11">
                         <input
+                            className="max-lg:h-5 max-lg:w-5"
                             type="checkbox"
                             checked={value.includes(item)}
                             disabled={!value.includes(item) && value.length >= 50}
@@ -46,13 +47,14 @@ export default function EquipmentPicker({ value = [], rowNumber, onChange }: {
                 ))}
                 <input
                     aria-label={`Custom equipment ${rowNumber}`}
-                    className="rounded border p-2"
+                    className="rounded border p-2 max-lg:min-h-11 max-lg:text-base"
                     maxLength={100}
                     value={custom}
                     onChange={e => setCustom(e.target.value)}
                     placeholder="Custom equipment"
                 />
                 <ActionButton
+                    className="max-lg:min-h-11"
                     size="sm"
                     variant="outline"
                     disabled={!custom.trim() || value.length >= 50}

@@ -75,7 +75,7 @@ export function LessonEditor(props: {
                         <Select
                             aria-label="Curriculum level"
                             required
-                            className="max-w-full"
+                            className="max-w-full max-lg:text-base"
                             value={curriculumLevel}
                             onChange={(e) => {
                                 setError("");
@@ -95,12 +95,12 @@ export function LessonEditor(props: {
                     Drag to reorder, or use the up and down arrow keys.
                 </p>
                 <p role="status" className="sr-only">{reorderNotice}</p>
-                <p className="text-sm md:hidden">
+                <p className="text-sm lg:hidden">
                     Scroll the activity table sideways to edit pool location,
                     duration, and row order.
                 </p>
                 <div
-                    className="overflow-x-auto rounded-2xl border border-secondary/20 bg-accent text-secondary shadow-sm"
+                    className="overflow-x-auto rounded-2xl border border-secondary/20 bg-accent text-secondary shadow-sm max-lg:relative"
                     tabIndex={0}
                     role="region"
                     aria-label="Scrollable activity table"
@@ -143,7 +143,7 @@ export function LessonEditor(props: {
                                 <tr>
                                     <td
                                         colSpan={7}
-                                        className="border-b border-secondary/20 bg-bg px-4 py-8 text-center text-sm text-secondary/70"
+                                        className="border-b border-secondary/20 bg-bg px-4 py-8 text-center text-sm text-secondary/70 max-lg:text-left"
                                     >
                                         No lesson plan saved for this week.
                                         Opening this editor creates no record.
@@ -224,7 +224,7 @@ export function LessonEditor(props: {
                                             <Select
                                                 title={row.skill || undefined}
                                                 aria-label={`Skill ${i + 1}`}
-                                                className="mx-auto w-full min-w-40 max-w-xs text-center"
+                                                className="mx-auto w-full min-w-40 max-w-xs text-center max-lg:text-base"
                                                 disabled={!selectedLevel}
                                                 value={row.skill}
                                                 onChange={(e) =>
@@ -273,6 +273,7 @@ export function LessonEditor(props: {
                                                                 row.skill,
                                                             ) && (
                                                                     <ActionButton
+                                                                        className="max-lg:min-h-11"
                                                                         size="sm"
                                                                         variant="outline"
                                                                         aria-label={`Use custom workout for row ${i + 1
@@ -287,6 +288,7 @@ export function LessonEditor(props: {
                                                                 )}
                                                             {!isWorkoutSkill(row.skill) && (
                                                                 <ActionButton
+                                                                    className="max-lg:min-h-11"
                                                                     size="sm"
                                                                     variant="ghost"
                                                                     aria-label={`Convert workout in row ${i + 1
@@ -324,6 +326,7 @@ export function LessonEditor(props: {
                                                                             {entry.kind === "library" ? "Library activity" : "Custom activity"} {activityIndex + 1}
                                                                         </span>
                                                                         <ActionButton
+                                                                            className="max-lg:min-h-11"
                                                                             variant="ghost"
                                                                             size="sm"
                                                                             aria-label={`Remove activity ${activityIndex + 1} from row ${i + 1}`}
@@ -342,7 +345,7 @@ export function LessonEditor(props: {
                                                                                 aria-label={activityIndex === 0
                                                                                     ? `Activity / drill ${i + 1}`
                                                                                     : `Activity / drill ${i + 1}, activity ${activityIndex + 1}`}
-                                                                                className="w-full min-w-48 text-center"
+                                                                                className="w-full min-w-48 text-center max-lg:text-base"
                                                                                 maxLength={10000}
                                                                                 value={entry.text}
                                                                                 onChange={(e) => editActivities(
@@ -365,6 +368,7 @@ export function LessonEditor(props: {
                                                         </div>
                                                         <div className="mt-2 flex flex-wrap justify-center gap-2">
                                                             <ActionButton
+                                                                className="max-lg:min-h-11"
                                                                 variant="outline"
                                                                 size="sm"
                                                                 disabled={rowActivities(row).length >= 100}
@@ -378,6 +382,7 @@ export function LessonEditor(props: {
                                                                 Browse library
                                                             </ActionButton>
                                                             <ActionButton
+                                                                className="max-lg:min-h-11"
                                                                 variant="outline"
                                                                 size="sm"
                                                                 disabled={rowActivities(row).length >= 100}
@@ -407,7 +412,7 @@ export function LessonEditor(props: {
                                                         onClick={() => {
                                                             if (selectedLocation !== location) edit(i, { location });
                                                         }}
-                                                        className={`flex items-center justify-center rounded-2xl border-2 px-3 py-2 text-sm font-semibold transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${selectedLocation === location
+                                                        className={`flex items-center justify-center max-lg:min-h-11 rounded-2xl border-2 px-3 py-2 text-sm font-semibold transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${selectedLocation === location
                                                             ? "border-secondary bg-secondary text-accent shadow-sm"
                                                             : "border-secondary/20 bg-accent text-secondary hover:border-primary"
                                                             }`}
@@ -455,7 +460,7 @@ export function LessonEditor(props: {
                                     <button
                                         type="button"
                                         disabled={rows.length >= 200}
-                                        className="flex w-full items-center justify-center gap-2 bg-bg px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-bg"
+                                        className="flex w-full items-center justify-center max-lg:justify-start gap-2 bg-bg px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-bg"
                                         onClick={() => {
                                             setError("");
                                             setRows((current) => [...current, {

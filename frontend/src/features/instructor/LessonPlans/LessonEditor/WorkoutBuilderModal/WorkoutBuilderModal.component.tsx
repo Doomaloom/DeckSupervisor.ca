@@ -42,6 +42,7 @@ export default function WorkoutBuilderModal(props: {
                     Workout builder
                 </h2>
                 <ActionButton
+                    className="max-lg:min-h-11"
                     variant="outline"
                     onClick={close}
                     aria-label="Close workout builder"
@@ -57,7 +58,7 @@ export default function WorkoutBuilderModal(props: {
                 <div className="grid gap-4 md:grid-cols-2">
                     <label className="space-y-2 text-sm font-semibold">
                         Workout title<TextInput
-                            className="block w-full"
+                            className="block w-full max-lg:text-base"
                             maxLength={200}
                             value={draft.title}
                             onChange={(event) => {
@@ -71,7 +72,7 @@ export default function WorkoutBuilderModal(props: {
                     </label>
                     <label className="space-y-2 text-sm font-semibold">
                         Preset age range<Select
-                            className="block w-full"
+                            className="block w-full max-lg:text-base"
                             value={age}
                             onChange={(event) => setAge(event.target.value)}
                         >
@@ -103,7 +104,7 @@ export default function WorkoutBuilderModal(props: {
                                 Choose {sectionLabels[section].toLowerCase()}
                                 {" "}
                                 preset<Select
-                                    className="block w-full"
+                                    className="block w-full max-lg:text-base"
                                     value=""
                                     onChange={(event) => {
                                         const preset = workoutComponentPresets.find((
@@ -144,6 +145,7 @@ export default function WorkoutBuilderModal(props: {
                                 </Select>
                             </label>
                             <ActionButton
+                                className="max-lg:min-h-11"
                                 variant="outline"
                                 onClick={() => {
                                     if (
@@ -179,6 +181,7 @@ export default function WorkoutBuilderModal(props: {
                                         <strong>{label}</strong>
                                         <div className="flex gap-2">
                                             <ActionButton
+                                                className="max-lg:min-h-11 max-lg:min-w-11"
                                                 size="sm"
                                                 variant="ghost"
                                                 disabled={index === 0}
@@ -201,6 +204,7 @@ export default function WorkoutBuilderModal(props: {
                                                 ↑
                                             </ActionButton>
                                             <ActionButton
+                                                className="max-lg:min-h-11 max-lg:min-w-11"
                                                 size="sm"
                                                 variant="ghost"
                                                 disabled={index ===
@@ -225,6 +229,7 @@ export default function WorkoutBuilderModal(props: {
                                                 ↓
                                             </ActionButton>
                                             <ActionButton
+                                                className="max-lg:min-h-11"
                                                 size="sm"
                                                 variant="danger"
                                                 aria-label={`Delete ${label}`}
@@ -244,7 +249,7 @@ export default function WorkoutBuilderModal(props: {
                                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                                         <label className="space-y-1 text-sm">
                                             Repetitions<TextInput
-                                                className="block w-full"
+                                                className="block w-full max-lg:text-base"
                                                 aria-label={`${label} repetitions`}
                                                 type="number"
                                                 min={1}
@@ -262,7 +267,7 @@ export default function WorkoutBuilderModal(props: {
                                         <label className="space-y-1 text-sm">
                                             Distance per repetition
                                             (m)<TextInput
-                                                className="block w-full"
+                                                className="block w-full max-lg:text-base"
                                                 aria-label={`${label} distance`}
                                                 type="number"
                                                 min={1}
@@ -279,7 +284,7 @@ export default function WorkoutBuilderModal(props: {
                                         </label>
                                         <label className="space-y-1 text-sm">
                                             Stroke / drill<Select
-                                                className="block w-full"
+                                                className="block w-full max-lg:text-base"
                                                 aria-label={`${label} activity`}
                                                 value={activities.includes(
                                                     set.activity,
@@ -308,7 +313,7 @@ export default function WorkoutBuilderModal(props: {
                                         </label>
                                         <label className="space-y-1 text-sm">
                                             Timing<Select
-                                                className="block w-full"
+                                                className="block w-full max-lg:text-base"
                                                 aria-label={`${label} timing`}
                                                 value={set.timing?.kind ||
                                                     "none"}
@@ -345,7 +350,7 @@ export default function WorkoutBuilderModal(props: {
                                         {!activities.includes(set.activity) && (
                                             <label className="space-y-1 text-sm sm:col-span-2">
                                                 Custom activity<TextInput
-                                                    className="block w-full"
+                                                    className="block w-full max-lg:text-base"
                                                     aria-label={`${label} custom activity`}
                                                     maxLength={200}
                                                     value={set.activity}
@@ -364,7 +369,7 @@ export default function WorkoutBuilderModal(props: {
                                                     ? "Rest"
                                                     : "Send-off interval"}{" "}
                                                 (seconds)<TextInput
-                                                    className="block w-full"
+                                                    className="block w-full max-lg:text-base"
                                                     aria-label={`${label} timing seconds`}
                                                     type="number"
                                                     min={1}
@@ -389,7 +394,7 @@ export default function WorkoutBuilderModal(props: {
                                     </div>
                                     <label className="block space-y-1 text-sm">
                                         Notes / equipment<Textarea
-                                            className="block w-full"
+                                            className="block w-full max-lg:text-base"
                                             aria-label={`${label} notes`}
                                             maxLength={1000}
                                             value={set.notes}
@@ -403,6 +408,7 @@ export default function WorkoutBuilderModal(props: {
                             );
                         })}
                         <ActionButton
+                            className="max-lg:min-h-11"
                             variant="outline"
                             disabled={setCount >= 100}
                             onClick={() => update(section, [
@@ -428,6 +434,7 @@ export default function WorkoutBuilderModal(props: {
                 </p>
                 {error && <Notice tone="danger" role="alert">{error}</Notice>}
                 <ActionButton
+                    className="max-lg:min-h-11"
                     variant="primary"
                     onClick={() => {
                         const message = workoutError(draft);
