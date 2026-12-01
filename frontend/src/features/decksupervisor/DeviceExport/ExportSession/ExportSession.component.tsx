@@ -48,6 +48,7 @@ export function ExportSession(props: {
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <label className="flex min-w-0 max-w-full flex-col gap-2 text-sm font-semibold">
                         Instructor<Select
+                            className="max-lg:text-base"
                             value={instructor}
                             disabled={loading || busy || shareBusy ||
                                 !!shareSession}
@@ -64,6 +65,7 @@ export function ExportSession(props: {
                         </Select>
                     </label>
                     <ActionButton
+                        className="max-lg:min-h-11"
                         disabled={busy || shareBusy || !!shareSession ||
                             loading}
                         onClick={() => setRevision((value) => value + 1)}
@@ -122,7 +124,7 @@ export function ExportSession(props: {
                                                 key={course.code}
                                                 className="rounded-2xl border border-secondary/20 bg-bg p-4 shadow-sm open:border-secondary/40 open:shadow-md"
                                             >
-                                                <summary className="cursor-pointer font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                                                <summary className="cursor-pointer font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-lg:py-2.5">
                                                     {course.startTime} ·{" "}
                                                     {course.name} ·{" "}
                                                     {course.code} ·{" "}
@@ -157,7 +159,7 @@ export function ExportSession(props: {
                                                         disabled={busy ||
                                                             shareBusy ||
                                                             !!shareSession}
-                                                        className="min-h-32 font-mono"
+                                                        className="min-h-32 font-mono max-lg:text-base"
                                                         value={dateText(course)}
                                                         onChange={(event) => {
                                                             setDates((
@@ -177,7 +179,7 @@ export function ExportSession(props: {
                                 </>
                             )}
                             <ActionButton
-                                className="mt-4"
+                                className="mt-4 max-lg:min-h-11"
                                 disabled={!selected.length || busy ||
                                     shareBusy ||
                                     !!shareSession || loading}
@@ -223,6 +225,7 @@ export function ExportSession(props: {
                                                 ))}
                                             </div>
                                             <ActionButton
+                                                className="max-lg:min-h-11"
                                                 disabled={shareBusy}
                                                 onClick={() => void endShare()}
                                             >
@@ -234,7 +237,7 @@ export function ExportSession(props: {
                                     )
                                     : (
                                         <ActionButton
-                                            className="mt-3"
+                                            className="mt-3 max-lg:min-h-11"
                                             disabled={shareBusy || busy ||
                                                 loading ||
                                                 !instructors.length}
@@ -263,6 +266,7 @@ export function ExportSession(props: {
                 </p>
                 <div className="flex flex-wrap items-center gap-4">
                     <ActionButton
+                        className="max-lg:min-h-11"
                         disabled={busy || shareBusy || !!shareSession}
                         onClick={backup}
                     >
@@ -270,7 +274,7 @@ export function ExportSession(props: {
                     </ActionButton>
                     <label className="flex min-w-0 max-w-full flex-col gap-2 text-sm">
                         Restore ID backup<TextInput
-                            className="w-full min-w-0"
+                            className="w-full min-w-0 max-lg:text-base"
                             type="file"
                             accept=".json,application/json"
                             disabled={busy || shareBusy || !!shareSession}
