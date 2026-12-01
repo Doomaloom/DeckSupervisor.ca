@@ -51,7 +51,7 @@ function FullTimeScopePanel({
                 <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                     Select Team
                     <select
-                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                         value={currentTeamId}
                         onChange={(event) => onSelectTeam(event.target.value)}
                         disabled={teamsLoading}
@@ -67,7 +67,7 @@ function FullTimeScopePanel({
                 <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                     Select Year
                     <select
-                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                         value={selectedFullTimeYear
                             ? String(selectedFullTimeYear)
                             : ""}
@@ -85,7 +85,7 @@ function FullTimeScopePanel({
                 <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                     Select Season
                     <select
-                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                         value={currentTerm?.season ?? ""}
                         onChange={(event) => onSelectSeason(event.target.value)}
                         disabled={!currentTeamId || teamTermSessionsLoading ||

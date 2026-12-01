@@ -38,14 +38,14 @@ function DashboardPage() {
                 ? (
                     <button
                         type="button"
-                        className="flex w-fit items-center gap-2 rounded-full bg-secondary px-4 py-2 text-accent transition hover:-translate-y-0.5 hover:bg-primary"
+                        className="flex w-fit items-center gap-2 rounded-full bg-secondary px-4 py-2 text-accent transition hover:-translate-y-0.5 hover:bg-primary max-lg:min-h-11"
                         onClick={() => setActivePanel("options")}
                     >
                         ← Back
                     </button>
                 )
                 : null}
-            <div className="flex min-h-[75vh] w-full flex-col items-center justify-center gap-6">
+            <div className="flex min-h-[75vh] w-full flex-col items-center justify-center gap-6 max-lg:shrink-0">
                 {activePanel === "options"
                     ? (
                         <>
@@ -84,14 +84,14 @@ function DashboardPage() {
                                     <>
                                         <button
                                             type="button"
-                                            className="w-80 rounded-card border-2 border-secondary bg-secondary px-8 py-10 text-center text-xl font-semibold text-accent shadow-md transition hover:-translate-y-0.5 hover:bg-primary"
+                                            className="w-80 max-lg:max-w-full rounded-card border-2 border-secondary bg-secondary px-8 py-10 text-center text-xl font-semibold text-accent shadow-md transition hover:-translate-y-0.5 hover:bg-primary"
                                             onClick={() => requestCsvFile()}
                                         >
                                             Upload CSV and Choose Session
                                         </button>
                                         <button
                                             type="button"
-                                            className="w-80 rounded-card border-2 border-secondary/20 bg-accent px-8 py-10 text-center text-xl font-semibold text-secondary shadow-md transition hover:-translate-y-0.5 hover:border-secondary"
+                                            className="w-80 max-lg:max-w-full rounded-card border-2 border-secondary/20 bg-accent px-8 py-10 text-center text-xl font-semibold text-secondary shadow-md transition hover:-translate-y-0.5 hover:border-secondary"
                                             onClick={() =>
                                                 setActivePanel("new-session")}
                                         >
@@ -99,7 +99,7 @@ function DashboardPage() {
                                         </button>
                                         <button
                                             type="button"
-                                            className="w-80 rounded-card border-2 border-secondary/20 bg-accent px-8 py-10 text-center text-xl font-semibold text-secondary shadow-md transition hover:-translate-y-0.5 hover:border-secondary"
+                                            className="w-80 max-lg:max-w-full rounded-card border-2 border-secondary/20 bg-accent px-8 py-10 text-center text-xl font-semibold text-secondary shadow-md transition hover:-translate-y-0.5 hover:border-secondary"
                                             onClick={() =>
                                                 setActivePanel(
                                                     "select-session",
