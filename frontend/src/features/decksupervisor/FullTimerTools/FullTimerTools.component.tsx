@@ -29,7 +29,7 @@ function FullTimerToolsPage() {
             data-component="full-timer-tools-page"
             className="mx-auto flex w-full max-w-6xl flex-col gap-6"
         >
-            <div className="relative overflow-hidden rounded-card border-2 border-secondary/20 bg-accent p-8 text-secondary shadow-md">
+            <div className="relative overflow-hidden rounded-card border-2 border-secondary/20 bg-accent p-8 text-secondary shadow-md max-lg:shrink-0">
                 <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-secondary/15" />
                 <div className="absolute -bottom-12 left-10 h-24 w-24 rounded-full bg-secondary/10" />
                 <div className="relative">
@@ -62,7 +62,7 @@ function FullTimerToolsPage() {
                         <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                             Team
                             <select
-                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-md:text-base"
                                 value={currentTeamId}
                                 onChange={(event) => {
                                     setCurrentTeamId(event.target.value);
@@ -81,7 +81,7 @@ function FullTimerToolsPage() {
                         <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                             Session Year
                             <select
-                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-md:text-base"
                                 value={selectedTermYear
                                     ? String(selectedTermYear)
                                     : ""}
@@ -101,7 +101,7 @@ function FullTimerToolsPage() {
                         <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                             Session Season
                             <select
-                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-md:text-base"
                                 value={selectedTerm?.season ?? ""}
                                 onChange={(event) =>
                                     handleSelectTermSeason(event.target.value)}
@@ -188,8 +188,8 @@ function FullTimerToolsPage() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-3">
-                            <label className="relative inline-flex items-center gap-2 rounded-2xl border border-secondary/40 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent">
-                                <span>
+                            <label className="relative inline-flex items-center gap-2 rounded-2xl border border-secondary/40 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-lg:min-h-11 max-lg:max-w-full">
+                                <span className="max-lg:min-w-0 max-lg:break-all">
                                     {selectedFile
                                         ? selectedFile.name
                                         : "Choose CSV File"}
@@ -209,7 +209,7 @@ function FullTimerToolsPage() {
 
                             <button
                                 type="button"
-                                className="rounded-2xl bg-primary px-5 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                                className="rounded-2xl bg-primary px-5 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
                                 onClick={handleGenerate}
                                 disabled={isGenerating}
                             >
@@ -220,7 +220,7 @@ function FullTimerToolsPage() {
                         </div>
 
                         {lastFilename && (
-                            <p className="text-sm text-secondary">
+                            <p className="text-sm text-secondary max-lg:break-all">
                                 Downloaded:{" "}
                                 <span className="font-semibold">
                                     {lastFilename}
