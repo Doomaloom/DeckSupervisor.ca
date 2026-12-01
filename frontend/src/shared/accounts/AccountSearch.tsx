@@ -57,7 +57,7 @@ export default function AccountSearch(
                 <label className="flex min-w-0 flex-1 basis-48 flex-col gap-2 text-sm font-semibold">
                     {label}
                     <input
-                        className="w-full min-w-0 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="w-full min-w-0 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                         value={query}
                         onChange={(event) => {
                             setQuery(event.target.value);
@@ -77,7 +77,7 @@ export default function AccountSearch(
                 </label>
                 <button
                     type="button"
-                    className="self-end rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent disabled:opacity-60"
+                    className="self-end rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent disabled:opacity-60 max-lg:min-h-11"
                     onClick={() => void handleSearch()}
                     disabled={disabled || loading || !query.trim()}
                 >
@@ -102,10 +102,10 @@ export default function AccountSearch(
                         key={profile.id}
                         className="rounded-2xl border border-secondary/20 bg-bg p-3"
                     >
-                        <p className="font-semibold">
+                        <p className="break-words font-semibold">
                             {profile.first_name} {profile.last_name}
                         </p>
-                        <p className="text-xs text-secondary/70">
+                        <p className="break-words text-xs text-secondary/70">
                             {profile.email}
                         </p>
                         {renderAction(profile)}

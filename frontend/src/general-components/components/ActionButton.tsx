@@ -43,7 +43,7 @@ export function ActionButton({
         <button
             type={type}
             className={cn(
-                "rounded-2xl font-semibold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60",
+                "rounded-2xl font-semibold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11 max-md:min-w-11",
                 variantClasses[variant],
                 sizeClasses[size],
                 fullWidth && "w-full",

@@ -25,7 +25,7 @@ export default function AppNoticeBanner() {
             <span>{notice.message}</span>
             <button
                 type="button"
-                className="shrink-0 text-current/70 transition hover:text-current"
+                className="shrink-0 text-current/70 transition hover:text-current max-md:-my-3 max-md:-mr-3 max-md:inline-flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center"
                 aria-label="Dismiss message"
                 onClick={() => setNotice(null)}
             >

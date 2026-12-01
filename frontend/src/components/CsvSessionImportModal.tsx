@@ -48,7 +48,7 @@ function CsvSessionImportModal({
         >
             <div
                 data-component="csv-session-import-modal-panel"
-                className="flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-card border border-secondary/20 bg-accent p-6 text-secondary shadow-2xl"
+                className="flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-card border border-secondary/20 bg-accent p-6 text-secondary shadow-2xl max-md:max-h-[calc(100dvh-2rem)]"
             >
                 <div className="flex items-start justify-between gap-4">
                     <div>
@@ -68,7 +68,7 @@ function CsvSessionImportModal({
                     </div>
                     <button
                         type="button"
-                        className="rounded-full border border-secondary/20 px-3 py-1 text-sm font-semibold transition hover:bg-bg"
+                        className="rounded-full border border-secondary/20 px-3 py-1 text-sm font-semibold transition hover:bg-bg max-md:min-h-11 max-md:px-4"
                         onClick={onClose}
                         disabled={loading || processing}
                     >

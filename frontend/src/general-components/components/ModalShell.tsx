@@ -24,7 +24,7 @@ export function ModalShell({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6 max-md:p-3"
             onClick={onClose}
             role="presentation"
         >
@@ -33,20 +33,20 @@ export function ModalShell({
                 aria-modal="true"
                 aria-label={title}
                 className={cn(
-                    "relative w-full max-w-4xl rounded-card border-2 border-secondary/20 bg-accent p-8 text-secondary shadow-xl",
+                    "relative w-full max-w-4xl rounded-card border-2 border-secondary/20 bg-accent p-8 text-secondary shadow-xl max-md:max-h-[calc(100dvh-1.5rem)] max-md:overflow-y-auto max-md:p-4",
                     panelClassName,
                 )}
                 onClick={(event) => event.stopPropagation()}
             >
                 <button
                     type="button"
-                    className="absolute right-6 top-6 inline-flex h-10 w-10 items-center justify-center rounded-full border border-secondary/30 bg-bg text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:border-secondary"
+                    className="absolute right-6 top-6 inline-flex h-10 w-10 items-center justify-center rounded-full border border-secondary/30 bg-bg text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:border-secondary max-md:right-3 max-md:top-3 max-md:h-11 max-md:w-11"
                     aria-label={accessibleCloseLabel}
                     onClick={onClose}
                 >
                     X
                 </button>
-                <h3 className="text-2xl font-semibold">{title}</h3>
+                <h3 className="text-2xl font-semibold max-md:pr-12 max-md:text-xl">{title}</h3>
                 {description
                     ? <p className="mt-2 text-secondary/80">{description}</p>
                     : null}

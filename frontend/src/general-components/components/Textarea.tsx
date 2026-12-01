@@ -16,7 +16,7 @@ export function Textarea({
         <textarea
             className={cn(
                 minRowsClassName,
-                "rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary placeholder:text-secondary/60 disabled:cursor-not-allowed disabled:opacity-60",
+                "rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm max-md:text-base text-secondary placeholder:text-secondary/60 disabled:cursor-not-allowed disabled:opacity-60",
                 className,
             )}
             {...props}

@@ -21,7 +21,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
     } = viewModel;
     return (
         <div className="min-h-screen bg-bg text-secondary md:flex md:h-screen md:overflow-hidden">
-            <aside className="flex shrink-0 flex-col gap-6 bg-primary p-6 text-accent md:h-screen md:w-72 md:overflow-y-auto">
+            <aside className="flex shrink-0 flex-col gap-6 bg-primary p-6 text-accent md:h-screen md:w-72 md:overflow-y-auto max-md:gap-4 max-md:p-4">
                 <div className="flex flex-col gap-1.5">
                     <Link
                         to="/instructor"
@@ -53,7 +53,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                 {state.sessionError}{" "}
                                 <button
                                     type="button"
-                                    className="underline"
+                                    className="underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
                                     onClick={() => {
                                         if (
                                             dirty &&
@@ -86,7 +86,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                     ].map((label, i) => (
                         <NavLink
                             className={({ isActive }) =>
-                                `flex items-center gap-2 rounded-[10px] px-3 py-2 transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${isActive
+                                `flex items-center gap-2 rounded-[10px] px-3 py-2 max-md:min-h-11 transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${isActive
                                     ? "bg-accent font-semibold text-secondary"
                                     : "bg-white/10 text-accent hover:bg-hover hover:text-secondary"
                                 }`}
@@ -123,10 +123,10 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                         </NavLink>
                     ))}
                 </nav>
-                <div className="mt-auto flex flex-col gap-3">
+                <div className="mt-auto flex flex-col gap-3 max-md:flex-row">
                     {workflowCapabilities.supervisor && (
                         <Link
-                            className="rounded-2xl bg-white/10 px-4 py-2 text-center text-sm font-semibold transition hover:bg-accent hover:text-secondary"
+                            className="rounded-2xl bg-white/10 px-4 py-2 text-center text-sm font-semibold transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:flex-1 max-md:items-center max-md:justify-center"
                             to="/"
                         >
                             Supervisor View
@@ -134,7 +134,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                     )}
                     <button
                         type="button"
-                        className="rounded-2xl border border-white/40 px-4 py-2 text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary"
+                        className="rounded-2xl border border-white/40 px-4 py-2 text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary max-md:min-h-11 max-md:flex-1"
                         onClick={async () => {
                             if (
                                 dirty &&

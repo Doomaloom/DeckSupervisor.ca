@@ -4,6 +4,7 @@ import {
     AdjustmentsHorizontalIcon,
     ArrowDownTrayIcon,
     ArrowsRightLeftIcon,
+    Bars3Icon,
     CalendarDaysIcon,
     ClipboardDocumentListIcon,
     ClockIcon,
@@ -14,6 +15,7 @@ import {
     UserGroupIcon,
     UserPlusIcon,
     UsersIcon,
+    XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { useDay } from "../../app/DayContext";
 import { useAuth } from "../../app/AuthContext";
@@ -61,6 +63,18 @@ function Layout({ children }: LayoutProps) {
         useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+    const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+    useEffect(() => {
+        setIsMobileNavOpen(false);
+    }, [location.pathname]);
+    useEffect(() => {
+        if (!isMobileNavOpen) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setIsMobileNavOpen(false);
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [isMobileNavOpen]);
     const [scopeVersion, setScopeVersion] = useState(0);
     const [profileFirstName, setProfileFirstName] = useState("");
     const [profileLastName, setProfileLastName] = useState("");
@@ -242,7 +256,7 @@ function Layout({ children }: LayoutProps) {
     ]);
 
     const navBaseClasses =
-        "flex items-center justify-start rounded-[10px] bg-white/10 px-3 py-2 text-accent transition hover:-translate-y-0.5";
+        "flex items-center justify-start rounded-[10px] bg-white/10 px-3 py-2 text-accent transition hover:-translate-y-0.5 max-md:min-h-11";
     const navCollapsedClasses = isSidebarCollapsed
         ? "justify-center px-0 py-2 text-[0.85rem]"
         : "";
@@ -491,13 +505,15 @@ function Layout({ children }: LayoutProps) {
         <div
             id="layout-shell"
             data-component="layout-shell"
-            className="flex h-screen overflow-hidden"
+            className="flex h-screen overflow-hidden max-md:h-dvh max-md:flex-col"
         >
             <aside
                 id="layout-sidebar"
                 data-component="layout-sidebar"
                 className={`flex h-screen shrink-0 flex-col gap-6 overflow-y-auto bg-primary px-6 pt-6 pb-6 text-accent transition-[width] duration-300 ${
                     isSidebarCollapsed ? "w-[84px]" : "w-72"
+                } max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:h-dvh max-md:w-[min(18rem,85vw)] max-md:shadow-2xl${
+                    isMobileNavOpen ? "" : " max-md:hidden"
                 }`}
             >
                 <div className="flex flex-col gap-1.5">
@@ -511,7 +527,7 @@ function Layout({ children }: LayoutProps) {
                         </Link>
                         <button
                             type="button"
-                            className="mt-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-accent"
+                            className="mt-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-accent max-md:hidden"
                             onClick={() =>
                                 setIsSidebarCollapsed((value) => !value)}
                             aria-label={isSidebarCollapsed
@@ -519,6 +535,14 @@ function Layout({ children }: LayoutProps) {
                                 : "Collapse sidebar"}
                         >
                             {isSidebarCollapsed ? "›" : "‹"}
+                        </button>
+                        <button
+                            type="button"
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-accent md:hidden"
+                            aria-label="Close menu"
+                            onClick={() => setIsMobileNavOpen(false)}
+                        >
+                            <XMarkIcon className="h-6 w-6" aria-hidden="true" />
                         </button>
                     </span>
                     {!isSidebarCollapsed && (
@@ -560,7 +584,10 @@ function Layout({ children }: LayoutProps) {
                         <button
                             type="button"
                             className="flex h-12 items-center justify-center rounded-[10px] border border-dashed border-white/50 bg-white/10 px-2 text-center text-sm font-medium text-accent transition hover:-translate-y-0.5 hover:bg-hover"
-                            onClick={() => requestCsvFile()}
+                            onClick={() => {
+                                setIsMobileNavOpen(false);
+                                requestCsvFile();
+                            }}
                         >
                             Upload Roster
                         </button>
@@ -582,6 +609,7 @@ function Layout({ children }: LayoutProps) {
                                     : navHoverClasses
                             }`}
                             aria-label={item.label}
+                            onClick={() => setIsMobileNavOpen(false)}
                         >
                             {isSidebarCollapsed
                                 ? (
@@ -603,7 +631,7 @@ function Layout({ children }: LayoutProps) {
                 </nav>
 
                 {!isSidebarCollapsed && (
-                    <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-primary px-3 py-3 ">
+                    <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-primary px-3 py-3 max-md:static">
                         <h3 className="text-[0.95rem] font-semibold">
                             Account
                         </h3>
@@ -617,7 +645,8 @@ function Layout({ children }: LayoutProps) {
                             ? (
                                 <Link
                                     to="/sign-in"
-                                    className="rounded-2xl bg-secondary px-3 py-2 text-center text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                                    className="rounded-2xl bg-secondary px-3 py-2 text-center text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                                    onClick={() => setIsMobileNavOpen(false)}
                                 >
                                     Sign In
                                 </Link>
@@ -626,13 +655,14 @@ function Layout({ children }: LayoutProps) {
                                 <>
                                     <Link
                                         to="/instructor"
-                                        className="rounded-2xl bg-white/10 px-3 py-2 text-center text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary"
+                                        className="rounded-2xl bg-white/10 px-3 py-2 text-center text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                                        onClick={() => setIsMobileNavOpen(false)}
                                     >
                                         Instructor View
                                     </Link>
                                     <button
                                         type="button"
-                                        className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent"
+                                        className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
                                         onClick={async () => {
                                             await signOut();
                                             navigate("/sign-in");
@@ -646,10 +676,47 @@ function Layout({ children }: LayoutProps) {
                 )}
             </aside>
 
+            {isMobileNavOpen
+                ? (
+                    <div
+                        className="fixed inset-0 z-30 bg-black/40 md:hidden"
+                        aria-hidden="true"
+                        onClick={() => setIsMobileNavOpen(false)}
+                    />
+                )
+                : null}
+            <header
+                data-component="layout-mobile-header"
+                className="flex shrink-0 items-center justify-between gap-3 bg-primary px-4 py-2 text-accent md:hidden"
+            >
+                <div className="min-w-0">
+                    <Link
+                        to="/"
+                        className="block truncate text-base font-semibold leading-tight text-accent no-underline"
+                    >
+                        DeckSupervisor.ca
+                    </Link>
+                    <p className="truncate text-xs opacity-80">{pageTitle}</p>
+                </div>
+                <button
+                    type="button"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-accent"
+                    aria-label="Open menu"
+                    aria-expanded={isMobileNavOpen}
+                    aria-controls="layout-sidebar"
+                    onClick={() => {
+                        setIsSidebarCollapsed(false);
+                        setIsMobileNavOpen(true);
+                    }}
+                >
+                    <Bars3Icon className="h-6 w-6" aria-hidden="true" />
+                </button>
+            </header>
+
             <main
                 id="layout-main"
                 data-component="layout-main"
-                className="flex min-h-0 flex-1 flex-col overflow-y-auto p-8"
+                className="flex min-h-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
             >
                 <AppNoticeBanner />
                 <div className="flex min-h-0 flex-1">{children}</div>
@@ -668,14 +735,14 @@ function Layout({ children }: LayoutProps) {
                             </p>
                             <div className="mt-4 flex flex-col gap-3">
                                 <input
-                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-md:min-h-11 max-md:text-base"
                                     placeholder="First name"
                                     value={profileFirstName}
                                     onChange={(event) =>
                                         setProfileFirstName(event.target.value)}
                                 />
                                 <input
-                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-md:min-h-11 max-md:text-base"
                                     placeholder="Last name"
                                     value={profileLastName}
                                     onChange={(event) =>
@@ -691,7 +758,7 @@ function Layout({ children }: LayoutProps) {
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                                     <button
                                         type="button"
-                                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary"
+                                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary max-md:inline-flex max-md:min-h-11 max-md:items-center"
                                         onClick={async () => {
                                             const trimmedFirst =
                                                 profileFirstName.trim();
@@ -713,14 +780,14 @@ function Layout({ children }: LayoutProps) {
                                         Save Profile
                                     </button>
                                     <Link
-                                        className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg"
+                                        className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg max-md:inline-flex max-md:min-h-11 max-md:items-center"
                                         to="/instructor"
                                     >
                                         Instructor View
                                     </Link>
                                     <button
                                         type="button"
-                                        className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
+                                        className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg max-md:inline-flex max-md:min-h-11 max-md:items-center"
                                         onClick={async () => {
                                             await signOut();
                                             navigate("/sign-in");

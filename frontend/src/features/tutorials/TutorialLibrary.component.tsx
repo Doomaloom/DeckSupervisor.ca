@@ -52,7 +52,7 @@ export function TutorialLibrary({ onClose }: TutorialLibraryProps) {
                         <div className="flex flex-col gap-3">
                             <button
                                 type="button"
-                                className="w-fit rounded-full bg-secondary px-4 py-2 text-accent transition hover:bg-primary"
+                                className="w-fit rounded-full bg-secondary px-4 py-2 text-accent transition hover:bg-primary max-lg:min-h-11"
                                 onClick={() => {
                                     setSelected(null);
                                     setFailed(false);
@@ -106,7 +106,7 @@ export function TutorialLibrary({ onClose }: TutorialLibraryProps) {
                                             onClick={() => setActiveId(tab.id)}
                                             onKeyDown={(e) =>
                                                 onTabKeyDown(e, index)}
-                                            className={`shrink-0 whitespace-nowrap rounded-full border-2 px-4 py-2 text-sm font-semibold transition ${isActive
+                                            className={`shrink-0 whitespace-nowrap rounded-full border-2 px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${isActive
                                                 ? "border-secondary bg-secondary text-accent"
                                                 : "border-secondary/20 bg-accent text-secondary hover:border-secondary"
                                                 }`}

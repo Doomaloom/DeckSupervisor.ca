@@ -40,7 +40,7 @@ function SourceLocationsInput({
             <span className="font-semibold text-secondary">{label}</span>
             <div className="flex gap-2">
                 <select
-                    className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-primary"
+                    className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-primary max-lg:min-w-0"
                     value={selectedOption}
                     onChange={(event) => setSelectedOption(event.target.value)}
                 >
@@ -57,7 +57,7 @@ function SourceLocationsInput({
                 </select>
                 <button
                     type="button"
-                    className="rounded-2xl bg-secondary px-4 py-2 text-accent transition hover:-translate-y-0.5 hover:bg-primary"
+                    className="rounded-2xl bg-secondary px-4 py-2 text-accent transition hover:-translate-y-0.5 hover:bg-primary max-lg:min-h-11"
                     onClick={addDraft}
                     disabled={!selectedOption}
                 >
@@ -71,7 +71,7 @@ function SourceLocationsInput({
                             <button
                                 key={value}
                                 type="button"
-                                className="rounded-full border border-secondary/20 bg-bg px-3 py-1 text-sm font-semibold text-secondary transition hover:border-secondary"
+                                className="rounded-full border border-secondary/20 bg-bg px-3 py-1 text-sm font-semibold text-secondary transition hover:border-secondary max-lg:min-h-11"
                                 onClick={() => removeValue(value)}
                             >
                                 {value} ×

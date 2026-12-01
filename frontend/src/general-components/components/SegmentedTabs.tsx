@@ -50,7 +50,7 @@ export function SegmentedTabs<T extends string>({
                         key={item.key}
                         type="button"
                         className={cn(
-                            "border font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                            "border font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11",
                             shapeClasses[shape],
                             sizeClasses[size],
                             isActive
