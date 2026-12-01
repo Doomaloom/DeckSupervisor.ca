@@ -18,7 +18,7 @@ export default function ForgotPasswordPage() {
                     <label className="flex flex-col gap-2 text-sm font-semibold">
                         Email{" "}
                         <TextInput
-                            className="w-full"
+                            className="w-full max-lg:text-base"
                             type="email"
                             autoComplete="email"
                             required
@@ -30,6 +30,7 @@ export default function ForgotPasswordPage() {
                     <ActionButton
                         type="submit"
                         variant="primary"
+                        className="max-lg:py-3"
                         disabled={busy}
                     >
                         {busy ? "Requesting…" : "Send reset link"}
@@ -40,7 +41,7 @@ export default function ForgotPasswordPage() {
                 )}
                 {error && <Notice tone="danger" role="alert">{error}</Notice>}
                 <Link
-                    className="text-sm font-semibold text-secondary/70 transition hover:text-secondary"
+                    className="text-sm font-semibold text-secondary/70 transition hover:text-secondary max-lg:py-3"
                     to="/sign-in"
                 >
                     Back to sign in

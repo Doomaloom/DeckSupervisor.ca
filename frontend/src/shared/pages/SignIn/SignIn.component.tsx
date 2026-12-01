@@ -17,7 +17,7 @@ function SignInPage() {
                     </p>
                     <Link
                         to="/account"
-                        className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                        className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:py-3"
                     >
                         Go to Account
                     </Link>
@@ -62,7 +62,7 @@ function SignInPage() {
                         onSubmit={handleSubmit}
                     >
                         <input
-                            className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                            className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"
                             type="email"
                             value={email}
                             onChange={(event) => setEmail(event.target.value)}
@@ -70,7 +70,7 @@ function SignInPage() {
                             required
                         />
                         <input
-                            className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                            className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"
                             type="password"
                             value={password}
                             onChange={(event) =>
@@ -87,14 +87,14 @@ function SignInPage() {
                             : null}
                         <button
                             type="submit"
-                            className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                            className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60 max-lg:py-3"
                             disabled={isSubmitting}
                         >
                             {isSignUp ? "Create account" : "Sign in"}
                         </button>
                         <button
                             type="button"
-                            className="text-sm font-semibold text-secondary/70 transition hover:text-secondary"
+                            className="text-sm font-semibold text-secondary/70 transition hover:text-secondary max-lg:py-3"
                             onClick={() => setIsSignUp((value) => !value)}
                         >
                             {isSignUp
@@ -102,7 +102,7 @@ function SignInPage() {
                                 : "New here? Create an account"}
                         </button>
                         <Link
-                            className="text-center text-sm font-semibold text-secondary/70 transition hover:text-secondary"
+                            className="text-center text-sm font-semibold text-secondary/70 transition hover:text-secondary max-lg:py-3"
                             to="/forgot-password"
                         >
                             Forgot password?
@@ -112,7 +112,7 @@ function SignInPage() {
             </div>
             <Link
                 to="/"
-                className="text-center text-sm font-semibold text-secondary/70 transition hover:text-secondary"
+                className="text-center text-sm font-semibold text-secondary/70 transition hover:text-secondary max-lg:py-3"
             >
                 Continue as guest
             </Link>

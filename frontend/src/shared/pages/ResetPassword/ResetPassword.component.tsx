@@ -33,7 +33,7 @@ export default function ResetPasswordPage() {
                             <label className="flex flex-col gap-2 text-sm font-semibold">
                                 New password{" "}
                                 <TextInput
-                                    className="w-full"
+                                    className="w-full max-lg:text-base"
                                     type="password"
                                     autoComplete="new-password"
                                     minLength={6}
@@ -47,7 +47,7 @@ export default function ResetPasswordPage() {
                             <label className="flex flex-col gap-2 text-sm font-semibold">
                                 Confirm password{" "}
                                 <TextInput
-                                    className="w-full"
+                                    className="w-full max-lg:text-base"
                                     type="password"
                                     autoComplete="new-password"
                                     minLength={6}
@@ -60,6 +60,7 @@ export default function ResetPasswordPage() {
                             <ActionButton
                                 type="submit"
                                 variant="primary"
+                                className="max-lg:py-3"
                                 disabled={busy}
                             >
                                 {busy ? "Resetting…" : "Reset password"}
@@ -68,13 +69,13 @@ export default function ResetPasswordPage() {
                     )}
                 {error && <Notice tone="danger" role="alert">{error}</Notice>}
                 <Link
-                    className="text-sm font-semibold text-secondary/70 transition hover:text-secondary"
+                    className="text-sm font-semibold text-secondary/70 transition hover:text-secondary max-lg:py-3"
                     to="/forgot-password"
                 >
                     Request another reset email
                 </Link>
                 <Link
-                    className="text-sm font-semibold text-secondary/70 transition hover:text-secondary"
+                    className="text-sm font-semibold text-secondary/70 transition hover:text-secondary max-lg:py-3"
                     to="/sign-in"
                 >
                     Back to sign in

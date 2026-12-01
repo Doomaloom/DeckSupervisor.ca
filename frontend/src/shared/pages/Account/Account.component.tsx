@@ -28,7 +28,7 @@ function AccountPage() {
                     </p>
                     <Link
                         to="/sign-in"
-                        className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                        className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:py-3"
                     >
                         Go to Sign In
                     </Link>
@@ -70,19 +70,19 @@ function AccountPage() {
                 <h3 className="text-lg font-semibold">Profile</h3>
                 <div className="mt-4 grid gap-4 md:grid-cols-2">
                     <input
-                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"
                         value={firstName}
                         onChange={(event) => setFirstName(event.target.value)}
                         placeholder="First name"
                     />
                     <input
-                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"
                         value={lastName}
                         onChange={(event) => setLastName(event.target.value)}
                         placeholder="Last name"
                     />
                     <input
-                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"
                         value={location}
                         onChange={(event) => setLocation(event.target.value)}
                         placeholder="Default work location"
@@ -91,7 +91,7 @@ function AccountPage() {
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                     <button
                         type="button"
-                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary"
+                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary max-lg:py-3"
                         onClick={handleSaveProfile}
                         disabled={loading}
                     >
@@ -142,7 +142,7 @@ function AccountPage() {
                                     <div className="mt-3 flex flex-wrap gap-2">
                                         <button
                                             type="button"
-                                            className="rounded-2xl bg-secondary px-3 py-1 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                                            className="rounded-2xl bg-secondary px-3 py-1 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:py-3"
                                             onClick={() =>
                                                 void handleAcceptInvite(invite)}
                                             disabled={loading}
@@ -151,7 +151,7 @@ function AccountPage() {
                                         </button>
                                         <button
                                             type="button"
-                                            className="rounded-2xl border border-secondary/40 px-3 py-1 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent"
+                                            className="rounded-2xl border border-secondary/40 px-3 py-1 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-lg:py-3"
                                             onClick={() =>
                                                 void handleDeclineInvite(
                                                     invite,

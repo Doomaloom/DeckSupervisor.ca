@@ -10,7 +10,7 @@ function NotFoundPage() {
                     address, or go back to the home page.
                 </p>
                 <Link
-                    className="mt-4 inline-block rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg"
+                    className="mt-4 inline-block rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg max-lg:py-3"
                     to="/"
                 >
                     Go to home page
