@@ -45,11 +45,11 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
             description="Choose formatting options and add a schematic coverpage to the masterlist."
             notice={notice}
             onClose={onClose}
-            panelClassName="flex h-[min(52rem,calc(100vh-3rem))] max-w-7xl flex-col overflow-hidden"
+            panelClassName="flex h-[min(52rem,calc(100vh-3rem))] max-w-7xl flex-col overflow-hidden max-lg:h-auto max-lg:overflow-visible"
         >
-            <div className="mt-6 grid min-h-0 flex-1 grid-rows-2 gap-4 overflow-hidden xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)] xl:grid-rows-1">
+            <div className="mt-6 grid min-h-0 flex-1 grid-rows-2 gap-4 overflow-hidden xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)] xl:grid-rows-1 max-lg:grid-rows-none max-lg:overflow-visible">
                 <div
-                    className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-2"
+                    className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-2 max-lg:overflow-visible max-lg:pr-0"
                     data-component="masterlist-option-groups"
                 >
                     <OptionsGroup
@@ -204,7 +204,7 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
                         : null}
                 </div>
 
-                <section className="flex min-h-0 flex-col rounded-2xl border-2 border-secondary p-3">
+                <section className="flex min-h-0 flex-col rounded-2xl border-2 border-secondary p-3 max-lg:h-[28rem]">
                     <div className="flex items-center justify-between gap-3 px-1 pb-3">
                         <div>
                             <h4 className="text-sm font-semibold">

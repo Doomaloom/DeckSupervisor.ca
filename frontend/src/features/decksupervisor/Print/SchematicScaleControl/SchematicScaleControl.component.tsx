@@ -18,12 +18,13 @@ function SchematicScaleControl(props: SchematicScaleControlProps) {
             </div>
             <div
                 className={`grid gap-2 ${compact
-                    ? "grid-cols-[minmax(0,1fr)_4.5rem_auto]"
+                    ? "grid-cols-[minmax(0,1fr)_4.5rem_auto] max-sm:grid-cols-[minmax(0,1fr)_auto]"
                     : "sm:grid-cols-[minmax(0,1fr)_5rem_auto]"
                     }`}
             >
                 <input
                     type="range"
+                    className={`max-lg:min-h-11 ${compact ? "max-sm:col-span-2" : ""}`}
                     min={min}
                     max={max}
                     step={step}
