@@ -24,7 +24,7 @@ function TeamPage() {
                     </p>
                     <Link
                         to="/sign-in"
-                        className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                        className="mt-4 inline-flex rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:min-h-11 max-lg:items-center"
                     >
                         Go to Sign In
                     </Link>
@@ -72,18 +72,18 @@ function TeamPage() {
                             </p>
                         )
                         : (
-                            <div className="mt-4 grid gap-3 md:grid-cols-2">
+                            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                                 {memberTeams.map((team) => (
                                     <div
                                         key={team.id}
                                         className="rounded-2xl border border-secondary/20 bg-bg p-4"
                                     >
-                                        <p className="font-semibold text-secondary">
+                                        <p className="font-semibold text-secondary max-lg:break-words">
                                             {team.name}
                                         </p>
                                         {team.available_locations?.length
                                             ? (
-                                                <p className="text-xs text-secondary/70">
+                                                <p className="text-xs text-secondary/70 max-lg:break-words">
                                                     Locations:{" "}
                                                     {team.available_locations
                                                         .join(", ")}
@@ -102,11 +102,11 @@ function TeamPage() {
                         Share a session for a specific date with a teammate
                         covering your shift.
                     </p>
-                    <div className="mt-4 grid gap-4 md:grid-cols-2">
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                         <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                             Session
                             <select
-                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                                 value={shareSessionId}
                                 onChange={(event) =>
                                     setShareSessionId(event.target.value)}
@@ -122,7 +122,7 @@ function TeamPage() {
                         <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                             Teammate
                             <select
-                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                                 value={shareMemberId}
                                 onChange={(event) =>
                                     setShareMemberId(event.target.value)}
@@ -142,15 +142,16 @@ function TeamPage() {
                         <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                             Share Date
                             <input
-                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                                 type="date"
                                 value={shareDate}
                                 onChange={(event) =>
                                     setShareDate(event.target.value)}
                             />
                         </label>
-                        <label className="flex items-center gap-2 text-sm font-semibold text-secondary">
+                        <label className="flex items-center gap-2 text-sm font-semibold text-secondary max-lg:min-h-11">
                             <input
+                                className="max-lg:h-5 max-lg:w-5"
                                 type="checkbox"
                                 checked={shareAllowEdits}
                                 onChange={(event) =>
@@ -162,7 +163,7 @@ function TeamPage() {
                     <div className="mt-4 flex flex-wrap items-center gap-3">
                         <button
                             type="button"
-                            className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                            className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:min-h-11"
                             onClick={handleShareSession}
                             disabled={loading}
                         >
@@ -218,13 +219,13 @@ function TeamPage() {
                 <h3 className="text-lg font-semibold">Create a team</h3>
                 <div className="mt-4 flex flex-wrap gap-3">
                     <input
-                        className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-sm:min-w-0 max-sm:basis-full max-lg:min-h-11 max-lg:text-base"
                         value={teamName}
                         onChange={(event) => setTeamName(event.target.value)}
                         placeholder="Team name"
                     />
                     <input
-                        className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-sm:min-w-0 max-sm:basis-full max-lg:min-h-11 max-lg:text-base"
                         value={locationsInput}
                         onChange={(event) =>
                             setLocationsInput(event.target.value)}
@@ -232,7 +233,7 @@ function TeamPage() {
                     />
                     <button
                         type="button"
-                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary"
+                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary max-lg:min-h-11"
                         onClick={handleCreateTeam}
                         disabled={loading}
                     >
@@ -261,7 +262,7 @@ function TeamPage() {
                         <h3 className="text-lg font-semibold">Manage team</h3>
                         <div className="mt-3 flex flex-wrap items-center gap-3">
                             <select
-                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:max-w-full max-lg:min-h-11 max-lg:text-base"
                                 value={activeTeamId}
                                 onChange={(event) => {
                                     const nextId = event.target.value;
@@ -279,7 +280,7 @@ function TeamPage() {
 
                         <div className="mt-4 flex flex-wrap items-center gap-3">
                             <input
-                                className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-sm:min-w-0 max-sm:basis-full max-lg:min-h-11 max-lg:text-base"
                                 value={locationsInput}
                                 onChange={(event) =>
                                     setLocationsInput(event.target.value)}
@@ -287,7 +288,7 @@ function TeamPage() {
                             />
                             <button
                                 type="button"
-                                className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                                className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:min-h-11"
                                 onClick={handleUpdateLocations}
                                 disabled={loading || !activeTeamId}
                             >
@@ -295,7 +296,7 @@ function TeamPage() {
                             </button>
                         </div>
 
-                        <div className="mt-6 grid gap-6 md:grid-cols-2">
+                        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
                             <div>
                                 <h4 className="text-base font-semibold">
                                     Invite by name
@@ -320,7 +321,7 @@ function TeamPage() {
                                         return (
                                             <button
                                                 type="button"
-                                                className="mt-2 rounded-lg border border-secondary/40 px-3 py-1 text-sm font-semibold text-secondary disabled:opacity-60"
+                                                className="mt-2 rounded-lg border border-secondary/40 px-3 py-1 text-sm font-semibold text-secondary disabled:opacity-60 max-lg:min-h-11"
                                                 onClick={() =>
                                                     void handleInvite(result)}
                                                 disabled={loading ||
@@ -355,18 +356,18 @@ function TeamPage() {
                                                     key={invite.id}
                                                     className="rounded-2xl border border-secondary/20 bg-bg p-3"
                                                 >
-                                                    <p className="font-semibold text-secondary">
+                                                    <p className="font-semibold text-secondary max-lg:break-words">
                                                         {invite.profiles
                                                             ?.first_name}{" "}
                                                         {invite.profiles
                                                             ?.last_name}
                                                     </p>
-                                                    <p className="text-xs text-secondary/70">
+                                                    <p className="text-xs text-secondary/70 max-lg:break-words">
                                                         {invite.profiles?.email}
                                                     </p>
                                                     <button
                                                         type="button"
-                                                        className="mt-2 rounded-lg border border-danger/60 px-3 py-1 text-sm font-semibold text-danger transition hover:-translate-y-0.5 hover:bg-danger hover:text-accent"
+                                                        className="mt-2 rounded-lg border border-danger/60 px-3 py-1 text-sm font-semibold text-danger transition hover:-translate-y-0.5 hover:bg-danger hover:text-accent max-lg:min-h-11"
                                                         onClick={() =>
                                                             void handleRevokeInvite(
                                                                 invite,
@@ -399,20 +400,20 @@ function TeamPage() {
                                                         key={member.user_id}
                                                         className="rounded-2xl border border-secondary/20 bg-bg p-3"
                                                     >
-                                                        <p className="font-semibold text-secondary">
+                                                        <p className="font-semibold text-secondary max-lg:break-words">
                                                             {member.profiles
                                                                 ?.first_name}
                                                             {" "}
                                                             {member.profiles
                                                                 ?.last_name}
                                                         </p>
-                                                        <p className="text-xs text-secondary/70">
+                                                        <p className="text-xs text-secondary/70 max-lg:break-words">
                                                             {member.profiles
                                                                 ?.email}
                                                         </p>
                                                         <button
                                                             type="button"
-                                                            className="mt-2 rounded-lg border border-secondary/40 px-3 py-1 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
+                                                            className="mt-2 rounded-lg border border-secondary/40 px-3 py-1 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
                                                             onClick={() =>
                                                                 void handleRemoveMember(
                                                                     member,
