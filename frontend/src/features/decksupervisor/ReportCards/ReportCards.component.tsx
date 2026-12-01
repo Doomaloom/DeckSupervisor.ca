@@ -62,7 +62,7 @@ function ReportCardsPage() {
                                     )
                                     : (
                                         <section className="flex flex-col gap-4">
-                                            <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
+                                            <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md max-sm:p-4">
                                                 <div className="flex flex-wrap items-baseline justify-between gap-3">
                                                     <h3 className="text-lg font-semibold">
                                                         Employee Report Card Totals
@@ -79,7 +79,7 @@ function ReportCardsPage() {
                                                             className="rounded-2xl border border-secondary/20 bg-bg px-4 py-3"
                                                         >
                                                             <div className="flex items-center justify-between gap-3">
-                                                                <span className="text-sm font-semibold text-secondary">
+                                                                <span className="text-sm font-semibold text-secondary max-lg:[overflow-wrap:anywhere]">
                                                                     {employee.name}
                                                                 </span>
                                                                 <span className="text-sm font-semibold text-secondary">
@@ -88,7 +88,7 @@ function ReportCardsPage() {
                                                             </div>
                                                             {employee.levels.length > 0
                                                                 ? (
-                                                                    <p className="mt-2 text-xs text-secondary/70">
+                                                                    <p className="mt-2 text-xs text-secondary/70 max-lg:[overflow-wrap:anywhere]">
                                                                         {employee.levels
                                                                             .map((level) =>
                                                                                 `${level.level} (${level.count})`
@@ -124,7 +124,7 @@ function ReportCardsPage() {
                                         </div>
                                     )
                                     : null}
-                                <section className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
+                                <section className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md max-sm:p-4">
                                     <div className="flex flex-wrap items-baseline justify-between gap-3">
                                         <h3 className="text-lg font-semibold">
                                             Lesson Block Overview
@@ -140,7 +140,7 @@ function ReportCardsPage() {
                                                 className="rounded-2xl border border-secondary/20 bg-bg px-4 py-3"
                                             >
                                                 <div className="flex items-center justify-between gap-3">
-                                                    <span className="text-sm font-semibold text-secondary">
+                                                    <span className="text-sm font-semibold text-secondary max-lg:[overflow-wrap:anywhere]">
                                                         {entry.level}
                                                     </span>
                                                     <span className="text-sm font-semibold text-secondary">
@@ -160,10 +160,10 @@ function ReportCardsPage() {
                                         {instructorSummaries.map((summary) => (
                                             <div
                                                 key={`instructor-${summary.name}`}
-                                                className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md"
+                                                className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md max-sm:p-4"
                                             >
                                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                                    <h4 className="text-base font-semibold">
+                                                    <h4 className="text-base font-semibold max-lg:[overflow-wrap:anywhere]">
                                                         {summary.name}
                                                     </h4>
                                                     <span className="text-sm font-semibold text-secondary/80">
@@ -177,7 +177,7 @@ function ReportCardsPage() {
                                                             className="rounded-2xl border border-secondary/20 bg-bg px-4 py-2"
                                                         >
                                                             <div className="flex items-center justify-between gap-3">
-                                                                <span className="text-sm font-semibold text-secondary">
+                                                                <span className="text-sm font-semibold text-secondary max-lg:[overflow-wrap:anywhere]">
                                                                     {level.level}
                                                                 </span>
                                                                 <span className="text-sm font-semibold text-secondary">
