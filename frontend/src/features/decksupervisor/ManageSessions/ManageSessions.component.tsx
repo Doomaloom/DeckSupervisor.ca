@@ -26,7 +26,7 @@ function ManageSessionsPage() {
                 )
                 : (
                     <form
-                        className="flex flex-col gap-6"
+                        className="flex flex-col gap-6 max-lg:[&_select]:min-w-0 max-lg:[&_select]:min-h-11 max-lg:[&_input]:min-h-11 max-lg:[&_input]:text-base max-lg:[&_button]:min-h-11"
                         onSubmit={form.handleUpdateSession}
                     >
                         <section
