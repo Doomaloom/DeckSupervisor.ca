@@ -1,6 +1,6 @@
 // Completion-audit regressions. Unlike Results.test.tsx these leave lib/resultsApi unmocked and
 // intercept fetch, so every assertion is made against the real request the browser would send.
-import {render,screen,waitFor,within} from '@testing-library/react';
+import {act,render,screen,waitFor,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {webcrypto} from 'node:crypto';
@@ -376,4 +376,187 @@ it('prints filled report cards for a class, one swimmer, or every instructor, on
  await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(3));
  expect(screen.getByText('Printed 1 of 2 classes.')).toBeVisible();
  expect(calls.every(c=>c.method==='GET')).toBe(true);
+});
+
+it('lets an instructor tick a whole skill on a swimmer’s report card and saves it as three valid, fully successful attempts',async()=>{
+ server.results=results([]);
+ // The fake server now keeps what it accepts, so the refresh after saving shows the new attempts.
+ server.submit=c=>{const op=c.body.operations[0],prev=server.results.records.find(r=>r.recordId===op.recordId);
+  const success=op.payload.results.every((x:any)=>x.status==='successful');
+  server.results={...server.results,records:[...server.results.records.filter(r=>r.recordId!==op.recordId),{...op,revision:(prev?.revision??0)+1,deleted:false,success,updatedAt:op.payload.submittedAt}]};
+  return {status:200,body:{schemaVersion:1,receipts:[{operationId:op.operationId,status:'accepted',revision:1}]}};};
+ const skill='Splash1:1',skills=curriculum.skills as Record<string,string>,criteria=curriculum.criteria as Record<string,string>,ids=Object.keys(criteria).filter(id=>id.startsWith(`${skill}:`));
+ const user=userEvent.setup();show(false);
+ expect(await screen.findByText('Report cards: 0 of 1 swimmers have marks · 1 without a report card')).toBeVisible();
+ await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+ const dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+ expect(within(dialog).getByRole('button',{name:'Save marks'})).toBeDisabled();
+ await user.click(within(within(dialog).getByRole('region',{name:skills[skill]})).getByRole('checkbox',{name:skills[skill]}));
+ await user.click(within(dialog).getByRole('button',{name:'Save marks'}));
+ await waitFor(()=>expect(sent('POST','/results')).toHaveLength(3));
+ const ops=sent('POST','/results').map(c=>c.body.operations[0]);
+ for(const op of ops){
+  expect(sent('POST','/results').find(c=>c.body.operations[0]===op)!.body.operations).toHaveLength(1);
+  expect(op).toMatchObject({classId:'class-one',enrollmentId:'enrollment-h',kind:'attempt',action:'upsert',baseRevision:0,lessonDate:'2026-09-11',curriculumVersion:V,payload:{skillId:skill}});
+  expect(op.payload.results).toEqual(ids.map(subskillId=>({subskillId,status:'successful'}))); // every criterion once
+ }
+ expect(new Set(ops.map(o=>o.recordId)).size).toBe(3);expect(new Set(ops.map(o=>o.operationId)).size).toBe(3);
+ expect(await screen.findByText('Saved marks for Harrold.')).toBeVisible();
+ const row=screen.getByText('Harrold',{selector:'strong'}).closest('li')!;
+ await waitFor(()=>expect(row).toHaveTextContent('1 skill at 3 / 3'));
+ expect(screen.getByText('Report cards: 1 of 1 swimmers have marks · 1 without a report card')).toBeVisible();
+ // The popup stays open with the saved ticks and nothing left to save.
+ const after=screen.getByRole('dialog',{name:'Mark report card: Harrold'});
+ expect(within(after).getByRole('checkbox',{name:skills[skill]})).toBeChecked();
+ expect(within(after).getByText(/No pending changes/)).toBeVisible();
+ expect(within(after).getByRole('button',{name:'Save marks'})).toBeDisabled();
+ expectNoPersonalData();
+});
+
+it('prints the swimmer’s card after saving, and still saves when the print window is blocked',async()=>{
+ mocks.cards.mockReset();server.results=results([]);
+ server.submit=c=>{const op=c.body.operations[0];server.results={...server.results,records:[...server.results.records,{...op,revision:1,deleted:false,success:op.payload.results.every((x:any)=>x.status==='successful'),updatedAt:op.payload.submittedAt}]};return {status:200,body:{schemaVersion:1,receipts:[{operationId:op.operationId,status:'accepted',revision:1}]}};};
+ const skills=curriculum.skills as Record<string,string>;
+ const user=userEvent.setup();show(false);
+ const tick=async()=>{const dialog=screen.getByRole('dialog',{name:'Mark report card: Harrold'});await user.click(within(dialog).getByRole('checkbox',{name:skills['Splash1:1']}));return dialog;};
+ await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+ mocks.popup.mockReturnValue(null); // blocked
+ await user.click(within(await tick()).getByRole('button',{name:'Save and print card'}));
+ await waitFor(()=>expect(sent('POST','/results')).toHaveLength(3));
+ expect(await screen.findByText('Allow popups to print report cards.')).toBeVisible();expect(screen.getByText('Saved marks for Harrold.')).toBeVisible();
+ expect(mocks.cards).not.toHaveBeenCalled();
+ await waitFor(()=>expect(within(screen.getByRole('dialog',{name:'Mark report card: Harrold'})).getByRole('checkbox',{name:skills['Splash1:1']})).toBeChecked());
+ const win={close:vi.fn()};mocks.popup.mockReturnValue(win);mocks.cards.mockResolvedValue(undefined);
+ const dialog=screen.getByRole('dialog',{name:'Mark report card: Harrold'});
+ await user.click(within(dialog).getByRole('checkbox',{name:skills['Splash1:2']}));
+ await user.click(within(dialog).getByRole('button',{name:'Save and print card'}));
+ await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(1));
+ const html=mocks.cards.mock.calls[0][0] as string;
+ expect(mocks.cards.mock.calls[0][1]).toBe(win);
+ expect(html).toContain('data-criterion="Splash1:1:1"');expect(html.match(/class="rc-page"/g)).toHaveLength(2);expect(html).toContain('Harrold');expect(html).not.toContain('Johnny');
+});
+
+/** The fake server keeps what it accepts (upsert by record id), like the other marking tests. */
+const keepAccepted=(c:Call)=>{const op=c.body.operations[0],prev=server.results.records.find(r=>r.recordId===op.recordId);
+ server.results={...server.results,records:[...server.results.records.filter(r=>r.recordId!==op.recordId),{...op,revision:(prev?.revision??0)+1,deleted:false,success:op.payload.results.every((x:any)=>x.status==='successful'),updatedAt:op.payload.submittedAt}]};
+ return {status:200,body:{schemaVersion:1,receipts:[{operationId:op.operationId,status:'accepted',revision:1}]}};};
+
+it('stops offering the marks of a swimmer who is no longer in the class once a refresh shows it',async()=>{
+ server.results=results([]);
+ const user=userEvent.setup();show(false);
+ await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+ const dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+ expect(within(dialog).getByRole('button',{name:'Save marks'})).toBeVisible();
+ server.registry!.courses[0].swimmers[0].active=false;
+ await user.click(screen.getByRole('button',{name:'Refresh submissions'}));
+ await waitFor(()=>expect(within(screen.getByRole('dialog',{name:'Mark report card: Harrold'})).getByText('Harrold is no longer in this class, so their report card cannot be marked here.')).toBeVisible());
+ const after=screen.getByRole('dialog',{name:'Mark report card: Harrold'});
+ expect(within(after).queryByRole('checkbox')).not.toBeInTheDocument();expect(within(after).queryByRole('button',{name:'Save marks'})).not.toBeInTheDocument();expect(within(after).queryByRole('button',{name:'Save and print card'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('reloads what was saved when a marking save fails partway, and keeps the error visible',async()=>{
+ server.results=results([]);let posts=0;
+ server.submit=c=>++posts===4?{status:200,body:{schemaVersion:1,receipts:[{operationId:c.body.operations[0].operationId,status:'rejected',revision:0,reason:'The class is locked'}]}}:keepAccepted(c);
+ const skills=curriculum.skills as Record<string,string>,criteria=curriculum.criteria as Record<string,string>,idsOf=(skill:string)=>Object.keys(criteria).filter(id=>id.startsWith(`${skill}:`));
+ const user=userEvent.setup();show(false);
+ await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+ const dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+ await user.click(within(dialog).getByRole('checkbox',{name:skills['Splash1:1']}));await user.click(within(dialog).getByRole('checkbox',{name:skills['Splash1:2']}));
+ expect(within(dialog).getByText(/pending changes/)).toHaveTextContent(`${idsOf('Splash1:1').length+idsOf('Splash1:2').length} pending changes`);
+ const before=calls.length;
+ await user.click(within(dialog).getByRole('button',{name:'Save marks'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('The class is locked');
+ expect(sent('POST','/results')).toHaveLength(4);
+ // The saved part is reloaded after the failure: the popup shows the first skill as saved and nothing pending, not the stale edits.
+ expect(calls.slice(before).findIndex(c=>c.method==='GET'&&/\/results\?classId=/.test(c.url))).toBeGreaterThan(calls.slice(before).filter(c=>c.method==='POST').length-1);
+ await waitFor(()=>expect(within(screen.getByRole('dialog',{name:'Mark report card: Harrold'})).getByText(/No pending changes/)).toBeVisible());
+ const after=screen.getByRole('dialog',{name:'Mark report card: Harrold'});
+ expect(within(after).getByRole('checkbox',{name:skills['Splash1:1']})).toBeChecked();expect(within(after).getByRole('checkbox',{name:skills['Splash1:2']})).not.toBeChecked();
+ expect(screen.getByRole('alert')).toHaveTextContent('The class is locked');
+});
+
+it('closes the print window it opened when Save and print does not run because another action is already in flight',async()=>{
+ server.results=results([]);server.submit=keepAccepted;mocks.cards.mockReset().mockResolvedValue(undefined);
+ const skills=curriculum.skills as Record<string,string>,first={close:vi.fn()},second={close:vi.fn()};
+ const user=userEvent.setup();show(false);
+ await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+ const dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+ await user.click(within(dialog).getByRole('checkbox',{name:skills['Splash1:1']}));
+ mocks.popup.mockReset().mockReturnValueOnce(first).mockReturnValueOnce(second);
+ const button=within(dialog).getByRole('button',{name:'Save and print card'});
+ act(()=>{button.click();button.click();}); // the second press arrives before the busy state has disabled the button
+ await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(1));
+ await waitFor(()=>expect(second.close).toHaveBeenCalledTimes(1));
+ expect(mocks.cards.mock.calls[0][1]).toBe(first);expect(first.close).not.toHaveBeenCalled();
+ expect(sent('POST','/results')).toHaveLength(3);
+});
+
+/** The page disables its buttons until the first load has finished; clicking one earlier does nothing. */
+const ready=async(name:string)=>{const b=await screen.findByRole('button',{name});await waitFor(()=>expect(b).toBeEnabled());return b;};
+
+it('hides Mark for a swimmer who cannot be marked and leaves them out of the report card line',async()=>{
+ server.results=results([]);
+ show();
+ expect(await screen.findByText('Report cards: 0 of 1 swimmers have marks · 1 without a report card')).toBeVisible();
+ expect(screen.getByRole('button',{name:'Mark report card for Harrold'})).toBeVisible();
+ expect(screen.queryByRole('button',{name:/Mark report card for Unresolved student/})).not.toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Open skill progress for Unresolved student (enrollme)'})).toBeVisible();
+});
+
+it('prints the report cards of everyone who can be printed, lists who was skipped, and still blocks on unresolved conflicts',async()=>{
+ mocks.cards.mockReset().mockResolvedValue(undefined);
+ server.results=results([]);
+ const user=userEvent.setup();show();
+ await user.click(await ready('Print report cards for 004201'));
+ await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(1));
+ const doc=new DOMParser().parseFromString(mocks.cards.mock.calls[0][0],'text/html');
+ expect([...doc.querySelectorAll('[data-field="participant"]')].map(f=>f.textContent)).toEqual(['Harrold']);
+ const notice=screen.getByText('Swimmers not printed:').closest('div')!;
+ expect(within(notice).getByText(/^004201 Splash 1 : 16:00 \(.+\): Unresolved student \(enrollme\) \(name not resolved yet\)$/)).toBeVisible();
+ expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+ // The batch buttons list the skipped swimmers per class as well.
+ await user.click(await ready('Print all report cards'));
+ await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(2));
+ expect(screen.getByText('Printed 1 of 1 classes.')).toBeVisible();expect(screen.getByText(/Unresolved student \(enrollme\) \(name not resolved yet\)/)).toBeVisible();
+ // The single-swimmer print of an unresolved swimmer keeps its clear error.
+ await user.click(screen.getByRole('button',{name:'Open skill progress for Unresolved student (enrollme)'}));
+ await user.click(await ready('Print report card'));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Load and reconcile every student name before printing.');
+ expect(mocks.cards).toHaveBeenCalledTimes(2);
+ await user.click(screen.getByRole('button',{name:'Close skill progress'}));
+ // Unresolved conflicts still refuse the class.
+ server.results=results([],{conflicts:[{id:'conflict-one',operation:{...attempt(),operationId:'incoming-op'},current:null,resolved:false}]});
+ await user.click(screen.getByRole('button',{name:'Refresh submissions'}));
+ await screen.findByText('Conflicts requiring review');await screen.findAllByRole('button',{name:'Accept incoming'});
+ await user.click(await ready('Print report cards for 004201'));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Resolve this class’s conflicts before printing.');
+ expect(mocks.cards).toHaveBeenCalledTimes(2);
+ // Completed sheets keep their rule: every swimmer must resolve.
+ await user.click(await ready('Print completed sheet for 004201'));
+ expect(await screen.findByRole('alert')).toHaveTextContent(/Resolve this class|reconcile every student/);
+});
+
+it('prints the card from what is saved with the Print card button, whatever is pending, and asks before discarding edits',async()=>{
+ mocks.cards.mockReset().mockResolvedValue(undefined);
+ server.results=results([1,2,3].map(i=>attempt({recordId:`ok-${i}`,enrollmentId:'enrollment-h',payload:{...attempt().payload,skillId:'Splash1:1',results:[{subskillId:'Splash1:1:1',status:'successful'}]},success:true})));
+ const skills=curriculum.skills as Record<string,string>;
+ const user=userEvent.setup();show(false);
+ await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+ const dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+ await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Print card'})).toBeEnabled());
+ await user.click(within(dialog).getByRole('button',{name:'Print card'}));
+ await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(1));
+ expect(mocks.cards.mock.calls[0][0]).toContain('data-criterion="Splash1:1:1"');
+ // A pending (unsaved) change is not printed, and closing the popup asks first.
+ await user.click(within(dialog).getByRole('checkbox',{name:skills['Splash1:2']}));
+ expect(within(dialog).getByText(/not printed/)).toBeVisible();
+ await user.click(within(dialog).getByRole('button',{name:'Print card'}));
+ await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(2));
+ expect(sent('POST','/results')).toHaveLength(0);
+ await user.keyboard('{Escape}');
+ expect(within(dialog).getByRole('alertdialog')).toHaveTextContent('Discard');
+ expect(screen.getByRole('dialog',{name:'Mark report card: Harrold'})).toBeVisible();
+ await user.click(within(dialog).getByRole('button',{name:'Discard changes'}));
+ expect(screen.queryByRole('dialog',{name:'Mark report card: Harrold'})).not.toBeInTheDocument();
 });

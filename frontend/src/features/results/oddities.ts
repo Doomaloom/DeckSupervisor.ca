@@ -82,51 +82,80 @@ const newer=(a:ResultRecord,b:ResultRecord)=>b.lessonDate.localeCompare(a.lesson
 const dateList=(ds:string[])=>[...new Set(ds)].sort().join(', ');
 const setStatus=(results:NonNullable<ResultPayload['results']>,ids:string[],status:'successful'|'not_yet')=>results.map(x=>ids.includes(x.subskillId)?{...x,status}:x);
 const previousText=previous.criteria as Record<string,string>;
+/** Whether an existing attempt's own stored timing agrees with flipping this box of a timed skill to successful: :3 needs the time within the benchmark, :2 needs every lap completed, any other box is free. */
+const timingAllows=(r:{timed?:ResultPayload['timed']},criterionId:string,skillId:string,limit:number)=>{const t=r.timed;return criterionId===timeMetCriterion(skillId)?t!==undefined&&t.elapsedMs<=limit:criterionId===distanceCriterion(skillId)?t!==undefined&&t.lapsCompleted===t.lapsRequired:true;};
 const quoted=(text:string)=>`"${text.trim().replace(/:$/,'').trim()}"`;
 
+/** How the tick/untick core words its `changes` and `warnings`: per criterion (skill name and criterion label) and per skill. Defaults to the curriculum wording. */
+export type PlanNames={criterion:(criterionId:string)=>{skill:string;label:string};skill:(skillId:string)=>string};
+export type CriteriaChange={classId:string;enrollmentId:string;toTick:string[];toUntick:string[]};
+export type CriteriaPlanOptions={
+ names?:PlanNames;
+ /** Skills whose success count is reported (defaults to the skills of toTick and toUntick, in that order). */
+ skills?:string[];
+ /** Further criteria the caller already accounts for; they are not listed as "other subskills" that lose a mark through an edited old record. */
+ related?:string[];
+ /** The `timed` object of an attempt added for a timed skill, from the boxes marked on it. When absent, timed skills cannot get new attempts (the server requires `timed` on every attempt of them). */
+ timed?:(skillId:string,marked:ReadonlySet<string>)=>NonNullable<ResultPayload['timed']>;
+ /** Skills that must read complete (3 successful attempts) afterwards, each with every box wanted: after the flips, further attempts carrying every `alsoMark` box are added until they have 3 successful ones. Only for skills that change in this plan. */
+ completeSkills?:string[];
+ /** Extra criteria to mark successful on the attempts added for a skill (for example boxes already ticked, so a whole-skill tick yields fully successful attempts). */
+ alsoMark?:(skillId:string)=>string[];
+ /** When true, on a timed skill a box is only flipped to successful on an existing attempt whose own stored timing agrees: "time met" (:3) needs elapsedMs within the benchmark and the distance box (:2) needs every lap completed (other boxes are free); other attempts are not flip candidates (new attempts are added instead). */
+ respectTimes?:boolean;
+};
+export type CriteriaPlan={possible:boolean;operations:ResultOperation[];changes:string[];warnings:string[]};
+const defaultNames:PlanNames={criterion:id=>({skill:skillNames[skillOf(id)]??skillOf(id),label:(criteriaText[id]??id).trim().replace(/:$/,'').trim()}),skill:id=>skillNames[id]??id};
+
 /**
- * Plans the corrections that make every criterion of the oddity's group agree: ticked (3 successful marks) or not ticked (at most 2).
- * Takes the stored records. Marks are counted on current-version plus translated old-version attempts, but only real records
- * are edited, each as an ordinary upsert (one per record) that keeps its audit history. Nothing is sent here.
- *  - tick: flips not-yet marks on current-version attempts, then adds current-version supervisor attempts (every subskill of the skill).
+ * Tick/untick core shared by the oddity fix and report card marking. Takes the stored records of one swimmer (class + enrollment)
+ * and the criteria that must become ticked (3 successful marks) or not ticked (at most 2). Marks are counted on current-version plus translated
+ * old-version attempts, but only real records are edited, each as an ordinary upsert (one per record) that keeps its audit history. Nothing is sent here.
+ *  - tick: flips not-yet marks on current-version attempts, then adds current-version supervisor attempts (every subskill of the skill);
+ *    criteria of one skill that are ticked together share the added attempts.
  *  - untick: a mark that comes from a translated old attempt is removed by setting the old subskills it comes from to not yet on that
  *    old record (in its own version, keeping its other criteria); a warning names the other current subskills those old subskills feed.
  */
-export function planOddityFix(oddity:Oddity,records:ResultRecord[],direction:FixDirection,context:FixContext):FixPlan{
- const originals=records.filter(r=>!r.deleted&&r.kind==='attempt'&&r.classId===oddity.classId&&r.enrollmentId===oddity.enrollmentId&&!!r.payload.skillId&&(r.curriculumVersion===context.curriculumVersion||r.curriculumVersion===PREVIOUS_CURRICULUM_VERSION)).sort(newer);
+export function planCriteriaChanges(change:CriteriaChange,records:ResultRecord[],context:FixContext,options:CriteriaPlanOptions={}):CriteriaPlan{
+ const {classId,enrollmentId}=change,{timed:timedFor,alsoMark}=options,names=options.names??defaultNames;
+ const originals=records.filter(r=>!r.deleted&&r.kind==='attempt'&&r.classId===classId&&r.enrollmentId===enrollmentId&&!!r.payload.skillId&&(r.curriculumVersion===context.curriculumVersion||r.curriculumVersion===PREVIOUS_CURRICULUM_VERSION)).sort(newer);
  const work=new Map(originals.map(r=>[r.recordId,r.payload.results??[]])),touched=new Set<string>();
  /** Current view of the swimmer's attempts: edited records recomputed, old ones translated again from their edited form. */
  const view=():CurrentRecord[]=>toCurrentRecords(originals.map(r=>touched.has(r.recordId)?{...r,payload:{...r.payload,results:work.get(r.recordId)},success:attemptSucceeds({...r.payload,results:work.get(r.recordId)})}:r)).filter(r=>r.curriculumVersion===context.curriculumVersion);
  const changes:string[]=[],warnings:string[]=[];
+ const warn=(text:string)=>{if(!warnings.includes(text))warnings.push(text);};
  const marks=(skillId:string,id:string)=>view().filter(r=>r.payload.skillId===skillId&&r.payload.results?.some(x=>x.subskillId===id&&x.status==='successful'));
  const successes=(skillId:string)=>view().filter(r=>r.payload.skillId===skillId&&r.success).length;
- const skillsOf=[...new Set(oddity.criteria.map(c=>c.skillId))];
+ const skillsOf=options.skills??[...new Set([...change.toTick,...change.toUntick].map(skillOf))];
  const before=new Map(skillsOf.map(s=>[s,successes(s)]));
  const addedBySkill=new Map<string,string[][]>();
  const editedOld=new Map<string,Set<string>>();
  let impossible=false;
- for(const c of oddity.criteria){
-  const have=marks(c.skillId,c.criterionId).length,name=`${c.skillName}: "${oddity.label}"`;
-  if(direction==='tick'&&c.ticked||direction==='untick'&&!c.ticked)continue;
-  if(direction==='tick'){
+ for(const [criterionId,tick] of [...change.toTick.map(id=>[id,true] as const),...change.toUntick.map(id=>[id,false] as const)]){
+  const skillId=skillOf(criterionId),have=marks(skillId,criterionId).length,named=names.criterion(criterionId),name=`${named.skill}: "${named.label}"`;
+  if(tick){
    const need=CRITERION_TICK_THRESHOLD-have;if(need<=0)continue;
-   const flips=view().filter(r=>!isTranslated(r)&&r.payload.skillId===c.skillId&&!r.payload.results?.some(x=>x.subskillId===c.criterionId&&x.status==='successful')).slice(0,need);
-   for(const r of flips){work.set(r.recordId,setStatus(work.get(r.recordId)!,[c.criterionId],'successful'));touched.add(r.recordId);}
+   const limit=TIMED_SKILLS.get(skillId),guard=options.respectTimes&&limit!==undefined;
+   const flips=view().filter(r=>!isTranslated(r)&&r.payload.skillId===skillId&&!r.payload.results?.some(x=>x.subskillId===criterionId&&x.status==='successful')&&(!guard||timingAllows(r.payload,criterionId,skillId,limit!))).slice(0,need);
+   for(const r of flips){work.set(r.recordId,setStatus(work.get(r.recordId)!,[criterionId],'successful'));touched.add(r.recordId);}
    if(flips.length)changes.push(`${name}: mark achieved on ${flips.length} existing attempt${flips.length===1?'':'s'} dated ${dateList(flips.map(r=>r.lessonDate))}`);
    const missing=need-flips.length;
    if(missing>0){
-    if(TIMED_SKILLS.has(c.skillId)){impossible=true;warnings.push(`${c.skillName} is a timed benchmark. New attempts cannot be added for it, and its existing attempts cannot reach ${CRITERION_TICK_THRESHOLD} achieved marks for "${oddity.label}".`);continue;}
-    const list=addedBySkill.get(c.skillId)??[];addedBySkill.set(c.skillId,list);
-    for(let i=0;i<missing;i++)(list[i]??=[]).push(c.criterionId);
+    if(TIMED_SKILLS.has(skillId)&&!timedFor){
+     impossible=true;
+     warn(`${named.skill} is a timed benchmark. New attempts cannot be added for it, and its existing attempts cannot reach ${CRITERION_TICK_THRESHOLD} achieved marks for "${named.label}".`);continue;
+    }
+    const list=addedBySkill.get(skillId)??[];addedBySkill.set(skillId,list);
+    for(let i=0;i<missing;i++)(list[i]??=[]).push(criterionId);
    }
   }else{
    const flipCount=have-(CRITERION_TICK_THRESHOLD-1);if(flipCount<=0)continue;
-   const candidates=marks(c.skillId,c.criterionId).sort((a,b)=>Number(b.success)-Number(a.success)||newer(a,b)),flips=candidates.slice(0,flipCount);
+   const candidates=marks(skillId,criterionId).sort((a,b)=>Number(b.success)-Number(a.success)||newer(a,b)),flips=candidates.slice(0,flipCount);
    const real=flips.filter(r=>!isTranslated(r)),old=flips.filter(isTranslated);
-   for(const r of real){work.set(r.recordId,setStatus(work.get(r.recordId)!,[c.criterionId],'not_yet'));touched.add(r.recordId);}
+   for(const r of real){work.set(r.recordId,setStatus(work.get(r.recordId)!,[criterionId],'not_yet'));touched.add(r.recordId);}
    if(real.length)changes.push(`${name}: mark not yet on ${real.length} attempt${real.length===1?'':'s'} dated ${dateList(real.map(r=>r.lessonDate))}`);
    for(const r of old){
-    const source=originals.find(o=>o.recordId===r.translatedFrom)!,rule=curriculumMigration.subskills[c.criterionId],oldSkill=source.payload.skillId!;
+    const source=originals.find(o=>o.recordId===r.translatedFrom)!,rule=curriculumMigration.subskills[criterionId],oldSkill=source.payload.skillId!;
     const marked=(work.get(source.recordId)??[]).filter(x=>x.status==='successful').map(x=>x.subskillId);
     // A box with no old criterion ticks with the old skill's success; one successful old subskill less makes that attempt not successful.
     const ids=rule?.from.length?rule.from.filter(id=>marked.includes(id)):marked.slice(0,1);
@@ -137,36 +166,59 @@ export function planOddityFix(oddity:Oddity,records:ResultRecord[],direction:Fix
    }
   }
  }
+ const named=new Set([...change.toTick,...change.toUntick,...options.related??[]]);
  for(const [recordId,ids] of editedOld){
   const source=originals.find(o=>o.recordId===recordId)!,oldSkill=source.payload.skillId!,list=[...ids];
   // Every current subskill fed by the edited old subskills loses that mark too, not only the one being fixed.
-  const others=Object.entries(curriculumMigration.skills).filter(([,olds])=>olds.includes(oldSkill)).map(([s])=>s).flatMap(s=>Object.keys(criteriaText).filter(id=>skillOf(id)===s&&!oddity.criteria.some(c=>c.criterionId===id)&&curriculumMigration.subskills[id]?.from.some(f=>list.includes(f))));
+  const others=Object.entries(curriculumMigration.skills).filter(([,olds])=>olds.includes(oldSkill)).map(([s])=>s).flatMap(s=>Object.keys(criteriaText).filter(id=>skillOf(id)===s&&!named.has(id)&&curriculumMigration.subskills[id]?.from.some(f=>list.includes(f))));
   warnings.push(`This also changes the original ${skillNameFor(PREVIOUS_CURRICULUM_VERSION,oldSkill)} record dated ${source.lessonDate}, which was saved in the previous curriculum: ${list.map(id=>quoted(previousText[id]??id)).join(', ')} ${list.length===1?'is':'are'} set to not yet there.${others.length?` Other subskills fed by ${list.length===1?'it':'them'} lose their mark from that attempt too: ${others.map(id=>`${skillNames[skillOf(id)]??skillOf(id)}: ${quoted(criteriaText[id])}`).join('; ')}.`:''}`);
+ }
+ if(!impossible)for(const skillId of options.completeSkills??[]){
+  if(!skillsOf.includes(skillId)||(TIMED_SKILLS.has(skillId)&&!timedFor))continue;
+  // Flips can leave attempts that still do not count (for example a lap not completed); top up with attempts that carry every wanted box.
+  const list=addedBySkill.get(skillId)??[],lacking=CRITERION_TICK_THRESHOLD-successes(skillId)-list.length;
+  if(lacking>0){for(let i=0;i<lacking;i++)list.push([]);addedBySkill.set(skillId,list);}
  }
  const latest=[...context.lessonDates].sort().pop(),additions:ResultOperation[]=[];
  if(addedBySkill.size&&!latest){impossible=true;warnings.push('The class has no lesson dates, so supervisor attempts cannot be added.');}
  else if(!impossible)for(const [skillId,attempts] of addedBySkill){
-  const ids:string[]=[];
-  for(const marked of attempts){
-   const stamp=context.now(),recordId=context.newId();ids.push(recordId);
-   additions.push({operationId:context.newId(),sessionId:context.sessionId,datasetId:context.datasetId,classId:oddity.classId,enrollmentId:oddity.enrollmentId,recordId,kind:'attempt',action:'upsert',baseRevision:0,lessonDate:latest!,curriculumVersion:context.curriculumVersion,
-    payload:{skillId,createdAt:stamp,submittedAt:stamp,results:skillCriteria(skillId).map(subskillId=>({subskillId,status:marked.includes(subskillId)?'successful' as const:'not_yet' as const}))}});
+  const extra=alsoMark?.(skillId)??[];
+  for(const attempt of attempts){
+   const stamp=context.now(),recordId=context.newId(),marked=new Set([...attempt,...extra]);
+   const results=skillCriteria(skillId).map(subskillId=>({subskillId,status:marked.has(subskillId)?'successful' as const:'not_yet' as const}));
+   // Timed skills carry a timing derived by the caller from the boxes marked on this attempt.
+   const timed=TIMED_SKILLS.has(skillId)&&timedFor?{timed:timedFor(skillId,marked)}:{};
+   additions.push({operationId:context.newId(),sessionId:context.sessionId,datasetId:context.datasetId,classId,enrollmentId,recordId,kind:'attempt',action:'upsert',baseRevision:0,lessonDate:latest!,curriculumVersion:context.curriculumVersion,
+    payload:{skillId,createdAt:stamp,submittedAt:stamp,results,...timed}});
   }
-  changes.push(`${skillNameOf(oddity,skillId)}: adds ${attempts.length} supervisor attempt${attempts.length===1?'':'s'} dated ${latest}`);
+  changes.push(`${names.skill(skillId)}: adds ${attempts.length} supervisor attempt${attempts.length===1?'':'s'} dated ${latest}`);
  }
- if(impossible)return {direction,possible:false,operations:[],changes:[],warnings};
+ if(impossible)return {possible:false,operations:[],changes:[],warnings};
  for(const s of skillsOf){
-  const now=successes(s)+(addedBySkill.get(s)?.filter(m=>m.length===skillCriteria(s).length).length??0),was=before.get(s)!;
-  if(direction==='tick'&&was<CRITERION_TICK_THRESHOLD&&now>=CRITERION_TICK_THRESHOLD)changes.push(`${skillNameOf(oddity,s)}: reaches ${CRITERION_TICK_THRESHOLD} of ${CRITERION_TICK_THRESHOLD} successful attempts, so the whole skill counts as complete.`);
-  if(direction==='untick'&&was>=CRITERION_TICK_THRESHOLD&&now<CRITERION_TICK_THRESHOLD)warnings.push(`${skillNameOf(oddity,s)} will drop to ${now} of ${CRITERION_TICK_THRESHOLD} successful attempts, so the other criteria of that skill lose their tick too and the level result may become I.`);
+  const now=successes(s)+additions.filter(op=>op.payload.skillId===s&&attemptSucceeds(op.payload)).length,was=before.get(s)!;
+  if(was<CRITERION_TICK_THRESHOLD&&now>=CRITERION_TICK_THRESHOLD)changes.push(`${names.skill(s)}: reaches ${CRITERION_TICK_THRESHOLD} of ${CRITERION_TICK_THRESHOLD} successful attempts, so the whole skill counts as complete.`);
+  if(was>=CRITERION_TICK_THRESHOLD&&now<CRITERION_TICK_THRESHOLD)warnings.push(`${names.skill(s)} will drop to ${now} of ${CRITERION_TICK_THRESHOLD} successful attempts, so the other criteria of that skill lose their tick too and the level result may become I.`);
  }
  const edits=originals.filter(r=>touched.has(r.recordId)).map(r=>{
   const {revision,deleted:_d,success:_s,updatedAt:_u,...old}=r;
   return {...old,operationId:context.newId(),baseRevision:revision,action:'upsert' as const,payload:{...r.payload,results:work.get(r.recordId)}};
  });
  const operations=[...edits,...additions];
- if(!operations.length)return {direction,possible:false,operations:[],changes:[],warnings:[...warnings,'Nothing needs to change.']};
- return {direction,possible:true,operations,changes,warnings};
+ if(!operations.length)return {possible:false,operations:[],changes:[],warnings:[...warnings,'Nothing needs to change.']};
+ return {possible:true,operations,changes,warnings};
+}
+/** The "distance completed" and "time met" criteria of a timed benchmark skill. */
+export const distanceCriterion=(skillId:string)=>`${skillId}:2`,timeMetCriterion=(skillId:string)=>`${skillId}:3`;
+
+/**
+ * Plans the corrections that make every criterion of the oddity's group agree: ticked (3 successful marks) or not ticked (at most 2).
+ * Thin caller of planCriteriaChanges with the oddity's own wording; timed skills cannot get new attempts here.
+ */
+export function planOddityFix(oddity:Oddity,records:ResultRecord[],direction:FixDirection,context:FixContext):FixPlan{
+ const ids=oddity.criteria.filter(c=>direction==='tick'?!c.ticked:c.ticked).map(c=>c.criterionId);
+ const names:PlanNames={criterion:id=>{const c=oddity.criteria.find(x=>x.criterionId===id)!;return {skill:c.skillName,label:oddity.label};},skill:id=>skillNameOf(oddity,id)};
+ const plan=planCriteriaChanges({classId:oddity.classId,enrollmentId:oddity.enrollmentId,toTick:direction==='tick'?ids:[],toUntick:direction==='untick'?ids:[]},records,context,{names,skills:[...new Set(oddity.criteria.map(c=>c.skillId))],related:oddity.criteria.map(c=>c.criterionId)});
+ return {direction,...plan};
 }
 const skillNameOf=(o:Oddity,skillId:string)=>o.criteria.find(c=>c.skillId===skillId)?.skillName??skillNames[skillId]??skillId;
 

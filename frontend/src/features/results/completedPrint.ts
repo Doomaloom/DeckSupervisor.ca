@@ -25,31 +25,49 @@ export function buildCompletedClass({course,swimmers,data}:CompletedClassInput):
    return {name:s.local!.name,enrollmentId:s.enrollmentId,results:{attendance,successfulAttempts:columnSuccesses(currentAttempts),currentAttempts}};})}};});
 }
 
-export type PrintBatch<T>={items:T[];printed:string[];skipped:{label:string;reason:string}[]};
+/** A swimmer left out of a report card print: how the list names them, why, and the plain sentence used when nobody at all could be printed. */
+export type SkippedSwimmer={name:string;reason:string;error:string};
+/** `swimmers` (report cards only) lists, per class that still printed, the swimmers who were left out of it. */
+export type PrintBatch<T>={items:T[];printed:string[];skipped:{label:string;reason:string}[];swimmers?:{label:string;skipped:SkippedSwimmer[]}[]};
 export type CompletedBatch=PrintBatch<AttendancePrintItem>;
 /** Prints every class that is ready and reports the rest instead of failing the whole batch. */
-export function buildBatch<I extends {label:string},T>(classes:I[],build:(c:I)=>T[]):PrintBatch<T>{
+export function buildBatch<I extends {label:string},T>(classes:I[],build:(c:I)=>T[]|{items:T[];skippedSwimmers:SkippedSwimmer[]}):PrintBatch<T>{
  const batch:PrintBatch<T>={items:[],printed:[],skipped:[]};
- for(const c of classes){try{batch.items.push(...build(c));batch.printed.push(c.label);}catch(e){batch.skipped.push({label:c.label,reason:e instanceof Error?e.message:String(e)});}}
+ for(const c of classes){try{const out=build(c),items=Array.isArray(out)?out:out.items;batch.items.push(...items);batch.printed.push(c.label);if(!Array.isArray(out)&&out.skippedSwimmers.length)(batch.swimmers??=[]).push({label:c.label,skipped:out.skippedSwimmers});}catch(e){batch.skipped.push({label:c.label,reason:e instanceof Error?e.message:String(e)});}}
  return batch;
 }
 export const buildCompletedBatch=(classes:(CompletedClassInput&{label:string})[])=>buildBatch(classes,buildCompletedClass);
 
+/** Unresolved conflicts of the class block every kind of printing. */
+const assertNoConflicts=({course,data}:Pick<CompletedClassInput,'course'|'data'>)=>{if(data.conflicts.some(c=>!c.resolved&&c.operation.classId===course.classId))throw new Error('Resolve this class’s conflicts before printing.');};
 /** Checks shared by completed sheets and report cards: no open conflicts, and every swimmer named. */
 export function assertClassPrintable({course,swimmers,data}:CompletedClassInput){
- if(data.conflicts.some(c=>!c.resolved&&c.operation.classId===course.classId))throw new Error('Resolve this class’s conflicts before printing.');
+ assertNoConflicts({course,data});
  if(!swimmers.length||swimmers.some(s=>!s.local))throw new Error('Load and reconcile every student name before printing.');
 }
 
-/** One filled report card per swimmer, on the card of the swimmer's own level. */
-export function buildReportCardClass(input:CompletedClassInput&{session:string;curriculumVersion:string}):ReportCardPrint[]{
- assertClassPrintable(input);
- const {course,swimmers,data,session,curriculumVersion}=input,date=[...course.lessonDates].sort().at(-1)??'';
- return swimmers.map(s=>{
-  const local=s.local!,level=findCurriculumLevel(local.level);
-  if(!level)throw new Error(`Choose a supported curriculum level for ${local.name}.`);
-  const map=reportCardMap(level.id);if(!map)throw new Error(`There is no report card scan for ${local.name}’s level (${level.id}) yet.`);
+export type ReportCardClass={items:ReportCardPrint[];skippedSwimmers:SkippedSwimmer[]};
+/**
+ * One filled report card per swimmer who has a resolvable name and a level with a card scan, on the card of the swimmer's own level.
+ * Other swimmers (unresolved, unsupported level such as Private, no scan) are skipped and listed; unresolved conflicts still refuse the
+ * class, and a class where nobody can be printed throws the reason (the swimmer's own sentence when there is just one).
+ */
+export function buildReportCards(input:CompletedClassInput&{session:string;curriculumVersion:string}):ReportCardClass{
+ assertNoConflicts(input);
+ const {course,swimmers,data,session,curriculumVersion}=input,date=[...course.lessonDates].sort().at(-1)??'',items:ReportCardPrint[]=[],skippedSwimmers:SkippedSwimmer[]=[];
+ if(!swimmers.length)throw new Error('There are no swimmers to print report cards for.');
+ for(const s of swimmers){
+  const local=s.local;
+  if(!local){skippedSwimmers.push({name:`Unresolved student (${s.enrollmentId.slice(0,8)})`,reason:'name not resolved yet',error:'Load and reconcile every student name before printing.'});continue;}
+  const level=findCurriculumLevel(local.level);
+  if(!level){skippedSwimmers.push({name:local.name,reason:`“${local.level}” is not a supported curriculum level`,error:`Choose a supported curriculum level for ${local.name}.`});continue;}
+  const map=reportCardMap(level.id);
+  if(!map){skippedSwimmers.push({name:local.name,reason:`no report card scan for ${level.id} yet`,error:`There is no report card scan for ${local.name}’s level (${level.id}) yet.`});continue;}
   const records=data.records.filter(r=>r.enrollmentId===s.enrollmentId&&r.classId===course.classId);
-  return {map,participant:local.name,instructor:local.course.instructor,date,session,marks:reportCardMarks(records,level.id,curriculumVersion)};
- });
+  items.push({map,participant:local.name,instructor:local.course.instructor,date,session,marks:reportCardMarks(records,level.id,curriculumVersion)});
+ }
+ if(!items.length)throw new Error(skippedSwimmers.length===1?skippedSwimmers[0].error:`No report cards can be printed: ${skippedSwimmers.map(s=>`${s.name} (${s.reason})`).join('; ')}.`);
+ return {items,skippedSwimmers};
 }
+/** The cards alone (see buildReportCards for who is skipped). */
+export const buildReportCardClass=(input:CompletedClassInput&{session:string;curriculumVersion:string}):ReportCardPrint[]=>buildReportCards(input).items;

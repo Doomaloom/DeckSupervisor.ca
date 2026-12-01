@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import current from './curriculum.json';
 import previous from './curriculum-previous.json';
 import migration from './curriculum-migration.json';
-import {buildCompletedClass,buildReportCardClass} from './completedPrint';
+import {buildBatch,buildCompletedClass,buildReportCardClass,buildReportCards} from './completedPrint';
 import {CURRENT_CURRICULUM_VERSION as NEW,PREVIOUS_CURRICULUM_VERSION as OLD} from './translate';
 import type {ResultRecord,Results} from '../../lib/resultsApi';
 
@@ -55,5 +55,38 @@ describe('a class whose results are all in the previous curriculum',()=>{
  it('refuses a class with results only in unknown versions',()=>{
   const unknown={...data([]),records:oldRecords.map(r=>({...r,curriculumVersion:'templates-older'}))};
   expect(()=>buildCompletedClass({course,swimmers,data:unknown})).toThrow(/current or previous curriculum/);
+ });
+});
+
+describe('report cards for a class with swimmers who cannot be printed',()=>{
+ const named=(id:string,name:string,level:string)=>({enrollmentId:id,local:{...local,name,level,enrollmentId:id}});
+ const mixed=[named('ok-1','Sam','Splash 1'),{enrollmentId:'ghost-0001-xyz'},named('priv','Pat','Splash Private'),named('ok-2','Alex','Splash 1')] as never;
+ const input=(swimmers:unknown,over:Partial<Results>={})=>({course,swimmers:swimmers as never,data:{...data(oldRecords),...over},session:'Fall 2026',curriculumVersion:NEW});
+ it('prints the swimmers it can and lists the others with a reason',()=>{
+  const built=buildReportCards(input(mixed));
+  expect(built.items.map(c=>c.participant)).toEqual(['Sam','Alex']);
+  expect(built.skippedSwimmers.map(s=>[s.name,s.reason])).toEqual([['Unresolved student (ghost-00)','name not resolved yet'],['Pat','“Splash Private” is not a supported curriculum level']]);
+  expect(buildReportCardClass(input(mixed))).toHaveLength(2);
+ });
+ it('skips a level that has no card scan',()=>{
+  const built=buildReportCards(input([named('ok-1','Sam','Splash 1'),named('x','Zed','Splash 10')]));
+  expect(built.items).toHaveLength(1);expect(built.skippedSwimmers).toHaveLength(1);expect(built.skippedSwimmers[0].name).toBe('Zed');
+ });
+ it('says why when nobody can be printed, with the swimmer’s own sentence when there is just one',()=>{
+  expect(()=>buildReportCards(input([{enrollmentId:'ghost-0001'}]))).toThrow('Load and reconcile every student name before printing.');
+  expect(()=>buildReportCards(input([named('priv','Pat','Splash Private')]))).toThrow('Choose a supported curriculum level for Pat.');
+  expect(()=>buildReportCards(input([{enrollmentId:'a1'},named('priv','Pat','Splash Private')]))).toThrow(/No report cards can be printed: Unresolved student \(a1\) \(name not resolved yet\); Pat/);
+  expect(()=>buildReportCards(input([]))).toThrow(/no swimmers/);
+ });
+ it('still refuses the whole class while a conflict is unresolved',()=>{
+  const conflict={id:'c',operation:{...rec('x',[]),classId:'class-one'},current:null,resolved:false};
+  expect(()=>buildReportCards(input(mixed,{conflicts:[conflict] as never}))).toThrow('Resolve this class’s conflicts before printing.');
+  expect(()=>buildReportCards(input(mixed,{conflicts:[{...conflict,resolved:true}]}))).not.toThrow();
+ });
+ it('collects the skipped swimmers per class in a batch, and completed sheets keep refusing unresolved swimmers',()=>{
+  const batch=buildBatch([{label:'A',...input(mixed)},{label:'B',...input([{enrollmentId:'g'}])}],buildReportCards);
+  expect(batch.printed).toEqual(['A']);expect(batch.items).toHaveLength(2);expect(batch.skipped.map(s=>s.label)).toEqual(['B']);
+  expect(batch.swimmers).toEqual([{label:'A',skipped:expect.arrayContaining([expect.objectContaining({name:'Pat'})])}]);
+  expect(()=>buildCompletedClass({course,swimmers:mixed,data:data(oldRecords)})).toThrow('Load and reconcile every student name before printing.');
  });
 });
