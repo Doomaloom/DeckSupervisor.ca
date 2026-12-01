@@ -47,7 +47,7 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                     <h2 className="text-lg font-semibold">Custom Rosters</h2>
                     <button
                         type="button"
-                        className="rounded-2xl bg-secondary px-4 py-2 text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                        className="rounded-2xl bg-secondary px-4 py-2 text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:min-h-11"
                         onClick={() => (isCreating
                             ? resetEditor()
                             : setIsCreating(true))}
@@ -104,7 +104,7 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                                         <div className="mt-3 flex flex-wrap gap-2">
                                             <button
                                                 type="button"
-                                                className="rounded-lg border border-secondary/40 px-3 py-1 text-sm transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                                                className="rounded-lg border border-secondary/40 px-3 py-1 text-sm transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:min-h-11"
                                                 onClick={() =>
                                                     rosterGroup &&
                                                     onPrintRoster(rosterGroup)}
@@ -113,7 +113,7 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                                             </button>
                                             <button
                                                 type="button"
-                                                className="rounded-lg border border-secondary/40 px-3 py-1 text-sm transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                                                className="rounded-lg border border-secondary/40 px-3 py-1 text-sm transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:min-h-11"
                                                 onClick={() =>
                                                     handleEditRoster(roster)}
                                             >
@@ -121,7 +121,7 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                                             </button>
                                             <button
                                                 type="button"
-                                                className="rounded-lg border border-danger/60 px-3 py-1 text-sm text-danger transition hover:-translate-y-0.5 hover:bg-danger hover:text-accent"
+                                                className="rounded-lg border border-danger/60 px-3 py-1 text-sm text-danger transition hover:-translate-y-0.5 hover:bg-danger hover:text-accent max-lg:min-h-11"
                                                 onClick={() =>
                                                     handleDeleteRoster(
                                                         roster.id,
@@ -166,7 +166,7 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                                 </h4>
                                 <button
                                     type="button"
-                                    className="rounded-lg border border-secondary/40 px-3 py-1 text-sm transition hover:-translate-y-0.5 hover:bg-bg"
+                                    className="rounded-lg border border-secondary/40 px-3 py-1 text-sm transition hover:-translate-y-0.5 hover:bg-bg max-lg:min-h-11"
                                     onClick={handleClearSelection}
                                 >
                                     Clear Selection
@@ -181,10 +181,11 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                                 {availableSourceRosters.map((roster) => (
                                     <label
                                         key={roster.code}
-                                        className="flex items-center gap-2 rounded-lg border border-secondary/20 bg-bg px-3 py-2 text-sm"
+                                        className="flex items-center gap-2 rounded-lg border border-secondary/20 bg-bg px-3 py-2 text-sm max-lg:min-h-11"
                                     >
                                         <input
                                             type="checkbox"
+                                            className="max-lg:size-5 max-lg:shrink-0"
                                             checked={selectedSourceCodes
                                                 .includes(roster.code)}
                                             onChange={() =>
@@ -226,7 +227,7 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                                                     </div>
                                                     <button
                                                         type="button"
-                                                        className="rounded-lg border border-secondary/40 px-2 py-1 text-xs transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                                                        className="rounded-lg border border-secondary/40 px-2 py-1 text-xs transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-lg:min-h-11"
                                                         onClick={() =>
                                                             handleSelectAll(
                                                                 roster,
@@ -241,10 +242,11 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                                                     ) => (
                                                         <label
                                                             key={student.id}
-                                                            className="flex items-center gap-2 text-sm"
+                                                            className="flex items-center gap-2 text-sm max-lg:min-h-11"
                                                         >
                                                             <input
                                                                 type="checkbox"
+                                                                className="max-lg:size-5 max-lg:shrink-0"
                                                                 checked={selectedStudentIds
                                                                     .includes(
                                                                         student
@@ -272,7 +274,7 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                         <div className="mt-6 flex flex-wrap items-center gap-3">
                             <button
                                 type="button"
-                                className="rounded-2xl bg-primary px-5 py-2 text-white transition hover:-translate-y-0.5 hover:bg-secondary"
+                                className="rounded-2xl bg-primary px-5 py-2 text-white transition hover:-translate-y-0.5 hover:bg-secondary max-lg:min-h-11"
                                 onClick={handleCreateCustomRoster}
                             >
                                 {editingRosterId
@@ -281,7 +283,7 @@ function CustomRostersPanel(props: CustomRostersPanelProps) {
                             </button>
                             <button
                                 type="button"
-                                className="rounded-2xl border border-secondary/60 px-5 py-2 text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
+                                className="rounded-2xl border border-secondary/60 px-5 py-2 text-secondary transition hover:-translate-y-0.5 hover:bg-bg max-lg:min-h-11"
                                 onClick={resetEditor}
                             >
                                 Cancel

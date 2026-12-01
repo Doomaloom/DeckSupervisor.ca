@@ -17,9 +17,9 @@ type SwitchBackDialogProps = {
 };
 
 const primaryClass =
-    "rounded-lg bg-primary px-3 py-1 text-white transition hover:-translate-y-0.5 hover:bg-secondary";
+    "rounded-lg bg-primary px-3 py-1 text-white transition hover:-translate-y-0.5 hover:bg-secondary max-lg:min-h-11";
 const outlineClass =
-    "rounded-lg border-2 border-secondary px-3 py-1 text-secondary hover:bg-bg";
+    "rounded-lg border-2 border-secondary px-3 py-1 text-secondary hover:bg-bg max-lg:min-h-11";
 
 // Asks before switching back to whole class, because it resets the swimmers
 // who have their own level.
@@ -81,7 +81,7 @@ function SwitchBackDialog(
                 aria-modal="true"
                 aria-labelledby={titleId}
                 data-component="switch-back-dialog"
-                className="w-full max-w-md rounded-2xl border-2 border-secondary/20 bg-accent p-6 shadow-xl"
+                className="w-full max-w-md rounded-2xl border-2 border-secondary/20 bg-accent p-6 shadow-xl max-lg:flex max-lg:max-h-full max-lg:flex-col"
             >
                 <h2 id={titleId} className="text-lg font-semibold text-secondary">
                     Use one level for the whole class?
@@ -92,7 +92,7 @@ function SwitchBackDialog(
                         : `These ${swimmers.length} swimmers have their own level.`}{" "}
                     They will be set to {classLevel}:
                 </p>
-                <ul className="mt-2 space-y-1 text-sm text-secondary">
+                <ul className="mt-2 space-y-1 text-sm text-secondary max-lg:min-h-0 max-lg:overflow-y-auto">
                     {swimmers.map((swimmer) => (
                         <li key={swimmer.id}>
                             <span className="font-medium">{swimmer.name}:</span>{" "}
@@ -107,7 +107,7 @@ function SwitchBackDialog(
                     {sharedLevel && (
                         <button
                             type="button"
-                            className="rounded-lg border-2 border-primary px-3 py-1 text-primary hover:bg-bg"
+                            className="rounded-lg border-2 border-primary px-3 py-1 text-primary hover:bg-bg max-lg:min-h-11"
                             onClick={onMakeClassLevel}
                         >
                             Make {sharedLevel} the class level

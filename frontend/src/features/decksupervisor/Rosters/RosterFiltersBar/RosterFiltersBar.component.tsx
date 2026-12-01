@@ -1,4 +1,4 @@
-import { inputClass, selectClass } from "../constants";
+import { touchInputClass, touchSelectClass } from "../constants";
 
 type RosterFiltersBarProps = {
     instructorOptions: string[];
@@ -30,7 +30,7 @@ function RosterFiltersBar({
             <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold">
                 Instructor
                 <select
-                    className={selectClass}
+                    className={touchSelectClass}
                     value={instructorFilter}
                     onChange={(event) =>
                         onInstructorFilterChange(event.target.value)}
@@ -46,7 +46,7 @@ function RosterFiltersBar({
             <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold">
                 Service name
                 <select
-                    className={selectClass}
+                    className={touchSelectClass}
                     value={levelFilter}
                     onChange={(event) => onLevelFilterChange(event.target.value)}
                 >
@@ -61,7 +61,7 @@ function RosterFiltersBar({
             <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold">
                 Search
                 <input
-                    className={inputClass}
+                    className={touchInputClass}
                     type="search"
                     placeholder="Student or course code"
                     value={searchQuery}

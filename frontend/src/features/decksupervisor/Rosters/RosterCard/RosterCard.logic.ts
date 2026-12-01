@@ -39,12 +39,12 @@ export function useRosterCardLogic({
     onRetrySave,
 }: RosterCardProps) {
     const containerClass = isCustom
-        ? "rounded-2xl border-2 border-blue-200 bg-blue-100 p-6 shadow-md"
-        : "rounded-2xl border-2 border-secondary/20 bg-accent p-6 shadow-md";
+        ? "rounded-2xl border-2 border-blue-200 bg-blue-100 p-4 sm:p-6 shadow-md"
+        : "rounded-2xl border-2 border-secondary/20 bg-accent p-4 sm:p-6 shadow-md";
     const customId = roster.customRosterId ??
         roster.code.replace(/^custom-/, "");
     const actionButtonClass =
-        "rounded-lg bg-primary px-3 py-1 text-white transition hover:-translate-y-0.5 hover:bg-secondary";
+        "rounded-lg bg-primary px-3 py-1 text-white transition hover:-translate-y-0.5 hover:bg-secondary max-lg:min-h-11";
 
     const classLevel = roster.level;
     const registeredLevel = roster.registeredLevel ?? roster.level;

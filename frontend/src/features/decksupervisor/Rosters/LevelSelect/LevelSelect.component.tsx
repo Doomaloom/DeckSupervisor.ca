@@ -1,5 +1,5 @@
 import { formatLevelName } from "../../../../shared/levels/formatLevelName";
-import { levelOptionGroups, selectClass } from "../constants";
+import { levelOptionGroups, touchSelectClass } from "../constants";
 
 type LevelSelectProps = {
     value: string;
@@ -22,7 +22,7 @@ function LevelSelect(
             data-component="level-select"
             id={id}
             aria-label={ariaLabel}
-            className={selectClass}
+            className={touchSelectClass}
             value={selected}
             onChange={(event) => onChange(event.target.value)}
             disabled={disabled}

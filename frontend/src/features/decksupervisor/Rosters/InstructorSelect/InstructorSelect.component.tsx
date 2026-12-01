@@ -1,4 +1,4 @@
-import { selectClass } from "../constants";
+import { touchSelectClass } from "../constants";
 
 type InstructorSelectProps = {
     value: string;
@@ -20,7 +20,7 @@ function InstructorSelect({
     return (
         <select
             data-component="instructor-select"
-            className={selectClass}
+            className={touchSelectClass}
             value={value}
             onChange={(event) => onChange(event.target.value)}
             disabled={disabled}

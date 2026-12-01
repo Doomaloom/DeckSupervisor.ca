@@ -9,7 +9,7 @@ const nameListClass =
     "mt-2 divide-y divide-secondary/15 border-y border-secondary/15";
 const nameItemClass = "py-2 text-base font-semibold text-text";
 const linkButtonClass =
-    "font-medium text-primary underline underline-offset-2 hover:text-secondary";
+    "font-medium text-primary underline underline-offset-2 hover:text-secondary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center max-lg:text-left";
 
 function NotSaved() {
     return <span className="font-semibold text-danger">Not saved</span>;
@@ -256,7 +256,7 @@ function RosterCard(props: RosterCardProps) {
                     <span className="min-w-0 flex-1">{failure.message}</span>
                     <button
                         type="button"
-                        className="rounded-lg bg-danger px-3 py-1 font-medium text-white hover:bg-dangerHover"
+                        className="rounded-lg bg-danger px-3 py-1 font-medium text-white hover:bg-dangerHover max-lg:min-h-11"
                         onClick={() => onRetry(failure.target)}
                     >
                         Retry

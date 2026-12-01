@@ -119,7 +119,7 @@ function RostersPage() {
                         <>
                             {fullTimeRosterFileName
                                 ? (
-                                    <div className="rounded-card border-2 border-secondary/20 bg-accent p-4 text-sm font-semibold text-secondary shadow-md">
+                                    <div className="rounded-card border-2 border-secondary/20 bg-accent p-4 text-sm font-semibold text-secondary shadow-md max-lg:[overflow-wrap:anywhere]">
                                         Loaded roster file:{" "}
                                         {fullTimeRosterFileName}
                                         {currentTerm?.label

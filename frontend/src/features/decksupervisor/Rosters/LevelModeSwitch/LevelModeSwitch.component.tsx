@@ -12,7 +12,7 @@ const options: Array<{ value: LevelMode; text: string }> = [
 ];
 
 function segmentClass(active: boolean) {
-    return `whitespace-nowrap px-2 py-1.5 text-sm font-medium transition sm:px-3 ${active
+    return `whitespace-nowrap px-2 py-1.5 text-sm font-medium transition sm:px-3 max-lg:min-h-11 max-sm:whitespace-normal ${active
         ? "bg-primary text-white"
         : "bg-bg text-secondary hover:bg-hover/30"
         }`;
@@ -28,7 +28,7 @@ function LevelModeSwitch(
             data-component="level-mode-switch"
             role="radiogroup"
             aria-label={label}
-            className="inline-flex overflow-hidden rounded-2xl border-2 border-secondary"
+            className="inline-flex overflow-hidden rounded-2xl border-2 border-secondary max-lg:max-w-full"
         >
             {options.map((option) => (
                 <button

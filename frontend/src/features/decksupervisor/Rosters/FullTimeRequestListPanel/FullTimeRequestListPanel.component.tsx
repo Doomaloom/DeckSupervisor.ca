@@ -1,4 +1,4 @@
-import { inputClass, selectClass } from "../constants";
+import { inputClass, touchInputClass, touchSelectClass } from "../constants";
 
 import type { FullTimeRequestReason } from "../types";
 
@@ -45,14 +45,14 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                     <div className="flex flex-wrap gap-2">
                         <button
                             type="button"
-                            className="rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent"
+                            className="rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-lg:min-h-11"
                             onClick={() => uploadInputRef.current?.click()}
                         >
                             Import CSV
                         </button>
                         <button
                             type="button"
-                            className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5"
+                            className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 max-lg:min-h-11"
                             onClick={onAutoAssign}
                         >
                             Auto Assign Requests
@@ -65,7 +65,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                 </p>
                 <div className="mt-5 grid gap-3 md:grid-cols-4">
                     <input
-                        className={inputClass}
+                        className={touchInputClass}
                         type="text"
                         placeholder="First name"
                         value={draft.firstName}
@@ -73,7 +73,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                             onDraftChange("firstName", event.target.value)}
                     />
                     <input
-                        className={inputClass}
+                        className={touchInputClass}
                         type="text"
                         placeholder="Last name"
                         value={draft.lastName}
@@ -81,7 +81,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                             onDraftChange("lastName", event.target.value)}
                     />
                     <input
-                        className={inputClass}
+                        className={touchInputClass}
                         type="text"
                         placeholder="Phone number"
                         value={draft.phone}
@@ -89,7 +89,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                             onDraftChange("phone", event.target.value)}
                     />
                     <input
-                        className={inputClass}
+                        className={touchInputClass}
                         type="text"
                         placeholder="Requested instructor"
                         value={draft.instructor}
@@ -99,7 +99,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                 </div>
                 <button
                     type="button"
-                    className="mt-4 rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5"
+                    className="mt-4 rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 max-lg:min-h-11"
                     onClick={onAddRequest}
                 >
                     Add Request
@@ -122,7 +122,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                     </div>
                     <button
                         type="button"
-                        className={`rounded-2xl border px-4 py-2 text-sm font-semibold transition ${showOnlyNonAccommodated
+                        className={`rounded-2xl border px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${showOnlyNonAccommodated
                             ? "border-secondary bg-secondary text-accent"
                             : "border-secondary/30 bg-bg text-secondary hover:bg-accent"
                             }`}
@@ -156,7 +156,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                                     >
                                         <div className="grid gap-3 md:grid-cols-4">
                                             <input
-                                                className={inputClass}
+                                                className={touchInputClass}
                                                 type="text"
                                                 value={entry.firstName}
                                                 placeholder="First name"
@@ -168,7 +168,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                                                     )}
                                             />
                                             <input
-                                                className={inputClass}
+                                                className={touchInputClass}
                                                 type="text"
                                                 value={entry.lastName}
                                                 placeholder="Last name"
@@ -180,7 +180,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                                                     )}
                                             />
                                             <input
-                                                className={inputClass}
+                                                className={touchInputClass}
                                                 type="text"
                                                 value={entry.phone}
                                                 placeholder="Phone number"
@@ -192,7 +192,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                                                     )}
                                             />
                                             <input
-                                                className={inputClass}
+                                                className={touchInputClass}
                                                 type="text"
                                                 value={entry.instructor}
                                                 placeholder="Requested instructor"
@@ -223,7 +223,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                                             {!entry.accommodated
                                                 ? (
                                                     <select
-                                                        className={selectClass}
+                                                        className={touchSelectClass}
                                                         value={entry.reason}
                                                         onChange={(event) =>
                                                             onEntryChange(
@@ -253,7 +253,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
 
                                             <button
                                                 type="button"
-                                                className="rounded-2xl border border-secondary/30 bg-accent/60 px-3 py-2 text-xs font-semibold text-secondary transition hover:bg-accent"
+                                                className="rounded-2xl border border-secondary/30 bg-accent/60 px-3 py-2 text-xs font-semibold text-secondary transition hover:bg-accent max-lg:min-h-11"
                                                 onClick={() =>
                                                     onReattemptEntry(entry.id)}
                                             >
@@ -262,7 +262,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
 
                                             <button
                                                 type="button"
-                                                className="rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger transition hover:bg-danger/20"
+                                                className="rounded-2xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger transition hover:bg-danger/20 max-lg:min-h-11"
                                                 onClick={() =>
                                                     onDeleteRequest(entry.id)}
                                             >
@@ -274,7 +274,7 @@ function FullTimeRequestListPanel(props: FullTimeRequestListPanelProps) {
                                             entry.reason === "other"
                                             ? (
                                                 <textarea
-                                                    className={`${inputClass} mt-4 min-h-24`}
+                                                    className={`${inputClass} mt-4 min-h-24 max-lg:text-base`}
                                                     placeholder="Add a note"
                                                     value={entry.reasonNote}
                                                     onChange={(event) =>

@@ -46,7 +46,7 @@ export default function FullTimeSchedule({ model }: Props) {
             </div>
             <button
                 type="button"
-                className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5"
+                className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 max-lg:min-h-11"
                 onClick={() =>
                     fullTimeUploadInputRef
                         .current?.click()}
@@ -62,7 +62,7 @@ export default function FullTimeSchedule({ model }: Props) {
                             <button
                                 key={day}
                                 type="button"
-                                className={`rounded-2xl border px-4 py-2 text-sm font-semibold transition ${fullTimeSchematicDay ===
+                                className={`rounded-2xl border px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${fullTimeSchematicDay ===
                                     day
                                     ? "border-secondary bg-secondary text-accent"
                                     : "border-secondary/30 bg-bg text-secondary hover:bg-accent"
@@ -133,7 +133,7 @@ export default function FullTimeSchedule({ model }: Props) {
                                         ? (
                                             <button
                                                 type="button"
-                                                className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-2 text-sm font-semibold text-danger transition hover:bg-danger/20"
+                                                className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-2 text-sm font-semibold text-danger transition hover:bg-danger/20 max-lg:min-h-11"
                                                 onClick={() =>
                                                     handleMarkFullTimeRequestsConflicting(
                                                         selectedFullTimeCourseRequests
@@ -262,7 +262,7 @@ export default function FullTimeSchedule({ model }: Props) {
                                                                 ? (
                                                                     <button
                                                                         type="button"
-                                                                        className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-2 text-sm font-semibold text-danger transition hover:bg-danger/20"
+                                                                        className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-2 text-sm font-semibold text-danger transition hover:bg-danger/20 max-lg:min-h-11"
                                                                         onClick={() =>
                                                                             handleMarkFullTimeRequestsConflicting(
                                                                                 [

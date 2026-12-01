@@ -10,7 +10,7 @@ type StudentRowProps = {
 };
 
 const linkButtonClass =
-    "font-medium text-primary underline underline-offset-2 hover:text-secondary";
+    "font-medium text-primary underline underline-offset-2 hover:text-secondary max-lg:inline-flex max-lg:min-h-11 max-lg:items-center max-lg:text-left";
 
 // One swimmer in "Each swimmer" mode: the name and a level dropdown. A swimmer
 // with their own level gets a line to put them back on the class level.

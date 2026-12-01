@@ -1,4 +1,4 @@
-import { inputClass } from "../constants";
+import { touchInputClass } from "../constants";
 
 import { dayNames } from "../../../../shared/schedule/constants";
 
@@ -51,7 +51,7 @@ function FullTimeInstructorAssignmentsPanel(props: FullTimeInstructorAssignments
                                             </h4>
                                             <button
                                                 type="button"
-                                                className="rounded-2xl bg-primary px-3 py-1.5 text-xs font-semibold text-accent transition hover:-translate-y-0.5"
+                                                className="rounded-2xl bg-primary px-3 py-1.5 text-xs font-semibold text-accent transition hover:-translate-y-0.5 max-lg:min-h-11"
                                                 onClick={() =>
                                                     onAddInstructor(
                                                         day,
@@ -68,7 +68,7 @@ function FullTimeInstructorAssignmentsPanel(props: FullTimeInstructorAssignments
                                                     className="flex items-center gap-3"
                                                 >
                                                     <input
-                                                        className={inputClass}
+                                                        className={touchInputClass}
                                                         type="text"
                                                         placeholder="Instructor name"
                                                         value={value}
@@ -83,7 +83,7 @@ function FullTimeInstructorAssignmentsPanel(props: FullTimeInstructorAssignments
                                                     />
                                                     <button
                                                         type="button"
-                                                        className="rounded-2xl border border-secondary/30 bg-accent px-3 py-2 text-xs font-semibold text-secondary transition hover:bg-bg"
+                                                        className="rounded-2xl border border-secondary/30 bg-accent px-3 py-2 text-xs font-semibold text-secondary transition hover:bg-bg max-lg:min-h-11"
                                                         onClick={() =>
                                                             onRemoveInstructor(
                                                                 day,
