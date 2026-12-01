@@ -31,11 +31,11 @@ export function ReportCardOdditiesModal({groups,ignored,busy,error,notice,planFi
  const ignoredCount=groups.flatMap(g=>g.classes.flatMap(c=>c.swimmers.flatMap(s=>s.oddities))).filter(o=>ignored.has(o.id)).length;
  const shown=(items:Oddity[])=>items.filter(o=>showIgnored||!ignored.has(o.id));
  const visibleGroups=groups.map(g=>({...g,classes:g.classes.map(c=>({...c,swimmers:c.swimmers.map(s=>({...s,oddities:shown(s.oddities)})).filter(s=>s.oddities.length)})).filter(c=>c.swimmers.length)})).filter(g=>g.classes.length);
- const btn='max-sm:w-full';
- return <ModalShell title="Report card oddities" description="Matching must-sees should agree on each report card. Tick or untick them everywhere, ignore the ones that are correct, or open the swimmer's progress." onClose={onClose} closeLabel="Close report card oddities" panelClassName="max-h-[90vh] overflow-y-auto max-sm:p-4 [overflow-wrap:anywhere]"
+ const btn='max-sm:w-full max-lg:min-h-11';
+ return <ModalShell title="Report card oddities" description="Matching must-sees should agree on each report card. Tick or untick them everywhere, ignore the ones that are correct, or open the swimmer's progress." onClose={onClose} closeLabel="Close report card oddities" panelClassName="max-h-[90vh] overflow-y-auto max-sm:p-4 [overflow-wrap:anywhere] max-lg:max-h-[min(90vh,calc(100dvh-3rem))]"
   notice={<>{error&&<p role="alert" className="rounded-card border-2 border-danger/30 bg-danger/10 p-3 text-sm font-semibold text-danger">{error}</p>}{notice&&<p role="status" className="rounded-card border-2 border-secondary/20 bg-bg p-3 text-sm font-semibold">{notice}</p>}</>}>
   <div className="mt-4 flex flex-wrap items-center gap-3">
-   <ActionButton variant="outline" size="sm" aria-pressed={showIgnored} onClick={()=>setShowIgnored(v=>!v)}>{showIgnored?'Hide':'Show'} ignored ({ignoredCount})</ActionButton>
+   <ActionButton className="max-lg:min-h-11" variant="outline" size="sm" aria-pressed={showIgnored} onClick={()=>setShowIgnored(v=>!v)}>{showIgnored?'Hide':'Show'} ignored ({ignoredCount})</ActionButton>
   </div>
   {visibleGroups.length===0&&<p className="mt-4">No oddities found. Every matching must-see agrees on each report card.</p>}
   {visibleGroups.map(g=><section key={g.instructor} className="mt-6" aria-label={`Instructor ${g.instructor}`}>

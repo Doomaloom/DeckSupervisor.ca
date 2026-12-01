@@ -12,8 +12,8 @@ export type ResultsClassCardProps={
  classId:string;code:string;title:string;instructor:string;lessonDates:string[];swimmers:ClassCardSwimmer[];busy:boolean;
  onPrint:()=>void;onPrintReportCards:()=>void;onOpen:(enrollmentId:string)=>void;onMark?:(enrollmentId:string)=>void;onAttendance:(enrollmentId:string,date:string,status:'present'|'absent'|'unmarked')=>void;
 };
-const printButtonClass='inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1 text-white transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0';
-const progressButtonClass='inline-flex min-h-9 items-center gap-1 rounded-lg border-2 border-secondary px-3 py-1 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const printButtonClass='inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1 text-white transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 max-lg:min-h-11';
+const progressButtonClass='inline-flex min-h-9 items-center gap-1 rounded-lg border-2 border-secondary px-3 py-1 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-lg:min-h-11';
 
 /** A registered class laid out like a Rosters card: print, instructor, then each swimmer with a progress button. */
 export function ResultsClassCard({classId,code,title,instructor,lessonDates,swimmers,busy,onPrint,onPrintReportCards,onOpen,onMark,onAttendance}:ResultsClassCardProps){
@@ -22,7 +22,7 @@ export function ResultsClassCard({classId,code,title,instructor,lessonDates,swim
  const row=(s:ClassCardSwimmer)=><li key={s.enrollmentId} data-component="results-student-row" className="grid grid-cols-1 items-center gap-2 py-2 sm:grid-cols-[1fr_auto]">
   <div className="min-w-0"><strong className="text-base text-text">{s.name}</strong><p className="text-xs text-secondary/80">Present {s.present} · Absent {s.absent} · {s.mastered} {s.mastered===1?'skill':'skills'} at 3 / 3</p></div>
   <div className="flex flex-wrap items-center gap-2">
-   {date&&s.active&&<select aria-label={`Attendance for ${s.name}`} className={`${selectClass} w-auto`} disabled={busy} value={s.attendance(date)} onChange={e=>onAttendance(s.enrollmentId,date,e.target.value as 'present'|'absent'|'unmarked')}><option value="unmarked">Unmarked</option><option value="present">Present</option><option value="absent">Absent</option></select>}
+   {date&&s.active&&<select aria-label={`Attendance for ${s.name}`} className={`${selectClass} w-auto max-lg:text-base`} disabled={busy} value={s.attendance(date)} onChange={e=>onAttendance(s.enrollmentId,date,e.target.value as 'present'|'absent'|'unmarked')}><option value="unmarked">Unmarked</option><option value="present">Present</option><option value="absent">Absent</option></select>}
    {WEB_MARKING_ENABLED&&onMark&&s.active&&!s.unmarkable&&<button type="button" className={progressButtonClass} aria-label={`Mark report card for ${s.name}`} onClick={()=>onMark(s.enrollmentId)}><PencilSquareIcon aria-hidden="true" className="h-4 w-4"/>Mark</button>}
    <button type="button" className={progressButtonClass} aria-label={`Open skill progress for ${s.name}`} onClick={()=>onOpen(s.enrollmentId)}><ChartBarIcon aria-hidden="true" className="h-4 w-4"/>Progress</button>
   </div>
@@ -37,7 +37,7 @@ export function ResultsClassCard({classId,code,title,instructor,lessonDates,swim
   </div>
   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
    <p className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm">Instructor: {instructor}</p>
-   <label className="flex flex-col gap-1 text-sm font-semibold">Mark attendance for<select aria-label={`Lesson date for ${code}`} className={selectClass} value={date} onChange={e=>setDate(e.target.value)}><option value="">Choose a lesson date</option>{lessonDates.map(d=><option key={d}>{d}</option>)}</select></label>
+   <label className="flex flex-col gap-1 text-sm font-semibold">Mark attendance for<select aria-label={`Lesson date for ${code}`} className={`${selectClass} max-lg:text-base`} value={date} onChange={e=>setDate(e.target.value)}><option value="">Choose a lesson date</option>{lessonDates.map(d=><option key={d}>{d}</option>)}</select></label>
   </div>
   <h4 className="mt-4 text-sm font-semibold">Swimmers ({active.length})</h4>
   {WEB_MARKING_ENABLED&&onMark&&<p className="text-xs text-secondary/80">{`Report cards: ${markable.filter(s=>s.hasMarks).length} of ${markable.length} swimmers have marks${withoutCard?` · ${withoutCard} without a report card`:''}`}</p>}
