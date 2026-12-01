@@ -18,7 +18,7 @@ function ParentFeedbackSection({
                     ? (
                         <button
                             type="button"
-                            className="rounded-2xl bg-secondary px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent hover:text-secondary"
+                            className="rounded-2xl bg-secondary px-3 py-1.5 text-xs font-semibold text-accent max-lg:min-h-11 max-lg:min-w-11 transition hover:bg-accent hover:text-secondary"
                             onClick={() =>
                                 updateReportDraft((current) => ({
                                     ...current,
@@ -51,10 +51,10 @@ function ParentFeedbackSection({
                         ) => (
                             <div
                                 key={`feedback-${index}`}
-                                className="grid gap-3 rounded-2xl border border-secondary/20 bg-accent p-3 md:grid-cols-[180px_1fr_auto]"
+                                className="grid gap-3 rounded-2xl border border-secondary/20 bg-accent p-3 md:grid-cols-[180px_1fr_auto] max-md:grid-cols-1"
                             >
                                 <select
-                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                     value={entry.feedbackType}
                                     onChange={(event) =>
                                         updateReportDraft((current) => ({
@@ -86,7 +86,7 @@ function ParentFeedbackSection({
                                     ))}
                                 </select>
                                 <textarea
-                                    className="min-h-[80px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                    className="min-h-[80px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                     placeholder="Description"
                                     value={entry.description}
                                     onChange={(event) =>
@@ -111,7 +111,7 @@ function ParentFeedbackSection({
                                     ? (
                                         <button
                                             type="button"
-                                            className="rounded-2xl bg-danger px-3 py-2 text-xs font-semibold text-accent transition hover:bg-dangerHover"
+                                            className="rounded-2xl bg-danger px-3 py-2 text-xs font-semibold text-accent max-lg:min-h-11 max-lg:min-w-11 transition hover:bg-dangerHover"
                                             onClick={() =>
                                                 updateReportDraft((
                                                     current,

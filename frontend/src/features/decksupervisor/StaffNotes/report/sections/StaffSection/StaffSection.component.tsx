@@ -40,7 +40,7 @@ function StaffSection(props: StaffSectionProps) {
                                         {entry.instructor}
                                     </span>
                                     <textarea
-                                        className="min-h-[90px] rounded-2xl border-2 border-secondary bg-accent px-3 py-2 text-sm text-secondary"
+                                        className="min-h-[90px] rounded-2xl border-2 border-secondary bg-accent px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                         value={entry.text}
                                         onChange={(event) =>
                                             updateReportDraft((current) => ({
@@ -97,7 +97,7 @@ function StaffSection(props: StaffSectionProps) {
                                             <span className="text-sm font-semibold text-secondary">
                                                 {entry.instructor}
                                             </span>
-                                            <div className="grid gap-3 rounded-2xl border border-secondary/20 bg-accent p-3 md:grid-cols-2">
+                                            <div className="grid gap-3 rounded-2xl border border-secondary/20 bg-accent p-3 md:grid-cols-2 max-md:grid-cols-1">
                                                 <div className="flex flex-col gap-2">
                                                     <div className="flex items-center justify-between gap-2">
                                                         <p className="text-xs font-semibold uppercase tracking-wide text-secondary/70">
@@ -107,7 +107,7 @@ function StaffSection(props: StaffSectionProps) {
                                                             ? (
                                                                 <button
                                                                     type="button"
-                                                                    className="rounded-2xl bg-secondary px-2 py-1 text-[11px] font-semibold text-accent transition hover:bg-accent hover:text-secondary"
+                                                                    className="rounded-2xl bg-secondary px-2 py-1 text-[11px] font-semibold text-accent max-lg:min-h-11 max-lg:min-w-11 transition hover:bg-accent hover:text-secondary"
                                                                     onClick={() =>
                                                                         updateStrengthWeakness(
                                                                             index,
@@ -155,7 +155,7 @@ function StaffSection(props: StaffSectionProps) {
                                                                             -
                                                                         </span>
                                                                         <input
-                                                                            className="flex-1 rounded-xl border border-secondary/30 bg-bg px-2 py-1 text-sm text-secondary"
+                                                                            className="flex-1 rounded-xl border border-secondary/30 bg-bg px-2 py-1 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                                                             type="text"
                                                                             value={item}
                                                                             onChange={(
@@ -192,7 +192,7 @@ function StaffSection(props: StaffSectionProps) {
                                                                             ? (
                                                                                 <button
                                                                                     type="button"
-                                                                                    className="text-xs font-semibold text-secondary/70 transition hover:text-secondary"
+                                                                                    className="text-xs font-semibold text-secondary/70 transition hover:text-secondary max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:justify-center"
                                                                                     onClick={() =>
                                                                                         updateStrengthWeakness(
                                                                                             index,
@@ -234,7 +234,7 @@ function StaffSection(props: StaffSectionProps) {
                                                             ? (
                                                                 <button
                                                                     type="button"
-                                                                    className="rounded-2xl bg-secondary px-2 py-1 text-[11px] font-semibold text-accent transition hover:bg-accent hover:text-secondary"
+                                                                    className="rounded-2xl bg-secondary px-2 py-1 text-[11px] font-semibold text-accent max-lg:min-h-11 max-lg:min-w-11 transition hover:bg-accent hover:text-secondary"
                                                                     onClick={() =>
                                                                         updateStrengthWeakness(
                                                                             index,
@@ -282,7 +282,7 @@ function StaffSection(props: StaffSectionProps) {
                                                                             -
                                                                         </span>
                                                                         <input
-                                                                            className="flex-1 rounded-xl border border-secondary/30 bg-bg px-2 py-1 text-sm text-secondary"
+                                                                            className="flex-1 rounded-xl border border-secondary/30 bg-bg px-2 py-1 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                                                             type="text"
                                                                             value={item}
                                                                             onChange={(
@@ -319,7 +319,7 @@ function StaffSection(props: StaffSectionProps) {
                                                                             ? (
                                                                                 <button
                                                                                     type="button"
-                                                                                    className="text-xs font-semibold text-secondary/70 transition hover:text-secondary"
+                                                                                    className="text-xs font-semibold text-secondary/70 transition hover:text-secondary max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:justify-center"
                                                                                     onClick={() =>
                                                                                         updateStrengthWeakness(
                                                                                             index,
@@ -385,10 +385,11 @@ function StaffSection(props: StaffSectionProps) {
                                         return (
                                             <label
                                                 key={`succession-select-${instructor}`}
-                                                className="flex items-center gap-2 text-sm"
+                                                className="flex items-center gap-2 text-sm max-lg:min-h-11"
                                             >
                                                 <input
                                                     type="checkbox"
+                                                    className="max-lg:h-5 max-lg:w-5 max-lg:shrink-0"
                                                     checked={isSelected}
                                                     onChange={(event) =>
                                                         updateReportDraft((
@@ -465,7 +466,7 @@ function StaffSection(props: StaffSectionProps) {
                                     {entry.instructor}
                                 </span>
                                 <textarea
-                                    className="min-h-[90px] rounded-2xl border-2 border-secondary bg-accent px-3 py-2 text-sm text-secondary"
+                                    className="min-h-[90px] rounded-2xl border-2 border-secondary bg-accent px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                     value={entry.text}
                                     onChange={(event) =>
                                         updateReportDraft((current) => ({
@@ -504,7 +505,7 @@ function StaffSection(props: StaffSectionProps) {
                         ? (
                             <button
                                 type="button"
-                                className="rounded-2xl bg-secondary px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent hover:text-secondary"
+                                className="rounded-2xl bg-secondary px-3 py-1.5 text-xs font-semibold text-accent max-lg:min-h-11 max-lg:min-w-11 transition hover:bg-accent hover:text-secondary"
                                 onClick={() =>
                                     updateReportDraft((current) => ({
                                         ...current,
@@ -548,7 +549,7 @@ function StaffSection(props: StaffSectionProps) {
                             >
                                 <div className="flex flex-col gap-3 md:flex-row md:items-start">
                                     <select
-                                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary md:w-64"
+                                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base md:w-64"
                                         value={entry.instructor}
                                         onChange={(event) =>
                                             updateReportDraft((current) => ({
@@ -592,7 +593,7 @@ function StaffSection(props: StaffSectionProps) {
                                         ))}
                                     </select>
                                     <input
-                                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary md:flex-1"
+                                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base md:flex-1"
                                         type="text"
                                         placeholder="Instructor covering shift"
                                         value={entry.coveredBy}
@@ -623,7 +624,7 @@ function StaffSection(props: StaffSectionProps) {
                                         ? (
                                             <button
                                                 type="button"
-                                                className="w-fit rounded-2xl bg-danger px-3 py-2 text-xs font-semibold text-accent transition hover:bg-dangerHover"
+                                                className="w-fit rounded-2xl bg-danger px-3 py-2 text-xs font-semibold text-accent max-lg:min-h-11 max-lg:min-w-11 transition hover:bg-dangerHover"
                                                 onClick={() =>
                                                     updateReportDraft((
                                                         current,
@@ -651,7 +652,7 @@ function StaffSection(props: StaffSectionProps) {
                                         : null}
                                 </div>
                                 <textarea
-                                    className="min-h-[90px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                    className="min-h-[90px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                     placeholder="Coverage details"
                                     value={entry.details}
                                     onChange={(event) =>

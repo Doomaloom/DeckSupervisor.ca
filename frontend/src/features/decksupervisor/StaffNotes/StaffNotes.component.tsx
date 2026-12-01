@@ -76,7 +76,7 @@ function StaffNotesPage() {
                 )
                 : null}
 
-            <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
+            <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md max-sm:p-4">
                 <TabBar
                     visibleTabs={visibleTabs}
                     activeTab={activeTab}

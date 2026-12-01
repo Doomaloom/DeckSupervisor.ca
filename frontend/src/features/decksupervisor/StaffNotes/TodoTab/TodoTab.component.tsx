@@ -31,7 +31,7 @@ function TodoTab({
         <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-3 md:flex-row">
                 <input
-                    className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                    className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                     type="text"
                     value={todoText}
                     onChange={(event) => setTodoText(event.target.value)}
@@ -40,7 +40,7 @@ function TodoTab({
                 />
                 <button
                     type="button"
-                    className="rounded-2xl bg-secondary px-5 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                    className="rounded-2xl bg-secondary px-5 py-2 text-sm font-semibold text-accent max-lg:min-h-11 transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
                     onClick={onAddTodo}
                     disabled={isAddTodoDisabled}
                 >
@@ -64,6 +64,7 @@ function TodoTab({
                                 <label className="flex flex-1 items-start gap-3">
                                     <input
                                         type="checkbox"
+                                        className="max-lg:h-5 max-lg:w-5 max-lg:shrink-0"
                                         checked={item.done}
                                         onChange={() => onToggleTodo(item.id)}
                                         disabled={!isSessionReady ||
@@ -71,7 +72,7 @@ function TodoTab({
                                     />
                                     <div>
                                         <p
-                                            className={`text-sm font-semibold ${item.done
+                                            className={`text-sm font-semibold max-lg:[overflow-wrap:anywhere] ${item.done
                                                 ? "text-secondary/50 line-through"
                                                 : "text-secondary"
                                                 }`}
@@ -88,7 +89,7 @@ function TodoTab({
                                     ? (
                                         <button
                                             type="button"
-                                            className="text-xs font-semibold text-secondary/70 transition hover:text-secondary"
+                                            className="text-xs font-semibold text-secondary/70 transition hover:text-secondary max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:justify-center"
                                             onClick={() =>
                                                 onDeleteTodo(item.id)}
                                             disabled={!isSessionReady}

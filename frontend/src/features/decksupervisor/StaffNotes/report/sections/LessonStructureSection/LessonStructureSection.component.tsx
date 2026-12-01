@@ -19,10 +19,10 @@ function LessonStructureSection({
                 ) => (
                     <div
                         key={`challenging-${index}`}
-                        className="grid gap-3 rounded-2xl border border-secondary/20 bg-accent p-3 md:grid-cols-3"
+                        className="grid gap-3 rounded-2xl border border-secondary/20 bg-accent p-3 md:grid-cols-3 max-md:grid-cols-1"
                     >
                         <input
-                            className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                            className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                             type="text"
                             placeholder="Time"
                             value={entry.time}
@@ -47,7 +47,7 @@ function LessonStructureSection({
                             disabled={isReportInputDisabled}
                         />
                         <input
-                            className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                            className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                             type="text"
                             placeholder="Lessons causing issues"
                             value={entry.lessons}
@@ -72,7 +72,7 @@ function LessonStructureSection({
                             disabled={isReportInputDisabled}
                         />
                         <textarea
-                            className="min-h-[80px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                            className="min-h-[80px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                             placeholder="Brief description"
                             value={entry.description}
                             onChange={(event) =>
@@ -116,7 +116,7 @@ function LessonStructureSection({
                         ? (
                             <button
                                 type="button"
-                                className="rounded-2xl bg-secondary px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent hover:text-secondary"
+                                className="rounded-2xl bg-secondary px-3 py-1.5 text-xs font-semibold text-accent max-lg:min-h-11 max-lg:min-w-11 transition hover:bg-accent hover:text-secondary"
                                 onClick={() =>
                                     updateReportDraft((current) => ({
                                         ...current,
@@ -149,10 +149,10 @@ function LessonStructureSection({
                         ) => (
                             <div
                                 key={`layout-${index}`}
-                                className="grid gap-3 rounded-2xl border border-secondary/20 bg-accent p-3 md:grid-cols-[1fr_2fr_auto]"
+                                className="grid gap-3 rounded-2xl border border-secondary/20 bg-accent p-3 md:grid-cols-[1fr_2fr_auto] max-md:grid-cols-1"
                             >
                                 <input
-                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                     type="text"
                                     placeholder="Level"
                                     value={entry.level}
@@ -179,7 +179,7 @@ function LessonStructureSection({
                                     disabled={isReportInputDisabled}
                                 />
                                 <textarea
-                                    className="min-h-[80px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                    className="min-h-[80px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                     placeholder="Layout / location description"
                                     value={entry.description}
                                     onChange={(event) =>
@@ -208,7 +208,7 @@ function LessonStructureSection({
                                     ? (
                                         <button
                                             type="button"
-                                            className="rounded-2xl bg-danger px-3 py-2 text-xs font-semibold text-accent transition hover:bg-dangerHover"
+                                            className="rounded-2xl bg-danger px-3 py-2 text-xs font-semibold text-accent max-lg:min-h-11 max-lg:min-w-11 transition hover:bg-dangerHover"
                                             onClick={() =>
                                                 updateReportDraft((
                                                     current,

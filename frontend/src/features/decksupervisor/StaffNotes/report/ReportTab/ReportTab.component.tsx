@@ -31,7 +31,7 @@ function ReportTab({
             <div className="flex flex-col gap-3 rounded-2xl border border-secondary/20 bg-bg p-4">
                 <div className="flex flex-col gap-3 md:flex-row md:items-center">
                     <select
-                        className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                        className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                         value={activeReportId}
                         onChange={(event) => onSelectReport(event.target.value)}
                         disabled={!isSessionReady || reports.length === 0}
@@ -50,7 +50,7 @@ function ReportTab({
                         ? (
                             <button
                                 type="button"
-                                className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                                className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent max-lg:min-h-11 transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
                                 onClick={onCreateReport}
                                 disabled={!isSessionReady}
                             >
@@ -62,7 +62,7 @@ function ReportTab({
                         ? (
                             <button
                                 type="button"
-                                className="rounded-2xl bg-danger px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-dangerHover"
+                                className="rounded-2xl bg-danger px-4 py-2 text-sm font-semibold text-accent max-lg:min-h-11 transition hover:-translate-y-0.5 hover:bg-dangerHover"
                                 onClick={onDeleteReport}
                                 disabled={!isSessionReady}
                             >
@@ -74,7 +74,7 @@ function ReportTab({
                         ? (
                             <button
                                 type="button"
-                                className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                                className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent max-lg:min-h-11 transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
                                 onClick={onExportReport}
                                 disabled={!isSessionReady || isExportingReport}
                             >
@@ -98,7 +98,7 @@ function ReportTab({
                             <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                                 Report Title
                                 <input
-                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                     type="text"
                                     value={reportTitle}
                                     onChange={(event) =>

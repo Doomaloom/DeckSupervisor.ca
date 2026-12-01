@@ -43,7 +43,7 @@ function NoteTab({
                         {showEmployee
                             ? (
                                 <select
-                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                                     value={employeeName}
                                     onChange={(event) =>
                                         setEmployeeName(event.target.value)}
@@ -69,7 +69,7 @@ function NoteTab({
                             )
                             : null}
                         <textarea
-                            className="min-h-[120px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                            className="min-h-[120px] rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-w-0 max-lg:text-base"
                             value={noteText}
                             onChange={(event) =>
                                 setNoteText(event.target.value)}
@@ -79,7 +79,7 @@ function NoteTab({
                         <div className="flex justify-end">
                             <button
                                 type="button"
-                                className="rounded-2xl bg-secondary px-5 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                                className="rounded-2xl bg-secondary px-5 py-2 text-sm font-semibold text-accent max-lg:min-h-11 transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
                                 onClick={onAddNote}
                                 disabled={isAddNoteDisabled}
                             >
@@ -135,7 +135,7 @@ function NoteTab({
                                             </p>
                                         )
                                         : null}
-                                    <p className="mt-2 whitespace-pre-wrap text-sm text-secondary">
+                                    <p className="mt-2 whitespace-pre-wrap text-sm text-secondary max-lg:[overflow-wrap:anywhere]">
                                         {item.text}
                                     </p>
                                 </div>
@@ -143,7 +143,7 @@ function NoteTab({
                                     ? (
                                         <button
                                             type="button"
-                                            className="text-xs font-semibold text-secondary/70 transition hover:text-secondary"
+                                            className="text-xs font-semibold text-secondary/70 transition hover:text-secondary max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:justify-center"
                                             onClick={() =>
                                                 onDeleteNote(item.id)}
                                             disabled={!isSessionReady}
