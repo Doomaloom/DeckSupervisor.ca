@@ -22,7 +22,7 @@ export default function ActivityLibraryModal(props: Props) {
                 </h2>
                 <button
                     type="button"
-                    className="shrink-0 rounded-lg border border-secondary/30 px-3 py-2 font-semibold hover:bg-accent"
+                    className="shrink-0 rounded-lg border border-secondary/30 px-3 py-2 font-semibold hover:bg-accent max-lg:min-h-11"
                     onClick={onClose}
                     aria-label="Close activity library"
                 >

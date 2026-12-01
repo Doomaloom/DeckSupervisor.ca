@@ -25,7 +25,7 @@ export default function ActivityLibraryBrowser(props: Props) {
             <div className="min-w-0 space-y-5 rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md md:p-6">
                 <div role="group" aria-label="Activity categories" className="space-y-2">
                     <p className="text-sm font-semibold">Category</p>
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2 max-sm:grid-cols-[repeat(auto-fill,minmax(min(100%,7rem),1fr))]">
                         {(["All", ...activityCategories] as const).map((value) => (
                             <button
                                 key={value}
@@ -51,7 +51,7 @@ export default function ActivityLibraryBrowser(props: Props) {
                     <TextInput
                         id={searchId}
                         type="search"
-                        className="w-full"
+                        className="w-full max-lg:min-h-11 max-lg:text-base"
                         placeholder="Search names, instructions, or equipment"
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
@@ -101,9 +101,9 @@ export default function ActivityLibraryBrowser(props: Props) {
                 )}
                 {onUse && (
                     <div className="space-y-1 border-t border-secondary/20 pt-5">
-                        <label className="flex items-start gap-2 text-sm font-semibold">
+                        <label className="flex items-start gap-2 text-sm font-semibold max-lg:min-h-11 max-lg:py-3">
                             <input
-                                className="mt-1 h-4 w-4 shrink-0"
+                                className="mt-1 h-4 w-4 shrink-0 max-lg:mt-0 max-lg:h-5 max-lg:w-5"
                                 type="checkbox"
                                 checked={applicableOnly}
                                 disabled={!selectedSkill}
@@ -133,7 +133,7 @@ export default function ActivityLibraryBrowser(props: Props) {
                 <EmptyState>
                     <p>No activities match these filters.</p>
                     <ActionButton
-                        className="mt-3"
+                        className="mt-3 max-lg:min-h-11"
                         variant="outline"
                         onClick={() => {
                             setQuery("");
@@ -175,7 +175,7 @@ export default function ActivityLibraryBrowser(props: Props) {
                             <p className="whitespace-pre-wrap break-words leading-relaxed">{activity.instructions}</p>
                             {!!activity.skillIds.length && (
                                 <details className="text-sm">
-                                    <summary className="cursor-pointer font-semibold">Applicable skills</summary>
+                                    <summary className="cursor-pointer font-semibold max-lg:py-3">Applicable skills</summary>
                                     <ul className="mt-2 list-disc space-y-1 pl-5">
                                         {librarySkills.filter((skill) => activity.skillIds.includes(skill.id)).map((skill) => (
                                             <li key={skill.id}>{skill.level}: {skill.compactName}</li>
@@ -186,7 +186,7 @@ export default function ActivityLibraryBrowser(props: Props) {
                             <p className="text-xs text-secondary/70">
                                 Source: Lifesaving Society, Teaching Swim for Life · Activity library.pdf, {activity.sourcePages.length === 1 ? "scan page" : "scan pages"} {activity.sourcePages.join(", ")}
                             </p>
-                            {onUse && <ActionButton variant="primary" onClick={() => onUse(activity)} aria-label={`Use ${displayTitle(activity, drillSkill, workoutGroup)}`}>Use activity</ActionButton>}
+                            {onUse && <ActionButton variant="primary" className="max-lg:min-h-11" onClick={() => onUse(activity)} aria-label={`Use ${displayTitle(activity, drillSkill, workoutGroup)}`}>Use activity</ActionButton>}
                         </div>
                     </details>
                 );
