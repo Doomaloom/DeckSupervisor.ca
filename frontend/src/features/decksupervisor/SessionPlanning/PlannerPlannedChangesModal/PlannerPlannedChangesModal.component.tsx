@@ -26,7 +26,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
         >
             <div
                 data-component="planner-planned-changes-modal-panel"
-                className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-xl md:p-6"
+                className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-xl md:p-6 max-lg:max-h-[92dvh]"
             >
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-secondary/20 pb-4">
                     <div>
@@ -40,7 +40,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                     </div>
                     <button
                         type="button"
-                        className="rounded-2xl border border-secondary/30 bg-bg px-3 py-2 text-sm font-semibold text-secondary transition hover:border-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="rounded-2xl border border-secondary/30 bg-bg px-3 py-2 text-sm font-semibold text-secondary transition hover:border-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-lg:min-h-11"
                         onClick={onClose}
                     >
                         Close
@@ -89,7 +89,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                         ? (
                                             <button
                                                 type="button"
-                                                className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 ${group.plannerClass
+                                                className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${group.plannerClass
                                                     .barcodeCancelledAt
                                                     ? "bg-amber-100 text-amber-900"
                                                     : "border border-secondary/20 bg-accent text-secondary"
@@ -126,7 +126,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                         className="rounded-2xl border border-secondary/20 bg-accent p-4"
                                     >
                                         <div className="flex flex-wrap items-start justify-between gap-3">
-                                            <div>
+                                            <div className="max-lg:min-w-0 max-lg:wrap-anywhere">
                                                 <p className="font-semibold">
                                                     {participant.name}
                                                 </p>
@@ -146,7 +146,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                                 </span>
                                                 <button
                                                     type="button"
-                                                    className="rounded-2xl border border-secondary/20 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-secondary/5"
+                                                    className="rounded-2xl border border-secondary/20 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-secondary/5 max-lg:min-h-11"
                                                     onClick={() =>
                                                         onOpenEmailDraft(
                                                             participant,
@@ -158,7 +158,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 ${callRecord.emailSentAt
+                                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${callRecord.emailSentAt
                                                         ? "bg-sky-100 text-sky-900"
                                                         : "border border-secondary/20 bg-bg text-secondary"
                                                         }`}
@@ -177,7 +177,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 ${callRecord.completedAt
+                                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${callRecord.completedAt
                                                         ? "bg-emerald-100 text-emerald-900"
                                                         : "bg-primary text-accent"
                                                         }`}

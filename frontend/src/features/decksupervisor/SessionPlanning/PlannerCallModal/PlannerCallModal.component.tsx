@@ -32,10 +32,10 @@ function PlannerCallModal(props: PlannerCallModalProps) {
         >
             <div
                 data-component="planner-call-modal-panel"
-                className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-xl md:p-6"
+                className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-xl md:p-6 max-lg:max-h-[92dvh]"
             >
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-secondary/20 pb-4">
-                    <div>
+                    <div className="max-lg:min-w-0 max-lg:wrap-anywhere">
                         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-secondary/70">
                             Call Script
                         </p>
@@ -51,19 +51,19 @@ function PlannerCallModal(props: PlannerCallModalProps) {
                     </div>
                     <button
                         type="button"
-                        className="rounded-2xl border border-secondary/30 bg-bg px-3 py-2 text-sm font-semibold text-secondary transition hover:border-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="rounded-2xl border border-secondary/30 bg-bg px-3 py-2 text-sm font-semibold text-secondary transition hover:border-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-lg:min-h-11"
                         onClick={onClose}
                     >
                         Close
                     </button>
                 </div>
 
-                <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.85fr)]">
+                <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.85fr)] max-lg:grid-cols-1">
                     <div className="rounded-2xl border border-secondary/20 bg-bg p-5">
                         <div className="mb-4 flex flex-wrap gap-2">
                             <button
                                 type="button"
-                                className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${callScriptMode === "live"
+                                className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${callScriptMode === "live"
                                     ? "bg-primary text-accent"
                                     : "border border-secondary/20 bg-accent text-secondary"
                                     }`}
@@ -73,7 +73,7 @@ function PlannerCallModal(props: PlannerCallModalProps) {
                             </button>
                             <button
                                 type="button"
-                                className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${callScriptMode === "voicemail"
+                                className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${callScriptMode === "voicemail"
                                     ? "bg-primary text-accent"
                                     : "border border-secondary/20 bg-accent text-secondary"
                                     }`}
@@ -240,7 +240,7 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-secondary/70">
                                 Student Info
                             </p>
-                            <div className="mt-3 space-y-2 text-sm text-secondary">
+                            <div className="mt-3 space-y-2 text-sm text-secondary max-lg:wrap-anywhere">
                                 <p>
                                     <span className="font-semibold">
                                         Program:
@@ -510,10 +510,10 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-secondary/70">
                                 Accommodation
                             </p>
-                            <div className="mt-3 flex gap-2">
+                            <div className="mt-3 flex gap-2 max-lg:flex-wrap">
                                 <button
                                     type="button"
-                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${activeCallRecord.status === "voicemail"
+                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${activeCallRecord.status === "voicemail"
                                         ? "bg-amber-100 text-amber-900"
                                         : "border border-secondary/20 bg-accent text-secondary"
                                         }`}
@@ -530,7 +530,7 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                                 </button>
                                 <button
                                     type="button"
-                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${activeCallRecord
+                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${activeCallRecord
                                         .acceptedAlternativeClassKey
                                         ? "bg-emerald-100 text-emerald-900"
                                         : "border border-secondary/20 bg-accent text-secondary"
@@ -566,7 +566,7 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                                 </button>
                                 <button
                                     type="button"
-                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${activeCallRecord.status ===
+                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${activeCallRecord.status ===
                                         "declined_alternatives"
                                         ? "bg-rose-100 text-rose-900"
                                         : "border border-secondary/20 bg-accent text-secondary"
@@ -595,17 +595,17 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                     </div>
                 </div>
 
-                <div className="mt-6 flex flex-wrap justify-end gap-3">
+                <div className="mt-6 flex flex-wrap justify-end gap-3 max-lg:sticky max-lg:z-10 max-lg:border-t max-lg:border-secondary/20 max-lg:bg-accent max-lg:py-3 max-md:-bottom-4 md:max-lg:-bottom-6">
                     <button
                         type="button"
-                        className="rounded-2xl border border-secondary/30 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
+                        className="rounded-2xl border border-secondary/30 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg max-lg:min-h-11"
                         onClick={onClose}
                     >
                         Cancel
                     </button>
                     <button
                         type="button"
-                        className="rounded-2xl bg-primary px-5 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5"
+                        className="rounded-2xl bg-primary px-5 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 max-lg:min-h-11"
                         onClick={() => void onFinishCall()}
                     >
                         Finish Call

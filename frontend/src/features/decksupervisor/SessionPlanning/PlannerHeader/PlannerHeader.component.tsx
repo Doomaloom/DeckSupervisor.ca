@@ -50,13 +50,13 @@ function PlannerHeader(props: PlannerHeaderProps) {
                 <div className="flex flex-wrap gap-2">
                     <button
                         type="button"
-                        className="inline-flex items-center gap-2 rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex items-center gap-2 rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
                         onClick={onSaveState}
                         disabled={!dataset}
                     >
                         Save State
                     </button>
-                    <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10">
+                    <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10 max-lg:min-h-11">
                         <span>Load State</span>
                         <input
                             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
@@ -74,7 +74,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                         ? (
                             <button
                                 type="button"
-                                className="inline-flex items-center gap-2 rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10"
+                                className="inline-flex items-center gap-2 rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10 max-lg:min-h-11"
                                 onClick={onOpenPlannedChanges}
                             >
                                 Planned Changes
@@ -85,7 +85,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                         ? (
                             <button
                                 type="button"
-                                className="inline-flex items-center gap-2 rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10"
+                                className="inline-flex items-center gap-2 rounded-2xl border border-secondary/30 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-primary/10 max-lg:min-h-11"
                                 onClick={onOpenPopout}
                             >
                                 <ArrowsPointingOutIcon className="h-4 w-4" />
@@ -191,10 +191,10 @@ function PlannerHeader(props: PlannerHeaderProps) {
                         {dataset
                             ? (
                                 <div className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-secondary/20 bg-bg p-4">
-                                    <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary">
+                                    <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
                                         Shared session name
                                         <input
-                                            className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary"
+                                            className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                             value={shareDisplayName}
                                             onChange={(event) =>
                                                 onSetShareDisplayName(
@@ -205,7 +205,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                     </label>
                                     {facilities.length > 0
                                         ? (
-                                            <div className="flex min-w-[280px] flex-[1.4] flex-col gap-2">
+                                            <div className="flex min-w-[280px] flex-[1.4] flex-col gap-2 max-sm:min-w-0 max-sm:basis-full">
                                                 <p className="text-sm font-semibold text-secondary">
                                                     Location overrides
                                                     (optional)
@@ -222,7 +222,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                                                 {facility}
                                                             </span>
                                                             <input
-                                                                className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary"
+                                                                className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                                                 value={shareLocationOverrides[
                                                                     facility
                                                                 ] ?? ""}
@@ -241,10 +241,10 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                             </div>
                                         )
                                         : null}
-                                    <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary">
+                                    <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
                                         Callback phone (optional)
                                         <input
-                                            className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary"
+                                            className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                             value={sharePhoneNumber}
                                             onChange={(event) =>
                                                 onSetSharePhoneNumber(
@@ -253,10 +253,10 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                             placeholder="905-555-1234"
                                         />
                                     </label>
-                                    <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary">
+                                    <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
                                         CC email (optional)
                                         <input
-                                            className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary"
+                                            className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                             value={shareCcEmail}
                                             onChange={(event) =>
                                                 onSetShareCcEmail(
@@ -267,7 +267,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                     </label>
                                     <button
                                         type="button"
-                                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+                                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
                                         onClick={() => void onStartSharing()}
                                         disabled={isSharingBusy}
                                     >
@@ -293,10 +293,10 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                 </span>.
                             </p>
                             <div className="mt-4 flex flex-wrap items-end gap-3">
-                                <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary">
+                                <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
                                     Display name
                                     <input
-                                        className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary"
+                                        className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                         value={shareDisplayName}
                                         onChange={(event) =>
                                             onSetShareDisplayName(
@@ -307,7 +307,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                 </label>
                                 <button
                                     type="button"
-                                    className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+                                    className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
                                     onClick={() => void onJoinSharedPlanner()}
                                     disabled={isSharingBusy}
                                 >
@@ -345,7 +345,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                     <div className="flex flex-wrap gap-2">
                                         <button
                                             type="button"
-                                            className="rounded-2xl border border-secondary/30 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent"
+                                            className="rounded-2xl border border-secondary/30 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-lg:min-h-11"
                                             onClick={() =>
                                                 void navigator.clipboard.writeText(
                                                     shareSession.shareUrl,
@@ -357,7 +357,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                             ? (
                                                 <button
                                                     type="button"
-                                                    className="rounded-2xl bg-rose-100 px-4 py-2 text-sm font-semibold text-rose-900 transition hover:-translate-y-0.5"
+                                                    className="rounded-2xl bg-rose-100 px-4 py-2 text-sm font-semibold text-rose-900 transition hover:-translate-y-0.5 max-lg:min-h-11"
                                                     onClick={() => void onStopSharing()}
                                                     disabled={isSharingBusy}
                                                 >
@@ -367,7 +367,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                             : (
                                                 <button
                                                     type="button"
-                                                    className="rounded-2xl border border-secondary/30 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent"
+                                                    className="rounded-2xl border border-secondary/30 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-lg:min-h-11"
                                                     onClick={() =>
                                                         void onLeaveSharedPlannerSession()}
                                                     disabled={isSharingBusy}
@@ -398,7 +398,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                     {isShareHost
                                         ? (
                                             <div className="mt-3 flex flex-wrap items-end gap-3">
-                                                <div className="flex min-w-[280px] flex-[1.4] flex-col gap-2">
+                                                <div className="flex min-w-[280px] flex-[1.4] flex-col gap-2 max-sm:min-w-0 max-sm:basis-full">
                                                     <p className="text-sm font-semibold text-secondary">
                                                         Location overrides
                                                     </p>
@@ -412,7 +412,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                                                     {facility}
                                                                 </span>
                                                                 <input
-                                                                    className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary"
+                                                                    className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                                                     value={shareLocationOverrides[
                                                                         facility
                                                                     ] ?? ""}
@@ -428,10 +428,10 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                                         ))}
                                                     </div>
                                                 </div>
-                                                <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary">
+                                                <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
                                                     Callback phone
                                                     <input
-                                                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary"
+                                                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                                         value={sharePhoneNumber}
                                                         onChange={(event) =>
                                                             onSetSharePhoneNumber(
@@ -440,10 +440,10 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                                         placeholder="905-555-1234"
                                                     />
                                                 </label>
-                                                <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary">
+                                                <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
                                                     CC email
                                                     <input
-                                                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary"
+                                                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                                         value={shareCcEmail}
                                                         onChange={(event) =>
                                                             onSetShareCcEmail(
@@ -454,7 +454,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                                 </label>
                                                 <button
                                                     type="button"
-                                                    className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+                                                    className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
                                                     onClick={() =>
                                                         void onSaveSharedDetails()}
                                                     disabled={isSharingBusy}

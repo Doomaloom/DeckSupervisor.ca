@@ -220,6 +220,20 @@ export function usePlannerBoardLogic({
         setDragged(null);
     };
 
+    const selectCourse = (classKey: string) => {
+        setSelectedClassKey(classKey);
+        setIsInfoPanelOpen(true);
+        if (typeof window === "undefined" || typeof window.matchMedia !== "function") { return; }
+        if (!window.matchMedia("(max-width: 1023.98px)").matches) { return; }
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.requestAnimationFrame(() => {
+            const panel = document.getElementById("planner-details-panel");
+            if (panel && typeof panel.scrollIntoView === "function") {
+                panel.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+            }
+        });
+    };
+
     return {
         view: "ready" as const,
         visibleClasses,
@@ -241,6 +255,7 @@ export function usePlannerBoardLogic({
         selectedClassKey,
         setSelectedClassKey,
         setIsInfoPanelOpen,
+        selectCourse,
         handleDragStart,
         setDragged,
         handleCourseDrop,

@@ -44,7 +44,7 @@ function PlannerNotesField(props: { value: string; onCommit: (notes: string) => 
 
     return (
         <textarea
-            className="min-h-20 rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary"
+            className="min-h-20 rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"
             value={draft ?? value}
             onFocus={() => { focusedRef.current = true; }}
             onChange={(event) => {
@@ -125,7 +125,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                             </div>
                             <button
                                 type="button"
-                                className="rounded-2xl border border-secondary/30 bg-bg px-3 py-2 text-sm font-semibold text-secondary transition hover:border-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                className="rounded-2xl border border-secondary/30 bg-bg px-3 py-2 text-sm font-semibold text-secondary transition hover:border-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-lg:min-h-11"
                                 onClick={() => setIsInfoPanelOpen(false)}
                             >
                                 Close
@@ -157,7 +157,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                 </div>
                                 <button
                                     type="button"
-                                    className="rounded-2xl border border-secondary/30 bg-bg px-3 py-2 text-sm font-semibold text-secondary transition hover:border-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                    className="rounded-2xl border border-secondary/30 bg-bg px-3 py-2 text-sm font-semibold text-secondary transition hover:border-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-lg:min-h-11"
                                     onClick={() => setIsInfoPanelOpen(false)}
                                 >
                                     Close
@@ -222,7 +222,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                     <div className="mt-3 flex flex-wrap gap-2">
                                         <button
                                             type="button"
-                                            className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${selectedClass
+                                            className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${selectedClass
                                                 .plannedMoveType ===
                                                 "new_time"
                                                 ? "bg-sky-600 text-white"
@@ -245,7 +245,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                         </button>
                                         <button
                                             type="button"
-                                            className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${selectedClass
+                                            className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${selectedClass
                                                 .plannedMoveType ===
                                                 "target_class"
                                                 ? "bg-sky-600 text-white"
@@ -267,7 +267,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                         </button>
                                         <button
                                             type="button"
-                                            className="rounded-2xl border border-sky-200 bg-white px-4 py-2 text-sm font-semibold text-sky-900 transition"
+                                            className="rounded-2xl border border-sky-200 bg-white px-4 py-2 text-sm font-semibold text-sky-900 transition max-lg:min-h-11"
                                             onClick={() =>
                                                 void setClassMove(
                                                     selectedClass.classKey,
@@ -290,7 +290,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                 <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-sky-900">
                                                     New class time
                                                     <input
-                                                        className="rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm text-secondary"
+                                                        className="rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                                         value={draftMoveTime ||
                                                             selectedClass
                                                                 .plannedMoveTime}
@@ -304,7 +304,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                 </label>
                                                 <button
                                                     type="button"
-                                                    className="rounded-2xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition"
+                                                    className="rounded-2xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition max-lg:min-h-11"
                                                     onClick={() =>
                                                         void setClassMove(
                                                             selectedClass
@@ -331,7 +331,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                             <label className="mt-4 flex flex-col gap-2 text-sm font-semibold text-sky-900">
                                                 Move participants to
                                                 <select
-                                                    className="rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm text-secondary"
+                                                    className="rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                                     value={selectedClass
                                                         .plannedMoveTargetClassKey}
                                                     onChange={(event) =>
@@ -481,7 +481,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                         className="rounded-2xl border border-secondary/20 bg-accent p-4"
                                                     >
                                                         <div className="flex flex-wrap items-start justify-between gap-3">
-                                                            <div>
+                                                            <div className="max-lg:min-w-0 max-lg:wrap-anywhere">
                                                                 <p className="font-semibold">
                                                                     {participant
                                                                         .name}
@@ -502,7 +502,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                             </div>
                                                             <button
                                                                 type="button"
-                                                                className={`rounded-2xl px-4 py-2 text-sm font-semibold transition ${callRecord
+                                                                className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${callRecord
                                                                     ?.status ===
                                                                     "called"
                                                                     ? "bg-primary text-accent"
@@ -567,7 +567,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                         className="rounded-2xl border border-secondary/20 bg-accent p-4"
                                                     >
                                                         <div className="flex flex-wrap items-start justify-between gap-3">
-                                                            <div>
+                                                            <div className="max-lg:min-w-0 max-lg:wrap-anywhere">
                                                                 <p className="font-semibold">
                                                                     {participant
                                                                         .name}
@@ -584,7 +584,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                                 </p>
                                                             </div>
                                                             <select
-                                                                className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary"
+                                                                className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                                                 value={callRecord
                                                                     ?.status ??
                                                                     "not_started"}
@@ -625,7 +625,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                                 <div className="relative">
                                                                     <button
                                                                         type="button"
-                                                                        className="flex w-full items-start justify-between gap-2 rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-left text-sm text-secondary"
+                                                                        className="flex w-full items-start justify-between gap-2 rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-left text-sm text-secondary max-lg:min-h-11"
                                                                         onClick={() =>
                                                                             setOpenAlternativeParticipantId(
                                                                                 (
@@ -714,7 +714,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                                                 <div className="flex max-h-56 flex-col gap-2 overflow-y-auto pr-1">
                                                                                     <button
                                                                                         type="button"
-                                                                                        className="rounded-xl border border-secondary/20 bg-bg px-3 py-2 text-left text-sm text-secondary transition hover:bg-secondary/5"
+                                                                                        className="rounded-xl border border-secondary/20 bg-bg px-3 py-2 text-left text-sm text-secondary transition hover:bg-secondary/5 max-lg:min-h-11"
                                                                                         onClick={() => {
                                                                                             void setCallRecord(
                                                                                                 participant
@@ -746,7 +746,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                                                                 key={option
                                                                                                     .classKey}
                                                                                                 type="button"
-                                                                                                className="rounded-xl border border-secondary/20 bg-bg px-3 py-2 text-left text-sm text-secondary transition hover:bg-secondary/5"
+                                                                                                className="rounded-xl border border-secondary/20 bg-bg px-3 py-2 text-left text-sm text-secondary transition hover:bg-secondary/5 max-lg:min-h-11"
                                                                                                 onClick={() => {
                                                                                                     void setCallRecord(
                                                                                                         participant
@@ -789,7 +789,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                                                                 key={option
                                                                                                     .classKey}
                                                                                                 type="button"
-                                                                                                className="rounded-xl border border-secondary/20 bg-bg px-3 py-2 text-left text-sm text-secondary transition hover:bg-secondary/5"
+                                                                                                className="rounded-xl border border-secondary/20 bg-bg px-3 py-2 text-left text-sm text-secondary transition hover:bg-secondary/5 max-lg:min-h-11"
                                                                                                 onClick={() => {
                                                                                                     void setCallRecord(
                                                                                                         participant
@@ -847,7 +847,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                         <div className="mt-4 flex justify-end">
                                                             <button
                                                                 type="button"
-                                                                className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5"
+                                                                className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 max-lg:min-h-11"
                                                                 onClick={() =>
                                                                     startCall(
                                                                         participant

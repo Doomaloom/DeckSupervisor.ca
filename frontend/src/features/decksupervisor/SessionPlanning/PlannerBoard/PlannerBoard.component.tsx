@@ -23,8 +23,7 @@ function PlannerBoard(props: PlannerBoardProps) {
         scheduleStartMinutes,
         slotMinutes,
         selectedClassKey,
-        setSelectedClassKey,
-        setIsInfoPanelOpen,
+        selectCourse,
         handleDragStart,
         setDragged,
         handleCourseDrop,
@@ -171,10 +170,7 @@ function PlannerBoard(props: PlannerBoardProps) {
                                                                 ? capacityClasses(plannerClass)
                                                                 : ""
                                                             }`}
-                                                        onClick={() => {
-                                                            setSelectedClassKey(course.classKey);
-                                                            setIsInfoPanelOpen(true);
-                                                        }}
+                                                        onClick={() => selectCourse(course.classKey)}
                                                         onDragStart={(event) => handleDragStart(
                                                             event,
                                                             course,
@@ -218,7 +214,7 @@ function PlannerBoard(props: PlannerBoardProps) {
                                     </div>
                                 ))}
                                 <TimeRail
-                                    className="sticky right-0 z-20 w-16 shrink-0 border-l border-secondary/20 bg-accent text-xs font-medium"
+                                    className="sticky right-0 z-20 w-16 shrink-0 border-l border-secondary/20 bg-accent text-xs font-medium max-sm:hidden"
                                     headerClassName="bg-primary"
                                     rowBorderClassName="border-secondary/20"
                                     headerHeightRem={headerHeightRem}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { PlannerClass } from "../../../../types/app";
 import type { PlannerBoardCourse } from "../utils/plannerPresentation";
@@ -106,4 +106,54 @@ it("selects classes and swaps same-time courses between lanes", async () => {
     // The lane grid fills the board when it is wider than the lanes need (e.g. after the details panel closes), and needs only the rails plus the lanes' minimum (2 lanes x 180 + 128), so it does not scroll when the details panel is open.
     const grid = screen.getByLabelText("Planning schematic").firstElementChild as HTMLElement;
     expect(grid.getAttribute("style")).toContain("max(100%, 488px)");
+});
+
+function renderBoardForScroll() {
+    const only = course("A", 0);
+    render(
+        <>
+            <div id="planner-details-panel" />
+            <PlannerBoard
+                availableDays={["Mo"]}
+                availableLocations={["Main Pool"]}
+                boardColumns={[[only]]}
+                scheduleHeightRem={6.8}
+                scheduleStartMinutes={540}
+                selectedClassKey=""
+                selectedDay="Mo"
+                selectedLocation="Main Pool"
+                setClassLanes={vi.fn()}
+                setIsInfoPanelOpen={vi.fn()}
+                setSelectedClassKey={vi.fn()}
+                setSelectedDay={vi.fn()}
+                setSelectedLocation={vi.fn()}
+                timeLabels={["09:00", "09:30"]}
+                visibleClasses={[plannerClass(only)]}
+                columnMinWidthPx={180}
+                headerHeightRem={3.5}
+                slotHeightRem={3.4}
+                slotMinutes={30}
+            />
+        </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Swim A/ }));
+}
+
+it("scrolls the details panel into view on phones and tablets only", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const media = (matches: boolean) => vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("max-width") ? matches : false,
+        media: query,
+    }));
+    window.matchMedia = media(true) as unknown as typeof window.matchMedia;
+    renderBoardForScroll();
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById("planner-details-panel"));
+    cleanup();
+    scrollIntoView.mockClear();
+    window.matchMedia = media(false) as unknown as typeof window.matchMedia;
+    renderBoardForScroll();
+    await new Promise((resolve) => window.requestAnimationFrame(() => resolve(null)));
+    expect(scrollIntoView).not.toHaveBeenCalled();
 });
