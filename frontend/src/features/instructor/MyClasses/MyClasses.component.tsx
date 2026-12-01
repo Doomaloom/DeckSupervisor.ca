@@ -142,7 +142,7 @@ export default function MyClasses() {
                                     </div>
                                 </div>
                             ))}
-                            <div className="sticky right-0 z-10 shrink-0 bg-accent" aria-hidden="true">
+                            <div className="sticky right-0 z-10 hidden shrink-0 bg-accent sm:block" aria-hidden="true">
                                 <TimeRail
                                     labels={labels}
                                     headerHeightRem={HEADER_HEIGHT_REM}
