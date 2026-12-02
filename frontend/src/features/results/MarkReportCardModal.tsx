@@ -123,7 +123,7 @@ export function MarkReportCardModal({name,details,levelId,unavailable,classId,en
  useEffect(()=>{if(!moving&&wasMoving.current&&refocus.current&&!busy){focusNav(refocus.current);refocus.current=null}wasMoving.current=!!moving},[moving]);
  useEffect(()=>{if(!busy&&refocus.current){focusNav(refocus.current);refocus.current=null}},[busy]);
  const go=(t:NavWish)=>{setMoving(null);refocus.current=t.dir;onNavigate?.(t.enrollmentId)};
- const wish=(t:MarkNavTarget,dir:NavDir)=>{if(busy)return;const w={...t,dir};refocus.current=dir;if(pending===0)go(w);else setMoving(w);};
+ const wish=(t:MarkNavTarget,dir:NavDir)=>{if(busy||asking)return;const w={...t,dir};refocus.current=dir;if(pending===0)go(w);else setMoving(w);};
  // A new swimmer starts at the top of the scrolling popup, and a screen reader is told who is being marked now.
  const [announce,setAnnounce]=useState(''),firstSwimmer=useRef(true);
  useEffect(()=>{if(firstSwimmer.current){firstSwimmer.current=false;return}const panel=top.current?.closest('[role="dialog"]');if(panel)panel.scrollTop=0;setAnnounce(`Now marking ${name}${nav?`, student ${nav.position} of ${nav.total}`:''}`)},[enrollmentId]);
