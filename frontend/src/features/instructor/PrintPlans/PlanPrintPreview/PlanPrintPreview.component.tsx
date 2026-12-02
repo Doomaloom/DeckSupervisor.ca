@@ -22,18 +22,19 @@ export function PlanPrintPreview(props: {
         previewUrl,
         combined,
     } = viewModel;
+    const noInlinePdf = typeof navigator !== "undefined" && navigator.pdfViewerEnabled === false && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1023.98px)").matches;
     return (
         <div className="flex min-w-0 flex-col gap-4">
             {error && (
                 <Notice tone="danger" role="alert">
                     {error}{" "}
-                    <ActionButton onClick={() => setRetry((value) => value + 1)}>
+                    <ActionButton className="max-lg:min-h-11" onClick={() => setRetry((value) => value + 1)}>
                         Retry
                     </ActionButton>
                 </Notice>
             )}
             {canPrint && !error && (
-                <ActionButton variant="primary" fullWidth onClick={printPdf}>
+                <ActionButton variant="primary" fullWidth className="max-lg:min-h-11" onClick={printPdf}>
                     Print PDF
                 </ActionButton>
             )}
@@ -47,7 +48,7 @@ export function PlanPrintPreview(props: {
                     )}
                 </div>
                 <div className="h-[min(70vh,52rem)] min-h-80 overflow-hidden rounded-2xl border border-secondary/20 bg-bg">
-                    {(previewUrl || previewHtml) && !error
+                    {(previewHtml || (previewUrl && !noInlinePdf)) && !error
                         ? (
                             <iframe
                                 title={props.interleaved ? "Combined lesson plans and marking sheets preview" : props.marking ? "Skill marking sheet preview" : "Lesson plan PDF preview"}
@@ -65,6 +66,13 @@ export function PlanPrintPreview(props: {
                                     if (body) body.style.zoom = String(Math.min(1, frame.clientWidth / 1032));
                                 }}
                             />
+                        )
+                        : previewUrl && noInlinePdf && !error
+                        ? (
+                            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm text-secondary/80">
+                                <p>This device cannot show the PDF preview here.</p>
+                                <a href={previewUrl} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center rounded-2xl border border-secondary/40 px-4 font-semibold text-secondary">Open PDF</a>
+                            </div>
                         )
                         : (
                             <div className="flex h-full items-center justify-center p-6 text-center text-sm text-secondary/80">
