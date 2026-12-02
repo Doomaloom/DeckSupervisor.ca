@@ -296,6 +296,39 @@ describe('take attendance sheet',()=>{
   await waitFor(()=>expect(within(dialog).getByText('1 unsaved change')).toBeVisible());
   expect(within(dialog).getByRole('button',{name:'Harrold absent'})).toHaveAttribute('aria-pressed','true');expect(within(dialog).getByRole('button',{name:'Johnny present'})).toHaveAttribute('aria-pressed','true');
  });
+ it('when the save is accepted but the reload fails, keeps what was saved, says so, blocks saving until Reload works and then sends a fresh base revision',async()=>{
+  setup();server.submit=batchReply(()=>'accepted');
+  const user=userEvent.setup();show(false);const dialog=await openSheet(user);
+  const realFetch=globalThis.fetch;let failReads=false;
+  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>failReads&&(init?.method??'GET')==='GET'&&/\/results\?classId=/.test(String(input))?new Response('',{status:500}):realFetch(input,init)));
+  await user.click(within(dialog).getByRole('button',{name:'Harrold absent'}));failReads=true;
+  await user.click(within(dialog).getByRole('button',{name:'Save attendance'}));
+  const alert=await within(dialog).findByRole('alert');expect(alert).toHaveTextContent('Saved attendance for Fri, Sep 4, but the latest data could not be reloaded');expect(alert).toHaveTextContent('Reload before making more changes');
+  expect(within(dialog).queryByText(/^Saved attendance for Fri, Sep 4\./)).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('button',{name:'Harrold absent'})).toHaveAttribute('aria-pressed','true');expect(within(dialog).getByText('Saved, not reloaded')).toBeVisible();
+  expect(within(dialog).getByRole('button',{name:'Save attendance'})).toBeDisabled();expect(within(dialog).getByRole('button',{name:'Harrold present'})).toBeDisabled();
+  expect(sent('POST','/results')).toHaveLength(1);
+  failReads=true;await user.click(within(dialog).getByRole('button',{name:'Reload'}));
+  await waitFor(()=>expect(within(dialog).getByRole('button',{name:'Reload'})).toBeEnabled());expect(within(dialog).getByText('Saved, not reloaded')).toBeVisible();
+  failReads=false;await user.click(within(dialog).getByRole('button',{name:'Reload'}));
+  await waitFor(()=>expect(within(dialog).getByText('No changes')).toBeVisible());
+  expect(within(dialog).queryByRole('button',{name:'Reload'})).not.toBeInTheDocument();expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('button',{name:'Harrold absent'})).toHaveAttribute('aria-pressed','true');
+  await user.click(within(dialog).getByRole('button',{name:'Harrold present'}));await user.click(within(dialog).getByRole('button',{name:'Save attendance'}));
+  await waitFor(()=>expect(sent('POST','/results')).toHaveLength(2));
+  expect(sent('POST','/results')[1].body.operations[0]).toMatchObject({recordId:`attendance:enrollment-h:${DATE}`,baseRevision:4,payload:{status:'present'}});
+ });
+ it('makes the page behind the sheet unreachable: a card button behind it neither closes the sheet nor loses the edits',async()=>{
+  setup();const user=userEvent.setup();show(false);const dialog=await openSheet(user);
+  await user.click(within(dialog).getByRole('button',{name:'Johnny present'}));
+  const behind=screen.getByRole('button',{name:'Open skill progress for Harrold'});
+  expect(behind.closest('[inert]')).not.toBeNull();expect(dialog.closest('[inert]')).toBeNull();
+  await user.click(behind);act(()=>{behind.click()});
+  expect(screen.getByRole('dialog',{name:'Take attendance: 004201'})).toBeVisible();expect(screen.queryByRole('dialog',{name:/progress/i})).not.toBeInTheDocument();
+  expect(within(dialog).getByText('1 unsaved change')).toBeVisible();expect(within(dialog).getByRole('button',{name:'Johnny present'})).toHaveAttribute('aria-pressed','true');
+  await user.click(within(dialog).getByRole('button',{name:'Close attendance'}));await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Discard changes'}));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(screen.getByRole('button',{name:'Open skill progress for Harrold'}).closest('[inert]')).toBeNull();
+ });
  it('says when some changes need supervisor review',async()=>{
   setup();server.submit=batchReply(()=>'pending_review',false);
   const user=userEvent.setup();show(false);const dialog=await openSheet(user);
@@ -635,6 +668,18 @@ function markableTwo(){
 }
 const SK=curriculum.skills as Record<string,string>;
 const markDialog=(name:string)=>screen.getByRole('dialog',{name:`Mark report card: ${name}`});
+describe('the page behind the marking popup',()=>{
+ it('is unreachable: another card button does not replace the popup or lose its ticks',async()=>{
+  markableTwo();const user=userEvent.setup();show(false);
+  await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+  const dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+  await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:1']}));
+  const behind=screen.getByRole('button',{name:'Open skill progress for Johnny'});expect(behind.closest('[inert]')).not.toBeNull();expect(dialog.closest('[inert]')).toBeNull();
+  act(()=>{behind.click()});act(()=>{screen.getByRole('button',{name:'Mark report card for Johnny'}).click()});act(()=>{screen.getByRole('button',{name:'Take attendance for 004201'}).click()});
+  expect(screen.getByRole('dialog',{name:'Mark report card: Harrold'})).toBeVisible();expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  expect(within(screen.getByRole('dialog',{name:'Mark report card: Harrold'})).getByRole('checkbox',{name:SK['Splash1:1']})).toBeChecked();
+ });
+});
 describe('moving between swimmers in the marking popup',()=>{
  it('steps to the other swimmer of the class and back without closing, each with their own header and saved ticks',async()=>{
   markableTwo();const user=userEvent.setup();show(false);

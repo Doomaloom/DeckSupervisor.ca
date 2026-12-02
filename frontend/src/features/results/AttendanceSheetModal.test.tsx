@@ -25,7 +25,13 @@ describe('default date',()=>{
  it('formats dates readably and marks today',()=>{
   expect(formatLessonDate('2026-10-26')).toBe('Mon, Oct 26');
   show();expect(dateSelect().value).toBe('2026-10-26');
-  expect(within(dateSelect()).getByRole('option',{name:'Mon, Oct 26 (today)'})).toBeInTheDocument();expect(screen.getByText('Today')).toBeVisible();
+  expect(within(dateSelect()).getByRole('option',{name:'Mon, Oct 26'})).toBeInTheDocument();expect(screen.getByText('Today')).toBeVisible();
+ });
+ it('keeps the option text to the date alone, so a narrow select shows all of it; the Today badge says today',()=>{
+  show();
+  expect(within(dateSelect()).getAllByRole('option').map(o=>o.textContent)).toEqual(['Mon, Oct 19','Mon, Oct 26','Mon, Nov 2']);
+  expect(screen.getAllByText('Today')).toHaveLength(1);
+  const row=screen.getByRole('group',{name:'Lesson date'});expect(row).toHaveClass('max-sm:flex-wrap');expect(dateSelect().closest('label')).toHaveClass('max-sm:basis-full','max-sm:order-first');
  });
  it('opens on the most recent lesson when today is not one, without a today badge',()=>{show({today:'2026-10-30'});expect(dateSelect().value).toBe('2026-10-26');expect(screen.queryByText('Today')).not.toBeInTheDocument();});
 });
@@ -166,4 +172,49 @@ it('disables every control while busy',async()=>{
 it('shows the error as an alert and the notice as a status',()=>{
  show({error:'Boom',notice:'Saved attendance for Mon, Oct 26.'});
  expect(screen.getByRole('alert')).toHaveTextContent('Boom');expect(screen.getByText('Saved attendance for Mon, Oct 26.')).toHaveAttribute('role','status');
+});
+
+describe('after a save whose reload failed',()=>{
+ it('keeps showing what was saved, blocks Save and edits, offers Reload, and returns to normal once the reload worked',async()=>{
+  const user=userEvent.setup(),onReload=vi.fn(),onSave=vi.fn(async()=>'stale' as const),{rerender,props}=show({onSave,onReload});
+  await user.click(toggle('Ann Splash','present'));await user.click(screen.getByRole('button',{name:'Save attendance'}));
+  expect(onSave).toHaveBeenCalledTimes(1);
+  expect(toggle('Ann Splash','present')).toHaveAttribute('aria-pressed','true');
+  rerender(<AttendanceSheetModal {...props} onSave={onSave} onReload={onReload} stale error="Saved attendance for Mon, Oct 26, but the latest data could not be reloaded. Reload before making more changes."/>);
+  expect(toggle('Ann Splash','present')).toHaveAttribute('aria-pressed','true');expect(screen.getByText('Saved, not reloaded')).toBeVisible();expect(screen.queryByText('Not saved yet')).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Save attendance'})).toBeDisabled();expect(toggle('Ann Splash','present')).toBeDisabled();expect(screen.getByRole('button',{name:'Mark all present'})).toBeDisabled();expect(dateSelect()).toBeDisabled();
+  await user.click(screen.getByRole('button',{name:'Reload'}));expect(onReload).toHaveBeenCalledTimes(1);expect(onSave).toHaveBeenCalledTimes(1);
+  rerender(<AttendanceSheetModal {...props} onSave={onSave} onReload={onReload} swimmers={[swimmer('e1','Ann Splash',{'e1:2026-10-26':'present'}),...base().slice(1)]}/>);
+  expect(screen.queryByRole('button',{name:'Reload'})).not.toBeInTheDocument();expect(screen.getByText('No changes')).toBeVisible();expect(toggle('Ann Splash','present')).toBeEnabled();expect(toggle('Ann Splash','present')).toHaveAttribute('aria-pressed','true');
+ });
+ it('closes without asking while locked, because what was edited is already saved',async()=>{
+  const user=userEvent.setup(),{rerender,props}=show();
+  await user.click(toggle('Ann Splash','present'));rerender(<AttendanceSheetModal {...props} stale/>);
+  await user.click(screen.getByRole('button',{name:'Close attendance'}));expect(props.onClose).toHaveBeenCalledTimes(1);expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ });
+});
+
+describe('a double tap on a question button',()=>{
+ let t=1000;const clock=()=>t;
+ const quietShow=(over:Partial<AttendanceSheetModalProps>={})=>{t=1000;return show({quietMs:350,clock,...over});};
+ it('does not reach the row beneath after Discard and continue, until the quiet time is over',async()=>{
+  const user=userEvent.setup();quietShow();
+  await user.click(toggle('Ann Splash','present'));await user.selectOptions(dateSelect(),'2026-11-02');
+  await user.click(screen.getByRole('button',{name:'Discard and continue'}));
+  expect(dateSelect().value).toBe('2026-11-02');
+  await user.click(toggle('Ann Splash','present'));await user.click(toggle('Bea Splash1','absent'));await user.click(screen.getByRole('button',{name:'Mark all present'}));await user.click(screen.getByRole('button',{name:/^Previous lesson date/}));
+  expect(screen.getByText('No changes')).toBeVisible();expect(toggle('Ann Splash','present')).toHaveAttribute('aria-pressed','false');expect(dateSelect().value).toBe('2026-11-02');
+  t+=351;await user.click(toggle('Ann Splash','present'));expect(screen.getByText('1 unsaved change')).toBeVisible();
+ });
+ it('is the same after Keep editing, Save and continue, and Escape on either question',async()=>{
+  const user=userEvent.setup(),{props}=quietShow();
+  await user.click(toggle('Ann Splash','present'));await user.click(screen.getByRole('button',{name:/^Next lesson date/}));
+  await user.click(screen.getByRole('button',{name:'Keep editing'}));await user.click(toggle('Ann Splash','present'));
+  expect(toggle('Ann Splash','present')).toHaveAttribute('aria-pressed','true');expect(screen.getByText('1 unsaved change')).toBeVisible();
+  t+=351;await user.click(screen.getByRole('button',{name:/^Next lesson date/}));await user.click(screen.getByRole('button',{name:'Save and continue'}));
+  expect(props.onSave).toHaveBeenCalledTimes(1);await user.click(toggle('Bea Splash1','present'));expect(screen.getByText('No changes')).toBeVisible();
+  t+=351;await user.click(toggle('Bea Splash1','present'));await user.click(screen.getByRole('button',{name:'Close attendance'}));await user.keyboard('{Escape}');
+  await user.click(toggle('Bea Splash1','absent'));expect(toggle('Bea Splash1','present')).toHaveAttribute('aria-pressed','true');expect(toggle('Bea Splash1','absent')).toHaveAttribute('aria-pressed','false');
+  await user.click(screen.getByRole('button',{name:'Save attendance'}));expect(props.onSave).toHaveBeenCalledTimes(1);
+ });
 });
