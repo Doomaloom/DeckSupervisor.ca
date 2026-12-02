@@ -2,7 +2,7 @@
 // intercept fetch, so every assertion is made against the real request the browser would send.
 import {act,render,screen,waitFor,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {beforeEach,expect,it,vi} from 'vitest';
+import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {webcrypto} from 'node:crypto';
 import {ResultsView} from './Results.component';
 import curriculum from './curriculum.json';
@@ -559,4 +559,95 @@ it('prints the card from what is saved with the Print card button, whatever is p
  expect(screen.getByRole('dialog',{name:'Mark report card: Harrold'})).toBeVisible();
  await user.click(within(dialog).getByRole('button',{name:'Discard changes'}));
  expect(screen.queryByRole('dialog',{name:'Mark report card: Harrold'})).not.toBeInTheDocument();
+});
+
+// Two swimmers who can be marked in the same class: Johnny's name resolves too and he already has skill 1 ticked on his card.
+function markableTwo(){
+ server.registry!.courses[0].swimmers[1].matchKey=johnnyKey;
+ const ids=Object.keys(curriculum.criteria as Record<string,string>).filter(id=>id.startsWith('Splash1:1:'));
+ server.results=results([1,2,3].map(i=>attempt({operationId:`op-j${i}`,recordId:`attempt-j${i}`,enrollmentId:'enrollment-j',payload:{skillId:'Splash1:1',createdAt:'2026-09-04T12:00:00Z',submittedAt:'2026-09-04T12:01:00Z',results:ids.map(subskillId=>({subskillId,status:'successful' as const}))},success:true})));
+ server.submit=keepAccepted;
+}
+const SK=curriculum.skills as Record<string,string>;
+const markDialog=(name:string)=>screen.getByRole('dialog',{name:`Mark report card: ${name}`});
+describe('moving between swimmers in the marking popup',()=>{
+ it('steps to the other swimmer of the class and back without closing, each with their own header and saved ticks',async()=>{
+  markableTwo();const user=userEvent.setup();show(false);
+  await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+  let dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+  expect(within(dialog).getByText('Student 1 of 2')).toBeVisible();expect(within(dialog).getByRole('button',{name:'Previous student: none'})).toBeDisabled();
+  expect(within(dialog).getByRole('checkbox',{name:SK['Splash1:1']})).not.toBeChecked();
+  await user.click(within(dialog).getByRole('button',{name:'Next student: Johnny'}));
+  dialog=await screen.findByRole('dialog',{name:'Mark report card: Johnny'});
+  expect(within(dialog).getByText(/Splash1 · .* · 004201/)).toBeVisible();expect(within(dialog).getByText('Student 2 of 2')).toBeVisible();
+  expect(within(dialog).getByRole('checkbox',{name:SK['Splash1:1']})).toBeChecked();expect(within(dialog).getByText(/No pending changes/)).toBeVisible();
+  expect(within(dialog).getByRole('button',{name:'Next student: none'})).toBeDisabled();
+  expect(screen.queryByRole('dialog',{name:'Mark report card: Harrold'})).not.toBeInTheDocument();
+  await user.click(within(dialog).getByRole('button',{name:'Previous student: Harrold'}));
+  dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+  expect(within(dialog).getByRole('checkbox',{name:SK['Splash1:1']})).not.toBeChecked();expect(sent('POST','/results')).toHaveLength(0);
+ });
+ it('clears the previous notice when switching with nothing pending',async()=>{
+  markableTwo();const user=userEvent.setup();show(false);
+  await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+  let dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+  await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']}));await user.click(within(dialog).getByRole('button',{name:'Save marks'}));
+  expect(await screen.findByText('Saved marks for Harrold.')).toBeVisible();
+  await waitFor(()=>expect(within(markDialog('Harrold')).getByText(/No pending changes/)).toBeVisible());
+  await user.click(within(markDialog('Harrold')).getByRole('button',{name:'Next student: Johnny'}));
+  dialog=await screen.findByRole('dialog',{name:'Mark report card: Johnny'});
+  expect(screen.queryByText('Saved marks for Harrold.')).not.toBeInTheDocument();
+ });
+ it('Save and continue saves the swimmer on screen first, then shows the other swimmer; Discard and continue sends nothing',async()=>{
+  markableTwo();const user=userEvent.setup();show(false);
+  await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+  let dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+  await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']}));
+  await user.click(within(dialog).getByRole('button',{name:'Next student: Johnny'}));
+  expect(within(dialog).getByRole('alertdialog')).toHaveTextContent('Save changes for Harrold before moving on?');expect(sent('POST','/results')).toHaveLength(0);
+  await user.click(within(dialog).getByRole('button',{name:'Save and continue'}));
+  dialog=await screen.findByRole('dialog',{name:'Mark report card: Johnny'});
+  const ops=sent('POST','/results').map(c=>c.body.operations[0]);expect(ops).toHaveLength(3);
+  for(const op of ops)expect(op).toMatchObject({classId:'class-one',enrollmentId:'enrollment-h',kind:'attempt',payload:{skillId:'Splash1:2'}});
+  expect(await screen.findByText('Saved marks for Harrold.')).toBeVisible();
+  expect(within(dialog).getByRole('checkbox',{name:SK['Splash1:1']})).toBeChecked();expect(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']})).not.toBeChecked();
+  // Back at Harrold the saved skill shows as ticked. Unsaved edits on Johnny are dropped by Discard and continue, without a request.
+  await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:3']}));
+  await user.click(within(dialog).getByRole('button',{name:'Previous student: Harrold'}));
+  await user.click(within(dialog).getByRole('button',{name:'Discard and continue'}));
+  dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+  await waitFor(()=>expect(within(markDialog('Harrold')).getByRole('checkbox',{name:SK['Splash1:2']})).toBeChecked());
+  expect(sent('POST','/results')).toHaveLength(3);expect(within(markDialog('Harrold')).getByText(/No pending changes/)).toBeVisible();
+  expectNoPersonalData();
+ });
+ it('Save and continue towards the previous swimmer posts for the swimmer on screen',async()=>{
+  markableTwo();const user=userEvent.setup();show(false);
+  await user.click(await screen.findByRole('button',{name:'Mark report card for Johnny'}));
+  let dialog=await screen.findByRole('dialog',{name:'Mark report card: Johnny'});
+  await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']}));
+  await user.click(within(dialog).getByRole('button',{name:'Previous student: Harrold'}));
+  await user.click(within(dialog).getByRole('button',{name:'Save and continue'}));
+  dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+  const ops=sent('POST','/results').map(c=>c.body.operations[0]);expect(ops).toHaveLength(3);
+  for(const op of ops)expect(op).toMatchObject({enrollmentId:'enrollment-j',payload:{skillId:'Splash1:2'}});
+  expect(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']})).not.toBeChecked();
+ });
+ it('stays on the current swimmer with the error and the edits when the save fails',async()=>{
+  markableTwo();server.submit=c=>({status:200,body:{schemaVersion:1,receipts:[{operationId:c.body.operations[0].operationId,status:'rejected',revision:0,reason:'The class is locked'}]}});
+  const user=userEvent.setup();show(false);
+  await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+  const dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+  await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']}));
+  await user.click(within(dialog).getByRole('button',{name:'Next student: Johnny'}));await user.click(within(dialog).getByRole('button',{name:'Save and continue'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The class is locked');
+  await waitFor(()=>expect(within(markDialog('Harrold')).getByRole('button',{name:'Next student: Johnny'})).toBeEnabled());
+  expect(screen.queryByRole('dialog',{name:'Mark report card: Johnny'})).not.toBeInTheDocument();expect(within(markDialog('Harrold')).getByRole('checkbox',{name:SK['Splash1:2']})).toBeChecked();
+  expect(within(markDialog('Harrold')).getByText(/pending change/)).toBeVisible();
+ });
+ it('shows no student controls when only one swimmer of the class can be marked',async()=>{
+  server.results=results([]);const user=userEvent.setup();show(false);
+  await user.click(await screen.findByRole('button',{name:'Mark report card for Harrold'}));
+  const dialog=await screen.findByRole('dialog',{name:'Mark report card: Harrold'});
+  expect(within(dialog).queryByRole('group',{name:'Move between students'})).not.toBeInTheDocument();
+ });
 });

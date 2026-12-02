@@ -179,12 +179,14 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
  }
  // Report card marking: the popup plans the attempts; saving submits them one by one like an oddity fix.
  const markContext=(course?:api.ResultCourse):FixContext=>({sessionId:session.id,datasetId:registry?.datasetId??'',lessonDates:course?.lessonDates??[],curriculumVersion:V,now:()=>new Date().toISOString(),newId:()=>crypto.randomUUID()});
+ /** Resolves to true when some of the changes need supervisor review. */
  async function saveMarks(plan:CardMarkPlan,name:string){
   let pending=false;
   // A save that fails partway leaves some operations accepted: reload so the popup shows what is really saved (a 409 is reloaded by run()).
   try{for(const operation of plan.operations)if(await submit(operation,false)==='pending_review')pending=true;}
   catch(e){if(!(e instanceof api.ResultRequestError&&e.status===409))await refresh().catch(()=>{});throw e;}
   setNotice(pending?`Saved marks for ${name}; some changes need supervisor review.`:`Saved marks for ${name}.`);
+  return pending;
  }
  /** The print window has to open inside the click, before the save is awaited; a blocked window still saves the marks. */
  function saveAndPrint(plan:CardMarkPlan,c:ClassView,enrollmentId:string){
@@ -202,6 +204,10 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
  const openSwimmer=openClass?.course.swimmers.find(s=>s.enrollmentId===open?.enrollmentId);
  const markClass=marking?classes.find(c=>c.course.classId===marking.classId):undefined;
  const markSwimmer=markClass?.course.swimmers.find(s=>s.enrollmentId===marking?.enrollmentId);
+// The swimmers that show a Mark button, in the order of the class card: the ones the popup can step through.
+ const markNav=WEB_MARKING_ENABLED&&marking&&markClass?(()=>{const list=swimmersFor(markClass).filter(s=>s.active&&!s.unmarkable),i=list.findIndex(s=>s.enrollmentId===marking.enrollmentId),at=(n:number)=>list[n]&&{enrollmentId:list[n].enrollmentId,name:list[n].name};return i<0?undefined:{position:i+1,total:list.length,previous:at(i-1),next:at(i+1)};})():undefined;
+ // A plain switch clears the last notice and error; after Save and continue the notice that says what was saved stays.
+ const markGo=(enrollmentId:string,keepNotice=false)=>{if(!marking)return;setError('');if(!keepNotice)setNotice('');setMarking({classId:marking.classId,enrollmentId});};
  const markLocal=marking?localFor(marking.enrollmentId):undefined,markLevel=marking?levelFor(marking.enrollmentId):undefined;
  const unresolvedConflicts=(data?.conflicts??[]).filter(c=>!c.resolved);
  const codeFor=(classId:string)=>classes.find(c=>c.course.classId===classId)?.code??classId;
@@ -244,7 +250,8 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
    {WEB_MARKING_ENABLED&&marking&&!open&&!oddityOpen&&markClass&&markSwimmer&&<MarkReportCardModal name={nameFor(marking.enrollmentId)} details={`${markLevel??markLocal?.level??'Level unknown'} · ${markClass.title} · ${markClass.code}`}
     levelId={markLevel} unavailable={markSwimmer.active===false?`${nameFor(marking.enrollmentId)} is no longer in this class, so their report card cannot be marked here.`:!markLocal?'This swimmer’s name is not resolved yet, so the level of their report card is unknown. Load the class package or reconcile the swimmer first.':!markLevel?`“${markLocal.level}” is not a supported curriculum level, so there is no report card to mark.`:undefined}
     classId={marking.classId} enrollmentId={marking.enrollmentId} records={records.filter(r=>r.enrollmentId===marking.enrollmentId)} context={markContext(markClass.course)} busy={busy||!data} error={error} notice={notice}
-    onClose={()=>setMarking(null)} onPrint={()=>void run(()=>printCards([markClass],`Report card – ${nameFor(marking.enrollmentId)}`,false,marking.enrollmentId),false)} onSave={(plan,print)=>print?saveAndPrint(plan,markClass,marking.enrollmentId):void run(()=>saveMarks(plan,nameFor(marking.enrollmentId)))}/>}
+    onClose={()=>setMarking(null)} onPrint={()=>void run(()=>printCards([markClass],`Report card – ${nameFor(marking.enrollmentId)}`,false,marking.enrollmentId),false)} onSave={(plan,print)=>print?saveAndPrint(plan,markClass,marking.enrollmentId):void run(async()=>{await saveMarks(plan,nameFor(marking.enrollmentId))})}
+    nav={markNav} onNavigate={id=>markGo(id)} onSaveAndNavigate={(plan,target)=>void run(async()=>{if(!await saveMarks(plan,nameFor(marking.enrollmentId)))markGo(target,true)})}/>}
    {oddityOpen&&!open&&<ReportCardOdditiesModal groups={oddityGroups} ignored={ignoredOddities} busy={busy||!data} error={error} notice={notice} planFix={planFix} onApply={plan=>void run(()=>applyFix(plan))} onIgnore={id=>updateIgnored(id,true)} onRestore={id=>updateIgnored(id,false)} onOpenProgress={(classId,enrollmentId)=>{setError('');setNotice('');setOddityOpen(false);setOpen({classId,enrollmentId})}} onClose={()=>setOddityOpen(false)}/>}
    {supervisor&&<>
     <h3 className="text-xl font-semibold">Identity reconciliation</h3><p>Unchanged entries recover automatically. Confirm spelling or contact changes. A transfer creates a new enrollment in its destination class; earlier results stay in the original class.</p>

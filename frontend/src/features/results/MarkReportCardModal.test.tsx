@@ -5,7 +5,7 @@ const mocks=vi.hoisted(()=>({unmapped:[] as {criterionId:string;reason:string}[]
 vi.mock('../../shared/report-cards/reportCards',async original=>{const real=await original<typeof import('../../shared/report-cards/reportCards')>();
  return {...real,reportCardMap:(id:string)=>{const map=real.reportCardMap(id);return map?{...map,unmapped:mocks.unmapped}:map;}};});
 import curriculum from './curriculum.json';
-import {MarkReportCardModal,type MarkReportCardModalProps} from './MarkReportCardModal';
+import {MarkReportCardModal,type MarkNav,type MarkReportCardModalProps} from './MarkReportCardModal';
 import {attemptSucceeds,type FixContext} from './oddities';
 import type {ResultRecord} from '../../lib/resultsApi';
 
@@ -194,4 +194,82 @@ it('brings a new error or notice into view in the scrolling panel, and not when 
   rerender(<MarkReportCardModal {...props} notice="Saved marks for Idris Patel." busy/>);expect(scroll).toHaveBeenCalledTimes(1);
   rerender(<MarkReportCardModal {...props} error="Correction rejected"/>);expect(scroll).toHaveBeenCalledTimes(2);expect(screen.getByRole('alert')).toHaveTextContent('Correction rejected');
  }finally{delete (HTMLElement.prototype as unknown as {scrollIntoView?:unknown}).scrollIntoView;}
+});
+
+const baseProps=(over:Partial<MarkReportCardModalProps>={}):MarkReportCardModalProps=>({name:'Idris Patel',details:'d',levelId:'Splash7',classId:CLASS,enrollmentId:ENR,records:[],context,busy:false,onClose:vi.fn(),onSave:vi.fn(),onPrint:vi.fn(),...over});
+describe('moving between students of the class',()=>{
+ const showNavProps=(over:Partial<MarkReportCardModalProps>)=>baseProps({nav:{position:3,total:9},onNavigate:vi.fn(),onSaveAndNavigate:vi.fn(),...over});
+ const NAV:MarkNav={position:3,total:9,previous:{enrollmentId:'e-bea',name:'Bea Splash1'},next:{enrollmentId:'e-dan',name:'Dan Splash1'}};
+ const showNav=(over:Partial<MarkReportCardModalProps>={})=>show2({nav:NAV,onNavigate:vi.fn(),onSaveAndNavigate:vi.fn(),...over}) as MarkReportCardModalProps&{onNavigate:ReturnType<typeof vi.fn>;onSaveAndNavigate:ReturnType<typeof vi.fn>};
+ const prev=()=>screen.getByRole('button',{name:'Previous student: Bea Splash1'}),next=()=>screen.getByRole('button',{name:'Next student: Dan Splash1'});
+ const tick=(user:ReturnType<typeof userEvent.setup>)=>user.click(box(skillSection(T7),criteria[T1].trim()));
+ it('shows the position and a button for each neighbour that names the destination student',()=>{
+  showNav();
+  expect(screen.getByText('Student 3 of 9')).toBeVisible();expect(prev()).toBeEnabled();expect(next()).toBeEnabled();
+  expect(prev()).toHaveTextContent('Previous');expect(next()).toHaveTextContent('Next');
+  expect(screen.getByRole('group',{name:'Move between students'})).toBeVisible();
+  expect(screen.getByRole('button',{name:'Save marks'})).toBeVisible();expect(screen.getByRole('button',{name:'Save and print card'})).toBeVisible();expect(screen.getByRole('button',{name:'Print card'})).toBeVisible();
+ });
+ it('disables Previous on the first student and Next on the last, without wrapping',()=>{
+  const {unmount}=render(<MarkReportCardModal {...showNavProps({nav:{position:1,total:9,next:NAV.next}})}/>);
+  expect(screen.getByRole('button',{name:'Previous student: none'})).toBeDisabled();expect(next()).toBeEnabled();expect(screen.getByText('Student 1 of 9')).toBeVisible();unmount();
+  render(<MarkReportCardModal {...showNavProps({nav:{position:9,total:9,previous:NAV.previous}})}/>);
+  expect(screen.getByRole('button',{name:'Next student: none'})).toBeDisabled();expect(prev()).toBeEnabled();
+ });
+ it('shows no controls for a class with a single markable student, or when the page does not wire them',()=>{
+  const {unmount}=render(<MarkReportCardModal {...showNavProps({nav:{position:1,total:1}})}/>);
+  expect(screen.queryByRole('group',{name:'Move between students'})).not.toBeInTheDocument();expect(screen.queryByText(/Student 1 of 1/)).not.toBeInTheDocument();unmount();
+  render(<MarkReportCardModal {...showNavProps({onNavigate:undefined})}/>);expect(screen.queryByRole('group',{name:'Move between students'})).not.toBeInTheDocument();
+ });
+ it('switches straight away when nothing is pending',async()=>{
+  const user=userEvent.setup(),props=showNav();
+  await user.click(next());expect(props.onNavigate).toHaveBeenCalledWith('e-dan');
+  await user.click(prev());expect(props.onNavigate).toHaveBeenLastCalledWith('e-bea');
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();expect(props.onSaveAndNavigate).not.toHaveBeenCalled();
+ });
+ it('asks what to do with pending changes and Save and continue hands the plan and the destination to the page',async()=>{
+  const user=userEvent.setup(),props=showNav();await tick(user);
+  await user.click(next());
+  const ask=screen.getByRole('alertdialog');expect(ask).toHaveTextContent('Save changes for Idris Patel before moving on?');expect(props.onNavigate).not.toHaveBeenCalled();
+  expect(within(ask).getByRole('button',{name:'Keep editing'})).toHaveFocus();
+  await user.click(within(ask).getByRole('button',{name:'Save and continue'}));
+  expect(props.onSaveAndNavigate).toHaveBeenCalledTimes(1);
+  const [plan,target]=props.onSaveAndNavigate.mock.calls[0];expect(target).toBe('e-dan');expect(plan.possible).toBe(true);expect(plan.operations.length).toBeGreaterThan(0);
+  expect(props.onNavigate).not.toHaveBeenCalled();expect(props.onSave).not.toHaveBeenCalled();expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ });
+ it('Discard and continue drops the edits and moves, and works the same way towards the previous student',async()=>{
+  const user=userEvent.setup(),props=showNav();await tick(user);
+  await user.click(prev());await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Discard and continue'}));
+  expect(props.onNavigate).toHaveBeenCalledWith('e-bea');expect(props.onSaveAndNavigate).not.toHaveBeenCalled();expect(props.onClose).not.toHaveBeenCalled();expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ });
+ it('Keep editing and Escape both stay on the student with the edits, and focus returns to the pressed button',async()=>{
+  const user=userEvent.setup(),props=showNav();await tick(user);
+  await user.click(next());await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Keep editing'}));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();expect(next()).toHaveFocus();
+  await user.click(next());expect(screen.getByRole('alertdialog')).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();expect(props.onClose).not.toHaveBeenCalled();expect(props.onNavigate).not.toHaveBeenCalled();expect(props.onSaveAndNavigate).not.toHaveBeenCalled();
+  expect(box(skillSection(T7),criteria[T1].trim())).toBeChecked();expect(screen.getByText(/1 pending change/)).toBeVisible();
+ });
+ it('does not offer Save and continue when the changes cannot be saved, but still lets them be kept or discarded',async()=>{
+  const user=userEvent.setup(),props=showNav({context:{...context,lessonDates:[]}});await tick(user);
+  await user.click(next());
+  const ask=screen.getByRole('alertdialog');expect(within(ask).getByRole('button',{name:'Save and continue'})).toBeDisabled();expect(ask).toHaveTextContent('cannot be saved yet');
+  await user.click(within(ask).getByRole('button',{name:'Save and continue'}));expect(props.onSaveAndNavigate).not.toHaveBeenCalled();
+  await user.click(within(ask).getByRole('button',{name:'Discard and continue'}));expect(props.onNavigate).toHaveBeenCalledWith('e-dan');
+ });
+ it('disables both buttons while busy and does not move',async()=>{
+  const user=userEvent.setup(),props=showNav({busy:true});
+  expect(prev()).toBeDisabled();expect(next()).toBeDisabled();await user.click(next());expect(props.onNavigate).not.toHaveBeenCalled();expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ });
+ it('starts the next student from their own card: nothing pending, the new header, and a note for screen readers',async()=>{
+  const user=userEvent.setup(),props:MarkReportCardModalProps={name:'Idris Patel',details:'d',levelId:'Splash7',classId:CLASS,enrollmentId:ENR,records:[],context,busy:false,onClose:vi.fn(),onSave:vi.fn(),onPrint:vi.fn(),nav:NAV,onNavigate:vi.fn(),onSaveAndNavigate:vi.fn()};
+  const {rerender}=render(<MarkReportCardModal {...props}/>);
+  await tick(user);expect(screen.getByText(/1 pending change/)).toBeVisible();
+  const dialog=screen.getByRole('dialog');dialog.scrollTop=250;expect(dialog.scrollTop).toBe(250);
+  rerender(<MarkReportCardModal {...props} name="Dan Lee" enrollmentId="e-dan" nav={{...NAV,position:4}}/>);
+  expect(screen.getByRole('dialog',{name:'Mark report card: Dan Lee'})).toBeVisible();
+  expect(box(skillSection(T7),criteria[T1].trim())).not.toBeChecked();expect(screen.getByText('No pending changes',{exact:false})).toBeVisible();expect(dialog.scrollTop).toBe(0);
+  expect(screen.getByText('Now marking Dan Lee, student 4 of 9')).toBeInTheDocument();expect(screen.getByText('Student 4 of 9')).toBeVisible();
+ });
 });
