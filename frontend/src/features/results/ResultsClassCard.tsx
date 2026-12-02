@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {ChartBarIcon,DocumentTextIcon,PencilSquareIcon,PrinterIcon} from '@heroicons/react/24/outline';
+import {ChartBarIcon,ClipboardDocumentCheckIcon,DocumentTextIcon,PencilSquareIcon,PrinterIcon} from '@heroicons/react/24/outline';
 import {selectClass} from '../decksupervisor/Rosters/constants';
 import {WEB_MARKING_ENABLED} from './cardMarking';
 
@@ -10,13 +10,13 @@ export type ClassCardSwimmer={enrollmentId:string;name:string;active:boolean;pre
  unmarkable?:boolean};
 export type ResultsClassCardProps={
  classId:string;code:string;title:string;instructor:string;lessonDates:string[];swimmers:ClassCardSwimmer[];busy:boolean;
- onPrint:()=>void;onPrintReportCards:()=>void;onOpen:(enrollmentId:string)=>void;onMark?:(enrollmentId:string)=>void;onAttendance:(enrollmentId:string,date:string,status:'present'|'absent'|'unmarked')=>void;
+ onPrint:()=>void;onPrintReportCards:()=>void;onOpen:(enrollmentId:string)=>void;onMark?:(enrollmentId:string)=>void;onTakeAttendance?:()=>void;onAttendance:(enrollmentId:string,date:string,status:'present'|'absent'|'unmarked')=>void;
 };
 const printButtonClass='inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1 text-white transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 max-lg:min-h-11';
 const progressButtonClass='inline-flex min-h-9 items-center gap-1 rounded-lg border-2 border-secondary px-3 py-1 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-lg:min-h-11';
 
 /** A registered class laid out like a Rosters card: print, instructor, then each swimmer with a progress button. */
-export function ResultsClassCard({classId,code,title,instructor,lessonDates,swimmers,busy,onPrint,onPrintReportCards,onOpen,onMark,onAttendance}:ResultsClassCardProps){
+export function ResultsClassCard({classId,code,title,instructor,lessonDates,swimmers,busy,onPrint,onPrintReportCards,onOpen,onMark,onTakeAttendance,onAttendance}:ResultsClassCardProps){
  const [date,setDate]=useState('');
  const active=swimmers.filter(s=>s.active),inactive=swimmers.filter(s=>!s.active),markable=active.filter(s=>!s.unmarkable),withoutCard=active.length-markable.length;
  const row=(s:ClassCardSwimmer)=><li key={s.enrollmentId} data-component="results-student-row" className="grid grid-cols-1 items-center gap-2 py-2 sm:grid-cols-[1fr_auto]">
@@ -31,6 +31,7 @@ export function ResultsClassCard({classId,code,title,instructor,lessonDates,swim
   <div className="flex flex-wrap items-center justify-between gap-3">
    <h3 className="text-lg font-semibold text-secondary">{title} <span className="ml-1 inline-block rounded-full bg-bg px-2 py-0.5 align-middle text-xs font-medium">{code}</span></h3>
    <div className="flex flex-wrap gap-2">
+    {onTakeAttendance&&active.length>0&&lessonDates.length>0&&<button type="button" className={printButtonClass} disabled={busy} aria-label={`Take attendance for ${code}`} onClick={onTakeAttendance}><ClipboardDocumentCheckIcon aria-hidden="true" className="h-4 w-4"/>Attendance</button>}
     <button type="button" className={printButtonClass} disabled={busy} aria-label={`Print completed sheet for ${code}`} onClick={onPrint}><PrinterIcon aria-hidden="true" className="h-4 w-4"/>Print</button>
     <button type="button" className={printButtonClass} disabled={busy} aria-label={`Print report cards for ${code}`} onClick={onPrintReportCards}><DocumentTextIcon aria-hidden="true" className="h-4 w-4"/>Report cards</button>
    </div>

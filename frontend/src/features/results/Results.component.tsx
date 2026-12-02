@@ -23,6 +23,7 @@ import {ResultsClassCard,type ClassCardSwimmer} from './ResultsClassCard';
 import {findOddities,planOddityFix,loadIgnoredOddities,saveIgnoredOddities,type FixContext,type FixDirection,type FixPlan,type Oddity} from './oddities';
 import {ReportCardOdditiesModal,type OdditiesInstructorGroup} from './ReportCardOdditiesModal';
 import {MarkReportCardModal} from './MarkReportCardModal';
+import {AttendanceSheetModal,formatLessonDate,type AttendanceChange,type AttendanceSaveResult} from './AttendanceSheetModal';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
 import {findCurriculumLevel} from '../instructor/LessonPlans/lessonSkills';
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -49,7 +50,7 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
  const [registry,setRegistry]=useState<api.ResultRegistry|null>(null),[data,setData]=useState<api.Results|null>(null);
  const [identities,setIdentities]=useState<LocalIdentity[]>([]),[grants,setGrants]=useState<api.ResultGrant[]>([]);
  const [instructorFilter,setInstructorFilter]=useState(''),[serviceFilter,setServiceFilter]=useState(''),[search,setSearch]=useState('');
- const [open,setOpen]=useState<{classId:string;enrollmentId:string}|null>(null),[marking,setMarking]=useState<{classId:string;enrollmentId:string}|null>(null),[printReport,setPrintReport]=useState<PrintBatch<unknown>|null>(null),[paper,setPaper]=useState<ReportCardPaper>('blank'),[highlightMissing,setHighlightMissing]=useState(true);
+ const [open,setOpen]=useState<{classId:string;enrollmentId:string}|null>(null),[marking,setMarking]=useState<{classId:string;enrollmentId:string}|null>(null),[attending,setAttending]=useState<string|null>(null),[printReport,setPrintReport]=useState<PrintBatch<unknown>|null>(null),[paper,setPaper]=useState<ReportCardPaper>('blank'),[highlightMissing,setHighlightMissing]=useState(true);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(true),[rosterWarning,setRosterWarning]=useState('');
  const [choices,setChoices]=useState<Record<string,string>>({});const mounted=useRef(true),working=useRef(false);
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
@@ -107,6 +108,25 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
   if(existing)return correction(existing,{status});
   await submit({operationId:crypto.randomUUID(),sessionId:session.id,datasetId:registry.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}});
  }
+ /** One request for the whole class. Resolves to 'review' when some changes need a supervisor; a refused or failed operation reloads what really saved and throws. */
+ async function submitAttendance(course:api.ResultCourse,date:string,changes:AttendanceChange[]):Promise<AttendanceSaveResult>{
+  if(!registry)throw new Error('Choose a class and lesson date.');
+  const operations:api.ResultOperation[]=changes.map(({enrollmentId,status})=>{
+   const recordId=`attendance:${enrollmentId}:${date}`,existing=recordById.get(recordId);
+   if(existing){const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=existing;return {...old,operationId:crypto.randomUUID(),baseRevision:revision,action:'upsert',payload:{status}};}
+   return {operationId:crypto.randomUUID(),sessionId:session.id,datasetId:registry.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}};
+  });
+  let receipts:api.ResultReceipt[];
+  // A refused request leaves nothing half-saved, but a partly refused one does: reload so the sheet shows what is really saved (a 409 is reloaded by run()).
+  try{receipts=(await api.submitResults(session.id,operations)).receipts;}
+  catch(e){if(!(e instanceof api.ResultRequestError&&e.status===409))await refresh().catch(()=>{});throw e;}
+  const byId=new Map(receipts.map(r=>[r.operationId,r])),failed=operations.map(o=>byId.get(o.operationId)).map(r=>!r||!['accepted','already_accepted','pending_review'].includes(r.status)?(r?.reason??'not saved'):null).filter((r):r is string=>r!==null);
+  if(failed.length){await refresh().catch(()=>{});const why=[...new Set(failed.map(r=>r==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:r==='unauthorized_or_invalid'?'not allowed or no longer valid':r))].join('; ');throw new Error(`${failed.length} of ${operations.length} attendance ${operations.length===1?'change was':'changes were'} not saved (${why}).`);}
+  const pending=receipts.some(r=>r.status==='pending_review');
+  setNotice(pending?`Saved attendance for ${formatLessonDate(date)}; some changes need supervisor review.`:`Saved attendance for ${formatLessonDate(date)}.`);
+  return pending?'review':'saved';
+ }
+ async function saveAttendance(course:api.ResultCourse,date:string,changes:AttendanceChange[]){let out:AttendanceSaveResult='failed';await run(async()=>{out=await submitAttendance(course,date,changes)});return out;}
  async function reconcile(identity:LocalIdentity){
   if(!registry||identity.ambiguous)throw new Error('Indistinguishable duplicate entries must be corrected in the source roster first.');
   const saved=registry.courses.find(c=>c.sourceId===courseSourceId(session.id,identity.course.code));
@@ -202,6 +222,7 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
  }
  const openClass=open?classes.find(c=>c.course.classId===open.classId):undefined;
  const openSwimmer=openClass?.course.swimmers.find(s=>s.enrollmentId===open?.enrollmentId);
+ const attendClass=attending?classes.find(c=>c.course.classId===attending):undefined;
  const markClass=marking?classes.find(c=>c.course.classId===marking.classId):undefined;
  const markSwimmer=markClass?.course.swimmers.find(s=>s.enrollmentId===marking?.enrollmentId);
 // The swimmers that show a Mark button, in the order of the class card: the ones the popup can step through.
@@ -213,7 +234,7 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
  const codeFor=(classId:string)=>classes.find(c=>c.course.classId===classId)?.code??classId;
  return <Card className="flex min-w-0 flex-col gap-4 max-sm:p-3 [overflow-wrap:anywhere]">
   <h2 className="text-2xl font-semibold">Attendance and results</h2>
-  {!open&&!oddityOpen&&!marking&&error&&<Notice tone="danger" role="alert">{error}</Notice>}{!open&&!oddityOpen&&!marking&&notice&&<Notice role="status">{notice}</Notice>}{rosterWarning&&<Notice>{rosterWarning}</Notice>}
+  {!open&&!oddityOpen&&!marking&&!attending&&error&&<Notice tone="danger" role="alert">{error}</Notice>}{!open&&!oddityOpen&&!marking&&!attending&&notice&&<Notice role="status">{notice}</Notice>}{rosterWarning&&<Notice>{rosterWarning}</Notice>}
   <div className="flex flex-wrap items-end gap-3">
    <ActionButton className="max-lg:min-h-11" disabled={busy} onClick={()=>void run(async()=>{})}>Refresh submissions</ActionButton>
    <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold">Load local class package to resolve names (stays in this browser)<input type="file" accept=".json,application/json" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>
@@ -241,7 +262,7 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
    <div data-component="results-class-list" className="flex flex-col gap-6">
     {visible.length===0&&<p>No classes match these filters.</p>}
     {visible.map(c=><ResultsClassCard key={c.course.classId} classId={c.course.classId} code={c.code} title={c.title} instructor={c.instructor} lessonDates={c.course.lessonDates} swimmers={swimmersFor(c)} busy={busy||!data}
-     onPrint={()=>void run(()=>printCompleted([c],`Completed sheet – ${c.code}`,false),false)} onPrintReportCards={()=>void run(()=>printCards([c],`Report cards – ${c.code}`,false),false)} onOpen={enrollmentId=>{setError('');setNotice('');setOpen({classId:c.course.classId,enrollmentId})}} onMark={enrollmentId=>{setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId})}}
+     onPrint={()=>void run(()=>printCompleted([c],`Completed sheet – ${c.code}`,false),false)} onPrintReportCards={()=>void run(()=>printCards([c],`Report cards – ${c.code}`,false),false)} onOpen={enrollmentId=>{setError('');setNotice('');setOpen({classId:c.course.classId,enrollmentId})}} onMark={enrollmentId=>{setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId})}} onTakeAttendance={()=>{setError('');setNotice('');setAttending(c.course.classId)}}
      onAttendance={(enrollmentId,date,status)=>void run(()=>attendance(c.course,enrollmentId,date,status))}/>)}
    </div>
    {openClass&&openSwimmer&&open&&<StudentProgressModal name={nameFor(open.enrollmentId)} details={`${openClass.title} · ${openClass.code} · Instructor: ${openClass.instructor}`} active={openSwimmer.active!==false} lessonDates={openClass.course.lessonDates}
@@ -252,6 +273,7 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
     classId={marking.classId} enrollmentId={marking.enrollmentId} records={records.filter(r=>r.enrollmentId===marking.enrollmentId)} context={markContext(markClass.course)} busy={busy||!data} error={error} notice={notice}
     onClose={()=>setMarking(null)} onPrint={()=>void run(()=>printCards([markClass],`Report card – ${nameFor(marking.enrollmentId)}`,false,marking.enrollmentId),false)} onSave={(plan,print)=>print?saveAndPrint(plan,markClass,marking.enrollmentId):void run(async()=>{await saveMarks(plan,nameFor(marking.enrollmentId))})}
     nav={markNav} onNavigate={id=>markGo(id)} onSaveAndNavigate={(plan,target)=>void run(async()=>{if(!await saveMarks(plan,nameFor(marking.enrollmentId)))markGo(target,true)})}/>}
+   {attendClass&&!open&&!marking&&!oddityOpen&&<AttendanceSheetModal code={attendClass.code} title={attendClass.title} instructor={attendClass.instructor} lessonDates={attendClass.course.lessonDates} swimmers={swimmersFor(attendClass)} busy={busy||!data} error={error} notice={notice} onClose={()=>setAttending(null)} onSave={(date,changes)=>saveAttendance(attendClass.course,date,changes)}/>}
    {oddityOpen&&!open&&<ReportCardOdditiesModal groups={oddityGroups} ignored={ignoredOddities} busy={busy||!data} error={error} notice={notice} planFix={planFix} onApply={plan=>void run(()=>applyFix(plan))} onIgnore={id=>updateIgnored(id,true)} onRestore={id=>updateIgnored(id,false)} onOpenProgress={(classId,enrollmentId)=>{setError('');setNotice('');setOddityOpen(false);setOpen({classId,enrollmentId})}} onClose={()=>setOddityOpen(false)}/>}
    {supervisor&&<>
     <h3 className="text-xl font-semibold">Identity reconciliation</h3><p>Unchanged entries recover automatically. Confirm spelling or contact changes. A transfer creates a new enrollment in its destination class; earlier results stay in the original class.</p>

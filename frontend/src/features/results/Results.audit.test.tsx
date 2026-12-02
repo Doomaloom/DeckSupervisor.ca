@@ -239,6 +239,71 @@ it('marks attendance with the contract record ID and first-revision base, then c
  expectNoPersonalData();
 });
 
+describe('take attendance sheet',()=>{
+ const batchReply=(status:(i:number)=>string,store=true)=>(c:Call):Reply=>{
+  const ops=c.body.operations as any[],receipts=ops.map((o,i)=>({operationId:o.operationId,status:status(i),revision:(o.baseRevision??0)+1,...(status(i)==='rejected'?{reason:'unauthorized_or_invalid'}:{})}));
+  if(store)ops.forEach((o,i)=>{if(!['accepted','pending_review'].includes(status(i)))return;const {operationId,baseRevision,...rest}=o;server.results=results([...server.results.records.filter(r=>r.recordId!==o.recordId),{...rest,operationId,baseRevision,revision:baseRevision+1,deleted:false,success:false,updatedAt:'2026-09-04T13:00:00Z'}]);});
+  return {status:200,body:{schemaVersion:1,receipts}};
+ };
+ const setup=()=>{server.registry!.courses[0].swimmers[1].matchKey=johnnyKey;server.results=results([attempt({recordId:`attendance:enrollment-h:${DATE}`,kind:'attendance',payload:{status:'present'},revision:3})]);};
+ const openSheet=async(user:ReturnType<typeof userEvent.setup>)=>{await user.click(await screen.findByRole('button',{name:'Take attendance for 004201'}));const dialog=await screen.findByRole('dialog',{name:'Take attendance: 004201'});await user.selectOptions(within(dialog).getByRole('combobox'),DATE);return dialog;};
+ it('marks a whole class in one request, as new records and corrections, and agrees with the class card and the inline select afterwards',async()=>{
+  setup();server.submit=batchReply(()=>'accepted');
+  const user=userEvent.setup();show(false);const dialog=await openSheet(user);
+  expect(within(dialog).getByRole('button',{name:'Harrold present'})).toHaveAttribute('aria-pressed','true');
+  await user.click(within(dialog).getByRole('button',{name:'Harrold absent'}));await user.click(within(dialog).getByRole('button',{name:'Johnny present'}));
+  await user.click(within(dialog).getByRole('button',{name:'Save attendance'}));
+  expect(await within(dialog).findByText(/Saved attendance for Fri, Sep 4\./)).toBeVisible();
+  const posts=sent('POST','/results');expect(posts).toHaveLength(1);
+  const ops=posts[0].body.operations;expect(ops).toHaveLength(2);
+  expect(ops.find((o:any)=>o.enrollmentId==='enrollment-h')).toMatchObject({sessionId:session.id,datasetId:'synthetic-dataset',classId:'class-one',recordId:`attendance:enrollment-h:${DATE}`,kind:'attendance',action:'upsert',baseRevision:3,lessonDate:DATE,payload:{status:'absent'}});
+  expect(ops.find((o:any)=>o.enrollmentId==='enrollment-j')).toMatchObject({classId:'class-one',recordId:`attendance:enrollment-j:${DATE}`,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:DATE,payload:{status:'present'}});
+  expect(within(dialog).getByText('No changes')).toBeVisible();
+  expect(within(dialog).getByRole('button',{name:'Harrold absent'})).toHaveAttribute('aria-pressed','true');expect(within(dialog).getByRole('button',{name:'Johnny present'})).toHaveAttribute('aria-pressed','true');
+  expect(within(dialog).getByRole('button',{name:'Save attendance'})).toBeDisabled();
+  await user.click(within(dialog).getByRole('button',{name:'Close attendance'}));
+  const card=screen.getByRole('region',{name:/004201/});
+  const row=(n:string)=>within(card).getByText(n,{selector:'strong'}).closest('li')!;
+  expect(within(row('Harrold')).getByText(/Present 0 · Absent 1/)).toBeVisible();expect(within(row('Johnny')).getByText(/Present 1 · Absent 0/)).toBeVisible();
+  await user.selectOptions(within(card).getByLabelText('Lesson date for 004201'),DATE);
+  expect((screen.getByLabelText('Attendance for Harrold') as HTMLSelectElement).value).toBe('absent');expect((screen.getByLabelText('Attendance for Johnny') as HTMLSelectElement).value).toBe('present');
+  expectNoPersonalData();
+ });
+ it('is offered to supervisors too, and only for classes with an active swimmer and a lesson date',async()=>{
+  server.registry!.courses[0].swimmers.forEach(s=>{s.active=false});show(true);
+  await screen.findByRole('region',{name:/004201/});expect(screen.queryByRole('button',{name:'Take attendance for 004201'})).not.toBeInTheDocument();
+ });
+ it('lists only active swimmers',async()=>{
+  setup();server.registry!.courses[0].swimmers[0].active=false;
+  const user=userEvent.setup();show(true);const dialog=await openSheet(user);
+  expect(within(dialog).queryByRole('button',{name:'Harrold present'})).not.toBeInTheDocument();expect(within(dialog).getByRole('button',{name:'Johnny present'})).toBeVisible();
+ });
+ it('keeps the sheet open with the error and the edits when the request fails, and sends nothing twice',async()=>{
+  setup();server.submit=()=>({status:500,text:''});
+  const user=userEvent.setup();show(false);const dialog=await openSheet(user);
+  await user.click(within(dialog).getByRole('button',{name:'Johnny absent'}));await user.click(within(dialog).getByRole('button',{name:'Save attendance'}));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Results could not be reached right now');
+  expect(within(dialog).getByRole('button',{name:'Johnny absent'})).toHaveAttribute('aria-pressed','true');expect(within(dialog).getByText('1 unsaved change')).toBeVisible();expect(within(dialog).getByRole('button',{name:'Save attendance'})).toBeEnabled();
+  expect(sent('POST','/results')).toHaveLength(1);
+ });
+ it('after a partly refused save shows what really saved, keeps the refused edit pending and says so',async()=>{
+  setup();server.submit=batchReply(i=>i===0?'accepted':'rejected');
+  const user=userEvent.setup();show(false);const dialog=await openSheet(user);
+  await user.click(within(dialog).getByRole('button',{name:'Harrold absent'}));await user.click(within(dialog).getByRole('button',{name:'Johnny present'}));
+  await user.click(within(dialog).getByRole('button',{name:'Save attendance'}));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('1 of 2 attendance changes were not saved (not allowed or no longer valid).');
+  expect(sent('POST','/results')).toHaveLength(1);
+  await waitFor(()=>expect(within(dialog).getByText('1 unsaved change')).toBeVisible());
+  expect(within(dialog).getByRole('button',{name:'Harrold absent'})).toHaveAttribute('aria-pressed','true');expect(within(dialog).getByRole('button',{name:'Johnny present'})).toHaveAttribute('aria-pressed','true');
+ });
+ it('says when some changes need supervisor review',async()=>{
+  setup();server.submit=batchReply(()=>'pending_review',false);
+  const user=userEvent.setup();show(false);const dialog=await openSheet(user);
+  await user.click(within(dialog).getByRole('button',{name:'Johnny present'}));await user.click(within(dialog).getByRole('button',{name:'Save attendance'}));
+  expect(await within(dialog).findByText('Saved attendance for Fri, Sep 4; some changes need supervisor review.')).toBeVisible();
+ });
+});
+
 it('gives instructors the scoped classes only, without grants, reconciliation or conflict-resolution controls',async()=>{
  server.results=results([attempt()],{conflicts:[{id:'conflict-one',operation:attempt(),current:attempt(),resolved:false}]});
  server.grants=[{id:'grant-one',instructorId:'instructor-one',expiresAt:'2026-10-01T00:00:00Z',revoked:false}];

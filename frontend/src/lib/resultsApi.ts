@@ -32,7 +32,14 @@ export const putResultRegistry=(r:ResultRegistry)=>resultRequest<ResultRegistry>
 export const fetchResultClasses=(id:string)=>resultRequest<{classes:{id:string;code:string;instructorId:string}[]}>(`${base(id)}/result-classes`);
 export const reconcileResultIdentity=(id:string,body:{courseId:string;swimmerId:string;enrollmentId:string;matchKey:string})=>resultRequest(`${base(id)}/result-identities/reconcile`,'POST',body);
 export const fetchResults=(id:string,classId?:string)=>resultRequest<Results>(`${base(id)}/results${classId?`?classId=${encodeURIComponent(classId)}`:''}`);
-export const submitResult=(id:string,operation:ResultOperation)=>resultRequest<{receipts:{operationId:string;status:string;revision:number;reason?:string}[]}>(`${base(id)}/results`,'POST',{schemaVersion:1,operations:[operation]});
+export type ResultReceipt={operationId:string;status:string;revision:number;reason?:string};
+export const submitResult=(id:string,operation:ResultOperation)=>resultRequest<{receipts:ResultReceipt[]}>(`${base(id)}/results`,'POST',{schemaVersion:1,operations:[operation]});
+/** Several operations in one request (the server takes 1 to 200 and answers each with its own receipt, so one refusal does not stop the others). */
+export async function submitResults(id:string,operations:ResultOperation[]):Promise<{receipts:ResultReceipt[]}>{
+ const receipts:ResultReceipt[]=[];
+ for(let i=0;i<operations.length;i+=200)receipts.push(...(await resultRequest<{receipts:ResultReceipt[]}>(`${base(id)}/results`,'POST',{schemaVersion:1,operations:operations.slice(i,i+200)})).receipts);
+ return {receipts};
+}
 export const resolveResultConflict=(id:string,conflict:string,choice:'current'|'incoming',expectedRevision:number)=>resultRequest(`${base(id)}/results/conflicts/${encodeURIComponent(conflict)}/resolve`,'POST',{choice,expectedRevision});
 export const fetchResultGrants=(id:string)=>resultRequest<{grants:ResultGrant[]}>(`${base(id)}/result-grants`);
 export const revokeResultGrant=(id:string,grant:string)=>resultRequest(`${base(id)}/result-grants/${encodeURIComponent(grant)}`,'DELETE');
