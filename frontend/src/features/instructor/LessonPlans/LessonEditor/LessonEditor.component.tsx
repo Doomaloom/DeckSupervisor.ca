@@ -100,7 +100,7 @@ export function LessonEditor(props: {
                     duration, and row order.
                 </p>
                 <div
-                    className="overflow-x-auto rounded-2xl border border-secondary/20 bg-accent text-secondary shadow-sm max-lg:relative"
+                    className="overflow-x-auto rounded-2xl border border-secondary/20 bg-accent text-secondary shadow-sm relative"
                     tabIndex={0}
                     role="region"
                     aria-label="Scrollable activity table"
