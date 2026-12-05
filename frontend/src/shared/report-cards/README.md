@@ -3,12 +3,14 @@
 Filled report cards print the Lifesaving Society progress-report scans with the swimmer's results marked on them.
 Each card is a tri-fold: an **outside** page (cover with Participant / Instructor / Date / Session and the
 "Recommended Next Level" boxes) and an **inside** page (a tick box for each skill criterion). Both are landscape
-letter pages (11 × 8.5 in) and print back to back (duplex, flip on the short edge).
+letter pages (11 × 8.5 in; the print stylesheet sets `@page{size:11in 8.5in}` so the print dialog opens in landscape) and print back to back (duplex, flip on the short edge).
 
 ## Files
 
 - `frontend/public/report-cards/<card>-outside.jpg`, `<card>-inside.jpg`: 150 dpi page images, made with
   `scripts/report-cards/rc_page_image.sh` from the scans in `~/Documents/rec-tec/*-report-cards-combined.pdf`.
+  Little Splash 4 and 5, Splash 2A, Splash 4 and Splash 7 use newer scans (`Improved-scans-frank.pdf`, scanned sideways:
+  each page is turned 90° clockwise, the paper grey is levelled to white and the page is scaled to 1650 × 1275).
 - `maps/<LevelId>.json`: one map per carded level (`LevelId` as in the catalog). Parent and Tot 1-3 share one printed card
   but keep a map each. Splash Fitness and Splash Private have no card.
 
@@ -26,7 +28,10 @@ node scripts/report-cards/generate-maps-from-reportcards.mjs [path/to/reportcard
 
 The script keeps `level`, `images`, `source`, `fields` and `nextLevel` from the existing map and rebuilds `criteria`
 (every subskill, keyed by its new id, with its `box`), `extraBoxes` (the transcription's `derivedBoxes`), `skills`
-(skill heading rects, omitted where the card has none) and `unmapped` (always empty). `reportCardMaps.test.ts` checks
+(skill heading rects, omitted where the card has none) and `unmapped` (always empty). A map whose scans were replaced carries `source.transcriptionToScan`: for each page, one affine per fold panel (left,
+middle, right) that takes the transcription's positions onto the new scan. The affines were measured by matching the
+old page image to the new one; the generator applies them, so regenerating keeps every position on the new scan, and the
+map's `fields` and `nextLevel` are already stored in new-scan positions. `reportCardMaps.test.ts` checks
 the result against rec-tablet's `catalog.json`: every subskill mapped exactly once, `ticksWith` ids real, coordinates in
 range, images present, no two criteria in one box.
 

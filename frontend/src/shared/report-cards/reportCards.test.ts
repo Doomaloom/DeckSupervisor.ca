@@ -71,7 +71,7 @@ describe('buildReportCardHtml',()=>{
  it('prints outside then inside as landscape pages with the scan, fields, ticked boxes and the next level',()=>{
   const doc=new DOMParser().parseFromString(buildReportCardHtml([card,card],{paper:'blank',imageBase:'/report-cards/',title:'Report cards'}),'text/html');
   expect([...doc.querySelectorAll('.rc-page')].map(p=>p.getAttribute('data-side'))).toEqual(['outside','inside','outside','inside']);
-  expect(doc.querySelector('style')!.textContent).toContain('size:letter landscape');
+  expect(doc.querySelector('style')!.textContent).toContain('size:11in 8.5in');
   const outside=doc.querySelector('.rc-page[data-side="outside"]')!,inside=doc.querySelector('.rc-page[data-side="inside"]')!;
   expect(outside.querySelector('img')!.getAttribute('src')).toBe('/report-cards/splash-1-outside.jpg');
   expect(outside.querySelector('[data-field="participant"]')!.textContent).toBe('Ana <O’Neil>');

@@ -85,7 +85,7 @@ export function buildReportCardHtml(cards:ReportCardPrint[],{paper,imageBase,tit
   return `<section class="rc-page" data-level="${esc(map.level)}" data-side="${side}">${paper==='blank'?`<img class="rc-scan" alt="" src="${esc(imageBase+map.images[side])}">`:''}${[...areas.values()].join('')}${fields.join('')}${ticks.join('')}</section>`;
  };
  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-@page{size:letter landscape;margin:0}
+@page{size:11in 8.5in;margin:0}
 *{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}
 .rc-page{position:relative;width:11in;height:8.5in;overflow:hidden;break-after:page;page-break-after:always}
 .rc-page:last-child{break-after:auto;page-break-after:auto}
