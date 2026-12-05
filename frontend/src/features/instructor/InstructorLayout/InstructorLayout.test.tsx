@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import InstructorLayout from "./InstructorLayout.component";
@@ -48,4 +48,26 @@ it("denies workflows when the account lacks capability", () => {
     );
     expect(screen.queryByText("Private class content")).not.toBeInTheDocument();
     expect(screen.getByText("Instructor access unavailable")).toBeVisible();
+});
+it("shows a phone bar with the page name and a toggling menu", () => {
+    render(
+        <MemoryRouter initialEntries={["/instructor/my-classes"]}>
+            <InstructorLayout>
+                <p>Class content</p>
+            </InstructorLayout>
+        </MemoryRouter>,
+    );
+    expect(screen.getByText("Instructor • My Classes")).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Open menu" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveAttribute("aria-controls", "instructor-menu-panel");
+    fireEvent.click(button);
+    const close = screen.getByRole("button", { name: "Close menu" });
+    expect(close).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Supervisor View" })).toBeVisible();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Open menu" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+    );
 });

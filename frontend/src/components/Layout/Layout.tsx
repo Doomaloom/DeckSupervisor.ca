@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
     AdjustmentsHorizontalIcon,
@@ -64,16 +64,28 @@ function Layout({ children }: LayoutProps) {
     const { currentTerm } = useCurrentTerm();
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+    const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+    const sidebarRef = useRef<HTMLElement>(null);
     useEffect(() => {
         setIsMobileNavOpen(false);
     }, [location.pathname]);
     useEffect(() => {
         if (!isMobileNavOpen) return;
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setIsMobileNavOpen(false);
+            if (e.key === "Escape") {
+                setIsMobileNavOpen(false);
+                mobileMenuButtonRef.current?.focus();
+            }
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
+    }, [isMobileNavOpen]);
+    useEffect(() => {
+        if (!isMobileNavOpen) return;
+        const first = sidebarRef.current?.querySelector<HTMLElement>(
+            "a[href], button:not([disabled])",
+        );
+        first?.focus();
     }, [isMobileNavOpen]);
     const [scopeVersion, setScopeVersion] = useState(0);
     const [profileFirstName, setProfileFirstName] = useState("");
@@ -395,6 +407,10 @@ function Layout({ children }: LayoutProps) {
         ? fullTimeNavItems
         : standardNavItems;
 
+    const mobilePageName = navItems.find((item) =>
+        isCurrentPage(item.to)
+    )?.label ?? getMobileFallbackName(location.pathname);
+
     if (isPlannerPopout) {
         return (
             <div
@@ -508,15 +524,16 @@ function Layout({ children }: LayoutProps) {
             className="flex h-screen overflow-hidden max-md:h-dvh max-md:flex-col"
         >
             <aside
+                ref={sidebarRef}
                 id="layout-sidebar"
                 data-component="layout-sidebar"
                 className={`flex h-screen shrink-0 flex-col gap-6 overflow-y-auto bg-primary px-6 pt-6 pb-6 text-accent transition-[width] duration-300 ${
                     isSidebarCollapsed ? "w-[84px]" : "w-72"
-                } max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:h-dvh max-md:w-[min(18rem,85vw)] max-md:shadow-2xl${
+                } max-md:fixed max-md:inset-x-2 max-md:top-[52px] max-md:z-40 max-md:h-auto max-md:max-h-[calc(100dvh-52px-0.5rem)] max-md:w-auto max-md:gap-4 max-md:rounded-b-2xl max-md:bg-[#1f86cc] max-md:p-4 max-md:shadow-2xl${
                     isMobileNavOpen ? "" : " max-md:hidden"
                 }`}
             >
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1.5 max-md:hidden">
                     <span className="flex items-center justify-between gap-3">
                         <Link to="/" className="text-accent no-underline">
                             {!isSidebarCollapsed && (
@@ -535,14 +552,6 @@ function Layout({ children }: LayoutProps) {
                                 : "Collapse sidebar"}
                         >
                             {isSidebarCollapsed ? "›" : "‹"}
-                        </button>
-                        <button
-                            type="button"
-                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-accent md:hidden"
-                            aria-label="Close menu"
-                            onClick={() => setIsMobileNavOpen(false)}
-                        >
-                            <XMarkIcon className="h-6 w-6" aria-hidden="true" />
                         </button>
                     </span>
                     {!isSidebarCollapsed && (
@@ -631,7 +640,7 @@ function Layout({ children }: LayoutProps) {
                 </nav>
 
                 {!isSidebarCollapsed && (
-                    <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-primary px-3 py-3 max-md:static">
+                    <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-primary px-3 py-3 max-md:static max-md:bg-transparent max-md:p-0">
                         <h3 className="text-[0.95rem] font-semibold">
                             Account
                         </h3>
@@ -679,7 +688,7 @@ function Layout({ children }: LayoutProps) {
             {isMobileNavOpen
                 ? (
                     <div
-                        className="fixed inset-0 z-30 bg-black/40 md:hidden"
+                        className="fixed inset-x-0 bottom-0 top-[52px] z-30 md:hidden"
                         aria-hidden="true"
                         onClick={() => setIsMobileNavOpen(false)}
                     />
@@ -687,29 +696,38 @@ function Layout({ children }: LayoutProps) {
                 : null}
             <header
                 data-component="layout-mobile-header"
-                className="flex shrink-0 items-center justify-between gap-3 bg-primary px-4 py-2 text-accent md:hidden"
+                className="relative z-40 flex h-[52px] shrink-0 items-center justify-between gap-3 bg-primary px-4 text-accent md:hidden"
             >
                 <div className="min-w-0">
                     <Link
                         to="/"
-                        className="block truncate text-base font-semibold leading-tight text-accent no-underline"
+                        className="block truncate text-sm font-semibold leading-tight text-accent no-underline"
                     >
                         DeckSupervisor.ca
                     </Link>
-                    <p className="truncate text-xs opacity-80">{pageTitle}</p>
+                    <p className="truncate text-xs opacity-90">
+                        Supervisor • {mobilePageName}
+                    </p>
                 </div>
                 <button
+                    ref={mobileMenuButtonRef}
                     type="button"
                     className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-accent"
-                    aria-label="Open menu"
+                    aria-label={isMobileNavOpen ? "Close menu" : "Open menu"}
                     aria-expanded={isMobileNavOpen}
                     aria-controls="layout-sidebar"
                     onClick={() => {
+                        if (isMobileNavOpen) {
+                            setIsMobileNavOpen(false);
+                            return;
+                        }
                         setIsSidebarCollapsed(false);
                         setIsMobileNavOpen(true);
                     }}
                 >
-                    <Bars3Icon className="h-6 w-6" aria-hidden="true" />
+                    {isMobileNavOpen
+                        ? <XMarkIcon className="h-6 w-6" aria-hidden="true" />
+                        : <Bars3Icon className="h-6 w-6" aria-hidden="true" />}
                 </button>
             </header>
 
@@ -803,6 +821,21 @@ function Layout({ children }: LayoutProps) {
                 : null}
         </div>
     );
+}
+
+function getMobileFallbackName(pathname: string) {
+    switch (pathname) {
+        case "/account":
+            return "Account";
+        case "/team":
+            return "Team";
+        case "/sign-in":
+            return "Sign in";
+        default: {
+            const title = getPageTitle(pathname);
+            return title === "DeckSupervisor.ca" ? "Page" : title;
+        }
+    }
 }
 
 function getPageTitle(pathname: string) {

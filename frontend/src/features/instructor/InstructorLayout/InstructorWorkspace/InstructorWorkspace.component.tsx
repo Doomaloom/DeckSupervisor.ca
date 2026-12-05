@@ -1,4 +1,4 @@
-import { BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, } from "@heroicons/react/24/outline";
+import { Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
 import { type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Card, PageShell } from "../../../../general-components";
@@ -18,11 +18,75 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         navigate,
         user,
         children,
+        menuOpen,
+        setMenuOpen,
+        menuButtonRef,
+        panelRef,
     } = viewModel;
+    const navLabels = [
+        "Home",
+        "My Classes",
+        "Lesson Plans",
+        "Activity Library",
+        "Attendance",
+        "Print",
+    ];
+    const navPaths = [
+        "/instructor",
+        "/instructor/my-classes",
+        "/instructor/lesson-plans",
+        "/instructor/activity-library",
+        "/instructor/attendance",
+        "/instructor/print",
+    ];
+    const pathIndex = navPaths.indexOf(location.pathname);
+    const mobilePageName = pathIndex >= 0 ? navLabels[pathIndex] : "Page";
     return (
         <div className="min-h-screen bg-bg text-secondary md:flex md:h-screen md:overflow-hidden">
-            <aside className="flex shrink-0 flex-col gap-6 bg-primary p-6 text-accent md:h-screen md:w-72 md:overflow-y-auto max-md:gap-4 max-md:p-4">
-                <div className="flex flex-col gap-1.5">
+            <header
+                data-component="instructor-mobile-header"
+                className="sticky top-0 z-40 flex h-[52px] items-center justify-between gap-3 bg-primary px-4 text-accent md:hidden"
+            >
+                <div className="min-w-0">
+                    <Link
+                        to="/instructor"
+                        className="block truncate text-sm font-semibold leading-tight text-accent no-underline"
+                    >
+                        DeckSupervisor.ca
+                    </Link>
+                    <p className="truncate text-xs opacity-90">
+                        Instructor • {mobilePageName}
+                    </p>
+                </div>
+                <button
+                    ref={menuButtonRef}
+                    type="button"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-accent"
+                    aria-label={menuOpen ? "Close menu" : "Open menu"}
+                    aria-expanded={menuOpen}
+                    aria-controls="instructor-menu-panel"
+                    onClick={() => setMenuOpen((open) => !open)}
+                >
+                    {menuOpen
+                        ? <XMarkIcon className="h-6 w-6" aria-hidden="true" />
+                        : <Bars3Icon className="h-6 w-6" aria-hidden="true" />}
+                </button>
+            </header>
+            {menuOpen && (
+                <div
+                    className="fixed inset-x-0 bottom-0 top-[52px] z-30 md:hidden"
+                    aria-hidden="true"
+                    onClick={() => setMenuOpen(false)}
+                />
+            )}
+            <aside
+                ref={panelRef}
+                id="instructor-menu-panel"
+                className={`flex shrink-0 flex-col gap-6 bg-primary p-6 text-accent md:h-screen md:w-72 md:overflow-y-auto max-md:fixed max-md:inset-x-2 max-md:top-[52px] max-md:z-40 max-md:max-h-[calc(100dvh-52px-0.5rem)] max-md:gap-4 max-md:overflow-y-auto max-md:rounded-b-2xl max-md:bg-[#1f86cc] max-md:p-4 max-md:shadow-2xl${
+                    menuOpen ? "" : " max-md:hidden"
+                }`}
+            >
+                <div className="flex flex-col gap-1.5 max-md:hidden">
                     <Link
                         to="/instructor"
                         className="text-[1.2rem] font-semibold leading-tight text-accent"
@@ -76,14 +140,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                     aria-label="Instructor navigation"
                     className="flex flex-wrap gap-3 md:flex-col"
                 >
-                    {[
-                        "Home",
-                        "My Classes",
-                        "Lesson Plans",
-                        "Activity Library",
-                        "Attendance",
-                        "Print",
-                    ].map((label, i) => (
+                    {navLabels.map((label, i) => (
                         <NavLink
                             className={({ isActive }) =>
                                 `flex items-center gap-2 rounded-[10px] px-3 py-2 max-md:min-h-11 transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${isActive
@@ -92,14 +149,8 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                 }`}
                             key={label}
                             end
-                            to={[
-                                "/instructor",
-                                "/instructor/my-classes",
-                                "/instructor/lesson-plans",
-                                "/instructor/activity-library",
-                                "/instructor/attendance",
-                                "/instructor/print",
-                            ][i]}
+                            to={navPaths[i]}
+                            onClick={() => setMenuOpen(false)}
                         >
                             {[
                                 HomeIcon,
@@ -128,6 +179,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                         <Link
                             className="rounded-2xl bg-white/10 px-4 py-2 text-center text-sm font-semibold transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:flex-1 max-md:items-center max-md:justify-center"
                             to="/"
+                            onClick={() => setMenuOpen(false)}
                         >
                             Supervisor View
                         </Link>
@@ -142,6 +194,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                     "Discard unsaved lesson plan changes and log out?",
                                 )
                             ) return;
+                            setMenuOpen(false);
                             await signOut();
                             navigate("/sign-in");
                         }}
