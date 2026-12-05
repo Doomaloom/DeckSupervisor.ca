@@ -669,4 +669,10 @@ describe('per-student popup: skills save by themselves',()=>{
   expect(within(markDialog('Harrold')).getByRole('tab',{name:'Skills'})).toHaveAttribute('aria-selected','true');
   expect(within(markDialog('Harrold')).getByRole('checkbox',{name:SK['Splash1:2']})).toBeChecked();expect(within(markDialog('Harrold')).getByText(/pending change/)).toBeVisible();
  });
+it('shows only the classes linked to the signed-in account in the Instructor view', async()=>{
+ server.registry!.courses.push({sourceId:courseSourceId(session.id,'other'),classId:'class-two',instructorId:'instructor-two',lessonDates:[DATE],swimmers:[]});
+ const ids=()=>[...document.querySelectorAll('[data-component="results-class-card"]')].map(e=>e.getAttribute('data-class-id'));
+ const all=render(<ResultsView session={session}/>);await waitFor(()=>expect(ids()).toEqual(['class-one','class-two']));all.unmount();
+ render(<ResultsView session={session} ownClassIds={['class-two']}/>);await waitFor(()=>expect(ids()).toEqual(['class-two']));
+});
 });

@@ -43,8 +43,8 @@ export function SupervisorResults(){
  return <PageShell>{isGuest?<Notice>Guest packages are import-only. Sign in to review submitted results.</Notice>:loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${session.id}`} session={session} supervisor/>:<p>Select a session to view results.</p>}</PageShell>;
 }
 export function InstructorResults(){
- const {session,sessionId,loading}=useInstructorSession();const {user}=useAuth();
- return <PageShell>{loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${sessionId}`} session={{...session,team_id:null,created_by:'',source_locations:[],instructors:[],session_start_time24:session.session_start_time24??null,session_end_time24:session.session_end_time24??null}}/>:<p>Select an instructor session to view attendance and results.</p>}</PageShell>;
+ const {session,sessionId,loading,classes}=useInstructorSession();const {user}=useAuth();
+ return <PageShell>{loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${sessionId}`} ownClassIds={classes.map(c=>c.id)} session={{...session,team_id:null,created_by:'',source_locations:[],instructors:[],session_start_time24:session.session_start_time24??null,session_end_time24:session.session_end_time24??null}}/>:<p>Select an instructor session to view attendance and results.</p>}</PageShell>;
 }
 /** The phone layout (below 768px, the `md` breakpoint); false where the browser cannot tell. */
 function usePhone(){
@@ -55,7 +55,8 @@ function usePhone(){
 }
 type PrintFor={kind:'student';classId:string;enrollmentId:string}|{kind:'class';classId:string}|{kind:'batch';classIds:string[];label:string};
 type ClassView={course:api.ResultCourse;info?:ExportCourse;code:string;title:string;serviceName:string;instructor:string};
-export function ResultsView({session,supervisor=false}:{session:SessionRecord;supervisor?:boolean}){
+/** `ownClassIds` narrows the page to those classes: the Instructor view passes the classes linked to the signed-in account, so a supervisor in Instructor view sees only their own. */
+export function ResultsView({session,supervisor=false,ownClassIds}:{session:SessionRecord;supervisor?:boolean;ownClassIds?:string[]}){
  const [registry,setRegistry]=useState<api.ResultRegistry|null>(null),[data,setData]=useState<api.Results|null>(null);
  const [identities,setIdentities]=useState<LocalIdentity[]>([]),[grants,setGrants]=useState<api.ResultGrant[]>([]);
  const [instructorFilter,setInstructorFilter]=useState(''),[serviceFilter,setServiceFilter]=useState(''),[search,setSearch]=useState('');
@@ -66,7 +67,8 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
  function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
  async function refresh(){
-  const [r,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
+  const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
+  const r=all&&ownClassIds?{...all,courses:all.courses.filter(c=>ownClassIds.includes(c.classId))}:all;
   if(mounted.current){setRegistry(r);setGrants(g.grants);}
   // Results only exist for registered classes, so load them class by class (see resultsByClass).
   const d=r?await resultsByClass(session.id,[...new Set(r.courses.map(c=>c.classId))]):{schemaVersion:1 as const,records:[],conflicts:[],history:[]};
