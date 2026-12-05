@@ -57,6 +57,9 @@ const at=(p:CardPoint)=>`left:${p.x}%;top:${p.y}%`;
 /**
  * Every card prints as two landscape letter pages, outside then inside, for duplex printing (flip on the short edge).
  * On blank paper the scan prints behind the marks; on pre-printed cards only the marks print.
+ * Firefox keeps the printer's unprintable edges as page margins and shrinks a full-letter page to fit between them,
+ * which pulls every mark toward the centre. There each page fills only the area Firefox offers and the full-size sheet
+ * is centred in it (its edges clipped), so the marks stay at true size and position.
  */
 const linkedTicked=(b:NonNullable<ReportCardMap['extraBoxes']>[number],ticked:Set<string>)=>!!b.ticksWith?.length&&(b.match==='any'?b.ticksWith.some(id=>ticked.has(id)):b.ticksWith.every(id=>ticked.has(id)));
 /** A skill heading stays highlighted until every one of its criteria printed on the card is ticked (or, with none printed, the skill is complete). */
@@ -82,13 +85,15 @@ export function buildReportCardHtml(cards:ReportCardPrint[],{paper,imageBase,tit
    ...linked.map(b=>`<span class="rc-tick" data-linked="${esc(b.ticksWith!.join(' '))}" style="${at(b)}">✓</span>`),
    ...(next&&next.page===side?[`<span class="rc-tick rc-next" data-next-level="${esc(next.level)}" style="${at(next)}">✓</span>`]:[])];
   const fields=(['participant','instructor','date','session'] as const).flatMap(name=>{const p=map.fields[name];return p&&p.page===side?[`<span class="rc-field" data-field="${name}" style="${at(p)}">${esc(card[name])}</span>`]:[]});
-  return `<section class="rc-page" data-level="${esc(map.level)}" data-side="${side}">${paper==='blank'?`<img class="rc-scan" alt="" src="${esc(imageBase+map.images[side])}">`:''}${[...areas.values()].join('')}${fields.join('')}${ticks.join('')}</section>`;
+  return `<section class="rc-page" data-level="${esc(map.level)}" data-side="${side}"><div class="rc-sheet">${paper==='blank'?`<img class="rc-scan" alt="" src="${esc(imageBase+map.images[side])}">`:''}${[...areas.values()].join('')}${fields.join('')}${ticks.join('')}</div></section>`;
  };
  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 @page{size:11in 8.5in;margin:0}
 *{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}
 .rc-page{position:relative;width:11in;height:8.5in;overflow:hidden;break-after:page;page-break-after:always}
 .rc-page:last-child{break-after:auto;page-break-after:auto}
+.rc-sheet{position:absolute;left:50%;top:50%;width:11in;height:8.5in;margin:-4.25in 0 0 -5.5in}
+@supports (-moz-appearance:none){@media print{html,body{height:100%}.rc-page{width:100%;height:100%}}}
 .rc-scan{position:absolute;inset:0;width:100%;height:100%}
 .rc-hl{position:absolute;background:rgba(255,222,0,.45);mix-blend-mode:multiply;border-radius:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .rc-tick{position:absolute;transform:translate(-45%,-58%);font:700 0.26in/1 Arial,sans-serif;color:#0b2a8a}
