@@ -22,8 +22,8 @@ import {RecordValue,StudentProgressModal} from './StudentProgressModal';
 import {ResultsClassCard,type ClassCardSwimmer} from './ResultsClassCard';
 import {findOddities,planOddityFix,loadIgnoredOddities,saveIgnoredOddities,type FixContext,type FixDirection,type FixPlan,type Oddity} from './oddities';
 import {ReportCardOdditiesModal,type OdditiesInstructorGroup} from './ReportCardOdditiesModal';
-import {MarkReportCardModal} from './MarkReportCardModal';
-import {AttendanceSheetModal,QUESTION_QUIET_MS,formatLessonDate,type AttendanceChange,type AttendanceSaveResult} from './AttendanceSheetModal';
+import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './MarkReportCardModal';
+import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
 import {findCurriculumLevel} from '../instructor/LessonPlans/lessonSkills';
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -50,7 +50,7 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
  const [registry,setRegistry]=useState<api.ResultRegistry|null>(null),[data,setData]=useState<api.Results|null>(null);
  const [identities,setIdentities]=useState<LocalIdentity[]>([]),[grants,setGrants]=useState<api.ResultGrant[]>([]);
  const [instructorFilter,setInstructorFilter]=useState(''),[serviceFilter,setServiceFilter]=useState(''),[search,setSearch]=useState('');
- const [open,setOpen]=useState<{classId:string;enrollmentId:string}|null>(null),[marking,setMarking]=useState<{classId:string;enrollmentId:string}|null>(null),[attending,setAttending]=useState<string|null>(null),[sheetStale,setSheetStale]=useState(false),[printReport,setPrintReport]=useState<PrintBatch<unknown>|null>(null),[paper,setPaper]=useState<ReportCardPaper>('blank'),[highlightMissing,setHighlightMissing]=useState(true);
+ const [open,setOpen]=useState<{classId:string;enrollmentId:string}|null>(null),[marking,setMarking]=useState<{classId:string;enrollmentId:string}|null>(null),[printReport,setPrintReport]=useState<PrintBatch<unknown>|null>(null),[paper,setPaper]=useState<ReportCardPaper>('blank'),[highlightMissing,setHighlightMissing]=useState(true);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(true),[rosterWarning,setRosterWarning]=useState('');
  const [choices,setChoices]=useState<Record<string,string>>({});const mounted=useRef(true),working=useRef(false);
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
@@ -63,7 +63,7 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
   let resolved:LocalIdentity[]=[],warning='';
   if(r){try{const courses=await loadExportCourses(session,!supervisor);if(supervisor)await recoverRegistry(session.id,courses);resolved=await resolveLocalIdentities(session.id,courses,r)}catch(e){warning=`Load this session’s class package below to resolve names. ${errorMessage(e)}`;}
    try{const saved=savedPackages();for(const pkg of saved.reverse()){const imported=localNamesFromPackage(pkg,r);resolved=[...resolved,...imported.filter(i=>!resolved.some(j=>j.enrollmentId===i.enrollmentId))];}}catch{warning='Saved local names could not be matched. Load a current class package.';}}
-  if(!mounted.current)return;setRegistry(r);setData(d);setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);setSheetStale(false);
+  if(!mounted.current)return;setRegistry(r);setData(d);setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
  }
  useEffect(()=>{mounted.current=true;void refresh().catch(e=>{if(mounted.current)setError(errorMessage(e))}).finally(()=>{if(mounted.current)setBusy(false)});return()=>{mounted.current=false}},[session.id]);
  // Printing changes nothing on the server, so it skips the reload that follows every other action.
@@ -108,26 +108,47 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
   if(existing)return correction(existing,{status});
   await submit({operationId:crypto.randomUUID(),sessionId:session.id,datasetId:registry.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}});
  }
- /** One request for the whole class. Resolves to 'review' when some changes need a supervisor; a refused or failed operation reloads what really saved and throws. */
- async function submitAttendance(course:api.ResultCourse,date:string,changes:AttendanceChange[]):Promise<AttendanceSaveResult>{
-  if(!registry)throw new Error('Choose a class and lesson date.');
-  const operations:api.ResultOperation[]=changes.map(({enrollmentId,status})=>{
-   const recordId=`attendance:${enrollmentId}:${date}`,existing=recordById.get(recordId);
-   if(existing){const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=existing;return {...old,operationId:crypto.randomUUID(),baseRevision:revision,action:'upsert',payload:{status}};}
-   return {operationId:crypto.randomUUID(),sessionId:session.id,datasetId:registry.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}};
-  });
-  let receipts:api.ResultReceipt[];
-  // A refused request leaves nothing half-saved, but a partly refused one does: reload so the sheet shows what is really saved (a 409 is reloaded by run()).
-  try{receipts=(await api.submitResults(session.id,operations)).receipts;}
-  catch(e){if(!(e instanceof api.ResultRequestError&&e.status===409))await refresh().catch(()=>{});throw e;}
-  const byId=new Map(receipts.map(r=>[r.operationId,r])),failed=operations.map(o=>byId.get(o.operationId)).map(r=>!r||!['accepted','already_accepted','pending_review'].includes(r.status)?(r?.reason??'not saved'):null).filter((r):r is string=>r!==null);
-  if(failed.length){await refresh().catch(()=>{});const why=[...new Set(failed.map(r=>r==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:r==='unauthorized_or_invalid'?'not allowed or no longer valid':r))].join('; ');throw new Error(`${failed.length} of ${operations.length} attendance ${operations.length===1?'change was':'changes were'} not saved (${why}).`);}
-  const pending=receipts.some(r=>r.status==='pending_review');
-  setNotice(pending?`Saved attendance for ${formatLessonDate(date)}; some changes need supervisor review.`:`Saved attendance for ${formatLessonDate(date)}.`);
-  return pending?'review':'saved';
+ const dataRef=useRef<api.Results|null>(null),registryRef=useRef<api.ResultRegistry|null>(null);dataRef.current=data;registryRef.current=registry;
+ /** Replaces one class's slice of the page data with a fresh fetch of just that class (the rest stays as it is). */
+ async function refreshClass(classId:string){
+  const part=await api.fetchResults(session.id,classId),d=dataRef.current;if(!mounted.current||!d)return;
+  const next:api.Results={...d,records:[...d.records.filter(r=>r.classId!==classId),...part.records],conflicts:[...d.conflicts.filter(c=>c.operation.classId!==classId),...part.conflicts],history:[...d.history.filter(h=>h.record.classId!==classId),...part.history]};
+  dataRef.current=next;setData(next);
  }
- /** The reload after a save is done here (not by run) so that a reload that fails after an accepted save can lock the sheet instead of leaving old rows that look current. */
- async function saveAttendance(course:api.ResultCourse,date:string,changes:AttendanceChange[]){let out:AttendanceSaveResult='failed';await run(async()=>{out=await submitAttendance(course,date,changes);try{await refresh()}catch(e){out='stale';setSheetStale(true);setNotice('');throw new Error(`Saved attendance for ${formatLessonDate(date)}, but the latest data could not be reloaded (${errorMessage(e)}). Reload before making more changes.`)}},false);return out;}
+ /** One small request for one tap. The accepted receipt is applied to the page data directly, so the card counts and the inline select agree without a reload. */
+ async function sendAttendance(course:api.ResultCourse,enrollmentId:string,date:string,status:AttendanceStatus):Promise<AttendanceTapResult>{
+  const reg=registryRef.current;if(!reg)throw new Error('Choose a class and lesson date.');
+  const recordId=`attendance:${enrollmentId}:${date}`,existing=dataRef.current?.records.find(r=>r.recordId===recordId);
+  if((!existing||existing.deleted?'unmarked':existing.payload.status??'unmarked')===status)return 'saved';
+  let operation:api.ResultOperation;
+  if(existing){const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=existing;operation={...old,operationId:crypto.randomUUID(),baseRevision:revision,action:'upsert',payload:{status}};}
+  else operation={operationId:crypto.randomUUID(),sessionId:session.id,datasetId:reg.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}};
+  let receipt:api.ResultReceipt|undefined;
+  try{receipt=(await api.submitResult(session.id,operation)).receipts[0];}
+  catch(e){if(e instanceof api.ResultRequestError&&e.status===409)await refreshClass(course.classId).catch(()=>{});throw e;}
+  if(receipt?.status==='pending_review'){await refreshClass(course.classId).catch(()=>{});return 'review';}
+  if(!receipt||!['accepted','already_accepted'].includes(receipt.status)){await refreshClass(course.classId).catch(()=>{});throw new Error(receipt?.reason==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:receipt?.reason==='unauthorized_or_invalid'?'not allowed or no longer valid':receipt?.reason||'Attendance was not saved');}
+  const d=dataRef.current;
+  if(d&&mounted.current){const saved:api.ResultRecord={...operation,revision:receipt.revision>operation.baseRevision?receipt.revision:operation.baseRevision+1,deleted:false,success:existing?.success??false,updatedAt:new Date().toISOString()};const next={...d,records:[...d.records.filter(r=>r.recordId!==recordId),saved]};dataRef.current=next;setData(next);}
+  return 'saved';
+ }
+ // Taps on one day are sent one after the other, each with the revision the previous one produced; taps that arrive meanwhile are folded into one send of the latest choice.
+ const attendanceQueue=useRef(new Map<string,{want:AttendanceStatus;waiters:{ok:(r:AttendanceTapResult)=>void;fail:(e:unknown)=>void}[]}>());
+ function queueAttendance(course:api.ResultCourse,enrollmentId:string,date:string,status:AttendanceStatus){
+  const key=`attendance:${enrollmentId}:${date}`;
+  return new Promise<AttendanceTapResult>((ok,fail)=>{
+   const waiting=attendanceQueue.current.get(key);
+   if(waiting){waiting.want=status;waiting.waiters.push({ok,fail});return;}
+   const entry={want:status,waiters:[{ok,fail}]};attendanceQueue.current.set(key,entry);
+   void(async()=>{
+    while(entry.waiters.length){
+     const want=entry.want,batch=entry.waiters;entry.waiters=[];
+     try{const out=await sendAttendance(course,enrollmentId,date,want);batch.forEach(w=>w.ok(out));}catch(e){batch.forEach(w=>w.fail(e));}
+    }
+    attendanceQueue.current.delete(key);
+   })();
+  });
+ }
  async function reconcile(identity:LocalIdentity){
   if(!registry||identity.ambiguous)throw new Error('Indistinguishable duplicate entries must be corrected in the source roster first.');
   const saved=registry.courses.find(c=>c.sourceId===courseSourceId(session.id,identity.course.code));
@@ -209,36 +230,31 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
   setNotice(pending?`Saved marks for ${name}; some changes need supervisor review.`:`Saved marks for ${name}.`);
   return pending;
  }
- /** The print window has to open inside the click, before the save is awaited; a blocked window still saves the marks. */
- function saveAndPrint(plan:CardMarkPlan,c:ClassView,enrollmentId:string){
-  const name=nameFor(enrollmentId),title=`Report card – ${name}`,popup=openAttendancePrintWindow(title);
-  let ran=false;
-  void run(async()=>{
-   ran=true;
-   try{await saveMarks(plan,name);}catch(e){popup?.close();throw e;}
-   let printError:unknown;
-   try{if(!popup)throw new Error('Allow popups to print report cards.');await printCards([c],title,false,enrollmentId,{popup,data:await resultsByClass(session.id,[c.course.classId])});}catch(e){popup?.close();printError=e;}
-   if(printError){await refresh();throw printError;}
-  }).then(()=>{if(!ran)popup?.close();});
- }
  const openClass=open?classes.find(c=>c.course.classId===open.classId):undefined;
  const openSwimmer=openClass?.course.swimmers.find(s=>s.enrollmentId===open?.enrollmentId);
- const attendClass=attending?classes.find(c=>c.course.classId===attending):undefined;
  const markClass=marking?classes.find(c=>c.course.classId===marking.classId):undefined;
  const markSwimmer=markClass?.course.swimmers.find(s=>s.enrollmentId===marking?.enrollmentId);
-// The swimmers that show a Mark button, in the order of the class card: the ones the popup can step through.
- const markNav=WEB_MARKING_ENABLED&&marking&&markClass?(()=>{const list=swimmersFor(markClass).filter(s=>s.active&&!s.unmarkable),i=list.findIndex(s=>s.enrollmentId===marking.enrollmentId),at=(n:number)=>list[n]&&{enrollmentId:list[n].enrollmentId,name:list[n].name};return i<0?undefined:{position:i+1,total:list.length,previous:at(i-1),next:at(i+1)};})():undefined;
- // A plain switch clears the last notice and error; after Save and continue the notice that says what was saved stays.
- const markGo=(enrollmentId:string,keepNotice=false)=>{if(!marking)return;setError('');if(!keepNotice)setNotice('');setMarking({classId:marking.classId,enrollmentId});};
+ // Every active swimmer of the class (in the order of the class card) is in the popup; attendance needs no level. A swimmer who left while the popup was open stays on screen until the popup moves on.
+ const markNav:MarkNav|undefined=WEB_MARKING_ENABLED&&marking&&markClass?(()=>{const list=swimmersFor(markClass).filter(s=>s.active||s.enrollmentId===marking.enrollmentId),i=list.findIndex(s=>s.enrollmentId===marking.enrollmentId),at=(n:number)=>list[n]&&{enrollmentId:list[n].enrollmentId,name:list[n].name};return i<0?undefined:{position:i+1,total:list.length,previous:at(i-1),next:at(i+1)};})():undefined;
+ // Switching student or tab clears the last notice and error.
+ const markGo=(enrollmentId:string)=>{if(!marking)return;setError('');setNotice('');setMarking({classId:marking.classId,enrollmentId});};
+ const markingRef=useRef(marking);markingRef.current=marking;
+ /** Saves the ticks of the swimmer on screen through the usual planner path; the page reload and the error/notice are handled by run(). */
+ async function saveMarksFor(plan:CardMarkPlan,name:string):Promise<MarkSaveResult>{let out:MarkSaveResult='failed';await run(async()=>{out=(await saveMarks(plan,name))?'review':'saved'});return out;}
+ /** One attendance tap. If the popup has moved on (or closed) by the time it fails, the page says so, because the row that showed it is gone. */
+ async function markAttendanceDay(c:ClassView,enrollmentId:string,date:string,status:AttendanceStatus){
+  try{const out=await queueAttendance(c.course,enrollmentId,date,status);if(out==='review'&&markingRef.current?.enrollmentId!==enrollmentId)setNotice(`Attendance for ${nameFor(enrollmentId)} on ${formatLessonDate(date)} needs supervisor review.`);return out;}
+  catch(e){if(mounted.current&&markingRef.current?.enrollmentId!==enrollmentId)setError(`Attendance for ${nameFor(enrollmentId)} on ${formatLessonDate(date)} was not saved: ${errorMessage(e)}`);throw e;}
+ }
  const markLocal=marking?localFor(marking.enrollmentId):undefined,markLevel=marking?levelFor(marking.enrollmentId):undefined;
- const behindPopup=!!(attending||marking);
+ const behindPopup=!!marking;
  const unresolvedConflicts=(data?.conflicts??[]).filter(c=>!c.resolved);
  const codeFor=(classId:string)=>classes.find(c=>c.course.classId===classId)?.code??classId;
  return <Card className="flex min-w-0 flex-col gap-4 max-sm:p-3 [overflow-wrap:anywhere]">
   {/* While the attendance sheet or the marking popup is up, the page behind it cannot be reached (it is rendered in place, not in a portal, so the page content is wrapped and the popups sit beside the wrapper). */}
   <div className="contents" {...(behindPopup?{inert:''}:{})}>
   <h2 className="text-2xl font-semibold">Attendance and results</h2>
-  {!open&&!oddityOpen&&!marking&&!attending&&error&&<Notice tone="danger" role="alert">{error}</Notice>}{!open&&!oddityOpen&&!marking&&!attending&&notice&&<Notice role="status">{notice}</Notice>}{rosterWarning&&<Notice>{rosterWarning}</Notice>}
+  {!open&&!oddityOpen&&!marking&&error&&<Notice tone="danger" role="alert">{error}</Notice>}{!open&&!oddityOpen&&!marking&&notice&&<Notice role="status">{notice}</Notice>}{rosterWarning&&<Notice>{rosterWarning}</Notice>}
   <div className="flex flex-wrap items-end gap-3">
    <ActionButton className="max-lg:min-h-11" disabled={busy} onClick={()=>void run(async()=>{})}>Refresh submissions</ActionButton>
    <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold">Load local class package to resolve names (stays in this browser)<input type="file" accept=".json,application/json" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>
@@ -266,7 +282,7 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
    <div data-component="results-class-list" className="flex flex-col gap-6">
     {visible.length===0&&<p>No classes match these filters.</p>}
     {visible.map(c=><ResultsClassCard key={c.course.classId} classId={c.course.classId} code={c.code} title={c.title} instructor={c.instructor} lessonDates={c.course.lessonDates} swimmers={swimmersFor(c)} busy={busy||!data}
-     onPrint={()=>void run(()=>printCompleted([c],`Completed sheet – ${c.code}`,false),false)} onPrintReportCards={()=>void run(()=>printCards([c],`Report cards – ${c.code}`,false),false)} onOpen={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setOpen({classId:c.course.classId,enrollmentId})}} onMark={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId})}} onTakeAttendance={()=>{if(behindPopup)return;setError('');setNotice('');setAttending(c.course.classId)}}
+     onPrint={()=>void run(()=>printCompleted([c],`Completed sheet – ${c.code}`,false),false)} onPrintReportCards={()=>void run(()=>printCards([c],`Report cards – ${c.code}`,false),false)} onOpen={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setOpen({classId:c.course.classId,enrollmentId})}} onMark={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId})}} onMarkClass={()=>{const first=swimmersFor(c).find(x=>x.active);if(behindPopup||!first)return;setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId:first.enrollmentId})}}
      onAttendance={(enrollmentId,date,status)=>void run(()=>attendance(c.course,enrollmentId,date,status))}/>)}
    </div>
    {supervisor&&<>
@@ -282,12 +298,11 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
   {openClass&&openSwimmer&&open&&<StudentProgressModal name={nameFor(open.enrollmentId)} details={`${openClass.title} · ${openClass.code} · Instructor: ${openClass.instructor}`} active={openSwimmer.active!==false} lessonDates={openClass.course.lessonDates}
    progress={progress.get(open.enrollmentId)} records={records.filter(r=>r.enrollmentId===open.enrollmentId)} history={historyByRecord} busy={busy} error={error} notice={notice}
    onClose={()=>setOpen(null)} onPrintReportCard={()=>void run(()=>printCards([openClass],`Report card – ${nameFor(open.enrollmentId)}`,false,open.enrollmentId),false)} onCorrect={(r,payload)=>void run(()=>correction(r,payload))} onDelete={r=>void run(()=>correction(r,{},'delete'))}/>}
-  {WEB_MARKING_ENABLED&&marking&&!open&&!oddityOpen&&markClass&&markSwimmer&&<MarkReportCardModal name={nameFor(marking.enrollmentId)} details={`${markLevel??markLocal?.level??'Level unknown'} · ${markClass.title} · ${markClass.code}`}
+  {WEB_MARKING_ENABLED&&marking&&!open&&!oddityOpen&&markClass&&markSwimmer&&markNav&&<MarkReportCardModal name={nameFor(marking.enrollmentId)} details={`${markLevel??markLocal?.level??'Level unknown'} · ${markClass.title} · ${markClass.code}`}
    levelId={markLevel} unavailable={markSwimmer.active===false?`${nameFor(marking.enrollmentId)} is no longer in this class, so their report card cannot be marked here.`:!markLocal?'This swimmer’s name is not resolved yet, so the level of their report card is unknown. Load the class package or reconcile the swimmer first.':!markLevel?`“${markLocal.level}” is not a supported curriculum level, so there is no report card to mark.`:undefined}
    classId={marking.classId} enrollmentId={marking.enrollmentId} records={records.filter(r=>r.enrollmentId===marking.enrollmentId)} context={markContext(markClass.course)} busy={busy||!data} error={error} notice={notice}
-   onClose={()=>setMarking(null)} onPrint={()=>void run(()=>printCards([markClass],`Report card – ${nameFor(marking.enrollmentId)}`,false,marking.enrollmentId),false)} onSave={(plan,print)=>print?saveAndPrint(plan,markClass,marking.enrollmentId):void run(async()=>{await saveMarks(plan,nameFor(marking.enrollmentId))})}
-   nav={markNav} onNavigate={id=>markGo(id)} onSaveAndNavigate={(plan,target)=>void run(async()=>{if(!await saveMarks(plan,nameFor(marking.enrollmentId)))markGo(target,true)})}/>}
-  {attendClass&&!open&&!marking&&!oddityOpen&&<AttendanceSheetModal code={attendClass.code} title={attendClass.title} instructor={attendClass.instructor} lessonDates={attendClass.course.lessonDates} swimmers={swimmersFor(attendClass)} busy={busy||!data} error={error} notice={notice} stale={sheetStale} onReload={()=>void run(async()=>{})} quietMs={QUESTION_QUIET_MS} onClose={()=>{setAttending(null);setSheetStale(false)}} onSave={(date,changes)=>saveAttendance(attendClass.course,date,changes)}/>}
+   lessonDates={markClass.course.lessonDates} attendanceOf={date=>attendanceFor(marking.enrollmentId,date)} attendanceLocked={markSwimmer.active===false} nav={markNav}
+   onClose={()=>setMarking(null)} onNavigate={markGo} onSaveMarks={plan=>saveMarksFor(plan,nameFor(marking.enrollmentId))} onAttendance={(date,status)=>markAttendanceDay(markClass,marking.enrollmentId,date,status)}/>}
   {oddityOpen&&!open&&<ReportCardOdditiesModal groups={oddityGroups} ignored={ignoredOddities} busy={busy||!data} error={error} notice={notice} planFix={planFix} onApply={plan=>void run(()=>applyFix(plan))} onIgnore={id=>updateIgnored(id,true)} onRestore={id=>updateIgnored(id,false)} onOpenProgress={(classId,enrollmentId)=>{setError('');setNotice('');setOddityOpen(false);setOpen({classId,enrollmentId})}} onClose={()=>setOddityOpen(false)}/>}
  </Card>;
 }
