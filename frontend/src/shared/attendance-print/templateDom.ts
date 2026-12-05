@@ -142,7 +142,14 @@ export function fillAttendanceRoster(
         const days = root.ownerDocument.createElement("span");
         days.style.color = "rgb(98, 98, 98)";
         days.style.fontSize = "10.5px";
-        for (let day = 0; day < 14; day += 1) {
+        // Blank sheets keep the day slots as one run of text, exactly as the historical templates set
+        // them: a span per slot changes where the line wraps on the widest sheets.
+        if (!roster.completed) {
+            days.textContent = Array.from(
+                { length: 14 },
+                (_, day) => `[Day ${firstDayNumber + day}]`,
+            ).join(" ");
+        } else for (let day = 0; day < 14; day += 1) {
             if (day) days.append(" ");
             const slot = root.ownerDocument.createElement("span");
             slot.dataset.day = String(firstDayNumber + day);

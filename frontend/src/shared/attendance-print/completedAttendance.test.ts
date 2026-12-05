@@ -123,10 +123,13 @@ describe('completed historical attendance sheets', () => {
         const completed = await buildAttendancePrintDocument({template:'Splash7', roster:classOf(2)});
         const cell = completed.querySelector('[data-generated-attendance-row] td')!.cloneNode(true) as HTMLElement;
         cell.querySelectorAll('svg').forEach(svg => svg.remove());
-        cell.querySelectorAll<HTMLElement>('[data-date]').forEach(slot => { slot.removeAttribute('data-date'); slot.removeAttribute('data-attendance'); slot.removeAttribute('style'); });
+        // Completed rows wrap each [Day n] slot in a span to carry its pen mark; blank rows keep the historical plain text.
+        cell.querySelectorAll<HTMLElement>('[data-day]').forEach(slot => slot.replaceWith(slot.textContent!));
+        cell.normalize();
         const r = classOf(2); delete r.completed; r.students.forEach(s => { delete s.results; delete s.enrollmentId; });
         const blank = await buildAttendancePrintDocument({template:'Splash7', roster:r});
         expect(blank.querySelector('[data-generated-attendance-row] td')!.textContent).toContain('Absent/Present');
+        expect(blank.querySelector('[data-generated-attendance-row] td [data-day]')).toBeNull();
         expect(cell.outerHTML).toBe(blank.querySelector('[data-generated-attendance-row] td')!.outerHTML);
         expect(blank.querySelectorAll('.print-page[data-completed]')).toHaveLength(0);
     });
