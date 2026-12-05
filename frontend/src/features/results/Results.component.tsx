@@ -275,7 +275,7 @@ export function ResultsView({session,supervisor=false}:{session:SessionRecord;su
  const behindPopup=!!marking||!!printFor;
  const unresolvedConflicts=(data?.conflicts??[]).filter(c=>!c.resolved);
  const codeFor=(classId:string)=>classes.find(c=>c.course.classId===classId)?.code??classId;
- return <Card className="flex min-w-0 flex-col gap-4 max-sm:p-3 [overflow-wrap:anywhere]">
+ return <Card variant="plain" className="flex min-w-0 flex-col gap-6 [overflow-wrap:anywhere]">
   {/* While the attendance sheet or the marking popup is up, the page behind it cannot be reached (it is rendered in place, not in a portal, so the page content is wrapped and the popups sit beside the wrapper). */}
   <div className="contents" {...(behindPopup?{inert:''}:{})}>
   <h2 className="text-2xl font-semibold">Attendance and results</h2>
