@@ -24,10 +24,10 @@ beforeEach(()=>{
  mocks.find.mockReset().mockReturnValue([oddity]);mocks.load.mockReset().mockReturnValue(new Set());mocks.save.mockReset();
  mocks.plan.mockReset().mockImplementation((_o:Oddity,_r:unknown,direction:'tick'):FixPlan=>({direction,possible:true,operations:[op(1),op(2)],changes:['Front crawl: Rhythmic kick'],warnings:[]}));
 });
-it('adds a review button after Print all instructors that opens the oddities modal',async()=>{
+it('adds a review button after the page-level Print that opens the oddities modal',async()=>{
  const user=userEvent.setup();render(<ResultsView session={session} supervisor/>);
  const review=await screen.findByRole('button',{name:'Review report card oddities (1)'});
- expect(screen.getByRole('button',{name:'Print all instructors'}).nextElementSibling).toBe(review);
+ expect(screen.getByRole('button',{name:'Print'}).nextElementSibling).toBe(review);
  expect(mocks.find).toHaveBeenCalledWith(expect.any(Array),{classId:'class-one',enrollmentId:'enrollment-one',curriculumVersion:V});
  await user.click(review);
  expect(screen.getByRole('dialog',{name:'Report card oddities'})).toBeVisible();expect(screen.getByRole('region',{name:'Front crawl'})).toBeVisible();

@@ -62,6 +62,15 @@ beforeEach(async()=>{
  mocks.popup.mockReset().mockReturnValue({});mocks.print.mockReset().mockResolvedValue({status:'printed'});
 });
 const show=(supervisor=true)=>render(<ResultsView session={session} supervisor={supervisor}/>);
+/** Opens the print popup from a page button, optionally switches tab and toggles boxes, and clicks the popup's Print. The page disables its buttons until the first load has finished. */
+async function printVia(user:ReturnType<typeof userEvent.setup>,open:string,tab:'report'|'attendance',toggles:string[]=[],paper?:string){
+ const b=await screen.findByRole('button',{name:open});await waitFor(()=>expect(b).toBeEnabled());await user.click(b);
+ const dialog=within(await screen.findByRole('dialog',{name:/^Print: /}));
+ if(tab==='attendance')await user.click(dialog.getByRole('tab',{name:'Attendance'}));
+ for(const t of toggles)await user.click(dialog.getByLabelText(t));
+ if(paper)await user.selectOptions(dialog.getByLabelText('Report card paper'),paper);
+ await user.click(dialog.getByRole('button',{name:/^Print (report card|attendance sheet)/}));
+}
 const personal=()=>[...course.students.flatMap(s=>[s.name,s.phone]),'Jonny'];
 function expectNoPersonalData(){
  expect(calls.length).toBeGreaterThan(0);
@@ -113,7 +122,7 @@ it('blocks indistinguishable duplicate roster entries from reconciliation and fr
  expect(screen.queryByLabelText('Identity for Harrold')).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Confirm reconciliation'})).not.toBeInTheDocument();
  expect(screen.getAllByText('Unresolved student (enrollme)',{selector:'strong'})[0]).toBeVisible();
- await user.click(screen.getByRole('button',{name:'Print completed sheet for 004201'}));
+ await printVia(user,'Print for 004201','attendance');
  expect(await screen.findByRole('alert')).toHaveTextContent('Load and reconcile every student name before printing');
  expect(mocks.print).not.toHaveBeenCalled();
  expect(calls.every(c=>c.method==='GET')).toBe(true);
@@ -401,13 +410,13 @@ it('builds completed sheets from accepted server-successful records only and ign
  server.results=results([...good,skill('old',{curriculumVersion:'templates-older'})],{conflicts:[{id:'elsewhere',operation:skill('x',{classId:'class-two'}),current:null,resolved:false}]});
  const user=userEvent.setup();show();
  await screen.findByRole('button',{name:'Open skill progress for Harrold'});
- await user.click(screen.getByRole('button',{name:'Print completed sheet for 004201'}));
+ await printVia(user,'Print for 004201','attendance');
  await waitFor(()=>expect(mocks.print).toHaveBeenCalledTimes(1));
  const request=mocks.print.mock.calls[0][0];
  expect(request.rosters).toHaveLength(1);expect(request.rosters[0].template).toBe('Splash1');
  const roster=request.rosters[0].roster;
  // The sheet's columns are the previous curriculum's skills; results are computed in the current one.
- expect(roster.completed).toEqual({curriculumVersion:COMPLETED_PRINT_CURRICULUM_VERSION,lessonDates:[DATE,'2026-09-11']});
+ expect(roster.completed).toEqual({curriculumVersion:COMPLETED_PRINT_CURRICULUM_VERSION,lessonDates:[DATE,'2026-09-11'],options:{attendance:true,skillChecks:true,highlights:false,completion:true}});
  expect(roster.students).toEqual([
   {name:'Harrold',enrollmentId:'enrollment-h',results:{attendance:{[DATE]:'present'},successfulAttempts:{'Splash1:2':2},currentAttempts:{'Splash1:2':2}}},
   {name:'Johnny',enrollmentId:'enrollment-j',results:{attendance:{[DATE]:'absent'},successfulAttempts:{},currentAttempts:{}}},
@@ -422,7 +431,7 @@ it('lists swimmers in blank-sheet name order on the completed sheet and the clas
  const card=await screen.findByRole('region',{name:/\(004201\)/});
  await within(card).findByRole('button',{name:'Open skill progress for Johnny'});
  expect(within(card).getAllByRole('button',{name:/^Open skill progress for /}).map(b=>b.getAttribute('aria-label'))).toEqual(['Open skill progress for Harrold','Open skill progress for Johnny']);
- await user.click(screen.getByRole('button',{name:'Print completed sheet for 004201'}));
+ await printVia(user,'Print for 004201','attendance');
  await waitFor(()=>expect(mocks.print).toHaveBeenCalledTimes(1));
  expect(mocks.print.mock.calls[0][0].rosters[0].roster.students.map((s:{name:string})=>s.name)).toEqual(['Harrold','Johnny']);
 });
@@ -455,55 +464,90 @@ it('loads results one registered class at a time and never asks for the whole se
  expect(await screen.findAllByText(/revision \d/)).toHaveLength(2);
 });
 
-it('prints one instructor or every instructor in one job, skipping classes that are not ready and saying why',async()=>{
+it('prints one instructor or every instructor in one job from the page-level Print popup, skipping classes that are not ready and saying why',async()=>{
  server.registry!.courses[0].swimmers[1].matchKey=johnnyKey;
  server.registry!.courses.push({sourceId:courseSourceId(session.id,'other'),classId:'class-two',instructorId:'instructor-two',lessonDates:[DATE],swimmers:[]});
  server.results=results([attempt({payload:{...attempt().payload,skillId:'Splash1:2'},success:true})]);
  const user=userEvent.setup();show();
- await user.click(await screen.findByRole('button',{name:'Print all instructors'}));
+ // One page-level Print button replaces the per-instructor and all-instructors buttons.
+ await screen.findByRole('button',{name:'Print'});expect(screen.queryByRole('button',{name:/^Print (all|completed|report cards for)/})).not.toBeInTheDocument();
+ await printVia(user,'Print','attendance');
  await waitFor(()=>expect(mocks.print).toHaveBeenCalledTimes(1));
  expect(mocks.print.mock.calls[0][0].rosters.map((r:{roster:{code:string}})=>r.roster.code)).toEqual(['004201']);
+ expect(screen.queryByRole('dialog',{name:/^Print: /})).not.toBeInTheDocument();
  expect(screen.getByText('Printed 1 of 2 classes.')).toBeVisible();
  expect(screen.getByText(/other Class other \(Unassigned\): Load and reconcile every student name before printing/)).toBeVisible();
  // Printing changes nothing on the server, so it does not reload every class afterwards.
  expect(calls.filter(c=>c.method==='GET'&&c.url.includes('/results?classId=')).length).toBe(2);
  await user.selectOptions(screen.getByLabelText('Instructor'),course.instructor);
  expect(document.querySelectorAll('[data-component="results-class-card"]')).toHaveLength(1);
- await user.click(screen.getByRole('button',{name:`Print completed sheets for ${course.instructor}`}));
+ await printVia(user,'Print','attendance');
  await waitFor(()=>expect(mocks.print).toHaveBeenCalledTimes(2));
  expect(mocks.print.mock.calls[1][0].rosters).toHaveLength(1);
  expect(screen.getByText('Printed 1 of 1 classes.')).toBeVisible();
  await user.selectOptions(screen.getByLabelText('Instructor'),'Unassigned');
- await user.click(screen.getByRole('button',{name:'Print completed sheets for Unassigned'}));
+ await printVia(user,'Print','attendance');
  expect(await screen.findByRole('alert')).toHaveTextContent('None of these classes can print yet');
+ expect(screen.getByRole('dialog',{name:'Print: Unassigned (1 class)'})).toBeVisible();
  expect(mocks.print).toHaveBeenCalledTimes(2);
 });
 
-it('prints filled report cards for a class, one swimmer, or every instructor, on blank or pre-printed paper',async()=>{
+it('prints filled report cards for a class, one swimmer, or every instructor, on blank or pre-printed paper, and keeps the last choices',async()=>{
  server.registry!.courses[0].swimmers[1].matchKey=johnnyKey;
  server.registry!.courses.push({sourceId:courseSourceId(session.id,'other'),classId:'class-two',instructorId:'instructor-two',lessonDates:[DATE],swimmers:[]});
  server.results=results([1,2,3].map(i=>attempt({recordId:`ok-${i}`,payload:{...attempt().payload,skillId:'Splash1:1',results:[{subskillId:'Splash1:1:1',status:'successful'}]},success:true})));
  mocks.cards.mockReset().mockResolvedValue(undefined);
  const user=userEvent.setup();show();
- await user.click(await screen.findByRole('button',{name:'Print report cards for 004201'}));
+ await printVia(user,'Print for 004201','report');
  await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(1));
  const doc=new DOMParser().parseFromString(mocks.cards.mock.calls[0][0],'text/html');
  expect([...doc.querySelectorAll('[data-field="participant"]')].map(f=>f.textContent)).toEqual(['Harrold','Johnny']);
  expect(doc.querySelectorAll('.rc-page')).toHaveLength(4);expect(doc.querySelectorAll('img.rc-scan')).toHaveLength(4);
  const harrold=doc.querySelectorAll('.rc-page[data-side="inside"]')[0],johnny=doc.querySelectorAll('.rc-page[data-side="inside"]')[1];
  expect(harrold.querySelector('[data-criterion="Splash1:1:1"]')).not.toBeNull();expect(johnny.querySelector('[data-criterion]')).toBeNull();
- expect(doc.querySelector('style')!.textContent).toContain('.rc-hl');expect(screen.getByLabelText('Highlight skills not yet achieved')).toBeChecked();
- await user.selectOptions(screen.getByLabelText('Report card paper'),'preprinted');
+ expect(doc.querySelector('style')!.textContent).toContain('.rc-hl');
+ // One swimmer from the progress popup: the print popup opens for that swimmer, report card only, and starts from the last choices.
  await user.click(screen.getByRole('button',{name:'Open skill progress for Johnny'}));
  await user.click(screen.getByRole('button',{name:'Print report card'}));
+ const one=within(await screen.findByRole('dialog',{name:'Print: Johnny'}));
+ expect(screen.queryByRole('tab',{name:'Attendance'})).not.toBeInTheDocument();expect(screen.queryByRole('dialog',{name:'Johnny'})).not.toBeInTheDocument();
+ await user.selectOptions(one.getByLabelText('Report card paper'),'preprinted');
+ await user.click(one.getByRole('button',{name:'Print report card'}));
  await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(2));
- const one=new DOMParser().parseFromString(mocks.cards.mock.calls[1][0],'text/html');
- expect([...one.querySelectorAll('[data-field="participant"]')].map(f=>f.textContent)).toEqual(['Johnny']);expect(one.querySelectorAll('img')).toHaveLength(0);
- await user.click(screen.getByRole('button',{name:'Close skill progress'}));
- await user.click(screen.getByRole('button',{name:'Print all report cards'}));
+ const single=new DOMParser().parseFromString(mocks.cards.mock.calls[1][0],'text/html');
+ expect([...single.querySelectorAll('[data-field="participant"]')].map(f=>f.textContent)).toEqual(['Johnny']);expect(single.querySelectorAll('img')).toHaveLength(0);
+ // The page-level Print remembers the paper chosen above and prints every ready class.
+ await printVia(user,'Print','report');
  await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(3));
+ expect(new DOMParser().parseFromString(mocks.cards.mock.calls[2][0],'text/html').querySelectorAll('img')).toHaveLength(0);
  expect(screen.getByText('Printed 1 of 2 classes.')).toBeVisible();
  expect(calls.every(c=>c.method==='GET')).toBe(true);
+});
+
+it('leaves out the check marks and the front page, and prints a single swimmer from the row Print button',async()=>{
+ server.registry!.courses[0].swimmers[1].matchKey=johnnyKey;
+ server.results=results([1,2,3].map(i=>attempt({recordId:`ok-${i}`,payload:{...attempt().payload,skillId:'Splash1:1',results:[{subskillId:'Splash1:1:1',status:'successful'}]},success:true})));
+ mocks.cards.mockReset().mockResolvedValue(undefined);
+ const user=userEvent.setup();show();
+ await printVia(user,'Print for 004201','report',['Check marks','Front page']);
+ await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(1));
+ const doc=new DOMParser().parseFromString(mocks.cards.mock.calls[0][0],'text/html');
+ expect(doc.querySelectorAll('.rc-tick')).toHaveLength(0);expect(doc.querySelectorAll('.rc-page[data-side="outside"]')).toHaveLength(0);expect(doc.querySelectorAll('.rc-page[data-side="inside"]')).toHaveLength(2);
+ // The row button: one swimmer, starting from the last choices (check marks and front page off); both are switched back on here.
+ await printVia(user,'Print report card for Harrold','report',['Check marks','Front page']);
+ await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(2));
+ const one=new DOMParser().parseFromString(mocks.cards.mock.calls[1][0],'text/html');
+ expect([...one.querySelectorAll('[data-field="participant"]')].map(f=>f.textContent)).toEqual(['Harrold']);expect(one.querySelectorAll('.rc-tick').length).toBeGreaterThan(0);expect(one.querySelectorAll('.rc-page[data-side="outside"]')).toHaveLength(1);
+ expect(screen.queryByRole('dialog',{name:/^Print: /})).not.toBeInTheDocument();
+});
+
+it('prints the attendance sheet with the chosen options',async()=>{
+ server.registry!.courses[0].swimmers[1].matchKey=johnnyKey;
+ server.results=results([attempt({payload:{...attempt().payload,skillId:'Splash1:2'},success:true})]);
+ const user=userEvent.setup();show();
+ await printVia(user,'Print for 004201','attendance',['Highlights for skills not fully complete','Skill checks']);
+ await waitFor(()=>expect(mocks.print).toHaveBeenCalledTimes(1));
+ expect(mocks.print.mock.calls[0][0].rosters[0].roster.completed.options).toEqual({attendance:true,skillChecks:false,highlights:true,completion:true});
 });
 
 /** The fake server keeps what it accepts (upsert by record id), like the other marking tests. */
@@ -511,39 +555,42 @@ const keepAccepted=(c:Call)=>{const op=c.body.operations[0],prev=server.results.
  server.results={...server.results,records:[...server.results.records.filter(r=>r.recordId!==op.recordId),{...op,revision:(prev?.revision??0)+1,deleted:false,success:op.payload.results.every((x:any)=>x.status==='successful'),updatedAt:op.payload.submittedAt}]};
  return {status:200,body:{schemaVersion:1,receipts:[{operationId:op.operationId,status:'accepted',revision:1}]}};};
 
-/** The page disables its buttons until the first load has finished; clicking one earlier does nothing. */
-const ready=async(name:string)=>{const b=await screen.findByRole('button',{name});await waitFor(()=>expect(b).toBeEnabled());return b;};
 
 it('prints the report cards of everyone who can be printed, lists who was skipped, and still blocks on unresolved conflicts',async()=>{
  mocks.cards.mockReset().mockResolvedValue(undefined);
  server.results=results([]);
  const user=userEvent.setup();show();
- await user.click(await ready('Print report cards for 004201'));
+ await printVia(user,'Print for 004201','report');
  await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(1));
  const doc=new DOMParser().parseFromString(mocks.cards.mock.calls[0][0],'text/html');
  expect([...doc.querySelectorAll('[data-field="participant"]')].map(f=>f.textContent)).toEqual(['Harrold']);
  const notice=screen.getByText('Swimmers not printed:').closest('div')!;
  expect(within(notice).getByText(/^004201 Splash 1 : 16:00 \(.+\): Unresolved student \(enrollme\) \(name not resolved yet\)$/)).toBeVisible();
  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
- // The batch buttons list the skipped swimmers per class as well.
- await user.click(await ready('Print all report cards'));
+ // The unresolved swimmer has no row Print button to use.
+ expect(screen.getByRole('button',{name:'Print report card for Unresolved student (enrollme)'})).toBeDisabled();
+ // The page-level Print lists the skipped swimmers per class as well.
+ await printVia(user,'Print','report');
  await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(2));
  expect(screen.getByText('Printed 1 of 1 classes.')).toBeVisible();expect(screen.getByText(/Unresolved student \(enrollme\) \(name not resolved yet\)/)).toBeVisible();
- // The single-swimmer print of an unresolved swimmer keeps its clear error.
+ // The single-swimmer print of an unresolved swimmer (from the progress popup) keeps its clear error, shown inside the print popup.
  await user.click(screen.getByRole('button',{name:'Open skill progress for Unresolved student (enrollme)'}));
- await user.click(await ready('Print report card'));
+ await user.click(await screen.findByRole('button',{name:'Print report card'}));
+ await user.click(within(await screen.findByRole('dialog',{name:/^Print: Unresolved student/})).getByRole('button',{name:'Print report card'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('Load and reconcile every student name before printing.');
  expect(mocks.cards).toHaveBeenCalledTimes(2);
- await user.click(screen.getByRole('button',{name:'Close skill progress'}));
+ await user.click(screen.getByRole('button',{name:'Close print options'}));
+ expect(screen.queryByRole('dialog',{name:/^Print: /})).not.toBeInTheDocument();
  // Unresolved conflicts still refuse the class.
  server.results=results([],{conflicts:[{id:'conflict-one',operation:{...attempt(),operationId:'incoming-op'},current:null,resolved:false}]});
  await user.click(screen.getByRole('button',{name:'Refresh submissions'}));
  await screen.findByText('Conflicts requiring review');await screen.findAllByRole('button',{name:'Accept incoming'});
- await user.click(await ready('Print report cards for 004201'));
+ await printVia(user,'Print for 004201','report');
  expect(await screen.findByRole('alert')).toHaveTextContent('Resolve this class’s conflicts before printing.');
  expect(mocks.cards).toHaveBeenCalledTimes(2);
+ await user.click(screen.getByRole('button',{name:'Close print options'}));
  // Completed sheets keep their rule: every swimmer must resolve.
- await user.click(await ready('Print completed sheet for 004201'));
+ await printVia(user,'Print for 004201','attendance');
  expect(await screen.findByRole('alert')).toHaveTextContent(/Resolve this class|reconcile every student/);
 });
 

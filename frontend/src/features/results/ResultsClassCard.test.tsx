@@ -4,7 +4,7 @@ import {expect,it,vi} from 'vitest';
 import {ResultsClassCard,type ClassCardSwimmer} from './ResultsClassCard';
 
 const swimmer=(enrollmentId:string,name:string,over:Partial<ClassCardSwimmer>={}):ClassCardSwimmer=>({enrollmentId,name,active:true,present:0,absent:0,mastered:0,attendance:()=>'unmarked',...over});
-const show=(swimmers:ClassCardSwimmer[],onMark:((id:string)=>void)|null=vi.fn(),extra:{onMarkClass?:()=>void;busy?:boolean}={})=>{render(<ResultsClassCard classId="c1" code="004201" title="Splash 1" instructor="Ana" lessonDates={['2026-09-04']} swimmers={swimmers} busy={extra.busy??false} onPrint={vi.fn()} onPrintReportCards={vi.fn()} onOpen={vi.fn()} onMark={onMark??undefined} onMarkClass={extra.onMarkClass} onAttendance={vi.fn()}/>);return onMark;};
+const show=(swimmers:ClassCardSwimmer[],onMark:((id:string)=>void)|null=vi.fn(),extra:{onMarkClass?:()=>void;busy?:boolean;onPrint?:()=>void;onPrintStudent?:(id:string)=>void}={})=>{render(<ResultsClassCard classId="c1" code="004201" title="Splash 1" instructor="Ana" lessonDates={['2026-09-04']} swimmers={swimmers} busy={extra.busy??false} onPrint={extra.onPrint??vi.fn()} onPrintStudent={extra.onPrintStudent??vi.fn()} onOpen={vi.fn()} onMark={onMark??undefined} onMarkClass={extra.onMarkClass} onAttendance={vi.fn()}/>);return onMark;};
 
 it('offers Mark for every active swimmer, also one without a report card, and reports how many active swimmers have marks',async()=>{
  const onMark=show([swimmer('e1','Active Marked',{hasMarks:true}),swimmer('e2','Active Blank'),swimmer('e3','Left Class',{active:false,hasMarks:true}),swimmer('e4','Splash Private Kid',{unmarkable:true})]);
@@ -25,10 +25,10 @@ it('has a class-level Mark button only with an active swimmer, and no Attendance
  const open=vi.fn();show([swimmer('e1','Active')],vi.fn(),{onMarkClass:open});
  await userEvent.setup().click(screen.getByRole('button',{name:'Mark class 004201'}));expect(open).toHaveBeenCalledTimes(1);
  expect(screen.queryByRole('button',{name:/Take attendance|^Attendance$/})).not.toBeInTheDocument();
- expect(screen.getByRole('button',{name:'Print completed sheet for 004201'})).toBeVisible();expect(screen.getByRole('button',{name:'Print report cards for 004201'})).toBeVisible();
+ expect(screen.getByRole('button',{name:'Print for 004201'})).toBeVisible();
 });
 it('hides the class-level Mark button with no active swimmer or no handler, and disables it while busy',()=>{
- const {unmount}=render(<ResultsClassCard classId="c1" code="004201" title="Splash 1" instructor="Ana" lessonDates={[]} swimmers={[swimmer('e2','Left',{active:false})]} busy={false} onPrint={vi.fn()} onPrintReportCards={vi.fn()} onOpen={vi.fn()} onMark={vi.fn()} onMarkClass={vi.fn()} onAttendance={vi.fn()}/>);
+ const {unmount}=render(<ResultsClassCard classId="c1" code="004201" title="Splash 1" instructor="Ana" lessonDates={[]} swimmers={[swimmer('e2','Left',{active:false})]} busy={false} onPrint={vi.fn()} onPrintStudent={vi.fn()} onOpen={vi.fn()} onMark={vi.fn()} onMarkClass={vi.fn()} onAttendance={vi.fn()}/>);
  expect(screen.queryByRole('button',{name:/Mark class/})).not.toBeInTheDocument();unmount();
  show([swimmer('e1','Active')]);expect(screen.queryByRole('button',{name:/Mark class/})).not.toBeInTheDocument();
 });
@@ -38,4 +38,22 @@ it('hides the Progress button and the inline attendance controls below 768px by 
  const progress=screen.getByRole('button',{name:'Open skill progress for Active'});expect(progress.className).toContain('max-md:hidden');
  expect(screen.getByLabelText('Lesson date for 004201').closest('label')!.className).toContain('max-md:hidden');
  expect(screen.getByRole('button',{name:'Mark Active'}).className).not.toContain('max-md:hidden');
+});
+it('has one Print button per class, and no separate completed sheet or report cards buttons',async()=>{
+ const onPrint=vi.fn();show([swimmer('e1','Active')],vi.fn(),{onPrint});
+ expect(screen.getAllByRole('button',{name:/^Print/}).filter(b=>b.getAttribute('aria-label')==='Print for 004201')).toHaveLength(1);
+ expect(screen.queryByRole('button',{name:/Print completed sheet|Print report cards for/})).not.toBeInTheDocument();
+ await userEvent.setup().click(screen.getByRole('button',{name:'Print for 004201'}));expect(onPrint).toHaveBeenCalledTimes(1);
+});
+it('has a report card Print button on each active swimmer row, disabled with a reason when there is no card, and none for a swimmer who left',async()=>{
+ const onPrintStudent=vi.fn();show([swimmer('e1','Active One'),swimmer('e2','Splash Private Kid',{noCard:'“Private” is not a supported curriculum level'}),swimmer('e3','Left Class',{active:false})],vi.fn(),{onPrintStudent});
+ const user=userEvent.setup();
+ await user.click(screen.getByRole('button',{name:'Print report card for Active One'}));expect(onPrintStudent).toHaveBeenCalledWith('e1');
+ const blocked=screen.getByRole('button',{name:'Print report card for Splash Private Kid'});expect(blocked).toBeDisabled();expect(blocked).toHaveAttribute('title',expect.stringContaining('not a supported curriculum level'));
+ expect(screen.queryByRole('button',{name:'Print report card for Left Class'})).not.toBeInTheDocument();
+});
+it('keeps the row Print button usable on phones (never hidden) and drops the instructor line there when asked',()=>{
+ const {unmount}=render(<ResultsClassCard classId="c1" code="004201" title="Splash 1" instructor="Ana" lessonDates={[]} swimmers={[swimmer('e1','A')]} busy={false} onPrint={vi.fn()} onPrintStudent={vi.fn()} hideInstructorOnPhone onOpen={vi.fn()} onAttendance={vi.fn()}/>);
+ expect(screen.getByRole('button',{name:'Print report card for A'}).className).not.toContain('max-md:hidden');expect(screen.getByText('Instructor: Ana').parentElement!.className).toContain('max-md:hidden');unmount();
+ show([swimmer('e1','A')]);expect(screen.getByText('Instructor: Ana').parentElement!.className).not.toContain('max-md:hidden');
 });
