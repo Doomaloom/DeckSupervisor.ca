@@ -3,7 +3,8 @@ import {XMarkIcon} from '@heroicons/react/24/outline';
 import {ActionButton} from '../../general-components';
 import {selectClass} from '../decksupervisor/Rosters/constants';
 import type {CompletedPrintOptions} from '../../shared/attendance-print/types';
-import type {ReportCardPaper} from '../../shared/report-cards/reportCards';
+import type {ReportCardAlign,ReportCardPaper} from '../../shared/report-cards/reportCards';
+import {loadCardAlign,noCardAlign,saveCardAlign} from './cardAlign';
 
 export type PrintTab='report'|'attendance';
 /** What the popup prints for: one swimmer (report card only), one class, or several classes (an instructor's, or all). `details` is the small line under the name. */
@@ -25,6 +26,26 @@ const tabLabel:Record<PrintTab,string>={report:'Report Card',attendance:'Attenda
 
 function Box({label,checked,onChange,disabled}:{label:string;checked:boolean;onChange:(on:boolean)=>void;disabled?:boolean}){
  return <label className="flex min-h-11 items-center gap-3 text-base font-semibold"><input type="checkbox" className="h-5 w-5 shrink-0" checked={checked} disabled={disabled} onChange={e=>onChange(e.target.checked)}/>{label}</label>;
+}
+
+const alignFields:{key:keyof ReportCardAlign;label:string;hint:string;step:number}[]=[
+ {key:'frontX',label:'Front page: move right',hint:'mm (negative moves left)',step:0.5},
+ {key:'frontY',label:'Front page: move down',hint:'mm (negative moves up)',step:0.5},
+ {key:'insideX',label:'Inside page: move right',hint:'mm (negative moves left)',step:0.5},
+ {key:'insideY',label:'Inside page: move down',hint:'mm (negative moves up)',step:0.5},
+ {key:'stretch',label:'Width',hint:'% (above 100 spreads the marks toward the sides)',step:0.1},
+];
+/** Fine adjustment of where marks land on pre-printed cards; saved on this device. */
+function AlignControls(){
+ const [align,setAlign]=useState<ReportCardAlign>(loadCardAlign);
+ const [text,setText]=useState<Record<string,string>>(()=>Object.fromEntries(alignFields.map(f=>[f.key,String(loadCardAlign()[f.key])])));
+ const change=(key:keyof ReportCardAlign,value:string)=>{setText(t=>({...t,[key]:value}));const n=Number(value);if(value.trim()===''||!Number.isFinite(n))return;const next={...align,[key]:n};setAlign(next);saveCardAlign(next);};
+ const reset=()=>{setAlign(noCardAlign);saveCardAlign(noCardAlign);setText(Object.fromEntries(alignFields.map(f=>[f.key,String(noCardAlign[f.key])])));};
+ return <details className="mt-3 rounded-card border-2 border-secondary/20 p-3"><summary className="cursor-pointer text-sm font-semibold max-lg:py-2">Adjust alignment for this printer</summary>
+  <p className="mt-2 text-sm text-secondary/80">If the marks land slightly off the boxes, move them here and print again. Saved on this device.</p>
+  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{alignFields.map(f=><label key={f.key} className="flex flex-col gap-1 text-sm font-semibold">{f.label}<input type="number" inputMode="decimal" step={f.step} className={`${selectClass} max-lg:text-base`} value={text[f.key]} onChange={e=>change(f.key,e.target.value)}/><span className="text-xs font-normal text-secondary/80">{f.hint}</span></label>)}</div>
+  <button type="button" className="mt-3 min-h-11 rounded-lg border-2 border-secondary px-3 text-sm font-semibold text-secondary hover:bg-bg" onClick={reset}>Reset alignment</button>
+ </details>;
 }
 
 /** Choose what to print: a Report Card tab and, for a class or several classes, an Attendance tab. Presentational; the page prints. */
@@ -60,6 +81,7 @@ export function PrintOptionsModal({target,initial,busy=false,error,onChoices,onP
       <Box label="Check marks" checked={report.checkMarks} onChange={checkMarks=>setReport({checkMarks})}/>
       <Box label="Highlights for skills not yet achieved" checked={report.highlight} onChange={highlight=>setReport({highlight})}/>
       <label className="mt-3 flex flex-col gap-1 text-sm font-semibold">Report card paper<select className={`${selectClass} max-lg:text-base`} value={report.paper} onChange={e=>setReport({paper:e.target.value as ReportCardPaper})}><option value="blank">Blank paper (prints the whole card)</option><option value="preprinted">Pre-printed cards (ticks and names only)</option></select></label>
+      {report.paper==='preprinted'&&<AlignControls/>}
       {student&&<p className="mt-4 text-sm text-secondary/80">Attendance sheets print for a whole class.</p>}
      </>:<>
       <Box label="Attendance" checked={attendance.attendance} onChange={v=>setAttendance({attendance:v})}/>

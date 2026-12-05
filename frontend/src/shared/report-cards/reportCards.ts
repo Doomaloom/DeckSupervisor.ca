@@ -68,8 +68,16 @@ export function skillAchieved(map:ReportCardMap,skillId:string,marks:ReportCardM
  return onCard.length?onCard.every(id=>marks.ticked.has(id)):marks.completeSkills.has(skillId);
 }
 /** What a printed card contains. `frontPage` false leaves out the outside page (inside pages only); `checkMarks` false prints no ticks (criteria, linked boxes, next level); `highlight` marks what is not achieved yet. The name/instructor/date/session fields always print on the pages that are printed. */
-export type ReportCardContent={frontPage?:boolean;checkMarks?:boolean;highlight?:boolean};
-export function buildReportCardHtml(cards:ReportCardPrint[],{paper,imageBase,title,highlight=false,frontPage=true,checkMarks=true}:{paper:ReportCardPaper;imageBase:string;title:string}&ReportCardContent){
+/** Adjustment for printing onto pre-printed cards: moves each side's marks (mm; right and down are positive) and stretches them across the width about the centre (percent, 100 = none). */
+export type ReportCardAlign={frontX:number;frontY:number;insideX:number;insideY:number;stretch:number};
+export type ReportCardContent={frontPage?:boolean;checkMarks?:boolean;highlight?:boolean;align?:ReportCardAlign};
+export function buildReportCardHtml(cards:ReportCardPrint[],{paper,imageBase,title,highlight=false,frontPage=true,checkMarks=true,align}:{paper:ReportCardPaper;imageBase:string;title:string}&ReportCardContent){
+ const num=(v:number)=>Number.isFinite(v)?v:0;
+ const sheetStyle=(side:CardPage)=>{
+  if(!align)return '';
+  const x=num(side==='outside'?align.frontX:align.insideX),y=num(side==='outside'?align.frontY:align.insideY),s=(num(align.stretch)||100)/100;
+  return x||y||s!==1?` style="transform:translate(${x}mm,${y}mm) scaleX(${s})"`:'';
+ };
  const page=(card:ReportCardPrint,side:CardPage)=>{
   const {map,marks}=card,next=recommendedNextLevel(map,marks.levelComplete);
   const linked=(map.extraBoxes??[]).filter(b=>b.page===side&&linkedTicked(b,marks.ticked));
@@ -85,7 +93,7 @@ export function buildReportCardHtml(cards:ReportCardPrint[],{paper,imageBase,tit
    ...linked.map(b=>`<span class="rc-tick" data-linked="${esc(b.ticksWith!.join(' '))}" style="${at(b)}">✓</span>`),
    ...(next&&next.page===side?[`<span class="rc-tick rc-next" data-next-level="${esc(next.level)}" style="${at(next)}">✓</span>`]:[])];
   const fields=(['participant','instructor','date','session'] as const).flatMap(name=>{const p=map.fields[name];return p&&p.page===side?[`<span class="rc-field" data-field="${name}" style="${at(p)}">${esc(card[name])}</span>`]:[]});
-  return `<section class="rc-page" data-level="${esc(map.level)}" data-side="${side}"><div class="rc-sheet">${paper==='blank'?`<img class="rc-scan" alt="" src="${esc(imageBase+map.images[side])}">`:''}${[...areas.values()].join('')}${fields.join('')}${ticks.join('')}</div></section>`;
+  return `<section class="rc-page" data-level="${esc(map.level)}" data-side="${side}"><div class="rc-sheet"${sheetStyle(side)}>${paper==='blank'?`<img class="rc-scan" alt="" src="${esc(imageBase+map.images[side])}">`:''}${[...areas.values()].join('')}${fields.join('')}${ticks.join('')}</div></section>`;
  };
  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 @page{size:11in 8.5in;margin:0}

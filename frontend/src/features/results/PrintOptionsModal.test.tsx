@@ -1,6 +1,7 @@
 import {render,screen,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {expect,it,vi} from 'vitest';
+import {loadCardAlign} from './cardAlign';
 import {PrintOptionsModal,defaultPrintChoices,type PrintTarget} from './PrintOptionsModal';
 
 const student:PrintTarget={kind:'student',name:'Ana Student',details:'Splash 1 · 004201'},cls:PrintTarget={kind:'class',name:'Splash 1 : 16:00',details:'004201'},batch:PrintTarget={kind:'batch',name:'All classes (5)'};
@@ -52,4 +53,17 @@ it('starts from the remembered choices, shows the error, and closes with X, Esca
 it('disables Print while busy',()=>{show(cls,{busy:true});expect(screen.getByRole('button',{name:'Print report cards'})).toBeDisabled();});
 it('shows only the report card tab even when remembered choices were on Attendance and the target is one student',()=>{
  show(student,{initial:{...defaultPrintChoices,tab:'attendance'}});expect(screen.getByRole('tab',{name:'Report Card'})).toHaveAttribute('aria-selected','true');expect(screen.getByLabelText('Front page')).toBeVisible();
+});
+it('offers alignment adjustments only for pre-printed cards and keeps them on the device',async()=>{
+ const store=new Map<string,string>();
+ Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>void store.set(k,v)}});
+ show(cls);
+ expect(screen.queryByText('Adjust alignment for this printer')).toBeNull();
+ await userEvent.selectOptions(screen.getByLabelText('Report card paper'),'preprinted');
+ await userEvent.click(screen.getByText('Adjust alignment for this printer'));
+ const down=screen.getByLabelText(/Front page: move down/);
+ await userEvent.clear(down);await userEvent.type(down,'1.5');
+ expect(loadCardAlign()).toEqual({frontX:0,frontY:1.5,insideX:0,insideY:0,stretch:100});
+ await userEvent.click(screen.getByRole('button',{name:'Reset alignment'}));
+ expect(loadCardAlign()).toEqual({frontX:0,frontY:0,insideX:0,insideY:0,stretch:100});
 });

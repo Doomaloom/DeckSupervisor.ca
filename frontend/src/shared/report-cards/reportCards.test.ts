@@ -104,4 +104,10 @@ describe('content options',()=>{
   expect(d.querySelectorAll('[data-field]')).toHaveLength(8);
   expect(doc({checkMarks:false,frontPage:false}).querySelectorAll('.rc-page')).toHaveLength(2);
  });
+ it('moves and stretches each side by the alignment, and leaves the sheet untouched without one',()=>{
+  const sheets=(o:object)=>[...doc(o).querySelectorAll('.rc-page')].slice(0,2).map(p=>p.querySelector('.rc-sheet')!.getAttribute('style'));
+  expect(sheets({})).toEqual([null,null]);
+  expect(sheets({align:{frontX:0,frontY:0,insideX:0,insideY:0,stretch:100}})).toEqual([null,null]);
+  expect(sheets({align:{frontX:0,frontY:1.5,insideX:-0.5,insideY:0,stretch:100.6}})).toEqual(['transform:translate(0mm,1.5mm) scaleX(1.006)','transform:translate(-0.5mm,0mm) scaleX(1.006)']);
+ });
 });

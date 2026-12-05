@@ -23,6 +23,7 @@ import {ResultsClassCard,type ClassCardSwimmer} from './ResultsClassCard';
 import {findOddities,planOddityFix,loadIgnoredOddities,saveIgnoredOddities,type FixContext,type FixDirection,type FixPlan,type Oddity} from './oddities';
 import {ReportCardOdditiesModal,type OdditiesInstructorGroup} from './ReportCardOdditiesModal';
 import {PrintOptionsModal,defaultPrintChoices,type PrintChoices,type PrintTarget} from './PrintOptionsModal';
+import {loadCardAlign} from './cardAlign';
 import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './MarkReportCardModal';
 import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
@@ -205,7 +206,7 @@ export function ResultsView({session,supervisor=false,ownClassIds}:{session:Sess
   if(!batchJob){const one=input(targets[0]),built=buildReportCards(one);cards=built.items;if(built.skippedSwimmers.length)setPrintReport({items:[],printed:[one.label],skipped:[],swimmers:[{label:one.label,skipped:built.skippedSwimmers}]});}
   else{const batch=buildBatch(byInstructor(targets).map(input),buildReportCards);setPrintReport(batch);if(!batch.items.length)throw new Error('None of these classes can print yet. The reasons are listed below.');cards=batch.items;}
   const popup=pre?pre.popup:openAttendancePrintWindow(title);if(!popup)throw new Error('Allow popups to print report cards.');
-  await printReportCards(buildReportCardHtml(cards,{paper:content.paper,highlight:content.highlight,frontPage:content.frontPage,checkMarks:content.checkMarks,imageBase:`${window.location.origin}/report-cards/`,title}),popup);
+  await printReportCards(buildReportCardHtml(cards,{paper:content.paper,highlight:content.highlight,frontPage:content.frontPage,checkMarks:content.checkMarks,align:content.paper==='preprinted'?loadCardAlign():undefined,imageBase:`${window.location.origin}/report-cards/`,title}),popup);
  }
  const printTargets=(p:PrintFor)=>p.kind==='batch'?classes.filter(c=>p.classIds.includes(c.course.classId)):classes.filter(c=>c.course.classId===p.classId);
  /** The popup's Print click: the print window opens inside it (before any await); the popup closes when the job went through and shows the error otherwise. */
