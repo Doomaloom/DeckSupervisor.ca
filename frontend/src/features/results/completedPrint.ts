@@ -1,5 +1,5 @@
 import type * as api from '../../lib/resultsApi';
-import type {AttendancePrintItem} from '../../shared/attendance-print/types';
+import type {AttendancePrintItem,CompletedPrintOptions} from '../../shared/attendance-print/types';
 import {findCurriculumLevel} from '../instructor/LessonPlans/lessonSkills';
 import type {LocalIdentity} from './identity';
 import {CURRENT_CURRICULUM_VERSION,PREVIOUS_CURRICULUM_VERSION,successfulByCurrentSkill,columnSuccesses} from './translate';
@@ -10,14 +10,14 @@ export type CompletedSwimmer={enrollmentId:string;local?:LocalIdentity};
 export type CompletedClassInput={course:api.ResultCourse;swimmers:CompletedSwimmer[];data:api.Results};
 
 /** Builds one class's completed sheets, or throws the reason it cannot print yet. Swimmers arrive in blank-sheet order. */
-export function buildCompletedClass({course,swimmers,data}:CompletedClassInput):AttendancePrintItem[]{
+export function buildCompletedClass({course,swimmers,data}:CompletedClassInput,options?:CompletedPrintOptions):AttendancePrintItem[]{
  assertClassPrintable({course,swimmers,data});
  const accepted=data.records.filter(r=>r.classId===course.classId&&!r.deleted);
  if(!accepted.some(r=>r.curriculumVersion===CURRENT_CURRICULUM_VERSION||r.curriculumVersion===PREVIOUS_CURRICULUM_VERSION))throw new Error('Completed printing needs submitted results from the current or previous curriculum version.');
  // Private and mixed classes split into the sheet of each swimmer's own level.
  const groups=new Map<string,CompletedSwimmer[]>();
  for(const s of swimmers){const level=findCurriculumLevel(s.local!.level);if(!level)throw new Error(`Choose a supported curriculum level for ${s.local!.name}.`);groups.set(level.id,[...(groups.get(level.id)??[]),s]);}
- return [...groups].map(([template,group])=>{const info=group[0].local!.course;return {template,roster:{code:info.code,level:template,serviceName:info.name,time:info.startTime,instructor:info.instructor,location:info.location,schedule:course.lessonDates.join(', '),completed:{curriculumVersion:COMPLETED_PRINT_CURRICULUM_VERSION,lessonDates:course.lessonDates},
+ return [...groups].map(([template,group])=>{const info=group[0].local!.course;return {template,roster:{code:info.code,level:template,serviceName:info.name,time:info.startTime,instructor:info.instructor,location:info.location,schedule:course.lessonDates.join(', '),completed:{curriculumVersion:COMPLETED_PRINT_CURRICULUM_VERSION,lessonDates:course.lessonDates,...(options?{options}:{})},
   students:group.map(s=>{const attendance:Record<string,'present'|'absent'|'unmarked'>={},mine=accepted.filter(r=>r.enrollmentId===s.enrollmentId);
    for(const r of mine)if(r.kind==='attendance'&&r.payload.status)attendance[r.lessonDate]=r.payload.status;
    // Old and new results count together per current skill; the sheet's own columns are the previous skills.
@@ -36,7 +36,7 @@ export function buildBatch<I extends {label:string},T>(classes:I[],build:(c:I)=>
  for(const c of classes){try{const out=build(c),items=Array.isArray(out)?out:out.items;batch.items.push(...items);batch.printed.push(c.label);if(!Array.isArray(out)&&out.skippedSwimmers.length)(batch.swimmers??=[]).push({label:c.label,skipped:out.skippedSwimmers});}catch(e){batch.skipped.push({label:c.label,reason:e instanceof Error?e.message:String(e)});}}
  return batch;
 }
-export const buildCompletedBatch=(classes:(CompletedClassInput&{label:string})[])=>buildBatch(classes,buildCompletedClass);
+export const buildCompletedBatch=(classes:(CompletedClassInput&{label:string})[],options?:CompletedPrintOptions)=>buildBatch(classes,c=>buildCompletedClass(c,options));
 
 /** Unresolved conflicts of the class block every kind of printing. */
 const assertNoConflicts=({course,data}:Pick<CompletedClassInput,'course'|'data'>)=>{if(data.conflicts.some(c=>!c.resolved&&c.operation.classId===course.classId))throw new Error('Resolve this class’s conflicts before printing.');};

@@ -21,6 +21,13 @@ const rec=(skill:string,ok:string[],over:Partial<ResultRecord>={}):ResultRecord=
 const oldRecords=oldSkills.flatMap((skill,k)=>k%3===0?[0,1,2].map(()=>rec(skill,[oldCriteria(skill)[0]])):Array.from({length:k%4},()=>rec(skill,oldCriteria(skill))));
 const data=(records:ResultRecord[]):Results=>({schemaVersion:1,records:[...records,{...rec('x',[]),kind:'attendance',recordId:'att',payload:{status:'present'},lessonDate:DATE,success:false}],history:[],conflicts:[]});
 
+describe('completed print options',()=>{
+ it('passes the options to the roster only when given',()=>{
+  expect(buildCompletedClass({course,swimmers,data:data(oldRecords)})[0].roster.completed).not.toHaveProperty('options');
+  expect(buildCompletedClass({course,swimmers,data:data(oldRecords)},{highlights:true,attendance:false})[0].roster.completed?.options).toEqual({highlights:true,attendance:false});
+ });
+});
+
 describe('a class whose results are all in the previous curriculum',()=>{
  it('prints the same completed sheet columns and level result as the old counts',()=>{
   const [item]=buildCompletedClass({course,swimmers,data:data(oldRecords)});

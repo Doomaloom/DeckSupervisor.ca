@@ -41,6 +41,7 @@ export function fillCompletedMarks(root: HTMLElement, roster: AttendancePrintRos
     const header = root.querySelector('#student-rows');
     if (!header) return; // Back page retains the historical requirements verbatim.
     const columns = mappings[template];
+    const { attendance: showAttendance = true, skillChecks = true, completion = true, highlights = false } = roster.completed.options ?? {};
     for (const column of columns) {
         if (clean(header.children[column.cellIndex]?.textContent || '') !== column.heading) throw new Error('The attendance template changed. Regenerate and review its curriculum mapping.');
     }
@@ -57,7 +58,14 @@ export function fillCompletedMarks(root: HTMLElement, roster: AttendancePrintRos
             const cell = row.children[column.cellIndex] as HTMLElement;
             const count = earnedChecks(column, student.results!.successfulAttempts);
             cell.dataset.earnedChecks = String(count);
-            if (!count) continue;
+            if (highlights && column.skillIds.length && count < 3) {
+                // Shading sits behind the strokes (earlier in the cell) and inside its borders, so the cell keeps its size.
+                cell.style.position = 'relative';
+                const shade = root.ownerDocument.createElement('span');
+                shade.className = 'hand-highlight';
+                cell.append(shade);
+            }
+            if (!count || !skillChecks) continue;
             cell.style.position = 'relative';
             const marks = root.ownerDocument.createElement('span');
             marks.className = 'hand-checks';
@@ -65,6 +73,7 @@ export function fillCompletedMarks(root: HTMLElement, roster: AttendancePrintRos
             for (let mark = 0; mark < count; mark += 1) marks.append(handMarkSvg(root.ownerDocument, 'check', `${id}:${column.cellIndex}:${mark}`));
             cell.append(marks);
         }
+        if (completion) {
         const outcome = levelResult(template, student.results!.currentAttempts ?? currentFromColumns(student.results!.successfulAttempts));
         for (const [index, text, name] of [[resultIndex, outcome.result, 'result'], [registerIndex, outcome.registerIn, 'registerIn']] as const) {
             const cell = row.children[index] as HTMLElement | undefined;
@@ -76,7 +85,8 @@ export function fillCompletedMarks(root: HTMLElement, roster: AttendancePrintRos
             holder.append(handTextSvg(root.ownerDocument, text, `${id}:${name}`, { strokeWidth: ATTENDANCE_STROKE }));
             cell.append(holder);
         }
-        row.querySelectorAll<HTMLElement>('[data-date]').forEach(slot => {
+        }
+        if (showAttendance) row.querySelectorAll<HTMLElement>('[data-date]').forEach(slot => {
             const status = student.results!.attendance[slot.dataset.date!];
             if (status !== 'present' && status !== 'absent') return;
             slot.dataset.attendance = status;
@@ -100,5 +110,6 @@ export const HAND_MARK_CSS = `
 .hand-attendance{position:absolute;left:50%;top:-0.62em;width:1.9em;height:1.9em;margin-left:-0.95em;overflow:visible;pointer-events:none}
 .hand-outcome{position:absolute;inset:22% 8%;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .hand-outcome .hand-mark{width:100%;height:100%;max-height:2.4em}
+.hand-highlight{position:absolute;inset:0;background:rgba(255,222,0,.45);mix-blend-mode:multiply;pointer-events:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .hand-mark{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 `;

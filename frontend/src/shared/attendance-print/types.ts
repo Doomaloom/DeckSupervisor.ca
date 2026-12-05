@@ -1,3 +1,15 @@
+/** What a completed sheet shows. Everything defaults to on except `highlights`. */
+export type CompletedPrintOptions = {
+    /** P/A over each [Day n] slot (default true). */
+    attendance?: boolean;
+    /** 0-3 check strokes in each mapped skill cell (default true). */
+    skillChecks?: boolean;
+    /** Handwritten C/I and the register-in level (default true). */
+    completion?: boolean;
+    /** Light yellow shading on mapped skill cells that are not fully complete (default false). */
+    highlights?: boolean;
+};
+
 export type AttendancePrintStudent = {
     name: string;
     enrollmentId?: string;
@@ -23,6 +35,7 @@ export type AttendancePrintRoster = {
         curriculumVersion: string;
         lessonDates: string[];
         unresolvedConflicts?: boolean;
+        options?: CompletedPrintOptions;
     };
 };
 

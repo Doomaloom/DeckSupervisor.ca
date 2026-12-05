@@ -54,6 +54,13 @@ actual header text against the tablet catalog before writing the mapping.
 `npm run generate:lesson-skills` regenerates this mapping too. The tablet sibling
 checkout must be available; commit and review the generated outputs together.
 
+`roster.completed.options` (`CompletedPrintOptions`, all optional) chooses what is laid over the sheet:
+`attendance` (P/A, default true), `skillChecks` (check strokes, default true), `completion` (C/I and
+register-in level, default true) and `highlights` (default **false**: light yellow `.hand-highlight` shading,
+the report card's colour, on each mapped skill cell with fewer than 3 checks; it lies inside the cell
+borders behind the strokes and changes no geometry). `buildCompletedClass(input, options)` passes them through.
+Fixtures: `completed-Splash7+highlights+noAttendance+noChecks+noCompletion` (any subset of the flags).
+
 A completed sheet keeps the whole class on one page: `fitCompletedAttendancePages` zooms each
 page to the paper (the same shrink Chrome applies to these wide templates, plus
 more only for a page still too tall). Classes over 18 students

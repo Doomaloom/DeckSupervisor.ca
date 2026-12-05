@@ -84,3 +84,24 @@ describe('buildReportCardHtml',()=>{
   expect(doc.querySelectorAll('img')).toHaveLength(0);expect(doc.querySelectorAll('.rc-tick')).toHaveLength(2);
  });
 });
+
+describe('content options',()=>{
+ const card={map,participant:'Ana',instructor:'Cleo',date:'2025-06-17',session:'Spring 2025',marks:{ticked:new Set(['Splash1:1:2']),completeSkills:new Set<string>(),levelComplete:false}};
+ const doc=(o:object={})=>new DOMParser().parseFromString(buildReportCardHtml([card,card],{paper:'preprinted',imageBase:'',title:'x',...o}),'text/html');
+ it('prints both pages and the ticks by default, exactly as with the options spelled out',()=>{
+  const html=(o:object)=>buildReportCardHtml([card,card],{paper:'blank',imageBase:'/r/',title:'x',...o});
+  expect(html({frontPage:true,checkMarks:true,highlight:false})).toBe(html({}));
+  expect(doc().querySelectorAll('.rc-page')).toHaveLength(4);
+ });
+ it('prints only the inside pages when frontPage is off',()=>{
+  const d=doc({frontPage:false});
+  expect([...d.querySelectorAll('.rc-page')].map(p=>p.getAttribute('data-side'))).toEqual(['inside','inside']);
+  expect(d.querySelectorAll('[data-criterion]')).toHaveLength(2);
+ });
+ it('prints no ticks when checkMarks is off but keeps the fields',()=>{
+  const d=doc({checkMarks:false});
+  expect(d.querySelectorAll('.rc-tick')).toHaveLength(0);
+  expect(d.querySelectorAll('[data-field]')).toHaveLength(8);
+  expect(doc({checkMarks:false,frontPage:false}).querySelectorAll('.rc-page')).toHaveLength(2);
+ });
+});

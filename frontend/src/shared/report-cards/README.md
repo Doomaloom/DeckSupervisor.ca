@@ -72,3 +72,9 @@ unticked criteria and the headings of skills with any unticked criterion print u
 The generator copies these from the transcription.
 
 Check a map by eye with `scripts/report-cards/rc_overlay.py maps/<LevelId>.json /tmp/out`.
+
+## Print content options
+
+`buildReportCardHtml(cards, {paper, imageBase, title, frontPage, checkMarks, highlight})`: `frontPage` (default true)
+false prints only the inside page of each card; `checkMarks` (default true) false prints no ticks (criteria, linked
+boxes, next level) but still the name/instructor/date/session fields; `highlight` (default false) as above.

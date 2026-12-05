@@ -164,3 +164,49 @@ describe('completed historical attendance sheets', () => {
         }
     });
 });
+
+describe('completed sheet content options', () => {
+    const build = async (options?: NonNullable<AttendancePrintRoster['completed']>['options']) => {
+        const r = roster(); r.students[0].results!.successfulAttempts = {'Splash1:1':1,'Splash1:2':3,'Splash1:3':0}; if (options) r.completed!.options = options;
+        const doc = await buildAttendancePrintDocument({template:'Splash1', roster:r});
+        return doc.querySelector('[data-generated-attendance-row]')!;
+    };
+    const cells = (row: Element) => [...row.querySelectorAll<HTMLElement>('[data-earned-checks]')];
+    it('prints exactly as before when no options, or only the defaults, are given', async () => {
+        const plain = (await build()).outerHTML;
+        expect((await build({})).outerHTML).toBe(plain);
+        expect((await build({attendance:true, skillChecks:true, completion:true, highlights:false})).outerHTML).toBe(plain);
+        expect(plain).not.toContain('hand-highlight');
+    });
+    it('leaves out the P/A marks, the check strokes, or C/I and the register-in level on request', async () => {
+        const noAttendance = await build({attendance:false});
+        expect(noAttendance.querySelectorAll('.hand-attendance')).toHaveLength(0);
+        expect(noAttendance.querySelectorAll('svg[data-mark="check"]').length).toBeGreaterThan(0);
+        expect(noAttendance.querySelectorAll('.hand-outcome')).toHaveLength(2);
+        const noChecks = await build({skillChecks:false});
+        expect(noChecks.querySelectorAll('svg[data-mark="check"]')).toHaveLength(0);
+        expect(noChecks.querySelectorAll('.hand-attendance').length).toBeGreaterThan(0);
+        const noCompletion = await build({completion:false});
+        expect(noCompletion.querySelectorAll('.hand-outcome')).toHaveLength(0);
+        expect(noCompletion.querySelectorAll('svg[data-mark="check"]').length).toBeGreaterThan(0);
+    });
+    it('shades only mapped skill cells that are not fully complete, keeping the strokes', async () => {
+        const row = await build({highlights:true});
+        const shaded = [...row.children].map(c => !!c.querySelector(':scope > .hand-highlight'));
+        const mapped = new Set(manifest.levels.Splash1.filter(c => c.skillIds.length).map(c => c.cellIndex));
+        const expected = [...row.children].map((_, i) => mapped.has(i) && cells(row).find(c => c === row.children[i])!.dataset.earnedChecks !== '3');
+        expect(shaded).toEqual(expected);
+        expect(shaded.some(Boolean)).toBe(true);
+        expect(row.children[0].querySelector('.hand-highlight')).toBeNull();
+        expect(cells(row).filter(c => c.dataset.earnedChecks === '3').every(c => !c.querySelector('.hand-highlight'))).toBe(true);
+        expect(cells(row).filter(c => c.dataset.earnedChecks === '1')[0].querySelectorAll('svg[data-mark="check"]')).toHaveLength(1);
+        const noChecks = await build({highlights:true, skillChecks:false});
+        expect(noChecks.querySelectorAll('.hand-highlight')).toHaveLength(shaded.filter(Boolean).length);
+    });
+    it('shades nothing for a swimmer with every skill complete', async () => {
+        const r = roster(); r.completed!.options = {highlights:true};
+        r.students[0].results!.successfulAttempts = Object.fromEntries(manifest.levels.Splash1.flatMap(c => c.skillIds.map(id => [id, 3])));
+        const doc = await buildAttendancePrintDocument({template:'Splash1', roster:r});
+        expect(doc.querySelectorAll('.hand-highlight')).toHaveLength(0);
+    });
+});

@@ -56,13 +56,15 @@ function fixture(
     options?: Parameters<typeof buildAttendancePrintDocument>[1];
 } {
     if (name.startsWith('completed-')) {
-        const template = name === 'completed-overflow' ? 'Splash1' : name.slice('completed-'.length);
+        // `completed-Splash7+highlights+noAttendance+noChecks+noCompletion` sets the completed-sheet options.
+        const [base, ...flags] = name.split('+');
+        const template = base === 'completed-overflow' ? 'Splash1' : base.slice('completed-'.length);
         const roster = item(template).roster;
         const columns = completedMap.levels[template as keyof typeof completedMap.levels];
         if (!columns?.length) throw new Error('Completed fixture needs an assessed level.');
         const lessonDates = Array.from({ length: dateCount }, (_, index) => new Date(Date.UTC(2026, 6, 6 + index * 7)).toISOString().slice(0, 10));
-        roster.completed = {curriculumVersion:completedMap.curriculumVersion, lessonDates};
-        roster.students = Array.from({length:studentCount || (name === 'completed-overflow' ? 20 : 4)}, (_,index) => ({
+        roster.completed = {curriculumVersion:completedMap.curriculumVersion, lessonDates, ...(flags.length ? {options:{highlights:flags.includes('highlights'), attendance:!flags.includes('noAttendance'), skillChecks:!flags.includes('noChecks'), completion:!flags.includes('noCompletion')}} : {})};
+        roster.students = Array.from({length:studentCount || (base === 'completed-overflow' ? 20 : 4)}, (_,index) => ({
             name: index === 3 ? 'Alexandria-Marguerite Long Synthetic Name' : `${['Avery Adams','Blair Brown','Casey Chen'][index % 3]} ${index + 1}`,
             enrollmentId:`enrollment-${index}`,
             results:{
