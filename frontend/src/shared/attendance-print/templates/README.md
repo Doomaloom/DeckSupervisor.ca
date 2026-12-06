@@ -61,16 +61,17 @@ the report card's colour, on each mapped skill cell with fewer than 3 checks; it
 borders behind the strokes and changes no geometry). `buildCompletedClass(input, options)` passes them through.
 Fixtures: `completed-Splash7+highlights+noAttendance+noChecks+noCompletion` (any subset of the flags).
 
-A completed sheet keeps the whole class on one page: `fitCompletedAttendancePages` zooms each
-page to the paper (the same shrink Chrome applies to these wide templates, plus
-more only for a page still too tall). Classes over 18 students
-(`COMPLETED_STUDENTS_PER_SHEET`) or sessions over fourteen lesson dates continue
-on another sheet that repeats class metadata, numbers rows on from the first
-sheet, and preserves the original reverse-side requirements.
+A completed sheet is the Print page's blank instructor sheet for the same class with the marks
+added: the same level template, one table for the whole class (a long class runs onto the next
+printed page exactly as the blank one does) and the levels of a mixed class paired on one page.
+The `[Day n]` line stays one run of text; P and A sit in a hidden, out-of-flow copy of the line
+(`.hand-days`) so the text wraps exactly as on the blank sheet. Only sessions over fourteen lesson
+dates continue on another sheet, whose slots number on from `[Day 15]`.
 The current catalog's OR skills remain single assessment skills; separate
 required components are never added together to invent extra earned checks.
 
 Run `npm run test:run -- src/shared/attendance-print` and
 `npm run test:attendance-html-visual -- completed-all`. The latter produces
-synthetic PDFs for every assessable level and a large-class continuation fixture.
+synthetic PDFs for every assessable level and a 20-swimmer class; `completed-paired` is a mixed class
+(compare it with the blank `paired` fixture).
 Blank-sheet visual parity remains `npm run test:attendance-html-visual -- all`.

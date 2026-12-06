@@ -142,20 +142,29 @@ export function fillAttendanceRoster(
         const days = root.ownerDocument.createElement("span");
         days.style.color = "rgb(98, 98, 98)";
         days.style.fontSize = "10.5px";
-        // Blank sheets keep the day slots as one run of text, exactly as the historical templates set
-        // them: a span per slot changes where the line wraps on the widest sheets.
-        if (!roster.completed) {
-            days.textContent = Array.from(
-                { length: 14 },
-                (_, day) => `[Day ${firstDayNumber + day}]`,
-            ).join(" ");
-        } else for (let day = 0; day < 14; day += 1) {
-            if (day) days.append(" ");
-            const slot = root.ownerDocument.createElement("span");
-            slot.dataset.day = String(firstDayNumber + day);
-            if (lessonDates[day]) slot.dataset.date = lessonDates[day];
-            slot.textContent = `[Day ${firstDayNumber + day}]`;
-            days.append(slot);
+        // The day slots stay one run of text, exactly as the historical templates set them: splitting it
+        // into elements moves the line break on the widest sheets.
+        days.textContent = Array.from(
+            { length: 14 },
+            (_, day) => `[Day ${firstDayNumber + day}]`,
+        ).join(" ");
+        if (roster.completed) {
+            // A hidden copy of the slots, out of flow at the start of the line, wraps like the text and
+            // carries each P or A over its slot (see HAND_MARK_CSS); the printed text is untouched.
+            nameCell.style.position = "relative";
+            const overlay = root.ownerDocument.createElement("span");
+            overlay.className = "hand-days";
+            overlay.setAttribute("aria-hidden", "true");
+            for (let day = 0; day < 14; day += 1) {
+                if (day) overlay.append(" ");
+                const slot = root.ownerDocument.createElement("span");
+                slot.className = "hand-slot";
+                slot.dataset.day = String(firstDayNumber + day);
+                slot.dataset.label = `[Day ${firstDayNumber + day}]`;
+                if (lessonDates[day]) slot.dataset.date = lessonDates[day];
+                overlay.append(slot);
+            }
+            days.prepend(overlay);
         }
         font.append(days);
         if (options.dailyAttendance !== false) nameCell.append(font);

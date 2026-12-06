@@ -90,7 +90,6 @@ export function fillCompletedMarks(root: HTMLElement, roster: AttendancePrintRos
             const status = student.results!.attendance[slot.dataset.date!];
             if (status !== 'present' && status !== 'absent') return;
             slot.dataset.attendance = status;
-            slot.style.position = 'relative';
             const mark = handMarkSvg(root.ownerDocument, status === 'present' ? 'P' : 'A', `${id}:${slot.dataset.date}`, { strokeWidth: ATTENDANCE_STROKE });
             mark.classList.add('hand-attendance');
             slot.append(mark);
@@ -107,7 +106,13 @@ export const HAND_MARK_CSS = `
 .hand-checks .hand-mark{width:78%;height:30%;flex:0 0 30%;overflow:visible}
 .hand-checks .hand-mark:nth-child(2){transform:translateX(8%)}
 .hand-checks .hand-mark:nth-child(3){transform:translateX(-5%)}
-.hand-attendance{position:absolute;left:50%;top:-0.62em;width:1.9em;height:1.9em;margin-left:-0.95em;overflow:visible;pointer-events:none}
+/* The hidden copy of a completed row's [Day n] line (templateDom): out of flow over the visible text and as
+   wide as the name cell's content plus its 1px padding each side, so it wraps where the text does unless the
+   text only just fits. */
+.hand-days{position:absolute;width:100%;visibility:hidden;pointer-events:none}
+.hand-slot{position:relative}
+.hand-slot::before{content:attr(data-label)}
+.hand-attendance{visibility:visible;position:absolute;left:50%;top:-0.62em;width:1.9em;height:1.9em;margin-left:-0.95em;overflow:visible;pointer-events:none}
 .hand-outcome{position:absolute;inset:22% 8%;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .hand-outcome .hand-mark{width:100%;height:100%;max-height:2.4em}
 .hand-highlight{position:absolute;inset:0;background:rgba(255,222,0,.45);mix-blend-mode:multiply;pointer-events:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}

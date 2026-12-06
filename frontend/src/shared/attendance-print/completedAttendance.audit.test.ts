@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import resultsCurriculum from '../../features/results/curriculum-previous.json';
 import planningLevels from '../../features/instructor/LessonPlans/lessonSkills.json';
-import { buildAttendancePrintDocument, COMPLETED_STUDENTS_PER_SHEET as LIMIT } from './buildAttendancePrintDocument';
+import { buildAttendancePrintDocument } from './buildAttendancePrintDocument';
 import { earnedChecks, type CompletedPrintColumn } from './completedAttendance';
 import { levelCode } from './levelProgression';
 import manifest from './completedPrintMap.json';
@@ -62,7 +62,7 @@ describe('completed sheets across every production template', () => {
             expect(row.children).toHaveLength(blankRows[studentIndex].children.length);
             expect(row.children[0].textContent).toContain(`${studentIndex + 1}. ${names[studentIndex]}`);
             expect(row.children[0].textContent).toContain('Absent/Present');
-            expect([...row.querySelectorAll<HTMLElement>('[data-date]')].map(slot => `${slot.textContent}${slot.querySelector('svg')?.dataset.mark ?? ''}`)).toEqual(['[Day 1]P', '[Day 2]A', '[Day 3]']);
+            expect([...row.querySelectorAll<HTMLElement>('[data-date]')].map(slot => `${slot.dataset.label}${slot.querySelector('svg')?.dataset.mark ?? ''}`)).toEqual(['[Day 1]P', '[Day 2]A', '[Day 3]']);
             [...row.children].slice(1).forEach((cell, offset) => {
                 const cellIndex = offset + 1, columnIndex = mapped.get(cellIndex), element = cell as HTMLElement;
                 const heading = (completed.querySelector('#student-rows')!.children[cellIndex].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -106,7 +106,8 @@ describe('completed sheets across every production template', () => {
         }
     });
 
-    it('splits continuation pages so each student and lesson date is printed exactly once with its own marks', async () => {
+    it('continues only long sessions on another sheet, with every swimmer on each sheet and each lesson date printed once', async () => {
+        const LIMIT = 24; // a large class still prints on one table, as the blank sheet does
         const dates = Array.from({ length: 15 }, (_, i) => `2026-09-${String(i + 1).padStart(2, '0')}`);
         const roster = completedRoster('Splash1', Array.from({ length: LIMIT + 1 }, (_, i) => `Swimmer ${i}`));
         // Deliberately unsorted input dates: slices must still be chronological.
@@ -115,18 +116,17 @@ describe('completed sheets across every production template', () => {
         const document = await buildAttendancePrintDocument({ template: 'Splash1', roster });
         const fronts = [...document.querySelectorAll<HTMLElement>('[data-page-kind="attendance-front"]')];
         const summary = fronts.map(front => [...front.querySelectorAll<HTMLTableRowElement>('[data-generated-attendance-row]')].map(row => ({ id: row.dataset.enrollmentId!, text: row.children[0].textContent!, checks: row0Checks(row) })));
-        expect(summary.map(rows => rows.map(row => row.id))).toEqual([
-            Array.from({ length: LIMIT }, (_, i) => `enrollment-${i}`), Array.from({ length: LIMIT }, (_, i) => `enrollment-${i}`), [`enrollment-${LIMIT}`], [`enrollment-${LIMIT}`],
-        ]);
-        const dateLabels = (front: number, row: number) => [...fronts[front].querySelectorAll<HTMLTableRowElement>('[data-generated-attendance-row]')[row].querySelectorAll<HTMLElement>('[data-date]')].map(slot => `${slot.textContent}=${slot.dataset.date}${slot.querySelector('svg')?.dataset.mark ?? ''}`);
+        const everyone = Array.from({ length: LIMIT + 1 }, (_, i) => `enrollment-${i}`);
+        expect(summary.map(rows => rows.map(row => row.id))).toEqual([everyone, everyone]);
+        const dateLabels = (front: number, row: number) => [...fronts[front].querySelectorAll<HTMLTableRowElement>('[data-generated-attendance-row]')[row].querySelectorAll<HTMLElement>('[data-date]')].map(slot => `${slot.dataset.label}=${slot.dataset.date}${slot.querySelector('svg')?.dataset.mark ?? ''}`);
         expect(dateLabels(0, 0)).toEqual(dates.slice(0, 14).map((date, i) => `[Day ${i + 1}]=${date}${i === 0 ? 'P' : ''}`));
         // A continuation sheet numbers its slots on from the first sheet: lesson 15 is [Day 15].
         expect(dateLabels(1, 0)).toEqual([`[Day 15]=${dates[14]}P`]);
-        expect(dateLabels(3, 0)).toEqual([`[Day 15]=${dates[14]}A`]);
+        expect(dateLabels(1, LIMIT)).toEqual([`[Day 15]=${dates[14]}A`]);
         // Earned checks are cumulative for the session and repeat unchanged on each continuation sheet.
         expect(summary[1][0].checks).toEqual(summary[0][0].checks);
-        expect(summary[3][0].checks).toEqual(summary[2][0].checks);
-        expect(summary[2][0].checks).toEqual(levels.Splash1.map((_, columnIndex) => Math.min(3, count(LIMIT, columnIndex))));
+        expect(summary[1][LIMIT].checks).toEqual(summary[0][LIMIT].checks);
+        expect(summary[1][LIMIT].checks).toEqual(levels.Splash1.map((_, columnIndex) => Math.min(3, count(LIMIT, columnIndex))));
     });
 
     it('rejects malformed completed input instead of printing a misleading sheet', async () => {

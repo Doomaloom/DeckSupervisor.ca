@@ -28,6 +28,7 @@ import {PrintOptionsModal,defaultPrintChoices,type PrintChoices,type PrintTarget
 import {loadCardAlign} from './cardAlign';
 import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './MarkReportCardModal';
 import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
+import {buildSessionTitle} from '../decksupervisor/Print/utils/printPayloads';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
 import {findCurriculumLevel} from '../instructor/LessonPlans/lessonSkills';
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -196,7 +197,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
   }
   const popup=openAttendancePrintWindow(title);if(!popup)throw new Error('Allow popups to print completed sheets.');
   const {printAttendanceHtml}=await import('../../shared/attendance-print/printAttendanceHtml');
-  const result=await printAttendanceHtml({session:[session.session_season,session.session_year].filter(Boolean).join(' '),title,rosters},popup);
+  const result=await printAttendanceHtml({session:buildSessionTitle(session,null),title,rosters},popup);
   if(result.status==='failed')throw result.error;if(result.status==='popup-blocked')throw new Error('Allow popups to print completed sheets.');
  }
  const sessionLabel=[session.session_season,session.session_year].filter(Boolean).join(' ');

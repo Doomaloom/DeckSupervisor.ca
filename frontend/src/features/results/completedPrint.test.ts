@@ -28,6 +28,16 @@ describe('completed print options',()=>{
  });
 });
 
+describe('completed sheet header',()=>{
+ it('prints the roster class time and location the Print page prints, and the start time when only a class package is loaded',()=>{
+  const csv={...local,course:{...local.course,students:[{time:'04:00 PM - 04:30 PM',location:'Main Pool'}]}};
+  const [item]=buildCompletedClass({course,swimmers:[{enrollmentId:'enr',local:csv}] as never,data:data(oldRecords)});
+  expect([item.roster.time,item.roster.location]).toEqual(['04:00 PM - 04:30 PM','Main Pool']);
+  const [pkg]=buildCompletedClass({course,swimmers,data:data(oldRecords)});
+  expect([pkg.roster.time,pkg.roster.location]).toEqual(['16:00','Pool']);
+ });
+});
+
 describe('a class whose results are all in the previous curriculum',()=>{
  it('prints the same completed sheet columns and level result as the old counts',()=>{
   const [item]=buildCompletedClass({course,swimmers,data:data(oldRecords)});

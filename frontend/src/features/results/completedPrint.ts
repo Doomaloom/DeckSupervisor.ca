@@ -17,7 +17,10 @@ export function buildCompletedClass({course,swimmers,data}:CompletedClassInput,o
  // Private and mixed classes split into the sheet of each swimmer's own level.
  const groups=new Map<string,CompletedSwimmer[]>();
  for(const s of swimmers){const level=findCurriculumLevel(s.local!.level);if(!level)throw new Error(`Choose a supported curriculum level for ${s.local!.name}.`);groups.set(level.id,[...(groups.get(level.id)??[]),s]);}
- return [...groups].map(([template,group])=>{const info=group[0].local!.course;return {template,roster:{code:info.code,level:template,serviceName:info.name,time:info.startTime,instructor:info.instructor,location:info.location,schedule:course.lessonDates.join(', '),completed:{curriculumVersion:COMPLETED_PRINT_CURRICULUM_VERSION,lessonDates:course.lessonDates,...(options?{options}:{})},
+ return [...groups].map(([template,group])=>{const info=group[0].local!.course;
+  // The roster's own class time and location, as the Print page's blank sheet prints them; a class package has only the start time.
+  const csv=info.students.find(s=>s.time);
+  return {template,roster:{code:info.code,level:template,serviceName:info.name,time:csv?.time??info.startTime,instructor:info.instructor,location:csv?.location??info.location,schedule:course.lessonDates.join(', '),completed:{curriculumVersion:COMPLETED_PRINT_CURRICULUM_VERSION,lessonDates:course.lessonDates,...(options?{options}:{})},
   students:group.map(s=>{const attendance:Record<string,'present'|'absent'|'unmarked'>={},mine=accepted.filter(r=>r.enrollmentId===s.enrollmentId);
    for(const r of mine)if(r.kind==='attendance'&&r.payload.status)attendance[r.lessonDate]=r.payload.status;
    // Old and new results count together per current skill; the sheet's own columns are the previous skills.

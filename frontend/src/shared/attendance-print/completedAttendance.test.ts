@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import planningLevels from '../../features/instructor/LessonPlans/lessonSkills.json';
-import { buildAttendancePrintDocument, COMPLETED_STUDENTS_PER_SHEET } from './buildAttendancePrintDocument';
+import { buildAttendancePrintDocument } from './buildAttendancePrintDocument';
 import { ATTENDANCE_STROKE, COMPLETED_PRINT_CURRICULUM_VERSION, earnedChecks } from './completedAttendance';
 import manifest from './completedPrintMap.json';
 import curriculum from '../../features/results/curriculum.json';
@@ -62,13 +62,13 @@ describe('completed historical attendance sheets', () => {
         ]) { const r=roster(); change(r); await expect(buildAttendancePrintDocument({template:'Splash1',roster:r})).rejects.toThrow(); }
         await expect(buildAttendancePrintDocument({template:'SplashPrivate',roster:roster()})).rejects.toThrow('assessed curriculum');
     });
-    it('repeats complete sheets only for classes over the one-sheet limit and long sessions', async () => {
-        const r=roster(); r.students=Array.from({length:COMPLETED_STUDENTS_PER_SHEET+1},(_,i)=>({...r.students[0],enrollmentId:`e${i}`}));
+    it('repeats complete sheets only for long sessions, never for a large class', async () => {
+        const r=roster(); r.students=Array.from({length:30},(_,i)=>({...r.students[0],enrollmentId:`e${i}`}));
         r.completed!.lessonDates=Array.from({length:15},(_,i)=>`2026-09-${String(i+1).padStart(2,'0')}`);
         r.students.forEach(s=>s.results={attendance:{},successfulAttempts:{}});
         const document=await buildAttendancePrintDocument({template:'Splash1',roster:r});
-        expect(document.querySelectorAll('[data-page-kind="attendance-front"]')).toHaveLength(4);
-        expect(document.querySelectorAll('[data-page-kind="attendance-back"]')).toHaveLength(4);
+        expect(document.querySelectorAll('[data-page-kind="attendance-front"]')).toHaveLength(2);
+        expect(document.querySelectorAll('[data-page-kind="attendance-back"]')).toHaveLength(2);
         expect(document.querySelectorAll('.combined-page')).toHaveLength(0);
         expect(document.querySelectorAll('.print-page:not([data-completed="true"])')).toHaveLength(0);
     });
@@ -89,8 +89,8 @@ describe('completed historical attendance sheets', () => {
         label:`${n}. Swimmer ${n}`, id:`e${n}`, marks:[(n-1)%3+1, n%3],
         ticks:lessonDates.map((date,d)=>`${date}:${d===0 && date==='2026-09-10' ? ((n-1)%2?'A':'P') : ''}`).join(' '),
     });
-    it('keeps every realistic class on one sheet numbered 1 to N with each swimmer\'s results on their row', async () => {
-        for (const count of [1, 8, 11, 12, 14, COMPLETED_STUDENTS_PER_SHEET]) {
+    it('keeps every class on one sheet numbered 1 to N with each swimmer\'s results on their row, as the blank sheet does', async () => {
+        for (const count of [1, 8, 11, 12, 14, 18, 19, 30]) {
             const document = await buildAttendancePrintDocument({template:'Splash7', roster:classOf(count)});
             expect(fronts(document), `${count} swimmers`).toEqual([Array.from({length:count},(_,i)=>expected(i+1))]);
             expect(document.querySelectorAll('[data-page-kind="attendance-back"]'), `${count} swimmers`).toHaveLength(1);
@@ -102,14 +102,6 @@ describe('completed historical attendance sheets', () => {
         expect(rows.map(row => row.id)).toEqual(Array.from({length:12},(_,i)=>`e${12-i}`));
         rows.forEach((row, i) => expect(row).toEqual({...expected(12-i), label:`${i+1}. Swimmer ${12-i}`}));
     });
-    it('continues a class over the one-sheet limit on a second sheet numbered on from the first', async () => {
-        const limit = COMPLETED_STUDENTS_PER_SHEET;
-        const pages = fronts(await buildAttendancePrintDocument({template:'Splash7', roster:classOf(limit+2)}));
-        expect(pages).toEqual([
-            Array.from({length:limit},(_,i)=>expected(i+1)),
-            [expected(limit+1), expected(limit+2)],
-        ]);
-    });
     it('repeats the same row numbers on date-continuation sheets', async () => {
         const dates = Array.from({length:15},(_,i)=>`2026-09-${String(i+10).padStart(2,'0')}`);
         const pages = fronts(await buildAttendancePrintDocument({template:'Splash7', roster:classOf(11, dates)}));
@@ -119,19 +111,31 @@ describe('completed historical attendance sheets', () => {
         expect(pages[0][1]).toEqual(expected(2, dates.slice(0,14)));
         expect(pages[1][10]).toEqual(expected(11, dates.slice(14)));
     });
-    it('prints the name cell exactly like the blank sheet, with only pen marks added on completed rows', async () => {
+    it('prints the name cell exactly like the blank sheet, with only the hidden P/A overlay added on completed rows', async () => {
         const completed = await buildAttendancePrintDocument({template:'Splash7', roster:classOf(2)});
         const cell = completed.querySelector('[data-generated-attendance-row] td')!.cloneNode(true) as HTMLElement;
-        cell.querySelectorAll('svg').forEach(svg => svg.remove());
-        // Completed rows wrap each [Day n] slot in a span to carry its pen mark; blank rows keep the historical plain text.
-        cell.querySelectorAll<HTMLElement>('[data-day]').forEach(slot => slot.replaceWith(slot.textContent!));
-        cell.normalize();
+        // The [Day n] text stays one run, as on the blank sheet; the overlay carrying the marks sits beside it.
+        const overlay = cell.querySelector('.hand-days')!;
+        expect(overlay.nextSibling?.nodeType).toBe(Node.TEXT_NODE);
+        expect(overlay.nextSibling?.textContent).toBe(Array.from({length:14},(_,d)=>`[Day ${d+1}]`).join(' '));
+        expect(overlay.getAttribute('aria-hidden')).toBe('true');
+        expect([...overlay.querySelectorAll<HTMLElement>('.hand-slot')].map(slot => slot.dataset.label)).toEqual(Array.from({length:14},(_,d)=>`[Day ${d+1}]`));
+        overlay.remove(); cell.style.removeProperty('position'); if (!cell.getAttribute('style')) cell.removeAttribute('style');
         const r = classOf(2); delete r.completed; r.students.forEach(s => { delete s.results; delete s.enrollmentId; });
         const blank = await buildAttendancePrintDocument({template:'Splash7', roster:r});
         expect(blank.querySelector('[data-generated-attendance-row] td')!.textContent).toContain('Absent/Present');
-        expect(blank.querySelector('[data-generated-attendance-row] td [data-day]')).toBeNull();
+        expect(blank.querySelector('[data-generated-attendance-row] td [data-day], .hand-days')).toBeNull();
         expect(cell.outerHTML).toBe(blank.querySelector('[data-generated-attendance-row] td')!.outerHTML);
         expect(blank.querySelectorAll('.print-page[data-completed]')).toHaveLength(0);
+    });
+    it('pairs the levels of a mixed class on one page, as the blank sheets do, but never a date continuation', async () => {
+        const items = (r: AttendancePrintRoster) => ['Splash7','Splash6'].map(template => ({template, roster:{...r, level:template}}));
+        const blank = classOf(2); delete blank.completed; blank.students.forEach(s => { delete s.results; delete s.enrollmentId; });
+        const pages = async (r: AttendancePrintRoster) => [...(await buildAttendancePrintDocument({rosters:items(r)})).querySelectorAll<HTMLElement>('.print-page')].map(page => `${page.dataset.pageKind}${page.classList.contains('combined-page') ? '+' : ''}`);
+        expect(await pages(classOf(2))).toEqual(await pages(blank));
+        expect(await pages(classOf(2))).toEqual(['attendance-front+', 'attendance-back+']);
+        const long = classOf(2, Array.from({length:15},(_,i)=>`2026-09-${String(i+10).padStart(2,'0')}`));
+        expect(await pages(long)).toEqual(Array(4).fill(['attendance-front', 'attendance-back']).flat());
     });
     it('numbers blank sheets from 1 in one table for every level template', async () => {
         for (const key of LEGACY_ATTENDANCE_TEMPLATE_KEYS) {

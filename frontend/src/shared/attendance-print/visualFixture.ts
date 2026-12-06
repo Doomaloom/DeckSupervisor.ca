@@ -1,5 +1,4 @@
 import { buildLessonPlanMarkingDocument } from "./buildLessonPlanMarkingDocument";
-import { fitCompletedAttendancePages } from "./fitCompletedAttendancePages";
 import { prepareSkillMarkingLayout } from "./prepareSkillMarkingLayout";
 import { buildCombinedSkillMarkingDocument, buildSkillMarkingDocument } from "./buildSkillMarkingDocument";
 import { curriculumLevels } from "../../features/instructor/LessonPlans/lessonSkills";
@@ -55,6 +54,12 @@ function fixture(
     request: AttendancePrintRequest;
     options?: Parameters<typeof buildAttendancePrintDocument>[1];
 } {
+    if (name.startsWith('completed-paired')) {
+        // A mixed-level class, compared with the blank `paired` fixture: both levels share one page.
+        const flags = name.slice('completed-paired'.length);
+        const [a, b] = ['Splash2A', 'Splash2B'].map(template => fixture(`completed-${template}${flags}`).request);
+        return {request:{rosters:[a, b].map(request => ({template:request.template!, roster:request.roster!})), session:'Summer 2026', title:'Completed attendance'}};
+    }
     if (name.startsWith('completed-')) {
         // `completed-Splash7+highlights+noAttendance+noChecks+noCompletion` sets the completed-sheet options.
         const [base, ...flags] = name.split('+');
@@ -94,7 +99,9 @@ function fixture(
     if (name === "paired") {
         return {
             request: {
-                rosters: [item("Splash2A"), item("Splash2B")],
+                rosters: [item("Splash2A"), item("Splash2B")].map((entry) =>
+                    studentCount ? { ...entry, roster: { ...entry.roster, students: sizedStudents(studentCount) } } : entry
+                ),
                 session: "Summer 2026",
                 title: "Paired attendance",
             },
@@ -187,7 +194,6 @@ async function mount() {
     );
     await document.fonts.ready;
     prepareSkillMarkingLayout(document);
-    fitCompletedAttendancePages(document);
     window.addEventListener("beforeprint", () => prepareSkillMarkingLayout(document));
     window.__ATTENDANCE_FIXTURE_READY__ = true;
 }
