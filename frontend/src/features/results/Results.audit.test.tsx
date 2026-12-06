@@ -605,6 +605,20 @@ function markableTwo(){
  server.submit=keepAccepted;
 }
 const SK=curriculum.skills as Record<string,string>;
+it('offers Upload CSV in the Instructor view only, and reloads with a notice once the roster is loaded',async()=>{
+ const user=userEvent.setup();let done=()=>{};const onUploadCsv=vi.fn((d:()=>void)=>{done=d});
+ render(<ResultsView session={session} onUploadCsv={onUploadCsv}/>);
+ await user.click(await screen.findByRole('button',{name:'Upload CSV'}));
+ expect(onUploadCsv).toHaveBeenCalledTimes(1);
+ const before=calls.filter(c=>c.method==='GET').length;
+ done();
+ expect(await screen.findByText('Roster loaded.')).toBeVisible();
+ expect(calls.filter(c=>c.method==='GET').length).toBeGreaterThan(before);
+});
+it('keeps the supervisor page without an Upload CSV button',async()=>{
+ show();await screen.findByRole('button',{name:'Refresh submissions'});
+ expect(screen.queryByRole('button',{name:'Upload CSV'})).not.toBeInTheDocument();
+});
 describe('per-student popup: skills save by themselves',()=>{
  const skillsTab=async(user:ReturnType<typeof userEvent.setup>,dialog:HTMLElement)=>{await user.click(within(dialog).getByRole('tab',{name:'Skills'}));return dialog;};
  it('saves ticks as three valid, fully successful attempts for the right swimmer when pressing Next, then shows the other swimmer on the same tab; Last shows the saved ticks',async()=>{

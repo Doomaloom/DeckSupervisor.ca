@@ -5,7 +5,7 @@ import { loadSessions } from "../lib/sessionStorage";
 import { getStudentsForDay, setInstructorsForDay } from "../lib/storage";
 import { setStorageScope } from "../lib/storageScope";
 import type { ClassRoster, CsvSessionCandidate } from "../types/app";
-import { CsvImportFlowProvider } from "./CsvImportFlowContext";
+import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext";
 
 const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
@@ -143,6 +143,86 @@ it("does not create a guest session when the selected candidate has no roster", 
     expect(await screen.findByRole("status")).toHaveTextContent("No roster data");
     expect(loadSessions()).toHaveLength(0);
     expect(mocks.navigate).not.toHaveBeenCalled();
+});
+
+// Instructor view: the upload goes straight into the session on screen.
+const matched = (id: string): CsvSessionCandidate => ({
+    ...candidate,
+    matchedSession: {
+        id,
+        label: "Thursday Fall 2026",
+        ownedByUser: false,
+        session: {
+            id,
+            team_id: null,
+            created_by: "someone",
+            session_day: "Th",
+            session_season: "Fall",
+            session_year: 2026,
+            start_date: "2026-09-17",
+            end_date: "2026-12-10",
+            location: "Lakeside Demo Pool",
+            source_locations: [],
+            session_start_time24: "15:30",
+            session_end_time24: "16:00",
+            instructors: [],
+        },
+    },
+});
+
+async function uploadInto(sessionId: string, onImported: () => void) {
+    function Start() {
+        const { requestCsvFile } = useCsvImportFlow();
+        return (
+            <button
+                type="button"
+                onClick={() => requestCsvFile({ sessionId, label: "Thursday Fall 2026", onImported })}
+            >
+                start
+            </button>
+        );
+    }
+    const { container } = render(
+        <CsvImportFlowProvider>
+            <Start />
+        </CsvImportFlowProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "start" }));
+    fireEvent.change(container.querySelector("input[type=file]") as HTMLInputElement, {
+        target: { files: [new File(["csv"], "roster.csv", { type: "text/csv" })] },
+    });
+}
+
+it("loads the roster straight into the given session without asking or leaving the page", async () => {
+    mocks.fetchCsvAnalyze.mockResolvedValue({
+        ...analyzeResponse([roster]),
+        candidates: [{ ...candidate, sessionKey: "other" }, matched("session-thu")],
+    });
+    const onImported = vi.fn();
+
+    await uploadInto("session-thu", onImported);
+
+    await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: /^import / })).not.toBeInTheDocument();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(loadSessions()).toHaveLength(0);
+    expect(getStudentsForDay("Th", "session-thu").map((s) => s.name)).toEqual(["Avery Test", "Blair Test"]);
+});
+
+it("refuses a CSV that does not contain the given session, without offering other sessions", async () => {
+    mocks.fetchCsvAnalyze.mockResolvedValue({
+        ...analyzeResponse([roster]),
+        candidates: [candidate, matched("another-session")],
+    });
+    const onImported = vi.fn();
+
+    await uploadInto("session-thu", onImported);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("This CSV has no roster for Thursday Fall 2026");
+    expect(screen.queryByRole("button", { name: /^import / })).not.toBeInTheDocument();
+    expect(onImported).not.toHaveBeenCalled();
+    expect(getStudentsForDay("Th", "session-thu")).toHaveLength(0);
 });
 
 it("maps local instructors by class code, ignoring leading zeros", () => {

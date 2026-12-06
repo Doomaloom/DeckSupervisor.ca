@@ -10,6 +10,8 @@ type CsvSessionImportModalProps = {
     candidates: CsvSessionCandidate[];
     onClose: () => void;
     onSelectCandidate: (candidate: CsvSessionCandidate) => void;
+    /** Replaces the title when the import goes straight into one session. */
+    heading?: string;
 };
 
 function getCandidateLabel(candidate: CsvSessionCandidate) {
@@ -35,6 +37,7 @@ function CsvSessionImportModal({
     candidates,
     onClose,
     onSelectCandidate,
+    heading,
 }: CsvSessionImportModalProps) {
     if (!open) {
         return null;
@@ -56,7 +59,7 @@ function CsvSessionImportModal({
                             CSV Session Import
                         </p>
                         <h2 className="mt-2 text-xl font-semibold">
-                            Choose a session from the uploaded CSV
+                            {heading ?? "Choose a session from the uploaded CSV"}
                         </h2>
                         {fileName
                             ? (
@@ -154,7 +157,7 @@ function CsvSessionImportModal({
                 {processing
                     ? (
                         <p className="mt-6 text-sm font-semibold text-secondary/80">
-                            Importing selected session...
+                            {heading ? "Importing the roster..." : "Importing selected session..."}
                         </p>
                     )
                     : null}

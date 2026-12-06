@@ -20,9 +20,11 @@ function Workspace() {
     }
     if (location.pathname.startsWith("/instructor")) {
         return (
-            <InstructorLayout>
-                <AppRoutes />
-            </InstructorLayout>
+            <CsvImportFlowProvider>
+                <InstructorLayout>
+                    <AppRoutes />
+                </InstructorLayout>
+            </CsvImportFlowProvider>
         );
     }
     return (

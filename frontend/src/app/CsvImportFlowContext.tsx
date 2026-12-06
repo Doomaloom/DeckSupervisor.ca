@@ -49,9 +49,25 @@ import CsvSessionImportModal from "../components/CsvSessionImportModal";
 import { showAppNotice } from "../lib/appNotice";
 import { trackUploadedRosters } from "../lib/rosterPrintUpdates";
 
-type CsvImportFlowContextValue = {
-    requestCsvFile: () => void;
+/**
+ * Imports straight into one known session instead of asking which session to
+ * use: the Instructor view passes its selected session. The CSV must contain
+ * that session; nothing is created and the page stays where it is.
+ */
+export type CsvImportTarget = {
+    sessionId: string;
+    label?: string;
+    onImported?: () => void;
 };
+
+type CsvImportFlowContextValue = {
+    requestCsvFile: (target?: CsvImportTarget) => void;
+};
+
+type AnalyzedCsv = Pick<
+    ModalState,
+    "file" | "candidates" | "classesBySession" | "rostersByCandidate"
+>;
 
 type CsvSessionRecord = NonNullable<CsvMatchedSession["session"]>;
 
@@ -64,6 +80,7 @@ type ModalState = {
     candidates: CsvSessionCandidate[];
     classesBySession: Record<string, ExtractedClass[]>;
     rostersByCandidate: Record<string, ClassRoster[]>;
+    heading?: string;
 };
 
 const CsvImportFlowContext = createContext<
@@ -155,10 +172,15 @@ export function CsvImportFlowProvider(
     const { currentTerm } = useCurrentTerm();
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [state, setState] = useState<ModalState>(emptyState);
+    const targetRef = useRef<CsvImportTarget | null>(null);
 
     const closeModal = () => setState(emptyState);
 
-    const requestCsvFile = () => {
+    const requestCsvFile = (target?: CsvImportTarget) => {
+        // Buttons may hand over their click event; only a real target counts.
+        targetRef.current = typeof target?.sessionId === "string" && target.sessionId
+            ? target
+            : null;
         if (accountType === "full_time" && !currentTeamId) {
             showAppNotice(
                 "Select a team before uploading a roster CSV.",
@@ -170,7 +192,12 @@ export function CsvImportFlowProvider(
     };
 
     const inspectCsv = async (file: File) => {
+        const target = targetRef.current;
+        const heading = target
+            ? `Loading the roster for ${target.label || "this session"}`
+            : undefined;
         setState({
+            heading,
             open: true,
             loading: true,
             processing: false,
@@ -204,6 +231,38 @@ export function CsvImportFlowProvider(
                 sessions: response.candidates ?? [],
                 classesBySession: response.extracted.classesBySession ?? {},
             });
+
+            if (target) {
+                const analyzed: AnalyzedCsv = {
+                    file,
+                    candidates: response.candidates ?? [],
+                    classesBySession: response.extracted.classesBySession ?? {},
+                    rostersByCandidate: response.rostersByCandidateKey ?? {},
+                };
+                const own = analyzed.candidates.find((candidate) =>
+                    candidate.matchedSession?.session.id === target.sessionId
+                );
+                if (!own) {
+                    // The other sessions in the file are not offered: this
+                    // upload is only for the session on screen.
+                    setState((current) => ({
+                        ...current,
+                        loading: false,
+                        error: `This CSV has no roster for ${
+                            target.label || "the selected session"
+                        }. Check that the file covers this session's day, time and location.`,
+                    }));
+                    return;
+                }
+                setState((current) => ({
+                    ...current,
+                    ...analyzed,
+                    candidates: [],
+                    loading: false,
+                }));
+                await importCandidate(own, analyzed, target);
+                return;
+            }
 
             setState((current) => ({
                 ...current,
@@ -298,9 +357,10 @@ export function CsvImportFlowProvider(
         day: string,
         session: CsvSessionRecord,
         ownedByUser: boolean,
+        classesBySession: Record<string, ExtractedClass[]>,
     ) => {
         if (accountType === "full_time" && currentTeamId && currentTerm) {
-            const flattenedClasses = Object.values(state.classesBySession)
+            const flattenedClasses = Object.values(classesBySession)
                 .flat();
             if (flattenedClasses.length > 0) {
                 setExtractedClassesForScope(
@@ -370,7 +430,14 @@ export function CsvImportFlowProvider(
         }
     };
 
-    const handleSelectCandidate = async (candidate: CsvSessionCandidate) => {
+    const handleSelectCandidate = (candidate: CsvSessionCandidate) =>
+        importCandidate(candidate, state, null);
+
+    const importCandidate = async (
+        candidate: CsvSessionCandidate,
+        state: AnalyzedCsv,
+        target: CsvImportTarget | null,
+    ) => {
         if (!state.file) {
             return;
         }
@@ -460,6 +527,7 @@ export function CsvImportFlowProvider(
                     candidate.dayOfWeek,
                     targetSession,
                     matchedSession ? matchedSession.ownedByUser : !isGuest,
+                    state.classesBySession,
                 );
             } catch (error) {
                 console.error("Failed to update report card totals after roster upload", error);
@@ -470,7 +538,10 @@ export function CsvImportFlowProvider(
             }
 
             closeModal();
-            if (accountType !== "full_time") {
+            if (target) {
+                showAppNotice("Roster loaded.", "info");
+                target.onImported?.();
+            } else if (accountType !== "full_time") {
                 navigate("/manage-sessions");
             }
         } catch (error) {
@@ -506,6 +577,7 @@ export function CsvImportFlowProvider(
                 loading={state.loading}
                 processing={state.processing}
                 error={state.error}
+                heading={state.heading}
                 fileName={state.file?.name ?? ""}
                 candidates={state.candidates}
                 onClose={closeModal}

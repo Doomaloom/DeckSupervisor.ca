@@ -4,6 +4,8 @@ import {Card,PageShell,ActionButton,Notice,Select} from '../../general-component
 import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
 import {useAuth} from '../../app/AuthContext';
 import {useInstructorSession} from '../instructor/session/InstructorSessionContext';
+import {useCsvImportFlow} from '../../app/CsvImportFlowContext';
+import {formatSessionDisplayName} from '../../shared/session/sessionLabels';
 import * as api from '../../lib/resultsApi';
 import {getScopedKey} from '../../lib/storageScope';
 import {loadExportCourses} from '../decksupervisor/DeviceExport/services/loadExportCourses';
@@ -44,8 +46,10 @@ export function SupervisorResults(){
  return <PageShell>{isGuest?<Notice>Guest packages are import-only. Sign in to review submitted results.</Notice>:loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${session.id}`} session={session} supervisor/>:<p>Select a session to view results.</p>}</PageShell>;
 }
 export function InstructorResults(){
- const {session,sessionId,loading,classes}=useInstructorSession();const {user}=useAuth();
- return <PageShell>{loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${sessionId}`} ownClassIds={classes.map(c=>c.id)} session={{...session,team_id:null,created_by:'',source_locations:[],instructors:[],session_start_time24:session.session_start_time24??null,session_end_time24:session.session_end_time24??null}}/>:<p>Select an instructor session to view attendance and results.</p>}</PageShell>;
+ const {session,sessionId,loading,classes}=useInstructorSession();const {user}=useAuth();const {requestCsvFile}=useCsvImportFlow();
+ // The same roster upload as the supervisor's, loaded straight into the selected session instead of asking which one.
+ const uploadCsv=(done:()=>void)=>{if(!session)return;requestCsvFile({sessionId:session.id,label:formatSessionDisplayName({sessionDay:session.session_day,sessionSeason:session.session_season,sessionYear:session.session_year,startDate:session.start_date,sessionStartTime24:session.session_start_time24??null,sessionEndTime24:session.session_end_time24??null,fallback:'this session'}),onImported:done});};
+ return <PageShell>{loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${sessionId}`} ownClassIds={classes.map(c=>c.id)} onUploadCsv={uploadCsv} session={{...session,team_id:null,created_by:'',source_locations:[],instructors:[],session_start_time24:session.session_start_time24??null,session_end_time24:session.session_end_time24??null}}/>:<p>Select an instructor session to view attendance and results.</p>}</PageShell>;
 }
 /** The phone layout (below 768px, the `md` breakpoint); false where the browser cannot tell. */
 function usePhone(){
@@ -57,7 +61,7 @@ function usePhone(){
 type PrintFor={kind:'student';classId:string;enrollmentId:string}|{kind:'class';classId:string}|{kind:'batch';classIds:string[];label:string};
 type ClassView={course:api.ResultCourse;info?:ExportCourse;code:string;title:string;serviceName:string;instructor:string};
 /** `ownClassIds` narrows the page to those classes: the Instructor view passes the classes linked to the signed-in account, so a supervisor in Instructor view sees only their own. */
-export function ResultsView({session,supervisor=false,ownClassIds}:{session:SessionRecord;supervisor?:boolean;ownClassIds?:string[]}){
+export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{session:SessionRecord;supervisor?:boolean;ownClassIds?:string[];/** Starts the roster CSV upload into this session (Instructor view); `done` is called once the roster is loaded. */onUploadCsv?:(done:()=>void)=>void}){
  const [registry,setRegistry]=useState<api.ResultRegistry|null>(null),[data,setData]=useState<api.Results|null>(null);
  const [identities,setIdentities]=useState<LocalIdentity[]>([]),[grants,setGrants]=useState<api.ResultGrant[]>([]);
  const [instructorFilter,setInstructorFilter]=useState(''),[serviceFilter,setServiceFilter]=useState(''),[search,setSearch]=useState('');
@@ -291,8 +295,10 @@ export function ResultsView({session,supervisor=false,ownClassIds}:{session:Sess
   {!open&&!oddityOpen&&!marking&&!printFor&&error&&<Notice tone="danger" role="alert">{error}</Notice>}{!open&&!oddityOpen&&!marking&&!printFor&&notice&&<Notice role="status">{notice}</Notice>}{rosterWarning&&<Notice>{rosterWarning}</Notice>}
   <div className="flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch">
    <ActionButton className="max-lg:min-h-11 max-md:order-2" disabled={busy} onClick={()=>void run(async()=>{})}>Refresh submissions</ActionButton>
-   {/* On a phone the file picker is a full-width "Upload CSV" button: the picker itself is invisible on top of it. */}
-   <label className={`flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:relative max-md:order-1 max-md:min-h-12 max-md:items-center max-md:justify-center max-md:rounded-2xl max-md:bg-primary max-md:text-base max-md:text-white ${busy||!registry?'max-md:opacity-60':''}`}><span className="max-md:hidden">Load local class package to resolve names (stays in this browser)</span><span aria-hidden="true" className="md:hidden">Upload CSV</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (stays in this browser)" className="max-md:absolute max-md:inset-0 max-md:h-full max-md:w-full max-md:cursor-pointer max-md:opacity-0" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>
+   {onUploadCsv&&<ActionButton className="max-lg:min-h-11 max-md:order-1 max-md:min-h-12 max-md:text-base" variant="primary" disabled={busy} onClick={()=>onUploadCsv(()=>{void run(async()=>{}).then(()=>{if(mounted.current)setNotice('Roster loaded.')})})}>Upload CSV</ActionButton>}
+   {/* Without a roster upload of its own (the supervisor page), a phone shows the package picker as a full-width button: the picker itself is invisible on top of it. */}
+   {onUploadCsv?<label className="flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:hidden"><span>Load local class package to resolve names (stays in this browser)</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (stays in this browser)" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>
+   :<label className={`flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:relative max-md:order-1 max-md:min-h-12 max-md:items-center max-md:justify-center max-md:rounded-2xl max-md:bg-primary max-md:text-base max-md:text-white ${busy||!registry?'max-md:opacity-60':''}`}><span className="max-md:hidden">Load local class package to resolve names (stays in this browser)</span><span aria-hidden="true" className="md:hidden">Upload CSV</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (stays in this browser)" className="max-md:absolute max-md:inset-0 max-md:h-full max-md:w-full max-md:cursor-pointer max-md:opacity-0" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>}
   </div>
   {!registry?<p>{busy?'Loading classes…':'No registered tablet identities yet. Start authenticated sharing in Device Exports.'}</p>:<>
    <div data-component="results-filters-bar" className={`grid min-w-0 gap-4 rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md md:grid-cols-3 md:p-6${supervisor?'':' max-md:hidden'}`}>
