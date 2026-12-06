@@ -250,11 +250,17 @@ export function ResultsView({session,supervisor=false,ownClassIds}:{session:Sess
  // Report card marking: the popup plans the attempts; saving submits them one by one like an oddity fix.
  const markContext=(course?:api.ResultCourse):FixContext=>({sessionId:session.id,datasetId:registry?.datasetId??'',lessonDates:course?.lessonDates??[],curriculumVersion:V,now:()=>new Date().toISOString(),newId:()=>crypto.randomUUID()});
  /** Resolves to true when some of the changes need supervisor review. */
- async function saveMarks(plan:CardMarkPlan,name:string){
-  let pending=false;
-  // A save that fails partway leaves some operations accepted: reload so the popup shows what is really saved (a 409 is reloaded by run()).
-  try{for(const operation of plan.operations)if(await submit(operation,false)==='pending_review')pending=true;}
-  catch(e){if(!(e instanceof api.ResultRequestError&&e.status===409))await refresh().catch(()=>{});throw e;}
+ /** One request for all of a swimmer's changes, then a reload of just that class (the server works out each attempt's success, so the saved records are fetched instead of guessed). */
+ async function saveMarks(plan:CardMarkPlan,name:string,classId:string){
+  const fine=['accepted','already_accepted','pending_review'];
+  let receipts:api.ResultReceipt[];
+  // A 409 is reloaded by run(); any other failure may still have saved part of the request, so show what is really saved.
+  try{receipts=(await api.submitResults(session.id,plan.operations)).receipts;}
+  catch(e){if(!(e instanceof api.ResultRequestError&&e.status===409))await refreshClass(classId).catch(()=>{});throw e;}
+  await refreshClass(classId);
+  const refused=receipts.find(r=>!fine.includes(r.status));
+  if(receipts.length<plan.operations.length||refused)throw new Error(refused?.reason==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:refused?.reason||'Correction rejected');
+  const pending=receipts.some(r=>r.status==='pending_review');
   setNotice(pending?`Saved marks for ${name}; some changes need supervisor review.`:`Saved marks for ${name}.`);
   return pending;
  }
@@ -267,8 +273,8 @@ export function ResultsView({session,supervisor=false,ownClassIds}:{session:Sess
  // Switching student or tab clears the last notice and error.
  const markGo=(enrollmentId:string)=>{if(!marking)return;setError('');setNotice('');setMarking({classId:marking.classId,enrollmentId});};
  const markingRef=useRef(marking);markingRef.current=marking;
- /** Saves the ticks of the swimmer on screen through the usual planner path; the page reload and the error/notice are handled by run(). */
- async function saveMarksFor(plan:CardMarkPlan,name:string):Promise<MarkSaveResult>{let out:MarkSaveResult='failed';await run(async()=>{out=(await saveMarks(plan,name))?'review':'saved'});return out;}
+ /** Saves the ticks of the swimmer on screen through the usual planner path; run() handles the error/notice, and only the swimmer's class is reloaded. */
+ async function saveMarksFor(plan:CardMarkPlan,name:string,classId:string):Promise<MarkSaveResult>{let out:MarkSaveResult='failed';await run(async()=>{out=(await saveMarks(plan,name,classId))?'review':'saved'},false);return out;}
  /** One attendance tap. If the popup has moved on (or closed) by the time it fails, the page says so, because the row that showed it is gone. */
  async function markAttendanceDay(c:ClassView,enrollmentId:string,date:string,status:AttendanceStatus){
   try{const out=await queueAttendance(c.course,enrollmentId,date,status);if(out==='review'&&markingRef.current?.enrollmentId!==enrollmentId)setNotice(`Attendance for ${nameFor(enrollmentId)} on ${formatLessonDate(date)} needs supervisor review.`);return out;}
@@ -324,7 +330,7 @@ export function ResultsView({session,supervisor=false,ownClassIds}:{session:Sess
    levelId={markLevel} unavailable={markSwimmer.active===false?`${nameFor(marking.enrollmentId)} is no longer in this class, so their report card cannot be marked here.`:!markLocal?'This swimmer’s name is not resolved yet, so the level of their report card is unknown. Load the class package or reconcile the swimmer first.':!markLevel?`“${markLocal.level}” is not a supported curriculum level, so there is no report card to mark.`:undefined}
    classId={marking.classId} enrollmentId={marking.enrollmentId} records={records.filter(r=>r.enrollmentId===marking.enrollmentId)} context={markContext(markClass.course)} busy={busy||!data} error={error} notice={notice}
    lessonDates={markClass.course.lessonDates} attendanceOf={date=>attendanceFor(marking.enrollmentId,date)} attendanceLocked={markSwimmer.active===false} nav={markNav}
-   onClose={()=>setMarking(null)} onNavigate={markGo} onSaveMarks={plan=>saveMarksFor(plan,nameFor(marking.enrollmentId))} onAttendance={(date,status)=>markAttendanceDay(markClass,marking.enrollmentId,date,status)}/>}
+   onClose={()=>setMarking(null)} onNavigate={markGo} onSaveMarks={plan=>saveMarksFor(plan,nameFor(marking.enrollmentId),marking.classId)} onAttendance={(date,status)=>markAttendanceDay(markClass,marking.enrollmentId,date,status)}/>}
   {printFor&&(()=>{
    const targets=printTargets(printFor),first=targets[0];if(!first)return null;
    const target:PrintTarget=printFor.kind==='student'?{kind:'student',name:nameFor(printFor.enrollmentId),details:`${first.title} · ${first.code}`}:printFor.kind==='class'?{kind:'class',name:first.title,details:first.code}:{kind:'batch',name:printFor.label==='all instructors'?`All classes (${targets.length})`:`${printFor.label==='filtered classes'?'Filtered classes':printFor.label} (${targets.length} ${targets.length===1?'class':'classes'})`};

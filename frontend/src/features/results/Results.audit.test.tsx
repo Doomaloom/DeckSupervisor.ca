@@ -250,9 +250,11 @@ it('marks attendance with the contract record ID and first-revision base, then c
 
 const DATE2='2026-09-11';
 /** The fake server keeps what it accepts (upsert by record id) and answers with the revision it assigned; works for attendance and attempts. */
-const store=(c:Call)=>{const op=c.body.operations[0],prev=server.results.records.find(r=>r.recordId===op.recordId),revision=(prev?.revision??0)+1;
+const storeOne=(op:any)=>{const prev=server.results.records.find(r=>r.recordId===op.recordId),revision=(prev?.revision??0)+1;
  server.results={...server.results,records:[...server.results.records.filter(r=>r.recordId!==op.recordId),{...op,revision,deleted:false,success:(op.payload.results??[]).every((x:any)=>x.status==='successful'),updatedAt:op.payload.submittedAt??'2026-09-04T13:00:00Z'}]};
- return {status:200,body:{schemaVersion:1,receipts:[{operationId:op.operationId,status:'accepted',revision}]}};};
+ return {operationId:op.operationId,status:'accepted',revision};};
+// Like the server: every operation of the request is stored and answered with its own receipt.
+const store=(c:Call)=>({status:200,body:{schemaVersion:1,receipts:c.body.operations.map(storeOne)}});
 const markDialog=(name:string)=>screen.getByRole('dialog',{name:`Mark student: ${name}`});
 const openMark=async(user:ReturnType<typeof userEvent.setup>,name='Harrold')=>{await user.click(await screen.findByRole('button',{name:`Mark ${name}`}));return screen.findByRole('dialog',{name:`Mark student: ${name}`});};
 const dayBtn=(dialog:HTMLElement,n:number,date:string,s:'present'|'absent')=>within(dialog).getByRole('button',{name:`Day ${n}, ${date}: ${s}`});
@@ -551,9 +553,10 @@ it('prints the attendance sheet with the chosen options',async()=>{
 });
 
 /** The fake server keeps what it accepts (upsert by record id), like the other marking tests. */
-const keepAccepted=(c:Call)=>{const op=c.body.operations[0],prev=server.results.records.find(r=>r.recordId===op.recordId);
+// Accepts every operation of the request, each with its own receipt (the server reports revision 1 for a new record).
+const keepAccepted=(c:Call)=>({status:200,body:{schemaVersion:1,receipts:c.body.operations.map((op:any)=>{const prev=server.results.records.find(r=>r.recordId===op.recordId);
  server.results={...server.results,records:[...server.results.records.filter(r=>r.recordId!==op.recordId),{...op,revision:(prev?.revision??0)+1,deleted:false,success:op.payload.results.every((x:any)=>x.status==='successful'),updatedAt:op.payload.submittedAt}]};
- return {status:200,body:{schemaVersion:1,receipts:[{operationId:op.operationId,status:'accepted',revision:1}]}};};
+ return {operationId:op.operationId,status:'accepted',revision:1};})}});
 
 
 it('prints the report cards of everyone who can be printed, lists who was skipped, and still blocks on unresolved conflicts',async()=>{
@@ -611,7 +614,8 @@ describe('per-student popup: skills save by themselves',()=>{
   expect(sent('POST','/results')).toHaveLength(0);
   await user.click(within(dialog).getByRole('button',{name:'Next student: Johnny'}));
   const next=await screen.findByRole('dialog',{name:'Mark student: Johnny'});
-  const ops=sent('POST','/results').map(c=>c.body.operations[0]);expect(ops).toHaveLength(3);
+  expect(sent('POST','/results')).toHaveLength(1); // one request for all of the swimmer's changes
+  const ops=sent('POST','/results').flatMap(c=>c.body.operations);expect(ops).toHaveLength(3);
   for(const op of ops)expect(op).toMatchObject({classId:'class-one',enrollmentId:'enrollment-h',kind:'attempt',action:'upsert',baseRevision:0,lessonDate:DATE2,curriculumVersion:V,payload:{skillId:'Splash1:2'}});
   expect(new Set(ops.map(o=>o.recordId)).size).toBe(3);
   expect(within(next).getByRole('tab',{name:'Skills'})).toHaveAttribute('aria-selected','true');
@@ -619,7 +623,7 @@ describe('per-student popup: skills save by themselves',()=>{
   await user.click(within(next).getByRole('button',{name:'Previous student: Harrold'}));
   const back=await screen.findByRole('dialog',{name:'Mark student: Harrold'});
   await waitFor(()=>expect(within(back).getByRole('checkbox',{name:SK['Splash1:2']})).toBeChecked());
-  expect(sent('POST','/results')).toHaveLength(3);expect(within(back).getByText(/No pending changes/)).toBeVisible();
+  expect(sent('POST','/results')).toHaveLength(1);expect(within(back).getByText(/No pending changes/)).toBeVisible();
   await user.click(within(back).getByRole('button',{name:'Close marking'}));
   expect(within(cardRow('Harrold')).getByText(/1 skill at 3 \/ 3/)).toBeVisible();
   expectNoPersonalData();
@@ -630,24 +634,25 @@ describe('per-student popup: skills save by themselves',()=>{
   await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']}));
   await user.click(within(dialog).getByRole('tab',{name:'Attendance'}));
   await waitFor(()=>expect(within(markDialog('Johnny')).getByRole('tab',{name:'Attendance'})).toHaveAttribute('aria-selected','true'));
-  expect(sent('POST','/results')).toHaveLength(3);for(const c of sent('POST','/results'))expect(c.body.operations[0]).toMatchObject({enrollmentId:'enrollment-j',payload:{skillId:'Splash1:2'}});
+  expect(sent('POST','/results')).toHaveLength(1);expect(sent('POST','/results')[0].body.operations).toHaveLength(3);for(const op of sent('POST','/results')[0].body.operations)expect(op).toMatchObject({enrollmentId:'enrollment-j',payload:{skillId:'Splash1:2'}});
   await user.click(within(markDialog('Johnny')).getByRole('tab',{name:'Skills'}));await user.click(within(markDialog('Johnny')).getByRole('checkbox',{name:SK['Splash1:3']}));
   await user.click(within(markDialog('Johnny')).getByRole('button',{name:'Previous student: Harrold'}));
   await screen.findByRole('dialog',{name:'Mark student: Harrold'});
-  expect(sent('POST','/results')).toHaveLength(6);for(const c of sent('POST','/results').slice(3))expect(c.body.operations[0]).toMatchObject({enrollmentId:'enrollment-j',payload:{skillId:'Splash1:3'}});
+  expect(sent('POST','/results')).toHaveLength(2);expect(sent('POST','/results')[1].body.operations).toHaveLength(3);for(const op of sent('POST','/results')[1].body.operations)expect(op).toMatchObject({enrollmentId:'enrollment-j',payload:{skillId:'Splash1:3'}});
  });
  it('saves pending ticks when the popup is closed (X, Escape or the backdrop) and then closes, without asking',async()=>{
   markableTwo();const user=userEvent.setup();show(false);
   const dialog=await skillsTab(user,await openMark(user));
   await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']}));await user.keyboard('{Escape}');
   await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  expect(sent('POST','/results')).toHaveLength(3);for(const c of sent('POST','/results'))expect(c.body.operations[0]).toMatchObject({enrollmentId:'enrollment-h',payload:{skillId:'Splash1:2'}});
+  expect(sent('POST','/results')).toHaveLength(1);for(const op of sent('POST','/results')[0].body.operations)expect(op).toMatchObject({enrollmentId:'enrollment-h',payload:{skillId:'Splash1:2'}});
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   await waitFor(()=>expect(within(cardRow('Harrold')).getByText(/1 skill at 3 \/ 3/)).toBeVisible());
  });
  it('stays on the swimmer and tab with the error and the edits when the save fails (Skills), and reloads what saved after a partial failure',async()=>{
-  markableTwo();let posts=0;
-  server.submit=c=>++posts===2?{status:200,body:{schemaVersion:1,receipts:[{operationId:c.body.operations[0].operationId,status:'rejected',revision:0,reason:'The class is locked'}]}}:store(c);
+  markableTwo();
+  // The second operation of the request is refused; the others are saved.
+  server.submit=c=>({status:200,body:{schemaVersion:1,receipts:c.body.operations.map((op:any,i:number)=>i===1?{operationId:op.operationId,status:'rejected',revision:0,reason:'The class is locked'}:storeOne(op))}});
   const user=userEvent.setup();show(false);const dialog=await skillsTab(user,await openMark(user));
   await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']}));
   await user.click(within(dialog).getByRole('button',{name:'Next student: Johnny'}));
@@ -656,7 +661,7 @@ describe('per-student popup: skills save by themselves',()=>{
   expect(screen.queryByRole('dialog',{name:'Mark student: Johnny'})).not.toBeInTheDocument();
   expect(within(markDialog('Harrold')).getByRole('tab',{name:'Skills'})).toHaveAttribute('aria-selected','true');
   expect(within(markDialog('Harrold')).getByRole('checkbox',{name:SK['Splash1:2']})).toBeChecked(); // the edits are kept even though only part of them was accepted
-  expect(sent('POST','/results')).toHaveLength(2);
+  expect(sent('POST','/results')).toHaveLength(1);expect(server.results.records.filter(r=>r.enrollmentId==='enrollment-h'&&r.payload.skillId==='Splash1:2')).toHaveLength(2);
   expect(calls.slice(calls.findIndex(c=>c.method==='POST')).some(c=>c.method==='GET'&&/\/results\?classId=/.test(c.url))).toBe(true);
  });
  it('stays with the error and every edit when the whole request fails (500), on the Skills tab',async()=>{
