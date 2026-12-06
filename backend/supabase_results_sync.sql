@@ -66,7 +66,7 @@ end $$;
 create or replace function public.result_validate(op jsonb,p_session uuid) returns boolean language plpgsql security definer set search_path='' as $$
 declare rc public.result_courses; en public.result_enrollments; criteria jsonb; item jsonb; payload jsonb:=op->'payload'; success boolean:=false; limit_ms bigint;
 begin
- if jsonb_typeof(op) is distinct from 'object' or op-array['operationId','sessionId','datasetId','classId','enrollmentId','recordId','kind','action','baseRevision','lessonDate','curriculumVersion','payload']<>'{}'::jsonb or op->>'kind' is null or op->>'kind' not in ('attendance','attempt') or op->>'action' is null or op->>'action' not in ('upsert','delete') or (op->>'sessionId')::uuid is distinct from p_session or coalesce(op->>'baseRevision','') !~ '^\d{1,9}$' or op->>'recordId' is null or jsonb_typeof(payload) is distinct from 'object' then raise exception 'Invalid operation'; end if;
+ if jsonb_typeof(op) is distinct from 'object' or op-array['operationId','sessionId','datasetId','classId','enrollmentId','recordId','kind','action','baseRevision','lessonDate','curriculumVersion','payload']<>'{}'::jsonb or op->>'kind' is null or op->>'kind' not in ('attendance','attempt','outcome') or op->>'action' is null or op->>'action' not in ('upsert','delete') or (op->>'sessionId')::uuid is distinct from p_session or coalesce(op->>'baseRevision','') !~ '^\d{1,9}$' or op->>'recordId' is null or jsonb_typeof(payload) is distinct from 'object' then raise exception 'Invalid operation'; end if;
  perform (op->>'operationId')::uuid;
  if op->>'operationId' is null or op->>'lessonDate' is null or op->>'lessonDate' !~ '^\d{4}-\d{2}-\d{2}$' or (op->>'lessonDate')::date::text<>op->>'lessonDate' then raise exception 'Invalid identity'; end if;
  select * into rc from public.result_courses where session_id=p_session and class_id=(op->>'classId')::uuid;
@@ -76,6 +76,12 @@ begin
  if op->>'recordId'<>'attendance:'||(op->>'enrollmentId')||':'||(op->>'lessonDate') then raise exception 'Invalid attendance identity'; end if;
  if op->>'action'='upsert' and (payload->>'status' is null or payload->>'status' not in ('present','absent','unmarked') or payload-'status'<>'{}'::jsonb) then raise exception 'Invalid attendance'; end if;
  -- Attendance does not depend on a skill catalog; forbid arbitrary version text.
+ if coalesce(op->>'curriculumVersion','')<>'' and not exists(select 1 from public.result_curriculum where version=op->>'curriculumVersion') then raise exception 'Invalid version'; end if;
+ elsif op->>'kind'='outcome' then
+ -- An instructor's override for one enrollment: pass the level anyway and/or recommend a next level (a curriculum level id).
+ -- Website only: result_apply refuses it from tablets and result_snapshot never sends it to them.
+ if op->>'recordId'<>'outcome:'||(op->>'enrollmentId') then raise exception 'Invalid outcome identity'; end if;
+ if op->>'action'='upsert' and (payload='{}'::jsonb or payload-array['pass','nextLevel']<>'{}'::jsonb or (payload ? 'pass' and payload->'pass'<>'true'::jsonb) or (payload ? 'nextLevel' and (jsonb_typeof(payload->'nextLevel') is distinct from 'string' or not exists(select 1 from public.result_curriculum where level=payload->>'nextLevel')))) then raise exception 'Invalid outcome'; end if;
  if coalesce(op->>'curriculumVersion','')<>'' and not exists(select 1 from public.result_curriculum where version=op->>'curriculumVersion') then raise exception 'Invalid version'; end if;
  else
  perform (op->>'recordId')::uuid;
@@ -108,6 +114,8 @@ begin
  if p_token is not null then
  if current_setting('role',true)<>'service_role' and auth.role() is distinct from 'service_role' then raise insufficient_privilege; end if;
  g:=public.result_check_grant(p_token,false);
+ -- Tablets reject any kind they do not know when reading back, so they may not write outcomes either.
+ if op->>'kind' is not distinct from 'outcome' then raise insufficient_privilege; end if;
  if g.session_id<>p_session or not ((op->>'classId')::uuid=any(g.class_ids)) or not ((op->>'enrollmentId')::uuid=any(g.enrollment_ids)) then raise insufficient_privilege; end if;
  elsif not public.result_class_access(p_session,(op->>'classId')::uuid,auth.uid()) then raise insufficient_privilege; end if;
  if not exists(select 1 from public.result_enrollments where session_id=p_session and enrollment_id=(op->>'enrollmentId')::uuid and active) and (p_token is not null or not public.can_edit_session(p_session,auth.uid())) then raise insufficient_privilege; end if;
@@ -149,17 +157,19 @@ end $$;
 -- Returns json, not jsonb: building a whole session as jsonb held about 20x its size in memory and ran past the
 -- 8s statement limit for signed-in users. The return type change needs the old jsonb version dropped once.
 do $$ begin if exists(select 1 from pg_proc where oid=to_regprocedure('public.result_snapshot(uuid,uuid,text)') and prorettype='jsonb'::regtype) then drop function public.result_snapshot(uuid,uuid,text); end if; end $$;
+-- Tablet (token) callers never receive outcome records, their conflicts or their history: the tablet's read-back
+-- aborts on any kind other than attendance and attempt.
 create or replace function public.result_snapshot(p_session uuid default null,p_class uuid default null,p_token text default null) returns json language plpgsql security definer set search_path='' as $$
-declare g public.result_grants; scope uuid[]; enrollments uuid[];
+declare g public.result_grants; scope uuid[]; enrollments uuid[]; device boolean:=p_token is not null;
 begin
  if p_token is not null then
  if current_setting('role',true)<>'service_role' and auth.role() is distinct from 'service_role' then raise insufficient_privilege; end if;
  g:=public.result_check_grant(p_token,true); p_session:=g.session_id; scope:=g.class_ids; enrollments:=g.enrollment_ids;
  else select array_agg(class_id) into scope from public.result_courses where session_id=p_session and public.result_class_access(p_session,class_id,auth.uid());
  if scope is null and not public.can_edit_session(p_session,auth.uid()) then raise insufficient_privilege; end if; end if;
- return json_build_object('schemaVersion',1,'records',(select coalesce(json_agg(record order by record_id),'[]'::json) from public.result_records where session_id=p_session and class_id=any(scope) and (enrollments is null or enrollment_id=any(enrollments)) and (p_class is null or class_id=p_class)),
- 'conflicts',(select coalesce(json_agg(json_build_object('id',id,'operation',operation,'current',(select rr.record from public.result_records rr where rr.session_id=p_session and rr.record_id=result_conflicts.operation->>'recordId'),'resolved',resolved) order by id),'[]'::json) from public.result_conflicts where session_id=p_session and class_id=any(scope) and (enrollments is null or (operation->>'enrollmentId')::uuid=any(enrollments)) and (p_class is null or class_id=p_class)),
- 'history',(select coalesce(json_agg(json_build_object('recordId',record_id,'revision',revision,'record',record) order by record_id,revision),'[]'::json) from public.result_history where session_id=p_session and (record->>'classId')::uuid=any(scope) and (enrollments is null or (record->>'enrollmentId')::uuid=any(enrollments)) and (p_class is null or (record->>'classId')::uuid=p_class)));
+ return json_build_object('schemaVersion',1,'records',(select coalesce(json_agg(record order by record_id),'[]'::json) from public.result_records where session_id=p_session and class_id=any(scope) and (enrollments is null or enrollment_id=any(enrollments)) and (p_class is null or class_id=p_class) and not (device and record->>'kind'='outcome')),
+ 'conflicts',(select coalesce(json_agg(json_build_object('id',id,'operation',operation,'current',(select rr.record from public.result_records rr where rr.session_id=p_session and rr.record_id=result_conflicts.operation->>'recordId'),'resolved',resolved) order by id),'[]'::json) from public.result_conflicts where session_id=p_session and class_id=any(scope) and (enrollments is null or (operation->>'enrollmentId')::uuid=any(enrollments)) and (p_class is null or class_id=p_class) and not (device and operation->>'kind'='outcome')),
+ 'history',(select coalesce(json_agg(json_build_object('recordId',record_id,'revision',revision,'record',record) order by record_id,revision),'[]'::json) from public.result_history where session_id=p_session and (record->>'classId')::uuid=any(scope) and (enrollments is null or (record->>'enrollmentId')::uuid=any(enrollments)) and (p_class is null or (record->>'classId')::uuid=p_class) and not (device and record->>'kind'='outcome')));
 end $$;
 create or replace function public.result_admin(p_session uuid,p_action text,p_body jsonb default '{}'::jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 declare c public.result_conflicts; rec jsonb; rev integer; success boolean; original jsonb;

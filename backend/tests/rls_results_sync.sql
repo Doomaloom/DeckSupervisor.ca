@@ -668,3 +668,71 @@ delete from public.session_instructors where id='50000000-0000-0000-0000-0000000
 commit;
 drop table audit_migration;
 select pg_temp.assert_true(not exists(select 1 from public.result_datasets) and not exists(select 1 from public.result_records) and not exists(select 1 from public.result_grants) and not exists(select 1 from public.instructor_classes where code like 'AUDIT-%'),'audit fixture removed');
+
+-- ===========================================================================
+-- Completion overrides (kind 'outcome'). supabase_results_outcomes.sql must be a
+-- no-op on top of the canonical file (same function bodies), and tablets (token
+-- callers) must never receive or write an outcome.
+-- ===========================================================================
+create temp table outcome_src as select proname,md5(prosrc) src from pg_proc where pronamespace='public'::regnamespace and proname in ('result_validate','result_apply','result_snapshot');
+\ir ../supabase_results_outcomes.sql
+select pg_temp.assert_true((select count(*) from pg_proc p join outcome_src o using(proname) where p.pronamespace='public'::regnamespace and md5(p.prosrc)=o.src)=3,'outcomes migration matches the canonical functions');
+select pg_temp.assert_true(has_function_privilege('authenticated','public.result_snapshot(uuid,uuid,text)','EXECUTE') and has_function_privilege('service_role','public.result_apply(uuid,jsonb,text)','EXECUTE') and not has_function_privilege('authenticated','public.result_validate(jsonb,uuid)','EXECUTE') and not has_function_privilege('anon','public.result_snapshot(uuid,uuid,text)','EXECUTE'),'outcomes migration keeps the result grants');
+drop table outcome_src;
+begin;
+insert into public.session_instructors(session_id,id,name,account_id,position) values('20000000-0000-0000-0000-000000000004','50000000-0000-0000-0000-0000000000c1','','00000000-0000-0000-0000-000000000007',98);
+insert into public.instructor_assignments(session_id,id,name,account_id,instructor_id) values('20000000-0000-0000-0000-000000000004','50000000-0000-0000-0000-0000000000c1','','00000000-0000-0000-0000-000000000007','50000000-0000-0000-0000-0000000000c1');
+insert into public.instructor_classes(id,session_id,assignment_id,code,level,start_time,end_time) values('60000000-0000-0000-0000-0000000000c1','20000000-0000-0000-0000-000000000004','50000000-0000-0000-0000-0000000000c1','OUTCOME-QA','Splash2','09:00','09:30');
+create function pg_temp.oop(n int,base int,payload jsonb,extra jsonb default '{}') returns jsonb language sql as $$select jsonb_build_object('operationId','7c000000-0000-0000-0000-'||lpad(n::text,12,'0'),'sessionId','20000000-0000-0000-0000-000000000004','datasetId','decksupervisor:80000000-0000-0000-0000-0000000000c1','classId','60000000-0000-0000-0000-0000000000c1','enrollmentId','90000000-0000-0000-0000-0000000000c1','recordId','outcome:90000000-0000-0000-0000-0000000000c1','kind','outcome','action','upsert','baseRevision',base,'lessonDate','2026-10-05','curriculumVersion','reportcards-1235f5a7e24f','payload',payload)||extra$$;
+create function pg_temp.ost(o jsonb,token text default null) returns text language sql as $$select result_apply('20000000-0000-0000-0000-000000000004',o,token)->>'status'$$;
+create function pg_temp.kinds(part text,token text default null) returns text[] language sql as $$select coalesce(array_agg(k order by k),'{}') from (select distinct coalesce(v->>'kind',v->'operation'->>'kind',v->'record'->>'kind') k from jsonb_array_elements(result_snapshot(case when token is null then '20000000-0000-0000-0000-000000000004'::uuid end,null,token)::jsonb->part) v) t$$;
+set role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}',true);
+select result_registry('20000000-0000-0000-0000-000000000004',jsonb_build_object('schemaVersion',1,'sessionId','20000000-0000-0000-0000-000000000004','datasetId','decksupervisor:80000000-0000-0000-0000-0000000000c1','courses',jsonb_build_array(jsonb_build_object('sourceId','outcome-course','classId','60000000-0000-0000-0000-0000000000c1','instructorId','50000000-0000-0000-0000-0000000000c1','lessonDates',jsonb_build_array('2026-10-05','2026-10-12'),'swimmers',jsonb_build_array(jsonb_build_object('sourceId','outcome-swimmer','enrollmentId','90000000-0000-0000-0000-0000000000c1','matchKey',repeat('c',64)))))));
+-- Supervisor (session owner) sets pass and a next level.
+select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(1,0,'{"pass":true,"nextLevel":"Splash4"}'))='accepted','supervisor saves a pass and next level override');
+select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(2,0,'{"status":"present"}',jsonb_build_object('kind','attendance','recordId','attendance:90000000-0000-0000-0000-0000000000c1:2026-10-05')))='accepted','attendance beside it');
+select pg_temp.assert_true((select bool_and(pg_temp.ost(o)='rejected') from (values
+ (pg_temp.oop(10,1,'{"pass":false}')),(pg_temp.oop(11,1,'{"pass":"true"}')),(pg_temp.oop(12,1,'{}')),(pg_temp.oop(13,1,'{"pass":true,"note":"DO-NOT-PERSIST"}')),
+ (pg_temp.oop(14,1,'{"nextLevel":"BronzeStar"}')),(pg_temp.oop(15,1,'{"nextLevel":4}')),(pg_temp.oop(16,1,'{"nextLevel":"Splash4:1"}')),
+ (pg_temp.oop(17,1,'{"pass":true}',jsonb_build_object('recordId','outcome:90000000-0000-0000-0000-000000000001'))),
+ (pg_temp.oop(18,1,'{"pass":true}',jsonb_build_object('recordId','b0000000-0000-0000-0000-000000000001'))),
+ (pg_temp.oop(19,1,'{"pass":true}',jsonb_build_object('lessonDate','2026-10-12'))),
+ (pg_temp.oop(20,1,'{"pass":true}',jsonb_build_object('lessonDate','2026-10-19'))),
+ (pg_temp.oop(21,1,'{"pass":true}',jsonb_build_object('curriculumVersion','not-a-version'))),
+ (pg_temp.oop(22,1,'{"pass":true}',jsonb_build_object('action','delete')))) t(o)),'malformed outcomes rejected: pass must be true, known level id only, strict keys, fixed identity and lesson date, empty deletion');
+reset role;
+select pg_temp.assert_true(not exists(select 1 from result_operations where operation::text like '%DO-NOT-PERSIST%') and not exists(select 1 from result_records where record::text like '%DO-NOT-PERSIST%'),'rejected outcome payload not stored');
+-- The class instructor edits it (revision rules as for attempts), a stale edit becomes a conflict.
+set role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000007","role":"authenticated"}',true);
+select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(30,1,'{"nextLevel":"Splash2B"}'))='accepted','class instructor changes the override');
+select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(31,1,'{"pass":true}'))='pending_review','stale outcome edit becomes a conflict');
+select pg_temp.assert_true(pg_temp.kinds('records')=array['attendance','outcome'] and pg_temp.kinds('conflicts')=array['outcome'] and pg_temp.kinds('history')=array['attendance','outcome'],'signed-in callers see outcome records, conflicts and history');
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000008","role":"authenticated"}',true);
+select pg_temp.denied($q$select pg_temp.ost(pg_temp.oop(32,2,'{"pass":true}'))$q$,'unassigned account cannot set an override');
+reset role;
+-- Tablets: the read token never sees outcomes (records, conflicts or history); the upload token cannot write one.
+set role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select result_mint('20000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000002',jsonb_build_object('datasetId','decksupervisor:80000000-0000-0000-0000-0000000000c1','instructorId','50000000-0000-0000-0000-0000000000c1','uploadHash',encode(sha256(convert_to('outcome-upload','UTF8')),'hex'),'readHash',encode(sha256(convert_to('outcome-read','UTF8')),'hex'),'courses',jsonb_build_array(jsonb_build_object('sourceId','outcome-course','classId','60000000-0000-0000-0000-0000000000c1','swimmers',jsonb_build_array(jsonb_build_object('sourceId','outcome-swimmer','enrollmentId','90000000-0000-0000-0000-0000000000c1'))))));
+select pg_temp.assert_true(pg_temp.kinds('records','outcome-read')=array['attendance'] and pg_temp.kinds('conflicts','outcome-read')='{}' and pg_temp.kinds('history','outcome-read')=array['attendance'],'tablet read token receives no outcome record, conflict or history');
+select pg_temp.assert_true(result_snapshot(null,null,'outcome-read')::text not like '%outcome%','nothing about outcomes in the tablet snapshot');
+select pg_temp.denied($q$select pg_temp.ost(pg_temp.oop(40,2,'{"pass":true}'),'outcome-upload')$q$,'tablet upload token cannot write an outcome');
+select pg_temp.denied($q$select pg_temp.ost(pg_temp.oop(41,0,'{"pass":true}',jsonb_build_object('enrollmentId','90000000-0000-0000-0000-0000000000c2','recordId','outcome:90000000-0000-0000-0000-0000000000c2')),'outcome-upload')$q$,'tablet upload token cannot create an outcome either');
+select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(42,1,'{"status":"absent"}',jsonb_build_object('kind','attendance','recordId','attendance:90000000-0000-0000-0000-0000000000c1:2026-10-05')),'outcome-upload')='accepted','tablet attendance still accepted');
+reset role;
+-- The supervisor resolves the conflict, then clears the override with a tombstone; signed-in reads show it deleted.
+set role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}',true);
+select result_admin('20000000-0000-0000-0000-000000000004','resolve',jsonb_build_object('id',(select value->>'id' from jsonb_array_elements(result_snapshot('20000000-0000-0000-0000-000000000004')::jsonb->'conflicts') where value->'operation'->>'kind'='outcome'),'choice','incoming','expectedRevision',2));
+select pg_temp.assert_true((select value->'payload' from jsonb_array_elements(result_snapshot('20000000-0000-0000-0000-000000000004')::jsonb->'records') where value->>'kind'='outcome')='{"pass":true}'::jsonb,'accepting the incoming outcome replaces the payload');
+select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(50,3,'{}',jsonb_build_object('action','delete')))='accepted','clearing both is a delete');
+select pg_temp.assert_true((select (value->>'deleted')::boolean from jsonb_array_elements(result_snapshot('20000000-0000-0000-0000-000000000004')::jsonb->'records') where value->>'kind'='outcome'),'cleared override is a tombstone');
+select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(51,4,'{"nextLevel":"Splash3"}'))='accepted','an override can be set again after clearing');
+reset role;
+set role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+select pg_temp.assert_true(result_snapshot(null,null,'outcome-read')::text not like '%outcome%','still nothing about outcomes for the tablet after resolution and deletion');
+reset role;
+rollback;
