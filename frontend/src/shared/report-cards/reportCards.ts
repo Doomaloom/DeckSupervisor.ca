@@ -1,6 +1,7 @@
 import curriculum from '../../features/results/curriculum.json';
 import type {ResultRecord} from '../../lib/resultsApi';
 import {toCurrentRecords} from '../../features/results/translate';
+import {levelName,levelPassed,type Outcome} from '../../features/results/outcomes';
 
 export type CardPage='outside'|'inside';
 export type CardRect={x:number;y:number;w:number;h:number};
@@ -49,8 +50,25 @@ export function recommendedNextLevel(map:ReportCardMap,levelComplete:boolean){
  const same=map.nextLevel.find(o=>o.level.toLowerCase()===map.level.toLowerCase());
  return levelComplete?map.nextLevel.find(o=>o!==same):same;
 }
+const levelKey=(level:string)=>level.toLowerCase().replace(/[^a-z0-9]/g,'');
+/**
+ * What the Recommended Next Level area shows. Without an override: the box of recommendedNextLevel (a pass counts as complete).
+ * With a `nextLevel` override: its box when the card prints one for that level, otherwise its name written below the card's boxes
+ * (one and a half box spacings under the last box, level with the boxes' left edge) and no box ticked. Cards with no boxes print nothing.
+ */
+export function nextLevelMark(map:ReportCardMap,levelComplete:boolean,outcome?:Outcome):{box?:ReportCardMap['nextLevel'][number];text?:CardPoint&{level:string;name:string}}{
+ if(!outcome?.nextLevel)return {box:recommendedNextLevel(map,levelPassed(levelComplete,outcome))};
+ const box=map.nextLevel.find(o=>levelKey(o.level)===levelKey(outcome.nextLevel!));
+ if(box)return {box};
+ const last=map.nextLevel.at(-1),before=map.nextLevel.at(-2);
+ if(!last)return {};
+ const gap=before&&before.page===last.page&&last.y>before.y?last.y-before.y:4;
+ const round=(v:number)=>Math.round(v*100)/100;
+ return {text:{page:last.page,x:round(last.x-1.2),y:round(last.y+gap*1.5),level:outcome.nextLevel,name:levelName(outcome.nextLevel)}};
+}
 
-export type ReportCardPrint={map:ReportCardMap;participant:string;instructor:string;date:string;session:string;marks:ReportCardMarks};
+/** `outcome`: the swimmer's completion override, which changes only the Recommended Next Level mark (never a skill box). */
+export type ReportCardPrint={map:ReportCardMap;participant:string;instructor:string;date:string;session:string;marks:ReportCardMarks;outcome?:Outcome};
 export type ReportCardPaper='blank'|'preprinted';
 const esc=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]!);
 const at=(p:CardPoint)=>`left:${p.x}%;top:${p.y}%`;
@@ -67,7 +85,7 @@ export function skillAchieved(map:ReportCardMap,skillId:string,marks:ReportCardM
  const onCard=Object.keys(map.criteria).filter(id=>id.startsWith(`${skillId}:`));
  return onCard.length?onCard.every(id=>marks.ticked.has(id)):marks.completeSkills.has(skillId);
 }
-/** What a printed card contains. `frontPage` false leaves out the outside page (inside pages only); `checkMarks` false prints no ticks (criteria, linked boxes, next level); `highlight` marks what is not achieved yet. The name/instructor/date/session fields always print on the pages that are printed. */
+/** What a printed card contains. `frontPage` false leaves out the outside page (inside pages only); `checkMarks` false prints no ticks (criteria, linked boxes, next level box or written next level); `highlight` marks what is not achieved yet. The name/instructor/date/session fields always print on the pages that are printed. */
 /** Adjustment for printing onto pre-printed cards: moves each side's marks (mm; right and down are positive) and stretches them across the width about the centre (percent, 100 = none). */
 export type ReportCardAlign={frontX:number;frontY:number;insideX:number;insideY:number;stretch:number};
 export type ReportCardContent={frontPage?:boolean;checkMarks?:boolean;highlight?:boolean;align?:ReportCardAlign};
@@ -79,7 +97,7 @@ export function buildReportCardHtml(cards:ReportCardPrint[],{paper,imageBase,tit
   return x||y||s!==1?` style="transform:translate(${x}mm,${y}mm) scaleX(${s})"`:'';
  };
  const page=(card:ReportCardPrint,side:CardPage)=>{
-  const {map,marks}=card,next=recommendedNextLevel(map,marks.levelComplete);
+  const {map,marks}=card,next=nextLevelMark(map,marks.levelComplete,card.outcome);
   const linked=(map.extraBoxes??[]).filter(b=>b.page===side&&linkedTicked(b,marks.ticked));
   // Highlights mark what is not achieved yet: unticked criteria and linked boxes, and the headings of unfinished skills.
   const areas=new Map<string,string>();
@@ -91,7 +109,8 @@ export function buildReportCardHtml(cards:ReportCardPrint[],{paper,imageBase,tit
   }
   const ticks=!checkMarks?[]:[...Object.entries(map.criteria).filter(([id,p])=>p.page===side&&marks.ticked.has(id)).map(([id,p])=>`<span class="rc-tick" data-criterion="${esc(id)}" style="${at(p)}">✓</span>`),
    ...linked.map(b=>`<span class="rc-tick" data-linked="${esc(b.ticksWith!.join(' '))}" style="${at(b)}">✓</span>`),
-   ...(next&&next.page===side?[`<span class="rc-tick rc-next" data-next-level="${esc(next.level)}" style="${at(next)}">✓</span>`]:[])];
+   ...(next.box&&next.box.page===side?[`<span class="rc-tick rc-next" data-next-level="${esc(next.box.level)}" style="${at(next.box)}">✓</span>`]:[]),
+   ...(next.text&&next.text.page===side?[`<span class="rc-field rc-next-text" data-next-level-text="${esc(next.text.level)}" style="${at(next.text)}">${esc(next.text.name)}</span>`]:[])];
   const fields=(['participant','instructor','date','session'] as const).flatMap(name=>{const p=map.fields[name];return p&&p.page===side?[`<span class="rc-field" data-field="${name}" style="${at(p)}">${esc(card[name])}</span>`]:[]});
   return `<section class="rc-page" data-level="${esc(map.level)}" data-side="${side}"><div class="rc-sheet"${sheetStyle(side)}>${paper==='blank'?`<img class="rc-scan" alt="" src="${esc(imageBase+map.images[side])}">`:''}${[...areas.values()].join('')}${fields.join('')}${ticks.join('')}</div></section>`;
  };

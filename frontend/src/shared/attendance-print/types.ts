@@ -19,6 +19,8 @@ export type AttendancePrintStudent = {
         successfulAttempts: Record<string, number>;
         /** Successful attempts per current curriculum skill; decides Complete/Incomplete and Register in. Derived from the column counts when absent. */
         currentAttempts?: Record<string, number>;
+        /** The instructor's completion override: `pass` counts the level as complete, `nextLevel` (a curriculum level id) replaces Register in. */
+        outcome?: { pass?: boolean; nextLevel?: string };
     };
 };
 

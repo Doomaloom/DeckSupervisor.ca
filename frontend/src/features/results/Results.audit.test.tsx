@@ -251,7 +251,7 @@ it('marks attendance with the contract record ID and first-revision base, then c
 const DATE2='2026-09-11';
 /** The fake server keeps what it accepts (upsert by record id) and answers with the revision it assigned; works for attendance and attempts. */
 const storeOne=(op:any)=>{const prev=server.results.records.find(r=>r.recordId===op.recordId),revision=(prev?.revision??0)+1;
- server.results={...server.results,records:[...server.results.records.filter(r=>r.recordId!==op.recordId),{...op,revision,deleted:false,success:(op.payload.results??[]).every((x:any)=>x.status==='successful'),updatedAt:op.payload.submittedAt??'2026-09-04T13:00:00Z'}]};
+ server.results={...server.results,records:[...server.results.records.filter(r=>r.recordId!==op.recordId),{...op,revision,deleted:op.action==='delete',success:(op.payload.results??[]).every((x:any)=>x.status==='successful'),updatedAt:op.payload.submittedAt??'2026-09-04T13:00:00Z'}]};
  return {operationId:op.operationId,status:'accepted',revision};};
 // Like the server: every operation of the request is stored and answered with its own receipt.
 const store=(c:Call)=>({status:200,body:{schemaVersion:1,receipts:c.body.operations.map(storeOne)}});
@@ -688,6 +688,60 @@ describe('per-student popup: skills save by themselves',()=>{
   expect(within(markDialog('Harrold')).getByRole('tab',{name:'Skills'})).toHaveAttribute('aria-selected','true');
   expect(within(markDialog('Harrold')).getByRole('checkbox',{name:SK['Splash1:2']})).toBeChecked();expect(within(markDialog('Harrold')).getByText(/pending change/)).toBeVisible();
  });
+describe('per-student popup: completion overrides',()=>{
+ const skillsTab=async(user:ReturnType<typeof userEvent.setup>,dialog:HTMLElement)=>{await user.click(within(dialog).getByRole('tab',{name:'Skills'}));return dialog;};
+ const passBox=(dialog:HTMLElement)=>within(within(dialog).getByRole('region',{name:'Completion'})).getByRole('checkbox',{name:'Pass this level even though some skills are not complete'});
+ const nextLevel=(dialog:HTMLElement)=>within(within(dialog).getByRole('region',{name:'Completion'})).getByRole('combobox',{name:'Recommended next level'});
+ it('saves a pass and a next level with the ticks in the one request, shows it on the class card and prints it on the report card without ticking unearned boxes',async()=>{
+  markableTwo();server.submit=store;mocks.cards.mockReset().mockResolvedValue(undefined);
+  const user=userEvent.setup();show(false);const dialog=await skillsTab(user,await openMark(user));
+  await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']}));
+  await user.click(passBox(dialog));await user.selectOptions(nextLevel(dialog),'Splash3');
+  await user.click(within(dialog).getByRole('button',{name:'Next student: Johnny'}));
+  await screen.findByRole('dialog',{name:'Mark student: Johnny'});
+  expect(sent('POST','/results')).toHaveLength(1);
+  const ops=sent('POST','/results')[0].body.operations;
+  expect(ops.map((o:any)=>o.kind)).toEqual(['attempt','attempt','attempt','outcome']);
+  expect(ops[3]).toEqual({operationId:expect.any(String),sessionId:session.id,datasetId:'synthetic-dataset',classId:'class-one',enrollmentId:'enrollment-h',recordId:'outcome:enrollment-h',kind:'outcome',action:'upsert',baseRevision:0,lessonDate:DATE,curriculumVersion:V,payload:{pass:true,nextLevel:'Splash3'}});
+  await user.click(within(markDialog('Johnny')).getByRole('button',{name:'Close marking'}));
+  expect(within(cardRow('Harrold')).getByText(/Passed by the instructor · Recommended next level: Splash 3/)).toBeVisible();
+  await printVia(user,'Print report card for Harrold','report');
+  await waitFor(()=>expect(mocks.cards).toHaveBeenCalledTimes(1));
+  const doc=new DOMParser().parseFromString(mocks.cards.mock.calls[0][0],'text/html');
+  // Splash 3 has no box on this (Splash 1) card: written as text, no next level box ticked, and the only skill box is the earned one.
+  expect([...doc.querySelectorAll('[data-next-level]')]).toHaveLength(0);
+  expect(doc.querySelector('[data-next-level-text]')?.textContent).toBe('Splash 3');
+  expect([...doc.querySelectorAll('[data-criterion]')].map(e=>e.getAttribute('data-criterion'))).toEqual([]);
+  expectNoPersonalData();
+ });
+ it('before the server accepts overrides: saves the ticks, explains in plain words, puts the override back and then lets the swimmer go',async()=>{
+  markableTwo();
+  // What the current database does: every outcome operation is refused on its own, the other operations are saved.
+  server.submit=c=>({status:200,body:{schemaVersion:1,receipts:c.body.operations.map((op:any)=>op.kind==='outcome'?{operationId:op.operationId,status:'rejected',revision:0,reason:'invalid_operation'}:storeOne(op))}});
+  const user=userEvent.setup();show(false);const dialog=await skillsTab(user,await openMark(user));
+  await user.click(within(dialog).getByRole('checkbox',{name:SK['Splash1:2']}));await user.click(passBox(dialog));
+  await user.click(within(dialog).getByRole('button',{name:'Next student: Johnny'}));
+  expect(await within(markDialog('Harrold')).findByRole('alert')).toHaveTextContent('Saved the skill ticks for Harrold, but not the pass or next level choice: the server does not accept these choices yet.');
+  await waitFor(()=>expect(passBox(markDialog('Harrold'))).not.toBeChecked());
+  expect(within(markDialog('Harrold')).getByRole('checkbox',{name:SK['Splash1:2']})).toBeChecked();
+  expect(within(markDialog('Harrold')).getByText(/No pending changes/)).toBeVisible();
+  expect(server.results.records.filter(r=>r.enrollmentId==='enrollment-h'&&r.payload.skillId==='Splash1:2')).toHaveLength(3);
+  expect(server.results.records.some(r=>r.kind==='outcome')).toBe(false);
+  await user.click(within(markDialog('Harrold')).getByRole('button',{name:'Next student: Johnny'}));
+  await screen.findByRole('dialog',{name:'Mark student: Johnny'});
+  expect(sent('POST','/results')).toHaveLength(1);
+  // An override alone gets its own sentence; attendance taps are unaffected.
+  await user.click(passBox(markDialog('Johnny')));
+  await user.click(within(markDialog('Johnny')).getByRole('tab',{name:'Attendance'}));
+  expect(await within(markDialog('Johnny')).findByRole('alert')).toHaveTextContent('The pass or next level choice for Johnny was not saved: the server does not accept these choices yet.');
+  await waitFor(()=>expect(passBox(markDialog('Johnny'))).not.toBeChecked());
+  await user.click(within(markDialog('Johnny')).getByRole('tab',{name:'Attendance'}));
+  await waitFor(()=>expect(within(markDialog('Johnny')).getByRole('tab',{name:'Attendance'})).toHaveAttribute('aria-selected','true'));
+  await user.click(dayBtn(markDialog('Johnny'),1,'Fri Sep 4','present'));
+  await waitFor(()=>expect(sent('POST','/results')).toHaveLength(3));
+  expect(sent('POST','/results')[2].body.operations).toEqual([expect.objectContaining({kind:'attendance',enrollmentId:'enrollment-j',payload:{status:'present'}})]);
+ });
+});
 it('shows only the classes linked to the signed-in account in the Instructor view', async()=>{
  server.registry!.courses.push({sourceId:courseSourceId(session.id,'other'),classId:'class-two',instructorId:'instructor-two',lessonDates:[DATE],swimmers:[]});
  const ids=()=>[...document.querySelectorAll('[data-component="results-class-card"]')].map(e=>e.getAttribute('data-class-id'));

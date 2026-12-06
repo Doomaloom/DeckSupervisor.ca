@@ -107,3 +107,15 @@ describe('report cards for a class with swimmers who cannot be printed',()=>{
   expect(()=>buildCompletedClass({course,swimmers:mixed,data:data(oldRecords)})).toThrow('Load and reconcile every student name before printing.');
  });
 });
+
+describe('completion overrides',()=>{
+ const override=(payload:ResultRecord['payload'],over:Partial<ResultRecord>={}):ResultRecord=>({...rec('x',[]),recordId:'outcome:enr',kind:'outcome',curriculumVersion:NEW,payload,success:false,...over});
+ it('hands the saved override to the completed sheet and the report card, and nothing when it was cleared',()=>{
+  const [item]=buildCompletedClass({course,swimmers,data:data([...oldRecords,override({pass:true,nextLevel:'Splash3'})])});
+  expect(item.roster.students[0].results?.outcome).toEqual({pass:true,nextLevel:'Splash3'});
+  const [card]=buildReportCards({course,swimmers,data:data([override({pass:true})]),session:'Fall',curriculumVersion:NEW}).items;
+  expect(card.outcome).toEqual({pass:true});expect(card.marks.ticked.size).toBe(0);
+  expect(buildCompletedClass({course,swimmers,data:data([...oldRecords,override({},{deleted:true,action:'delete'})])})[0].roster.students[0].results).not.toHaveProperty('outcome');
+  expect(buildReportCards({course,swimmers,data:data([override({},{deleted:true,action:'delete'})]),session:'Fall',curriculumVersion:NEW}).items[0]).not.toHaveProperty('outcome');
+ });
+});

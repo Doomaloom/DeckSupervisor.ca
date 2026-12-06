@@ -9,7 +9,9 @@ export type ClassCardSwimmer={enrollmentId:string;name:string;active:boolean;pre
  /** No report card can be marked for this swimmer (unresolved name or level, unsupported level, a level without skills): their Skills tab explains why, and they are not counted on the report card line. */
  unmarkable?:boolean;
  /** Why no report card can be printed for this swimmer (shown on the disabled Print button); empty when one can. */
- noCard?:string};
+ noCard?:string;
+ /** The swimmer's completion override in words (empty when there is none). */
+ outcome?:string};
 export type ResultsClassCardProps={
  classId:string;code:string;title:string;instructor:string;lessonDates:string[];swimmers:ClassCardSwimmer[];busy:boolean;
  /** Opens the print popup on the whole class. */onPrint:()=>void;/** Opens the print popup on one swimmer (report card only). */onPrintStudent?:(enrollmentId:string)=>void;/** The instructor line is dropped on phones when it would always say the same name. */hideInstructorOnPhone?:boolean;onOpen:(enrollmentId:string)=>void;/** Opens the student popup on one swimmer. */onMark?:(enrollmentId:string)=>void;/** Opens the student popup on the first active swimmer. */onMarkClass?:()=>void;onAttendance:(enrollmentId:string,date:string,status:'present'|'absent'|'unmarked')=>void;
@@ -23,7 +25,7 @@ export function ResultsClassCard({classId,code,title,instructor,lessonDates,swim
  const [date,setDate]=useState('');
  const active=swimmers.filter(s=>s.active),inactive=swimmers.filter(s=>!s.active),markable=active.filter(s=>!s.unmarkable),withoutCard=active.length-markable.length;
  const row=(s:ClassCardSwimmer)=><li key={s.enrollmentId} data-component="results-student-row" className="grid grid-cols-[1fr_auto] items-center gap-2 py-2">
-  <div className="min-w-0"><strong className="text-base text-text">{s.name}</strong><p className="text-xs text-secondary/80 max-md:hidden">Present {s.present} · Absent {s.absent} · {s.mastered} {s.mastered===1?'skill':'skills'} at 3 / 3</p></div>
+  <div className="min-w-0"><strong className="text-base text-text">{s.name}</strong><p className="text-xs text-secondary/80 max-md:hidden">Present {s.present} · Absent {s.absent} · {s.mastered} {s.mastered===1?'skill':'skills'} at 3 / 3{s.outcome?` · ${s.outcome}`:''}</p></div>
   <div className="flex flex-wrap items-center gap-2">
    {date&&s.active&&<select aria-label={`Attendance for ${s.name}`} className={`${selectClass} w-auto max-lg:text-base max-md:hidden`} disabled={busy} value={s.attendance(date)} onChange={e=>onAttendance(s.enrollmentId,date,e.target.value as 'present'|'absent'|'unmarked')}><option value="unmarked">Unmarked</option><option value="present">Present</option><option value="absent">Absent</option></select>}
    {WEB_MARKING_ENABLED&&onMark&&s.active&&<button type="button" className={progressButtonClass} aria-label={`Mark ${s.name}`} onClick={()=>onMark(s.enrollmentId)}><PencilSquareIcon aria-hidden="true" className="h-4 w-4"/>Mark</button>}

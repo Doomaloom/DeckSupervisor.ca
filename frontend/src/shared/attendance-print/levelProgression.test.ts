@@ -39,3 +39,12 @@ describe('level progression', () => {
         expect(levelResult('ParentandTot2', {}).registerIn).toBe('PT2');
     });
 });
+
+describe('completion overrides', () => {
+    it('counts a pass as complete and writes an overridden next level in Register in', () => {
+        expect(levelResult('Splash3', {}, { pass: true })).toEqual({ complete: true, result: 'C', registerIn: 'S4' });
+        expect(levelResult('Splash3', {}, { nextLevel: 'Splash6' })).toEqual({ complete: false, result: 'I', registerIn: 'S6' });
+        expect(levelResult('Splash3', all('Splash3'), { nextLevel: 'TeenAdult1' })).toEqual({ complete: true, result: 'C', registerIn: 'SA1' });
+        expect(levelResult('Splash3', {}, {})).toEqual({ complete: false, result: 'I', registerIn: 'S3' });
+    });
+});

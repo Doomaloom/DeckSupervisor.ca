@@ -44,6 +44,19 @@ describe('completed historical attendance sheets', () => {
         expect(outcome(rows[1])).toEqual(['C', 'S2A']);
         expect((rows[1].querySelector('[data-result]') as HTMLElement).dataset.result).toBe('C');
     });
+    it('writes C for a swimmer the instructor passed and the overridden next level, without adding skill checks', async () => {
+        const r = roster();
+        r.students.push({name:'Passed Swimmer', enrollmentId:'enrollment-2', results:{attendance:{}, successfulAttempts:{'Splash1:1':1}, currentAttempts:{}, outcome:{pass:true}}});
+        r.students.push({name:'Skipping Swimmer', enrollmentId:'enrollment-3', results:{attendance:{}, successfulAttempts:{}, currentAttempts:{}, outcome:{nextLevel:'Splash3'}}});
+        const document = await buildAttendancePrintDocument({template:'Splash1', roster:r});
+        const outcome = (row: Element) => [...row.querySelectorAll('svg[data-mark="text"]')].map(svg => svg.getAttribute('data-text'));
+        const rows = [...document.querySelectorAll('[data-generated-attendance-row]')];
+        expect(outcome(rows[1])).toEqual(['C', 'S2A']);
+        expect(outcome(rows[2])).toEqual(['I', 'S3']);
+        expect([...rows[1].querySelectorAll('[data-earned-checks]')].map(cell => cell.querySelectorAll('svg[data-mark="check"]').length).reduce((a, b) => a + b, 0)).toBe(1);
+        r.students[2].results!.outcome = {nextLevel:'Nowhere'};
+        await expect(buildAttendancePrintDocument({template:'Splash1', roster:r})).rejects.toThrow('is not a level that can be written in Register in');
+    });
     it('derives the level result from the column counts when a roster has no current-skill counts', async () => {
         const r = roster();
         const columns = (manifest.levels as Record<string, {skillIds: string[]}[]>).Splash1.flatMap(column => column.skillIds);

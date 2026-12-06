@@ -1,8 +1,9 @@
 export type ResultIdentity = {sourceId:string;enrollmentId:string;matchKey:string;matchKeys?:string[];active?:boolean};
 export type ResultCourse = {sourceId:string;classId:string;instructorId:string;lessonDates:string[];swimmers:ResultIdentity[]};
 export type ResultRegistry = {schemaVersion:1;sessionId:string;datasetId:string;courses:ResultCourse[]};
-export type ResultPayload = {status?:'present'|'absent'|'unmarked';skillId?:string;createdAt?:string;submittedAt?:string;results?:{subskillId:string;status:'successful'|'not_yet'}[];timed?:{lapsRequired:number;lapsCompleted:number;elapsedMs:number}};
-export type ResultOperation = {operationId:string;sessionId:string;datasetId:string;classId:string;enrollmentId:string;recordId:string;kind:'attendance'|'attempt';action:'upsert'|'delete';baseRevision:number;lessonDate:string;curriculumVersion:string;payload:ResultPayload};
+export type ResultPayload = {status?:'present'|'absent'|'unmarked';skillId?:string;createdAt?:string;submittedAt?:string;results?:{subskillId:string;status:'successful'|'not_yet'}[];timed?:{lapsRequired:number;lapsCompleted:number;elapsedMs:number};
+ /** `outcome` records only (see features/results/outcomes.ts). */pass?:true;nextLevel?:string};
+export type ResultOperation = {operationId:string;sessionId:string;datasetId:string;classId:string;enrollmentId:string;recordId:string;kind:'attendance'|'attempt'|'outcome';action:'upsert'|'delete';baseRevision:number;lessonDate:string;curriculumVersion:string;payload:ResultPayload};
 export type ResultRecord = ResultOperation & {revision:number;deleted:boolean;success:boolean;updatedAt:string};
 export type ResultConflict = {id:string;operation:ResultOperation;current:ResultRecord|null;resolved:boolean};
 export type Results = {schemaVersion:1;records:ResultRecord[];conflicts:ResultConflict[];history:{recordId:string;revision:number;record:ResultRecord}[]};

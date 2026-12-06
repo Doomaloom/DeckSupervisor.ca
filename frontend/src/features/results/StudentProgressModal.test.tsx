@@ -17,3 +17,10 @@ it('names skills in the current curriculum unless a version is given',()=>{
  expect(skillName('LittleSplash1:1',OLD)).toBe('Enter and Exit Shallow Water (Assisted)');
  expect(skillName(undefined)).toBe('Unknown skill');
 });
+it('shows a completion override as such, not as a broken attempt',()=>{
+ const {unmount}=render(<RecordValue value={{...op(NEW),kind:'outcome',recordId:'outcome:e',payload:{pass:true,nextLevel:'Splash2A'}}}/>);
+ expect(screen.getByText('Completion override: Passed by the instructor · Recommended next level: Splash 2A')).toBeVisible();
+ expect(screen.queryByText('Unknown skill')).not.toBeInTheDocument();unmount();
+ render(<RecordValue value={{...op(NEW),kind:'outcome',recordId:'outcome:e',action:'delete',payload:{}}}/>);
+ expect(screen.getByText('Deleted')).toBeVisible();
+});

@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {ActionButton,ModalShell,Select,TextInput} from '../../general-components';
 import type * as api from '../../lib/resultsApi';
 import {criterionNameFor,skillNameFor} from './translate';
+import {describeOutcome} from './outcomes';
 
 /** Labels come from the curriculum version the record was saved in (the current one when no version is given). */
 export const skillName=(id?:string,version?:string)=>id?skillNameFor(version,id):'Unknown skill';
@@ -11,6 +12,7 @@ const attendanceLabel={present:'Present',absent:'Absent',unmarked:'Unmarked'} as
 export function RecordValue({value}:{value:api.ResultOperation|null}){
  if(!value)return <p>No accepted record</p>;
  if(value.action==='delete')return <p>Deleted</p>;
+ if(value.kind==='outcome')return <p>Completion override: {describeOutcome(value.payload)||'none'}</p>;
  return value.kind==='attendance'?<p>Attendance: {value.payload.status}</p>:<div><p>{skillName(value.payload.skillId,value.curriculumVersion)}</p><ul>{value.payload.results?.map(c=><li key={c.subskillId}>{criterionName(c.subskillId,value.curriculumVersion)}: {c.status==='successful'?'Successful':'Not yet'}</li>)}</ul>{value.payload.timed&&<p>{value.payload.timed.lapsCompleted} of {value.payload.timed.lapsRequired} laps in {(Math.floor(value.payload.timed.elapsedMs/100)/10).toFixed(1)} seconds</p>}</div>;
 }
 function AttemptEditor({record,busy,onSave}:{record:api.ResultRecord;busy:boolean;onSave:(payload:api.ResultPayload)=>void}){

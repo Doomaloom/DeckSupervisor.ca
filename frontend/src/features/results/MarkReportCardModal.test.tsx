@@ -241,3 +241,56 @@ describe('closing and moving between students',()=>{
   expect(screen.getByText('Now marking Dan Lee, student 4 of 9')).toBeInTheDocument();expect(screen.getByText('Student 4 of 9')).toBeVisible();
  });
 });
+
+describe('completion overrides',()=>{
+ const completion=()=>screen.getByRole('region',{name:'Completion'});
+ const passBox=()=>within(completion()).queryByRole('checkbox',{name:'Pass this level even though some skills are not complete'}) as HTMLInputElement|null;
+ const nextLevel=()=>within(completion()).getByRole('combobox',{name:'Recommended next level'}) as HTMLSelectElement;
+ const outcomeRecord=(payload:ResultRecord['payload']):ResultRecord=>({...attempt('Splash1:1',99),recordId:`outcome:${ENR}`,kind:'outcome',lessonDate:'2025-05-08',payload,revision:4,success:false});
+ it('offers a pass while the level is not complete and an automatic or chosen next level, saved with the ticks in one plan',async()=>{
+  const user=userEvent.setup(),props=show();
+  expect(passBox()).not.toBeChecked();expect(nextLevel().value).toBe('');
+  expect(within(completion()).getByRole('option',{name:'Automatic (Splash 1)'})).toBeInTheDocument();
+  expect(within(completion()).getAllByRole('option').length).toBe(23);
+  await user.click(passBox()!);
+  expect(within(completion()).getByRole('option',{name:'Automatic (Splash 2A)'})).toBeInTheDocument(); // a pass moves the automatic recommendation on
+  await user.selectOptions(nextLevel(),'Splash3');
+  await user.click(box(skillSection('Splash1:1'),skills['Splash1:1']));
+  expect(screen.getByText(/pending change/)).toHaveTextContent(`${idsOf('Splash1:1').length+1} pending changes`);
+  await user.click(next());
+  await waitFor(()=>expect(props.onNavigate).toHaveBeenCalledWith('e-dan'));
+  const plan=(props.onSaveMarks as ReturnType<typeof vi.fn>).mock.calls[0][0];
+  const op=plan.operations.find((o:{kind:string})=>o.kind==='outcome');
+  expect(plan.operations).toHaveLength(4);expect(plan.outcomeOperationId).toBe(op.operationId);
+  expect(op).toMatchObject({recordId:`outcome:${ENR}`,action:'upsert',baseRevision:0,lessonDate:'2025-05-01',payload:{pass:true,nextLevel:'Splash3'}});
+ });
+ it('starts from the saved override, says when the skills already complete the level, and clears it as a delete',async()=>{
+  const user=userEvent.setup(),all=Object.keys(skills).filter(k=>k.startsWith('Splash1:')).flatMap(s=>three(s));
+  const props=show({records:[...all,outcomeRecord({pass:true,nextLevel:'Splash4'})]});
+  expect(passBox()).toBeNull();expect(within(completion()).getByText('Level complete from the skills.')).toBeVisible();
+  expect(nextLevel().value).toBe('Splash4');
+  await user.selectOptions(nextLevel(),'');
+  expect(screen.getByText(/pending change/)).toHaveTextContent('1 pending change');
+  await user.click(next());
+  await waitFor(()=>expect(props.onNavigate).toHaveBeenCalled());
+  // The stored pass stays (the skills complete the level anyway); only the next level is cleared.
+  expect((props.onSaveMarks as ReturnType<typeof vi.fn>).mock.calls[0][0].operations).toEqual([expect.objectContaining({action:'upsert',baseRevision:4,lessonDate:'2025-05-08',payload:{pass:true}})]);
+ });
+ it('clears an override completely with a delete',async()=>{
+  const user=userEvent.setup(),props=show({records:[outcomeRecord({pass:true})]});
+  expect(passBox()).toBeChecked();
+  await user.click(passBox()!);await user.click(next());
+  await waitFor(()=>expect(props.onNavigate).toHaveBeenCalled());
+  expect((props.onSaveMarks as ReturnType<typeof vi.fn>).mock.calls[0][0].operations).toEqual([expect.objectContaining({action:'delete',baseRevision:4,payload:{}})]);
+ });
+ it('when the server refuses only the override, stays on the swimmer and puts the override back to what is saved, so the swimmer can then be left',async()=>{
+  const user=userEvent.setup(),onSaveMarks=vi.fn(async()=>'outcome_refused' as const),props=show({onSaveMarks});
+  await user.click(passBox()!);
+  await user.click(next());
+  await waitFor(()=>expect(onSaveMarks).toHaveBeenCalledTimes(1));
+  await waitFor(()=>expect(passBox()).not.toBeChecked());
+  expect(props.onNavigate).not.toHaveBeenCalled();expect(screen.getByText(/pending change|No pending changes/)).toHaveTextContent('No pending changes');
+  await user.click(next());
+  await waitFor(()=>expect(props.onNavigate).toHaveBeenCalledWith('e-dan'));expect(onSaveMarks).toHaveBeenCalledTimes(1);
+ });
+});

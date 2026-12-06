@@ -50,13 +50,14 @@ function translateAttempt(old:ResultRecord,skillId:string):CurrentRecord{
 
 /**
  * The records every result computation reads: current-version records pass through, previous-version attempts become
- * virtual current attempts (`translatedFrom` = the original recordId), attendance is unchanged and records of any other
- * version are ignored. Deleted records stay in the list, flagged, so consumers apply their own deleted rule.
+ * virtual current attempts (`translatedFrom` = the original recordId), attendance and outcome records are unchanged and attempts of
+ * any other version are ignored. Deleted records stay in the list, flagged, so consumers apply their own deleted rule.
  */
 export function toCurrentRecords(records:ResultRecord[]):CurrentRecord[]{
  const out:CurrentRecord[]=[];
  for(const r of records){
-  if(r.kind==='attendance'){out.push(r);continue;}
+  // Attendance and completion overrides (outcome) are not skill results: unchanged, whatever their version.
+  if(r.kind!=='attempt'){out.push(r);continue;}
   if(r.curriculumVersion===current.version){out.push(r);continue;}
   if(r.curriculumVersion!==migration.from||!r.payload.skillId)continue;
   for(const skillId of newSkillsOf.get(r.payload.skillId)??[])out.push(translateAttempt(r,skillId));

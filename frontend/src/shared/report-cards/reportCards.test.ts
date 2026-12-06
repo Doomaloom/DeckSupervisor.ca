@@ -111,3 +111,32 @@ describe('content options',()=>{
   expect(sheets({align:{frontX:0,frontY:1.5,insideX:-0.5,insideY:0,stretch:100.6}})).toEqual(['transform:translate(0mm,1.5mm) scaleX(1.006)','transform:translate(-0.5mm,0mm) scaleX(1.006)']);
  });
 });
+
+describe('completion overrides on the card',()=>{
+ const marks={ticked:new Set(['Splash1:1:1']),completeSkills:new Set<string>(),levelComplete:false};
+ const doc=(outcome?:{pass?:boolean;nextLevel?:string},m:ReportCardMap=map,checkMarks=true)=>new DOMParser().parseFromString(buildReportCardHtml([{map:m,participant:'A',instructor:'B',date:'',session:'',marks,...(outcome?{outcome}:{})}],{paper:'preprinted',imageBase:'',title:'',checkMarks}),'text/html');
+ const next=(d:Document)=>[...d.querySelectorAll<HTMLElement>('[data-next-level]')].map(e=>e.dataset.nextLevel);
+ const text=(d:Document)=>[...d.querySelectorAll<HTMLElement>('[data-next-level-text]')].map(e=>[e.dataset.nextLevelText,e.textContent,e.getAttribute('style')]);
+ const criteria=(d:Document)=>[...d.querySelectorAll<HTMLElement>('[data-criterion]')].map(e=>e.dataset.criterion);
+ it('a pass ticks the next level box but no skill box that was not earned',()=>{
+  expect(next(doc())).toEqual(['Splash1']);
+  const passed=doc({pass:true});
+  expect(next(passed)).toEqual(['Splash2A']);expect(criteria(passed)).toEqual(['Splash1:1:1']);expect(text(passed)).toEqual([]);
+ });
+ it('an overridden next level ticks its box when the card prints one (matching card spelling), otherwise writes its name below the boxes and ticks nothing',()=>{
+  expect(next(doc({nextLevel:'Splash1'}))).toEqual(['Splash1']);
+  expect(next(doc({pass:true,nextLevel:'Splash1'}))).toEqual(['Splash1']);
+  const skip=doc({nextLevel:'Splash4'});
+  expect(next(skip)).toEqual([]);
+  expect(text(skip)).toEqual([['Splash4','Splash 4','left:35.5%;top:30.3%']]); // last box 36.7/24.3, boxes 4 apart: 1.5 spacings lower
+  expect(skip.querySelector('[data-next-level-text]')?.closest('[data-side]')?.getAttribute('data-side')).toBe('outside');
+  expect(skip.querySelector('[data-next-level-text]')?.classList.contains('rc-field')).toBe(true); // written like the name and date
+  const bronze:ReportCardMap={...map,level:'Splash9',nextLevel:[{level:'Splash9',page:'outside',x:38,y:22},{level:'Bronze Star',page:'outside',x:38,y:26}]};
+  expect(next(doc({nextLevel:'BronzeStar'},bronze))).toEqual(['Bronze Star']);
+ });
+ it('prints no written level without check marks, and nothing on a card without next level boxes',()=>{
+  expect(text(doc({nextLevel:'Splash4'},map,false))).toEqual([]);expect(next(doc({pass:true},map,false))).toEqual([]);
+  const none=doc({nextLevel:'Splash4'},{...map,nextLevel:[]});
+  expect(text(none)).toEqual([]);expect(next(none)).toEqual([]);
+ });
+});

@@ -21,7 +21,8 @@ export function currentCardTicks(records:ResultRecord[],levelId:string,version:s
  return reportCardMarks(scope?records.filter(r=>r.classId===scope.classId&&r.enrollmentId===scope.enrollmentId):records,levelId,version).ticked;
 }
 
-export type CardMarkPlan={possible:boolean;operations:ResultOperation[];changes:string[];warnings:string[]};
+/** `outcomeOperationId`: the operation in `operations` that saves the swimmer's completion override (see outcomes.ts), when it changed. */
+export type CardMarkPlan={possible:boolean;operations:ResultOperation[];changes:string[];warnings:string[];outcomeOperationId?:string};
 export type CardMarkInput={records:ResultRecord[];classId:string;enrollmentId:string;levelId:string;
  /** Criterion ids that should be ticked on this level's card afterwards. */
  desired:Set<string>;context:FixContext};

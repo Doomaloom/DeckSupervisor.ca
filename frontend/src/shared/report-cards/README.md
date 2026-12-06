@@ -64,6 +64,10 @@ All `x`/`y` are percentages of the landscape page (0–100, origin top left). Ti
 - `nextLevel`: every "Recommended Next Level" box on the card, with the curriculum level it names
   (`level` may be a name outside the curriculum, such as `"Swim Patrol"`, written as on the card).
 - `criteria`: every subskill of the level in the current catalog (each has a box on the card).
+- Completion overrides (`features/results/outcomes.ts`): a swimmer passed by the instructor gets the next level box as if complete.
+  A chosen next level ticks its box when `nextLevel` has one (names compared ignoring case, spaces and punctuation, so `BronzeStar`
+  matches `"Bronze Star"`); otherwise its name is written like the `fields` text, one and a half box spacings below the last box and
+  1.2 to the left of its centre, and no box is ticked. Cards without `nextLevel` boxes (Parent and Tot) print nothing for it.
 - `unmapped` (always empty now) / `extraBoxes`: boxes with no subskill of their own, such as the shared Water Smart participation box.
 - An `extraBoxes` entry may add `"ticksWith": ["<criterionId>", …]` (and `"match": "any"`; default `"all"`) so a box the
   curriculum folds into other criteria still ticks: the Water Smart participation box ticks with any of the `…:1`

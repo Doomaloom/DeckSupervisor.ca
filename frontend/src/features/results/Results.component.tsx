@@ -31,7 +31,10 @@ import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from '.
 import {buildSessionTitle} from '../decksupervisor/Print/utils/printPayloads';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
 import {findCurriculumLevel} from '../instructor/LessonPlans/lessonSkills';
+import {describeOutcome,hasOutcome,outcomeOf} from './outcomes';
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:String(e);
+/** The server refused only the completion override (until backend/supabase_results_outcomes.sql is applied it refuses every one); the rest saved. */
+class OutcomeRefused extends Error{}
 /** New marks, attendance and fixes save in the current curriculum version; older results are translated when read (see translate.ts). */
 const V=CURRENT_CURRICULUM_VERSION;
 // A whole-session snapshot grows with every record and revision and outgrows the database's
@@ -114,10 +117,11 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
  const markedSwimmers=useMemo(()=>{
   const out=new Set<string>();if(!WEB_MARKING_ENABLED||!registry)return out;
   const byEnrollment=new Map<string,api.ResultRecord[]>();for(const r of records){const list=byEnrollment.get(r.enrollmentId);if(list)list.push(r);else byEnrollment.set(r.enrollmentId,[r]);}
-  for(const c of registry.courses)for(const s of c.swimmers){if(s.active===false)continue;const level=levelFor(s.enrollmentId),mine=byEnrollment.get(s.enrollmentId);if(level&&mine&&currentCardTicks(mine,level,V,{classId:c.classId,enrollmentId:s.enrollmentId}).size>0)out.add(`${c.classId}:${s.enrollmentId}`);}
+  // A completion override counts as a mark: it changes what the card prints.
+  for(const c of registry.courses)for(const s of c.swimmers){if(s.active===false)continue;const level=levelFor(s.enrollmentId),mine=byEnrollment.get(s.enrollmentId);if(level&&mine&&(currentCardTicks(mine,level,V,{classId:c.classId,enrollmentId:s.enrollmentId}).size>0||hasOutcome(outcomeOf(mine,s.enrollmentId))))out.add(`${c.classId}:${s.enrollmentId}`);}
   return out;
  },[registry,records,identities]);
- const swimmersFor=(c:ClassView):ClassCardSwimmer[]=>byName(c.course.swimmers,s=>s.enrollmentId).map(s=>({enrollmentId:s.enrollmentId,name:nameFor(s.enrollmentId),active:s.active!==false,present:attendanceTotals.get(s.enrollmentId)?.present??0,absent:attendanceTotals.get(s.enrollmentId)?.absent??0,mastered:[...(progress.get(s.enrollmentId)?.values()??[])].filter(n=>n>=3).length,hasMarks:markedSwimmers.has(`${c.course.classId}:${s.enrollmentId}`),unmarkable:!canMark(s.enrollmentId),noCard:noCardReason(s.enrollmentId),attendance:date=>attendanceFor(s.enrollmentId,date)}));
+ const swimmersFor=(c:ClassView):ClassCardSwimmer[]=>byName(c.course.swimmers,s=>s.enrollmentId).map(s=>({enrollmentId:s.enrollmentId,name:nameFor(s.enrollmentId),active:s.active!==false,present:attendanceTotals.get(s.enrollmentId)?.present??0,absent:attendanceTotals.get(s.enrollmentId)?.absent??0,mastered:[...(progress.get(s.enrollmentId)?.values()??[])].filter(n=>n>=3).length,hasMarks:markedSwimmers.has(`${c.course.classId}:${s.enrollmentId}`),unmarkable:!canMark(s.enrollmentId),noCard:noCardReason(s.enrollmentId),outcome:describeOutcome(outcomeOf(records,s.enrollmentId)),attendance:date=>attendanceFor(s.enrollmentId,date)}));
  async function submit(operation:api.ResultOperation,message?:boolean){const receipt=(await api.submitResult(session.id,operation)).receipts[0];if(!receipt||!['accepted','already_accepted','pending_review'].includes(receipt.status))throw new Error(receipt?.reason||'Correction rejected');if(message!==false)setNotice(receipt.status==='pending_review'?'Correction requires supervisor review.':'Saved as a new revision.');return receipt.status;}
  async function correction(record:api.ResultRecord,payload:api.ResultPayload,action:'upsert'|'delete'='upsert'){
   const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=record;
@@ -263,8 +267,13 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
   try{receipts=(await api.submitResults(session.id,plan.operations)).receipts;}
   catch(e){if(!(e instanceof api.ResultRequestError&&e.status===409))await refreshClass(classId).catch(()=>{});throw e;}
   await refreshClass(classId);
-  const refused=receipts.find(r=>!fine.includes(r.status));
-  if(receipts.length<plan.operations.length||refused)throw new Error(refused?.reason==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:refused?.reason||'Correction rejected');
+  const refused=receipts.filter(r=>!fine.includes(r.status));
+  // Only the override refused (not an outage): say so plainly; the popup puts the override back to what is saved.
+  if(receipts.length===plan.operations.length&&refused.length===1&&refused[0].operationId===plan.outcomeOperationId&&refused[0].reason!=='temporarily_unavailable'){
+   const others=plan.operations.length>1;
+   throw new OutcomeRefused(`${others?`Saved the skill ticks for ${name}, but not the`:`The`} pass or next level choice${others?'':` for ${name} was not saved`}: the server does not accept these choices yet. It needs an update first; ask the site owner.`);
+  }
+  if(receipts.length<plan.operations.length||refused.length)throw new Error(refused[0]?.reason==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:refused[0]?.reason||'Correction rejected');
   const pending=receipts.some(r=>r.status==='pending_review');
   setNotice(pending?`Saved marks for ${name}; some changes need supervisor review.`:`Saved marks for ${name}.`);
   return pending;
@@ -279,7 +288,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
  const markGo=(enrollmentId:string)=>{if(!marking)return;setError('');setNotice('');setMarking({classId:marking.classId,enrollmentId});};
  const markingRef=useRef(marking);markingRef.current=marking;
  /** Saves the ticks of the swimmer on screen through the usual planner path; run() handles the error/notice, and only the swimmer's class is reloaded. */
- async function saveMarksFor(plan:CardMarkPlan,name:string,classId:string):Promise<MarkSaveResult>{let out:MarkSaveResult='failed';await run(async()=>{out=(await saveMarks(plan,name,classId))?'review':'saved'},false);return out;}
+ async function saveMarksFor(plan:CardMarkPlan,name:string,classId:string):Promise<MarkSaveResult>{let out:MarkSaveResult='failed';await run(async()=>{try{out=(await saveMarks(plan,name,classId))?'review':'saved'}catch(e){if(e instanceof OutcomeRefused)out='outcome_refused';throw e;}},false);return out;}
  /** One attendance tap. If the popup has moved on (or closed) by the time it fails, the page says so, because the row that showed it is gone. */
  async function markAttendanceDay(c:ClassView,enrollmentId:string,date:string,status:AttendanceStatus){
   try{const out=await queueAttendance(c.course,enrollmentId,date,status);if(out==='review'&&markingRef.current?.enrollmentId!==enrollmentId)setNotice(`Attendance for ${nameFor(enrollmentId)} on ${formatLessonDate(date)} needs supervisor review.`);return out;}

@@ -5,6 +5,7 @@ import type {LocalIdentity} from './identity';
 import {CURRENT_CURRICULUM_VERSION,PREVIOUS_CURRICULUM_VERSION,successfulByCurrentSkill,columnSuccesses} from './translate';
 import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../shared/attendance-print/completedAttendance';
 import {reportCardMap,reportCardMarks,type ReportCardPrint} from '../../shared/report-cards/reportCards';
+import {hasOutcome,outcomeOf} from './outcomes';
 
 export type CompletedSwimmer={enrollmentId:string;local?:LocalIdentity};
 export type CompletedClassInput={course:api.ResultCourse;swimmers:CompletedSwimmer[];data:api.Results};
@@ -24,8 +25,8 @@ export function buildCompletedClass({course,swimmers,data}:CompletedClassInput,o
   students:group.map(s=>{const attendance:Record<string,'present'|'absent'|'unmarked'>={},mine=accepted.filter(r=>r.enrollmentId===s.enrollmentId);
    for(const r of mine)if(r.kind==='attendance'&&r.payload.status)attendance[r.lessonDate]=r.payload.status;
    // Old and new results count together per current skill; the sheet's own columns are the previous skills.
-   const currentAttempts=successfulByCurrentSkill(mine);
-   return {name:s.local!.name,enrollmentId:s.enrollmentId,results:{attendance,successfulAttempts:columnSuccesses(currentAttempts),currentAttempts}};})}};});
+   const currentAttempts=successfulByCurrentSkill(mine),outcome=outcomeOf(mine,s.enrollmentId);
+   return {name:s.local!.name,enrollmentId:s.enrollmentId,results:{attendance,successfulAttempts:columnSuccesses(currentAttempts),currentAttempts,...(hasOutcome(outcome)?{outcome}:{})}};})}};});
 }
 
 /** A swimmer left out of a report card print: how the list names them, why, and the plain sentence used when nobody at all could be printed. */
@@ -67,7 +68,8 @@ export function buildReportCards(input:CompletedClassInput&{session:string;curri
   const map=reportCardMap(level.id);
   if(!map){skippedSwimmers.push({name:local.name,reason:`no report card scan for ${level.id} yet`,error:`There is no report card scan for ${local.name}’s level (${level.id}) yet.`});continue;}
   const records=data.records.filter(r=>r.enrollmentId===s.enrollmentId&&r.classId===course.classId);
-  items.push({map,participant:local.name,instructor:local.course.instructor,date,session,marks:reportCardMarks(records,level.id,curriculumVersion)});
+  const outcome=outcomeOf(records,s.enrollmentId);
+  items.push({map,participant:local.name,instructor:local.course.instructor,date,session,marks:reportCardMarks(records,level.id,curriculumVersion),...(hasOutcome(outcome)?{outcome}:{})});
  }
  if(!items.length)throw new Error(skippedSwimmers.length===1?skippedSwimmers[0].error:`No report cards can be printed: ${skippedSwimmers.map(s=>`${s.name} (${s.reason})`).join('; ')}.`);
  return {items,skippedSwimmers};

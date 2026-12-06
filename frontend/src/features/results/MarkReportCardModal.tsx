@@ -7,6 +7,8 @@ import {criterionNameFor,skillNameFor} from './translate';
 import type {FixContext} from './oddities';
 import {currentCardTicks,levelCriteria,planCardMarks,type CardMarkPlan} from './cardMarking';
 import {AttendanceDays,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
+import {levelName,outcomeLevels,outcomeOf,planOutcome,recommendedLevel,sameOutcome,type Outcome} from './outcomes';
+import {selectClass} from '../decksupervisor/Rosters/constants';
 
 const boxClass='h-5 w-5 shrink-0';
 const rowClass='flex min-h-11 items-start gap-2 rounded-lg px-2 py-1 text-sm';
@@ -15,8 +17,12 @@ export type MarkNavTarget={enrollmentId:string;name:string};
 /** Where this swimmer sits among the active swimmers of the class, in the order of the class card. */
 export type MarkNav={position:number;total:number;previous?:MarkNavTarget;next?:MarkNavTarget};
 export type MarkTab='attendance'|'skills';
-/** 'saved' and 'review' (saved, but a supervisor has to look at some of it) let the popup move on; 'failed' keeps it where it is. */
-export type MarkSaveResult='saved'|'review'|'failed';
+/**
+ * 'saved' and 'review' (saved, but a supervisor has to look at some of it) let the popup move on; 'failed' keeps it where it is.
+ * 'outcome_refused': everything but the completion override was saved and the server refused the override (for example before
+ * its database update); the popup stays and puts the override back to what is saved, so the swimmer can be left afterwards.
+ */
+export type MarkSaveResult='saved'|'review'|'failed'|'outcome_refused';
 export type MarkReportCardModalProps={
  name:string;details:string;
  /** Curriculum level of the swimmer's card; leave empty with `unavailable` when it cannot be resolved. */
@@ -43,7 +49,7 @@ function SkillBox({label,state,disabled,onChange}:{label:string;state:'all'|'som
  return <label className="flex min-h-11 items-center gap-2 font-semibold"><input ref={ref} type="checkbox" className={boxClass} checked={state==='all'} disabled={disabled} onChange={onChange}/>{label}</label>;
 }
 
-function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,planRef}:Pick<MarkReportCardModalProps,'classId'|'enrollmentId'|'records'|'context'|'busy'>&{levelId:string;onPending:(n:number)=>void;planRef:MutableRefObject<CardMarkPlan|null>}){
+function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,planRef,resetOutcomeRef}:Pick<MarkReportCardModalProps,'classId'|'enrollmentId'|'records'|'context'|'busy'>&{levelId:string;onPending:(n:number)=>void;planRef:MutableRefObject<CardMarkPlan|null>;resetOutcomeRef:MutableRefObject<(()=>void)|null>}){
  const skills=useMemo(()=>levelCriteria(levelId),[levelId]);
  const unmapped=useMemo(()=>new Set((reportCardMap(levelId)?.unmapped??[]).map(u=>u.criterionId)),[levelId]);
  const scope=useMemo(()=>records.filter(r=>r.classId===classId&&r.enrollmentId===enrollmentId),[records,classId,enrollmentId]);
@@ -55,10 +61,21 @@ function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,p
  useEffect(()=>{if(first.current){first.current=false;return}setDesired(new Set(current))},[currentKey]);
  const latest=useRef(context);latest.current=context;
  const desiredKey=[...desired].sort().join('|');
- const plan=useMemo<CardMarkPlan>(()=>planCardMarks({records:scope,classId,enrollmentId,levelId,desired,context:latest.current}),[scope,classId,enrollmentId,levelId,desiredKey]);
+ // The completion override is saved with the ticks, in the same request, and starts again from what is saved in the same way.
+ const savedOutcome=useMemo(()=>outcomeOf(scope,enrollmentId),[scope,enrollmentId]),savedOutcomeKey=`${!!savedOutcome.pass}|${savedOutcome.nextLevel??''}`;
+ const [outcome,setOutcome]=useState<Outcome>(savedOutcome);
+ const firstOutcome=useRef(true);
+ useEffect(()=>{if(firstOutcome.current){firstOutcome.current=false;return}setOutcome(savedOutcome)},[savedOutcomeKey]);
+ resetOutcomeRef.current=()=>setOutcome(savedOutcome);
+ const outcomeKey=`${!!outcome.pass}|${outcome.nextLevel??''}`;
+ const skillPlan=useMemo<CardMarkPlan>(()=>planCardMarks({records:scope,classId,enrollmentId,levelId,desired,context:latest.current}),[scope,classId,enrollmentId,levelId,desiredKey]);
+ const outcomeOp=useMemo(()=>planOutcome(scope,{classId,enrollmentId,desired:outcome,context:latest.current}),[scope,classId,enrollmentId,outcomeKey]);
+ const plan=useMemo<CardMarkPlan>(()=>outcomeOp?{...skillPlan,operations:[...skillPlan.operations,outcomeOp],outcomeOperationId:outcomeOp.operationId}:skillPlan,[skillPlan,outcomeOp]);
  planRef.current=plan;
  const all=skills.flatMap(s=>s.criteria);
- const pending=all.filter(id=>desired.has(id)!==current.has(id)).length;
+ const pending=all.filter(id=>desired.has(id)!==current.has(id)).length+(sameOutcome(outcome,savedOutcome)?0:1);
+ // Every box ticked is how the card reads complete (the plan warns when the attempts behind the boxes would still not complete a skill).
+ const completeFromSkills=all.length>0&&all.every(id=>desired.has(id)),automatic=recommendedLevel(levelId,completeFromSkills,{pass:outcome.pass});
  useEffect(()=>{onPending(pending)},[pending]);
  useEffect(()=>()=>{onPending(0);planRef.current=null},[]);
  const set=(ids:string[],on:boolean)=>setDesired(()=>{const n=new Set(desired);for(const id of ids){if(on)n.add(id);else n.delete(id);}return n;});
@@ -81,6 +98,16 @@ function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,p
      return <li key={id}><label className={rowClass}><input type="checkbox" className={boxClass} checked={desired.has(id)} disabled={busy} onChange={()=>set([id],!desired.has(id))}/>
       <span>{label}{unmapped.has(id)&&<span className="block text-xs text-secondary/80">not on the printed card</span>}</span></label></li>;})}</ul>
    </section></li>;})}</ul>
+  <section aria-labelledby="mark-completion" data-component="mark-completion" className="mt-4 rounded-2xl border-2 border-secondary/20 bg-bg p-3">
+   <h4 id="mark-completion" className="font-semibold">Completion</h4>
+   {completeFromSkills?<p className="flex min-h-11 items-center px-2 text-sm">Level complete from the skills.</p>
+    :<label className={rowClass}><input type="checkbox" className={boxClass} checked={!!outcome.pass} disabled={busy} onChange={e=>setOutcome({...outcome,pass:e.target.checked||undefined})}/><span>Pass this level even though some skills are not complete</span></label>}
+   <label className="mt-2 flex flex-col gap-1 px-2 text-sm font-semibold">Recommended next level
+    <select className={`${selectClass} min-h-11 max-lg:text-base`} value={outcome.nextLevel??''} disabled={busy} onChange={e=>setOutcome({...outcome,nextLevel:e.target.value||undefined})}>
+     <option value="">Automatic ({levelName(automatic)})</option>
+     {outcomeLevels.map(id=><option key={id} value={id}>{levelName(id)}</option>)}
+    </select></label>
+  </section>
  </>;
 }
 
@@ -95,7 +122,7 @@ const navButtonClass='inline-flex min-h-12 w-24 shrink-0 items-center justify-ce
 export function MarkReportCardModal({name,details,levelId,unavailable,classId,enrollmentId,records,context,busy,error,notice,lessonDates,attendanceOf,attendanceLocked,today,nav,onClose,onNavigate,onSaveMarks,onAttendance}:MarkReportCardModalProps){
  const [tab,setTab]=useState<MarkTab>('attendance'),[pending,setPending]=useState(0),[saving,setSaving]=useState(false),[attSaving,setAttSaving]=useState(0);
  const [blocked,setBlocked]=useState<{plan:CardMarkPlan|null;go:()=>void}|null>(null);
- const pendingRef=useRef(0),planRef=useRef<CardMarkPlan|null>(null),savingRef=useRef(false),mounted=useRef(true),scroller=useRef<HTMLDivElement>(null),tabRefs=useRef<Record<MarkTab,HTMLButtonElement|null>>({attendance:null,skills:null});
+ const pendingRef=useRef(0),planRef=useRef<CardMarkPlan|null>(null),resetOutcomeRef=useRef<(()=>void)|null>(null),savingRef=useRef(false),mounted=useRef(true),scroller=useRef<HTMLDivElement>(null),tabRefs=useRef<Record<MarkTab,HTMLButtonElement|null>>({attendance:null,skills:null});
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  const onPending=(n:number)=>{pendingRef.current=n;setPending(n)};
  /** Runs `go` at once, or after the pending skill ticks were saved; a failed or impossible save keeps everything where it is. */
@@ -108,6 +135,7 @@ export function MarkReportCardModal({name,details,levelId,unavailable,classId,en
   savingRef.current=true;setSaving(true);
   let out:MarkSaveResult='failed';
   try{out=await onSaveMarks(plan)}finally{savingRef.current=false;if(mounted.current)setSaving(false)}
+  if(out==='outcome_refused'&&mounted.current)resetOutcomeRef.current?.();
   if(out==='saved'&&mounted.current)go();
  };
  const close=()=>void leave(onClose);
@@ -142,7 +170,7 @@ export function MarkReportCardModal({name,details,levelId,unavailable,classId,en
     {notice&&<p role="status" className="mt-3 rounded-card border-2 border-secondary/20 bg-bg p-3 text-sm font-semibold">{notice}</p>}
     <div role="tabpanel" id="mark-panel" aria-labelledby={`mark-tab-${tab}`}>
      {tab==='attendance'?<AttendanceDays key={enrollmentId} name={name} lessonDates={lessonDates} statusOf={attendanceOf} disabled={busy||attendanceLocked} today={today} onSet={onAttendance} onSaving={setAttSaving}/>
-      :usable?<MarkForm key={`${classId}:${enrollmentId}`} levelId={levelId!} classId={classId} enrollmentId={enrollmentId} records={records} context={context} busy={busy||saving} onPending={onPending} planRef={planRef}/>
+      :usable?<MarkForm key={`${classId}:${enrollmentId}`} levelId={levelId!} classId={classId} enrollmentId={enrollmentId} records={records} context={context} busy={busy||saving} onPending={onPending} planRef={planRef} resetOutcomeRef={resetOutcomeRef}/>
       :<p className="mt-4">{unavailable??(levelId?`There are no skills to mark for ${levelId}.`:'Marking is not available for this swimmer.')}</p>}
     </div>
    </div>
