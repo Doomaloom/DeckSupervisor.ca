@@ -3,7 +3,7 @@ import {ChevronLeftIcon,ChevronRightIcon,XMarkIcon} from '@heroicons/react/24/ou
 import {ActionButton,Notice} from '../../general-components';
 import type {ResultRecord} from '../../lib/resultsApi';
 import {reportCardMap} from '../../shared/report-cards/reportCards';
-import {criterionNameFor,skillNameFor} from './translate';
+import {criterionNameFor,skillNameFor,successfulByCurrentSkill} from './translate';
 import type {FixContext} from './oddities';
 import {currentCardTicks,levelCriteria,planCardMarks,type CardMarkPlan} from './cardMarking';
 import {AttendanceDays,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
@@ -58,7 +58,9 @@ function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,p
  const [desired,setDesired]=useState<Set<string>>(()=>new Set(current));
  // After a save (or a refresh) the card ticks change; the form then starts again from what is saved.
  const first=useRef(true);
- useEffect(()=>{if(first.current){first.current=false;return}setDesired(new Set(current))},[currentKey]);
+ // The per-skill choice to keep successful attempts as checks (see keepOf) starts again from its default at the same moments.
+ const [keepChoice,setKeepChoice]=useState<Map<string,boolean>>(()=>new Map());
+ useEffect(()=>{if(first.current){first.current=false;return}setDesired(new Set(current));setKeepChoice(new Map())},[currentKey]);
  const latest=useRef(context);latest.current=context;
  const desiredKey=[...desired].sort().join('|');
  // The completion override is saved with the ticks, in the same request, and starts again from what is saved in the same way.
@@ -68,12 +70,17 @@ function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,p
  useEffect(()=>{if(firstOutcome.current){firstOutcome.current=false;return}setOutcome(savedOutcome)},[savedOutcomeKey]);
  resetOutcomeRef.current=()=>setOutcome(savedOutcome);
  const outcomeKey=`${!!outcome.pass}|${outcome.nextLevel??''}|${!!outcome.hideResult}`;
- const skillPlan=useMemo<CardMarkPlan>(()=>planCardMarks({records:scope,classId,enrollmentId,levelId,desired,context:latest.current}),[scope,classId,enrollmentId,levelId,desiredKey]);
+ const successes=useMemo(()=>successfulByCurrentSkill(scope),[scope]);
+ // A skill that is only partly ticked normally keeps no fully successful attempt (no checks on the attendance sheet); the default is to keep them while its boxes are as saved.
+ const partial=(criteria:string[])=>criteria.some(id=>!desired.has(id)),changed=(criteria:string[])=>criteria.some(id=>desired.has(id)!==current.has(id));
+ const keepOf=(skillId:string,criteria:string[])=>keepChoice.get(skillId)??!changed(criteria);
+ const clearList=skills.filter(s=>s.criteria.length&&partial(s.criteria)&&!keepOf(s.skillId,s.criteria)),clearKey=clearList.map(s=>s.skillId).join('|');
+ const skillPlan=useMemo<CardMarkPlan>(()=>planCardMarks({records:scope,classId,enrollmentId,levelId,desired,clearSkills:new Set(clearList.map(s=>s.skillId)),context:latest.current}),[scope,classId,enrollmentId,levelId,desiredKey,clearKey]);
  const outcomeOp=useMemo(()=>planOutcome(scope,{classId,enrollmentId,desired:outcome,context:latest.current}),[scope,classId,enrollmentId,outcomeKey]);
  const plan=useMemo<CardMarkPlan>(()=>outcomeOp?{...skillPlan,operations:[...skillPlan.operations,outcomeOp],outcomeOperationId:outcomeOp.operationId}:skillPlan,[skillPlan,outcomeOp]);
  planRef.current=plan;
  const all=skills.flatMap(s=>s.criteria);
- const pending=all.filter(id=>desired.has(id)!==current.has(id)).length+(sameOutcome(outcome,savedOutcome)?0:1);
+ const pending=all.filter(id=>desired.has(id)!==current.has(id)).length+clearList.filter(s=>!changed(s.criteria)&&(successes[s.skillId]??0)>0).length+(sameOutcome(outcome,savedOutcome)?0:1);
  // Every box ticked is how the card reads complete (the plan warns when the attempts behind the boxes would still not complete a skill).
  const completeFromSkills=all.length>0&&all.every(id=>desired.has(id)),automatic=recommendedLevel(levelId,completeFromSkills,{pass:outcome.pass});
  useEffect(()=>{onPending(pending)},[pending]);
@@ -96,7 +103,8 @@ function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,p
     <ul className="ml-7 mt-1 flex flex-col">{criteria.map(id=>{
      const label=criterionNameFor(undefined,id).trim();
      return <li key={id}><label className={rowClass}><input type="checkbox" className={boxClass} checked={desired.has(id)} disabled={busy} onChange={()=>set([id],!desired.has(id))}/>
-      <span>{label}{unmapped.has(id)&&<span className="block text-xs text-secondary/80">not on the printed card</span>}</span></label></li>;})}</ul>
+      <span>{label}{unmapped.has(id)&&<span className="block text-xs text-secondary/80">not on the printed card</span>}</span></label></li>;})}
+     {partial(criteria)&&(successes[skillId]??0)>0&&<li><label className={rowClass}><input type="checkbox" className={boxClass} checked={keepOf(skillId,criteria)} disabled={busy} onChange={()=>setKeepChoice(new Map(keepChoice).set(skillId,!keepOf(skillId,criteria)))}/><span>Keep this skill's successful attempts as checks on the attendance sheet</span></label></li>}</ul>
    </section></li>;})}</ul>
   <section aria-labelledby="mark-completion" data-component="mark-completion" className="mt-4 rounded-2xl border-2 border-secondary/20 bg-bg p-3">
    <h4 id="mark-completion" className="font-semibold">Completion</h4>

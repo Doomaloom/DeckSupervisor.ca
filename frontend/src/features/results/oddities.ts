@@ -103,6 +103,8 @@ export type CriteriaPlanOptions={
  alsoMark?:(skillId:string)=>string[];
  /** When true, on a timed skill a box is only flipped to successful on an existing attempt whose own stored timing agrees: "time met" (:3) needs elapsedMs within the benchmark and the distance box (:2) needs every lap completed (other boxes are free); other attempts are not flip candidates (new attempts are added instead). */
  respectTimes?:boolean;
+ /** Criteria to set to not yet on EVERY attempt where they are successful (not just enough to lose the tick), so the skill keeps no fully successful attempt. May also name criteria that are already unticked; one named in toUntick too is handled once, here. */
+ clear?:string[];
 };
 export type CriteriaPlan={possible:boolean;operations:ResultOperation[];changes:string[];warnings:string[]};
 const defaultNames:PlanNames={criterion:id=>({skill:skillNames[skillOf(id)]??skillOf(id),label:(criteriaText[id]??id).trim().replace(/:$/,'').trim()}),skill:id=>skillNames[id]??id};
@@ -126,12 +128,13 @@ export function planCriteriaChanges(change:CriteriaChange,records:ResultRecord[]
  const warn=(text:string)=>{if(!warnings.includes(text))warnings.push(text);};
  const marks=(skillId:string,id:string)=>view().filter(r=>r.payload.skillId===skillId&&r.payload.results?.some(x=>x.subskillId===id&&x.status==='successful'));
  const successes=(skillId:string)=>view().filter(r=>r.payload.skillId===skillId&&r.success).length;
- const skillsOf=options.skills??[...new Set([...change.toTick,...change.toUntick].map(skillOf))];
+ const skillsOf=options.skills??[...new Set([...change.toTick,...change.toUntick,...options.clear??[]].map(skillOf))];
  const before=new Map(skillsOf.map(s=>[s,successes(s)]));
  const addedBySkill=new Map<string,string[][]>();
  const editedOld=new Map<string,Set<string>>();
  let impossible=false;
- for(const [criterionId,tick] of [...change.toTick.map(id=>[id,true] as const),...change.toUntick.map(id=>[id,false] as const)]){
+ const clearIds=new Set(options.clear??[]);
+ for(const [criterionId,tick] of [...change.toTick.map(id=>[id,true] as const),...[...new Set([...change.toUntick,...clearIds])].map(id=>[id,false] as const)]){
   const skillId=skillOf(criterionId),have=marks(skillId,criterionId).length,named=names.criterion(criterionId),name=`${named.skill}: "${named.label}"`;
   if(tick){
    const need=CRITERION_TICK_THRESHOLD-have;if(need<=0)continue;
@@ -149,7 +152,7 @@ export function planCriteriaChanges(change:CriteriaChange,records:ResultRecord[]
     for(let i=0;i<missing;i++)(list[i]??=[]).push(criterionId);
    }
   }else{
-   const flipCount=have-(CRITERION_TICK_THRESHOLD-1);if(flipCount<=0)continue;
+   const flipCount=clearIds.has(criterionId)?have:have-(CRITERION_TICK_THRESHOLD-1);if(flipCount<=0)continue;
    const candidates=marks(skillId,criterionId).sort((a,b)=>Number(b.success)-Number(a.success)||newer(a,b)),flips=candidates.slice(0,flipCount);
    const real=flips.filter(r=>!isTranslated(r)),old=flips.filter(isTranslated);
    for(const r of real){work.set(r.recordId,setStatus(work.get(r.recordId)!,[criterionId],'not_yet'));touched.add(r.recordId);}
@@ -166,7 +169,7 @@ export function planCriteriaChanges(change:CriteriaChange,records:ResultRecord[]
    }
   }
  }
- const named=new Set([...change.toTick,...change.toUntick,...options.related??[]]);
+ const named=new Set([...change.toTick,...change.toUntick,...clearIds,...options.related??[]]);
  for(const [recordId,ids] of editedOld){
   const source=originals.find(o=>o.recordId===recordId)!,oldSkill=source.payload.skillId!,list=[...ids];
   // Every current subskill fed by the edited old subskills loses that mark too, not only the one being fixed.

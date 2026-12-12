@@ -9,6 +9,7 @@ import {MarkReportCardModal,type MarkNav,type MarkReportCardModalProps} from './
 import type {AttendanceStatus} from './AttendanceDays';
 import {attemptSucceeds,type FixContext} from './oddities';
 import type {ResultRecord} from '../../lib/resultsApi';
+import {successfulByCurrentSkill} from './translate';
 
 const V=curriculum.version,CLASS='c1',ENR='e1',skills=curriculum.skills as Record<string,string>,criteria=curriculum.criteria as Record<string,string>;
 const idsOf=(skill:string)=>Object.keys(criteria).filter(id=>id.startsWith(`${skill}:`));
@@ -308,5 +309,44 @@ describe('completion overrides',()=>{
   expect(props.onNavigate).not.toHaveBeenCalled();expect(screen.getByText(/pending change|No pending changes/)).toHaveTextContent('No pending changes');
   await user.click(next());
   await waitFor(()=>expect(props.onNavigate).toHaveBeenCalledWith('e-dan'));expect(onSaveMarks).toHaveBeenCalledTimes(1);
+ });
+});
+
+describe('keeping successful attempts as checks',()=>{
+ const KEEP="Keep this skill's successful attempts as checks on the attendance sheet",S='Splash1:1',[A1]=idsOf(S);
+ const keepBox=(skill=S)=>within(skillSection(skill)).queryByRole('checkbox',{name:KEEP}) as HTMLInputElement|null;
+ const lastPlan=(props:MarkReportCardModalProps)=>{const calls=(props.onSaveMarks as ReturnType<typeof vi.fn>).mock.calls;return calls[calls.length-1][0] as {operations:{recordId:string;payload:ResultRecord['payload']}[]};};
+ const applied=(records:ResultRecord[],ops:{recordId:string;payload:ResultRecord['payload']}[])=>records.map(r=>{const o=ops.find(x=>x.recordId===r.recordId);return o?{...r,payload:o.payload,success:attemptSucceeds(o.payload)}:r;});
+ it('shows the row only for a partial skill with successful attempts',async()=>{
+  const user=userEvent.setup();
+  show({records:three(S)});
+  expect(keepBox()).toBeNull(); // fully ticked
+  await user.click(box(skillSection(S),criteria[A1].trim()));
+  expect(keepBox()).not.toBeNull();expect(keepBox('Splash1:2')).toBeNull(); // no attempts there
+  await user.click(box(skillSection(S),criteria[A1].trim()));
+  expect(keepBox()).toBeNull(); // ticked again, fully ticked
+ });
+ it('defaults to not keeping after unticking a box of a full skill, and the plan clears every success',async()=>{
+  const user=userEvent.setup(),records=three(S),props=show({records});
+  await user.click(box(skillSection(S),criteria[A1].trim()));
+  expect(keepBox()).not.toBeChecked();
+  await user.click(next());await waitFor(()=>expect(props.onNavigate).toHaveBeenCalled());
+  expect(successfulByCurrentSkill(applied(records,lastPlan(props).operations))[S]??0).toBe(0);
+ });
+ it('keeps 2 successful attempts when the row is checked again',async()=>{
+  const user=userEvent.setup(),records=three(S),props=show({records});
+  await user.click(box(skillSection(S),criteria[A1].trim()));await user.click(keepBox()!);
+  expect(keepBox()).toBeChecked();
+  await user.click(next());await waitFor(()=>expect(props.onNavigate).toHaveBeenCalled());
+  expect(successfulByCurrentSkill(applied(records,lastPlan(props).operations))[S]).toBe(2);
+ });
+ it('is checked by default on an untouched partial skill; unchecking it is a pending change that saves a clear',async()=>{
+  const user=userEvent.setup(),records=[attempt(S,1),attempt(S,2)],props=show({records}); // 2 successes, no box ticked
+  expect(keepBox()).toBeChecked();expect(screen.getByText(/pending change|No pending changes/)).toHaveTextContent('No pending changes');
+  await user.click(keepBox()!);
+  expect(screen.getByText(/pending change/)).toHaveTextContent('1 pending change');expect(screen.getByText('Unsaved ticks')).toBeVisible();
+  await user.click(next());await waitFor(()=>expect(props.onNavigate).toHaveBeenCalled());
+  const ops=lastPlan(props).operations;expect(ops.length).toBeGreaterThan(0);
+  expect(successfulByCurrentSkill(applied(records,ops))[S]??0).toBe(0);
  });
 });

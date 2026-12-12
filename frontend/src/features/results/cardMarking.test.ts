@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import curriculum from './curriculum.json';
 import previous from './curriculum-previous.json';
-import {PREVIOUS_CURRICULUM_VERSION as OLD} from './translate';
+import {PREVIOUS_CURRICULUM_VERSION as OLD,successfulByCurrentSkill} from './translate';
 import {reportCardMarks} from '../../shared/report-cards/reportCards';
 import type {ResultOperation,ResultRecord} from '../../lib/resultsApi';
 import {attemptSucceeds,TIMED_SKILLS,type FixContext} from './oddities';
@@ -257,4 +257,46 @@ describe('planCardMarks timed skills (no time entry: every box is an ordinary bo
   }
   expect(failed).toEqual([]);expect(complete).toBeGreaterThan(100);void alreadyTicked;
  },30_000);
+});
+
+describe('planCardMarks clearSkills',()=>{
+ const RK=`${S10}:3`,rest=criteriaOf(S10).filter(id=>id!==RK),clearPlan=(records:ResultRecord[],desired:string[],skills:string[],levelId=LEVEL)=>planCardMarks({records,classId:CLASS,enrollmentId:ENR,levelId,desired:new Set(desired),clearSkills:new Set(skills),context:ctx()});
+ const wins=(records:ResultRecord[],skill=S10)=>successfulByCurrentSkill(records)[skill]??0;
+ it('unticking one box of a whole skill leaves no fully successful attempt, the other boxes stay ticked',()=>{
+  const records=full(S10),p=clearPlan(records,rest,[S10]);
+  expect(p.possible).toBe(true);expect(p.operations).toHaveLength(3);
+  expect(p.changes.join('\n')).toMatch(/mark not yet on 3 attempts dated/);
+  expect(wins(roundTrip(records,p,rest))).toBe(0);
+ });
+ it('without clearSkills the skill keeps 2 fully successful attempts, as before',()=>{
+  const records=full(S10),p=plan(records,rest);
+  expect(wins(roundTrip(records,p,rest))).toBe(2);
+ });
+ it('clears a skill that is already partial and has no box difference',()=>{
+  const records=[attempt(S10,'all','2025-04-24'),attempt(S10,'all','2025-05-01')],want=[] as string[];
+  expect(currentCardTicks(records,LEVEL,V).size).toBe(0);expect(wins(records)).toBe(2);
+  const p=clearPlan(records,want,[S10]);
+  expect(p.possible).toBe(true);expect(p.operations.length).toBeGreaterThan(0);
+  expect(wins(roundTrip(records,p,want))).toBe(0);
+  expect(plan(records,want).operations).toEqual([]);
+ });
+ it('is not a failure when nothing is left to clear',()=>{
+  expect(clearPlan([],[],[S10])).toEqual({possible:true,operations:[],changes:[],warnings:[]});
+ });
+ it('never clears a fully wanted skill',()=>{
+  const records=full(S10),p=clearPlan(records,criteriaOf(S10),[S10]);
+  expect(p).toEqual({possible:true,operations:[],changes:[],warnings:[]});
+ });
+ it('clears a timed skill the same way',()=>{
+  const [C1,C2,C3]=criteriaOf(T7),limit=TIMED_SKILLS.get(T7)!,A=(d:string)=>attempt(T7,'all',d,{lapsRequired:1,lapsCompleted:1,elapsedMs:limit}),records=dates.map(A),want=[C1,C2];
+  expect(wins(records,T7)).toBe(3);
+  const p=clearPlan(records,want,[T7],T7_LEVEL);
+  expect(p.possible).toBe(true);expect(wins(roundTrip(records,p,want,T7_LEVEL),T7)).toBe(0);void C3;
+ });
+ it('clears previous-curriculum attempts by editing the old records',()=>{
+  const records=dates.map(d=>oldAttempt(S10,'all',d)),p=clearPlan(records,rest,[S10]);
+  expect(p.possible).toBe(true);for(const op of p.operations)expect(op.curriculumVersion).toBe(OLD);
+  expect(p.changes.join('\n')).toMatch(/edits the earlier-curriculum record/);
+  expect(wins(serverApply(records,p.operations))).toBe(0);
+ });
 });

@@ -25,7 +25,9 @@ export function currentCardTicks(records:ResultRecord[],levelId:string,version:s
 export type CardMarkPlan={possible:boolean;operations:ResultOperation[];changes:string[];warnings:string[];outcomeOperationId?:string};
 export type CardMarkInput={records:ResultRecord[];classId:string;enrollmentId:string;levelId:string;
  /** Criterion ids that should be ticked on this level's card afterwards. */
- desired:Set<string>;context:FixContext};
+ desired:Set<string>;context:FixContext;
+ /** Skills (ids) that, when partially wanted, end with no fully successful attempt (no checks on the attendance sheet): every criterion not wanted is set to not yet on all its successful attempts. A fully wanted skill is never cleared. */
+ clearSkills?:ReadonlySet<string>};
 
 /** Applies operations to records the way the server does (upsert by recordId, success derived), to check the result of a plan. */
 function applyOperations(records:ResultRecord[],ops:ResultOperation[],version:string):ResultRecord[]{
@@ -59,16 +61,19 @@ export const derivedTiming=(skillId:string,marked:ReadonlySet<string>):NonNullab
  * added instead. A skill whose boxes are all asked for but that still cannot read complete (for example earlier attempts that have every
  * box but a lap or time that does not count) gets a warning before saving.
  */
-export function planCardMarks({records,classId,enrollmentId,levelId,desired,context}:CardMarkInput):CardMarkPlan{
+export function planCardMarks({records,classId,enrollmentId,levelId,desired,context,clearSkills}:CardMarkInput):CardMarkPlan{
  const version=context.curriculumVersion,mine=records.filter(r=>r.classId===classId&&r.enrollmentId===enrollmentId),skills=levelCriteria(levelId);
  const inLevel=new Set(skills.flatMap(s=>s.criteria)),want=new Set([...desired].filter(id=>inLevel.has(id))),warnings:string[]=[];
  const current=currentCardTicks(mine,levelId,version),order=skills.flatMap(s=>s.criteria);
  const toTick=order.filter(id=>want.has(id)&&!current.has(id)),toUntick=order.filter(id=>!want.has(id)&&current.has(id));
- if(!toTick.length&&!toUntick.length)return {possible:true,operations:[],changes:[],warnings};
- const touched=[...new Set([...toTick,...toUntick].map(skillOf))];
- const plan=planCriteriaChanges({classId,enrollmentId,toTick,toUntick},mine,context,{timed:derivedTiming,skills:touched,respectTimes:true,completeSkills:touched.filter(id=>TIMED_SKILLS.has(id)&&skillCriterionIds(id).every(c=>want.has(c))),
+ const clear=order.filter(id=>!want.has(id)&&clearSkills?.has(skillOf(id)));
+ if(!toTick.length&&!toUntick.length&&!clear.length)return {possible:true,operations:[],changes:[],warnings};
+ const touched=[...new Set([...toTick,...toUntick,...clear].map(skillOf))];
+ const plan=planCriteriaChanges({classId,enrollmentId,toTick,toUntick},mine,context,{clear,timed:derivedTiming,skills:touched,respectTimes:true,completeSkills:touched.filter(id=>TIMED_SKILLS.has(id)&&skillCriterionIds(id).every(c=>want.has(c))),
   // A timed skill only counts an attempt that has every box, so its added attempts carry every wanted box (also those flipped on existing attempts).
   alsoMark:skillId=>skillCriterionIds(skillId).filter(id=>want.has(id)&&(TIMED_SKILLS.has(skillId)||!toTick.includes(id)))});
+ // A clear alone may find nothing successful left to clear: that is not a failure.
+ if(!toTick.length&&!toUntick.length&&!plan.operations.length&&plan.warnings.length===1&&plan.warnings[0]==='Nothing needs to change.')return {possible:true,operations:[],changes:[],warnings};
  warnings.push(...plan.warnings);
  if(!plan.possible)return {possible:false,operations:[],changes:[],warnings};
  const after=reportCardMarks(applyOperations(mine,plan.operations,version),levelId,version);
