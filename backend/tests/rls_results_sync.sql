@@ -694,13 +694,14 @@ select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(1,0,'{"pass":true,"nextLevel"
 select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(2,0,'{"status":"present"}',jsonb_build_object('kind','attendance','recordId','attendance:90000000-0000-0000-0000-0000000000c1:2026-10-05')))='accepted','attendance beside it');
 select pg_temp.assert_true((select bool_and(pg_temp.ost(o)='rejected') from (values
  (pg_temp.oop(10,1,'{"pass":false}')),(pg_temp.oop(11,1,'{"pass":"true"}')),(pg_temp.oop(12,1,'{}')),(pg_temp.oop(13,1,'{"pass":true,"note":"DO-NOT-PERSIST"}')),
+ (pg_temp.oop(23,1,'{"hideResult":false}')),(pg_temp.oop(24,1,'{"hideResult":"true"}')),(pg_temp.oop(25,1,'{"hideResult":true,"note":"DO-NOT-PERSIST"}')),
  (pg_temp.oop(14,1,'{"nextLevel":"BronzeStar"}')),(pg_temp.oop(15,1,'{"nextLevel":4}')),(pg_temp.oop(16,1,'{"nextLevel":"Splash4:1"}')),
  (pg_temp.oop(17,1,'{"pass":true}',jsonb_build_object('recordId','outcome:90000000-0000-0000-0000-000000000001'))),
  (pg_temp.oop(18,1,'{"pass":true}',jsonb_build_object('recordId','b0000000-0000-0000-0000-000000000001'))),
  (pg_temp.oop(19,1,'{"pass":true}',jsonb_build_object('lessonDate','2026-10-12'))),
  (pg_temp.oop(20,1,'{"pass":true}',jsonb_build_object('lessonDate','2026-10-19'))),
  (pg_temp.oop(21,1,'{"pass":true}',jsonb_build_object('curriculumVersion','not-a-version'))),
- (pg_temp.oop(22,1,'{"pass":true}',jsonb_build_object('action','delete')))) t(o)),'malformed outcomes rejected: pass must be true, known level id only, strict keys, fixed identity and lesson date, empty deletion');
+ (pg_temp.oop(22,1,'{"pass":true}',jsonb_build_object('action','delete')))) t(o)),'malformed outcomes rejected: pass and hideResult must be true, known level id only, strict keys, fixed identity and lesson date, empty deletion');
 reset role;
 select pg_temp.assert_true(not exists(select 1 from result_operations where operation::text like '%DO-NOT-PERSIST%') and not exists(select 1 from result_records where record::text like '%DO-NOT-PERSIST%'),'rejected outcome payload not stored');
 -- The class instructor edits it (revision rules as for attempts), a stale edit becomes a conflict.
@@ -730,6 +731,7 @@ select pg_temp.assert_true((select value->'payload' from jsonb_array_elements(re
 select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(50,3,'{}',jsonb_build_object('action','delete')))='accepted','clearing both is a delete');
 select pg_temp.assert_true((select (value->>'deleted')::boolean from jsonb_array_elements(result_snapshot('20000000-0000-0000-0000-000000000004')::jsonb->'records') where value->>'kind'='outcome'),'cleared override is a tombstone');
 select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(51,4,'{"nextLevel":"Splash3"}'))='accepted','an override can be set again after clearing');
+select pg_temp.assert_true(pg_temp.ost(pg_temp.oop(52,5,'{"hideResult":true}'))='accepted','hideResult alone is a valid override');
 reset role;
 set role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);

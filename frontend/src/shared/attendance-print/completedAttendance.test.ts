@@ -220,6 +220,19 @@ describe('completed sheet content options', () => {
         const noChecks = await build({highlights:true, skillChecks:false});
         expect(noChecks.querySelectorAll('.hand-highlight')).toHaveLength(shaded.filter(Boolean).length);
     });
+    it('leaves the result, register-in level and highlights off a hideResult swimmer only, keeping checks and attendance', async () => {
+        const r = roster(); r.completed!.options = {highlights:true, completion:true};
+        const done = {attendance:{'2026-09-07':'present' as const}, successfulAttempts:{'Splash1:1':1,'Splash1:2':3,'Splash1:3':0}};
+        r.students[0] = {...r.students[0], results:{...done, outcome:{pass:true, nextLevel:'Splash3', hideResult:true}}};
+        r.students.push({name:'Other Swimmer', enrollmentId:'enrollment-2', results:{...done}});
+        const rows = [...(await buildAttendancePrintDocument({template:'Splash1', roster:r})).querySelectorAll('[data-generated-attendance-row]')];
+        expect(rows[0].querySelectorAll('.hand-highlight, .hand-outcome')).toHaveLength(0);
+        expect(rows[0].querySelector('[data-result], [data-register-in]')).toBeNull();
+        expect(rows[0].querySelectorAll('.hand-checks').length).toBeGreaterThan(0);
+        expect(rows[0].querySelectorAll('.hand-attendance').length).toBeGreaterThan(0);
+        expect(rows[1].querySelectorAll('.hand-highlight').length).toBeGreaterThan(0);
+        expect(rows[1].querySelectorAll('.hand-outcome')).toHaveLength(2);
+    });
     it('shades nothing for a swimmer with every skill complete', async () => {
         const r = roster(); r.completed!.options = {highlights:true};
         r.students[0].results!.successfulAttempts = Object.fromEntries(manifest.levels.Splash1.flatMap(c => c.skillIds.map(id => [id, 3])));

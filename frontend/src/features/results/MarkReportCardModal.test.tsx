@@ -276,6 +276,22 @@ describe('completion overrides',()=>{
   // The stored pass stays (the skills complete the level anyway); only the next level is cleared.
   expect((props.onSaveMarks as ReturnType<typeof vi.fn>).mock.calls[0][0].operations).toEqual([expect.objectContaining({action:'upsert',baseRevision:4,lessonDate:'2025-05-08',payload:{pass:true}})]);
  });
+ const hideBox=()=>within(completion()).getByRole('checkbox',{name:'Leave completion, next level and highlights off the completed attendance sheet'}) as HTMLInputElement;
+ it('leaves the result off the completed attendance sheet: one pending change, saved as hideResult, shown from the saved record, also when the skills complete the level',async()=>{
+  const user=userEvent.setup(),props=show();
+  expect(hideBox()).not.toBeChecked();
+  await user.click(hideBox());
+  expect(screen.getByText(/pending change/)).toHaveTextContent('1 pending change');
+  await user.click(next());
+  await waitFor(()=>expect(props.onNavigate).toHaveBeenCalled());
+  const plan=(props.onSaveMarks as ReturnType<typeof vi.fn>).mock.calls[0][0],op=plan.operations.find((o:{kind:string})=>o.kind==='outcome');
+  expect(plan.outcomeOperationId).toBe(op.operationId);expect(op).toMatchObject({action:'upsert',baseRevision:0,payload:{hideResult:true}});
+ });
+ it('starts with the box ticked from a saved hideResult, even when the level is complete from the skills',()=>{
+  const all=Object.keys(skills).filter(k=>k.startsWith('Splash1:')).flatMap(s=>three(s));
+  show({records:[...all,outcomeRecord({hideResult:true})]});
+  expect(within(completion()).getByText('Level complete from the skills.')).toBeVisible();expect(hideBox()).toBeChecked();
+ });
  it('clears an override completely with a delete',async()=>{
   const user=userEvent.setup(),props=show({records:[outcomeRecord({pass:true})]});
   expect(passBox()).toBeChecked();

@@ -113,6 +113,7 @@ describe('completion overrides',()=>{
  it('hands the saved override to the completed sheet and the report card, and nothing when it was cleared',()=>{
   const [item]=buildCompletedClass({course,swimmers,data:data([...oldRecords,override({pass:true,nextLevel:'Splash3'})])});
   expect(item.roster.students[0].results?.outcome).toEqual({pass:true,nextLevel:'Splash3'});
+  expect(buildCompletedClass({course,swimmers,data:data([...oldRecords,override({hideResult:true})])})[0].roster.students[0].results?.outcome).toEqual({hideResult:true});
   const [card]=buildReportCards({course,swimmers,data:data([override({pass:true})]),session:'Fall',curriculumVersion:NEW}).items;
   expect(card.outcome).toEqual({pass:true});expect(card.marks.ticked.size).toBe(0);
   expect(buildCompletedClass({course,swimmers,data:data([...oldRecords,override({},{deleted:true,action:'delete'})])})[0].roster.students[0].results).not.toHaveProperty('outcome');

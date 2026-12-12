@@ -6,10 +6,11 @@ import type {FixContext} from './oddities';
 /**
  * Completion overrides: one `outcome` record per enrollment (recordId `outcome:<enrollmentId>`) in which an instructor or supervisor
  * passes the level although some skills are not complete (`pass`) and/or recommends a next level (`nextLevel`, a curriculum level id).
- * They change only the level result and the recommendation, never a skill box. Clearing both deletes the record (a tombstone).
+ * `hideResult` leaves the result, the next level and the highlights off that swimmer's completed attendance sheet (report cards ignore it).
+ * They change only the level result and the recommendation, never a skill box. Clearing all deletes the record (a tombstone).
  * The server never sends them to tablets (backend/supabase_results_outcomes.sql).
  */
-export type Outcome={pass?:boolean;nextLevel?:string};
+export type Outcome={pass?:boolean;nextLevel?:string;hideResult?:boolean};
 export const outcomeRecordId=(enrollmentId:string)=>`outcome:${enrollmentId}`;
 
 /** Curriculum levels in course order, the ones the server accepts as `nextLevel` (result_curriculum levels). */
@@ -26,10 +27,10 @@ export function levelName(id:string){
 export function outcomeOf(records:ResultRecord[],enrollmentId:string):Outcome{
  const r=records.find(x=>x.kind==='outcome'&&x.recordId===outcomeRecordId(enrollmentId));
  if(!r||r.deleted)return {};
- return {...(r.payload.pass===true?{pass:true}:{}),...(r.payload.nextLevel?{nextLevel:r.payload.nextLevel}:{})};
+ return {...(r.payload.pass===true?{pass:true}:{}),...(r.payload.nextLevel?{nextLevel:r.payload.nextLevel}:{}),...(r.payload.hideResult===true?{hideResult:true}:{})};
 }
-export const sameOutcome=(a:Outcome,b:Outcome)=>!!a.pass===!!b.pass&&(a.nextLevel??'')===(b.nextLevel??'');
-export const hasOutcome=(o:Outcome)=>!!o.pass||!!o.nextLevel;
+export const sameOutcome=(a:Outcome,b:Outcome)=>!!a.pass===!!b.pass&&(a.nextLevel??'')===(b.nextLevel??'')&&!!a.hideResult===!!b.hideResult;
+export const hasOutcome=(o:Outcome)=>!!o.pass||!!o.nextLevel||!!o.hideResult;
 /** Complete from the skills, or passed by the instructor. */
 export const levelPassed=(completeFromSkills:boolean,outcome?:Outcome)=>completeFromSkills||!!outcome?.pass;
 /** The recommended level: the override when there is one, otherwise the next level when complete (or passed) and the same level when not. */
@@ -46,10 +47,10 @@ export function planOutcome(records:ResultRecord[],{classId,enrollmentId,desired
  if(sameOutcome(outcomeOf(records,enrollmentId),desired))return null;
  const lessonDate=existing?.lessonDate??[...context.lessonDates].sort()[0];
  if(!lessonDate)return null;
- const payload={...(desired.pass?{pass:true as const}:{}),...(desired.nextLevel?{nextLevel:desired.nextLevel}:{})};
+ const payload={...(desired.pass?{pass:true as const}:{}),...(desired.nextLevel?{nextLevel:desired.nextLevel}:{}),...(desired.hideResult?{hideResult:true as const}:{})};
  return {operationId:context.newId(),sessionId:context.sessionId,datasetId:context.datasetId,classId,enrollmentId,recordId,kind:'outcome',action:hasOutcome(desired)?'upsert':'delete',baseRevision:existing?.revision??0,lessonDate,curriculumVersion:context.curriculumVersion,payload:hasOutcome(desired)?payload:{}};
 }
 /** Plain words for a saved override (record lists, conflicts, the class card). */
 export function describeOutcome(o:Outcome){
- return [o.pass?'Passed by the instructor':'',o.nextLevel?`Recommended next level: ${levelName(o.nextLevel)}`:''].filter(Boolean).join(' · ');
+ return [o.pass?'Passed by the instructor':'',o.nextLevel?`Recommended next level: ${levelName(o.nextLevel)}`:'',o.hideResult?'Result left off the attendance sheet':''].filter(Boolean).join(' · ');
 }

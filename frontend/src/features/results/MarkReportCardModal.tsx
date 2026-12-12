@@ -62,12 +62,12 @@ function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,p
  const latest=useRef(context);latest.current=context;
  const desiredKey=[...desired].sort().join('|');
  // The completion override is saved with the ticks, in the same request, and starts again from what is saved in the same way.
- const savedOutcome=useMemo(()=>outcomeOf(scope,enrollmentId),[scope,enrollmentId]),savedOutcomeKey=`${!!savedOutcome.pass}|${savedOutcome.nextLevel??''}`;
+ const savedOutcome=useMemo(()=>outcomeOf(scope,enrollmentId),[scope,enrollmentId]),savedOutcomeKey=`${!!savedOutcome.pass}|${savedOutcome.nextLevel??''}|${!!savedOutcome.hideResult}`;
  const [outcome,setOutcome]=useState<Outcome>(savedOutcome);
  const firstOutcome=useRef(true);
  useEffect(()=>{if(firstOutcome.current){firstOutcome.current=false;return}setOutcome(savedOutcome)},[savedOutcomeKey]);
  resetOutcomeRef.current=()=>setOutcome(savedOutcome);
- const outcomeKey=`${!!outcome.pass}|${outcome.nextLevel??''}`;
+ const outcomeKey=`${!!outcome.pass}|${outcome.nextLevel??''}|${!!outcome.hideResult}`;
  const skillPlan=useMemo<CardMarkPlan>(()=>planCardMarks({records:scope,classId,enrollmentId,levelId,desired,context:latest.current}),[scope,classId,enrollmentId,levelId,desiredKey]);
  const outcomeOp=useMemo(()=>planOutcome(scope,{classId,enrollmentId,desired:outcome,context:latest.current}),[scope,classId,enrollmentId,outcomeKey]);
  const plan=useMemo<CardMarkPlan>(()=>outcomeOp?{...skillPlan,operations:[...skillPlan.operations,outcomeOp],outcomeOperationId:outcomeOp.operationId}:skillPlan,[skillPlan,outcomeOp]);
@@ -107,6 +107,7 @@ function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,p
      <option value="">Automatic ({levelName(automatic)})</option>
      {outcomeLevels.map(id=><option key={id} value={id}>{levelName(id)}</option>)}
     </select></label>
+   <label className={rowClass}><input type="checkbox" className={boxClass} checked={!!outcome.hideResult} disabled={busy} onChange={e=>setOutcome({...outcome,hideResult:e.target.checked||undefined})}/><span>Leave completion, next level and highlights off the completed attendance sheet</span></label>
   </section>
  </>;
 }

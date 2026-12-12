@@ -53,14 +53,14 @@ export function fillCompletedMarks(root: HTMLElement, roster: AttendancePrintRos
     const rows = root.querySelectorAll<HTMLTableRowElement>('[data-generated-attendance-row]');
     rows.forEach((row, index) => {
         const student = roster.students[index];
-        const id = student.enrollmentId!;
+        const id = student.enrollmentId!, hideResult = !!student.results!.outcome?.hideResult;
         row.dataset.enrollmentId = id;
         // Marks are pen strokes laid over the untouched blank sheet, so it reads like one filled in by hand.
         for (const column of columns) {
             const cell = row.children[column.cellIndex] as HTMLElement;
             const count = earnedChecks(column, student.results!.successfulAttempts);
             cell.dataset.earnedChecks = String(count);
-            if (highlights && column.skillIds.length && count < 3) {
+            if (highlights && !hideResult && column.skillIds.length && count < 3) {
                 // Shading sits behind the strokes (earlier in the cell) and inside its borders, so the cell keeps its size.
                 cell.style.position = 'relative';
                 const shade = root.ownerDocument.createElement('span');
@@ -75,7 +75,7 @@ export function fillCompletedMarks(root: HTMLElement, roster: AttendancePrintRos
             for (let mark = 0; mark < count; mark += 1) marks.append(handMarkSvg(root.ownerDocument, 'check', `${id}:${column.cellIndex}:${mark}`));
             cell.append(marks);
         }
-        if (completion) {
+        if (completion && !hideResult) {
         const outcome = levelResult(template, student.results!.currentAttempts ?? currentFromColumns(student.results!.successfulAttempts), student.results!.outcome);
         for (const [index, text, name] of [[resultIndex, outcome.result, 'result'], [registerIndex, outcome.registerIn, 'registerIn']] as const) {
             const cell = row.children[index] as HTMLElement | undefined;

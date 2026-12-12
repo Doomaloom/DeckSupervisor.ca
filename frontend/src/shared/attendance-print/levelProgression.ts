@@ -32,7 +32,7 @@ export function levelComplete(level: string, successfulAttempts: Record<string, 
 
 export type LevelResult = { complete: boolean; result: 'C' | 'I'; registerIn: string };
 /** C and the next level's code when complete (or passed by the instructor); otherwise I and the same level again. An overridden next level replaces either. */
-export function levelResult(level: string, successfulAttempts: Record<string, number>, outcome?: { pass?: boolean; nextLevel?: string }): LevelResult {
+export function levelResult(level: string, successfulAttempts: Record<string, number>, outcome?: { pass?: boolean; nextLevel?: string; hideResult?: boolean }): LevelResult {
     const complete = levelComplete(level, successfulAttempts) || !!outcome?.pass;
     const next = outcome?.nextLevel || (complete ? NEXT_LEVEL[level] : level);
     if (!next) throw new Error(`No next level is set for ${level}.`);

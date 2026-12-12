@@ -4,7 +4,8 @@
 --
 -- What it changes:
 --  * result_validate accepts kind 'outcome': recordId 'outcome:<enrollmentId>', payload only
---    {"pass": true} and/or {"nextLevel": "<curriculum level id from result_curriculum>"}; clearing both is an
+--    {"pass": true} and/or {"nextLevel": "<curriculum level id from result_curriculum>"} and/or {"hideResult": true}
+--    (leave the result, next level and highlights off the completed attendance sheet); clearing all is an
 --    action 'delete'. lessonDate follows the usual rules (a class lesson date, unchanged between revisions).
 --  * result_apply refuses outcome writes from tablet (token) callers; signed-in instructors and supervisors keep
 --    the usual access, revision and conflict rules.
@@ -31,7 +32,7 @@ begin
  -- An instructor's override for one enrollment: pass the level anyway and/or recommend a next level (a curriculum level id).
  -- Website only: result_apply refuses it from tablets and result_snapshot never sends it to them.
  if op->>'recordId'<>'outcome:'||(op->>'enrollmentId') then raise exception 'Invalid outcome identity'; end if;
- if op->>'action'='upsert' and (payload='{}'::jsonb or payload-array['pass','nextLevel']<>'{}'::jsonb or (payload ? 'pass' and payload->'pass'<>'true'::jsonb) or (payload ? 'nextLevel' and (jsonb_typeof(payload->'nextLevel') is distinct from 'string' or not exists(select 1 from public.result_curriculum where level=payload->>'nextLevel')))) then raise exception 'Invalid outcome'; end if;
+ if op->>'action'='upsert' and (payload='{}'::jsonb or payload-array['pass','nextLevel','hideResult']<>'{}'::jsonb or (payload ? 'pass' and payload->'pass'<>'true'::jsonb) or (payload ? 'hideResult' and payload->'hideResult'<>'true'::jsonb) or (payload ? 'nextLevel' and (jsonb_typeof(payload->'nextLevel') is distinct from 'string' or not exists(select 1 from public.result_curriculum where level=payload->>'nextLevel')))) then raise exception 'Invalid outcome'; end if;
  if coalesce(op->>'curriculumVersion','')<>'' and not exists(select 1 from public.result_curriculum where version=op->>'curriculumVersion') then raise exception 'Invalid version'; end if;
  else
  perform (op->>'recordId')::uuid;
