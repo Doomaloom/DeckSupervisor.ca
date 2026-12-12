@@ -75,6 +75,8 @@ function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,p
  const partial=(criteria:string[])=>criteria.some(id=>!desired.has(id)),changed=(criteria:string[])=>criteria.some(id=>desired.has(id)!==current.has(id));
  const keepOf=(skillId:string,criteria:string[])=>keepChoice.get(skillId)??!changed(criteria);
  const clearList=skills.filter(s=>s.criteria.length&&partial(s.criteria)&&!keepOf(s.skillId,s.criteria)),clearKey=clearList.map(s=>s.skillId).join('|');
+ // Partly ticked skills that would still print checks on the attendance sheet; one button stops them all.
+ const kept=skills.filter(s=>partial(s.criteria)&&(successes[s.skillId]??0)>0&&keepOf(s.skillId,s.criteria));
  const skillPlan=useMemo<CardMarkPlan>(()=>planCardMarks({records:scope,classId,enrollmentId,levelId,desired,clearSkills:new Set(clearList.map(s=>s.skillId)),context:latest.current}),[scope,classId,enrollmentId,levelId,desiredKey,clearKey]);
  const outcomeOp=useMemo(()=>planOutcome(scope,{classId,enrollmentId,desired:outcome,context:latest.current}),[scope,classId,enrollmentId,outcomeKey]);
  const plan=useMemo<CardMarkPlan>(()=>outcomeOp?{...skillPlan,operations:[...skillPlan.operations,outcomeOp],outcomeOperationId:outcomeOp.operationId}:skillPlan,[skillPlan,outcomeOp]);
@@ -93,6 +95,7 @@ function MarkForm({levelId,classId,enrollmentId,records,context,busy,onPending,p
   <div className="mt-4 flex flex-wrap items-center gap-3">
    <ActionButton className="min-h-11" variant="outline" size="sm" disabled={busy} onClick={()=>set(all,true)}>Mark all skills complete</ActionButton>
    <ActionButton className="min-h-11" variant="outline" size="sm" disabled={busy} onClick={clear}>Clear</ActionButton>
+   <ActionButton className="min-h-11" variant="outline" size="sm" disabled={busy||!kept.length} onClick={()=>{const n=new Map(keepChoice);for(const k of kept)n.set(k.skillId,false);setKeepChoice(n)}}>No checks for partly marked skills</ActionButton>
    <span role="status" className="text-sm text-secondary/80">{tickedSkills} of {skills.length} skills fully ticked · {pending===0?'No pending changes':`${pending} pending ${pending===1?'change':'changes'}`}</span>
   </div>
   {(plan.warnings.length>0||!plan.possible)&&<Notice className="mt-4" tone={plan.possible?'warning':'danger'} role={plan.possible?'status':'alert'}><p>{plan.possible?'Check before moving on:':'This cannot be saved yet:'}</p><ul className="list-disc pl-5">{plan.warnings.map(w=><li key={w}>{w}</li>)}</ul></Notice>}

@@ -349,4 +349,15 @@ describe('keeping successful attempts as checks',()=>{
   const ops=lastPlan(props).operations;expect(ops.length).toBeGreaterThan(0);
   expect(successfulByCurrentSkill(applied(records,ops))[S]??0).toBe(0);
  });
+ it('one button stops every partly marked skill from keeping checks',async()=>{
+  const user=userEvent.setup(),T='Splash1:2',records=[attempt(S,1),attempt(S,2),attempt(T,3)],props=show({records});
+  const all=screen.getByRole('button',{name:'No checks for partly marked skills'});
+  expect(keepBox()).toBeChecked();expect(keepBox(T)).toBeChecked();
+  await user.click(all);
+  expect(keepBox()).not.toBeChecked();expect(keepBox(T)).not.toBeChecked();expect(all).toBeDisabled();
+  expect(screen.getByText(/pending change/)).toHaveTextContent('2 pending changes');
+  await user.click(next());await waitFor(()=>expect(props.onNavigate).toHaveBeenCalled());
+  const after=successfulByCurrentSkill(applied(records,lastPlan(props).operations));
+  expect(after[S]??0).toBe(0);expect(after[T]??0).toBe(0);
+ });
 });
