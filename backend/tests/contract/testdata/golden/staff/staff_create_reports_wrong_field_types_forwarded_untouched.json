@@ -1,0 +1,32 @@
+{
+  "scenario": "staff_create_reports_wrong_field_types_forwarded_untouched",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"report\":{\"created_at\":\"2026-12-01T09:00:00Z\",\"created_by\":\"00000000-0000-4000-8000-000000000001\",\"id\":\"40000000-0000-4000-8000-000000000001\",\"report_data\":{\"sections\":[{\"name\":\"Sample Swimmer\",\"score\":3}]},\"session_id\":\"50000000-0000-4000-8000-000000000001\",\"title\":\"Synthetic report\",\"updated_at\":\"2026-12-04T09:00:00Z\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/session_reports",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "created_by,report_data,session_id,title,updated_at"
+    }
+  ]
+}

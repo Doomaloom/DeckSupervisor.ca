@@ -1,0 +1,35 @@
+{
+  "scenario": "staff_update_reports_upstream_204_no_body",
+  "status": 403,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Entry was not saved; it may no longer be accessible\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "PATCH",
+      "path": "/rest/v1/session_reports",
+      "query": "id=eq.40000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "report_data,title,updated_at"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "scenario": "staff_create_notes_final_upstream_404",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Could not find the table in the schema cache\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/session_notes",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "created_by,done,employee_name,note_type,session_id,text"
+    }
+  ]
+}

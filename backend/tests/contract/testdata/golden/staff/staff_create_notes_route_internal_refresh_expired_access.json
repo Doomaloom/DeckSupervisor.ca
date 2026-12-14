@@ -1,0 +1,40 @@
+{
+  "scenario": "staff_create_notes_route_internal_refresh_expired_access",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"note\":{\"created_at\":\"2026-12-03T09:00:00Z\",\"created_by\":\"00000000-0000-4000-8000-000000000001\",\"done\":false,\"employee_name\":\"Coach Sample\",\"id\":\"30000000-0000-4000-8000-000000000001\",\"note_type\":\"general\",\"session_id\":\"50000000-0000-4000-8000-000000000001\",\"text\":\"Synthetic note about Sample Swimmer\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=refresh_token",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "refresh_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/session_notes",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "created_by,done,employee_name,note_type,session_id,text"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "scenario": "staff_delete_notes_body_ignored",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "DELETE",
+      "path": "/rest/v1/session_notes",
+      "query": "id=eq.30000000-0000-4000-8000-000000000001\u0026select=id",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

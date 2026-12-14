@@ -1,0 +1,38 @@
+{
+  "scenario": "staff_cards_sync_trailing_data_accepted",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"status\":\"synced\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "DELETE",
+      "path": "/rest/v1/report_cards",
+      "query": "created_by=eq.00000000-0000-4000-8000-000000000001\u0026day=eq.Saturday\u0026session=eq.Winter+2027\u0026team_id=eq.60000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/report_cards",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

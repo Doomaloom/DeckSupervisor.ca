@@ -1,0 +1,35 @@
+{
+  "scenario": "staff_update_notes_final_upstream_dropped",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Patch \"http://127.0.0.1:{{GEN:port}}/rest/v1/session_notes?id=eq.30000000-0000-4000-8000-000000000001\": EOF\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "PATCH",
+      "path": "/rest/v1/session_notes",
+      "query": "id=eq.30000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "done,employee_name,text"
+    }
+  ]
+}

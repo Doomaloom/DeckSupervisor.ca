@@ -1,0 +1,39 @@
+{
+  "scenario": "staff_assign_update_trailing_data_accepted",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"assignment\":{\"createdAt\":\"2026-12-01T10:00:00Z\",\"eventId\":\"EVT-0001\",\"id\":\"a0000000-0000-4000-8000-000000000001\",\"instructor\":\"Coach Sample\",\"location\":\"Pool A\",\"term\":\"Winter 2027\",\"updatedAt\":\"2026-12-02T10:00:00Z\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-000000000001\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "PATCH",
+      "path": "/rest/v1/request_assignments",
+      "query": "id=eq.a0000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "event_id,instructor,location,term,updated_at"
+    }
+  ]
+}
