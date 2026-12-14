@@ -46,6 +46,12 @@ end $$;
 -- A refusal of authority: SQLSTATE 42501 and exactly the text "not allowed" (uniform, no oracle).
 create function t_res.refused(p_sql text,p_label text) returns void language sql as
 $$select t_support.denies(p_sql,'42501',p_label,'not allowed')$$;
+-- A statement that must succeed: any error is reported as a failed assertion naming the label.
+create function t_res.works(p_sql text, p_label text) returns void language plpgsql as $$
+begin
+  begin execute p_sql; exception when others then raise exception 'FAIL: % (raised % %)', p_label, sqlstate, sqlerrm; end;
+  raise notice 'PASS: %', p_label;
+end $$;
 -- A privilege refusal (a missing EXECUTE or table grant): 42501 with PostgreSQL's own text.
 create function t_res.denied(p_sql text,p_label text) returns void language sql as
 $$select t_support.denies(p_sql,'42501',p_label,'permission denied')$$;

@@ -117,7 +117,7 @@ SQL
 
 control "creator authority not re-checked" t05_50_live_authority.sql \
   "t05_ban a grant whose supervisor-creator is banned is refused" <<'SQL'
-select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$and (g.creator_id = g.holder_account_id or app_private.can_open_supervisor(g.creator_id, g.session_id, p_at))$w$, $w$$w$);
+select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$app_private.can_open_supervisor(g.creator_id, g.session_id, p_at)$w$, $w$true$w$);
 drop trigger result_session_changed on public.sessions;
 SQL
 
@@ -267,6 +267,120 @@ SQL
 control "uniform refusal text changed" t05_50_live_authority.sql \
   "t05_unlink after unlinking Jo the upload is refused" <<'SQL'
 create or replace function app_private.result_denied() returns void language plpgsql set search_path = '' as $$ begin raise exception 'unknown grant' using errcode = '42501'; end $$;
+SQL
+
+control "creator coverage binding not honoured at use" t05_60_review_fixes.sql \
+  "t05_creatorcov a LATER coverage of the creator does not revive the grant minted under the first" <<'SQL'
+select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$g.creator_coverage_request_id is null$w$, $w$true$w$);
+SQL
+
+control "mint does not bind the creator's coverage" t05_60_review_fixes.sql \
+  "t05_creatorcov the grant records the coverage request the creator's authority rests on" <<'SQL'
+select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$case when v_cover then v_req end, v_creq,$w$, $w$case when v_cover then v_req end, null,$w$);
+SQL
+
+control "end of the creator's coverage does not revoke" t05_60_review_fixes.sql \
+  "t05_creatorcov the end of the creator's coverage revokes the grant (coverage_ended)" <<'SQL'
+select t_nc.weaken('app_private.result_revoke_grants(text,uuid,text)', $w$or creator_coverage_request_id = p_id$w$, $w$$w$);
+SQL
+
+control "automatic revocation not audited" t05_60_review_fixes.sql \
+  "t05_auditrev unlinking the holder revokes the grant and writes one audit row with ids only (instructor_changed)" <<'SQL'
+select t_nc.weaken('app_private.result_revoke_grants(text,uuid,text)', $w$perform app_private.write_audit(auth.uid(), 'result_grant_revoked_' || p_reason, 'result_grant', r.id,
+      jsonb_build_object('session_id', r.session_id), 'allowed');$w$, $w$null;$w$);
+SQL
+
+control "stored rejections per grant not capped" t05_60_review_fixes.sql \
+  "t05_cap the 201st stored rejection of one grant is refused uniformly" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$x.grant_id = g.id and x.rejected) >= 200$w$, $w$x.grant_id = g.id and x.rejected) >= 2000000$w$);
+SQL
+
+control "stored rejections per session not capped" t05_60_review_fixes.sql \
+  "t05_cap with 2000 stored rejections in the session the next invalid operation is refused, even from the website" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$x.session_id = p_session and x.rejected) >= 2000$w$, $w$x.session_id = p_session and x.rejected) >= 2000000$w$);
+SQL
+
+control "history per record not capped" t05_60_review_fixes.sql \
+  "t05_cap a record that already has 1000 revisions takes no more (uniform refusal)" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$r.record_id = op->>'recordId'), 0) >= 1000$w$, $w$r.record_id = op->>'recordId'), 0) >= 100000000$w$);
+SQL
+
+control "conflicts per session not capped" t05_60_review_fixes.sql \
+  "t05_cap a stale revision that would be conflict number 5001 is refused (uniform)" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$x.session_id = p_session) >= 5000$w$, $w$x.session_id = p_session) >= 500000000$w$);
+SQL
+
+control "createdAt pattern not anchored" t05_60_review_fixes.sql \
+  "t05_size and padded within the size cap it fails the anchored time pattern" <<'SQL'
+select t_nc.weaken('app_private.result_validate(jsonb,uuid)', $w$(Z|[+-]\d{2}:\d{2})$$w$, $w$(Z|[+-]\d{2}:\d{2})$w$);
+SQL
+
+control "operation size not capped" t05_60_review_fixes.sql \
+  "t05_size a createdAt padded with 20000 trailing spaces is refused (whole operation over 16 KiB)" <<'SQL'
+select t_nc.weaken('app_private.result_validate(jsonb,uuid)', $w$> 16384$w$, $w$> 16384000$w$);
+SQL
+
+control "field lengths not capped" t05_60_review_fixes.sql \
+  "t05_size a record id over 80 characters" <<'SQL'
+select t_nc.weaken('app_private.result_validate(jsonb,uuid)', $w$pg_catalog.length(op->>'recordId') > 80$w$, $w$false$w$);
+SQL
+
+control "registry body size not capped" t05_60_review_fixes.sql \
+  "t05_size a registry body over 16 MiB is refused" <<'SQL'
+select t_nc.weaken('public.result_registry(uuid,jsonb,boolean)', $w$> 16777216$w$, $w$> 16777216000$w$);
+SQL
+
+control "mint body size not capped" t05_60_review_fixes.sql \
+  "t05_size a mint body over 2 MiB is refused" <<'SQL'
+select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$> 2097152$w$, $w$> 2097152000$w$);
+SQL
+
+control "registry growth not capped" t05_60_review_fixes.sql \
+  "t05_size a session registry that grew past 100000 enrollments takes no more" <<'SQL'
+select t_nc.weaken('public.result_registry(uuid,jsonb,boolean)', $w$> 100000 then$w$, $w$> 100000000 then$w$);
+SQL
+
+control "source id charset not enforced" t05_60_review_fixes.sql \
+  "t05_source a course id with spaces and a name is refused" <<'SQL'
+select t_nc.weaken('app_private.result_source_id_ok(text,integer)', $w$and p ~ '^[A-Za-z0-9_.:-]+$'$w$, $w$$w$);
+alter table public.result_courses drop constraint result_courses_source_id_check; alter table public.result_enrollments drop constraint result_enrollments_source_id_check; alter table public.result_enrollments drop constraint result_enrollments_course_id_check;
+SQL
+
+control "source id phone rule not enforced" t05_60_review_fixes.sql \
+  "t05_source a course id that carries a phone number is refused" <<'SQL'
+create or replace function app_private.result_source_id_ok(p text, p_max integer) returns boolean language sql immutable set search_path = '' as $w$ select p is not null and pg_catalog.char_length(p) <= p_max and p ~ '^[A-Za-z0-9_.:-]+$' $w$;
+SQL
+
+control "table does not check source ids" t05_60_review_fixes.sql \
+  "t05_source the table itself refuses a course id with a name and phone" <<'SQL'
+alter table public.result_courses drop constraint result_courses_source_id_check; alter table public.result_enrollments drop constraint result_enrollments_source_id_check;
+SQL
+
+control "instructor's enrollment not tied to the class" t05_60_review_fixes.sql \
+  "t05_oracle Jo sending an existing active enrollment of ANOTHER class (Dana's swimmer) gets the uniform denial, not a rejection" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$and rc.class_id = v_class$w$, $w$and true$w$);
+SQL
+
+control "receipt of another class confirmed" t05_60_review_fixes.sql \
+  "t05_oracle Dana presenting Jo's operation id for her own class: uniform denial, the id of a class she cannot open is not confirmed" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$if not (case when g.id is not null then$w$, $w$if false and (case when g.id is not null then$w$);
+SQL
+
+control "archived session accepts website writes" t05_60_review_fixes.sql \
+  "t05_archived but cannot write an operation" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$if exists (select 1 from public.sessions s where s.id = p_session and s.archived_at is not null) then$w$, $w$if false then$w$);
+SQL
+
+control "active grant cap removed" t05_60_review_fixes.sql \
+  "t05_grantcap the 1001st active grant of a session is refused" <<'SQL'
+select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$x.expires_at > v_at) >= 1000$w$, $w$x.expires_at > v_at) >= 100000$w$);
+SQL
+
+control "substitute's request not tied to the holder" t05_60_review_fixes.sql \
+  "t05_cover a substitute instructor can be minted a grant while another account covers the same meetings" <<'SQL'
+select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$join public.coverage_requests rq on rq.id = cm.request_id and rq.substitute_account_id = v_holder
+        where$w$, $w$join public.coverage_requests rq on rq.id = cm.request_id
+        where$w$);
 SQL
 
 printf 'negative controls: %d run, %d failed\n' "$count" "$failed"

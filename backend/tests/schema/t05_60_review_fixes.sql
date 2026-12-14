@@ -89,6 +89,24 @@ select t_res.refused($q$select t_res.read('K1')$q$,'t05_creatorcov nor its snaps
 rollback to savepoint s_designation;
 
 
+-- ---- a substitute instructor's grant is not confused by another account's coverage of the same meetings -------------
+-- (Alex covers Casey's supervisor duty on the very meetings Sam is about to cover as instructor)
+select t_res.act('postgres');
+select t_sched.at('2040-01-06 21:00');
+select t_res.act('7');
+insert into t_support.ids select 'cov_s', id from public.offer_coverage(t_support.id('d_jo'), t_support.uid(9));
+select t_res.act('9');
+select public.accept_coverage(t_support.id('cov_s'), 1);
+select t_res.act('postgres');
+select t_sched.at('2040-01-07 09:30');
+select t_res.act('service');
+select t_res.works($q$select t_res.mint(1,'S1',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')))),jsonb_build_object('holderId',t_support.uid(9)))$q$,'t05_cover a substitute instructor can be minted a grant while another account covers the same meetings');
+select t_res.act('postgres');
+select t_support.check((select coverage_request_id = t_support.id('cov_s') and creator_coverage_request_id is null from public.result_grants where id = t_res.grant_of('S1')),'t05_cover a substitute instructor''s grant rests on HIS request even while another account covers the same meetings');
+select t_res.act('service');
+select t_support.check(t_res.st(t_res.op(9290,0,1,1,'2026-10-12'),'audit-upload-S1')='accepted','t05_cover and it works');
+select t_res.act('postgres');
+
 -- ---- automatic revocations are audited (ids only, the reason in the action word, no token or digest) ---------------
 select t_res.act('service');
 select t_res.mint(1,'A1',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1'),t_res.sw(2,2,'2')))));

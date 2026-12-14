@@ -460,6 +460,7 @@ begin
     else
       select coalesce(array_agg(distinct cm.request_id), array[]::uuid[]) into v_reqs
         from public.meetings m join public.coverage_meetings cm on cm.meeting_id = m.id
+        join public.coverage_requests rq on rq.id = cm.request_id and rq.substitute_account_id = v_holder
         where m.class_id = v_cls and cm.holds and app_private.coverage_in_force(v_holder, m.id, 'instructor', v_at);
       if cardinality(v_reqs) <> 1 or (v_req is not null and v_req <> v_reqs[1]) then raise exception 'Invalid class binding'; end if;
       v_req := v_reqs[1];
