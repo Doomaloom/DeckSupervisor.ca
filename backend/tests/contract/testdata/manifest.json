@@ -1,5 +1,5 @@
 {
- "comment": "One row per method/path pair of the frozen route inventory. caller: guest | cookie | cookie_optional | cookie_or_bearer | recovery_cookie | participant | device_token | host_token | unknown. Anything not read from the handler is unknown.",
+ "comment": "One row per method/path pair of the frozen route inventory. caller: guest | cookie | cookie_optional | cookie_or_bearer | recovery_cookie | participant | device_token | host_token | unknown. Anything not read from the handler is unknown. No coverage status here: see testdata/coverage/<family>.json.",
  "routes": [
   {
    "method": "DELETE",
@@ -7,8 +7,6 @@
    "path": "/api/custom-rosters/id-0001",
    "caller": "cookie_or_bearer",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": "Authorization bearer takes precedence, cookie is the fallback"
   },
   {
@@ -17,8 +15,6 @@
    "path": "/api/request-assignments/id-0001",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -27,8 +23,6 @@
    "path": "/api/roster-edits/student",
    "caller": "cookie",
    "body": "unknown",
-   "status": "pending",
-   "scenario": "",
    "notes": "body mode of DELETE not verified from the handler"
   },
   {
@@ -37,8 +31,6 @@
    "path": "/api/session-notes/id-0001",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -47,8 +39,6 @@
    "path": "/api/session-reports/id-0001",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -57,8 +47,6 @@
    "path": "/api/sessions/id-0001",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -67,8 +55,6 @@
    "path": "/api/sessions/sessionId-0001/result-grants/grantId-0001",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -77,8 +63,6 @@
    "path": "/api/teams/id-0001/members/user-0001",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -87,8 +71,6 @@
    "path": "/api/account",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -97,8 +79,6 @@
    "path": "/api/auth/recovery/status",
    "caller": "recovery_cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": "sealed decksupervisor_recovery cookie"
   },
   {
@@ -107,8 +87,6 @@
    "path": "/api/auth/session",
    "caller": "cookie",
    "body": "none",
-   "status": "covered",
-   "scenario": "session_success",
    "notes": ""
   },
   {
@@ -117,8 +95,6 @@
    "path": "/api/device-results",
    "caller": "device_token",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": "Authorization: Bearer plus 64 hex chars (length 71); service-side validation"
   },
   {
@@ -127,8 +103,6 @@
    "path": "/api/health",
    "caller": "guest",
    "body": "none",
-   "status": "covered",
-   "scenario": "health_get",
    "notes": ""
   },
   {
@@ -137,8 +111,6 @@
    "path": "/api/instructor/sessions",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -147,8 +119,6 @@
    "path": "/api/instructor/sessions/sessionId-0001/classes",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -157,8 +127,6 @@
    "path": "/api/instructor/sessions/sessionId-0001/classes/classId-0001/plans/week-0001",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -167,8 +135,6 @@
    "path": "/api/planner-shares/TESTCODE",
    "caller": "guest",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": "capability is the share code in the path"
   },
   {
@@ -177,8 +143,6 @@
    "path": "/api/report-cards/totals",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -187,8 +151,6 @@
    "path": "/api/request-assignments",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -197,8 +159,6 @@
    "path": "/api/roster-edits",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -207,8 +167,6 @@
    "path": "/api/schematics",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -217,8 +175,6 @@
    "path": "/api/schematics/sessionId-0001",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -227,8 +183,6 @@
    "path": "/api/session-notes",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -237,8 +191,6 @@
    "path": "/api/session-reports",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -247,8 +199,6 @@
    "path": "/api/session-shares/today",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -257,8 +207,6 @@
    "path": "/api/sessions/current/id-0001",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -267,8 +215,6 @@
    "path": "/api/sessions/mine",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -277,8 +223,6 @@
    "path": "/api/sessions/sessionId-0001/device-lesson-plans",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -287,8 +231,6 @@
    "path": "/api/sessions/sessionId-0001/instructor-assignments",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -297,8 +239,6 @@
    "path": "/api/sessions/sessionId-0001/instructors",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -307,8 +247,6 @@
    "path": "/api/sessions/sessionId-0001/linkable-profiles",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -317,8 +255,6 @@
    "path": "/api/sessions/sessionId-0001/print-updates",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -327,8 +263,6 @@
    "path": "/api/sessions/sessionId-0001/result-classes",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -337,8 +271,6 @@
    "path": "/api/sessions/sessionId-0001/result-grants",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -347,8 +279,6 @@
    "path": "/api/sessions/sessionId-0001/result-identities",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -357,8 +287,6 @@
    "path": "/api/sessions/sessionId-0001/results",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -367,8 +295,6 @@
    "path": "/api/teams/current",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -377,8 +303,6 @@
    "path": "/api/teams/member",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -387,8 +311,6 @@
    "path": "/api/teams/owned",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -397,8 +319,6 @@
    "path": "/api/teams/id-0001/details",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -407,8 +327,6 @@
    "path": "/api/teams/id-0001/invitable-profiles",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -417,8 +335,6 @@
    "path": "/api/teams/id-0001/members",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -427,8 +343,6 @@
    "path": "/api/teams/id-0001/sessions",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -437,8 +351,6 @@
    "path": "/api/request-assignments/id-0001",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -447,8 +359,6 @@
    "path": "/api/session-notes/id-0001",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -457,8 +367,6 @@
    "path": "/api/session-reports/id-0001",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -467,8 +375,6 @@
    "path": "/api/sessions/id-0001",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -477,8 +383,6 @@
    "path": "/api/sessions/sessionId-0001/instructor-assignments/assignmentId-0001",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -487,8 +391,6 @@
    "path": "/api/teams/id-0001",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -497,8 +399,6 @@
    "path": "/api/analyzeCSV",
    "caller": "cookie_optional",
    "body": "multipart",
-   "status": "pending",
-   "scenario": "",
    "notes": "cookie optional: signed-in callers get account scope, others guest scope"
   },
   {
@@ -507,8 +407,6 @@
    "path": "/api/auth/recovery/request",
    "caller": "guest",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -517,8 +415,6 @@
    "path": "/api/auth/recovery/reset",
    "caller": "recovery_cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "sealed decksupervisor_recovery cookie"
   },
   {
@@ -527,8 +423,6 @@
    "path": "/api/auth/recovery/verify",
    "caller": "guest",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -537,8 +431,6 @@
    "path": "/api/auth/sign-in",
    "caller": "guest",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -547,8 +439,6 @@
    "path": "/api/auth/sign-out",
    "caller": "cookie_optional",
    "body": "none",
-   "status": "covered",
-   "scenario": "sign_out_success",
    "notes": "works with or without a valid session; provider logout is best effort"
   },
   {
@@ -557,8 +447,6 @@
    "path": "/api/auth/sign-up",
    "caller": "guest",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -567,8 +455,6 @@
    "path": "/api/custom-rosters",
    "caller": "cookie_or_bearer",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "Authorization bearer takes precedence, cookie is the fallback"
   },
   {
@@ -577,8 +463,6 @@
    "path": "/api/custom-rosters/resolve",
    "caller": "cookie_or_bearer",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "Authorization bearer takes precedence, cookie is the fallback"
   },
   {
@@ -587,8 +471,6 @@
    "path": "/api/device-results/upload",
    "caller": "device_token",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "Authorization: Bearer plus 64 hex chars (length 71); service-side validation"
   },
   {
@@ -597,8 +479,6 @@
    "path": "/api/device-shares",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -607,8 +487,6 @@
    "path": "/api/device-shares/redeem",
    "caller": "guest",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "capability is the share code in the body"
   },
   {
@@ -617,8 +495,6 @@
    "path": "/api/device-shares/id-0001/close",
    "caller": "host_token",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -627,8 +503,6 @@
    "path": "/api/device-shares/id-0001/heartbeat",
    "caller": "host_token",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -637,8 +511,6 @@
    "path": "/api/planner-shares",
    "caller": "cookie_optional",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "guest status derived from an optional cookie session"
   },
   {
@@ -647,8 +519,6 @@
    "path": "/api/planner-shares/TESTCODE/call-record",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -657,8 +527,6 @@
    "path": "/api/planner-shares/TESTCODE/class-lanes",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -667,8 +535,6 @@
    "path": "/api/planner-shares/TESTCODE/class-metadata",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -677,8 +543,6 @@
    "path": "/api/planner-shares/TESTCODE/class-move",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -687,8 +551,6 @@
    "path": "/api/planner-shares/TESTCODE/class-status",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -697,8 +559,6 @@
    "path": "/api/planner-shares/TESTCODE/close",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -707,8 +567,6 @@
    "path": "/api/planner-shares/TESTCODE/details",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -717,8 +575,6 @@
    "path": "/api/planner-shares/TESTCODE/heartbeat",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -727,8 +583,6 @@
    "path": "/api/planner-shares/TESTCODE/join",
    "caller": "cookie_optional",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "guest status derived from an optional cookie session"
   },
   {
@@ -737,8 +591,6 @@
    "path": "/api/planner-shares/TESTCODE/leave",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -747,8 +599,6 @@
    "path": "/api/planner-shares/TESTCODE/save-state",
    "caller": "participant",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "participant id in the body is the capability"
   },
   {
@@ -757,8 +607,6 @@
    "path": "/api/report-cards/sync",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -767,8 +615,6 @@
    "path": "/api/request-assignments",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -777,8 +623,6 @@
    "path": "/api/roster-edits/class",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -787,8 +631,6 @@
    "path": "/api/roster-edits/level",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -797,8 +639,6 @@
    "path": "/api/roster-edits/student",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": "body mode of DELETE not verified from the handler"
   },
   {
@@ -807,8 +647,6 @@
    "path": "/api/schematic-maker",
    "caller": "guest",
    "body": "multipart",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -817,8 +655,6 @@
    "path": "/api/session-notes",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -827,8 +663,6 @@
    "path": "/api/session-planner/analyze",
    "caller": "guest",
    "body": "multipart",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -837,8 +671,6 @@
    "path": "/api/session-reports",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -847,8 +679,6 @@
    "path": "/api/session-shares",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -857,8 +687,6 @@
    "path": "/api/sessions",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -867,8 +695,6 @@
    "path": "/api/sessions/sessionId-0001/print-updates/resolve",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -877,8 +703,6 @@
    "path": "/api/sessions/sessionId-0001/result-identities/reconcile",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -887,8 +711,6 @@
    "path": "/api/sessions/sessionId-0001/results",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -897,8 +719,6 @@
    "path": "/api/sessions/sessionId-0001/results/conflicts/conflictId-0001/resolve",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -907,8 +727,6 @@
    "path": "/api/sessions/sessionId-0001/roster-hashes",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -917,8 +735,6 @@
    "path": "/api/team-invites/id-0001/accept",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -927,8 +743,6 @@
    "path": "/api/team-invites/id-0001/decline",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -937,8 +751,6 @@
    "path": "/api/team-invites/id-0001/revoke",
    "caller": "cookie",
    "body": "none",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -947,8 +759,6 @@
    "path": "/api/teams",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -957,8 +767,6 @@
    "path": "/api/teams/id-0001/invites",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -967,8 +775,6 @@
    "path": "/api/instructor/sessions/sessionId-0001/classes/classId-0001/plans/week-0001",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -977,8 +783,6 @@
    "path": "/api/profile",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -987,8 +791,6 @@
    "path": "/api/schematics/sessionId-0001",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   },
   {
@@ -997,8 +799,6 @@
    "path": "/api/sessions/sessionId-0001/result-identities",
    "caller": "cookie",
    "body": "json",
-   "status": "pending",
-   "scenario": "",
    "notes": ""
   }
  ]

@@ -269,14 +269,14 @@ func CompareUpstream(want, got []UpstreamOp) []string {
 
 // ---- golden files and observation -> golden conversion ----
 
-func goldenPath(name string) string {
-	return filepath.Join("testdata", "golden", name+".json")
+func goldenPath(s Scenario) string {
+	return filepath.Join("testdata", "golden", s.Family, s.Name+".json")
 }
 
-func loadGolden(name string) (Golden, error) {
-	raw, err := os.ReadFile(goldenPath(name))
+func loadGolden(s Scenario) (Golden, error) {
+	raw, err := os.ReadFile(goldenPath(s))
 	if err != nil {
-		return Golden{}, fmt.Errorf("golden %s missing or unreadable (%v); goldens are written only by TestHelperWriteGoldens with CONTRACT_WRITE_GOLDENS=1, then reviewed by hand", name, err)
+		return Golden{}, fmt.Errorf("golden %s missing or unreadable (%v); goldens are written only by TestHelperWriteGoldens with CONTRACT_WRITE_GOLDENS=1, then reviewed by hand", s.Name, err)
 	}
 	var g Golden
 	if err := json.Unmarshal(raw, &g); err != nil {

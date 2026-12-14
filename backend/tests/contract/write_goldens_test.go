@@ -16,9 +16,6 @@ func TestHelperWriteGoldens(t *testing.T) {
 	if os.Getenv("CONTRACT_WRITE_GOLDENS") != "1" {
 		t.Skip("set CONTRACT_WRITE_GOLDENS=1 to (re)write goldens from the CURRENT stack; see README.md")
 	}
-	if err := os.MkdirAll(filepath.Join("testdata", "golden"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	for _, s := range scenarios() {
 		s := s
 		t.Run(s.Name, func(t *testing.T) {
@@ -27,7 +24,10 @@ func TestHelperWriteGoldens(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(goldenPath(s.Name), append(raw, '\n'), 0o644); err != nil {
+			if err := os.MkdirAll(filepath.Dir(goldenPath(s)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(goldenPath(s), append(raw, '\n'), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		})
