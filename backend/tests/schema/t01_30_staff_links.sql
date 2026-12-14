@@ -139,14 +139,16 @@ select t_support.eq((select verified_via || '/' || (import_run_id = t_support.id
   'import/true', 't01 imported links record verified_via import and the run');
 -- Replay in a new run: nothing new, counts stable.
 select t_support.as_service();
+select public.abandon_identity_import(t_support.id('run'));
 select public.begin_identity_import(repeat('b', 64)) as r2 \gset
 select t_support.eq(public.import_staff_link(:'r2'::uuid, 'I-001', 'Imported One', 'part_time', 'supabase_auth', t_support.uid(31)::text, t_support.uid(31), now()), 'unchanged', 't01 replay in a new run is unchanged');
 select t_support.eq(public.import_staff_link(:'r2'::uuid, 'I-002', 'Other', 'part_time', 'supabase_auth', t_support.uid(32)::text, gen_random_uuid(), now()), 'held:account_missing', 't01 replayed hold is reported again');
+select public.import_account_baselines(:'r2'::uuid);
 select public.finish_identity_import(:'r2'::uuid, 'complete', '{"applied": 1, "held": 7}');
 select t_support.denies($$select public.finish_identity_import(t_support.id('run'), 'complete', '{"name": "Pat Lee"}')$$, '22023', 't01 import counts must be numbers');
 select t_support.denies($$select public.finish_identity_import(t_support.id('run'), 'complete', '{"n": "Pat Lee"}')$$, '22023', 't01 import counts refuse text values');
 select t_support.denies($$select public.finish_identity_import(t_support.id('run'), 'bogus', '{}')$$, '22023', 't01 import status validated');
-select public.finish_identity_import(t_support.id('run'), 'interrupted', '{"applied": 1}');
+select t_support.denies($$select public.finish_identity_import(t_support.id('run'), 'interrupted', '{"applied": 1}')$$, 'P0002', 't01 an abandoned run cannot be finished');
 select t_support.denies($$select public.import_staff_link(t_support.id('run'), 'I-099', 'x', 'part_time', 'supabase_auth', t_support.uid(32)::text, t_support.uid(32), now())$$, '55000', 't01 a finished run accepts no rows');
 select t_support.as_owner();
 select t_support.eq((select count(*) from public.staff_identity_link_holds where resolved_at is null), 7::bigint, 't01 replay changed no hold counts');

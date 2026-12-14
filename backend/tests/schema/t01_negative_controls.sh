@@ -303,5 +303,30 @@ control "recovery grants: cap counts pending only again" t01_60_review_fixes.sql
 select t_nc.weaken('public.register_recovery_grant(text,timestamptz)', 'where g.user_id = auth.uid()) >= 5', 'where g.user_id = auth.uid() and g.state = ''pending'') >= 5');
 SQL
 
+control "importer: finish completes a run whose baseline step is not done" t01_70_importer_fixes.sql \
+  "finish refuses a run whose baseline step has not completed" <<'SQL'
+select t_nc.weaken('public.finish_identity_import(uuid,text,jsonb)', 'and not r.baseline_done', 'and false');
+SQL
+
+control "importer: baseline step creates nothing" t01_70_importer_fixes.sql \
+  "usable, unconfirmed and banned accounts all get a profile" <<'SQL'
+select t_nc.weaken('public.import_account_baselines(uuid,integer)', 'perform app_private.ensure_account_baseline(v_id, ''import'');', 'null;');
+SQL
+
+control "importer: baseline step skips unconfirmed and banned accounts" t01_70_importer_fixes.sql \
+  "usable, unconfirmed and banned accounts all get a profile" <<'SQL'
+select t_nc.weaken('public.import_account_baselines(uuid,integer)', 'perform app_private.ensure_account_baseline(v_id, ''import'');', 'if app_private.account_confirmed(v_id) then perform app_private.ensure_account_baseline(v_id, ''import''); end if;');
+SQL
+
+control "importer: the conflict reason depends on the run again (replay flips)" t01_70_importer_fixes.sql \
+  "replay: the same row gets the same status and the same reason" <<'SQL'
+select t_nc.weaken('public.import_staff_link(uuid,text,text,text,text,text,uuid,timestamptz)', 'if v_reason in (''subject_conflict'', ''staff_conflict'', ''duplicate_input'') then', 'if false then');
+SQL
+
+control "importer: begin ignores an open run" t01_70_importer_fixes.sql \
+  "another import run is still open" <<'SQL'
+select t_nc.weaken('public.begin_identity_import(text)', 'if v_run.input_digest = p_input_digest then', 'if false then');
+SQL
+
 printf '%d controls, %d failed\n' "$count" "$failed"
 [ "$failed" -eq 0 ]
