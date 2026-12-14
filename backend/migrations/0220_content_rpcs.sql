@@ -374,7 +374,7 @@ begin
     v_ids := v_ids || v_id;
     v_out_keys := v_out_keys || v_key;
   end loop;
-  return query select k, i from pg_catalog.unnest(v_out_keys, v_ids) with ordinality as t(k, i, o) order by o;
+  return query select t.k, t.i from rows from (pg_catalog.unnest(v_out_keys), pg_catalog.unnest(v_ids)) with ordinality as t(k, i, o) order by t.o;
 end
 $$;
 
