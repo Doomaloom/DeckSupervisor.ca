@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "./AuthContext";
-import { loadCurrentSession } from "../state/api/sessionsLoader";
+import { isSupersededRead, loadCurrentSession } from "../state/api/sessionsLoader";
 import { useSessionStoreView } from "../state/api/sessionsScope";
 import {
     getCurrentSessionId,
@@ -147,7 +147,11 @@ export function useCurrentSession() {
                 setAccess(data.access);
                 setLoading(false);
                 return;
-            } catch {
+            } catch (error) {
+                // Superseded by an identity change: the effect re-runs for the new identity; nothing is shown meanwhile (masked).
+                if (isSupersededRead(error)) {
+                    return;
+                }
                 setSession(null);
                 setAccess({ mode: "none", allowRosterEdits: false });
                 setLoading(false);

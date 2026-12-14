@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { TeamRecord } from "../../../../app/useCurrentTeam";
 import type { CurrentTerm } from "../../../../app/useCurrentTerm";
 import { createTermKey } from "../../../../app/useCurrentTerm";
-import { loadTeamSessions as readTeamSessions } from "../../../../state/api/sessionsLoader";
-import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
+import { isSupersededRead, loadTeamSessions as readTeamSessions } from "../../../../state/api/sessionsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import { SESSION_SEASON_OPTIONS, type TeamTermSessionRow } from "../types";
 import { buildFullTimeSessionTerms, buildFullTimeTermYears, filterTermsForYear, findDefaultTermForYear, } from "../utils/sessionCollections";
@@ -32,6 +32,7 @@ export function useDashboardScope({
     resetCurrentSessionScope,
 }: UseDashboardScopeParams) {
     const scopeOf = useSessionLoaderScope();
+    const generation = useSessionGeneration();
     const [teamTermSessions, setTeamTermSessions] = useState<
         TeamTermSessionRow[]
     >([]);
@@ -133,6 +134,14 @@ export function useDashboardScope({
                     (response.sessions ?? []) as TeamTermSessionRow[],
                 );
             } catch (error) {
+                if (isSupersededRead(error)) {
+                    // An identity change ran while this read was in flight: nothing of the old account stays, no log.
+                    if (active) {
+                        setTeamTermSessions([]);
+                        setTeamTermSessionsLoading(false);
+                    }
+                    return;
+                }
                 console.error("Failed to load team terms", error);
                 setTeamTermSessions([]);
             }
@@ -142,7 +151,7 @@ export function useDashboardScope({
         return () => {
             active = false;
         };
-    }, [accountType, currentTeamId]);
+    }, [accountType, currentTeamId, generation]);
 
     useEffect(() => {
         if (accountType !== "full_time") {

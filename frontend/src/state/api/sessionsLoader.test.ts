@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
 import { sweepOnIdentityChange } from "../identityCleanup";
 import { loadSchematic, loadSchematics } from "./schematicsLoader";
-import { clearSessionLoader, loadCurrentSession, loadMySessions, loadSessionInstructors, loadSharedSessionsToday, loadTeamSessions, sessionLoaderStats } from "./sessionsLoader";
+import { clearSessionLoader, isSupersededRead, SupersededReadError, loadCurrentSession, loadMySessions, loadSessionInstructors, loadSharedSessionsToday, loadTeamSessions, sessionLoaderStats } from "./sessionsLoader";
 
 const m = vi.hoisted(() => ({
     current: vi.fn(), mine: vi.fn(), shared: vi.fn(), team: vi.fn(), instructors: vi.fn(), schematic: vi.fn(), schematics: vi.fn(),
@@ -134,7 +134,7 @@ describe("only concurrent reads are shared", () => {
 });
 
 describe("late answers and writes", () => {
-    it("an answer that arrives after an identity change is delivered to nobody and nothing is kept", async () => {
+    it("an answer that arrives after an identity change is never delivered: the caller gets the superseded sentinel", async () => {
         const d = deferred<unknown>();
         m.current.mockReturnValueOnce(d.promise);
         const delivered = vi.fn();
@@ -143,15 +143,18 @@ describe("late answers and writes", () => {
         expect(sessionLoaderStats().inflight).toBe(0);
         d.resolve(answer("OLD-ACCOUNT"));
         await vi.advanceTimersByTimeAsync(10);
-        await Promise.resolve();
-        expect(delivered).not.toHaveBeenCalled();
+        // the waiting caller gets the fixed sentinel, never the old account's data
+        expect(delivered).toHaveBeenCalledTimes(1);
+        const outcome = delivered.mock.calls[0][0];
+        expect(isSupersededRead(outcome)).toBe(true);
+        expect(JSON.stringify(outcome)).not.toContain("OLD-ACCOUNT");
         // the new identity reads for itself, never joining the old read
         m.current.mockResolvedValueOnce(answer("NEW"));
         expect(((await loadCurrentSession({ ...scope, generation: 2 }, S1)) as ReturnType<typeof answer>).session.location).toBe("NEW");
         expect(m.current).toHaveBeenCalledTimes(2);
     });
 
-    it("a failure that arrives after an identity change is delivered to nobody either", async () => {
+    it("a failure that arrives after an identity change is replaced by the sentinel too", async () => {
         const d = deferred<unknown>();
         m.current.mockReturnValueOnce(d.promise);
         const delivered = vi.fn();
@@ -159,8 +162,9 @@ describe("late answers and writes", () => {
         sweepOnIdentityChange();
         d.reject(new Error("Forbidden for the old account"));
         await vi.advanceTimersByTimeAsync(10);
-        await Promise.resolve();
-        expect(delivered).not.toHaveBeenCalled();
+        const outcome = delivered.mock.calls[0][0];
+        expect(outcome).toBeInstanceOf(SupersededReadError);
+        expect((outcome as Error).message).toBe("superseded"); // fixed text, none from the server
     });
 
     it("a successful write ends joining: a read started after it is a new request, readers already waiting still get their answer", async () => {

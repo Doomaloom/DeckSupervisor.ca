@@ -26,6 +26,7 @@ import { useCurrentTerm } from "../useCurrentTerm";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 import { resolveCustomRosters } from "../../lib/api/customRosters";
 import { cleanupLegacyInstructorPdfCache } from "../../lib/cache/migrations/legacyInstructorPdfCacheCleanup";
+import { isSupersededRead } from "../../state/api/sessionsLoader";
 import { loadSchematic } from "../../state/api/schematicsLoader";
 import { useSessionLoaderScope } from "../../state/api/sessionsScope";
 import { onStorageScopeChanged } from "../../lib/storage/storageScope";
@@ -236,6 +237,11 @@ function Layout({ children }: LayoutProps) {
                         };
                     }
                 } catch (error) {
+                    if (isSupersededRead(error)) {
+                        // An identity change ran while the read was in flight: no log, and the next attempt may run.
+                        attemptedPrintPrefetches.delete(prefetchKey);
+                        return;
+                    }
                     console.error(
                         "Failed to load schematic for print prefetch",
                         error,

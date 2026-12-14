@@ -1,6 +1,7 @@
 import { useCallback, useContext, useRef, useSyncExternalStore } from "react";
 import { ReactReduxContext } from "react-redux";
 import { selectGeneration, selectIdentityAndSelectionReady, selectSelection, selectSessionSelection } from "../selectors";
+import { getCurrentSession } from "../../lib/auth/authClient";
 import type { RootState } from "../types";
 import type { LoaderScope } from "./sessionsLoader";
 
@@ -54,5 +55,19 @@ export function useSessionLoaderScope(userId = ""): () => LoaderScope {
     const { generation } = useSessionStoreView();
     const current = useRef<LoaderScope>({ generation, userId });
     current.current = { generation, userId };
-    return useCallback(() => ({ ...current.current }), []);
+    return useCallback(() => ({ generation: current.current.generation, userId: clientUserId() || current.current.userId }), []);
+}
+
+/** The signed-in user's id as the auth client holds it right now (the same account the cookie belongs to); "" for a guest or when unavailable. */
+function clientUserId(): string {
+    try {
+        return getCurrentSession()?.user?.id ?? "";
+    } catch {
+        return "";
+    }
+}
+
+/** The identity generation, for an effect that must re-run for a new identity (and for nothing else). */
+export function useSessionGeneration(): number {
+    return useSessionStoreView().generation;
 }

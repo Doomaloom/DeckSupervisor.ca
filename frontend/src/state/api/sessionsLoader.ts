@@ -28,8 +28,8 @@ import { registerIdentitySweeper } from "../identityCleanup";
  *   before it (it may predate the write). Readers that were waiting on the old read still get its answer.
  * Term and day do not change any of these requests, so they are not part of a key.
  *
- * Late answers: an answer that arrives after an identity change (the sweeper ran) is dropped: it is delivered
- * to nobody. Each caller also keeps its own `active` flag for session or argument changes.
+ * Late answers: an answer that arrives after an identity change (the sweeper ran) is dropped: callers waiting on it get a
+ * `SupersededReadError` (fixed, no text) instead of the data or the server's failure. Each caller also keeps its own `active` flag for session or argument changes.
  * Every caller receives its own copy of the answer, so one screen mutating its rows cannot change another's.
  */
 export type LoaderScope = { generation: number; userId: string };
@@ -63,7 +63,18 @@ const copy = <T,>(value: T): T => {
     }
 };
 
-const NEVER = new Promise<never>(() => {});
+/**
+ * The one fixed error of a read that was superseded (an identity change ran while it was in flight). It carries no
+ * text from the server and no id. Every caller ignores it: no log, no message, no error state; it clears its loading
+ * flag and its data, or re-runs for the new identity.
+ */
+export class SupersededReadError extends Error {
+    constructor() {
+        super("superseded");
+        this.name = "SupersededReadError";
+    }
+}
+export const isSupersededRead = (error: unknown): error is SupersededReadError => error instanceof SupersededReadError;
 
 export const sessionReadKey = (scope: LoaderScope, kind: string, ...args: Array<string | number | null | undefined>) =>
     JSON.stringify([scope.generation, scope.userId.toLowerCase(), kind, ...args.map((a) => a ?? null), writeEpoch]);
@@ -77,11 +88,11 @@ export function sharedRead<T>(key: string, read: () => Promise<T>): Promise<T> {
         created.promise = read().then(
             (value) => {
                 if (inflight.get(key) === created) inflight.delete(key);
-                return startedIn === identityEpoch ? value : NEVER;
+                return startedIn === identityEpoch ? value : Promise.reject(new SupersededReadError());
             },
             (error: unknown) => {
                 if (inflight.get(key) === created) inflight.delete(key);
-                return startedIn === identityEpoch ? Promise.reject(error) : NEVER;
+                return Promise.reject(startedIn === identityEpoch ? error : new SupersededReadError());
             },
         );
         inflight.set(key, created);

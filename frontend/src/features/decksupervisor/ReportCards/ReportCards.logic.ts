@@ -14,8 +14,9 @@ import { applySchematicAssignments, getSessionTermLabel, type SavedSchematicAssi
 import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../lib/api/rosterEdits";
 
 import { fetchReportCardTotals } from "../../../lib/serverApi";
+import { isSupersededRead } from "../../../state/api/sessionsLoader";
 import { loadSchematic } from "../../../state/api/schematicsLoader";
-import { useSessionLoaderScope } from "../../../state/api/sessionsScope";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
 
 import { useDay } from "../../../app/DayContext";
 
@@ -26,9 +27,10 @@ import type { Student } from "../../../types/app";
 import { buildEmployeeReportCardSummaries, buildStudentReportCardSummary, } from "./utils";
 
 export function useReportCardsLogic() {
-    const scopeOf = useSessionLoaderScope();
     const { selectedDay } = useDay();
     const { accountType, isGuest, user } = useAuth();
+    const scopeOf = useSessionLoaderScope(user?.id);
+    const generation = useSessionGeneration();
     const { access, session: currentSession, sessionId } = useCurrentSession();
     const { currentTeam, currentTeamId } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
@@ -184,6 +186,11 @@ export function useReportCardsLogic() {
                 });
             }
         }).catch((error) => {
+            if (isSupersededRead(error)) {
+                // An identity change ran while the read was in flight: nothing of the old account stays, no log.
+                if (active) setSchematic(null);
+                return;
+            }
             console.error("Failed to load schematic for report cards", error);
             if (active) {
                 setSchematic({ sessionId, data: null, failed: true });
@@ -192,7 +199,7 @@ export function useReportCardsLogic() {
         return () => {
             active = false;
         };
-    }, [accountType, isGuest, sessionId]);
+    }, [accountType, generation, isGuest, sessionId]);
 
     const schematicLoaded = Boolean(sessionId) && schematic?.sessionId === sessionId;
     const assignedStudents = useMemo(() => {

@@ -8,7 +8,7 @@ import { getCsvImportDatasetForSession } from "../../../../lib/storage/csvImport
 import { type CsvReconcileTarget, deriveCsvDataForSession, } from "../../../../shared/rosters/csvImportReconcile";
 import { getExtractedClassesForScope, getExtractedClassesForSession, } from "../../../../lib/storage/extractedClassesStorage";
 import { type AccountProfile, deleteSession, fetchCurrentTeams, type SessionInstructor, updateSession, } from "../../../../lib/serverApi";
-import { loadMySessions, loadSessionInstructors } from "../../../../state/api/sessionsLoader";
+import { isSupersededRead, loadMySessions, loadSessionInstructors } from "../../../../state/api/sessionsLoader";
 import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { clearCurrentSessionId, loadSessions, saveSessions, setCurrentSessionId, } from "../../../../lib/storage/sessionStorage";
 import { getScheduleForDay, getStudentsForDay, setInstructorCoursesForDay, setInstructorsForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
@@ -261,6 +261,14 @@ export function useManageSessionForm({
                 setInstructorsLoadedFor(currentSessionId);
             }
         }).catch((error) => {
+            if (isSupersededRead(error)) {
+                // An identity change ran while the read was in flight: nothing of the old account stays, no message.
+                if (active) {
+                    setEditInstructors([]);
+                    setInstructorsLoadedFor("");
+                }
+                return;
+            }
             if (active) {
                 setInstructorLoadError(
                     error instanceof Error
@@ -278,6 +286,7 @@ export function useManageSessionForm({
         access.mode,
         rosterLoadVersion,
         currentSessionRecord?.id,
+        user?.id,
     ]);
 
     useEffect(() => {
@@ -323,6 +332,10 @@ export function useManageSessionForm({
                     (response.sessions ?? []) as OwnedSessionRow[],
                 );
             } catch (error) {
+                if (isSupersededRead(error)) {
+                    if (active) setOwnedSessions([]);
+                    return;
+                }
                 console.error("Failed to load owned sessions", error);
                 setOwnedSessions([]);
             }

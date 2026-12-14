@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";
+import { isSupersededRead } from "../../../../state/api/sessionsLoader";
 import { loadSchematic as readSchematic } from "../../../../state/api/schematicsLoader";
-import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { getInstructorsForDay, getStudentsForDay, onStudentsUpdated, setInstructorsForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import type { Student } from "../../../../types/app";
 import { buildRosterGroups } from "../utils";
@@ -58,6 +59,7 @@ export function useRosterData(
     isGuest?: boolean,
 ) {
     const scopeOf = useSessionLoaderScope();
+    const generation = useSessionGeneration();
     const [students, setStudents] = useState<Student[]>([]);
     const [remoteSchematic, setRemoteSchematic] = useState<
         RemoteSchematicData | null
@@ -83,7 +85,17 @@ export function useRosterData(
         }
         let active = true;
         const loadSchematic = async () => {
-            const response = await readSchematic(scopeOf(), sessionId);
+            let response: Awaited<ReturnType<typeof readSchematic>>;
+            try {
+                response = await readSchematic(scopeOf(), sessionId);
+            } catch (error) {
+                // An identity change ran while the read was in flight: nothing of the old account stays.
+                if (isSupersededRead(error)) {
+                    if (active) setRemoteSchematic(null);
+                    return;
+                }
+                throw error;
+            }
             if (!active) {
                 return;
             }
@@ -102,7 +114,7 @@ export function useRosterData(
         return () => {
             active = false;
         };
-    }, [isGuest, selectedDay, sessionId]);
+    }, [generation, isGuest, selectedDay, sessionId]);
 
     useEffect(() => {
         if (!sessionId || isGuest || students.length === 0) {
