@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"cob-aquatics/internal/http/routeparams"
 	supabasesvc "cob-aquatics/internal/services/supabase"
-	"github.com/gorilla/mux"
 )
 
 const staffEntryRelations = ",author:profiles(first_name,last_name,email),session:sessions(session_day,session_season,session_year,start_date,location)"
@@ -217,7 +217,7 @@ func (h *API) writeStaffEntry(w http.ResponseWriter, r *http.Request, reports, c
 		}
 		body["created_by"] = client.User.ID
 	} else {
-		query.Set("id", "eq."+mux.Vars(r)["id"])
+		query.Set("id", "eq."+routeparams.Param(r, "id"))
 	}
 	if reports {
 		body["updated_at"] = time.Now().UTC().Format(time.RFC3339Nano)
@@ -252,7 +252,7 @@ func (h *API) deleteStaffEntry(w http.ResponseWriter, r *http.Request, table str
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	query := url.Values{"id": {"eq." + mux.Vars(r)["id"]}, "select": {"id"}}
+	query := url.Values{"id": {"eq." + routeparams.Param(r, "id")}, "select": {"id"}}
 	var rows []struct {
 		ID string `json:"id"`
 	}

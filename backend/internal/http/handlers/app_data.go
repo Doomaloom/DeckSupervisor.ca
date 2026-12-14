@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"cob-aquatics/internal/http/routeparams"
 	supabasesvc "cob-aquatics/internal/services/supabase"
-	"github.com/gorilla/mux"
 )
 
 type profileRow struct {
@@ -245,7 +245,7 @@ func (h *API) CurrentSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	sessionID := mux.Vars(r)["id"]
+	sessionID := routeparams.Param(r, "id")
 	if strings.TrimSpace(sessionID) == "" {
 		http.Error(w, "Missing session id", http.StatusBadRequest)
 		return
@@ -343,7 +343,7 @@ func (h *API) TeamSessions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	teamID := mux.Vars(r)["id"]
+	teamID := routeparams.Param(r, "id")
 	if teamID == "" {
 		http.Error(w, "Missing team id", http.StatusBadRequest)
 		return
@@ -434,7 +434,7 @@ func (h *API) UpdateSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	sessionID := mux.Vars(r)["id"]
+	sessionID := routeparams.Param(r, "id")
 	var payload map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -494,7 +494,7 @@ func (h *API) DeleteSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	sessionID := mux.Vars(r)["id"]
+	sessionID := routeparams.Param(r, "id")
 	query := url.Values{}
 	query.Set("id", "eq."+sessionID)
 	query.Set("created_by", "eq."+profile.ID)
@@ -600,7 +600,7 @@ func (h *API) GetSchematic(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	sessionID := mux.Vars(r)["sessionId"]
+	sessionID := routeparams.Param(r, "sessionId")
 	query := url.Values{}
 	query.Set("session_id", "eq."+sessionID)
 	query.Set("select", "session_id,data")
@@ -660,7 +660,7 @@ func (h *API) UpsertSchematic(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	sessionID := mux.Vars(r)["sessionId"]
+	sessionID := routeparams.Param(r, "sessionId")
 	var payload struct {
 		Data map[string]any `json:"data"`
 	}

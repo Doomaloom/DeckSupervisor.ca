@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"cob-aquatics/internal/curriculum"
-	"github.com/gorilla/mux"
+	"cob-aquatics/internal/http/routeparams"
 )
 
 // Every request uses the caller's token; RLS provides the storage boundary.
@@ -35,7 +35,7 @@ func (h *API) InstructorClasses(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	// Filter by account as well as RLS: a supervisor in Instructor View sees only their own links.
 	q := url.Values{"session_id": {"eq." + sid}, "account_id": {"eq." + c.User.ID}, "active": {"eq.true"}, "select": {"id,name"}}
 	var assignments []struct {
@@ -67,7 +67,7 @@ func (h *API) InstructorAssignments(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_edit_session", map[string]any{"p_session_id": sid, "p_uid": c.User.ID}, &allowed); err != nil || !allowed {
 		http.Error(w, "Forbidden", 403)
@@ -83,8 +83,8 @@ func (h *API) InstructorAssignments(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid request", 400)
 			return
 		}
-		q.Set("id", "eq."+mux.Vars(r)["assignmentId"])
-		err = c.RPC(r.Context(), "link_session_instructor_assignment", map[string]any{"p_session": sid, "p_assignment": mux.Vars(r)["assignmentId"], "p_account": body.AccountID}, &rows)
+		q.Set("id", "eq."+routeparams.Param(r, "assignmentId"))
+		err = c.RPC(r.Context(), "link_session_instructor_assignment", map[string]any{"p_session": sid, "p_assignment": routeparams.Param(r, "assignmentId"), "p_account": body.AccountID}, &rows)
 	} else {
 		err = c.RPC(r.Context(), "instructor_assignment_accounts", map[string]any{"p_session": sid}, &rows)
 	}
@@ -105,7 +105,7 @@ func (h *API) SearchLinkableProfiles(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_edit_session", map[string]any{"p_session_id": sid, "p_uid": c.User.ID}, &allowed); err != nil || !allowed {
 		http.Error(w, "Forbidden", http.StatusForbidden)
@@ -145,8 +145,8 @@ func (h *API) InstructorPlan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	v := mux.Vars(r)
-	sid, cid, week := v["sessionId"], v["classId"], v["week"]
+	v := func(name string) string { return routeparams.Param(r, name) }
+	sid, cid, week := v("sessionId"), v("classId"), v("week")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_plan_class", map[string]any{"p_session": sid, "p_class": cid, "p_week": week}, &allowed); err != nil || !allowed {
 		http.Error(w, "Class or week unavailable", 403)
@@ -217,7 +217,7 @@ func (h *API) SessionInstructorRoster(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_edit_session", map[string]any{"p_session_id": sid, "p_uid": c.User.ID}, &allowed); err != nil || !allowed {
 		http.Error(w, "Forbidden", http.StatusForbidden)
@@ -256,7 +256,7 @@ func (h *API) DeviceLessonPlans(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_edit_session", map[string]any{"p_session_id": sid, "p_uid": c.User.ID}, &allowed); err != nil || !allowed {
 		http.Error(w, "Forbidden", 403)

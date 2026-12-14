@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"strings"
 
+	"cob-aquatics/internal/http/routeparams"
 	"cob-aquatics/internal/services/plannershare"
-	"github.com/gorilla/mux"
 )
 
 type createPlannerShareRequest struct {
@@ -106,7 +106,7 @@ func (h *API) JoinPlannerShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	participantID, session, err := h.planner.Join(requestBaseURL(r), code, req.DisplayName, h.isGuestRequest(r))
 	if err != nil {
 		writePlannerShareError(w, err)
@@ -117,7 +117,7 @@ func (h *API) JoinPlannerShare(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *API) GetPlannerShare(w http.ResponseWriter, r *http.Request) {
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	participantID := r.URL.Query().Get("participantId")
 	session, err := h.planner.Get(requestBaseURL(r), code, participantID)
 	if err != nil {
@@ -134,7 +134,7 @@ func (h *API) HeartbeatPlannerShare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	session, err := h.planner.Heartbeat(requestBaseURL(r), code, req.ParticipantID)
 	if err != nil {
 		writePlannerShareError(w, err)
@@ -150,7 +150,7 @@ func (h *API) LeavePlannerShare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	if err := h.planner.Leave(code, req.ParticipantID); err != nil {
 		writePlannerShareError(w, err)
 		return
@@ -164,7 +164,7 @@ func (h *API) ClosePlannerShare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	if err := h.planner.Close(code, req.ParticipantID); err != nil {
 		writePlannerShareError(w, err)
 		return
@@ -178,7 +178,7 @@ func (h *API) UpdatePlannerShareClassStatus(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	session, err := h.planner.UpdateClassStatus(requestBaseURL(r), code, req.ParticipantID, req.ClassKey, req.Status)
 	if err != nil {
 		writePlannerShareError(w, err)
@@ -194,7 +194,7 @@ func (h *API) UpdatePlannerShareClassLanes(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	session, err := h.planner.UpdateClassLanes(requestBaseURL(r), code, req.ParticipantID, req.ClassLaneIndexes)
 	if err != nil {
 		writePlannerShareError(w, err)
@@ -210,7 +210,7 @@ func (h *API) UpdatePlannerShareClassMove(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	session, err := h.planner.UpdateClassMove(
 		requestBaseURL(r),
 		code,
@@ -236,7 +236,7 @@ func (h *API) UpdatePlannerShareClassMetadata(w http.ResponseWriter, r *http.Req
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	session, err := h.planner.UpdateClassMetadata(
 		requestBaseURL(r),
 		code,
@@ -260,7 +260,7 @@ func (h *API) UpdatePlannerShareCallRecord(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	session, err := h.planner.UpdateCallRecord(requestBaseURL(r), code, req.ParticipantID, req.ParticipantRecordID, req.Update)
 	if err != nil {
 		writePlannerShareError(w, err)
@@ -276,7 +276,7 @@ func (h *API) UpdatePlannerShareDetails(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	session, err := h.planner.UpdateSessionDetails(
 		requestBaseURL(r),
 		code,
@@ -299,7 +299,7 @@ func (h *API) ApplyPlannerShareSaveState(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	code := mux.Vars(r)["code"]
+	code := routeparams.Param(r, "code")
 	session, err := h.planner.ApplySavedState(
 		requestBaseURL(r),
 		code,

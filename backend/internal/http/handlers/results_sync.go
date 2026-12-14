@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strings"
 
+	"cob-aquatics/internal/http/routeparams"
 	authsvc "cob-aquatics/internal/services/auth"
 	"cob-aquatics/internal/services/supabase"
-	"github.com/gorilla/mux"
 )
 
 const resultUnavailable = "Results service is unavailable right now. Try again in a moment."
@@ -87,7 +87,7 @@ func (h *API) resultRPC(w http.ResponseWriter, r *http.Request, name string, arg
 	writeDeviceShareJSON(w, 200, out)
 }
 func (h *API) ResultsRegistry(w http.ResponseWriter, r *http.Request) {
-	args := map[string]any{"p_session": mux.Vars(r)["sessionId"]}
+	args := map[string]any{"p_session": routeparams.Param(r, "sessionId")}
 	if r.Method != "GET" {
 		var body json.RawMessage
 		if !resultBody(w, r, &body, 2<<20) {
@@ -99,7 +99,7 @@ func (h *API) ResultsRegistry(w http.ResponseWriter, r *http.Request) {
 	h.resultRPC(w, r, "result_registry", args, false)
 }
 func (h *API) ResultsAdmin(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
+	vars := func(name string) string { return routeparams.Param(r, name) }
 	action := "grants"
 	body := map[string]any{}
 	if strings.HasSuffix(r.URL.Path, "result-classes") {
@@ -107,9 +107,9 @@ func (h *API) ResultsAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "DELETE" {
 		action = "revoke"
-		body["id"] = vars["grantId"]
+		body["id"] = vars("grantId")
 	}
-	if vars["conflictId"] != "" {
+	if vars("conflictId") != "" {
 		action = "resolve"
 		var input struct {
 			Choice           string `json:"choice"`
@@ -122,14 +122,14 @@ func (h *API) ResultsAdmin(w http.ResponseWriter, r *http.Request) {
 		if input.ExpectedRevision != nil {
 			body["expectedRevision"] = *input.ExpectedRevision
 		}
-		body["id"] = vars["conflictId"]
+		body["id"] = vars("conflictId")
 	}
 	c := h.resultClient(w, r, false)
 	if c == nil {
 		return
 	}
 	var out json.RawMessage
-	if err := c.RPC(r.Context(), "result_admin", map[string]any{"p_session": vars["sessionId"], "p_action": action, "p_body": body}, &out); err != nil {
+	if err := c.RPC(r.Context(), "result_admin", map[string]any{"p_session": vars("sessionId"), "p_action": action, "p_body": body}, &out); err != nil {
 		// The database raises a plain exception (HTTP 400) when someone else changed or resolved
 		// the conflict first. Say so in plain words instead of "Invalid request".
 		var api *supabase.APIError
@@ -148,7 +148,7 @@ func (h *API) ResultsAdmin(w http.ResponseWriter, r *http.Request) {
 }
 func (h *API) Results(w http.ResponseWriter, r *http.Request) {
 	device := strings.HasPrefix(r.URL.Path, "/api/device-results")
-	session := mux.Vars(r)["sessionId"]
+	session := routeparams.Param(r, "sessionId")
 	token := ""
 	if device {
 		auth := r.Header.Get("Authorization")

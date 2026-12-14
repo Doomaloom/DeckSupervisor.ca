@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gorilla/mux"
+	"cob-aquatics/internal/http/routeparams"
 )
 
 type requestAssignmentRow struct {
@@ -149,7 +149,7 @@ func (h *API) UpdateRequestAssignment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := url.Values{}
-	query.Set("id", "eq."+mux.Vars(r)["id"])
+	query.Set("id", "eq."+routeparams.Param(r, "id"))
 	var rows []requestAssignmentRow
 	if err := client.Patch(r.Context(), "/rest/v1/request_assignments", query, update, "return=representation", &rows); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -180,7 +180,7 @@ func (h *API) DeleteRequestAssignment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := url.Values{}
-	query.Set("id", "eq."+mux.Vars(r)["id"])
+	query.Set("id", "eq."+routeparams.Param(r, "id"))
 	if err := client.Delete(r.Context(), "/rest/v1/request_assignments", query, "", nil); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

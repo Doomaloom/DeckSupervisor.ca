@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"cob-aquatics/internal/http/routeparams"
 	"cob-aquatics/internal/services/customrosters"
-	"github.com/gorilla/mux"
 )
 
 type saveCustomRosterRequest struct {
@@ -116,8 +116,8 @@ func (h *API) DeleteCustomRoster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	vars := mux.Vars(r)
-	rosterID := vars["id"]
+	vars := func(name string) string { return routeparams.Param(r, name) }
+	rosterID := vars("id")
 	if rosterID == "" {
 		http.Error(w, "Missing roster id", http.StatusBadRequest)
 		return

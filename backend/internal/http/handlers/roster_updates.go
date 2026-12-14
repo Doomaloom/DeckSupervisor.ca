@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"net/url"
 
+	"cob-aquatics/internal/http/routeparams"
 	"cob-aquatics/internal/services/rosterupdates"
 	supabasesvc "cob-aquatics/internal/services/supabase"
-	"github.com/gorilla/mux"
 )
 
 func rosterUpdatesError(w http.ResponseWriter, err error) {
@@ -41,7 +41,7 @@ func (h *API) SyncRosterClassHashes(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []rosterupdates.ClassHash
 	err = c.RPC(r.Context(), "sync_roster_class_hashes", map[string]any{
-		"p_session": mux.Vars(r)["sessionId"], "p_classes": hashes, "p_empty_hash": rosterupdates.HashStudents(nil),
+		"p_session": routeparams.Param(r, "sessionId"), "p_classes": hashes, "p_empty_hash": rosterupdates.HashStudents(nil),
 	}, &rows)
 	if err != nil {
 		rosterUpdatesError(w, err)
@@ -59,7 +59,7 @@ func (h *API) GetRosterPrintUpdates(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	sessionID := mux.Vars(r)["sessionId"]
+	sessionID := routeparams.Param(r, "sessionId")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_read_session", map[string]any{"p_session_id": sessionID, "p_uid": c.User.ID}, &allowed); err != nil {
 		rosterUpdatesError(w, err)
@@ -100,7 +100,7 @@ func (h *API) ResolveRosterPrintUpdates(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var removed []string
-	err = c.RPC(r.Context(), "resolve_roster_print_updates", map[string]any{"p_session": mux.Vars(r)["sessionId"], "p_updates": body.Updates}, &removed)
+	err = c.RPC(r.Context(), "resolve_roster_print_updates", map[string]any{"p_session": routeparams.Param(r, "sessionId"), "p_updates": body.Updates}, &removed)
 	if err != nil {
 		rosterUpdatesError(w, err)
 		return

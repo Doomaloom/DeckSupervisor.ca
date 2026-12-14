@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/gorilla/mux"
+	"cob-aquatics/internal/http/routeparams"
 )
 
 func (h *API) OwnedTeams(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +50,7 @@ func (h *API) TeamDetails(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	teamID := mux.Vars(r)["id"]
+	teamID := routeparams.Param(r, "id")
 	invitesQuery := url.Values{}
 	invitesQuery.Set("team_id", "eq."+teamID)
 	invitesQuery.Set("status", "eq.pending")
@@ -77,7 +77,7 @@ func (h *API) TeamMembers(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	teamID := mux.Vars(r)["id"]
+	teamID := routeparams.Param(r, "id")
 	query := url.Values{}
 	query.Set("team_id", "eq."+teamID)
 	query.Set("select", "user_id,role,profiles(first_name,last_name,email)")
@@ -119,7 +119,7 @@ func (h *API) UpdateTeam(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	teamID := mux.Vars(r)["id"]
+	teamID := routeparams.Param(r, "id")
 	var payload map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -141,7 +141,7 @@ func (h *API) SearchInvitableProfiles(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	teamID := mux.Vars(r)["id"]
+	teamID := routeparams.Param(r, "id")
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	var rows []map[string]any
 	if err := client.RPC(r.Context(), "search_invitable_part_time_profiles", map[string]any{
@@ -161,7 +161,7 @@ func (h *API) CreateTeamInvite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	teamID := mux.Vars(r)["id"]
+	teamID := routeparams.Param(r, "id")
 	var payload struct {
 		InviteeID string `json:"invitee_id"`
 	}
@@ -184,7 +184,7 @@ func (h *API) AcceptTeamInvite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	inviteID := mux.Vars(r)["id"]
+	inviteID := routeparams.Param(r, "id")
 	var out any
 	if err := client.RPC(r.Context(), "accept_team_invite", map[string]any{"invite_id": inviteID}, &out); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -199,7 +199,7 @@ func (h *API) DeclineTeamInvite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	inviteID := mux.Vars(r)["id"]
+	inviteID := routeparams.Param(r, "id")
 	var out any
 	if err := client.RPC(r.Context(), "decline_team_invite", map[string]any{"invite_id": inviteID}, &out); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -214,7 +214,7 @@ func (h *API) RevokeTeamInvite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	inviteID := mux.Vars(r)["id"]
+	inviteID := routeparams.Param(r, "id")
 	var out any
 	if err := client.RPC(r.Context(), "revoke_team_invite", map[string]any{"invite_id": inviteID}, &out); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -229,8 +229,8 @@ func (h *API) RemoveTeamMember(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	teamID := mux.Vars(r)["id"]
-	userID := mux.Vars(r)["userId"]
+	teamID := routeparams.Param(r, "id")
+	userID := routeparams.Param(r, "userId")
 	query := url.Values{}
 	query.Set("team_id", "eq."+teamID)
 	query.Set("user_id", "eq."+userID)
