@@ -3,6 +3,7 @@ package candidate
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -10,11 +11,40 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 )
+
+// ParsePrefixes parses a comma-separated list of legacy path prefixes (the
+// CANDIDATE_LEGACY value) strictly. A blank list is no prefixes. Anything else
+// that is malformed is an error, never silently skipped: an empty element, a
+// prefix without a leading "/", or one containing whitespace, control
+// characters, "?" or "#". A prefix that parses but matches no route is caught
+// later, when New checks it against the inventory.
+func ParsePrefixes(list string) ([]string, error) {
+	if strings.TrimSpace(list) == "" {
+		return nil, nil
+	}
+	var prefixes []string
+	for i, raw := range strings.Split(list, ",") {
+		p := strings.TrimSpace(raw)
+		switch {
+		case p == "":
+			return nil, fmt.Errorf("legacy prefix list: element %d is empty", i+1)
+		case !strings.HasPrefix(p, "/"):
+			return nil, fmt.Errorf("legacy prefix %q: must start with \"/\"", p)
+		case strings.ContainsFunc(p, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '?' || r == '#' }):
+			return nil, fmt.Errorf("legacy prefix %q: must not contain whitespace, control characters, \"?\" or \"#\"", p)
+		}
+		prefixes = append(prefixes, p)
+	}
+	return prefixes, nil
+}
 
 // PrefixOwner returns a Legacy selector from a comma-separated list of path
 // prefixes: an entry whose template starts with one of them stays with the
-// legacy router. An empty list keeps nothing in legacy.
+// legacy router. It is lenient (blank elements are skipped, nothing is
+// validated) and meant for tests with literal input; the binary uses
+// ParsePrefixes with Options.LegacyPrefixes, which fail at startup.
 func PrefixOwner(list string) func(Entry) bool {
 	var prefixes []string
 	for _, p := range strings.Split(list, ",") {
@@ -22,6 +52,10 @@ func PrefixOwner(list string) func(Entry) bool {
 			prefixes = append(prefixes, p)
 		}
 	}
+	return prefixesOwner(prefixes)
+}
+
+func prefixesOwner(prefixes []string) func(Entry) bool {
 	if len(prefixes) == 0 {
 		return nil
 	}

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -260,17 +261,27 @@ func TestProbeBootTwoInstances(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A planner share created through one candidate is invisible to the other
-	// stacks (separate stores).
-	create := request{Method: "POST", Path: "/api/planner-shares", Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(`{}`)}
+	// A planner share created through candidate A (a valid synthetic payload,
+	// asserted to be created) is visible to A and invisible to B and legacy
+	// (separate stores).
+	create := request{Method: "POST", Path: "/api/planner-shares", Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(sharePayload)}
 	sa, sb := serveOnce(t, a.Handler()), serveOnce(t, b.Handler())
 	sl := serveOnce(t, legacy.Handler())
 	ra := do(t, sa, create)
-	t.Logf("create share on candidate A: %d %q", ra.Status, clip(ra.Body))
-	for name, base := range map[string]string{"A": sa, "B": sb, "legacy": sl} {
-		o := do(t, base, request{Method: "GET", Path: "/api/planner-shares/NOSUCH"})
-		if o.Status != 404 {
-			t.Errorf("%s: status %d", name, o.Status)
+	if ra.Status < 200 || ra.Status > 299 {
+		t.Fatalf("create share on candidate A: %d %q", ra.Status, clip(ra.Body))
+	}
+	var made shareReply
+	if err := json.Unmarshal(ra.Body, &made); err != nil || made.Session.Code == "" || made.ParticipantID == "" {
+		t.Fatalf("bad create reply %q: %v", clip(ra.Body), err)
+	}
+	read := "/api/planner-shares/" + made.Session.Code + "?participantId=" + made.ParticipantID
+	if o := do(t, sa, request{Method: "GET", Path: read}); o.Status != 200 {
+		t.Fatalf("A must see its own share: %d %q", o.Status, clip(o.Body))
+	}
+	for name, base := range map[string]string{"B": sb, "legacy": sl} {
+		if o := do(t, base, request{Method: "GET", Path: read}); o.Status != 404 {
+			t.Errorf("%s sees A's share: status %d %q", name, o.Status, clip(o.Body))
 		}
 	}
 	if err := closeA(); err != nil {

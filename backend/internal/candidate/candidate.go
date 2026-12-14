@@ -48,6 +48,12 @@ type Options struct {
 	// before either runs, and nothing falls back after execution. Nil means
 	// the candidate owns everything.
 	Legacy func(Entry) bool
+	// LegacyPrefixes are template prefixes (already parsed, see ParsePrefixes)
+	// that stay with the legacy router, in addition to Legacy. Unlike Legacy
+	// they are checked: New fails when one is malformed or matches no entry of
+	// the inventory, so a typo cannot silently leave everything with the
+	// framework.
+	LegacyPrefixes []string
 }
 
 // App is a constructed candidate stack: CORS, then mux path cleaning, then an
@@ -56,7 +62,12 @@ type App struct {
 	handler http.Handler
 	kernel  *laravel.App
 	entries []Entry
+	legacy  int
 }
+
+// Ownership counts the inventory entries (method and template pairs) the
+// framework owns and the legacy router owns. Fixed at construction.
+func (a *App) Ownership() (framework, legacy int) { return len(a.entries) - a.legacy, a.legacy }
 
 // Handler is the complete candidate handler.
 func (a *App) Handler() http.Handler { return a.handler }
@@ -124,10 +135,26 @@ func New(api *handlers.API, opts Options) (*App, error) {
 // entries and the static fallback. Which stack owns an entry is decided here,
 // once, from opts.Legacy.
 func assemble(entries []Entry, legacyRouter *mux.Router, static http.Handler, opts Options) (*App, error) {
+	for _, p := range opts.LegacyPrefixes {
+		if p == "" || !strings.HasPrefix(p, "/") {
+			return nil, fmt.Errorf("candidate: legacy prefix %q must start with \"/\"", p)
+		}
+		matched := false
+		for _, e := range entries {
+			if strings.HasPrefix(e.Template, p) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return nil, fmt.Errorf("candidate: legacy prefix %q matches no route of the inventory", p)
+		}
+	}
+	byPrefix := prefixesOwner(opts.LegacyPrefixes)
 	owned := make([]Entry, 0, len(entries))
 	legacyOwned := map[string]bool{}
 	for _, e := range entries {
-		if opts.Legacy != nil && opts.Legacy(e) {
+		if (opts.Legacy != nil && opts.Legacy(e)) || (byPrefix != nil && byPrefix(e)) {
 			legacyOwned[e.Pair()] = true
 			continue
 		}
@@ -158,7 +185,7 @@ func assemble(entries []Entry, legacyRouter *mux.Router, static http.Handler, op
 			kernel.ServeHTTP(w, r)
 		})
 	}
-	return &App{handler: front(selector, opts.AllowedOrigins), kernel: kernel.app, entries: entries}, nil
+	return &App{handler: front(selector, opts.AllowedOrigins), kernel: kernel.app, entries: entries, legacy: len(legacyOwned)}, nil
 }
 
 // front puts the legacy outer layers around a selector: mux path cleaning
