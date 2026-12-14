@@ -18,6 +18,7 @@ import (
 	"cob-aquatics/internal/config"
 	httpapi "cob-aquatics/internal/http"
 	"cob-aquatics/internal/http/handlers"
+	"cob-aquatics/internal/http/newmode"
 	"cob-aquatics/internal/http/requestmetrics"
 	"cob-aquatics/internal/transport"
 	"github.com/rs/cors"
@@ -63,13 +64,20 @@ func New(cfg config.Source, deps Deps) (*App, error) {
 	if deps.StaticDir == "" {
 		deps.StaticDir = DefaultStaticDir
 	}
+	mode, err := newmode.Check(cfg)
+	if err != nil {
+		return nil, err
+	}
 	origins := deps.AllowedOrigins
+	if origins == nil && mode.Enabled {
+		origins = mode.AllowedOrigins
+	}
 	if origins == nil {
 		origins = DefaultAllowedOrigins
 	}
 
 	tf := transport.NewWithRoundTripper(deps.Transport)
-	api := handlers.NewAPI(handlers.Deps{Config: cfg, HTTPClient: tf.Client()})
+	api := handlers.NewAPI(handlers.Deps{Config: cfg, HTTPClient: tf.Client(), Now: deps.Now})
 
 	metrics := requestmetrics.New(requestmetrics.Options{Now: deps.Now})
 	r := httpapi.NewRouterFor(api)

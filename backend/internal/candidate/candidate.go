@@ -19,6 +19,7 @@ import (
 	appconfig "cob-aquatics/internal/config"
 	httpapi "cob-aquatics/internal/http"
 	"cob-aquatics/internal/http/handlers"
+	"cob-aquatics/internal/http/newmode"
 	"cob-aquatics/internal/http/routeparams"
 	"cob-aquatics/internal/transport"
 )
@@ -97,8 +98,15 @@ func NewStandalone(cfg appconfig.Source, deps app.Deps, opts Options) (*App, fun
 	if cfg == nil {
 		cfg = appconfig.FromOS()
 	}
+	mode, err := newmode.Check(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
 	tf := transport.NewWithRoundTripper(deps.Transport)
-	api := handlers.NewAPI(handlers.Deps{Config: cfg, HTTPClient: tf.Client()})
+	api := handlers.NewAPI(handlers.Deps{Config: cfg, HTTPClient: tf.Client(), Now: deps.Now})
+	if opts.AllowedOrigins == nil && deps.AllowedOrigins == nil && mode.Enabled {
+		opts.AllowedOrigins = mode.AllowedOrigins
+	}
 	if opts.StaticDir == "" {
 		opts.StaticDir = deps.StaticDir
 	}
