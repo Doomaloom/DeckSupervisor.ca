@@ -320,7 +320,7 @@ before the shift starts; `revoke_coverage` is for the responsible supervisor or 
 programmer at any time; a replacement is a new offer that needs its own acceptance and ends the
 request it replaces in that transaction.
 
-Tests: `t03_10` .. `t03_50` (run by the standard runner), `t03_negative_controls.sh` (24 weakened
+Tests: `t03_10` .. `t03_50` (run by the standard runner), `t03_negative_controls.sh` (43 weakened
 guards) and `t03_concurrency.sh` (two real sessions); the persona world is
 `tests/schema/fixtures/schedule_world.sql`. Fixture dates are in 2040 so they never depend on the
 real date.
@@ -355,17 +355,45 @@ Deviations from `docs/swimming-rebuild/schema-contract.md`, each with its reason
     appointment truncate guards dropped, because a `TRUNCATE ... CASCADE` of `staff_roles` reaches
     `sessions` (foreign key `supervisor_designation_id`).
 
-Foundation changes needed (not made here; this block may not edit them):
+Foundation edits made for this block (allowed after the security review): `t01_10_catalog.sql` (the exact
+EXECUTE list and the function count, and the framework-table regex excludes `sessions` and
+`session_instructors`), `t01_60_review_fixes.sql` (allow-list entries `link_session_instructor`,
+`list_vacancies`) and `scripts/test-schema.sh` (runs `t03_negative_controls.sh` and `t03_concurrency.sh`).
 
-* `t01_10_catalog.sql`: the exact EXECUTE-grant list gains this block's 77 functions, and the
-  function count becomes 158; the "no framework auth/session tables" regex `(session|token|...)`
-  must exclude the contract's `sessions` and `session_instructors`.
-* `t01_60_review_fixes.sql`: the account-parameter allow-list gains `public.link_session_instructor`
-  and `public.list_vacancies`.
-* `scripts/test-schema.sh` runs only `t01_negative_controls.sh` and its own inline concurrency check;
-  to run this block's two shell files add, next to the `t01_negative_controls.sh` call, the same call
-  for `t03_negative_controls.sh --host "$root" --port "$port"` and
-  `t03_concurrency.sh --host "$root" --port "$port"`, each required to exit 0.
+### Security review fixes (A to D, should-fix 1 to 10)
+
+Shared shift versus session. A shift is keyed by (centre, program, start, end), so sessions of different
+supervisors can share one. The rule for every place where "same shift" could stand in for "same session":
+
+* Supervisor duty: belongs to its designation; works only for sessions whose responsible designation is
+  that designation and that have a meeting in the shift (`duty_sessions`). Used by `can_open_supervisor`,
+  `coverage_in_force`, offers, the `coverage_meetings` guard, `can_manage_duty`, `can_review_duty`.
+* Instructor duty: belongs to the one session of its schedule entry.
+* Meetings and classes: always belong to one session; visibility goes through the session or the class link.
+* Coverage meetings: only meetings the duty works for; a supervisor request never names another
+  supervisor's meetings, and at read time the session's designation must still be the duty's.
+* Shifts: times only; visible to anyone who manages a session with a meeting in them (and to holders and
+  named substitutes of a duty on them). Cancelling a whole shift needs authority over every session in it
+  (or the overseeing programmer); cancelling one duty needs authority over the sessions that duty works for.
+* Duties and coverage requests: visible to the holder, the named arranger or substitute, the overseeing
+  programmer, and managers of the sessions the duty works for, never to managers of other sessions on the shift.
+
+Other fixes: the supervisor's replacement ends the old work in the same transaction; `session_public_fields`
+is `security_barrier`; coverage requires an active class and an unarchived session; a replacement needs
+the replaced request still in force; offers are bounded (one pending per duty and substitute, 10 per duty);
+coverage of a duty ends when its holder stops holding it (unlink, roster removal, cancel, designation
+ended, supervisor replaced); schematics are an allow-list (keys `version`, `cover`, `assignments`
+[`instructorId`, `classIds`, `lane`, `order`], `spaces` [`id`, `kind`, `x`, `y`, `w`, `h`, `classId`,
+`instructorId`], ids of this session, numbers, enumerations and machine tokens only, no free text). Lesson
+plans keep free text (skill, activity, workout title, activity, notes) because instructors write activity
+descriptions; bounds are fixed row keys, fixed locations, length limits, at most 200 rows and refusal of
+email-like and phone-like text; participant names cannot be detected by the database and stay a rule of
+the privacy document. Truncate is refused on every table of the block; delete is refused on `sessions`,
+`session_instructors` and `classes`. Lock before authorise is deliberate and commented at the top of
+`0120` and `0130`. The link audit rows record the account as the subject of a second row because
+`audit_scope_ok` has no account key (a foundation change would be needed to put it in the scope).
+There is no RPC to assign a supervisor duty to a shift: a duty exists because a session names its
+designation (`materialise_shifts`, `assign_session_supervisor`).
 
 Unverified here: tzdata beyond the local copy (the DST tests pin 2040 transitions), how an hosted
 Postgres older than 18 treats a nonexistent local time in `at time zone` (here a time inside the
