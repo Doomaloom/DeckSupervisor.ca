@@ -480,7 +480,7 @@ their RPCs `sync_print_baselines` and `resolve_print_updates`; `delete_report_su
 
 Tests: `t04_10_catalog` (exact tables, privileges, policies, EXECUTE grants, triggers, foreign key actions),
 `t04_15_curriculum`, `t04_20_templates`, `t04_30_submissions`, `t04_40_counts`, `t04_50_enrolments`;
-`t04_negative_controls.sh` (55 weakened guards plus 3 weakened locks run against the real concurrency script),
+`t04_negative_controls.sh` (54 weakened guards plus 3 weakened locks run against the real concurrency script),
 `t04_concurrency.sh` (two real sessions) and `t04_upgrade.sh`. The persona world is
 `tests/schema/fixtures/content_world.sql` on top of `schedule_world.sql`.
 
