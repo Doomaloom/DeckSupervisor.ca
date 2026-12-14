@@ -1,4 +1,8 @@
 import {acceptedProgress} from './progress';
+import {errorMessage,OutcomeRefused} from './resultsErrors';
+import {resultsByClass} from './resultsByClass';
+import {usePhone} from './usePhone';
+import type {PrintFor,ClassView} from './resultsTypes';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Card,PageShell,ActionButton,Notice,Select} from '../../general-components';
 import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
@@ -26,32 +30,12 @@ import {buildSessionTitle} from '../../shared/session/sessionTitle';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
 import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
 import {describeOutcome,hasOutcome,outcomeOf} from './outcomes';
-const errorMessage=(e:unknown)=>e instanceof Error?e.message:String(e);
-/** The server refused only the completion override (until backend/supabase_results_outcomes.sql is applied it refuses every one); the rest saved. */
-class OutcomeRefused extends Error{}
 /** New marks, attendance and fixes save in the current curriculum version; older results are translated when read (see translate.ts). */
 const V=CURRENT_CURRICULUM_VERSION;
-// A whole-session snapshot grows with every record and revision and outgrows the database's
-// statement time limit within one term. Per-class snapshots stay small: fetch a few at a time and merge.
-async function resultsByClass(sessionId:string,classIds:string[],concurrency=4):Promise<api.Results>{
- const parts:api.Results[]=new Array(classIds.length);let next=0;
- const worker=async()=>{while(next<classIds.length){const i=next++;parts[i]=await api.fetchResults(sessionId,classIds[i]);}};
- await Promise.all(Array.from({length:Math.min(concurrency,classIds.length)},worker));
- return {schemaVersion:1,records:parts.flatMap(p=>p.records),conflicts:parts.flatMap(p=>p.conflicts),history:parts.flatMap(p=>p.history)};
-}
 export function SupervisorResults(){
  const {session,loading}=useCurrentSession();const {isGuest,user}=useAuth();
  return <PageShell>{isGuest?<Notice>Guest packages are import-only. Sign in to review submitted results.</Notice>:loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${session.id}`} session={session} supervisor/>:<p>Select a session to view results.</p>}</PageShell>;
 }
-/** The phone layout (below 768px, the `md` breakpoint); false where the browser cannot tell. */
-function usePhone(){
- const query='(max-width: 767.98px)',get=()=>typeof window!=='undefined'&&typeof window.matchMedia==='function'&&window.matchMedia(query).matches;
- const [phone,setPhone]=useState(get);
- useEffect(()=>{if(typeof window.matchMedia!=='function')return;const m=window.matchMedia(query),on=()=>setPhone(m.matches);on();m.addEventListener?.('change',on);return()=>m.removeEventListener?.('change',on)},[]);
- return phone;
-}
-type PrintFor={kind:'student';classId:string;enrollmentId:string}|{kind:'class';classId:string}|{kind:'batch';classIds:string[];label:string};
-type ClassView={course:api.ResultCourse;info?:ExportCourse;code:string;title:string;serviceName:string;instructor:string};
 /** `ownClassIds` narrows the page to those classes: the Instructor view passes the classes linked to the signed-in account, so a supervisor in Instructor view sees only their own. */
 export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{session:SessionRecord;supervisor?:boolean;ownClassIds?:string[];/** Starts the roster CSV upload into this session (Instructor view); `done` is called once the roster is loaded. */onUploadCsv?:(done:()=>void)=>void}){
  const [registry,setRegistry]=useState<api.ResultRegistry|null>(null),[data,setData]=useState<api.Results|null>(null);
