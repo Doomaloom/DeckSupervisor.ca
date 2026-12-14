@@ -175,11 +175,14 @@ describe("dataset", () => {
 describe("assignment (the instructor's classes change while the view is open)", () => {
     it("a class that is no longer assigned leaves the screen at once, with its data, and nothing is read", async () => {
         registryFor = () => registryOf("class-one", "class-two");
+        resultsFor = (id) => ({ ...empty(), conflicts: id === "class-two" ? [conflictOf(id)] : [] });
         const mounted = render(view({ supervisor: false, ownClassIds: ["class-one", "class-two"] }));
         await waitFor(() => expect(cardIds()).toEqual(["class-one", "class-two"]));
+        await waitFor(() => expect(screen.getByText(REVIEW_NOTICE)).toBeVisible());
         const before = calls.length;
         mounted.rerender(view({ supervisor: false, ownClassIds: ["class-one"] }));
         await waitFor(() => expect(cardIds()).toEqual(["class-one"]));
+        expect(screen.queryByText(REVIEW_NOTICE)).toBeNull(); // what was read for the revoked class is gone too
         expect(calls.length).toBe(before);
         // the same ids in another order or a new array is not a change
         mounted.rerender(view({ supervisor: false, ownClassIds: ["class-one"] }));
