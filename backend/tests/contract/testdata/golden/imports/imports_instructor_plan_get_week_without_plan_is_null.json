@@ -1,0 +1,39 @@
+{
+  "scenario": "imports_instructor_plan_get_week_without_plan_is_null",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"plan\":null}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_plan_class",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_class,p_session,p_week"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/instructor_plans",
+      "query": "class_id=eq.00000000-0000-4000-8000-0000000000e1\u0026select=session_id%2Cclass_id%2Cweek%2Crows%2Ccurriculum_level%2Cupdated_at\u0026session_id=eq.00000000-0000-4000-8000-0000000000a1\u0026week=eq.2026-09-14",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

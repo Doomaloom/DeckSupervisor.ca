@@ -1,0 +1,40 @@
+{
+  "scenario": "imports_instructor_plan_put_with_equipment_activities_and_workout",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"plan\":{\"class_id\":\"00000000-0000-4000-8000-0000000000e1\",\"curriculum_level\":\"TeenAdult3\",\"rows\":[{\"activities\":[{\"kind\":\"library\",\"text\":\"Kick on back\"},{\"kind\":\"custom\",\"text\":\"Kick on front\"}],\"activity\":\"Kick on back\\n\\nKick on front\",\"duration\":20,\"equipment\":[\"Kickboard\",\"Pull buoy\"],\"location\":\"Shallow end\",\"skill\":\"Kicking\"},{\"activity\":\"\",\"duration\":30,\"location\":\"Lane 12\",\"skill\":\"Workout\",\"workout\":{\"sections\":{\"coolDown\":[{\"activity\":\"Float\",\"distance\":25,\"notes\":\"\",\"repetitions\":1}],\"mainSet\":[{\"activity\":\"Kick\",\"distance\":25,\"notes\":\"fast\",\"repetitions\":4}],\"warmUp\":[{\"activity\":\"Easy kick\",\"distance\":25,\"notes\":\"\",\"repetitions\":2}]},\"title\":\"Kick set\",\"version\":1}}],\"session_id\":\"00000000-0000-4000-8000-0000000000a1\",\"updated_at\":\"2026-09-14T22:00:00+00:00\",\"week\":\"2026-09-14\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_plan_class",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_class,p_session,p_week"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/instructor_plans",
+      "query": "on_conflict=session_id%2Cclass_id%2Cweek\u0026select=session_id%2Cclass_id%2Cweek%2Crows%2Ccurriculum_level%2Cupdated_at",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "class_id,curriculum_level,rows,session_id,updated_by,week"
+    }
+  ]
+}

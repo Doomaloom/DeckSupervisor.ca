@@ -1,0 +1,31 @@
+{
+  "scenario": "imports_instructor_sessions_extra_columns_passed_through",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"sessions\":[{\"internal_note\":\"kept\",\"nested\":{\"a\":[1,2]},\"session_id\":\"00000000-0000-4000-8000-0000000000a1\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/instructor_sessions",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

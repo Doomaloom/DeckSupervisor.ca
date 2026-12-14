@@ -1,0 +1,31 @@
+{
+  "scenario": "imports_instructor_classes_assignments_null_is_empty_list",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"classes\":[]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/instructor_assignments",
+      "query": "account_id=eq.00000000-0000-4000-8000-000000000004\u0026active=eq.true\u0026select=id%2Cname\u0026session_id=eq.00000000-0000-4000-8000-0000000000a1",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

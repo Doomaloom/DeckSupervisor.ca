@@ -1,0 +1,31 @@
+{
+  "scenario": "imports_instructor_sessions_assigned_instructor_sees_its_session",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"sessions\":[{\"assignment_id\":\"00000000-0000-4000-8000-0000000000c1\",\"assignment_name\":\"Ivy Instructor\",\"end_date\":\"2026-12-07\",\"location\":\"Lakeside Pool\",\"session_day\":\"Monday\",\"session_id\":\"00000000-0000-4000-8000-0000000000a1\",\"session_season\":\"Fall\",\"session_year\":2026,\"start_date\":\"2026-09-14\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/instructor_sessions",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

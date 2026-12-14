@@ -1,0 +1,40 @@
+{
+  "scenario": "imports_instructor_plan_put_equipment_50_items_accepted",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"plan\":{\"class_id\":\"00000000-0000-4000-8000-0000000000e1\",\"curriculum_level\":null,\"rows\":[{\"activity\":\"a\",\"duration\":10,\"equipment\":[\"Item000\",\"Item001\",\"Item002\",\"Item003\",\"Item004\",\"Item005\",\"Item006\",\"Item007\",\"Item008\",\"Item009\",\"Item010\",\"Item011\",\"Item012\",\"Item013\",\"Item014\",\"Item015\",\"Item016\",\"Item017\",\"Item018\",\"Item019\",\"Item020\",\"Item021\",\"Item022\",\"Item023\",\"Item024\",\"Item025\",\"Item026\",\"Item027\",\"Item028\",\"Item029\",\"Item030\",\"Item031\",\"Item032\",\"Item033\",\"Item034\",\"Item035\",\"Item036\",\"Item037\",\"Item038\",\"Item039\",\"Item040\",\"Item041\",\"Item042\",\"Item043\",\"Item044\",\"Item045\",\"Item046\",\"Item047\",\"Item048\",\"Item049\"],\"location\":\"Lane 1\",\"skill\":\"s\"}],\"session_id\":\"00000000-0000-4000-8000-0000000000a1\",\"updated_at\":\"2026-09-14T22:00:00+00:00\",\"week\":\"2026-09-14\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_plan_class",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_class,p_session,p_week"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/instructor_plans",
+      "query": "on_conflict=session_id%2Cclass_id%2Cweek\u0026select=session_id%2Cclass_id%2Cweek%2Crows%2Ccurriculum_level%2Cupdated_at",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "class_id,curriculum_level,rows,session_id,updated_by,week"
+    }
+  ]
+}
