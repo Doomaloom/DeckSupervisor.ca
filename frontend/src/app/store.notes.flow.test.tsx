@@ -422,9 +422,12 @@ describe("Rosters flow: UUID store path, A -> B isolation, and late save guard",
         await act(async () => { await auth!.signIn(B.email, PASSWORD); });
         await waitFor(() => expect(result.current.data.students[0]?.id).toBe("sb"));
 
-        // Release A's late save confirmation: B's storage must stay Splash 4, not Splash 6
+        // Release A's late save confirmation: B's storage must stay Splash 4, receive no entry for A.sessionId, and never flip saveStates to "saved"
         await act(async () => { heldSaveA.release(); await new Promise((r) => setTimeout(r, 20)); });
         expect(getStudentsForDay("Th", B.sessionId)[0].level).toBe("Splash 4");
+        expect(sessionStorage.getItem("cob:user-b:studentsBySession") ?? "").not.toContain("Splash 6");
+        expect((JSON.parse(sessionStorage.getItem("cob:user-b:studentsBySession") ?? "{}") as Record<string, unknown>)[A.sessionId]).toBeUndefined();
+        expect(result.current.edits.saveStates["1001"]?.status).not.toBe("saved");
         assertNoPrivateDataInStore();
         unmount();
     });
