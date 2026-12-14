@@ -14,6 +14,9 @@ select t_sched.at('2040-01-07 10:00');
 -- the invalidation triggers are deferred to commit; this file runs in one transaction (t06_40 tests
 -- the deferral itself)
 set constraints all immediate;
+create temp table t_f as select app_private.clock() as c0;
+select pg_sleep(0.05);
+select t_support.check(app_private.clock_now() = (select c0 from t_f), 't06_freeze while frozen clock_now() is a fixed instant equal to clock()');
 
 create function t_sl.state(p_key text) returns text language sql security definer set search_path = pg_catalog as
 $$ select coalesce(revoke_reason, case when claimed_at is not null then 'claimed' else 'open' end)
@@ -368,9 +371,6 @@ select t_support.check((select expires_at < created_at + interval '15 minutes' f
 select t_sched.at('2040-01-07 10:00');
 select t_support.as_owner();
 -- frozen: clock_now() is clock(), a fixed instant; the freeze is owner-only
-create temp table t_f as select app_private.clock() as c0;
-select pg_sleep(0.05);
-select t_support.check(app_private.clock_now() = (select c0 from t_f), 't06_freeze while frozen clock_now() is a fixed instant equal to clock()');
 select t_support.as_user(t_support.uid(5));
 select t_support.denies($$update app_private.clock_freeze set frozen = false$$, '42501', 't06_freeze a signed-in account cannot lift the freeze', 'permission denied');
 select t_support.as_service();
