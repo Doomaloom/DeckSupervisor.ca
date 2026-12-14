@@ -124,8 +124,7 @@ func (h *API) GetPlannerShare(w http.ResponseWriter, r *http.Request) {
 		writePlannerShareError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": session})
+	writeJSON(w, map[string]any{"session": session})
 }
 
 func (h *API) HeartbeatPlannerShare(w http.ResponseWriter, r *http.Request) {
@@ -140,8 +139,7 @@ func (h *API) HeartbeatPlannerShare(w http.ResponseWriter, r *http.Request) {
 		writePlannerShareError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": session})
+	writeJSON(w, map[string]any{"session": session})
 }
 
 func (h *API) LeavePlannerShare(w http.ResponseWriter, r *http.Request) {
@@ -184,8 +182,7 @@ func (h *API) UpdatePlannerShareClassStatus(w http.ResponseWriter, r *http.Reque
 		writePlannerShareError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": session})
+	writeJSON(w, map[string]any{"session": session})
 }
 
 func (h *API) UpdatePlannerShareClassLanes(w http.ResponseWriter, r *http.Request) {
@@ -200,8 +197,7 @@ func (h *API) UpdatePlannerShareClassLanes(w http.ResponseWriter, r *http.Reques
 		writePlannerShareError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": session})
+	writeJSON(w, map[string]any{"session": session})
 }
 
 func (h *API) UpdatePlannerShareClassMove(w http.ResponseWriter, r *http.Request) {
@@ -226,8 +222,7 @@ func (h *API) UpdatePlannerShareClassMove(w http.ResponseWriter, r *http.Request
 		writePlannerShareError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": session})
+	writeJSON(w, map[string]any{"session": session})
 }
 
 func (h *API) UpdatePlannerShareClassMetadata(w http.ResponseWriter, r *http.Request) {
@@ -250,8 +245,7 @@ func (h *API) UpdatePlannerShareClassMetadata(w http.ResponseWriter, r *http.Req
 		writePlannerShareError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": session})
+	writeJSON(w, map[string]any{"session": session})
 }
 
 func (h *API) UpdatePlannerShareCallRecord(w http.ResponseWriter, r *http.Request) {
@@ -266,8 +260,7 @@ func (h *API) UpdatePlannerShareCallRecord(w http.ResponseWriter, r *http.Reques
 		writePlannerShareError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": session})
+	writeJSON(w, map[string]any{"session": session})
 }
 
 func (h *API) UpdatePlannerShareDetails(w http.ResponseWriter, r *http.Request) {
@@ -289,8 +282,7 @@ func (h *API) UpdatePlannerShareDetails(w http.ResponseWriter, r *http.Request) 
 		writePlannerShareError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": session})
+	writeJSON(w, map[string]any{"session": session})
 }
 
 func (h *API) ApplyPlannerShareSaveState(w http.ResponseWriter, r *http.Request) {
@@ -318,13 +310,11 @@ func (h *API) ApplyPlannerShareSaveState(w http.ResponseWriter, r *http.Request)
 		writePlannerShareError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": session})
+	writeJSON(w, map[string]any{"session": session})
 }
 
 func writePlannerShareResponse(w http.ResponseWriter, participantID string, session plannershare.ShareSession) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	writeJSON(w, map[string]any{
 		"participantId": participantID,
 		"session":       session,
 	})

@@ -67,8 +67,7 @@ func (h *API) SaveCustomRoster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"success": true})
+	writeJSON(w, map[string]bool{"success": true})
 }
 
 func (h *API) ResolveCustomRosters(w http.ResponseWriter, r *http.Request) {
@@ -100,8 +99,7 @@ func (h *API) ResolveCustomRosters(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resolveCustomRosterResponse{Rosters: rosters})
+	writeJSON(w, resolveCustomRosterResponse{Rosters: rosters})
 }
 
 func (h *API) DeleteCustomRoster(w http.ResponseWriter, r *http.Request) {
