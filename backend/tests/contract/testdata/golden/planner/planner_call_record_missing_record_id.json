@@ -1,0 +1,19 @@
+{
+  "scenario": "planner_call_record_missing_record_id",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "call record not found\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

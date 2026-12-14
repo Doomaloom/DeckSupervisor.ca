@@ -1,0 +1,13 @@
+{
+  "scenario": "planner_close_host",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": []
+}

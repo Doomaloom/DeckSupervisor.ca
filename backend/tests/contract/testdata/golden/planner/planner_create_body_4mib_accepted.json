@@ -1,0 +1,16 @@
+{
+  "scenario": "planner_create_body_4mib_accepted",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"participantId\":\"{{VAR:HOST}}\",\"session\":{\"code\":\"{{VAR:CODE}}\",\"shareUrl\":\"https://planner.example.test/session-planning?share={{VAR:CODE}}\",\"hostParticipantId\":\"{{VAR:HOST}}\",\"locationOverrides\":{},\"callbackPhoneNumber\":\"\",\"ccEmail\":\"\",\"expiresAt\":\"{{GEN:expires_at}}\",\"participants\":[{\"id\":\"{{VAR:HOST}}\",\"displayName\":\"Guest\",\"isHost\":true,\"isGuest\":true,\"joinedAt\":\"{{GEN:joined_at}}\",\"lastSeenAt\":\"{{GEN:last_seen_at}}\"}],\"dataset\":{\"sourceFileName\":\"\",\"importedAt\":\"\",\"sessions\":null,\"classes\":[{\"classKey\":\"K1\",\"eventId\":\"\",\"sessionKey\":\"\",\"serviceName\":\"\",\"dayOfWeek\":\"\",\"eventTime\":\"\",\"facility\":\"\",\"sessionSeason\":\"\",\"sessionYear\":0,\"minimumCapacity\":0,\"maximumCapacity\":0,\"bookedCount\":0,\"waitlistCount\":0,\"participantIds\":null,\"waitingParticipantIds\":null,\"laneIndex\":0,\"planningStatus\":\"\",\"plannedMoveType\":\"\",\"plannedMoveTime\":\"\",\"plannedMoveTargetClassKey\":\"\",\"barcodeCancelledAt\":\"\"}],\"participants\":null,\"callRecords\":{}},\"version\":1}}\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

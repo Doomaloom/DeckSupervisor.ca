@@ -1,0 +1,13 @@
+{
+  "scenario": "planner_leave_last_participant_removes_room",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": []
+}

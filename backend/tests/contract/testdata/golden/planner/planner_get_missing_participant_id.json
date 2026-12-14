@@ -1,0 +1,19 @@
+{
+  "scenario": "planner_get_missing_participant_id",
+  "status": 401,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "participant not found\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}
