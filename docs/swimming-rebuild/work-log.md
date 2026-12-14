@@ -88,9 +88,10 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | B1 sessions, shares, instructor links | `sr/m2-contract-sessions` | sessions family files | `0e74f55` `a9a8a21` | `39846b6` | 11 pairs, 440 goldens; 49 of 100 in total after merge. |
 | B1 requests, notes, reports, report cards | `sr/m2-contract-staff` | staff family files | `22da26c` `042bb9d` `6d478a7` `ea01801` `fef0277` | `b17f266` | 14 pairs, 440 goldens. `22da26c` does not pass alone; its goldens follow. |
 | B1 device shares and results | `sr/m2-contract-results` | results family files | `028e1cc` `21cfdc4` `a9a65e3` | `0d3308c` | 16 pairs, 577 goldens plus 15 family-local lifecycle cases; 79 of 100 in total after merge. Proposed shared runner change kept at `evidence/m2-contract-results/shared-change.patch`, not applied. |
-| B1 remaining families | `sr/m2-contract-{rosters,imports}` running | family files only | | | rosters 12, imports 9. |
-| F0 printing, F0 edits and sync | `sr/m2-f0-printing`, `sr/m2-f0-edits` running | new characterization tests only | | | |
-| Print reference | `sr/m1-print-reference` running | `frontend/test-fixtures/pdf-parity/reference/`, comparison script | | | |
+| B1 roster edits, print updates, schematics | `sr/m2-contract-rosters` | rosters family files | `f2e30b7` `133a9bd` | `16c07bb` | 12 pairs, 683 goldens, decoded workbook and archive comparison; 91 of 100 in total after merge. `f2e30b7` does not pass alone. |
+| Contract suite temporary directory | coordinator | `backend/tests/contract/main_test.go` | `0f7ba37` | direct | Suite now runs in a private temporary directory removed afterwards. Before this, each run left about 75 MB of spilled uploads in the system temporary directory; 2.1 GB of such files from this run's tests were deleted. |
+| F0 printing | `sr/m2-f0-printing` | Ten new test files | `9987a3b` `fc8c21e` `f6cf6a0` `73558f6` `c37567d` `bd69973` | `d6bdd7e` | 171 tests. tsc 0, Vitest 1711 in 184 files after merge. `fc8c21e` had a type error fixed by `f6cf6a0`. |
+| Running | `sr/m2-contract-imports`, `sr/m2-f0-edits`, `sr/m1-print-reference`, `sr/m2-baseline-record`, `sr/m4-b2-toolchain` | | | | |
 
 ### Follow-up from the logging fix
 
@@ -136,6 +137,11 @@ These are pinned as they are today. Each needs a deliberate change, with its tes
 - Device result routes accept any 64-character bearer and pass it to the database. Missing server configuration returns 401 on several routes. Binding failures, outages included, return 403. (Milestone 4)
 - Results conflict choice is not validated by the handler. Grant revoke returns 204 for an unknown grant. Receipts envelope key order differs from the contract document. (Milestones 4 and 6)
 - Contract suite limits: the results family spends about 54 of the 200 global redeems per run, so more than three repeats in one process within a minute would fail. Idle expiry and the global redeem limit are not covered.
+- `POST /api/schematic-maker` is public and has no total request cap. Each upload over 32 MiB leaves a temporary file on the server that is never removed. (Fix in B2 with a test; consider requiring an account in milestone 5)
+- JSON `null` also panics `POST /api/roster-edits/level` and `/student`. Callers who cannot read a session get a silent 204 from roster edit delete and class clear. Class, level and student edits map the same refusal to 403, 400 and 400. (Milestone 4)
+- Roster edits store an unsalted SHA-256 of the student name computed in the browser; guessable names can be recovered. (Milestone 5 privacy work)
+- Schematic save has no version check and rounds large numbers. The maker reads `PercentFilled`; the worker reports real exports use `PercentageFilled`, unconfirmed. (Milestone 6)
+- Print: retry reuses options captured at the first attempt; a Day 1 attendance failure closes all three windows; an unknown template name prints the Splash Fitness sheet; a failed cache write fails the schematic print; some object URLs and timers are never released; two blocked-popup branches are unreachable. (Milestone 3, each as its own change with its test)
 - For the disposable PostgreSQL suite: void RPC response shape, real refusal codes, `ilike` wildcards in search, `can_edit_session` by role, delete cascades and the identity guard trigger.
 
 ### Splash Private template content
@@ -161,3 +167,6 @@ Notes from the review of the corrected back, none blocking under D34:
 | 13 Dec 2026 | Moved the contract coverage files and made an empty folder fail, as a coordinator commit on the review branch. | The worker's layout was silently untracked. A one-commit fix in shared files was quicker and safer than another worker round. |
 | 13 Dec 2026 | Stopped the PDF comparison worker after its work was merged. | It kept re-sending the same finished report. |
 | 13 Dec 2026 | Did not change Splash Private curriculum text. | Content gaps are a product question; D34 covers layout only. |
+
+| 13 Dec 2026 | Added a suite-wide temporary directory to the contract tests and deleted this run's leaked upload files from the system temporary directory. | The files were created by this run's tests today and were filling memory-backed storage. |
+| 13 Dec 2026 | Started B2 step 1 (Go toolchain) before milestone 2 closed. | It touches only module and Docker files, which no running worker owns. |
