@@ -285,3 +285,131 @@ record of what changed.
 * That `service_role` is `BYPASSRLS` and the migration role is `BYPASSRLS` on the hosted project.
 * Availability of any extension (none is used; `gen_random_uuid()` is built in).
 * Hosted placement of the new schema (new project, schema or database).
+
+## Schedule and coverage block (0100–0199)
+
+Sessions, classes and their instructor links; shifts, meetings and duties; coverage requests, their
+meetings and history; schematics, lesson plans and request assignments; the `can_open` predicate
+family. Everything is time-checked through `app_private.clock()` and every instant is an absolute
+`timestamptz` (a shift's instants come from the local time of day in the centre's zone, never from
+adding 24 hours).
+
+| File | Contents |
+| --- | --- |
+| `0100_sessions_classes.sql` | `sessions`, `session_instructors`, `classes`; creation guard, immutability, revision counter, truncate guard |
+| `0101_shifts_duties.sql` | `shifts`, `meetings`, `duties`; cancel-once guards, meetings inside their shift |
+| `0102_coverage_tables.sql` | `coverage_requests` (state machine, version +1), `coverage_meetings` (one holder index), `coverage_events` (append-only) |
+| `0103_schematics_assignments_plans.sql` | `schematics` (keyed to instructor ids, no names), `request_assignments`, `lesson_plans` |
+| `0110_schedule_predicates.sql` | `session_responsible`, `can_open` family, `me_*` wrappers, the instructor link guard |
+| `0120_schedule_rpcs.sql` | session, roster, class, link, shift, duty, schematic, lesson plan and vacancy RPCs |
+| `0130_coverage_rpcs.sql` | offer, accept, decline, cancel, revoke, expire; `session_public_fields` and `coverage_history` views |
+| `0150_schedule_grants_policies.sql` | select-only grants and the 15 policies |
+
+Rules the block follows: no `BEGIN`/`COMMIT`, no `IF NOT EXISTS`, no extension; RLS enabled and
+forced on every table; every privilege revoked then granted narrowly (no column grants); policies for
+`authenticated` only; definer functions pin `search_path = ''`; parameterised predicates are
+executable by `service_role` only and the `me_*` wrappers bind `auth.uid()` and `clock()`; refusals of
+authority are one uniform `42501 not allowed` (a stale revision or version is `40001`, an overlap
+`23P01`, an ineligible or invalid argument `22023`, a wrong state `55000`); audit rows carry ids only.
+
+Coverage rules: an accepted request's access window is `[max(accepted_at, shift_start - 30 min),
+shift_end + 30 min)`, upper bound exclusive. Accept locks the duty row and then the request row;
+the partial unique index `coverage_meetings_one_holder (duty_id, meeting_id) where holds` decides
+competing acceptances (accept deliberately has no overlap pre-check). Cancel is for the participants
+before the shift starts; `revoke_coverage` is for the responsible supervisor or an overseeing
+programmer at any time; a replacement is a new offer that needs its own acceptance and ends the
+request it replaces in that transaction.
+
+Tests: `t03_10` .. `t03_50` (run by the standard runner), `t03_negative_controls.sh` (43 weakened
+guards) and `t03_concurrency.sh` (two real sessions); the persona world is
+`tests/schema/fixtures/schedule_world.sql`. Fixture dates are in 2040 so they never depend on the
+real date.
+
+Deviations from `docs/swimming-rebuild/schema-contract.md`, each with its reason:
+
+1. `assign_session_supervisor(session, designation, expected_revision)` and the audit action
+   `session_supervisor_assigned` were added: a programmer-created session needs a way to name its
+   supervisor (acceptance item U16), and `update_session` must not accept the designation as a field.
+2. `session_public_fields` is an owner view filtered by `me_can_see_session_public`, not a
+   `security_invoker` view: a linked instructor must read the public columns without being allowed
+   the full `sessions` row (the supervisor designation).
+3. A named substitute and an arranger can read the duty and shift of their request (the coverage
+   history view needs them).
+4. `update_session` changes the centre only while the session has no classes or meetings.
+5. Meetings are visible only through a class the caller can open, session management, or the
+   supervisor tools.
+6. Extra helper functions beyond the contract list: `duty_holder`, `coverage_in_force`,
+   `can_manage_shift`, `can_review_shift`, `can_manage_duty`, `can_review_duty`, the `can_see_*`
+   family, `linked_in_session`, `responsible_at`, fourteen `me_*` wrappers, `end_coverage_request`,
+   `jsonb_members`, `valid_lesson_workout` and the guard trigger functions.
+7. `coverage_window` is executable by `service_role` only (the contract says all roles); a window
+   is computed inside definer functions.
+8. The coverage tables carry extra guards: the request state machine and version +1 rule, and
+   `coverage_meetings_guard` (a meeting must belong to the duty; `holds` only for an accepted,
+   unended request).
+9. The `save_*` functions take expected revision 0 for the first save.
+10. `link_session_instructor` keeps the contract's `p_account` parameter name, which puts it on the
+    reviewed account-parameter allow-list of `t01_60` (see "Foundation changes needed" below).
+11. The schedule truncate guard message is "schedule tables cannot be truncated": the wording
+    "never truncated" would let the foundation `t01_appointment_no_truncate` tests pass even with the
+    appointment truncate guards dropped, because a `TRUNCATE ... CASCADE` of `staff_roles` reaches
+    `sessions` (foreign key `supervisor_designation_id`).
+
+Foundation edits made for this block (allowed after the security review): `t01_10_catalog.sql` (the exact
+EXECUTE list and the function count, and the framework-table regex excludes `sessions` and
+`session_instructors`), `t01_60_review_fixes.sql` (allow-list entries `link_session_instructor`,
+`list_vacancies`) and `scripts/test-schema.sh` (runs `t03_negative_controls.sh` and `t03_concurrency.sh`).
+
+### Security review fixes (A to D, should-fix 1 to 10)
+
+Shared shift versus session. A shift is keyed by (centre, program, start, end), so sessions of different
+supervisors can share one. The rule for every place where "same shift" could stand in for "same session":
+
+* Supervisor duty: belongs to its designation; works only for sessions whose responsible designation is
+  that designation and that have a meeting in the shift (`duty_sessions`). Used by `can_open_supervisor`,
+  `coverage_in_force`, offers, the `coverage_meetings` guard, `can_manage_duty`, `can_review_duty`.
+* Instructor duty: belongs to the one session of its schedule entry.
+* Meetings and classes: always belong to one session; visibility goes through the session or the class link.
+* Coverage meetings: only meetings the duty works for; a supervisor request never names another
+  supervisor's meetings, and at read time the session's designation must still be the duty's.
+* Shifts: times only; visible to anyone who manages a session with a meeting in them (and to holders and
+  named substitutes of a duty on them). Cancelling a whole shift needs authority over every session in it
+  (or the overseeing programmer); cancelling one duty needs authority over the sessions that duty works for.
+* Duties and coverage requests: visible to the holder, the named arranger or substitute, the overseeing
+  programmer, and managers of the sessions the duty works for, never to managers of other sessions on the shift.
+
+Last review round: `coverage_in_force` requires a LIVE holder (`duty_holder(duty, p_at)` is not null),
+except for coverage a manager offered (the way a vacant duty is covered). A designation that runs out by
+`effective_to`, or an arranger who is banned or unconfirmed after acceptance, therefore ends the
+substitute's access at that instant; **a request row can still read `accepted` while no access exists, and
+only the predicates are authoritative**. `designation_ended_coverage` hooks revocation only (the
+foundation refuses an UPDATE of `effective_to`, so that branch could never fire and was removed).
+Schematic space ids are lower-case uuids (the frontend makes ids with `crypto.randomUUID()`, so no
+mapping is needed). Layouts and plans are never deleted (no retention path exists in this block).
+Plan text refuses 10-digit phone forms (`4165550100`, `(416) 555-0100`, `416-555-0100`, `416.555.0100`,
+`+1 ...`) but passes space-separated drill numbers such as `100 200 1000` (a phone typed as plain
+space-separated groups is not detected; names are never detected, an application rule and an owner
+decision). Relinking an entry to another account ends the first account's coverage; duties created by
+`assign_session_supervisor` are audited (`duty_created`).
+
+Other fixes: the supervisor's replacement ends the old work in the same transaction; `session_public_fields`
+is `security_barrier`; coverage requires an active class and an unarchived session; a replacement needs
+the replaced request still in force; offers are bounded (one pending per duty and substitute, 10 per duty);
+coverage of a duty ends when its holder stops holding it (unlink, roster removal, cancel, designation
+ended, supervisor replaced); schematics are an allow-list (keys `version`, `cover`, `assignments`
+[`instructorId`, `classIds`, `lane`, `order`], `spaces` [`id`, `kind`, `x`, `y`, `w`, `h`, `classId`,
+`instructorId`], ids of this session, numbers, enumerations and machine tokens only, no free text). Lesson
+plans keep free text (skill, activity, workout title, activity, notes) because instructors write activity
+descriptions; bounds are fixed row keys, fixed locations, length limits, at most 200 rows and refusal of
+email-like and phone-like text; participant names cannot be detected by the database and stay a rule of
+the privacy document. Truncate is refused on every table of the block; delete is refused on `sessions`,
+`session_instructors` and `classes`. Lock before authorise is deliberate and commented at the top of
+`0120` and `0130`. The link audit rows record the account as the subject of a second row because
+`audit_scope_ok` has no account key (a foundation change would be needed to put it in the scope).
+There is no RPC to assign a supervisor duty to a shift: a duty exists because a session names its
+designation (`materialise_shifts`, `assign_session_supervisor`).
+
+Unverified here: tzdata beyond the local copy (the DST tests pin 2040 transitions), how an hosted
+Postgres older than 18 treats a nonexistent local time in `at time zone` (here a time inside the
+spring-forward gap resolves forward), and whether the hosted owner role bypasses forced RLS the way
+the local owner does.
