@@ -1,6 +1,6 @@
 import type { SessionRecord } from "../../../../app/useCurrentSession";
 import type { CurrentTerm } from "../../../../app/useCurrentTerm";
-import { ensureCachedSchematicPdf } from "../../../../lib/printPdfCache";
+import { ensureCachedSchematicPdf } from "../../../../lib/cache/printPdfCache";
 import type { CustomRoster } from "../../../../types/app";
 import type { StoredCourseLayout } from "../../Schematic/utils/layout";
 import { buildSchematicPrefetchPayloads } from "../utils/printPayloads";

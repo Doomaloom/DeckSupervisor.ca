@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentSession } from "../../../../app/useCurrentSession";
 import { showAppNotice } from "../../../../lib/appNotice";
 import { getExtractedClassesForSession, onExtractedClassesBySessionUpdated, } from "../../../../lib/storage/extractedClassesStorage";
-import { invalidateCachedSchematicPdfs } from "../../../../lib/printPdfCache";
+import { invalidateCachedSchematicPdfs } from "../../../../lib/cache/printPdfCache";
 import { fetchSchematic, upsertSchematic } from "../../../../lib/serverApi";
 import { getScheduleForDay, getStudentsForDay, onStudentsUpdated, setInstructorCoursesForDay, setInstructorsForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import { SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../../shared/schedule/constants";

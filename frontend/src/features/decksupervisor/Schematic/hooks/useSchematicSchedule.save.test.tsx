@@ -43,7 +43,7 @@ vi.mock("../../../../lib/serverApi", () => ({
     fetchSchematic: mocks.fetchSchematic,
     upsertSchematic: mocks.upsertSchematic,
 }));
-vi.mock("../../../../lib/printPdfCache", () => ({
+vi.mock("../../../../lib/cache/printPdfCache", () => ({
     invalidateCachedSchematicPdfs: vi.fn(async () => { }),
 }));
 vi.mock("../../Print/services/printCachePrefetch", () => ({

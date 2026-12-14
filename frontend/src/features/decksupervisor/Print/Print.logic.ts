@@ -10,7 +10,7 @@ import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
 import { getCustomRosterDayKey, getCustomRostersForDay, getFormatOptions, getMasterlistDraftOptions, getStudentsForDay, setMasterlistDraftOptions, } from "../../../lib/storage/storage";
 
-import { ensureCachedSchematicPdf } from "../../../lib/printPdfCache";
+import { ensureCachedSchematicPdf } from "../../../lib/cache/printPdfCache";
 
 import { getStorageScope } from "../../../lib/storage/storageScope";
 

@@ -1,5 +1,5 @@
 import { request } from "../http/request";
-import { readLessonPlan, writeLessonPlan } from "../lessonPlanCache";
+import { readLessonPlan, writeLessonPlan } from "../cache/lessonPlanCache";
 import type { Workout } from "../../shared/workouts/workout";
 
 export type InstructorSession = {

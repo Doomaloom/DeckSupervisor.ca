@@ -5,7 +5,7 @@ import { setStudentsForDay } from "../../../../lib/storage/storage";
 import { prefetchSchematicPdfs } from "./printCachePrefetch";
 
 const m = vi.hoisted(() => ({ ensure: vi.fn(), fetchPdf: vi.fn() }));
-vi.mock("../../../../lib/printPdfCache", () => ({ ensureCachedSchematicPdf: m.ensure }));
+vi.mock("../../../../lib/cache/printPdfCache", () => ({ ensureCachedSchematicPdf: m.ensure }));
 vi.mock("./printApi", () => ({ fetchSchematicPdf: m.fetchPdf }));
 
 const rosters = [
