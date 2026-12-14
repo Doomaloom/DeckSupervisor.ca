@@ -1,9 +1,12 @@
 import EquipmentPicker from "./EquipmentPicker/EquipmentPicker.component";
 import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { ActionButton, Notice, Select, Textarea, } from "../../../../general-components";
+import { ActionButton, Notice, Select, } from "../../../../general-components";
 import { workoutText } from "../../../../shared/workouts/workout";
 import ActivityLibraryModal from "../../ActivityLibrary/ActivityLibraryModal/ActivityLibraryModal.component";
 import { activityText } from "../../ActivityLibrary/activityLibrary";
+import LessonRowActivities from "./LessonRowActivities.component";
+import LessonRowDragHandle from "./LessonRowDragHandle.component";
+import LessonRowLocation from "./LessonRowLocation.component";
 import DurationPicker from "./DurationPicker/DurationPicker.component";
 import WorkoutBuilderModal from "./WorkoutBuilderModal/WorkoutBuilderModal.component";
 import { curriculumLevels, findPlanningSkill, isWorkoutSkill } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
@@ -182,43 +185,17 @@ export function LessonEditor(props: {
                                                 : undefined}
                                     >
                                         <td className="border-b border-secondary/20 p-3 align-middle">
-                                            <button
-                                                type="button"
-                                                aria-label={`Reorder row ${i + 1
-                                                    }`}
-                                                aria-describedby={dragHelpId}
-                                                disabled={rows.length < 2}
-                                                className="mx-auto flex h-11 w-11 touch-none select-none items-center justify-center rounded-lg text-secondary hover:bg-secondary/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-40 cursor-grab active:cursor-grabbing"
-                                                onKeyDown={(event) => handleRowKeyDown(i, event)}
-                                                onPointerDown={(event) => handleRowPointerDown(i, event)}
-                                                onPointerMove={(event) => handleRowPointerMove(i, event)}
-                                                onPointerUp={(event) => handleRowPointerUp(i, event)}
-                                                onPointerCancel={cancelDrag}
-                                                onLostPointerCapture={() => {
-                                                    if (
-                                                        !dropPending.current
-                                                    ) cancelDrag();
-                                                }}
-                                            >
-                                                <svg
-                                                    aria-hidden="true"
-                                                    width="20"
-                                                    height="24"
-                                                    viewBox="0 0 20 24"
-                                                    fill="currentColor"
-                                                >
-                                                    {[6, 12, 18].flatMap((y) =>
-                                                        [7, 13].map((x) => (
-                                                            <circle
-                                                                key={`${x}-${y}`}
-                                                                cx={x}
-                                                                cy={y}
-                                                                r="1.5"
-                                                            />
-                                                        ))
-                                                    )}
-                                                </svg>
-                                            </button>
+                                            <LessonRowDragHandle
+                                                i={i}
+                                                rowCount={rows.length}
+                                                dragHelpId={dragHelpId}
+                                                handleRowKeyDown={handleRowKeyDown}
+                                                handleRowPointerDown={handleRowPointerDown}
+                                                handleRowPointerMove={handleRowPointerMove}
+                                                handleRowPointerUp={handleRowPointerUp}
+                                                cancelDrag={cancelDrag}
+                                                dropPending={dropPending}
+                                            />
                                         </td>
                                         <td className="border-b border-secondary/20 p-3 align-middle">
                                             <Select
@@ -258,169 +235,10 @@ export function LessonEditor(props: {
                                             </Select>
                                         </td>
                                         <td className="border-b border-secondary/20 p-3 align-middle">
-                                            {row.workout || isWorkoutSkill(row.skill)
-                                                ? (
-                                                    <>
-                                                        <p
-                                                            className="whitespace-pre-wrap break-words text-sm"
-                                                            aria-label={`Workout summary ${i + 1
-                                                                }`}
-                                                        >
-                                                            {row.activity || "Choose a custom workout for this skill."}
-                                                        </p>
-                                                        <div className="mt-2 flex flex-wrap justify-center gap-2">
-                                                            {isWorkoutSkill(
-                                                                row.skill,
-                                                            ) && (
-                                                                    <ActionButton
-                                                                        className="max-lg:min-h-11"
-                                                                        size="sm"
-                                                                        variant="outline"
-                                                                        aria-label={`Use custom workout for row ${i + 1
-                                                                            }`}
-                                                                        onClick={() =>
-                                                                            setWorkoutRow(
-                                                                                i,
-                                                                            )}
-                                                                    >
-                                                                        Use custom workout
-                                                                    </ActionButton>
-                                                                )}
-                                                            {!isWorkoutSkill(row.skill) && (
-                                                                <ActionButton
-                                                                    className="max-lg:min-h-11"
-                                                                    size="sm"
-                                                                    variant="ghost"
-                                                                    aria-label={`Convert workout in row ${i + 1
-                                                                        } to text`}
-                                                                    onClick={() => {
-                                                                        if (
-                                                                            window
-                                                                                .confirm(
-                                                                                    "Convert this workout to text? Its sets will no longer be editable in the workout builder.",
-                                                                                )
-                                                                        ) {
-                                                                            edit(
-                                                                                i,
-                                                                                {
-                                                                                    workout:
-                                                                                        undefined,
-                                                                                },
-                                                                            );
-                                                                        }
-                                                                    }}
-                                                                >
-                                                                    Convert to text
-                                                                </ActionButton>
-                                                            )}
-                                                        </div>
-                                                    </>
-                                                )
-                                                : (
-                                                    <>
-                                                        <div className="space-y-3">
-                                                            {rowActivities(row).map((entry, activityIndex) => (
-                                                                <div key={activityIndex} className="rounded-xl border border-secondary/20 p-2">
-                                                                    <div className="mb-2 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold">
-                                                                        <span>
-                                                                            {entry.kind === "library" ? "Library activity" : "Custom activity"} {activityIndex + 1}
-                                                                        </span>
-                                                                        <ActionButton
-                                                                            className="max-lg:min-h-11"
-                                                                            variant="ghost"
-                                                                            size="sm"
-                                                                            aria-label={`Remove activity ${activityIndex + 1} from row ${i + 1}`}
-                                                                            onClick={() => editActivities(
-                                                                                i,
-                                                                                rowActivities(row).filter((_, index) => index !== activityIndex),
-                                                                            )}
-                                                                        >
-                                                                            Remove
-                                                                        </ActionButton>
-                                                                    </div>
-                                                                    {entry.kind === "custom"
-                                                                        ? (
-                                                                            <Textarea
-                                                                                minRowsClassName="min-h-24"
-                                                                                aria-label={activityIndex === 0
-                                                                                    ? `Activity / drill ${i + 1}`
-                                                                                    : `Activity / drill ${i + 1}, activity ${activityIndex + 1}`}
-                                                                                className="w-full min-w-48 text-center max-lg:text-base"
-                                                                                maxLength={10000}
-                                                                                value={entry.text}
-                                                                                onChange={(e) => editActivities(
-                                                                                    i,
-                                                                                    rowActivities(row).map((activity, index) =>
-                                                                                        index === activityIndex
-                                                                                            ? { ...activity, text: e.target.value }
-                                                                                            : activity
-                                                                                    ),
-                                                                                )}
-                                                                            />
-                                                                        )
-                                                                        : (
-                                                                            <p className="whitespace-pre-wrap break-words text-sm">
-                                                                                {entry.text}
-                                                                            </p>
-                                                                        )}
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                        <div className="mt-2 flex flex-wrap justify-center gap-2">
-                                                            <ActionButton
-                                                                className="max-lg:min-h-11"
-                                                                variant="outline"
-                                                                size="sm"
-                                                                disabled={rowActivities(row).length >= 100}
-                                                                aria-label={`Browse library for row ${i + 1
-                                                                    }`}
-                                                                onClick={() =>
-                                                                    setLibraryRow(
-                                                                        i,
-                                                                    )}
-                                                            >
-                                                                Browse library
-                                                            </ActionButton>
-                                                            <ActionButton
-                                                                className="max-lg:min-h-11"
-                                                                variant="outline"
-                                                                size="sm"
-                                                                disabled={rowActivities(row).length >= 100}
-                                                                aria-label={`Custom activity for row ${i + 1}`}
-                                                                onClick={() => editActivities(
-                                                                    i,
-                                                                    [...rowActivities(row), { kind: "custom", text: "" }],
-                                                                )}
-                                                            >
-                                                                Custom
-                                                            </ActionButton>
-                                                        </div>
-
-                                                    </>
-                                                )}
+                                            <LessonRowActivities row={row} i={i} edit={edit} editActivities={editActivities} setWorkoutRow={setWorkoutRow} setLibraryRow={setLibraryRow} />
                                         </td>
                                         <td className="border-b border-secondary/20 p-3 align-middle">
-                                            <fieldset
-                                                aria-label={`Pool location ${i + 1}`}
-                                                className="mx-auto flex min-w-40 flex-col gap-2"
-                                            >
-                                                {(["Lane", "Shallow end", "Deep end"] as const).map((location) => (
-                                                    <button
-                                                        key={location}
-                                                        type="button"
-                                                        aria-pressed={selectedLocation === location}
-                                                        onClick={() => {
-                                                            if (selectedLocation !== location) edit(i, { location });
-                                                        }}
-                                                        className={`flex items-center justify-center max-lg:min-h-11 rounded-2xl border-2 px-3 py-2 text-sm font-semibold transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${selectedLocation === location
-                                                            ? "border-secondary bg-secondary text-accent shadow-sm"
-                                                            : "border-secondary/20 bg-accent text-secondary hover:border-primary"
-                                                            }`}
-                                                    >
-                                                        {location}
-                                                    </button>
-                                                ))}
-                                            </fieldset>
+                                            <LessonRowLocation i={i} selectedLocation={selectedLocation} edit={edit} />
                                         </td>
                                         <td className="border-b border-secondary/20 p-3 align-middle">
                                             <EquipmentPicker value={row.equipment} rowNumber={i + 1} onChange={equipment => edit(i, { equipment })} />
