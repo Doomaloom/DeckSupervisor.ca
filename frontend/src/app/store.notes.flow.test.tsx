@@ -16,7 +16,7 @@ import { useRosterData } from "../features/decksupervisor/Rosters/hooks/useRoste
 import { useRosterEdits } from "../features/decksupervisor/Rosters/hooks/useRosterEdits";
 import StaffNotesPage from "../features/decksupervisor/StaffNotes/StaffNotes.component";
 import { refreshSession, signOut as clientSignOut } from "../lib/auth/authClient";
-import { getStudentsForDay, setStudentsForDay } from "../lib/storage/storage";
+import { getStudentsForDay } from "../lib/storage/storage";
 import { clearSessionLoader, sessionLoaderStats } from "../state/api/sessionsLoader";
 import { type Account, createAccountBackend, PASSWORD } from "../test/accountHarness";
 import { gate, jsonResponse, textResponse } from "../test/fakeBackend";
@@ -50,7 +50,7 @@ let recorder: ReturnType<typeof createStoreRecorder>;
 let store: ReturnType<typeof createAppStore>;
 let auth: ReturnType<typeof useAuth> | undefined;
 let accountTypeMode: "part_time" | "full_time";
-let view: ReturnType<typeof render> | null;
+let view: { unmount: () => void } | null;
 
 function AuthHandle() {
     auth = useAuth();

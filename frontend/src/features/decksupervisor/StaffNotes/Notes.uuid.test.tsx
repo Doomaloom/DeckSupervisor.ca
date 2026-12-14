@@ -38,7 +38,7 @@ const OWNER: Account = {
 let backend: ReturnType<typeof createAccountBackend>;
 let store: ReturnType<typeof createAppStore>;
 let auth: ReturnType<typeof useAuth> | undefined;
-let view: ReturnType<typeof render> | null;
+let view: { unmount: () => void } | null;
 
 function AuthHandle() {
     auth = useAuth();
@@ -204,9 +204,9 @@ describe("UUID store-path mirrors for Resource 4", () => {
         backend.fake.route(`GET /api/report-cards/totals?session=Fall+2026&teamId=${UUID_TEAM}`, () =>
             jsonResponse({ totals: null }));
 
-        view = render(<StaffNotesPage />, { wrapper: Wrapper });
+        const notesView = render(<StaffNotesPage />, { wrapper: Wrapper });
         await screen.findByText("FT UUID note");
-        view.unmount();
+        notesView.unmount();
 
         view = render(<ReportCardsPage />, { wrapper: Wrapper });
         expect(await screen.findByText(/No report card totals found/)).toBeVisible();
