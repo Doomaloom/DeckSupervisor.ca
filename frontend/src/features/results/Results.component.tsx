@@ -51,8 +51,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
  const guard=guardRef.current;guard.configure({supervisor,sessionId:session.id},ownClassIds);
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
  function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
- async function refresh(){
-  const ticket=guard.begin();
+ async function refresh(ticket=guard.begin()){
   const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
   const r=all&&ownClassIds?{...all,courses:all.courses.filter(c=>ownClassIds.includes(c.classId))}:all;
   // A class revoked while this load was on its way is not shown (see state/api/resultsReads.ts).
@@ -65,9 +64,9 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
    try{const saved=savedPackages();for(const pkg of saved.reverse()){const imported=localNamesFromPackage(pkg,r);resolved=[...resolved,...imported.filter(i=>!resolved.some(j=>j.enrollmentId===i.enrollmentId))];}}catch{warning='Saved local names could not be matched. Load a current class package.';}}
   if(!mounted.current||!guard.claim(ticket))return;setRegistry(shown(r));setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
  }
- useEffect(()=>{mounted.current=true;void refresh().catch(e=>{if(mounted.current)setError(errorMessage(e))}).finally(()=>{if(mounted.current)setBusy(false)});return()=>{mounted.current=false}},[session.id,supervisor]);
+ useEffect(()=>{mounted.current=true;const ticket=guard.begin();void refresh(ticket).catch(e=>{if(mounted.current&&guard.live(ticket)&&guard.isLatest(ticket))setError(errorMessage(e))}).finally(()=>{if(mounted.current&&guard.isLatest(ticket))setBusy(false)});return()=>{mounted.current=false}},[session.id,supervisor]);
  // Printing changes nothing on the server, so it skips the reload that follows every other action.
- async function run(action:()=>Promise<void>,reload=true){if(working.current)return;working.current=true;setBusy(true);setError('');setNotice('');try{await action();if(reload)await refresh()}catch(e){if(mounted.current)setError(errorMessage(e));if(e instanceof api.ResultRequestError&&e.status===409)await refresh().catch(()=>{})}finally{working.current=false;if(mounted.current)setBusy(false)}}
+ async function run(action:()=>Promise<void>,reload=true){if(working.current)return;working.current=true;setBusy(true);setError('');setNotice('');let ticket=guard.begin();try{await action();if(reload)await refresh(ticket)}catch(e){const current=guard.live(ticket)&&guard.isLatest(ticket);if(mounted.current&&current)setError(errorMessage(e));if(e instanceof api.ResultRequestError&&e.status===409&&current){ticket=guard.begin();await refresh(ticket).catch(()=>{})}}finally{working.current=false;if(mounted.current&&guard.isLatest(ticket))setBusy(false)}}
  const localFor=(id:string)=>{const matches=identities.filter(i=>i.enrollmentId===id);return matches.length===1?matches[0]:undefined};
  const nameFor=(id:string)=>localFor(id)?.name??`Unresolved student (${id.slice(0,8)})`;
  // List swimmers in the blank-sheet order so row N is the same swimmer on blank and completed sheets.
@@ -126,7 +125,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
   const drop=new Set((registryRef.current?.courses??[]).map(c=>c.classId).filter(id=>!guard.admits(id)));if(!drop.size)return;
   const reg=registryRef.current;if(reg){registryRef.current={...reg,courses:withoutClasses(reg.courses,drop)};setRegistry(registryRef.current);}
   const d=dataRef.current;if(d){dataRef.current=snapshotWithout(d,drop);setData(dataRef.current);}
-  setOpen(o=>o&&drop.has(o.classId)?null:o);setMarking(m=>m&&drop.has(m.classId)?null:m);setPrintFor(p=>p&&p.kind!=='batch'&&drop.has(p.classId)?null:p);
+  setOpen(o=>o&&drop.has(o.classId)?null:o);setMarking(m=>m&&drop.has(m.classId)?null:m);setPrintFor(p=>{if(!p)return null;if(p.kind!=='batch')return drop.has(p.classId)?null:p;const classIds=p.classIds.filter(id=>!drop.has(id));return classIds.length?{...p,classIds}:null;});
  },[assignedKey]);
  /** Replaces one class's slice of the page data with a fresh fetch of just that class (the rest stays as it is). */
  async function refreshClass(classId:string){

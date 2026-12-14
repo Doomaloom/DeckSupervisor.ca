@@ -105,7 +105,8 @@ All follow plan row 6: "guarded by account, role, session, dataset, assignment a
 2. A role change on a mounted view reads again and resets (role).
 3. An older full load no longer replaces a newer one of the same session (dataset).
 4. A single-class re-read is applied only for the same dataset, session, role, a listed class and an assigned class (dataset, class, session).
-5. A class revoked from an instructor disappears with its data and popups, and answers for it are dropped (assignment, reset on revocation). A newly assigned class is not added until Refresh, as before.
+5. A class revoked from an instructor disappears with its data and popups (including narrowing or closing an open batch print modal without leaving the page inert), and answers for it are dropped (assignment, reset on revocation). A newly assigned class is not added until Refresh, as before.
+6. Superseded or identity-swept loads cannot write a stale error or clear `busy` while a newer load is in flight (follow-up after independent review).
 
 No change to requests (URL, method, headers, order, count, concurrency), storage, texts or the user-visible flow in any production path (the page keys by user and session; the role is fixed per route; `ownClassIds` changes only when the instructor's assignment changes).
 
@@ -114,7 +115,7 @@ No change to requests (URL, method, headers, order, count, concurrency), storage
 - No Redux, no endpoint, no gate (see the decision). If the reviewer requires the F4 gate, an endpoint of class ids and counts would have to be justified first.
 - `ownClassIds` ids are compared exactly, as today, not lower-cased: lower-casing could show classes that are hidden today.
 - The session gap of a full load and the stale re-read over a tap are left (pinned).
-- `busy` is not reference-counted: a superseded load still clears it in its `finally` as before (StrictMode shows the same flicker today).
+- `busy` is not reference-counted globally, though each load now checks `guard.isLatest(ticket)` before clearing `busy` or writing errors so an earlier-settling superseded load cannot prematurely clear `busy` or leak a stale error.
 - The guard is read in render (`configure`), like the existing `dataRef.current = data`.
 
 ## Not done

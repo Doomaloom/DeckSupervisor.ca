@@ -89,6 +89,11 @@ export class ResultsReadGuard {
         return ticket.epoch === identityEpoch && ticket.supervisor === this.scope.supervisor;
     }
 
+    /** True when no newer full load has started since this ticket began. */
+    isLatest(ticket: LoadTicket) {
+        return ticket.id === this.seq;
+    }
+
     /** May this load still show something now (before it is finished)? Does not consume the ticket. */
     live(ticket: LoadTicket) {
         return this.sameWorld(ticket) && !this.supersededBy(ticket);

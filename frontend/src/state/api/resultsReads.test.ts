@@ -10,6 +10,8 @@ describe("full loads", () => {
     it("the later load of a session wins: an older one that finishes last is refused, in either order", () => {
         const g = guard();
         const first = g.begin(), second = g.begin();
+        expect(g.isLatest(first)).toBe(false);
+        expect(g.isLatest(second)).toBe(true);
         expect(g.claim(second)).toBe(true);
         expect(g.live(first)).toBe(false);
         expect(g.claim(first)).toBe(false);

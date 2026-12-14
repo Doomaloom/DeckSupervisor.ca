@@ -31,6 +31,7 @@ let keys: { h: string; j: string };
 let calls: Call[];
 let gates: Gate[];
 let registryFor: () => ResultRegistry;
+let registryReply: (() => { status: number; body: unknown }) | null = null;
 let resultsFor: (classId: string) => Results;
 let submit: (c: Call) => { status: number; body: unknown };
 
@@ -67,13 +68,14 @@ beforeEach(async () => {
     calls = [];
     gates = [];
     registryFor = () => registryOf("class-one");
+    registryReply = null;
     resultsFor = () => empty();
     submit = (c) => ({ status: 200, body: { schemaVersion: 1, receipts: c.body.operations.map((o: any) => ({ operationId: o.operationId, status: "accepted", revision: 1 })) } });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const call: Call = { method: init?.method ?? "GET", url: String(input), body: init?.body ? JSON.parse(String(init.body)) : undefined };
         calls.push(call);
         let reply: { status: number; body: unknown } = { status: 500, body: "unexpected" };
-        if (call.url.endsWith("/result-identities") && call.method === "GET") reply = { status: 200, body: registryFor() };
+        if (call.url.endsWith("/result-identities") && call.method === "GET") reply = registryReply ? registryReply() : { status: 200, body: registryFor() };
         else if (call.url.endsWith("/result-grants")) reply = { status: 200, body: { grants: [] } };
         else if (call.method === "GET") { const m = /\/results\?classId=([^&]+)$/.exec(call.url); if (m) reply = { status: 200, body: resultsFor(decodeURIComponent(m[1])) }; }
         else if (call.method === "POST" && call.url.endsWith("/results")) reply = submit(call);
@@ -121,6 +123,18 @@ describe("account", () => {
         expect(screen.queryByText("Current accepted")).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
     });
+
+    it("an identity-swept load that rejects does not leak an error into the active view and still clears busy", async () => {
+        const g = gate();
+        registryReply = () => ({ status: 500, body: "swept failure" });
+        gates.push({ match: (c) => c.url.endsWith("/result-identities"), open: g.promise });
+        render(view());
+        await waitFor(() => expect(registryGets()).toHaveLength(1));
+        act(() => sweepOnIdentityChange());
+        await act(async () => { g.open(); });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
 });
 
 describe("role", () => {
@@ -139,6 +153,27 @@ describe("role", () => {
         expect(cardIds()).toEqual(["class-one"]);
         expect(screen.queryByText("Tablet access grants")).toBeNull();
         await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
+    });
+
+    it("when the older role's load rejects BEFORE the newer role's load settles, busy stays true and no stale error appears", async () => {
+        const oldGate = gate(), newGate = gate();
+        let failOld = true;
+        registryReply = () => (failOld ? { status: 403, body: "old role denied" } : { status: 200, body: registryOf("class-one") });
+        gates.push({ match: (c) => c.url.endsWith("/result-identities"), open: oldGate.promise, once: true });
+        const mounted = render(view());
+        await waitFor(() => expect(registryGets()).toHaveLength(1));
+        failOld = false;
+        gates.push({ match: (c) => c.url.endsWith("/result-identities"), open: newGate.promise, once: true });
+        mounted.rerender(view({ supervisor: false, ownClassIds: ["class-one"] }));
+        await waitFor(() => expect(registryGets()).toHaveLength(2));
+        await act(async () => { oldGate.open(); });
+        await new Promise((r) => setTimeout(r, 20));
+        expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeDisabled();
+        expect(screen.queryByRole("alert")).toBeNull();
+        await act(async () => { newGate.open(); });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
+        expect(cardIds()).toEqual(["class-one"]);
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("HOLDS: the instructor view asks for no grants, the supervisor view does; views opened one after the other share nothing", async () => {
@@ -201,6 +236,27 @@ describe("assignment (the instructor's classes change while the view is open)", 
         await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
         expect(screen.queryByText(REVIEW_NOTICE)).toBeNull();
         expect(cardIds()).toEqual(["class-one"]);
+    });
+
+    it("revoking classes while a batch print dialog is open narrows the batch and closes it without leaving the page inert", async () => {
+        const user = userEvent.setup();
+        registryFor = () => registryOf("class-one", "class-two");
+        const mounted = render(view({ supervisor: false, ownClassIds: ["class-one", "class-two"] }));
+        await waitFor(() => expect(cardIds()).toEqual(["class-one", "class-two"]));
+        await user.click(screen.getByRole("button", { name: "Print" }));
+        expect(await screen.findByRole("dialog")).toBeVisible();
+        expect(document.querySelector("[inert]")).not.toBeNull();
+
+        // Partial revocation keeps the dialog open for the remaining class.
+        mounted.rerender(view({ supervisor: false, ownClassIds: ["class-one"] }));
+        await waitFor(() => expect(cardIds()).toEqual(["class-one"]));
+        expect(screen.getByRole("dialog")).toBeVisible();
+
+        // Revoking the last class closes the batch dialog and clears inert.
+        mounted.rerender(view({ supervisor: false, ownClassIds: [] }));
+        await waitFor(() => expect(cardIds()).toEqual([]));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(document.querySelector("[inert]")).toBeNull();
     });
 });
 
