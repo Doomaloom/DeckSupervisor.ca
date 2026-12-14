@@ -86,7 +86,11 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | B1 planner shares | `sr/m2-contract-planner` | planner family files | `8d352e4` `7c3a45c` | `c3e1222` | 13 pairs, 273 goldens; 22 of 100 in total. Clock-dependent expiry (45 s, 30 min, 24 h) is not testable black-box. |
 | B1 account, teams, invites | `sr/m2-contract-teams` | teams family files | `f92366f` `2a56feb` `f20ee97` `590b12a` | `438255b` | 16 pairs, 564 goldens. `f92366f` does not build alone; the tip does. |
 | B1 sessions, shares, instructor links | `sr/m2-contract-sessions` | sessions family files | `0e74f55` `a9a8a21` | `39846b6` | 11 pairs, 440 goldens; 49 of 100 in total after merge. |
-| B1 remaining families | `sr/m2-contract-{results,staff,rosters,imports}` running | family files only | | | results 16, staff 14, rosters 12, imports 9. |
+| B1 requests, notes, reports, report cards | `sr/m2-contract-staff` | staff family files | `22da26c` `042bb9d` `6d478a7` `ea01801` `fef0277` | `b17f266` | 14 pairs, 440 goldens. `22da26c` does not pass alone; its goldens follow. |
+| B1 device shares and results | `sr/m2-contract-results` | results family files | `028e1cc` `21cfdc4` `a9a65e3` | `0d3308c` | 16 pairs, 577 goldens plus 15 family-local lifecycle cases; 79 of 100 in total after merge. Proposed shared runner change kept at `evidence/m2-contract-results/shared-change.patch`, not applied. |
+| B1 remaining families | `sr/m2-contract-{rosters,imports}` running | family files only | | | rosters 12, imports 9. |
+| F0 printing, F0 edits and sync | `sr/m2-f0-printing`, `sr/m2-f0-edits` running | new characterization tests only | | | |
+| Print reference | `sr/m1-print-reference` running | `frontend/test-fixtures/pdf-parity/reference/`, comparison script | | | |
 
 ### Follow-up from the logging fix
 
@@ -124,6 +128,14 @@ These are pinned as they are today. Each needs a deliberate change, with its tes
 - Any team owner can list up to 25 part-time users' names and emails system-wide through invitable profiles with an empty search; linkable profiles behaves the same for whoever may edit a session. (Milestone 5 privacy work)
 - Deletes that remove nothing return 204: team member removal by a non-owner, session delete by another account. Team update by a non-owner returns 200 with an empty list. (Milestone 4 or 6)
 - A session PATCH with a partial body overwrites `location` and `source_locations`. `GET /api/sessions/current/{id}` returns a visible but unshared session with mode `none`. The share date is Toronto local; the midnight boundary needs a clock to test. (Milestone 6)
+- Staff notes and reports pass upstream 401 and 403 to the browser; request assignments and report cards turn every upstream error into 400. Part-time callers can list request assignments; only writes are refused. (Milestones 4 and 6)
+- A dropped upstream connection returns the Go transport error to the browser, including the internal upstream address and query. Idempotent reads are retried once by the Go transport, so two upstream GETs are frozen. (Milestone 4: do not reproduce the leak; decide retry policy)
+- Report card sync clears then inserts without a transaction; a failed insert leaves the scope empty. A whitespace team ID clears one scope and inserts into another. (Milestone 6)
+- No free-text length limit on notes, reports or assignments; bodies over 1 MiB are forwarded. (Milestones 4 and 5)
+- Device share redeem, heartbeat and close need no account: the six-digit code and the host token are the capabilities. A code is not consumed by redemption and returns whatever swimmer names the package holds. Limits exist: 10 creates per client, 20 redeems per client per minute, 64 rooms, 10 MiB per package, 64 MiB in all. (Milestone 5: D-numbered 15-minute single-use handoff replaces this)
+- Device result routes accept any 64-character bearer and pass it to the database. Missing server configuration returns 401 on several routes. Binding failures, outages included, return 403. (Milestone 4)
+- Results conflict choice is not validated by the handler. Grant revoke returns 204 for an unknown grant. Receipts envelope key order differs from the contract document. (Milestones 4 and 6)
+- Contract suite limits: the results family spends about 54 of the 200 global redeems per run, so more than three repeats in one process within a minute would fail. Idle expiry and the global redeem limit are not covered.
 - For the disposable PostgreSQL suite: void RPC response shape, real refusal codes, `ilike` wildcards in search, `can_edit_session` by role, delete cascades and the identity guard trigger.
 
 ### Splash Private template content
