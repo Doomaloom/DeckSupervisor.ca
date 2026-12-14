@@ -1,5 +1,6 @@
 import type { Middleware } from "@reduxjs/toolkit";
 import { baseApi } from "./api/baseApi";
+import { sweepOnIdentityChange } from "./identityCleanup";
 import { identityChanged } from "./actions";
 
 /**
@@ -10,6 +11,7 @@ import { identityChanged } from "./actions";
 export const identityResetMiddleware: Middleware = (api) => (next) => (action) => {
     const result = next(action);
     if (identityChanged.match(action)) {
+        sweepOnIdentityChange();
         api.dispatch(baseApi.util.resetApiState());
     }
     return result;

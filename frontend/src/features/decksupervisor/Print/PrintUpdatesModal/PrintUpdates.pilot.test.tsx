@@ -6,7 +6,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppStore } from "../../../../app/store";
-import { projectPrintUpdates } from "../../../../state/api/printUpdates";
+import { printUpdateFailureText, projectPrintUpdates } from "../../../../state/api/printUpdates";
+import { fetchRosterPrintUpdates } from "../../../../lib/api/printUpdates";
+import { loadUploadedPrintRosters, trackUploadedRosters } from "../../../../lib/api/rosterPrintUpdates";
 import { authResolved, identityChanged } from "../../../../state/actions";
 import { scopeSelectionsLoaded, sessionSelected } from "../../../../state/slices/selectionSlice";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
@@ -152,7 +154,6 @@ describe("the gate", () => {
         ["signed in but the scope's selections not read", () => { store.dispatch(authResolved("authenticated")); }],
         ["selections loaded but identity unresolved (a reload: stored scope is not proof of login)", () => { store.dispatch(scopeSelectionsLoaded(selections(SA))); }],
         ["a guest", () => { store.dispatch(authResolved("guest")); store.dispatch(scopeSelectionsLoaded(selections(SA))); }],
-        ["no session selected", () => { store.dispatch(authResolved("authenticated")); store.dispatch(scopeSelectionsLoaded(selections(""))); }],
     ])("%s: no request, still 'loading'", async (_name, arrange) => {
         store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
         recorder.attach(store);
@@ -434,5 +435,165 @@ describe("the store side writes nothing to storage", () => {
             Object.defineProperty(window, "sessionStorage", real);
         }
         expect(writes).toEqual([]);
+    });
+});
+
+describe("the request itself (production path, UUID session id)", () => {
+    const initOf = (path_: string) => backend.fetchMock.mock.calls.find((call) => String(call[0]) === path_)![1] as RequestInit & Record<string, unknown>;
+
+    it("through the endpoint: GET, the exact URL, cookies, the JSON content type, no body and no other init key but the abort signal", async () => {
+        const { result } = render();
+        await waitFor(() => expect(result.current.updates).toEqual([rowA]));
+        expect(String(backend.fetchMock.mock.calls[0][0])).toBe(`/api/sessions/${SA}/print-updates`);
+        const init = initOf(path(SA));
+        expect(Object.keys(init).sort()).toEqual(["body", "credentials", "headers", "signal"]);
+        expect(init.method).toBeUndefined(); // fetch's default: GET
+        expect(init.body).toBeUndefined();
+        expect(init.credentials).toBe("include");
+        expect(init.headers).toEqual({ "Content-Type": "application/json" });
+        expect(init.signal).toBeInstanceOf(AbortSignal);
+    });
+
+    it("the service without a signal sends exactly what it always sent (no signal key)", async () => {
+        await fetchRosterPrintUpdates(SA);
+        const init = initOf(path(SA));
+        expect(Object.keys(init).sort()).toEqual(["body", "credentials", "headers"]);
+        expect(init.method).toBeUndefined();
+        expect(init.body).toBeUndefined();
+        expect(init.credentials).toBe("include");
+        expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    });
+});
+
+describe("local roster snapshots on arrival (UUID session id)", () => {
+    it("a stored snapshot is loaded with the rows, and only a matching hash enables printing", async () => {
+        backend.route(`POST ${path(SA)}`.replace("print-updates", "roster-hashes"), () => jsonResponse({
+            classes: [{ code: "A-1", roster_hash: "hash-a", class_details: { code: "A-1", day: "Mo", serviceName: "Splash 1", time: "09:00", location: "Pool", schedule: "8 weeks", instructor: "Alex" } }],
+        }));
+        await trackUploadedRosters(SA, [{ code: "A-1", day: "Mo", serviceName: "Splash 1", time: "09:00", location: "Pool", schedule: "8 weeks", instructor: "Alex", students: [{ name: "Avery", phone: "", level: "Splash 1", instructor: "Alex" }] }]);
+        expect(loadUploadedPrintRosters(SA)["A-1"].hash).toBe("hash-a");
+        const { result } = render();
+        await waitFor(() => expect(result.current.updates).toEqual([rowA]));
+        expect(result.current.snapshots["A-1"].hash).toBe("hash-a");
+        expect(result.current.ready(rowA)).toBe(true);
+        expect(result.current.ready({ ...rowA, roster_hash: "other" })).toBe(false);
+    });
+
+    it("without a stored snapshot nothing is ready", async () => {
+        const { result } = render();
+        await waitFor(() => expect(result.current.updates).toEqual([rowA]));
+        expect(result.current.snapshots).toEqual({});
+        expect(result.current.ready(rowA)).toBe(false);
+    });
+});
+
+describe("the prop and the store name the session", () => {
+    it("compared case-insensitively: an upper-case stored id still reads once and shows the rows", async () => {
+        const upper = SA.toUpperCase();
+        backend.route(`GET ${path(upper)}`, () => jsonResponse({ updates: [rowA] }));
+        store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
+        recorder.attach(store);
+        signIn(upper);
+        const { result } = render({ sessionId: SA });
+        await waitFor(() => expect(result.current.updates).toEqual([rowA]));
+        expect(reads()).toEqual([path(upper)]);
+    });
+
+    it.each([
+        ["no session selected in the store", ""],
+        ["a session the store cannot represent", "session-a"],
+    ])("%s: the view does not wait forever, the original read serves it (one read, rows shown, nothing cached)", async (_name, stored) => {
+        backend.route(`GET ${path(SA)}`, () => jsonResponse({ updates: [rowA] })); // the original read does not project
+        store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
+        recorder.attach(store);
+        signIn(stored);
+        const { result } = render();
+        await waitFor(() => expect(result.current.updates).toEqual([rowA]));
+        expect(result.current.loading).toBe(false);
+        expect(reads()).toEqual([path(SA)]);
+        expect(queries()).toEqual({});
+    });
+
+    it("a store that names a different session waits (a facade catching up), and reads nothing for the wrong one", async () => {
+        const { result } = render({ sessionId: SB });
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+        expect(reads()).toEqual([]);
+        expect(result.current.loading).toBe(true);
+    });
+});
+
+describe("failure text lifetime", () => {
+    it("a late failure after the view unmounted leaves nothing behind", async () => {
+        const hold = gate<void>();
+        backend.route(`GET ${path(SA)}`, async () => {
+            await hold.promise;
+            return textResponse("secret-late-text", 500);
+        });
+        const { unmount } = render();
+        await waitFor(() => expect(reads()).toEqual([path(SA)]));
+        unmount();
+        await act(async () => { hold.release(); await new Promise((resolve) => setTimeout(resolve, 15)); });
+        expect(printUpdateFailureText({ generation: 0, sessionId: SA })).toBeUndefined();
+    });
+
+    it("a late failure after the session changed in the same generation leaves nothing behind", async () => {
+        const hold = gate<void>();
+        backend.route(`GET ${path(SA)}`, async () => {
+            await hold.promise;
+            return textResponse("secret-late-text", 500);
+        });
+        const { result, rerender } = render();
+        await waitFor(() => expect(reads()).toEqual([path(SA)]));
+        act(() => { store.dispatch(sessionSelected(SB)); });
+        rerender({ ...base, sessionId: SB });
+        await waitFor(() => expect(result.current.updates).toEqual([rowB]));
+        await act(async () => { hold.release(); await new Promise((resolve) => setTimeout(resolve, 15)); });
+        expect(printUpdateFailureText({ generation: 0, sessionId: SA })).toBeUndefined();
+    });
+
+    it("an identity change drops every remembered text at once, without a later read", async () => {
+        backend.route(`GET ${path(SA)}`, () => textResponse("Queue unavailable", 503));
+        const { result } = render();
+        await waitFor(() => expect(result.current.error).toBe("Queue unavailable"));
+        expect(printUpdateFailureText({ generation: 0, sessionId: SA })).toBe("Queue unavailable");
+        act(() => { store.dispatch(identityChanged("guest")); });
+        expect(printUpdateFailureText({ generation: 0, sessionId: SA })).toBeUndefined();
+    });
+
+    it("two views of one key: the first to unmount does not delete the text the other still needs", async () => {
+        backend.route(`GET ${path(SA)}`, () => textResponse("Queue unavailable", 503));
+        const first = render();
+        const second = render();
+        await waitFor(() => expect(first.result.current.error).toBe("Queue unavailable"));
+        await waitFor(() => expect(second.result.current.error).toBe("Queue unavailable"));
+        first.unmount();
+        expect(printUpdateFailureText({ generation: 0, sessionId: SA })).toBe("Queue unavailable");
+        second.unmount();
+        expect(printUpdateFailureText({ generation: 0, sessionId: SA })).toBeUndefined();
+    });
+
+    it("an explicit refresh during an in-flight read joins it (no second GET)", async () => {
+        const hold = gate<void>();
+        backend.route(`GET ${path(SA)}`, async () => {
+            await hold.promise;
+            return jsonResponse({ updates: [rowA] });
+        });
+        const { result } = render();
+        await waitFor(() => expect(reads()).toEqual([path(SA)]));
+        let refreshed!: Promise<void>;
+        act(() => { refreshed = result.current.refresh(); });
+        hold.release();
+        await act(async () => { await refreshed; });
+        expect(reads()).toEqual([path(SA)]);
+    });
+
+    it("refresh after sign-out is a silent no-op", async () => {
+        const { result, rerender } = render();
+        await waitFor(() => expect(result.current.updates).toEqual([rowA]));
+        act(() => { store.dispatch(identityChanged("guest")); });
+        rerender({ ...base, isGuest: true });
+        await act(async () => { await result.current.refresh(); });
+        expect(reads()).toEqual([path(SA)]);
+        expect(result.current.updates).toEqual([]);
     });
 });

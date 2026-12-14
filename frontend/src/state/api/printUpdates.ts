@@ -5,6 +5,7 @@ import {
     selectIdentityAndSelectionReady,
     selectSessionSelection,
 } from "../selectors";
+import { registerIdentitySweeper } from "../identityCleanup";
 import type { RootState } from "../types";
 import { baseApi } from "./baseApi";
 
@@ -55,17 +56,39 @@ export const printUpdateKey = (arg: PrintUpdateArg) => `${arg.generation}:${arg.
 
 // The text the user has always been shown for a failed read ("Queue unavailable", "Unauthorized", the
 // browser's "Failed to fetch") lives here, in module memory, outside the store: the store only gets a code.
-// An entry is dropped when its key is read again, when the view that showed it unmounts, and whenever a
-// read of another generation starts.
+// A text is kept only while at least one view of its key is mounted (`retainPrintUpdateFailureText`), is
+// never recorded for a read that is no longer current, is dropped when its key is read again and when
+// another generation starts a read, and the whole map is emptied on an identity change.
 const failureTexts = new Map<string, string | null>();
+const viewers = new Map<string, number>();
 
 /** The user-facing text of the last failed read for this key. null: the failure was not an Error (use the default text). */
 export function printUpdateFailureText(arg: PrintUpdateArg): string | null | undefined {
     return failureTexts.get(printUpdateKey(arg));
 }
-export function forgetPrintUpdateFailureText(arg: PrintUpdateArg) {
-    failureTexts.delete(printUpdateKey(arg));
+/** A view of this key is mounted. Returns the release function; the text is deleted when the last view of the key is gone. */
+export function retainPrintUpdateFailureText(arg: PrintUpdateArg): () => void {
+    const key = printUpdateKey(arg);
+    viewers.set(key, (viewers.get(key) ?? 0) + 1);
+    let released = false;
+    return () => {
+        if (released) return;
+        released = true;
+        const left = (viewers.get(key) ?? 1) - 1;
+        if (left > 0) {
+            viewers.set(key, left);
+        } else {
+            viewers.delete(key);
+            failureTexts.delete(key);
+        }
+    };
 }
+/** Empties every remembered text (an identity change). Views that are still mounted keep their own retain counts. */
+export function clearPrintUpdateFailureTexts() {
+    failureTexts.clear();
+}
+
+registerIdentitySweeper(clearPrintUpdateFailureTexts);
 
 const stillCurrent = (state: RootState, arg: PrintUpdateArg) => {
     if (!selectIdentityAndSelectionReady(state)) return false;
@@ -88,6 +111,8 @@ export const printUpdatesApi = baseApi.injectEndpoints({
                     response = await fetchRosterPrintUpdates(arg.sessionId, api.signal);
                 } catch (cause) {
                     if (api.signal.aborted) return { error: { code: "aborted" satisfies PrintUpdateErrorCode } };
+                    // A failure that arrives after the identity or session moved on, or after the last view of the key is gone, is nobody's: no text is kept.
+                    if (!viewers.has(key) || !stillCurrent(api.getState() as RootState, arg)) return { error: { code: "stale" satisfies PrintUpdateErrorCode } };
                     failureTexts.set(key, cause instanceof Error ? cause.message : null);
                     return { error: { code: "request_failed" satisfies PrintUpdateErrorCode } };
                 }

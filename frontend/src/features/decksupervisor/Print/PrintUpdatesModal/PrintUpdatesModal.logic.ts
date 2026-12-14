@@ -12,9 +12,11 @@ import { openAttendancePrintWindow } from "../../../../workflows/swimming/print/
 
 import { buildUpdatePrintItems } from "../services/updatePrintRosters";
 
-import { forgetPrintUpdateFailureText, printUpdateFailureText, printUpdateKey, printUpdatesApi, selectPrintUpdateArg } from "../../../../state/api/printUpdates";
+import { printUpdateFailureText, printUpdateKey, printUpdatesApi, retainPrintUpdateFailureText, selectPrintUpdateArg } from "../../../../state/api/printUpdates";
 
 import { useAppSelector } from "../../../../state/hooks";
+
+import { selectIdentityAndSelectionReady, selectSessionSelection } from "../../../../state/selectors";
 
 import { checkId } from "../../../../state/safeValues";
 
@@ -42,10 +44,22 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
     // The read. A signed-in user with a representable session id reads through the RTK Query endpoint
     // (state/api/printUpdates.ts); an id the store cannot represent keeps the original read (the facade).
     // Both feed the same local state below. Reverting the pilot means deleting the first branch.
-    const legacyRead = Boolean(sessionId && !isGuest && checkId(sessionId).rejected);
+    // The original read also serves a view the store can never agree with: signed in, selections read, and the
+    // store holds no usable session (none, or one it cannot represent). A store that names a DIFFERENT session
+    // is a facade catching up (an account switch) and waits: a read there would be a wrong-identity request.
     const gate = useAppSelector(selectPrintUpdateArg);
-    const arg = !isGuest && sessionId && gate && gate.sessionId === sessionId ? gate : null;
-    const key = arg ? printUpdateKey(arg) : "";
+    const storeReady = useAppSelector(selectIdentityAndSelectionReady);
+    const storeSession = useAppSelector(selectSessionSelection);
+    const signedIn = useAppSelector((state) => state.auth.status === "authenticated");
+    const legacyRead = Boolean(
+        sessionId && !isGuest && (
+            checkId(sessionId).rejected ||
+            (storeReady && signedIn && storeSession.kind !== "selected")
+        ),
+    );
+    const sameSession = Boolean(gate && sessionId && gate.sessionId.toLowerCase() === sessionId.toLowerCase());
+    const arg = !isGuest && sessionId && !legacyRead && gate && sameSession ? gate : null;
+    const key = arg ? printUpdateKey(arg) : legacyRead ? `legacy:${sessionId}` : "";
     const subscription = printUpdatesApi.endpoints.printUpdateMetadata.useQuerySubscription(arg ?? skipToken);
     const selectEntry = useMemo(() => printUpdatesApi.endpoints.printUpdateMetadata.select(arg ?? skipToken), [arg]);
     const entry = useAppSelector(selectEntry);
@@ -98,7 +112,7 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
 
     useEffect(() => {
         if (!arg) return;
-        return () => forgetPrintUpdateFailureText(arg);
+        return retainPrintUpdateFailureText(arg);
     }, [arg]);
 
     useEffect(() => {
