@@ -416,3 +416,71 @@ describe("review test gaps", () => {
         expect(ACCOUNT_A).toBeTruthy();
     });
 });
+
+describe("second review: planted-fault guards", () => {
+    const live = (account: string) => `cob-private-workspace:live:${account}`;
+
+    it.each(["roster", "handoff"] as const)("N5: a %s write that lands after sign-out is deleted and fails locked", async (kind) => {
+        const b = new FakeBrowser();
+        const t = await b.openUnlocked();
+        let release!: () => void;
+        b.idb.putGate = new Promise<void>((resolve) => (release = resolve));
+        const write = (kind === "roster" ? t.workspace.putRoster(WORK_1, secrets()) : t.workspace.sealHandoff(H1, secrets())).then(
+            () => "ok",
+            (e: { code: string }) => e.code,
+        );
+        // real WebCrypto finishes on the event loop, not in microtasks: wait until the write is held
+        for (let i = 0; i < 400 && b.idb.putsWaiting === 0; i++) await new Promise((resolve) => setTimeout(resolve, 2));
+        expect(b.idb.putsWaiting).toBe(1);
+        await t.workspace.signOut();
+        b.idb.putGate = null;
+        release();
+        expect(await write).toBe("locked");
+        await t.workspace.settled();
+        expect(rolesOf(b)).toEqual([]);
+        expect(expectNoMarkers(b.idb.dumpText())).toEqual([]);
+    });
+
+    it("N8: a coverage cap from the previous account does not apply to the next one", async () => {
+        const b = new FakeBrowser();
+        const t = await b.openUnlocked();
+        t.workspace.setPermissionDeadline(b.clock.wall + 30 * MINUTE);
+        await t.workspace.signOut();
+        await t.workspace.switchScope({ kind: "account", accountId: ACCOUNT_B });
+        await t.workspace.unlock();
+        expect(t.workspace.countdowns().permissionMs).toBeNull();
+        const h = await t.workspace.putRoster(WORK_1, sampleRoster());
+        expect(t.workspace.remainingMs(h)).toBe(8 * HOUR);
+        t.page.goOffline();
+        expect(t.workspace.countdowns().offlineMs).toBe(15 * MINUTE);
+    });
+
+    it("N6: sign-out releases the presence lock, and the new scope holds its own", async () => {
+        const b = new FakeBrowser();
+        const t = await b.openUnlocked();
+        expect(b.locks.isHeld(live(ACCOUNT_A))).toBe(true);
+        await t.workspace.signOut();
+        await flush();
+        expect(b.locks.isHeld(live(ACCOUNT_A))).toBe(false);
+        await t.workspace.switchScope({ kind: "account", accountId: ACCOUNT_B });
+        await flush();
+        expect(b.locks.isHeld(live(ACCOUNT_A))).toBe(false);
+        expect(b.locks.isHeld(live(ACCOUNT_B))).toBe(true);
+        t.workspace.dispose();
+        await flush();
+        expect(b.locks.isHeld(live(ACCOUNT_B))).toBe(false);
+    });
+
+    it("N10: policy: a lock does NOT release the presence lock, so a locked-but-open tab's roster survives other scopes' sweeps", async () => {
+        const b = new FakeBrowser();
+        const a = await b.openUnlocked();
+        await a.workspace.putRoster(WORK_1, sampleRoster());
+        a.workspace.lock();
+        expect(b.locks.isHeld(live(ACCOUNT_A))).toBe(true);
+        const g = b.tab({ scope: { kind: "guest" } });
+        await g.workspace.prepare();
+        expect(rolesOf(b)).toEqual(["roster"]);
+        const [back] = await a.workspace.unlock();
+        expect(a.workspace.peek<ReturnType<typeof sampleRoster>>(back).swimmers).toHaveLength(1);
+    });
+});

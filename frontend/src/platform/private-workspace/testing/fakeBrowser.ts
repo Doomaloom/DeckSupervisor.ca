@@ -51,6 +51,10 @@ export class FakeLocks implements WebLocksLike {
     private readonly held = new Map<string, { exclusive: boolean; count: number }>();
     private readonly waiters = new Map<string, Array<() => void>>();
     maxConcurrentExclusive = 0;
+
+    isHeld(name: string): boolean {
+        return this.held.has(name);
+    }
     requests: string[] = [];
 
     async request<T>(
