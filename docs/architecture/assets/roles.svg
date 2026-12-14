@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 274" role="img" aria-labelledby="title desc">
+  <title id="title">Who assigns each role</title>
+  <desc id="desc">All new accounts start as Instructor. A central admin appoints programmers. A programmer may designate a part-time employee as Supervisor.</desc>
+  <defs>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="14" height="14">
+      <circle cx="7" cy="7" r=".9" fill="#d4e2ed"/>
+    </pattern>
+    <path id="arrow" d="M212 0H396m-8-8 8 8-8 8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <rect id="source" width="181" height="54" x="22" y="-27" rx="27" fill="#fff"/>
+    <rect id="role" width="194" height="54" x="405" y="-27" rx="10"/>
+  </defs>
+  <rect width="620" height="274" rx="14" fill="#f3f8fc"/>
+  <rect width="620" height="274" rx="14" fill="url(#dots)"/>
+  <g font-family="system-ui,sans-serif" font-weight="600" font-size="21" text-anchor="middle" fill="#122f4d">
+    <g transform="translate(0 47)">
+      <use href="#source" stroke="#83c1b3"/>
+      <text x="112" y="7">Public signup</text>
+      <use href="#arrow" y="9" stroke="#30827b"/>
+      <text x="304" y="-3" fill="#12695f" font-size="19">automatically</text>
+      <use href="#role" fill="#12695f"/>
+      <text x="502" y="7" fill="#fff">Instructor</text>
+    </g>
+    <path d="M22 94H599" stroke="#bfd4e7" stroke-dasharray="5 5"/>
+    <g transform="translate(0 143)">
+      <use href="#source" stroke="#a5cbe9"/>
+      <text x="112" y="7">Central admin</text>
+      <use href="#arrow" y="9" stroke="#357bb9"/>
+      <text x="304" y="-3" fill="#134c82" font-size="19">appoints</text>
+      <use href="#role" fill="#134c82"/>
+      <text x="502" y="7" fill="#fff">Programmer</text>
+    </g>
+    <g transform="translate(0 218)">
+      <use href="#source" stroke="#a5cbe9"/>
+      <text x="112" y="7">Programmer</text>
+      <use href="#arrow" y="9" stroke="#357bb9"/>
+      <text x="304" y="-3" fill="#134c82" font-size="19">designates</text>
+      <rect width="194" height="72" x="405" y="-36" rx="10" fill="#134c82"/>
+      <text x="502" y="-3" fill="#fff">Supervisor</text>
+      <text x="502" y="21" fill="#fff" font-size="17" font-weight="500">Part-time staff only</text>
+    </g>
+  </g>
+</svg>

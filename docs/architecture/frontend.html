@@ -1,0 +1,317 @@
+<!doctype html>
+<!-- Generated from frontend.md by build.py. Edit Markdown, then rebuild. -->
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflows and modules · DeckSupervisor</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="stylesheet" href="assets/wiki.css">
+<script src="assets/search-index.js" defer></script>
+<script src="assets/wiki.js" defer></script>
+</head>
+<body class="frontend">
+<a class="skip" href="#content">Skip to content</a>
+<header><div class="bar">
+<button id="menu" aria-label="Browse chapters" aria-expanded="false" aria-controls="chapters">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img src="assets/mark.png" alt="">DeckSupervisor<span>Architecture</span></a>
+<button id="find" aria-label="Search this guide" aria-haspopup="dialog">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><span>Search this guide</span><kbd>/</kbd></button>
+<a class="source" href="frontend.md" title="Open Markdown source" aria-label="Open Markdown source">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg><span>Markdown</span></a>
+<button id="print" title="Print this chapter" aria-label="Print this chapter">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg></button>
+</div></header>
+<div class="layout">
+<nav id="chapters" aria-label="Chapters"><p class="label">Start here</p><a href="index.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/></svg><span>Overview</span></a><a href="decisions.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 4H5v17h14V4h-4 M9 3h6v4H9z M8.5 13l2.5 2.5 5-5"/></svg><span>Decision record</span></a><p class="label">Design</p><a href="staffing.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 21v-2a6 5 0 0 1 12 0v2 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3 3 0 0 1 0 6 M17 14q4 1 4 5v2"/></svg><span>Staffing and access</span></a><a href="frontend.html" aria-current="page"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><span>Workflows and modules</span></a><a href="privacy.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8.6 11.5l2.3 2.4 4.6-5"/></svg><span>Customer data and privacy</span></a><p class="label">System</p><a href="backend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 4h18v6H3z M3 14h18v6H3z M6 7h2m-2 10h2"/></svg><span>Backend and integrations</span></a><a href="database.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"/></svg><span>Database design</span></a><a href="authentication.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg><span>Authentication and sessions</span></a><p class="label">Implementation</p><a href="delivery.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 22V3m0 1q4-3 8-1t7 0v10q-4 2-8 0t-7 1"/></svg><span>Delivery and verification</span></a><a href="handoff.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 3h6v5H9z M12 8v5M5 17v-4h14v4M2 17h6v5H2z M16 17h6v5h-6z"/></svg><span>Agent handoff</span></a>
+<div class="edition"><span>Implementation plan</span><a href="decisions.html">Review decisions →</a></div>
+</nav>
+<main id="content" tabindex="-1">
+<div class="eyebrow">Design <span>/</span> 04</div>
+<article><h1 id="workflows-and-modules">Workflows and modules</h1>
+<p>Swimming is the first complete program. Under <a href="decisions.html#q5-backend-and-delivery">D16 and D17</a>, one website provides separate instructor and supervisor workspaces. Staff use the same account across duties. Keep the program rules separate so Skating and Camps can later choose different modules.</p>
+<h2 id="a-swimming-shift-in-the-proposed-design">A Swimming shift in the proposed design<a class="anchor" href="#a-swimming-shift-in-the-proposed-design" aria-label="Link to A Swimming shift in the proposed design">#</a></h2>
+<ol>
+<li><strong>Prepare the shift.</strong> A supervisor opens Swimming, chooses the centre and session, and imports a roster CSV. The browser matches classes to the session. The supervisor checks the schematic and instructor assignments.</li>
+<li><strong>Teach a class.</strong> An instructor opens their assigned class, takes attendance and records skill attempts. A class assignment alone does not transfer a roster. A <a href="privacy.html#boundaries-for-an-explicit-handoff">scoped handoff</a> or local import provides names. Apply <a href="staffing.html#example-access-matrix">D27</a> to the printed sheet as well as the screen.</li>
+<li><strong>Review the shift.</strong> The supervisor checks results across the session, follows up on missing marks and prepares report cards. At session end, a full-time recreation programmer can review session reports across their assigned centres or families and programs.</li>
+</ol>
+<p>The <a href="../../frontend/src/lib/serverApi.ts#L371-L396">current CSV service</a> sends the file to the server for analysis. In the new design, parse locally and apply the <a href="backend.html#proposed-contracts-after-import">field limits for each operation</a> before calling the API.</p>
+<p><strong>Guests.</strong> Under <a href="decisions.html#q2-permissions-and-coverage">D28</a>, keep local tools, CSV import and printing in the current page. Offer sign-in for saving, collaboration and recovery. Do not automatically copy a guest's roster into a signed-in account. Leave contact and export operations on managed schedules to authorized supervisors.</p>
+<h2 id="how-the-pieces-fit-together">How the pieces fit together<a class="anchor" href="#how-the-pieces-fit-together" aria-label="Link to How the pieces fit together">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Proposed layer</th>
+<th>Responsibility</th>
+<th>Swimming example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Proposed layer">Application shell</td>
+<td data-label="Responsibility">Start the app, establish the signed-in context and route staff to a workspace.</td>
+<td data-label="Swimming example">Open the instructor view.</td>
+</tr>
+<tr>
+<td data-label="Proposed layer">Program workflow</td>
+<td data-label="Responsibility">Select modules and supply the vocabulary, rules, data and permitted actions for this task.</td>
+<td data-label="Swimming example">Open today's assigned classes with the Swimming curriculum.</td>
+</tr>
+<tr>
+<td data-label="Proposed layer">Module</td>
+<td data-label="Responsibility">Own a capability's interface, logic, types, service definitions, state and tests.</td>
+<td data-label="Swimming example">Attendance records a mark for a particular class and lesson date.</td>
+</tr>
+<tr>
+<td data-label="Proposed layer">Shared foundations</td>
+<td data-label="Responsibility">Provide general components and common services such as network requests and print windows.</td>
+<td data-label="Swimming example">Display a button and send a save request.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Keep the <a href="../../frontend/src/general-components/README.md">general components</a> independent of program rules. A button can show that a save is pending. The Attendance module decides what the mark means and when it has been saved.</p>
+<p>Expose useful parts of a module separately. For example, a hypothetical Camps workflow could use the roster list and group filter for check-in without loading Swimming level overrides or a roster editor. Skating might share more of Swimming's structure. Both need discovery before choosing their modules.</p>
+<h3 id="a-possible-project-layout">A possible project layout<a class="anchor" href="#a-possible-project-layout" aria-label="Link to A possible project layout">#</a></h3>
+<pre><code class="language-text">src/
+  apps/                     One website with two workspace entry points
+  workflows/swimming/       Routes, rules, content and swim-only tools
+  modules/attendance/       Components, services, state and tests
+  platform/                 Authentication, transport, storage and printing
+  shared/                   General interface elements and utilities
+</code></pre>
+<p>A workflow imports the public interface of each module it uses. Attendance can accept a class and a way to submit marks without importing either workspace's screens. When two modules must work together, the workflow connects them. A reusable module must be testable without mounting a particular program or site.</p>
+<p>Keep existing links and the <a href="../frontend-refactor/frontend-refactor-plan.md#module-convention">page and test conventions</a> during moves. Test the direction of imports, including types and lazy imports. A general component that imports a swimming screen would defeat the boundary even if it sits in a shared folder.</p>
+<h3 id="two-views-of-the-same-coverage">Two views of the same coverage<a class="anchor" href="#two-views-of-the-same-coverage" aria-label="Link to Two views of the same coverage">#</a></h3>
+<p>The <a href="staffing.html#a-saturday-in-the-north-family">coverage workflow</a> needs an entry point from both the supervisor and instructor experiences. The absent person opens their assignment and selects a substitute. Show a pending request with shift details and accept or decline actions. Keep class records closed until acceptance and the 30-minute preparation window. Show when access ends. The responsible supervisor or programmer can review the history later. Both screens read the same arrangement. The history view should still work after the substitute's temporary access ends.</p>
+<p>For <a href="decisions.html#q2-permissions-and-coverage">Swimming supervisor coverage</a>, let the absent supervisor find eligible substitutes beyond the centre's regular list. For example, Priya at Lake can find Alex at Cedar. Show Alex's citywide Swimming eligibility separately from the shifts Alex can open. After coverage ends, the Lake shift closes and Alex remains eligible for future coverage.</p>
+<h2 id="results-already-spans-two-roles">Results already spans two roles<a class="anchor" href="#results-already-spans-two-roles" aria-label="Link to Results already spans two roles">#</a></h2>
+<p>Today, the <a href="../../frontend/src/app/routes.tsx">supervisor Results route</a> and <a href="../../frontend/src/features/instructor/Attendance/Attendance.component.tsx">instructor Attendance page</a> lead to the same <a href="../../frontend/src/features/results/Results.component.tsx">Results workspace</a>. The supervisor entry uses the selected session. The instructor entry passes assigned class IDs and a CSV upload action. Even a supervisor using the instructor view sees only their own classes there.</p>
+<p>Results currently imports instructor session logic and supervisor export utilities. The proposal would have each role supply its own session selection and actions, with a shared service for matching roster entries to result records. A useful test would open the same session under both views and verify the different class lists. Ship both entry points together. Keep workspace-specific navigation and data selection in the entry points so a future split can reuse the same Results module.</p>
+<h2 id="from-registration-to-a-shift">From registration to a shift<a class="anchor" href="#from-registration-to-a-shift" aria-label="Link to From registration to a shift">#</a></h2>
+<p>Under <a href="decisions.html#q7-identity-and-sign-in-policy">D12–D14</a>, a new account opens as <strong>Instructor</strong>. Under <a href="staffing.html#accounts-schedules-and-teams">D24</a>, keep planning, activities and workouts available on an account with no Team. Show linked classes alongside personal tools. A designated supervisor can create and manage their own session with no Team selected. Keep session ownership, schedule links and Team invitations separate in the interface.</p>
+<p>Today <a href="../../frontend/src/app/AuthContext.tsx">React</a> derives both workflows from part-time or full-time status. Some <a href="../../frontend/src/app/routes.tsx">routes</a> also check for full-time employment. Replace those assumptions with the actions the service permits in the selected workspace. Show central admins the programmer appointment action. Show programmers the supervisor action only for eligible part-time staff in their area of responsibility.</p>
+<p>For example, a Camps group leader might have permission to check in one group. The check-in module needs the group and the allowed actions. It should work without adding a branch for each job title. If a grant changes, refresh the workspace and close views that lost access. The <a href="backend.html#registration-and-role-changes">service</a> checks every action independently.</p>
+<h2 id="first-sign-in-after-a-database-change">First sign-in after a database change<a class="anchor" href="#first-sign-in-after-a-database-change" aria-label="Link to First sign-in after a database change">#</a></h2>
+<p><a href="decisions.html#q6-database-strategy">D11</a> preserves account identity. The same account ID can therefore exist on both sides of the change. Include the data version in the scope used for browser storage, queries and pending writes. Resolve fresh permissions before opening a bookmarked shift. Use the same Instructor home for returning staff. A former programmer needs a new appointment and management assignment before their old management links can open.</p>
+<h2 id="candidate-modules">Candidate modules<a class="anchor" href="#candidate-modules" aria-label="Link to Candidate modules">#</a></h2>
+<p>One screen can combine several modules. Of the 29 candidates, 25 look broadly reusable. Modules 14, 19, 21 and 25 need program-specific content or design.</p>
+<h3 id="people-and-shifts">People and shifts<a class="anchor" href="#people-and-shifts" aria-label="Link to People and shifts">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Module</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="#">1</td>
+<td data-label="Module">Accounts and profiles</td>
+<td data-label="Responsibility">Handle public signup, the Instructor default, staff linking and personal settings.</td>
+</tr>
+<tr>
+<td data-label="#">2</td>
+<td data-label="Module">Teams and invitations</td>
+<td data-label="Responsibility">Let programmers invite staff and manage their Teams. Keep independent accounts usable with no membership.</td>
+</tr>
+<tr>
+<td data-label="#">3</td>
+<td data-label="Module">Staff directory and management</td>
+<td data-label="Responsibility">Find part-time staff citywide, maintain regular lists and support authorized role changes.</td>
+</tr>
+<tr>
+<td data-label="#">4</td>
+<td data-label="Module">Session management</td>
+<td data-label="Responsibility">Let designated supervisors manage lesson blocks, dates and locations with or without a Team.</td>
+</tr>
+<tr>
+<td data-label="#">5</td>
+<td data-label="Module">Session sharing and coverage</td>
+<td data-label="Responsibility">Let either role request coverage, the substitute respond and responsible managers review the history.</td>
+</tr>
+<tr>
+<td data-label="#">6</td>
+<td data-label="Module">Instructor assignments</td>
+<td data-label="Responsibility">A deck supervisor links a schedule row directly to an instructor account, independently of Teams.</td>
+</tr>
+<tr>
+<td data-label="#">7</td>
+<td data-label="Module">Dashboard</td>
+<td data-label="Responsibility">Find and resume relevant shifts.</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="operations-and-oversight">Operations and oversight<a class="anchor" href="#operations-and-oversight" aria-label="Link to Operations and oversight">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Module</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="#">8</td>
+<td data-label="Module">CSV imports and processing</td>
+<td data-label="Responsibility">Parse, validate and match incoming records in the browser.</td>
+</tr>
+<tr>
+<td data-label="#">9</td>
+<td data-label="Module">Rosters</td>
+<td data-label="Responsibility">View class membership and permitted level changes.</td>
+</tr>
+<tr>
+<td data-label="#">10</td>
+<td data-label="Module">Custom rosters</td>
+<td data-label="Responsibility">Assemble groups outside the imported class lists.</td>
+</tr>
+<tr>
+<td data-label="#">11</td>
+<td data-label="Module">Schematics</td>
+<td data-label="Responsibility">Lay out classes, teaching spaces and instructors by time.</td>
+</tr>
+<tr>
+<td data-label="#">12</td>
+<td data-label="Module">Session planner</td>
+<td data-label="Responsibility">Coordinate proposed class moves and follow-up calls.</td>
+</tr>
+<tr>
+<td data-label="#">13</td>
+<td data-label="Module">Staff notes</td>
+<td data-label="Responsibility">Record observations for the session.</td>
+</tr>
+<tr>
+<td data-label="#">14</td>
+<td data-label="Module">Session reports</td>
+<td data-label="Responsibility">Let programmers design forms from scratch and staff complete reports against a specific version.</td>
+</tr>
+<tr>
+<td data-label="#">15</td>
+<td data-label="Module">Requests</td>
+<td data-label="Responsibility">Match instructor requests to registered classes.</td>
+</tr>
+<tr>
+<td data-label="#">16</td>
+<td data-label="Module">Full-time tools</td>
+<td data-label="Responsibility">Provide utilities such as schematic generation.</td>
+</tr>
+<tr>
+<td data-label="#">17</td>
+<td data-label="Module">Masterlists</td>
+<td data-label="Responsibility">Combine classes into a formatted list.</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="teaching-and-assessment">Teaching and assessment<a class="anchor" href="#teaching-and-assessment" aria-label="Link to Teaching and assessment">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Module</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="#">18</td>
+<td data-label="Module">Attendance</td>
+<td data-label="Responsibility">Record presence by lesson date.</td>
+</tr>
+<tr>
+<td data-label="#">19</td>
+<td data-label="Module">Curriculum</td>
+<td data-label="Responsibility">Define each program's levels and skill criteria.</td>
+</tr>
+<tr>
+<td data-label="#">20</td>
+<td data-label="Module">Lesson planning</td>
+<td data-label="Responsibility">Arrange objectives and activities into lessons.</td>
+</tr>
+<tr>
+<td data-label="#">21</td>
+<td data-label="Module">Activity library</td>
+<td data-label="Responsibility">Browse activities specific to the program.</td>
+</tr>
+<tr>
+<td data-label="#">22</td>
+<td data-label="Module">Workout builder</td>
+<td data-label="Responsibility">Assemble exercise sets and repetitions.</td>
+</tr>
+<tr>
+<td data-label="#">23</td>
+<td data-label="Module">Skill assessments</td>
+<td data-label="Responsibility">Record attempts against individual criteria.</td>
+</tr>
+<tr>
+<td data-label="#">24</td>
+<td data-label="Module">Results and progression</td>
+<td data-label="Responsibility">Review outcomes and recommend next levels.</td>
+</tr>
+<tr>
+<td data-label="#">25</td>
+<td data-label="Module">Report cards</td>
+<td data-label="Responsibility">Map individual results onto program forms.</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="output-and-support">Output and support<a class="anchor" href="#output-and-support" aria-label="Link to Output and support">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Module</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="#">26</td>
+<td data-label="Module">Printing</td>
+<td data-label="Responsibility">Prepare page layouts and print batches.</td>
+</tr>
+<tr>
+<td data-label="#">27</td>
+<td data-label="Module">Device export</td>
+<td data-label="Responsibility">Package selected classes for a device.</td>
+</tr>
+<tr>
+<td data-label="#">28</td>
+<td data-label="Module">Tablet synchronization</td>
+<td data-label="Responsibility">Exchange revisions and reconcile conflicting edits.</td>
+</tr>
+<tr>
+<td data-label="#">29</td>
+<td data-label="Module">Tutorials</td>
+<td data-label="Responsibility">Guide staff through the active workflow.</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="two-kinds-of-reports">Two kinds of reports<a class="anchor" href="#two-kinds-of-reports" aria-label="Link to Two kinds of reports">#</a></h2>
+<p><strong>Session reports</strong> describe how a session went. Today's <a href="../../frontend/src/features/decksupervisor/StaffNotes/report/ReportTab/ReportTab.component.tsx">report tab</a> includes fixed sections such as lesson structure and parent feedback. The shared reporting module renders, validates, saves and prints forms. Under <a href="decisions.html#q2-permissions-and-coverage">D32</a>, a programmer can start with a blank form, add a lane-use question and a staffing table, order the fields and publish to a program and centre or family they manage. A supervisor completing the report sees the version for that session. Preview the scope and questions before publication.</p>
+<p>The program keeps the template in its original scope when the programmer leaves. A successor can make a draft from the published version. Publishing changes creates a new version. Reopening or printing an older submission uses its original field order, labels, choices and answers.</p>
+<p><strong>Report cards</strong> describe one participant's progress. Swimming already uses <a href="../../frontend/src/shared/report-cards/README.md">level-specific maps</a> to place marks on scanned forms. Parent and Tot levels share one printed form but use separate maps. Each program would supply its own PDFs and mappings. Printing could handle the batch without knowing which box means a skill is complete.</p>
+<h2 id="state-and-api-ownership">State and API ownership<a class="anchor" href="#state-and-api-ownership" aria-label="Link to State and API ownership">#</a></h2>
+<p><a href="decisions.html#q4-state-management">D20</a> selects Redux Toolkit for shared state. Use a single store in the application shell. Let modules register their own slices and reviewed queries through their public interfaces.</p>
+<ul>
+<li><strong>Shared state</strong> coordinates reviewed selections, permissions for display and save indicators. No new persistent Redux store is proposed.</li>
+<li><strong>Modules</strong> define their API operations and own updates. For example, Attendance would submit a mark through the <a href="../../frontend/src/lib/resultsApi.ts">Results API</a> and use the receipt to update Results. The two screens should never submit the same edit independently.</li>
+<li><strong>Components</strong> own temporary interactions such as focus and open menus. Keep confidential data in separate, scoped services, outside Redux state, actions, query metadata, logs and diagnostics. <a href="decisions.html#q3-locks-outages-and-retention">D29–D31</a> set separate limits for roster recovery, pending edits and handoffs.</li>
+</ul>
+<p><strong>First integration.</strong> Load print-update status for one session through RTK Query. Allow only reviewed class codes, change indicators, revisions and timestamps. Join the roster privately when printing. Test simultaneous readers, stale replies, logout and failed requests. Migrate other shared resources one at a time. Keep one owner per resource and preserve existing cache behaviour or document a deliberate change.</p>
+<p><strong>Switching workspaces.</strong> Key each read by account, role, program, location and relevant session or class. On a switch, retire old subscriptions, hide the previous data and reject late responses. For example, finishing a Swimming import after switching to Skating must never populate the Skating roster. An ordinary sign-in token refresh for the same assignment should preserve an unsaved draft. Background refresh never counts as user activity. Warn about pending edits on sign-out, then clear names and separate encrypted edits from the active workspace.</p></article>
+<nav class="pager" aria-label="Continue reading"><a rel="prev" href="staffing.html"><small>← Previous</small>Staffing and access</a><a rel="next" href="privacy.html"><small>Next →</small>Customer data and privacy</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p class="label">On this page</p><a href="#a-swimming-shift-in-the-proposed-design">A Swimming shift in the proposed design</a><a href="#how-the-pieces-fit-together">How the pieces fit together</a><a href="#results-already-spans-two-roles">Results already spans two roles</a><a href="#from-registration-to-a-shift">From registration to a shift</a><a href="#first-sign-in-after-a-database-change">First sign-in after a database change</a><a href="#candidate-modules">Candidate modules</a><a href="#two-kinds-of-reports">Two kinds of reports</a><a href="#state-and-api-ownership">State and API ownership</a>
+<a class="top-link" href="#content">Back to top ↑</a></nav>
+</div>
+<dialog aria-label="Search the architecture guide">
+<div class="search-box"><input type="search" id="query" placeholder="Search all chapters" aria-label="Search all chapters" autocomplete="off" spellcheck="false">
+<button id="close" aria-label="Close search">Esc</button></div>
+<div id="results"></div>
+</dialog>
+</body>
+</html>

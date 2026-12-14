@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 704 212" role="img" aria-labelledby="title desc">
+  <title id="title">Two programmers at one recreation centre</title>
+  <desc id="desc">Programmer A manages Swimming and Skating. Programmer B manages Camps. Both assignments are within this centre.</desc>
+  <defs>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="14" height="14">
+      <circle cx="7" cy="7" r="0.9" fill="#d4e2ed"/>
+    </pattern>
+    <g id="person" stroke="currentColor" fill="none" stroke-width="2.2">
+      <circle cy="-5" r="4.4"/>
+      <path d="M-8 9v-1a8 6 0 0 1 16 0v1" stroke-linecap="round"/>
+    </g>
+    <rect id="program" width="202" height="62" rx="10" fill="#fff"/>
+  </defs>
+  <rect width="704" height="212" rx="14" fill="#f3f8fc"/>
+  <rect width="704" height="212" rx="14" fill="url(#dots)"/>
+  <g fill="none" stroke-width="2">
+    <path d="M239 72V99M126 132V107Q126 99 134 99H344Q352 99 352 107V132" stroke="#5693cc"/>
+    <path d="M578 72V132" stroke="#409790"/>
+  </g>
+  <g fill="#357bb9"><circle cx="126" cy="130" r="4"/><circle cx="352" cy="130" r="4"/><circle cx="239" cy="99" r="4"/></g>
+  <circle cx="578" cy="130" r="4" fill="#30827b"/>
+  <rect x="138" y="24" width="202" height="50" rx="25" fill="#134c82"/>
+  <rect x="477" y="24" width="202" height="50" rx="25" fill="#12695f"/>
+  <g color="#fff"><use href="#person" x="165" y="48"/><use href="#person" x="504" y="48"/></g>
+  <use href="#program" x="25" y="130" stroke="#b6d4ed"/>
+  <use href="#program" x="251" y="130" stroke="#b6d4ed"/>
+  <use href="#program" x="477" y="130" stroke="#afd8d0"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3">
+    <g stroke="#0871c5" transform="translate(52 149)">
+      <circle cx="20" cy="5" r="3"/>
+      <path d="m5 16 9-7-7-5L2 7m12 2 5 6M0 16q4 4 8 0t8 0t8 0M0 22q4 4 8 0t8 0t8 0"/>
+    </g>
+    <g stroke="#0871c5" transform="translate(289 148)">
+      <path d="M2 1h10v7l5 4q9 0 9 6H2ZM6 18v6m14-6v6M1 24h22q4 0 5-3M9 6h3m-3 4h5"/>
+    </g>
+    <g stroke="#127366" transform="translate(517 149)">
+      <path d="m10 0 16 23H0L16 0M7 23l6-9 6 9"/>
+    </g>
+  </g>
+  <g font-family="system-ui,sans-serif" font-size="18" font-weight="600">
+    <g fill="#fff"><text x="184" y="55">Programmer A</text><text x="523" y="55">Programmer B</text></g>
+    <g fill="#122f4d" font-size="20"><text x="88" y="168">Swimming</text><text x="331" y="168">Skating</text><text x="557" y="168">Camps</text></g>
+  </g>
+</svg>

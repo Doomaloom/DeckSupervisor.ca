@@ -1,0 +1,256 @@
+<!doctype html>
+<!-- Generated from handoff.md by build.py. Edit Markdown, then rebuild. -->
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent handoff · DeckSupervisor</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="stylesheet" href="assets/wiki.css">
+<script src="assets/search-index.js" defer></script>
+<script src="assets/wiki.js" defer></script>
+</head>
+<body class="handoff">
+<a class="skip" href="#content">Skip to content</a>
+<header><div class="bar">
+<button id="menu" aria-label="Browse chapters" aria-expanded="false" aria-controls="chapters">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img src="assets/mark.png" alt="">DeckSupervisor<span>Architecture</span></a>
+<button id="find" aria-label="Search this guide" aria-haspopup="dialog">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><span>Search this guide</span><kbd>/</kbd></button>
+<a class="source" href="handoff.md" title="Open Markdown source" aria-label="Open Markdown source">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg><span>Markdown</span></a>
+<button id="print" title="Print this chapter" aria-label="Print this chapter">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg></button>
+</div></header>
+<div class="layout">
+<nav id="chapters" aria-label="Chapters"><p class="label">Start here</p><a href="index.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/></svg><span>Overview</span></a><a href="decisions.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 4H5v17h14V4h-4 M9 3h6v4H9z M8.5 13l2.5 2.5 5-5"/></svg><span>Decision record</span></a><p class="label">Design</p><a href="staffing.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 21v-2a6 5 0 0 1 12 0v2 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3 3 0 0 1 0 6 M17 14q4 1 4 5v2"/></svg><span>Staffing and access</span></a><a href="frontend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><span>Workflows and modules</span></a><a href="privacy.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8.6 11.5l2.3 2.4 4.6-5"/></svg><span>Customer data and privacy</span></a><p class="label">System</p><a href="backend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 4h18v6H3z M3 14h18v6H3z M6 7h2m-2 10h2"/></svg><span>Backend and integrations</span></a><a href="database.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"/></svg><span>Database design</span></a><a href="authentication.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg><span>Authentication and sessions</span></a><p class="label">Implementation</p><a href="delivery.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 22V3m0 1q4-3 8-1t7 0v10q-4 2-8 0t-7 1"/></svg><span>Delivery and verification</span></a><a href="handoff.html" aria-current="page"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 3h6v5H9z M12 8v5M5 17v-4h14v4M2 17h6v5H2z M16 17h6v5h-6z"/></svg><span>Agent handoff</span></a>
+<div class="edition"><span>Implementation plan</span><a href="decisions.html">Review decisions →</a></div>
+</nav>
+<main id="content" tabindex="-1">
+<div class="eyebrow">Implementation <span>/</span> 10</div>
+<article><h1 id="agent-handoff">Agent handoff</h1>
+<p>The goal is <strong>one locally verified Swimming implementation</strong> on a new review branch in the existing website checkout. The coordinator stays there and merges the swarm’s commits as work progresses. Repair the reference tests, complete the structural refactors, then deliver the new database and workflows. Leave Skating and Camps as extension points. The guide describes a future assignment. Starting the team requires sending the prompt.</p>
+<h2 id="prompt-for-the-coordinator">Prompt for the coordinator<a class="anchor" href="#prompt-for-the-coordinator" aria-label="Link to Prompt for the coordinator">#</a></h2>
+<p>Give this prompt to the lead agent with the complete guide, both audits and both revised plans. It covers all seven milestones and supersedes the earlier baseline-only assignment.</p>
+<pre><code class="language-text">Coordinate the complete Swimming implementation in COB-Aquatics-SPA. Read decisions.md, handoff.md and delivery.md in docs/architecture first. Apply D1 through D34. Preserve existing work.
+
+In the existing website checkout, create and switch to a new local review branch with git switch -c codex/swimming-rebuild develop. Stay in this checkout as coordinator. Do not create a separate coordinator worktree. Commit the current guide, audits and revised plans on the review branch before starting workers if they are missing from Git.
+
+Use up to three concurrent subagents. Give each worker a separate branch and worktree based on the latest integrated review commit. Assign disjoint files. Every worker and the coordinator must commit each logical change as they work, with a descriptive message and relevant checks. Merge each reviewed batch into the review branch as it passes. Preserve the individual commits and authors. Do not squash or rewrite history.
+
+Maintain a progress record and independently review and verify each integrated milestone. Run every milestone in the handoff. Continue after successful checks without waiting for routine approvals. Resolve recoverable failures and keep independent work moving. Ask me only for an unresolved product decision or a blocker you cannot resolve within scope.
+
+Deliver one website with separate workspaces, Redux Toolkit, Laravel Go, Supabase Auth, a rebuilt PostgreSQL schema, standalone accounts and Teams, coverage, privacy controls, all Swimming workflows, a session report builder and tablet compatibility.
+
+Before any print-related edits, review all 46 historical attendance differences. Keep the current layouts for 22 templates after visual checks. Fix Splash Private separately so the roster stays on the front and every skill fits legibly on the back. Preserve the historical fixtures and comparison thresholds.
+
+Keep all commits local. Use synthetic data and isolated services. Keep secrets and personal records out of reports. Do not push, merge to develop, change hosted services, deploy, transfer real records or delete data. Verify that every accepted worker commit is on the review branch and no implementation changes remain uncommitted. Leave that branch checked out in the original directory for my review. Return its name, base and final commit IDs, a commit summary, test evidence, outstanding risks and a rollout and rollback plan.
+</code></pre>
+<p><strong>Which instructions apply?</strong> The <a href="decisions.html">decision record</a> governs product choices. This chapter assigns the work and defines the branch boundary. Use <a href="delivery.html">delivery</a> for sequencing and the <a href="../frontend-refactor/frontend-refactor-and-redux-plan-2026-12-revised.md">revised frontend</a> and <a href="../backend-rewrite/backend-rewrite-plan-2026-12-revised.md">revised backend</a> plans for test details. F0–F6 and B0–B5 refer to those revisions. Their compatibility constraints apply while establishing parity. The later milestones implement the recorded changes to privacy, identity and workflow behaviour. Set aside the original schedules in frontend section 10 and backend section 13. They schedule deletions too early and use B1 for framework experiments instead of HTTP tests.</p>
+<h2 id="prepare-the-branch">Prepare the branch<a class="anchor" href="#prepare-the-branch" aria-label="Link to Prepare the branch">#</a></h2>
+<ol>
+<li><strong>Confirm the checkout.</strong> Work in the website repository, with <code>backend/</code> and <code>frontend/</code> at its root. Record <code>git status --short --branch</code>, <code>git rev-parse develop</code> and <code>git worktree list</code>. The reviewed website is <code>69061f9</code> on <code>develop</code>, with tablet <code>a202064</code>. On a newer base, check the intervening changes and remeasure before allocating files. Preserve existing worktrees and uncommitted work.</li>
+<li><strong>Switch the current checkout.</strong> In the original website directory run <code>git switch -c codex/swimming-rebuild develop</code>. This is the single integration and review branch. Record its starting commit and confirm <code>git branch --show-current</code> before committing. If the name is taken by unrelated work, choose an unused suffix and report the actual name. When resuming this assignment, verify and continue on its existing branch. Keep the coordinator in the original checkout throughout. Never force a switch, reset someone else's branch or discard local work.</li>
+<li><strong>Commit the decisions before starting workers.</strong> Compare the guide with the supplied copy. Bring in any missing files under <code>docs/architecture/</code> and the December 2026 audit and revised plan in each of <code>docs/frontend-refactor/</code> and <code>docs/backend-rewrite/</code>. Reconcile differences before replacing anything. Verify <code>python3 docs/architecture/build.py --check</code> and confirm that every decision in the supplied record is present. Commit any missing or updated planning files separately on the review branch. Stage only the intended paths and check the staged diff. Worker worktrees inherit committed files, so verify the guide is present in the starting commit for the first round.</li>
+<li><strong>Prepare worker checkouts.</strong> For each round, record the current review branch tip. Create a new branch and separate worktree for each worker from that commit. Keep existing unrelated worktrees untouched. Only the coordinator writes to the review branch. Use the lockfile in <code>frontend/</code>. Put the pinned <code>rec-tablet</code> checkout beside each website worktree. The generators and five tests look for <code>../rec-tablet</code> relative to the website root. <code>REC_TEC_QA_TABLET</code> alone affects only the round trip. Keep the tablet read-only. Use synthetic fixtures, loopback services, isolated browser profiles and separate output directories. Leave personal files, environment files and existing services alone.</li>
+<li><strong>Record the starting results.</strong> Run the checks below independently. Save two unchanged print runs in separate directories before comparing an edited build. If a check fails, record the exact assertion and continue unrelated checks. Missing tools and skipped tests remain visible.</li>
+</ol>
+<h3 id="evidence-from-the-reviewed-revision">Evidence from the reviewed revision<a class="anchor" href="#evidence-from-the-reviewed-revision" aria-label="Link to Evidence from the reviewed revision">#</a></h3>
+<p>The readiness check used a temporary archive of <code>69061f9</code>, Node 26.14.0, TypeScript 5.9.3 and Go 1.27.4. It included the newer <a href="../../frontend/src/features/results/MarkReportCardModal.test.tsx">bulk marking test</a>. Both builds passed. The frontend build warned about large chunks. Go tests passed using local test servers. The archived copy used <code>-buildvcs=false</code> for Go build and test because it lacked Git metadata. Without the tablet curriculum, Vitest reported 957 passed and 5 skipped. With it, <strong>962 passed in 138 files</strong>. TypeScript reported 12 errors. Go vet reported seven captures of the same loop variable.</p>
+<p>The <a href="../frontend-refactor/frontend-refactor-and-redux-audit-2026-12.md">frontend audit</a> and <a href="../backend-rewrite/backend-rewrite-audit-2026-12.md">backend audit</a> document earlier browser, print and database runs at <code>b0e5772</code>. The separate <a href="delivery.html#attendance-print-review">attendance review</a> reran the 23 fixtures at <code>69061f9</code>. Reproduce the checks on the implementation branch.</p>
+<h2 id="milestone-1-assignments">Milestone 1 assignments<a class="anchor" href="#milestone-1-assignments" aria-label="Link to Milestone 1 assignments">#</a></h2>
+<p>The coordinator owns the review branch, shared scripts, fixture setup, test schedule and evidence. During this milestone delegate only the paths below. Each worker gets one local branch and worktree. If there are fewer workers, queue the remaining assignments. A request for a shared file goes to the coordinator. Keep unrelated work moving.</p>
+<h3 id="review-attendance-before-any-print-related-edits">Review attendance before any print-related edits<a class="anchor" href="#review-attendance-before-any-print-related-edits" aria-label="Link to Review attendance before any print-related edits">#</a></h3>
+<p>Assign one reviewer to the <a href="delivery.html#attendance-print-review">D33–D34 review</a> first. Reproduce both sides of all 23 templates, verify the 46 entries in the <a href="assets/attendance-review.csv">review record</a> and record each disposition. No changes to print-related files, tests, types, generators or tools until this is done. This includes all of B, the print files in A and the print assertions in F. Other work can proceed. A new unexplained discrepancy holds the affected work until resolved.</p>
+<p>After review, take one isolated failing test and correction for Splash Private. The coordinator assigns the worker exclusive ownership of the relevant attendance template, styles and tests under <code>frontend/src/shared/attendance-print/</code> during this change. Verify the complete skills list on the back and an unchanged grid on the front. Keep the current layout of the 22 other templates after visual checks. Have another worker check both renders and the 22 unchanged pairs before freezing the new comparison target.</p>
+<h3 id="round-1-repair-the-basic-checks">Round 1. Repair the basic checks<a class="anchor" href="#round-1-repair-the-basic-checks" aria-label="Link to Round 1. Repair the basic checks">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Worker</th>
+<th>Exclusive edits</th>
+<th>Done when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Worker">A · TypeScript</td>
+<td data-label="Exclusive edits">Under <code>frontend/src/</code>, the seven files listed below and focused tests for the two library files</td>
+<td data-label="Done when">Strict checks pass. Test empty, new-time and target-class moves and repeated punctuation escaping. Preserve hook calls, layout and import behaviour.</td>
+</tr>
+<tr>
+<td data-label="Worker">B · PDF comparison</td>
+<td data-label="Exclusive edits"><a href="../../scripts/pdf-parity/compare-pdfs.sh">compare-pdfs.sh</a> and new synthetic comparator tests in the same folder</td>
+<td data-label="Done when">One-page and ten-page documents compare correctly. A changed page, extra or missing file, missing page, failed command or empty metric fails. Preserve filtering, resolution and thresholds.</td>
+</tr>
+<tr>
+<td data-label="Worker">C · Go tests</td>
+<td data-label="Exclusive edits"><a href="../../backend/tasks/extract_classes_test.go">extract_classes_test.go</a> only</td>
+<td data-label="Done when">Each parallel case in the July mini-session test exercises its own input. Build, vet and uncached Go tests pass with the existing <code>go 1.21</code> directive.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Worker A owns <code>app/AuthContext.test.tsx</code>, <code>app/CsvImportFlowContext.tsx</code>, <code>app/useCurrentTeam.ts</code>, <code>components/Layout/Layout.tsx</code>, <code>components/PrintPopupBlockedNotice.tsx</code>, <code>lib/browserPrint.ts</code> and <code>lib/sessionPlanner.ts</code>. Keep changes limited to diagnosed errors. Leave the separate <a href="delivery.html#2-isolate-immediate-privacy-fixes">CSV privacy change</a> for its own review.</p>
+<h3 id="round-2-repair-browser-tests">Round 2. Repair browser tests<a class="anchor" href="#round-2-repair-browser-tests" aria-label="Link to Round 2. Repair browser tests">#</a></h3>
+<p>Start from the reviewed first round. All paths below are relative to <code>frontend/scripts/</code>. Only the test scripts change. If the application itself fails, preserve the failing case and report it.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Worker</th>
+<th>Exclusive edits</th>
+<th>Done when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Worker">D · Device Export</td>
+<td data-label="Exclusive edits"><code>test-device-export.mjs</code></td>
+<td data-label="Done when">Exercise legacy adoption first, then update the session-specific roster and send the day and session ID. Verify the exported swimmers.</td>
+</tr>
+<tr>
+<td data-label="Worker">E · Activity Library</td>
+<td data-label="Exclusive edits"><code>test-activity-library-browser.mjs</code></td>
+<td data-label="Done when">Test accepting and cancelling the specific workout confirmation. Use the real mobile menu. Desktop and mobile both finish.</td>
+</tr>
+<tr>
+<td data-label="Worker">F · Instructor and Results</td>
+<td data-label="Exclusive edits"><code>test-instructor-browser.mjs</code>, <code>test-instructor-links.mjs</code>, <code>test-results-browser.mjs</code></td>
+<td data-label="Done when">Verify responsive navigation, the matching class card, progress and print dialogs, corrections, conflicts, printed rows and account isolation after a tablet upload and restart.</td>
+</tr>
+</tbody>
+</table>
+</div><p>The coordinator reserves ports 18080–18082 for worker F, then for integrated verification. Run the three instructor commands one at a time. Device Export defaults to 5193. Select a free port with <code>DEVICE_EXPORT_TEST_PORT</code> if necessary.</p>
+<h2 id="integrate-and-verify-each-milestone">Integrate and verify each milestone<a class="anchor" href="#integrate-and-verify-each-milestone" aria-label="Link to Integrate and verify each milestone">#</a></h2>
+<h3 id="commit-as-work-progresses">Commit as work progresses<a class="anchor" href="#commit-as-work-progresses" aria-label="Link to Commit as work progresses">#</a></h3>
+<p>The coordinator and every worker commit each focused change when it can be reviewed. Include the relevant tests, run the affected checks and report their results with the commit ID. Use descriptive subjects such as <code>coverage: end substitute access when a shift is cancelled</code>. Keep independent changes separate. Commit review fixes as follow-ups. Do not accumulate a milestone of uncommitted changes or combine the entire assignment into a final commit.</p>
+<h3 id="merge-each-reviewed-batch">Merge each reviewed batch<a class="anchor" href="#merge-each-reviewed-batch" aria-label="Link to Merge each reviewed batch">#</a></h3>
+<ol>
+<li><strong>Worker.</strong> Report the branch, base, exact tip, ordered commits, changed paths and test results. Confirm all intended changes are committed. Wait for integration before building another task on the same work.</li>
+<li><strong>Coordinator.</strong> Compare the diff and commit list to the allocation. Review each commit and integrate accepted batches in dependency order from the original checkout. Use <code>git merge --no-ff &lt;reviewed-tip&gt;</code> with a descriptive merge message so the first-parent log shows the batches and the full history retains each author's commits. Never squash, rebase or replace worker commits with copied files.</li>
+<li><strong>Verify.</strong> Run the affected checks after each merge. Confirm <code>git merge-base --is-ancestor &lt;reviewed-tip&gt; HEAD</code> succeeds on the review branch. Record the milestone, owner, paths, dependencies, worker commits, merge ID, results and next task in the tracked work log. Commit log updates as you go. Resolve failures with focused follow-up commits or a targeted revert. Preserve the earlier history.</li>
+<li><strong>Review the milestone.</strong> Use a fresh read-only reviewer for the combined diff and a separate verifier for the build. Reuse worker slots when the writers finish. Branch the next round from the newly verified review commit.</li>
+</ol>
+<p>Run these checks separately from the website root at baseline and after integration. As paths change, maintain equivalent scripts and independent expected results. Use a writable Go cache, Node, local Chromium, PostgreSQL tools, Python, Poppler and ImageMagick. The QA wrapper starts its own disposable services. Run the Results command as written so it produces tablet evidence and restarts the database and API before opening the browser.</p>
+<pre><code class="language-bash">(cd frontend &amp;&amp; ./node_modules/.bin/tsc --noEmit)
+(cd frontend &amp;&amp; npm run test:run -- --maxWorkers=4)
+(cd frontend &amp;&amp; npm run build)
+(cd backend &amp;&amp; go build ./...)
+(cd backend &amp;&amp; go vet ./...)
+(cd backend &amp;&amp; go test -count=1 ./...)
+bash scripts/test-rls.sh
+(cd frontend &amp;&amp; node scripts/test-device-export.mjs)
+(cd frontend &amp;&amp; node scripts/test-activity-library-browser.mjs ../tmp/activity)
+mkdir -p tmp/backend-qa
+bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-browser.mjs tmp/backend-qa/instructor
+QA_OUTPUT_DIR="$PWD/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-links.mjs
+bash scripts/instructor-qa.sh bash scripts/test-results-roundtrip.sh
+</code></pre>
+<ul>
+<li><strong>Print.</strong> Follow the revised frontend plan's F6 commands for attendance, marking, completed sheets, paired, odd, covers and lesson plans. Capture representative report cards manually. Compare the two unchanged runs to each other, then compare the candidate to that reference with the repaired comparator. Record historical differences separately. The <a href="delivery.html#attendance-print-review">review</a> explains the 46 historical differences, required visual checks and the separate Splash Private correction. Preserve original files and thresholds. Treat new unexplained differences as failures.</li>
+<li><strong>Generated files.</strong> Run both F6 generators in a clean disposable copy with the tablet sibling. Check tracked and untracked changes across both frontend and backend. The lesson generator also writes JSON and SQL. Never run it in a worker's active tree.</li>
+<li><strong>Evidence.</strong> For each command report the revision, outcome, counts, skips and sanitized failure detail. Verify that the assertions ran. The <a href="../../scripts/instructor-qa.sh">browser wrapper</a> omits the website-only outcomes migration. Retain the <a href="../../backend/tests/rls_results_sync.sql#L673-L738">separate SQL tests</a> and report any browser coverage gap.</li>
+</ul>
+<p><strong>After each milestone</strong>, save the reviewed revision, evidence and rollback point in the work log. Start the next milestone when its prerequisites pass. A failure blocks work that relies on the failed result. Diagnose it, preserve a failing test, retry and keep independent tasks moving. Never count a skipped check, unreliable baseline or weakened assertion as a pass.</p>
+<h2 id="milestones-2-through-7">Milestones 2 through 7<a class="anchor" href="#milestones-2-through-7" aria-label="Link to Milestones 2 through 7">#</a></h2>
+<p>The coordinator keeps one owner for each file. Reserve shared routes, store registration, the API contract, dependency manifests, fixture definitions and migration ordering for integration. For each round, record actual paths and a testable result before starting workers. A worker needing a shared change submits the proposed change to its owner. Review the contract first, then merge one change at a time. Repeat the checks above and the milestone-specific checks below.</p>
+<h3 id="2-protect-imports-and-finish-the-baseline">2. Protect imports and finish the baseline<a class="anchor" href="#2-protect-imports-and-finish-the-baseline" aria-label="Link to 2. Protect imports and finish the baseline">#</a></h3>
+<ol>
+<li>Make the <a href="delivery.html#2-isolate-immediate-privacy-fixes">CSV logging correction</a> separately. Test valid and invalid synthetic rows, filenames and error paths. Verify the imported classes are unchanged. Freeze the corrected reference after review.</li>
+<li>In parallel, assign one worker frontend behaviour tests under F0, one the B0 disposable server fixtures and one the B1 HTTP comparison harness. Have the coordinator own the expected contract and reconcile fixture changes. Characterize routes, storage, printing, planner polling, identity isolation, tablet retries and both browser entry points to Results.</li>
+<li>Confirm the reviewed 97 registrations expand to the exact 100 method and path pairs. Recount on a newer base. Test the full production entry point locally, including authentication, denials, errors, redirects, download responses and unmatched paths. Run twice against clean fixtures. Show that a deliberate response mismatch and a changed PDF each fail. Save independent expected results before changing either side.</li>
+</ol>
+<p><strong>Exit.</strong> All baseline checks are trustworthy, sensitive import diagnostics are absent and the accepted print comparison uses D34. Account for historical failures separately. No framework or schema change is mixed in.</p>
+<h3 id="3-refactor-the-website-with-the-server-fixed">3. Refactor the website with the server fixed<a class="anchor" href="#3-refactor-the-website-with-the-server-fixed" aria-label="Link to 3. Refactor the website with the server fixed">#</a></h3>
+<p>Follow F1–F6 in order. First move one tested module and all its consumers. Then schedule independent moves under <a href="frontend.html#how-the-pieces-fit-together">the module layout</a>. Group work by supervisor operations, instructor tools and the Results module shared by both. Keep one website with two workspace entry points. Keep any cross-workspace navigation, routing and composition with the coordinator.</p>
+<p>Introduce Redux Toolkit and typed hooks once. Prove the first read using print-update metadata, then migrate the remaining resources under F5. Enforce <a href="frontend.html#state-and-api-ownership">data ownership</a> in tests. Keep participant data and private drafts out of actions, caches, query arguments and diagnostics. Keep the old storage and network contracts for the compatibility tests. Replace the designated behaviours in milestones 5 and 6.</p>
+<p><strong>Exit.</strong> Resolved imports respect module boundaries. All existing Swimming features, deep links, print targets, generated maps and tablet round trips pass against the unchanged service. Freeze this client and remeasure B1 before the backend port.</p>
+<h3 id="4-port-the-http-service-to-laravel-go">4. Port the HTTP service to Laravel Go<a class="anchor" href="#4-port-the-http-service-to-laravel-go" aria-label="Link to 4. Port the HTTP service to Laravel Go">#</a></h3>
+<p>Follow B2–B4 in order with the schema, website and tablet fixed. Use one owner for the Go toolchain, Docker build, exact framework pin and entry point. A second worker prepares adapters for the current route family. A third compares both binaries and the clients. Separate toolchain changes from framework adoption. Run the <a href="backend.html#qualify-one-pinned-build">pinned build checks</a> under D18.</p>
+<p>Select one handler before serving each request. Never experiment by sending writes to both servers or falling back after a write. Preserve process-local state and explicit caller identity. Compare all method and path pairs after each route family and keep the previous binary buildable. Resolve incompatibilities with the selected framework. Escalate a genuine blocker with the failed contract and attempted remedies before considering a different framework.</p>
+<p><strong>Exit.</strong> The Laravel Go entry point passes the complete B1 suite and both client journeys against the existing schema. Save this revision as the last compatible server for the old system.</p>
+<h3 id="5-build-the-new-schema-identity-and-privacy-controls">5. Build the new schema, identity and privacy controls<a class="anchor" href="#5-build-the-new-schema-identity-and-privacy-controls" aria-label="Link to 5. Build the new schema, identity and privacy controls">#</a></h3>
+<p>Use an isolated local Supabase environment. Keep the compatibility reference reproducible. The coordinator records which old interfaces are retained, replaced or retired, their callers, permitted fields and the new expected tests. Start with one new Instructor and a directly linked Swimming class, then add the remaining grants.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Owner</th>
+<th>Exclusive scope</th>
+<th>Evidence before integration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Owner">Database</td>
+<td data-label="Exclusive scope">One <a href="database.html#one-migration-history">ordered SQL history</a>, schema, constraints, row policies and fixtures</td>
+<td data-label="Evidence before integration">Rebuild from empty, upgrade incrementally, test denied cross-scope operations, repeat an interrupted identity-only rehearsal.</td>
+</tr>
+<tr>
+<td data-label="Owner">Account and API</td>
+<td data-label="Exclusive scope">Supabase Auth integration, role and assignment checks, protected endpoints and authorization tests</td>
+<td data-label="Evidence before integration">Automatic Instructor, independent use, email and recovery flows, no mandatory MFA, separate privileged setup, scope enforcement and revocation.</td>
+</tr>
+<tr>
+<td data-label="Owner">Website privacy</td>
+<td data-label="Exclusive scope">Private workspace service, recovery, lock, sign-out and account-switch tests</td>
+<td data-label="Evidence before integration">No readable data after lock. Cross-tab and offline tests enforce <a href="privacy.html#proposed-lifecycle-for-a-shift">D28–D31</a>. No guest persistence or replay of pending changes.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Integrate one capability at a time with the shared contracts. Test the same forbidden operation through the UI, direct API call and database policy where applicable. Exercise key expiry, a revoked substitution and two simultaneous handoff claims. Keep old browser data and tablet queues isolated even where the same account ID survives.</p>
+<p><strong>Exit.</strong> Only synthetic accounts and verified staff identity links cross in rehearsal. Fresh roles, staff assignments and grants are required. A public account works independently. No production settings, real accounts or records are touched.</p>
+<h3 id="6-complete-all-swimming-workflows">6. Complete all Swimming workflows<a class="anchor" href="#6-complete-all-swimming-workflows" aria-label="Link to 6. Complete all Swimming workflows">#</a></h3>
+<p>Track each ID in the <a href="frontend.html#candidate-modules">29-capability inventory</a> with its old entry points, new module, owner, tests and status. Include existing behaviour from the frontend audit and both revised plans. Verify each workflow through the website, Laravel Go service and new schema wherever it uses saved or shared work. A passing component test alone cannot close a workflow.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Round</th>
+<th>Work that can be split</th>
+<th>Integrated proof</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Round">A · People and shifts, 1–7</td>
+<td data-label="Work that can be split">Accounts and Teams, staff and responsibility scopes, sessions and coverage</td>
+<td data-label="Integrated proof">Run <a href="staffing.html#a-saturday-in-the-north-family">the Saturday example</a> for both roles. Test independent sessions, direct links without a Team, family lists, citywide coverage, acceptance, intervention, cancellation, time limits, history and revocation.</td>
+</tr>
+<tr>
+<td data-label="Round">B · Operations, 8–17</td>
+<td data-label="Work that can be split">Local imports and rosters, schematics and planner, notes and reports</td>
+<td data-label="Integrated proof">Exercise all four <a href="privacy.html#where-the-files-go-today">import paths</a>, Requests, full-time tools and masterlists. Check schedule totals from another device, one-use names handoff and template ownership across a change of programmer.</td>
+</tr>
+<tr>
+<td data-label="Round">C · Teaching, 18–25</td>
+<td data-label="Work that can be split">Attendance and assessments, planning and activities, Results and report cards</td>
+<td data-label="Integrated proof">Exercise corrections, conflicts, bulk marking, progress, workouts, level-specific PDF maps and class-sheet permissions. A late response cannot cross classes or accounts.</td>
+</tr>
+<tr>
+<td data-label="Round">D · Output, 26–29</td>
+<td data-label="Work that can be split">Printing, export and tablet synchronization, tutorials and integrated journeys</td>
+<td data-label="Integrated proof">Verify the D34 targets, exported fields, authorized packages, retry after restart, isolation of old grants and context-specific help in both workspaces.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Keep curriculum, activities and report-card forms and mappings in Swimming. Build session reports as a shared form engine with program-specific fields and immutable versions. Prove reuse with a small synthetic second program and an unfamiliar role that has no implicit permissions. Leave full Skating and Camps experiences outside this branch.</p>
+<p><strong>Exit.</strong> Every inventory entry has passing evidence or a recorded blocker. A blocker prevents declaring the implementation complete. Reconcile intentional changes to the old API and storage with the decision IDs. Reject unexplained regressions and undisclosed participant data in any output.</p>
+<h3 id="7-verify-the-integrated-branch-and-rehearse-rollback">7. Verify the integrated branch and rehearse rollback<a class="anchor" href="#7-verify-the-integrated-branch-and-rehearse-rollback" aria-label="Link to 7. Verify the integrated branch and rehearse rollback">#</a></h3>
+<p>Run the full suite against the exact integrated commit. A verifier can use a clean worker worktree at that revision while the coordinator stays on the review branch in the original checkout. Keep one independent reviewer for access, privacy and database isolation, one for the workflows and print output, and one for end-to-end verification with the pinned tablet. Reuse agent slots. Repeat <a href="delivery.html#5-verify-fresh-work-in-the-new-schema">delivery scenarios</a> and the <a href="database.html#rehearse-the-transition">identity-only rehearsal</a>. Exercise supported desktop and mobile layouts, keyboard use, lost connectivity and interrupted writes. Check that private fields are absent from test evidence.</p>
+<p>Run only the local rehearsal portion of B5. Prove the previous system can still run against its own schema. Pause simulated writes before switching, account for in-flight operations and test recovery with new work already present. Do not point an old binary at the rebuilt database. If a tablet contract cannot be met by the website and API, document the exact incompatibility and first exhaust compatible server-side changes. Keep the tablet checkout read-only.</p>
+<h2 id="what-the-coordinator-returns">What the coordinator returns<a class="anchor" href="#what-the-coordinator-returns" aria-label="Link to What the coordinator returns">#</a></h2>
+<p>Before handing back the branch, confirm the original checkout is still on the review branch with <code>git status --short --branch</code>. Check each worker's final status and repeat the ancestry check for every accepted tip against the final commit. Resolve any missing merge or uncommitted task change. Leave unrelated user changes untouched and identify them separately. No accepted work should exist only in a worker worktree.</p>
+<p>Return the branch name, starting and final commit IDs, and a concise history grouped by milestone. Include <code>git log --first-parent --oneline &lt;base&gt;..HEAD</code> for the merged batches and <code>git log --graph --oneline &lt;base&gt;..HEAD</code> for the individual commits, using the recorded starting commit as the base. Leave the integrated branch checked out for the owner's review.</p>
+<p>Supply a work log mapping D1–D34 and modules 1–29 to tests, reviewer findings and fixes, old and new print evidence, and fresh results with failures and skips visible. Include the schema build and rehearsal commands, approved differences, unresolved risks, rollback order and <a href="delivery.html#decisions-for-rollout">separate rollout decisions</a>. Verify the editable Markdown and offline HTML still agree.</p>
+<p>End after local verification and reporting. No push, merge to <code>develop</code>, live migration, real administrator appointment, hosted change, deployment or disposal is included.</p></article>
+<nav class="pager" aria-label="Continue reading"><a rel="prev" href="delivery.html"><small>← Previous</small>Delivery and verification</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p class="label">On this page</p><a href="#prompt-for-the-coordinator">Prompt for the coordinator</a><a href="#prepare-the-branch">Prepare the branch</a><a href="#milestone-1-assignments">Milestone 1 assignments</a><a href="#integrate-and-verify-each-milestone">Integrate and verify each milestone</a><a href="#milestones-2-through-7">Milestones 2 through 7</a><a href="#what-the-coordinator-returns">What the coordinator returns</a>
+<a class="top-link" href="#content">Back to top ↑</a></nav>
+</div>
+<dialog aria-label="Search the architecture guide">
+<div class="search-box"><input type="search" id="query" placeholder="Search all chapters" aria-label="Search all chapters" autocomplete="off" spellcheck="false">
+<button id="close" aria-label="Close search">Esc</button></div>
+<div id="results"></div>
+</dialog>
+</body>
+</html>

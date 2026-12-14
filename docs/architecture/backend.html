@@ -1,0 +1,210 @@
+<!doctype html>
+<!-- Generated from backend.md by build.py. Edit Markdown, then rebuild. -->
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backend and integrations · DeckSupervisor</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="stylesheet" href="assets/wiki.css">
+<script src="assets/search-index.js" defer></script>
+<script src="assets/wiki.js" defer></script>
+</head>
+<body class="backend">
+<a class="skip" href="#content">Skip to content</a>
+<header><div class="bar">
+<button id="menu" aria-label="Browse chapters" aria-expanded="false" aria-controls="chapters">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img src="assets/mark.png" alt="">DeckSupervisor<span>Architecture</span></a>
+<button id="find" aria-label="Search this guide" aria-haspopup="dialog">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><span>Search this guide</span><kbd>/</kbd></button>
+<a class="source" href="backend.md" title="Open Markdown source" aria-label="Open Markdown source">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg><span>Markdown</span></a>
+<button id="print" title="Print this chapter" aria-label="Print this chapter">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg></button>
+</div></header>
+<div class="layout">
+<nav id="chapters" aria-label="Chapters"><p class="label">Start here</p><a href="index.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/></svg><span>Overview</span></a><a href="decisions.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 4H5v17h14V4h-4 M9 3h6v4H9z M8.5 13l2.5 2.5 5-5"/></svg><span>Decision record</span></a><p class="label">Design</p><a href="staffing.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 21v-2a6 5 0 0 1 12 0v2 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3 3 0 0 1 0 6 M17 14q4 1 4 5v2"/></svg><span>Staffing and access</span></a><a href="frontend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><span>Workflows and modules</span></a><a href="privacy.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8.6 11.5l2.3 2.4 4.6-5"/></svg><span>Customer data and privacy</span></a><p class="label">System</p><a href="backend.html" aria-current="page"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 4h18v6H3z M3 14h18v6H3z M6 7h2m-2 10h2"/></svg><span>Backend and integrations</span></a><a href="database.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"/></svg><span>Database design</span></a><a href="authentication.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg><span>Authentication and sessions</span></a><p class="label">Implementation</p><a href="delivery.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 22V3m0 1q4-3 8-1t7 0v10q-4 2-8 0t-7 1"/></svg><span>Delivery and verification</span></a><a href="handoff.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 3h6v5H9z M12 8v5M5 17v-4h14v4M2 17h6v5H2z M16 17h6v5h-6z"/></svg><span>Agent handoff</span></a>
+<div class="edition"><span>Implementation plan</span><a href="decisions.html">Review decisions →</a></div>
+</nav>
+<main id="content" tabindex="-1">
+<div class="eyebrow">System <span>/</span> 06</div>
+<article><h1 id="backend-and-integrations">Backend and integrations</h1>
+<p>A swimming supervisor imports a roster, prints changes and sends a class to a tablet. Each action needs different data. The <a href="decisions.html">decision record</a> selects browser-side CSV processing under D7. The proposed API changes below would let each action share only the fields it needs.</p>
+<h2 id="which-laravel-did-we-plan-for">Which Laravel did we plan for?<a class="anchor" href="#which-laravel-did-we-plan-for" aria-label="Link to Which Laravel did we plan for?">#</a></h2>
+<p>The <a href="../backend-rewrite/backend-rewrite-plan-2026-12.md">original rewrite</a> selected <strong>Laravel Go</strong> to replace the HTTP layer. The <a href="../backend-rewrite/backend-rewrite-plan-2026-12-revised.md">revised plan</a> requires a compatibility trial of the selected framework before it handles the full route set. Both proposals assumed a separate framework change with the schema held fixed. The <a href="../../backend/cmd/server/main.go">current server</a> still runs Go with Gorilla Mux.</p>
+<p class="note resolved"><strong>Resolved · 13 December 2026 · <a href="decisions.html#q5-backend-and-delivery">D18 and D19</a>.</strong> Adopt Laravel Go, retain Supabase Auth and PostgreSQL, and rebuild the application schema. Preserve the existing Go service as a comparison target. The owner accepted the beta upgrade risk. The following is a design comparison, with no framework prototype or deployment yet.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What it offers</th>
+<th>Cost for DeckSupervisor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Option">Current Go and Gorilla Mux</td>
+<td data-label="What it offers">Keeps today's HTTP stack, handlers and tablet code. Can use the same <a href="https://supabase.com/docs/guides/deployment/database-migrations">versioned SQL migrations</a>.</td>
+<td data-label="Cost for DeckSupervisor">Smallest port. The team would maintain its own conventions for validation, access checks and service wiring.</td>
+</tr>
+<tr>
+<td data-label="Option"><strong>Laravel Go · selected</strong></td>
+<td data-label="What it offers">Reuse Go services through standard HTTP handlers, with consistent routing, middleware and <a href="https://laravel.com/go/docs/authorization">authorization policies</a>.</td>
+<td data-label="Cost for DeckSupervisor">The <a href="https://laravel.com/go/docs/installation">installation guide</a> requires Go 1.27 or later and warns of breaking beta changes. Check framework defaults for cookies, decoding, request limits and logging.</td>
+</tr>
+<tr>
+<td data-label="Option">PHP Laravel</td>
+<td data-label="What it offers">Offers a <a href="https://laravel.com/php/docs/13.x/releases">published support cycle</a>, <a href="https://laravel.com/php/docs/13.x/migrations">migrations</a> and <a href="https://laravel.com/php/docs/13.x/authorization">resource policies</a>.</td>
+<td data-label="Cost for DeckSupervisor">Requires a PHP runtime. Reimplement or keep a second service for Go logic such as imports, exports, sharing and tablet sync. Verify all existing website and tablet operations.</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="what-the-framework-owns">What the framework owns<a class="anchor" href="#what-the-framework-owns" aria-label="Link to What the framework owns">#</a></h3>
+<p>Laravel Go handles routing, common middleware and request validation. Go services own staffing, coverage, imports, reports and results. A coverage policy asks whether this user can arrange coverage for this duty. The service checks the current assignment, replacement and timing, and records the coverage event atomically. Keep the policy shared across workspaces.</p>
+<p>Supabase Auth continues to identify <a href="authentication.html#personal-decksupervisor-accounts">independent DeckSupervisor accounts</a>. Keep the browser cookie boundary and pass the verified caller's token to PostgREST for ordinary operations. Use a transactional PostgreSQL function where checks, writes and history must succeed together. Enforce resource and field limits in the service and row policies. Do not add a parallel Laravel login or a second migration history. The <a href="database.html#one-migration-history">schema</a> owns session IDs and constraints, including the fix for <a href="#two-sessions-on-the-same-weekday">same-day totals</a>.</p>
+<h3 id="qualify-one-pinned-build">Qualify one pinned build<a class="anchor" href="#qualify-one-pinned-build" aria-label="Link to Qualify one pinned build">#</a></h3>
+<ol>
+<li>Test the current module first. The <a href="../../backend/go.mod">Go module</a> and <a href="../../backend/Dockerfile">container build</a> target Go 1.21. Upgrade them together in a dedicated change and rerun the reference suite. Select and record an exact compatible Laravel Go release and Go toolchain. The <a href="../backend-rewrite/backend-rewrite-audit-2026-12.md">audit</a> studied v0.3.0. Recheck the chosen version before relying on those findings.</li>
+<li>Run the revised backend plan's B3 checks against the full HTTP entry point. Exercise cookies, middleware, auth outages, paths, upload limits, downloads and tablet credentials. Mount unchanged Go handlers first. Keep the old binary buildable, compare operations on isolated fixtures and select exactly one handler before any write.</li>
+<li>Move route families in B4 order. If a check fails, fix the incompatibility or isolate and report the blocked family. Keep unrelated work moving. No automatic framework substitution, live traffic or production migration belongs in this exercise.</li>
+</ol>
+<p><strong>End-to-end check.</strong> After the compatibility port, run the new staffing flow on the redesigned schema. Arrange coverage for an instructor and a supervisor, verify the substitute's access ends, check the responsible manager's history and retry a tablet correction. Verify that the same login cannot open a different program.</p>
+<h2 id="how-requests-travel-today">How requests travel today<a class="anchor" href="#how-requests-travel-today" aria-label="Link to How requests travel today">#</a></h2>
+<p>The repository at <code>69061f9</code> describes these paths. Production settings were outside the review.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Current responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Component">Browser and Vercel</td>
+<td data-label="Current responsibility">Vercel serves the web app. <a href="../../frontend/vercel.json">Rewrites</a> forward <code>/api</code> requests to Fly, with a separate destination for the test site. The browser generates PDFs.</td>
+</tr>
+<tr>
+<td data-label="Component">Go on Fly</td>
+<td data-label="Current responsibility">The <a href="../../backend/internal/http/router.go">router</a> connects the website and tablet to the same API. Go handles sign-in, CSV analysis, sharing, spreadsheet generation and saved work.</td>
+</tr>
+<tr>
+<td data-label="Component">Supabase Auth and Postgres</td>
+<td data-label="Current responsibility">Go uses Supabase Auth for browser sessions. The <a href="../../backend/internal/services/supabase/client.go">database client</a> normally passes the caller's token through PostgREST, the database HTTP interface. Row-level security (RLS) limits which records that person can read or change.</td>
+</tr>
+<tr>
+<td data-label="Component">Temporary rooms</td>
+<td data-label="Current responsibility">Go keeps <a href="../../backend/internal/services/plannershare/service.go">planner rooms</a> and <a href="../../backend/internal/services/deviceshare/service.go">device shares</a> in process memory. A server restart can end both. Saved results survive in Postgres.</td>
+</tr>
+<tr>
+<td data-label="Component">rec-tablet</td>
+<td data-label="Current responsibility">The tablet defaults to the Fly API directly. It redeems a code for an instructor package and can sync results when the package has a verified session binding.</td>
+</tr>
+</tbody>
+</table>
+</div><p>The <a href="../../fly.toml">Fly configuration</a> enables suspension. <a href="https://fly.io/legal/security-questionnaire/">Fly documents encrypted snapshots of suspended memory</a>. This matters when setting retention rules for temporary rooms. The application cannot infer a precise physical deletion time from a room's expiry timer.</p>
+<p>One exception to the usual user-scoped database calls is <a href="../../backend/internal/http/handlers/app_data.go">session creation</a>. Go identifies the creator and checks membership or ownership for a selected Team before using a privileged database client. That check matters because <a href="https://supabase.com/docs/guides/database/postgres/row-level-security#bypassing-row-level-security">service-role requests can bypass RLS</a>.</p>
+<h2 id="registration-and-role-changes">Registration and role changes<a class="anchor" href="#registration-and-role-changes" aria-label="Link to Registration and role changes">#</a></h2>
+<p>Today <a href="../../backend/supabase_tables.sql#L8">profiles</a> default to <code>part_time</code>. The <a href="../../backend/internal/http/handlers/app_data.go#L91-L129">account response</a> sets both workflow flags for both employment types. Those flags describe available screens. They cannot establish who appointed a supervisor or where a programmer works.</p>
+<p><strong>Contract for D12–D15.</strong> Apply these rules when the new staffing and identity services replace the old Team model.</p>
+<ol>
+<li><strong>Register.</strong> Provision Instructor once per account, including on a retry. Keep employment, roles, staff IDs and management assignments outside the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html">editable profile fields</a>. A person's preferred location confers no authority.</li>
+<li><strong>Appoint.</strong> Use a separate operation for each allowed appointment. Check the actor, target staff record, employment and applicable program and place. Only a central admin can appoint a programmer. A programmer can designate a part-time employee as supervisor. For <a href="decisions.html#q2-permissions-and-coverage">Swimming</a>, the designation applies citywide while the programmer's own management scope stays local. Save each grant and its audit entry together. Handle retries without issuing duplicate grants.</li>
+<li><strong>Open a workspace.</strong> For a Swimming supervisor, check eligibility and a current assignment or coverage for the requested shift. An eligible substitute can work outside their regular centres. Return permitted actions for this assignment. Enforce them again on the server and in database policies. A client presenting a role name, an old Team membership or a previous appointment cannot use that as proof of access.</li>
+</ol>
+<p><strong>Check before rollout.</strong> The repository's <a href="../../backend/supabase_rls_reset.sql#L409-L417">request assignment policy</a> lets every signed-in account read <a href="../../backend/supabase_tables.sql#L60-L69">event, location, term and instructor fields</a>. Confirm the deployed policy separately. Limit these records to authorized work and test both API and database access with a new public account. Repeat for a <a href="database.html#role-catalogue">new Camps role</a> with no permission to view Swimming.</p>
+<p><strong>Schedule links and Teams.</strong> Keep the <a href="staffing.html#accounts-schedules-and-teams">two operations independent</a>. A designated supervisor can create a session, link instructor accounts and assign classes without a Team. On creation bind the supervisor to the new session only. Choosing a centre cannot grant access to existing work at that centre. A programmer's invitation changes membership only after acceptance. A class link works without a citywide staff record and never adds the person to a Team. Test a withdrawn invitation, a removed membership and an unlinked class separately.</p>
+<h2 id="proposed-import-and-matching-flow">Proposed import and matching flow<a class="anchor" href="#proposed-import-and-matching-flow" aria-label="Link to Proposed import and matching flow">#</a></h2>
+<p>Today <a href="../../backend/internal/http/handlers/csv_analyze.go">roster analysis</a> combines parsing, instructor lookup and session matching. Moving parsing to the browser changes what the API must accept and return.</p>
+<ol>
+<li>The browser validates the file and groups classes by schedule. It keeps participant rows local. A guest can inspect a file without querying saved sessions.</li>
+<li>For a signed-in user, the API returns permitted schedules and instructor assignments for the selected program, location and term. The browser compares dates, times, locations and course codes. If two Saturday sessions fit, show both and ask the supervisor to choose.</li>
+<li>On save, the API rechecks the selected session and action against current assignments. Coverage may have ended since the file opened. A rejected save leaves the change visibly unconfirmed.</li>
+</ol>
+<h2 id="proposed-contracts-after-import">Proposed contracts after import<a class="anchor" href="#proposed-contracts-after-import" aria-label="Link to Proposed contracts after import">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Data exchanged and behaviour to preserve</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Action">Count report cards</td>
+<td data-label="Data exchanged and behaviour to preserve">Replace <a href="../../frontend/src/lib/reportCardSync.ts">booked student rows</a> with counts by instructor and session context. Apply saved schematic assignments, exclude the waitlist and block replacement if anyone lacks an instructor. Validate scope and counts together. An empty class and an incomplete assignment need different responses.</td>
+</tr>
+<tr>
+<td data-label="Action">Queue print changes</td>
+<td data-label="Data exchanged and behaviour to preserve">Reproduce the <a href="../../backend/internal/services/rosterupdates/hash.go">Go hash</a> locally. Send class metadata and a versioned hash. The first import sets a baseline. Later imports ignore row order, flag changed phone numbers and treat absent classes as empty. Confirming revision 2 must leave revision 3 queued.</td>
+</tr>
+<tr>
+<td data-label="Action">Save custom groups</td>
+<td data-label="Data exchanged and behaviour to preserve">The <a href="../../backend/internal/services/customrosters/service.go">current service</a> matches names using a server-only secret. Keep that secret on the server. Propose session-specific enrolment IDs for group membership. Create groups from fresh imports. Flag duplicate names for review before associating an enrolment.</td>
+</tr>
+<tr>
+<td data-label="Action">Collaborate on a plan</td>
+<td data-label="Data exchanged and behaviour to preserve">Join both files locally. Share class references, moves and lane changes explicitly. Treat contact work as a separate permission. Require sign-in and explicit plan access to collaborate. A guest can plan locally in the open page.</td>
+</tr>
+<tr>
+<td data-label="Action">Export a schematic</td>
+<td data-label="Data exchanged and behaviour to preserve">If Go retains <a href="../../backend/internal/services/schematic/service.go">workbook generation</a>, send class codes, labels, location, schedule, capacity and registration figures. Preserve one workbook for a single location and a ZIP for several.</td>
+</tr>
+</tbody>
+</table>
+</div><p>For each action, the API should <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html#validate-the-permissions-on-every-request">check access on every request</a>, reject fields outside the contract and scope writes to the authorized session. With counts and hashes alone, Go cannot independently recount students or recompute changes. Compare both implementations on synthetic rosters before accepting that tradeoff.</p>
+<h2 id="proposed-access-and-recovery-checks">Proposed access and recovery checks<a class="anchor" href="#proposed-access-and-recovery-checks" aria-label="Link to Proposed access and recovery checks">#</a></h2>
+<h3 id="two-sessions-on-the-same-weekday">Two sessions on the same weekday<a class="anchor" href="#two-sessions-on-the-same-weekday" aria-label="Link to Two sessions on the same weekday">#</a></h3>
+<p>The <a href="../../backend/internal/http/handlers/app_data.go#L533">current totals update</a> clears a group of rows by author, term label, weekday and Team before saving counts. The <a href="../../backend/supabase_tables.sql">unique index</a> adds instructor name. Neither includes the session ID.</p>
+<p>In an isolated PostgreSQL trial using the <a href="../../backend/tests/rls_bootstrap.sql">repository fixtures</a>, Saturday lessons at 09:00 and 13:00 were distinct sessions. The two counts below shared a term, author, Team and instructor.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Trial</th>
+<th>Morning</th>
+<th>Afternoon</th>
+<th>Independent totals</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Trial">Direct insert using the current index</td>
+<td data-label="Morning">7</td>
+<td data-label="Afternoon">Second insert conflicts</td>
+<td data-label="Independent totals">Cannot keep both rows separately</td>
+</tr>
+<tr>
+<td data-label="Trial">Example table keyed by session and teacher IDs</td>
+<td data-label="Morning">7</td>
+<td data-label="Afternoon">5</td>
+<td data-label="Independent totals">Two rows, 12 in total</td>
+</tr>
+</tbody>
+</table>
+</div><p>The trial checked the key design. The live handler's delete-then-insert sequence can replace a previous total instead of returning that conflict. No production losses were measured. Use a stable session ID and replace a session's totals atomically. Start with fresh counts under <a href="decisions.html#q6-database-strategy">D11</a>.</p>
+<h3 id="access-from-a-second-device">Access from a second device<a class="anchor" href="#access-from-a-second-device" aria-label="Link to Access from a second device">#</a></h3>
+<p>For protected refresh, verify identity, current work permissions and expiry online before helping unlock a temporary local copy. This is separate from <a href="../../backend/internal/http/handlers/recovery.go">password recovery</a>. For a programmer on a second device, <a href="decisions.html#q1-rosters-on-another-device">D8</a> calls for schedules and totals immediately. Keep participant fields out of the summary response. Named rosters require a local import or a separate explicit handoff. The <a href="privacy.html#proposed-lifecycle-for-a-shift">website lifecycle</a> defines the separate 8-hour roster and 24-hour pending-edit limits.</p>
+<p>Use separate operations for preparing, claiming and cancelling a <a href="privacy.html#boundaries-for-an-explicit-handoff">handoff</a>. Under D31 verify the recipient and both parties' permissions at claim time. Use the server clock and a single conditional transaction to enforce one claim before 15 minutes, even across competing requests. A sender signing out after sending leaves the transfer active. Revoking the underlying authority invalidates it. Make no participant fields available to list or audit operations.</p>
+<h3 id="publishing-a-session-report">Publishing a session report<a class="anchor" href="#publishing-a-session-report" aria-label="Link to Publishing a session report">#</a></h3>
+<p>Under <a href="decisions.html#q2-permissions-and-coverage">D32</a>, check a programmer's current responsibility for the template's entire program and place. Separate draft edits from publication. Publish one immutable version per successful revision and validate submissions against that version. A supervisor can submit for their assigned session. Recheck scope on every preview, publish, submission and export. Test a departing author and competing publications against the <a href="database.html#program-content-and-reports">database rules</a>.</p>
+<h2 id="keep-results-compatible-with-tablets">Keep results compatible with tablets<a class="anchor" href="#keep-results-compatible-with-tablets" aria-label="Link to Keep results compatible with tablets">#</a></h2>
+<p>The <a href="../results-sync-contract.md">current results contract</a> gives the browser and tablet a shared history within each system. Under <a href="decisions.html#q6-database-strategy">D11</a>, the new system starts without prior participant identities, results, tablet grants or queued edits. Devices need fresh class packages. Apply the compatibility rules below to records created in the same system.</p>
+<p>A <a href="../../frontend/src/features/decksupervisor/DeviceExport/services/exportPackage.ts">class package</a> contains participant names. At tablet revision <code>a202064</code>, the importer in <code>src/workflows/swimming/repository/transfer.go</code> writes them to local SQLite. Website sign-out cannot erase an imported tablet database. The <a href="../../backend/supabase_results_sync.sql">results tables</a> retain linkable enrolment IDs, matching hashes, marks and history. These records still require access controls.</p>
+<ul>
+<li><strong>Identity.</strong> Keep dataset, class and enrolment IDs stable across reimports. Preserve inactive enrolments and explicit corrections to matching. A renamed swimmer should retain earlier attendance.</li>
+<li><strong>Grants.</strong> Go <a href="../../backend/internal/http/handlers/results_sharing.go">checks package bindings</a> against the registry. An unbound package permits import only. Each bound redemption issues separate read and upload credentials. Closing a share leaves issued grants in force. Expiry, revocation and current assignments still apply.</li>
+<li><strong>Revisions.</strong> Each operation carries a unique ID and the revision edited. Retrying an accepted operation must not duplicate it. Competing edits go to review. The server rejects a supervisor's resolution if a newer revision arrived during review. Preserve deletion history and <a href="../../backend/supabase_results_outcomes.sql">website-only outcomes</a>.</li>
+</ul>
+<p><a href="delivery.html">Delivery and verification</a> covers testing these contracts before changing either client.</p></article>
+<nav class="pager" aria-label="Continue reading"><a rel="prev" href="privacy.html"><small>← Previous</small>Customer data and privacy</a><a rel="next" href="database.html"><small>Next →</small>Database design</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p class="label">On this page</p><a href="#which-laravel-did-we-plan-for">Which Laravel did we plan for?</a><a href="#how-requests-travel-today">How requests travel today</a><a href="#registration-and-role-changes">Registration and role changes</a><a href="#proposed-import-and-matching-flow">Proposed import and matching flow</a><a href="#proposed-contracts-after-import">Proposed contracts after import</a><a href="#proposed-access-and-recovery-checks">Proposed access and recovery checks</a><a href="#keep-results-compatible-with-tablets">Keep results compatible with tablets</a>
+<a class="top-link" href="#content">Back to top ↑</a></nav>
+</div>
+<dialog aria-label="Search the architecture guide">
+<div class="search-box"><input type="search" id="query" placeholder="Search all chapters" aria-label="Search all chapters" autocomplete="off" spellcheck="false">
+<button id="close" aria-label="Close search">Esc</button></div>
+<div id="results"></div>
+</dialog>
+</body>
+</html>

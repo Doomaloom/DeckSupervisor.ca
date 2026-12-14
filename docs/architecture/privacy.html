@@ -1,0 +1,155 @@
+<!doctype html>
+<!-- Generated from privacy.md by build.py. Edit Markdown, then rebuild. -->
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer data and privacy · DeckSupervisor</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="stylesheet" href="assets/wiki.css">
+<script src="assets/search-index.js" defer></script>
+<script src="assets/wiki.js" defer></script>
+</head>
+<body class="privacy">
+<a class="skip" href="#content">Skip to content</a>
+<header><div class="bar">
+<button id="menu" aria-label="Browse chapters" aria-expanded="false" aria-controls="chapters">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img src="assets/mark.png" alt="">DeckSupervisor<span>Architecture</span></a>
+<button id="find" aria-label="Search this guide" aria-haspopup="dialog">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><span>Search this guide</span><kbd>/</kbd></button>
+<a class="source" href="privacy.md" title="Open Markdown source" aria-label="Open Markdown source">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg><span>Markdown</span></a>
+<button id="print" title="Print this chapter" aria-label="Print this chapter">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg></button>
+</div></header>
+<div class="layout">
+<nav id="chapters" aria-label="Chapters"><p class="label">Start here</p><a href="index.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/></svg><span>Overview</span></a><a href="decisions.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 4H5v17h14V4h-4 M9 3h6v4H9z M8.5 13l2.5 2.5 5-5"/></svg><span>Decision record</span></a><p class="label">Design</p><a href="staffing.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 21v-2a6 5 0 0 1 12 0v2 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3 3 0 0 1 0 6 M17 14q4 1 4 5v2"/></svg><span>Staffing and access</span></a><a href="frontend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><span>Workflows and modules</span></a><a href="privacy.html" aria-current="page"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8.6 11.5l2.3 2.4 4.6-5"/></svg><span>Customer data and privacy</span></a><p class="label">System</p><a href="backend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 4h18v6H3z M3 14h18v6H3z M6 7h2m-2 10h2"/></svg><span>Backend and integrations</span></a><a href="database.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"/></svg><span>Database design</span></a><a href="authentication.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg><span>Authentication and sessions</span></a><p class="label">Implementation</p><a href="delivery.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 22V3m0 1q4-3 8-1t7 0v10q-4 2-8 0t-7 1"/></svg><span>Delivery and verification</span></a><a href="handoff.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 3h6v5H9z M12 8v5M5 17v-4h14v4M2 17h6v5H2z M16 17h6v5h-6z"/></svg><span>Agent handoff</span></a>
+<div class="edition"><span>Implementation plan</span><a href="decisions.html">Review decisions →</a></div>
+</nav>
+<main id="content" tabindex="-1">
+<div class="eyebrow">Design <span>/</span> 05</div>
+<article><h1 id="customer-data-and-privacy">Customer data and privacy</h1>
+<p>A supervisor needs to refresh a roster during a shift. The next person using that computer must not inherit it. The <a href="decisions.html">decision record</a> records the direction for browser imports, temporary storage and short outages under D5–D7. Avoiding routine permanent storage of customer names in the database is a project precaution. No formal city policy has been established here.</p>
+<h2 id="where-the-files-go-today">Where the files go today<a class="anchor" href="#where-the-files-go-today" aria-label="Link to Where the files go today">#</a></h2>
+<p>At <code>69061f9</code>, choosing a file can send it to Go before the user chooses a session. The last column describes the proposed change.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Current behaviour</th>
+<th>Proposed browser processing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Tool"><a href="../../frontend/src/app/CsvImportFlowContext.tsx">Main roster</a></td>
+<td data-label="Current behaviour"><a href="../../frontend/src/lib/serverApi.ts">CSV analysis</a> uploads the file, including for guests. Some imports keep rosters for every candidate session in the browser.</td>
+<td data-label="Proposed browser processing">Parse, validate and group locally. Match sessions using schedule details. Keep only the authorized selection after confirmation, including multiple sessions when required for a full-time view.</td>
+</tr>
+<tr>
+<td data-label="Tool"><a href="../../frontend/src/features/decksupervisor/Requests/Requests.logic.ts">Requests</a></td>
+<td data-label="Current behaviour">Reads instructor requests locally but uploads the matching roster.</td>
+<td data-label="Proposed browser processing">Match both files locally. Save only event, term, location and instructor for an assignment.</td>
+</tr>
+<tr>
+<td data-label="Tool"><a href="../../frontend/src/lib/serverApi.ts">Session planner</a></td>
+<td data-label="Current behaviour">Uploads both activity summary and roster. Even unused <code>Alert</code> and <code>MedicalCondition</code> columns crossed the network in a local check.</td>
+<td data-label="Proposed browser processing">Join both files locally. Discard unused columns. Separate scheduling from contact work.</td>
+</tr>
+<tr>
+<td data-label="Tool"><a href="../../frontend/src/features/decksupervisor/FullTimerTools/FullTimerTools.logic.ts">Schematic maker</a></td>
+<td data-label="Current behaviour">Uploads the CSV and downloads generated output.</td>
+<td data-label="Proposed browser processing">Parse locally. Generate locally if practical, or send only the schedule fields needed to build the workbook.</td>
+</tr>
+</tbody>
+</table>
+</div><p>The <a href="../../frontend/src/lib/browserStorage.ts">browser storage helper</a> uses <code>sessionStorage</code>, which <a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage">survives reloads</a>. The separate <a href="../../frontend/src/features/decksupervisor/Rosters/fullTimeStorage.ts">full-time request list</a> uses this storage with keys based on Team and term. Browser copies remained after sign-out in local checks. The <a href="../../frontend/src/features/decksupervisor/DeviceExport/services/exportStorage.ts">tablet export registry</a> also saves <a href="../../frontend/src/features/decksupervisor/DeviceExport/services/exportPackage.ts">swimmer names</a> in persistent <code>localStorage</code> to preserve identity across exports.</p>
+<p>These observations combine source review and local checks with synthetic data. Production traffic, logs, databases, backups and retention settings were not inspected.</p>
+<h2 id="what-leaves-the-browser-after-import">What leaves the browser after import<a class="anchor" href="#what-leaves-the-browser-after-import" aria-label="Link to What leaves the browser after import">#</a></h2>
+<p>Moving the parser changes only the first step. Each later action needs an explicit list of permitted fields and a matching API change where necessary.</p>
+<ul>
+<li><strong>Report card totals.</strong> Go receives student records and <a href="../../backend/internal/http/handlers/app_data.go">counts them by instructor</a>. Send counts and session context instead. Flag missing instructors before replacing totals.</li>
+<li><strong>Print updates.</strong> Go receives class rosters to <a href="../../backend/internal/services/rosterupdates/hash.go">detect changes</a>. Compute the change indicator locally and send it with class details. In local checks the mock database received totals or hash metadata for these two flows, even though Go received attendee details.</li>
+<li><strong>Custom rosters and level edits.</strong> <a href="../../frontend/src/lib/customRostersApi.ts">Saving and resolving groups</a> sends names. <a href="../../frontend/src/lib/rosterEditsApi.ts">Individual level edits</a> use name hashes. Prefer opaque references scoped to the session. Test reimports and duplicate names before replacing matching logic. Treat hashes as sensitive because <a href="https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-sharing/anonymisation/pseudonymisation/">predictable inputs can be guessed</a>.</li>
+<li><strong>Planner collaboration.</strong> A guest collaborator received identifying fields in a local check. Downloaded saves included <a href="../../backend/internal/services/plannerimport/service.go">IDs containing names and phone numbers</a>. Current <a href="../../backend/internal/services/plannershare/service.go">in-memory rooms</a> have a 24-hour expiry with cleanup on requests. Use opaque IDs, restrict contact details to approved tasks and review saved files separately.</li>
+<li><strong>Staff notes and reports.</strong> <a href="../../backend/internal/http/handlers/staff_entries.go">Signed-in saves</a> persist text and report fields. Staff could type identifying information into those fields. Review field design, visibility, exports and deletion for each custom template.</li>
+<li><strong>Outputs.</strong> Preview recipients and fields before sharing tablet packages, drafting email, downloading backups or printing attendance sheets and report cards. A browser lock cannot recall a download, an email draft or a printed page.</li>
+</ul>
+<h2 id="boundaries-for-an-explicit-handoff">Boundaries for an explicit handoff<a class="anchor" href="#boundaries-for-an-explicit-handoff" aria-label="Link to Boundaries for an explicit handoff">#</a></h2>
+<p>Under <a href="decisions.html#q1-rosters-on-another-device">D8</a>, an authorized programmer on a second device sees schedules and confirmed totals immediately. A local CSV import or explicit handoff supplies the names. There is no automatic download of participant details.</p>
+<ol>
+<li><strong>Prepare.</strong> An authorized supervisor selects one named recipient and the session and classes. Preview exactly which fields will travel. Apply <a href="staffing.html#example-access-matrix">D27</a> to both parties. Limit instructors to assigned names and class work. Do not bundle contact details or medical information into a names handoff. A central admin appointment, Instructor title or Team membership alone cannot qualify the recipient.</li>
+<li><strong>Send.</strong> Store an encrypted, short-lived transfer separately from browser recovery. Under <a href="decisions.html#q3-locks-outages-and-retention">D31</a> a completed send survives the sender signing out. An unfinished draft is cleared. Give the recipient an opaque reference. Require sign-in and reject forwarded references from other accounts.</li>
+<li><strong>Claim once.</strong> In one server transaction, check both people's current work permissions, recipient identity, scope, cancellation and the server clock. Test the sender's underlying authority independently of the sender's current login. Only one claim can succeed before 15 minutes elapse. A known earlier permission deadline wins. Revoking either party's access, including cancelling coverage, invalidates an outstanding handoff. Reinstating access must not revive it.</li>
+<li><strong>Close.</strong> Retire the key and schedule removal of the temporary copy after claim, cancellation or expiry. Record actor, scope, time and outcome without names of participants, payloads or claim secrets. If delivery fails after a claim, require a fresh handoff or local import. A received roster follows the recipient's own permissions and recovery limits.</li>
+</ol>
+<h2 id="proposed-lifecycle-for-a-shift">Proposed lifecycle for a shift<a class="anchor" href="#proposed-lifecycle-for-a-shift" aria-label="Link to Proposed lifecycle for a shift">#</a></h2>
+<p><a href="decisions.html#q3-locks-outages-and-retention">D28–D31</a> apply to the <strong>website</strong> on both shared and personal devices. Keep readable participant data in a private service scoped to the unlocked workspace. Exclude it from Redux, action payloads, query caches, diagnostics and logs. A background refresh is never user activity.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Website behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Event">Guest opens a CSV</td>
+<td data-label="Website behaviour">Allow local tools and printing only in the open page. Clear data on lock, exit or account change. Offer no saved copy, collaboration or recovery.</td>
+</tr>
+<tr>
+<td data-label="Event">Refresh, crash or reopen</td>
+<td data-label="Website behaviour">Start locked. Check the same signed-in user, current work permissions and expiry online before releasing a recovery key. If the roster is unavailable, offer reimport or a fresh handoff.</td>
+</tr>
+<tr>
+<td data-label="Event">Brief connection loss</td>
+<td data-label="Website behaviour">Show last confirmed sync and a countdown. Limit work to the loaded class. Hold eligible edits as pending. Do not open another class or claim a transfer offline.</td>
+</tr>
+<tr>
+<td data-label="Event">Manual lock, 10 minutes idle or 15 minutes offline</td>
+<td data-label="Website behaviour">Whichever happens first, hide private views and clear readable state and keys across tabs. Resume only after the same person reauthenticates online and passes an access check.</td>
+</tr>
+<tr>
+<td data-label="Event">Reconnect</td>
+<td data-label="Website behaviour">Recheck access and revisions before saving anything. Show conflicts and require review where needed. Use a stable edit ID so a retry cannot produce two marks.</td>
+</tr>
+<tr>
+<td data-label="Event">Sign-out or account change</td>
+<td data-label="Website behaviour">Warn about unsaved work. Clear roster data, keys, print previews under app control and unsent handoffs. Invalidate the session online or retry on reconnection. Isolate only the eligible encrypted pending edits described below.</td>
+</tr>
+<tr>
+<td data-label="Event">Permission ends, revocation is confirmed or roster expires</td>
+<td data-label="Website behaviour">Stop displaying the roster and block recovery. Do not let a pending edit, saved URL or previously accepted transfer reopen it. Require fresh permission before any work resumes.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Roster recovery lasts at most 8 hours.</strong> Use the time of the import or successful claim as the implementation default. Refresh, reconnection and unlock cannot extend this deadline. Earlier sign-out, loss of authority or a known end of coverage takes precedence. For a substitute whose access ends at 12:30, going offline at 12:26 leaves at most four minutes.</p>
+<p><strong>Pending edits last at most 24 hours.</strong> Under D30 keep only encrypted, unsaved attendance and skill changes, with opaque work IDs, revision, expiry and an edit ID. Exclude names, free text, contact details, CSVs, tokens and roster keys. Start each deadline at the original edit as a conservative default. After sign-out require the original user to sign in, regain access to that same work, review the proposed changes against the latest version and confirm before submission. A different user cannot see or replay them. Retire accepted, discarded and expired edits. Expiry never generates a write.</p>
+<p><strong>Implementation safeguards.</strong> Use distinct encryption keys and expiry records for the roster, pending edits and handoffs. Keep <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#separation-of-keys-and-data">keys separate from stored ciphertext</a>. Have the service <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#automatic-session-expiration">enforce expiry</a> when releasing keys. Recheck elapsed time before rendering after sleep or tab restoration. A missed timer must never briefly expose a roster. If protected storage fails, warn the user and keep the work in memory only. Never fall back to plaintext. <a href="https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#indexeddb">A script running in the page</a> can still read unlocked data.</p>
+<p>A disconnected browser cannot detect a new revocation immediately. Enforce the earliest locally known deadline and check again on reconnect. Encrypted bytes may remain until a closed browser restarts. Purge them on startup before rendering anything. Temporary server copies need independent cleanup, including a retention plan for backups. Downloads, paper, email drafts and <a href="authentication.html">tablet storage</a> require separate handling. A website lock cannot recall those copies.</p>
+<h2 id="returning-to-a-shared-device-after-the-change">Returning to a shared device after the change<a class="anchor" href="#returning-to-a-shared-device-after-the-change" aria-label="Link to Returning to a shared device after the change">#</a></h2>
+<p><a href="decisions.html#q6-database-strategy">D11</a> lets an employee keep the same login. That makes the account ID alone insufficient to distinguish two sets of stored data. Open a new workspace with its own storage keys. Keep earlier browser copies, downloads, saved planner files and queued tablet work isolated. Decide separately how long the originals need to be kept.</p>
+<p><strong>Acceptance example.</strong> Sign in as the same employee on a browser that still has a prior roster. A new Swimming class using the same course code must start empty. The old roster must stay out of the view, print preview and sync queue.</p>
+<h2 id="privacy-tests-for-the-proposal">Privacy tests for the proposal<a class="anchor" href="#privacy-tests-for-the-proposal" aria-label="Link to Privacy tests for the proposal">#</a></h2>
+<ol>
+<li>Put distinctive synthetic values in names, filenames and unused fields. Import all four ways, including malformed files. Inspect requests, errors, logs, state history and storage for unexpected values.</li>
+<li>Trigger totals, print changes, custom groups, planner sharing and exports. Compare each request, database write and recipient's actual file or response against its allowed fields. Inspect IDs and free text too.</li>
+<li>Use a controlled clock. Check immediately before and at the 10-minute idle, 15-minute offline and 8-hour recovery limits. Exercise both timer orders, two tabs, browser Back, sleep, an offline refresh, interrupted cleanup and coverage ending sooner.</li>
+<li>Sign out with pending marks. Switch accounts, then sign the owner back in after nine hours. Require current access and explicit review. Reject stale writes and duplicate retries. Repeat at 24 hours and confirm the changes cannot be recovered.</li>
+<li>Expire the local export registry and reimport a reordered roster. Within a single version of the database, confirm returning swimmers keep their progress or require explicit reconciliation. Include two swimmers with the same name.</li>
+<li>Try a guest, a new Instructor and a central admin with no work assignment. Verify local printing is possible and no shared directory, roster, request assignment or handoff is exposed. Closing a guest page leaves nothing to recover.</li>
+<li>Have a sender sign out. Race two claims at minute 14 and verify one disclosure. Repeat with revocation, a different recipient, a cancelled shift and a claim at exactly 15 minutes. Each must fail without revealing participant data.</li>
+</ol></article>
+<nav class="pager" aria-label="Continue reading"><a rel="prev" href="frontend.html"><small>← Previous</small>Workflows and modules</a><a rel="next" href="backend.html"><small>Next →</small>Backend and integrations</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p class="label">On this page</p><a href="#where-the-files-go-today">Where the files go today</a><a href="#what-leaves-the-browser-after-import">What leaves the browser after import</a><a href="#boundaries-for-an-explicit-handoff">Boundaries for an explicit handoff</a><a href="#proposed-lifecycle-for-a-shift">Proposed lifecycle for a shift</a><a href="#returning-to-a-shared-device-after-the-change">Returning to a shared device after the change</a><a href="#privacy-tests-for-the-proposal">Privacy tests for the proposal</a>
+<a class="top-link" href="#content">Back to top ↑</a></nav>
+</div>
+<dialog aria-label="Search the architecture guide">
+<div class="search-box"><input type="search" id="query" placeholder="Search all chapters" aria-label="Search all chapters" autocomplete="off" spellcheck="false">
+<button id="close" aria-label="Close search">Esc</button></div>
+<div id="results"></div>
+</dialog>
+</body>
+</html>

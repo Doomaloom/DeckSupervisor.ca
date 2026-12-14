@@ -1,0 +1,207 @@
+<!doctype html>
+<!-- Generated from staffing.md by build.py. Edit Markdown, then rebuild. -->
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staffing and access · DeckSupervisor</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="stylesheet" href="assets/wiki.css">
+<script src="assets/search-index.js" defer></script>
+<script src="assets/wiki.js" defer></script>
+</head>
+<body class="staffing">
+<a class="skip" href="#content">Skip to content</a>
+<header><div class="bar">
+<button id="menu" aria-label="Browse chapters" aria-expanded="false" aria-controls="chapters">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img src="assets/mark.png" alt="">DeckSupervisor<span>Architecture</span></a>
+<button id="find" aria-label="Search this guide" aria-haspopup="dialog">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><span>Search this guide</span><kbd>/</kbd></button>
+<a class="source" href="staffing.md" title="Open Markdown source" aria-label="Open Markdown source">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg><span>Markdown</span></a>
+<button id="print" title="Print this chapter" aria-label="Print this chapter">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg></button>
+</div></header>
+<div class="layout">
+<nav id="chapters" aria-label="Chapters"><p class="label">Start here</p><a href="index.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/></svg><span>Overview</span></a><a href="decisions.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 4H5v17h14V4h-4 M9 3h6v4H9z M8.5 13l2.5 2.5 5-5"/></svg><span>Decision record</span></a><p class="label">Design</p><a href="staffing.html" aria-current="page"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 21v-2a6 5 0 0 1 12 0v2 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3 3 0 0 1 0 6 M17 14q4 1 4 5v2"/></svg><span>Staffing and access</span></a><a href="frontend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><span>Workflows and modules</span></a><a href="privacy.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8.6 11.5l2.3 2.4 4.6-5"/></svg><span>Customer data and privacy</span></a><p class="label">System</p><a href="backend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 4h18v6H3z M3 14h18v6H3z M6 7h2m-2 10h2"/></svg><span>Backend and integrations</span></a><a href="database.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"/></svg><span>Database design</span></a><a href="authentication.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg><span>Authentication and sessions</span></a><p class="label">Implementation</p><a href="delivery.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 22V3m0 1q4-3 8-1t7 0v10q-4 2-8 0t-7 1"/></svg><span>Delivery and verification</span></a><a href="handoff.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 3h6v5H9z M12 8v5M5 17v-4h14v4M2 17h6v5H2z M16 17h6v5h-6z"/></svg><span>Agent handoff</span></a>
+<div class="edition"><span>Implementation plan</span><a href="decisions.html">Review decisions →</a></div>
+</nav>
+<main id="content" tabindex="-1">
+<div class="eyebrow">Design <span>/</span> 03</div>
+<article><h1 id="staffing-and-access">Staffing and access</h1>
+<p>Anyone can create an independent DeckSupervisor account. Under <a href="decisions.html#q7-identity-and-sign-in-policy">D12</a>, every account starts as an <strong>Instructor</strong>. In the proposed design, registration alone gives no access to the staff directory, shared schedules or participant records.</p>
+<h2 id="who-can-assign-roles">Who can assign roles<a class="anchor" href="#who-can-assign-roles" aria-label="Link to Who can assign roles">#</a></h2>
+<p><a href="decisions.html#q2-permissions-and-coverage">D13</a> defines who can assign each role. In the proposed model, a verified staff link identifies the employee who owns an account. Employment status records whether they work full-time or part-time. A work assignment determines which shifts they can open.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Who assigns the role</th>
+<th>Role</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Who assigns the role">DeckSupervisor at signup</td>
+<td data-label="Role">Instructor for every new account</td>
+<td data-label="What it means">Teaching a specific class requires a class assignment.</td>
+</tr>
+<tr>
+<td data-label="Who assigns the role">Central administrator</td>
+<td data-label="Role">Programmer</td>
+<td data-label="What it means">The programmer manages assigned places and programs. The administrator role alone grants no access to shared schedules or private records.</td>
+</tr>
+<tr>
+<td data-label="Who assigns the role">Programmer</td>
+<td data-label="Role">Supervisor for a part-time staff member</td>
+<td data-label="What it means">Under <a href="decisions.html#q2-permissions-and-coverage">D15</a>, a Swimming supervisor is eligible to supervise Swimming citywide. Opening a shift still requires an assignment or coverage.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>As programs grow.</strong> D14 allows different roles by program. Camps might introduce a group leader who coordinates one group. A Swimming supervisor would need a separate Camps assignment to lead that group. The <a href="database.html#role-catalogue">role catalogue</a> shows how to add that role once Camps defines who can appoint group leaders and what they can do.</p>
+<h2 id="accounts-schedules-and-teams">Accounts, schedules and Teams<a class="anchor" href="#accounts-schedules-and-teams" aria-label="Link to Accounts, schedules and Teams">#</a></h2>
+<p>Under <a href="decisions.html#q7-identity-and-sign-in-policy">D21</a>, each of these actions has a separate effect.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Effect</th>
+<th>What stays unchanged</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Action">Create an account</td>
+<td data-label="Effect">Get the Instructor role and personal workspace.</td>
+<td data-label="What stays unchanged">No Team invitation or staff verification is required to use the account.</td>
+</tr>
+<tr>
+<td data-label="Action">Link an instructor</td>
+<td data-label="Effect">The deck supervisor managing the schedule selects an instructor row and links the person's account. The active assignment determines which classes they see.</td>
+<td data-label="What stays unchanged">No Team membership, citywide qualification or automatic transfer of participant names.</td>
+</tr>
+<tr>
+<td data-label="Action">Invite a staff member</td>
+<td data-label="Effect">A programmer sends a Team invitation. The person can accept or decline. The programmer can revoke a pending invitation or remove a member.</td>
+<td data-label="What stays unchanged">Joining a Team alone gives no class access or supervisor privileges.</td>
+</tr>
+<tr>
+<td data-label="Action">Designate a supervisor</td>
+<td data-label="Effect">A programmer marks a part-time employee as eligible for Swimming across the city.</td>
+<td data-label="What stays unchanged">Existing instructor duties, memberships and the programmer's own area of responsibility stay intact.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Standalone work under D24.</strong> An instructor can save personal plans, browse activities and build workouts. A designated supervisor can create a session and manage its schedule without selecting a Team. Record the actual centre and program independently so the assigned programmer still has oversight. A matching location label alone confers no access to anyone else's sessions.</p>
+<p><strong>Example.</strong> Jo has no Team. A deck supervisor links Jo to two classes in the schedule. Jo can use those classes even after declining a Team invitation. If the supervisor unlinks Jo, access through that link ends. Jo retains the account, personal work and unrelated assignments.</p>
+<p>This preserves the distinction between <a href="../../frontend/src/shared/session-management/hooks/useManageSessionForm.ts">Manage Session</a>, the <a href="../../backend/supabase_instructor.sql#L81-L97">independent instructor search</a> and <a href="../../backend/supabase_invite_rpc.sql">Team invitations</a>. Use targeted account lookup for linking or inviting. A public account does not automatically appear in the citywide part-time directory.</p>
+<p><strong>Revocation under D22.</strong> Record which programmer designated a supervisor and the management assignment used. That programmer may revoke the designation only while still responsible. A central admin may revoke it even after the original programmer leaves. Other programmers can end assignments they control. A citywide revocation ends affected supervisor access, flags upcoming shifts for replacement and preserves the history, instructor duties and Teams.</p>
+<h2 id="how-staffing-works">How staffing works<a class="anchor" href="#how-staffing-works" aria-label="Link to How staffing works">#</a></h2>
+<p><strong>Selected direction under D3.</strong> Several centres can form a family and share a regular staff list. One person might supervise on Saturday and teach on Sunday.</p>
+<p>A <strong>full-time recreation programmer</strong> oversees all work within each assigned combination of places and programs. Someone managing Swimming at one centre and Camps at another has two assignments. Treating both programs as available at both centres would double their reach.</p>
+<p><strong>Part-time staff</strong> appear once in a citywide directory. A person can be a regular at several centres or families and cover a shift anywhere in the city. A regular staff list helps a scheduler find likely candidates. Being listed alone grants no access to shifts or participant rosters.</p>
+<p><strong>Coverage.</strong> Under <a href="decisions.html#q2-permissions-and-coverage">D9 and D25</a>, the absent supervisor or instructor requests a substitute for their own assignment. The named substitute must accept in the app. No manager approval is required. Show the offer's time, role, place and duties without sharing participant records. A pending or declined offer grants no access. Supervisors and programmers responsible for that work can review the arrangement later.</p>
+<h2 id="a-saturday-in-the-north-family">A Saturday in the North family<a class="anchor" href="#a-saturday-in-the-north-family" aria-label="Link to A Saturday in the North family">#</a></h2>
+<p>In this example, Cedar and Birch share a regular staff list. One programmer manages Swimming and Skating at both centres. A second manages Camps at both. Each sees and manages all work in their own programs, even when a different supervisor runs each shift.</p>
+<p><strong>Supervisor coverage.</strong> Alex regularly teaches at Cedar. The North Swimming programmer has designated Alex as a Swimming supervisor. Priya will miss Saturday morning's Swimming shift at Lake, outside the North family. She asks Alex to cover it and Alex accepts. Lake can use the same designation without adding Alex to its regular staff list. For a 9 a.m. to noon shift, Alex can open the covered work starting at 8:30 a.m. and loses that access at 12:30 p.m. Alex's next Cedar class still opens in the instructor workspace.</p>
+<p><strong>Instructor coverage.</strong> At Cedar, Jo will miss the 10 a.m. and 10:30 a.m. Swimming classes and arranges for Sam to teach both. Once Sam accepts, the same 30-minute buffers apply to the scheduled shift. Sam's temporary assignment covers those two classes. It gives Sam no access to the class in the next lane or to the supervisor's tools.</p>
+<h3 id="changing-the-arrangement">Changing the arrangement<a class="anchor" href="#changing-the-arrangement" aria-label="Link to Changing the arrangement">#</a></h3>
+<p>Under <a href="decisions.html#q2-permissions-and-coverage">D26</a>, either participant can cancel before the scheduled start, even during the 30-minute preparation period. From the start onward, a change requires a responsible supervisor or programmer. They can also intervene before the shift. Cancelling ends the substitute's access and alerts the responsible staff to any vacancy. A replacement receives a new offer and must accept in the app. Keep the original assignment and each response in the history.</p>
+<h2 id="reviewing-coverage-after-a-shift">Reviewing coverage after a shift<a class="anchor" href="#reviewing-coverage-after-a-shift" aria-label="Link to Reviewing coverage after a shift">#</a></h2>
+<p>On Monday, the Cedar shift supervisor and the North Swimming programmer can look up who covered Jo's classes. Priya's arrangement appears in Lake's Swimming history, outside the North programmer's remit.</p>
+<p><strong>Proposed record.</strong> Link the arrangement to the original assignment for the centre, program, role, shift date and times, and any classes covered. Record the absent staff member, substitute and status. Keep a history of what changed, who made each change and when.</p>
+<p>History contains the assignment, staff, timing and changes. Leave participant data and private reasons for absence out of it. Participants can review their own arrangements. Supervisors and programmers see the work they oversee. Reviewing history never extends the right to open, edit or print the roster.</p>
+<h2 id="what-teams-do-today">What Teams do today<a class="anchor" href="#what-teams-do-today" aria-label="Link to What Teams do today">#</a></h2>
+<p>The current <a href="../workflows.md">Team workflow</a> groups members and available locations. The <a href="../database-rls.md#permissions">database permissions</a> let full-time owners and members read their Team's sessions. The session creator controls session details and the schematic. <a href="../../backend/internal/http/handlers/instructor.go">Instructor View</a> finds active classes linked to the signed-in account.</p>
+<p>Coverage today applies to a session for a Toronto calendar date. The <a href="../../frontend/src/features/decksupervisor/Team/Team.logic.ts">coverage picker</a> lists teammates, though the database share rule does not require team membership. A recipient can contribute notes and reports. A separate option permits roster level edits. The schematic stays read-only.</p>
+<p>Current <a href="../../backend/supabase_rls_reset.sql">database rules</a> let all signed-in users read request assignments and all full-time users change them. The proposed design would check the assignment's centre and program as well.</p>
+<h2 id="what-a-returning-employee-sees">What a returning employee sees<a class="anchor" href="#what-a-returning-employee-sees" aria-label="Link to What a returning employee sees">#</a></h2>
+<p>Under <a href="decisions.html#q7-identity-and-sign-in-policy">D10</a> and <a href="decisions.html#q6-database-strategy">D11</a>, Jo keeps an independent DeckSupervisor account and its verified link to Jo's staff identity. Jo's former Team, classes and coverage arrangements stay in the old system. Signing in before any new assignment should show an explanation that no shifts are assigned.</p>
+<p>When Jo is assigned two classes at Cedar, only those classes become available. A former programmer needs a fresh appointment and management assignment before overseeing the centre.</p>
+<h2 id="example-access-matrix">Example access matrix<a class="anchor" href="#example-access-matrix" aria-label="Link to Example access matrix">#</a></h2>
+<p>Apply the following limits to the selected workspace and assignment. A person with several roles chooses the duty they are performing. For a programmer at another computer, <a href="decisions.html#q1-rosters-on-another-device">D8</a> makes schedules and totals immediately available. A named roster requires a new local import or an explicit handoff.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Person</th>
+<th>Scope</th>
+<th>Actions</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Person">Central admin</td>
+<td data-label="Scope">Account administration</td>
+<td data-label="Actions">Appoint and revoke programmers, revoke citywide supervisor status</td>
+<td data-label="Limits">This role alone grants no operational or roster access.</td>
+</tr>
+<tr>
+<td data-label="Person">Programmer</td>
+<td data-label="Scope">Assigned centre or family and program together</td>
+<td data-label="Actions">Manage staffing, Teams and schedules, designate supervisors, review coverage and totals, publish <a href="frontend.html#two-kinds-of-reports">session report templates</a> within that scope</td>
+<td data-label="Limits">Names require an explicit handoff or reimport. Other program areas stay separate.</td>
+</tr>
+<tr>
+<td data-label="Person">Supervisor</td>
+<td data-label="Scope">Own sessions and assigned shifts</td>
+<td data-label="Actions">Link instructors, manage rosters, contacts, printing and exports, arrange own coverage, review and intervene in coverage</td>
+<td data-label="Limits">No authority over other shifts from citywide eligibility alone.</td>
+</tr>
+<tr>
+<td data-label="Person">Instructor</td>
+<td data-label="Scope">Own tools and assigned classes</td>
+<td data-label="Actions">Plan lessons, see assigned names when available, take attendance, mark skills, print class sheets and arrange own coverage</td>
+<td data-label="Limits">No staff-wide roster edits, contact lists, medical details or bulk exports.</td>
+</tr>
+<tr>
+<td data-label="Person">Substitute</td>
+<td data-label="Scope">Accepted work and access window</td>
+<td data-label="Actions">Perform the covered role's duties for the selected shift or meetings</td>
+<td data-label="Limits">A supervisor covering an instructor uses instructor rights for those meetings.</td>
+</tr>
+<tr>
+<td data-label="Person">Regular staff without a duty</td>
+<td data-label="Scope">Personal account and applicable Teams</td>
+<td data-label="Actions">Use personal tools and respond to offers</td>
+<td data-label="Limits">Membership alone never opens a shift.</td>
+</tr>
+<tr>
+<td data-label="Person">Guest</td>
+<td data-label="Scope">Open page only</td>
+<td data-label="Actions">Use local tools, import a CSV and print from the current page</td>
+<td data-label="Limits">No saving, collaboration, transfer or recovery.</td>
+</tr>
+<tr>
+<td data-label="Person">Signed-in planning collaborator</td>
+<td data-label="Scope">Explicitly shared plan</td>
+<td data-label="Actions">Use the actions permitted for that plan</td>
+<td data-label="Limits">Signing in alone grants no participant or contact access.</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="checks-for-the-proposed-model">Checks for the proposed model<a class="anchor" href="#checks-for-the-proposed-model" aria-label="Link to Checks for the proposed model">#</a></h2>
+<ul>
+<li>A new Instructor cannot open Jo's class through a direct link. Linking the account to a staff record or marking that employee as a Supervisor still leaves the class closed.</li>
+<li>The North Swimming programmer can manage both pools. A family report for that programmer excludes Camps, including its totals.</li>
+<li>A regular on the North list without an assignment cannot open a Birch shift from a saved link.</li>
+<li>When Saturday morning coverage ends, Alex remains eligible to supervise Swimming citywide and keeps the Cedar class assignment. Opening Saturday afternoon or next Saturday at Lake requires a new assignment or coverage. The Swimming designation gives Alex no authority to supervise Skating or Camps.</li>
+<li>Sam can open Jo's two classes. A direct link to the neighbouring class or the shift's supervisor tools fails.</li>
+<li>After coverage ends, Alex and Sam cannot reopen the covered work through saved links. The responsible supervisors and programmers can still trace both arrangements within their own programs and centres. The North Camps programmer sees neither.</li>
+</ul>
+<h2 id="checks-for-staffing-changes">Checks for staffing changes<a class="anchor" href="#checks-for-staffing-changes" aria-label="Link to Checks for staffing changes">#</a></h2>
+<p>Test a programmer leaving their management role. The former programmer can no longer revoke the designation. A central admin can. Repeat for removal from just one Team and verify independent schedule links still work.</p>
+<p>Test pending, declined, expired, cancelled and replaced offers. Include late acceptance and a mid-shift replacement. Confirm the old substitute loses access and the new one sees only their assigned work. Test an Instructor printing a class sheet without contact fields, and a guest attempting to save, collaborate or recover after refresh.</p></article>
+<nav class="pager" aria-label="Continue reading"><a rel="prev" href="decisions.html"><small>← Previous</small>Decision record</a><a rel="next" href="frontend.html"><small>Next →</small>Workflows and modules</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p class="label">On this page</p><a href="#who-can-assign-roles">Who can assign roles</a><a href="#accounts-schedules-and-teams">Accounts, schedules and Teams</a><a href="#how-staffing-works">How staffing works</a><a href="#a-saturday-in-the-north-family">A Saturday in the North family</a><a href="#reviewing-coverage-after-a-shift">Reviewing coverage after a shift</a><a href="#what-teams-do-today">What Teams do today</a><a href="#what-a-returning-employee-sees">What a returning employee sees</a><a href="#example-access-matrix">Example access matrix</a><a href="#checks-for-the-proposed-model">Checks for the proposed model</a><a href="#checks-for-staffing-changes">Checks for staffing changes</a>
+<a class="top-link" href="#content">Back to top ↑</a></nav>
+</div>
+<dialog aria-label="Search the architecture guide">
+<div class="search-box"><input type="search" id="query" placeholder="Search all chapters" aria-label="Search all chapters" autocomplete="off" spellcheck="false">
+<button id="close" aria-label="Close search">Esc</button></div>
+<div id="results"></div>
+</dialog>
+</body>
+</html>

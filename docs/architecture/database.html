@@ -1,0 +1,218 @@
+<!doctype html>
+<!-- Generated from database.md by build.py. Edit Markdown, then rebuild. -->
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database design · DeckSupervisor</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="stylesheet" href="assets/wiki.css">
+<script src="assets/search-index.js" defer></script>
+<script src="assets/wiki.js" defer></script>
+</head>
+<body class="database">
+<a class="skip" href="#content">Skip to content</a>
+<header><div class="bar">
+<button id="menu" aria-label="Browse chapters" aria-expanded="false" aria-controls="chapters">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img src="assets/mark.png" alt="">DeckSupervisor<span>Architecture</span></a>
+<button id="find" aria-label="Search this guide" aria-haspopup="dialog">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><span>Search this guide</span><kbd>/</kbd></button>
+<a class="source" href="database.md" title="Open Markdown source" aria-label="Open Markdown source">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg><span>Markdown</span></a>
+<button id="print" title="Print this chapter" aria-label="Print this chapter">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg></button>
+</div></header>
+<div class="layout">
+<nav id="chapters" aria-label="Chapters"><p class="label">Start here</p><a href="index.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/></svg><span>Overview</span></a><a href="decisions.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 4H5v17h14V4h-4 M9 3h6v4H9z M8.5 13l2.5 2.5 5-5"/></svg><span>Decision record</span></a><p class="label">Design</p><a href="staffing.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 21v-2a6 5 0 0 1 12 0v2 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3 3 0 0 1 0 6 M17 14q4 1 4 5v2"/></svg><span>Staffing and access</span></a><a href="frontend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><span>Workflows and modules</span></a><a href="privacy.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8.6 11.5l2.3 2.4 4.6-5"/></svg><span>Customer data and privacy</span></a><p class="label">System</p><a href="backend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 4h18v6H3z M3 14h18v6H3z M6 7h2m-2 10h2"/></svg><span>Backend and integrations</span></a><a href="database.html" aria-current="page"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"/></svg><span>Database design</span></a><a href="authentication.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg><span>Authentication and sessions</span></a><p class="label">Implementation</p><a href="delivery.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 22V3m0 1q4-3 8-1t7 0v10q-4 2-8 0t-7 1"/></svg><span>Delivery and verification</span></a><a href="handoff.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 3h6v5H9z M12 8v5M5 17v-4h14v4M2 17h6v5H2z M16 17h6v5h-6z"/></svg><span>Agent handoff</span></a>
+<div class="edition"><span>Implementation plan</span><a href="decisions.html">Review decisions →</a></div>
+</nav>
+<main id="content" tabindex="-1">
+<div class="eyebrow">System <span>/</span> 07</div>
+<article><h1 id="database-design">Database design</h1>
+<p>Two Saturday Swimming sessions need seven and five report cards. The same instructor teaches both. A substitute covers the morning only. Can the programmer see twelve cards, check who covered the morning and leave the afternoon unchanged?</p>
+<p class="note resolved"><strong>Resolved · <a href="decisions.html#q6-database-strategy">D11</a>.</strong> Only accounts and verified staff identity links carry forward. The proposed PostgreSQL design authorizes no data changes or cutover.</p>
+<h2 id="what-crosses-into-the-new-schema">What crosses into the new schema<a class="anchor" href="#what-crosses-into-the-new-schema" aria-label="Link to What crosses into the new schema">#</a></h2>
+<p>Under <a href="decisions.html#q7-identity-and-sign-in-policy">D10 and D12</a>, anyone can create an independent DeckSupervisor account. Every new account gets <strong>Instructor</strong> at registration. Apply the same baseline to retained accounts as part of the proposed transition. The role alone establishes no employment, directory listing, roster link or private access. <a href="decisions.html#q6-database-strategy">D19</a> retains Supabase Auth and PostgreSQL.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Record</th>
+<th>Proposed treatment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Record">Account</td>
+<td data-label="Proposed treatment">Keep the Supabase Auth identity in place. <a href="../../backend/supabase_tables.sql"><code>profiles.id</code></a> references <code>auth.users.id</code>.</td>
+</tr>
+<tr>
+<td data-label="Record">Staff identity</td>
+<td data-label="Proposed treatment">Carry over verified account ID to staff ID links. Review conflicts. Names, emails and instructor labels alone are insufficient.</td>
+</tr>
+<tr>
+<td data-label="Record">Access</td>
+<td data-label="Proposed treatment">Establish employment status, elevated roles, management scopes, regular lists and duties afresh. Ignore previous account types and Team ownership.</td>
+</tr>
+<tr>
+<td data-label="Record">Operational data</td>
+<td data-label="Proposed treatment">Recreate centres, programs and schedules. Leave old sessions, reports, Results, shares and grants behind. Deleting records after retiring the old service requires separate authorization.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Example.</strong> One login linked to three <a href="../../backend/supabase_session_instructors.sql">session instructor entries</a> can yield one verified staff link and zero class assignments. Check the optional <code>account_id</code> against the staff identity before accepting any match.</p>
+<h3 id="one-migration-history">One migration history<a class="anchor" href="#one-migration-history" aria-label="Link to One migration history">#</a></h3>
+<p>Use versioned <a href="https://supabase.com/docs/guides/deployment/database-migrations">PostgreSQL migrations</a> for application tables, indexes, functions, grants and row policies. The database owner orders the changes and reviews other workers' proposals. Keep historical SQL available to reproduce the reference system. Disable automatic creation of framework auth or session tables in the application schema. A clean environment should have a single command to build the new schema from an empty application database with local Supabase prerequisites.</p>
+<p>Check both a fresh install and an upgrade from the preceding migration. Replay the same synthetic identity import twice and verify stable counts. A conflicting link stays out of the approved mapping. Prove that old Team membership, tablet grants and sessions cannot authorize access in the new system.</p>
+<h2 id="what-the-current-records-can-tell-us">What the current records can tell us<a class="anchor" href="#what-the-current-records-can-tell-us" aria-label="Link to What the current records can tell us">#</a></h2>
+<p>This review covers website revision <code>69061f9</code>. Production records and settings were outside its scope.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Current records</th>
+<th>What a redesign must account for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Current records"><a href="../../backend/supabase_tables_update.sql">Sessions</a> can have several location labels and no Team.</td>
+<td data-label="What a redesign must account for">Distinguish pools within a centre from separate centres.</td>
+</tr>
+<tr>
+<td data-label="Current records"><a href="../../backend/supabase_session_instructors.sql">Session instructors</a> can lack accounts. <a href="../../backend/supabase_schema_reconcile.sql">Shares</a> identify a session, date and recipient.</td>
+<td data-label="What a redesign must account for">A dated share alone cannot identify the original duty or lessons covered.</td>
+</tr>
+<tr>
+<td data-label="Current records"><a href="../../backend/internal/http/handlers/app_data.go#L533">SyncReportCards</a> clears rows by label, weekday, author and Team before inserting replacements.</td>
+<td data-label="What a redesign must account for">Both Saturday sessions can match that deletion. The <a href="backend.html#two-sessions-on-the-same-weekday">database trial</a> illustrates the key collision.</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="proposed-relationships">Proposed relationships<a class="anchor" href="#proposed-relationships" aria-label="Link to Proposed relationships">#</a></h2>
+<h3 id="role-catalogue">Role catalogue<a class="anchor" href="#role-catalogue" aria-label="Link to Role catalogue">#</a></h3>
+<p>For <a href="decisions.html#q2-permissions-and-coverage">D13 and D14</a>, maintain a short list of role codes, much like an enum. Store each code once in <code>roles(code, label)</code>. The code is stable even if the display name changes. Use <code>program_roles(program_id, role_code)</code> to list the roles each program uses for duties. Keep central administration separate from program duties.</p>
+<p>A single <code>account_type</code> value would lose information when someone supervises Swimming and teaches Skating. Keep their Instructor default on the account. Record their additional appointments separately.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Role code</th>
+<th>Who grants it</th>
+<th>Proposed authorization check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Role code"><code>instructor</code></td>
+<td data-label="Who grants it">Automatic account default</td>
+<td data-label="Proposed authorization check">Permit personal work directly. For someone else's schedule require an active instructor assignment or coverage of the meeting. Team membership is optional.</td>
+</tr>
+<tr>
+<td data-label="Role code"><code>supervisor</code></td>
+<td data-label="Who grants it">A programmer designates a part-time staff member.</td>
+<td data-label="Proposed authorization check">Permit eligible supervisors to create independent sessions. Require responsibility for a session or an assigned or covered shift to open existing work.</td>
+</tr>
+<tr>
+<td data-label="Role code"><code>programmer</code></td>
+<td data-label="Who grants it">Central administrator</td>
+<td data-label="Proposed authorization check">Check place and program together for management actions, including designating supervisors.</td>
+</tr>
+<tr>
+<td data-label="Role code"><code>central_admin</code></td>
+<td data-label="Who grants it">Separate, audited initial setup</td>
+<td data-label="Proposed authorization check">Appoint or revoke programmers and resolve citywide supervisor revocations. Grant no automatic roster access.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Appointments.</strong> Each <code>staff_roles</code> row records the staff ID, role code, grantor, effective dates and applicable scope. Keep a record of revocations. For a programmer, link each place and program pair to that appointment. Record the appointing programmer and original scope on each supervisor designation. Allow the original programmer to revoke it only while still responsible. A central admin may also revoke it. Removing an individual Team membership has no such effect.</p>
+<p><strong>Swimming supervisors.</strong> Under <a href="decisions.html#q2-permissions-and-coverage">D15</a>, eligibility applies citywide across centres and families. Allow one active designation per <code>(staff_id, program_id, role_code)</code> for Swimming supervisors. Record the appointing programmer without limiting eligibility to that programmer's locations. Opening a shift still requires an assignment or coverage. Eligibility rules for other programs remain open.</p>
+<p><strong>Adding a role.</strong> For example, add <code>camp_group_leader</code> to the catalogue and associate it with Camps. Specify who can grant it, which actions it permits and how a group assignment limits those actions. Keep those rules in reviewed code. Until defined, the new role grants nothing. Test that a leader can check in an assigned group and cannot open another group or a Swimming roster. No account column or change to existing roles is needed.</p>
+<h3 id="shifts-and-assignments">Shifts and assignments<a class="anchor" href="#shifts-and-assignments" aria-label="Link to Shifts and assignments">#</a></h3>
+<p><a href="assets/schedule.svg"><img alt="Proposed relationships from centre and program to sessions, shifts, duties and coverage history. Each class meeting belongs to a class and a dated shift." src="assets/schedule.svg"></a></p>
+<p>Arrows point to dependent records. The dashed line connects an instructor's duty to class meetings. Sam can cover one Saturday while Jo keeps the term assignment.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Records</th>
+<th>What one row means</th>
+<th>Rule to enforce</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Records">Staff and sign-in links</td>
+<td data-label="What one row means">A verified link to one citywide staff record</td>
+<td data-label="Rule to enforce">Each provider and subject pair identifies at most one employee. Retiring a link preserves duty history.</td>
+</tr>
+<tr>
+<td data-label="Records">Teams and invitations</td>
+<td data-label="What one row means">An invitation links a Team to an account. Acceptance creates a membership.</td>
+<td data-label="Rule to enforce">Handle acceptance, decline, revocation and removal independently of instructor links. An account may belong to zero or many Teams.</td>
+</tr>
+<tr>
+<td data-label="Records">Family membership and regular lists</td>
+<td data-label="What one row means">A dated centre membership or regular staff listing</td>
+<td data-label="Rule to enforce">Allow multiple regular centres or families. Listings grant no shift access.</td>
+</tr>
+<tr>
+<td data-label="Records">Management scope</td>
+<td data-label="What one row means">One programmer, centre or family, program and effective period</td>
+<td data-label="Rule to enforce">Match place and program on the same row. Use one row per program.</td>
+</tr>
+<tr>
+<td data-label="Records">Session and class</td>
+<td data-label="What one row means">A term schedule with a supervisor, centre, program, optional Team and recurring classes</td>
+<td data-label="Rule to enforce">Allow a designated supervisor to run a session without a Team. Class codes are unique within the session. Rooms and pools belong to a centre.</td>
+</tr>
+<tr>
+<td data-label="Records">Session instructor</td>
+<td data-label="What one row means">One stable schedule entry with an optional direct account link</td>
+<td data-label="Rule to enforce">A deck supervisor can link or unlink the selected account even if it has no Team or citywide staff record. Only active class assignments unlock the linked classes.</td>
+</tr>
+<tr>
+<td data-label="Records">Shift and meeting</td>
+<td data-label="What one row means">A dated work interval and a class occurrence within it</td>
+<td data-label="Rule to enforce">Require start before end. Meetings fit inside the shift and match its centre and program. A shift can span sessions.</td>
+</tr>
+<tr>
+<td data-label="Records">Duty</td>
+<td data-label="What one row means">One holder, role and shift</td>
+<td data-label="Rule to enforce">For instructors reference the schedule entry, for supervisors the active designation. Instructor meetings must belong to the shift. Preserve the original duty through substitutions.</td>
+</tr>
+</tbody>
+</table>
+</div><p>The <a href="../../backend/supabase_session_instructors.sql">current instructor projection</a> copies names into assignments, sessions and schematics. Store layout coordinates with instructor IDs and look up names for display.</p>
+<p>Cedar Swimming and Birch Camps together must deny Cedar Camps. Check the pairing in API authorization, database row policies and totals. Review scope for each new program.</p>
+<h2 id="coverage-that-can-be-reviewed-later">Coverage that can be reviewed later<a class="anchor" href="#coverage-that-can-be-reviewed-later" aria-label="Link to Coverage that can be reviewed later">#</a></h2>
+<p>Under <a href="decisions.html#q2-permissions-and-coverage">D9</a>, the absent supervisor or instructor arranges their own replacement. Link the original duty to a different eligible substitute account, the covered interval and any covered meetings. An instructor with a direct class link can arrange their own coverage without a Team or a separate employee record. Keep the named account distinct from any staff directory entry. For supervisor coverage require a current Swimming designation. Allow citywide substitutes. Check the arranger holds the duty and prevent overlapping replacements for the same work.</p>
+<p>Log each version, actor and timestamp. Responsible supervisors and programmers can review changes later without reopening roster access. In the <a href="staffing.html#a-saturday-in-the-north-family">Saturday example</a>, Alex loses access to the Lake shift when coverage ends and remains eligible to supervise Swimming citywide. The afternoon and next week's duties stay unchanged.</p>
+<p><strong>Acceptance and time.</strong> Under <a href="decisions.html#q2-permissions-and-coverage">D25</a> only the named substitute accepts the pending request. Verify the current version, assignment and eligibility in the same transaction. Store the shift's centre time zone and absolute timestamps. Compute the start as the later of acceptance and 30 minutes before the shift. The end is 30 minutes after the scheduled shift, exclusive. Reject expired offers. Recheck eligibility when work opens or changes. A 9 a.m. to noon shift opens at 8:30 a.m. for an early acceptance and closes at 12:30 p.m. Test late acceptance, midnight, daylight saving changes and competing replacements.</p>
+<p><strong>Changes and cancellation.</strong> Before the scheduled start, either participant may cancel, including during the preparation window. An authorized supervisor or programmer responsible for the work may intervene at any time. Preserve the old event and end the old access before a replacement takes effect. Each new substitute must accept. A cancellation or revocation closes online access immediately, invalidates outstanding handoffs and prevents stale tabs from saving. An offline device must enforce the cached end time and the <a href="privacy.html#proposed-lifecycle-for-a-shift">outage limit</a>, then recheck on reconnect. A historical correction never creates new access to a past shift.</p>
+<h2 id="program-content-and-reports">Program content and reports<a class="anchor" href="#program-content-and-reports" aria-label="Link to Program content and reports">#</a></h2>
+<p>Version curriculum, activities, report card PDFs and field mappings by program. Link each mapping to its exact PDF and curriculum versions. A Camps shift can have duties without a class, curriculum or report card.</p>
+<p>Under <a href="decisions.html#q2-permissions-and-coverage">D32</a>, a session report template belongs to a program and exactly one centre or family. Store the author's identity separately. Ending an appointment leaves the template, versions and submissions in place. Check current responsibility for the full scope on every draft change and publication. Prevent a single-centre programmer from publishing to the whole family.</p>
+<p>Use a stable template ID with uniquely numbered, immutable published versions. Publish atomically and reject stale concurrent drafts. Version the ordered fields, types, labels, choices and validation rules together. Bind submissions to their session, author and exact version. Reject mismatched program or location scopes. Check current access on preview, retrieval and export, then render the recorded version. Limit identifying <a href="../../backend/internal/http/handlers/staff_entries.go">free text</a>.</p>
+<p>Save one nonnegative card count per session and session instructor, with author and revision for audit. Check revision and assignment completeness before replacing totals atomically. A confirmed empty set clears only that session. Test that seven and five still total twelve after a change of author.</p>
+<h2 id="participant-identity-and-results-after-launch">Participant identity and Results after launch<a class="anchor" href="#participant-identity-and-results-after-launch" aria-label="Link to Participant identity and Results after launch">#</a></h2>
+<p>Use opaque enrolment IDs scoped to class and session for groups, level edits and marks. Exclude participant names and contacts. Protect matching hashes. Under <a href="privacy.html#boundaries-for-an-explicit-handoff">D8</a>, authorized programmers get schedules and totals immediately on another device. Names require local reimport or explicit handoff.</p>
+<p>For sessions created after launch, use the <a href="../results-sync-contract.md">Results contract</a> to keep dataset, course, source, class and enrolment IDs stable across reimports. Preserve inactive enrolments and corrected aliases. Keep revision history, deletions, conflict decisions and unique operation receipts per session so retries apply once. Check new <a href="../../backend/internal/http/handlers/results_sharing.go">tablet grants</a> against expiry, revocation and current assignments. Keep <a href="../../backend/supabase_results_outcomes.sql">website outcomes</a> out of tablet responses.</p>
+<h3 id="short-lived-customer-data">Short-lived customer data<a class="anchor" href="#short-lived-customer-data" aria-label="Link to Short-lived customer data">#</a></h3>
+<p>Keep recovery key records separate from roster content and from <a href="privacy.html#proposed-lifecycle-for-a-shift">pending edits</a>. A transfer needs a random reference, sender and recipient accounts, the exact work and field scope, permission references, creation and expiry times, claim or revocation time and a reference to protected temporary content. Keep names and payloads out of permanent audit history. Constrain expiry to at most 15 minutes from creation. A conditional claim must require an unused, unrevoked, unexpired transfer and valid permissions in the same transaction. Serialize cancellation, access changes and claims. Test two simultaneous claims and expiry even with cleanup paused.</p>
+<h2 id="rehearse-the-transition">Rehearse the transition<a class="anchor" href="#rehearse-the-transition" aria-label="Link to Rehearse the transition">#</a></h2>
+<ol>
+<li>Repeat an interrupted transfer in an isolated PostgreSQL schema. Check duplicate and conflicting links. A new public account and a former Team owner both start as Instructor with no private access.</li>
+<li>Have an administrator appoint a programmer who designates a part-time Swimming supervisor. Deny self-promotion, programmer appointments by peers and unassigned shifts. Test both Saturday sessions. Cover a shift in another family with the same designation. Verify expiry ends shift access while preserving eligibility. Deny access to Camps based on the Swimming designation or an unmapped Camps role.</li>
+<li>Reject old browser sessions, share codes, tablet grants and queued uploads. Show unsent edits. Retry a new edit and verify it applies once.</li>
+<li>Rehearse pausing writes and switching back. Protect any new work during recovery. Use the <a href="delivery.html">delivery checks</a> to verify isolation between systems.</li>
+</ol></article>
+<nav class="pager" aria-label="Continue reading"><a rel="prev" href="backend.html"><small>← Previous</small>Backend and integrations</a><a rel="next" href="authentication.html"><small>Next →</small>Authentication and sessions</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p class="label">On this page</p><a href="#what-crosses-into-the-new-schema">What crosses into the new schema</a><a href="#what-the-current-records-can-tell-us">What the current records can tell us</a><a href="#proposed-relationships">Proposed relationships</a><a href="#coverage-that-can-be-reviewed-later">Coverage that can be reviewed later</a><a href="#program-content-and-reports">Program content and reports</a><a href="#participant-identity-and-results-after-launch">Participant identity and Results after launch</a><a href="#rehearse-the-transition">Rehearse the transition</a>
+<a class="top-link" href="#content">Back to top ↑</a></nav>
+</div>
+<dialog aria-label="Search the architecture guide">
+<div class="search-box"><input type="search" id="query" placeholder="Search all chapters" aria-label="Search all chapters" autocomplete="off" spellcheck="false">
+<button id="close" aria-label="Close search">Esc</button></div>
+<div id="results"></div>
+</dialog>
+</body>
+</html>

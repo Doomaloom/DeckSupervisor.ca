@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- Generated from authentication.md by build.py. Edit Markdown, then rebuild. -->
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authentication and sessions · DeckSupervisor</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="stylesheet" href="assets/wiki.css">
+<script src="assets/search-index.js" defer></script>
+<script src="assets/wiki.js" defer></script>
+</head>
+<body class="authentication">
+<a class="skip" href="#content">Skip to content</a>
+<header><div class="bar">
+<button id="menu" aria-label="Browse chapters" aria-expanded="false" aria-controls="chapters">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img src="assets/mark.png" alt="">DeckSupervisor<span>Architecture</span></a>
+<button id="find" aria-label="Search this guide" aria-haspopup="dialog">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><span>Search this guide</span><kbd>/</kbd></button>
+<a class="source" href="authentication.md" title="Open Markdown source" aria-label="Open Markdown source">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg><span>Markdown</span></a>
+<button id="print" title="Print this chapter" aria-label="Print this chapter">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg></button>
+</div></header>
+<div class="layout">
+<nav id="chapters" aria-label="Chapters"><p class="label">Start here</p><a href="index.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/></svg><span>Overview</span></a><a href="decisions.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 4H5v17h14V4h-4 M9 3h6v4H9z M8.5 13l2.5 2.5 5-5"/></svg><span>Decision record</span></a><p class="label">Design</p><a href="staffing.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 21v-2a6 5 0 0 1 12 0v2 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3 3 0 0 1 0 6 M17 14q4 1 4 5v2"/></svg><span>Staffing and access</span></a><a href="frontend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><span>Workflows and modules</span></a><a href="privacy.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8.6 11.5l2.3 2.4 4.6-5"/></svg><span>Customer data and privacy</span></a><p class="label">System</p><a href="backend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 4h18v6H3z M3 14h18v6H3z M6 7h2m-2 10h2"/></svg><span>Backend and integrations</span></a><a href="database.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"/></svg><span>Database design</span></a><a href="authentication.html" aria-current="page"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg><span>Authentication and sessions</span></a><p class="label">Implementation</p><a href="delivery.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 22V3m0 1q4-3 8-1t7 0v10q-4 2-8 0t-7 1"/></svg><span>Delivery and verification</span></a><a href="handoff.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 3h6v5H9z M12 8v5M5 17v-4h14v4M2 17h6v5H2z M16 17h6v5h-6z"/></svg><span>Agent handoff</span></a>
+<div class="edition"><span>Implementation plan</span><a href="decisions.html">Review decisions →</a></div>
+</nav>
+<main id="content" tabindex="-1">
+<div class="eyebrow">System <span>/</span> 08</div>
+<article><h1 id="authentication-and-sessions">Authentication and sessions</h1>
+<p><strong>Partly up to date.</strong> DeckSupervisor keeps sign-in tokens out of application JavaScript and separates password recovery from ordinary sign-in. The target protects shared computers between shifts and strengthens passwords and recovery. No account type will require a second factor.</p>
+<h2 id="personal-decksupervisor-accounts">Personal DeckSupervisor accounts<a class="anchor" href="#personal-decksupervisor-accounts" aria-label="Link to Personal DeckSupervisor accounts">#</a></h2>
+<p>Under <a href="decisions.html#q7-identity-and-sign-in-policy">D10 and D12</a>, <strong>anyone can register and everyone receives the Instructor role at signup</strong>. Each person uses an independent DeckSupervisor account without employer single sign-on. <a href="decisions.html#q6-database-strategy">D19</a> keeps Supabase Auth as the sign-in provider. Laravel Go verifies the session and applies the app's staffing rules.</p>
+<p><strong>Proposed access limits.</strong> Instructor status begins even if email confirmation is pending. As an implementation default, verify control of the email address before shared access. A verified address alone gives no staff authority. <a href="staffing.html#accounts-schedules-and-teams">D21</a> allows account use without joining a Team. Registration alone creates no staff directory link or entitlement to other people's schedules. A deck supervisor can link an instructor directly to their assigned classes. A programmer can separately invite the person to a Team. Signing in, accepting an invitation and linking classes remain independent operations.</p>
+<p>Under <a href="decisions.html#q6-database-strategy">D11</a>, only accounts and verified staff identity links carry into a <a href="database.html">new schema</a>. The proposal gives each retained account a fresh Instructor role. Elevated roles, assignments, tablet grants and operational records do not carry over. No migration or account changes are authorized.</p>
+<p><strong>Proposed implementation.</strong> Have the server assign Instructor exactly once per provider and account ID, including when signup retries. Ignore role requests in <a href="https://supabase.com/docs/guides/database/postgres/row-level-security">user-editable metadata</a>. Keep schedule links independent of Team membership. The <a href="../../backend/supabase_tables.sql">profile schema</a> makes email unique, but matching addresses alone cannot establish a staff link.</p>
+<p><strong>Test with synthetic accounts.</strong> Repeat signup, confirm email and reset the password. Check for one Instructor role and no shared records at each step. Repeat with a retained former programmer. Their verified staff link should survive without restoring elevated access.</p>
+<h2 id="what-the-review-establishes">What the review establishes<a class="anchor" href="#what-the-review-establishes" aria-label="Link to What the review establishes">#</a></h2>
+<p>At <code>69061f9</code>, 12 focused frontend tests and 21 Go service and handler tests passed with local fixtures. The disposable PostgreSQL permissions and rollback suite also passed. They cover <a href="../../frontend/src/lib/authClient.test.ts">background refresh</a>, <a href="../../backend/internal/http/handlers/auth_outage_test.go">provider outages</a>, <a href="../../backend/internal/http/handlers/auth_test.go">sign-out</a> and <a href="../../backend/internal/http/handlers/recovery_test.go">recovery</a>. The review did not inspect production. NIST and <a href="https://owasp.org/www-project-application-security-verification-standard/">OWASP ASVS 5.0</a> provide benchmarks for <a href="decisions.html#q7-identity-and-sign-in-policy">Q7</a>. City requirements still need confirmation.</p>
+<p><strong>Before a future rollout, verify the hosted configuration.</strong> The local branch uses isolated fixtures and records hosted settings as unverified. Check registration against D12. Record confirmation requirements, password rules, enabled factors, token and session lifetimes, rate limits, reset templates and allowed redirects. Compare deployed database policies with the SQL in this repository. Keep secrets out of the record.</p>
+<h2 id="first-priority-shared-computers">First priority · Shared computers<a class="anchor" href="#first-priority-shared-computers" aria-label="Link to First priority · Shared computers">#</a></h2>
+<p>The <a href="../../frontend/src/shared/pages/SignIn/SignIn.component.tsx">sign-in form</a> offers email and password registration and sign-in. <a href="../../backend/internal/http/handlers/auth.go">Go</a> sends credentials to Supabase and returns user and expiry details to JavaScript. The <a href="../../backend/internal/services/auth/service.go">authentication service</a> checks the user with Supabase and can refresh the session. It sets HttpOnly, SameSite=Lax cookies, with Secure conditional on HTTPS detection.</p>
+<p>The refresh cookie gets another 30 days when reissued. An <a href="../../frontend/src/lib/authClient.ts">open tab</a> schedules a session check after access expiry, even if the user walked away. <a href="https://supabase.com/docs/guides/auth/sessions">Supabase inactivity</a> measures time between refreshes. An unattended tab can therefore keep a session alive.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Proposed change and acceptance check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Risk">A second employee inherits an open shift</td>
+<td data-label="Proposed change and acceptance check">Enforce <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">idle and absolute limits on the server</a>. Exclude background refresh from user activity. Leave two tabs unattended through a refresh. Both must lock and require fresh verification. Apply the <a href="privacy.html#proposed-lifecycle-for-a-shift">10-minute idle lock, 15-minute offline lock and 8-hour maximum roster recovery window</a>.</td>
+</tr>
+<tr>
+<td data-label="Risk">Sign-out is interrupted</td>
+<td data-label="Proposed change and acceptance check">The browser clears in-memory identity even if the request fails. Go attempts local provider sign-out and ignores provider errors. Lock immediately, clear roster copies, isolate encrypted pending edits under D30 and retry unresolved sign-out before restoring access. Disconnect during logout, reload, reconnect and switch users. No old roster should appear.</td>
+</tr>
+<tr>
+<td data-label="Risk">Two requests refresh at once</td>
+<td data-label="Proposed change and acceptance check">The <a href="../../backend/internal/services/supabase/client.go">data client</a> discards a rotated refresh token while the session handler writes cookies. Coordinate refresh and cookie updates. Test simultaneous requests from two tabs at expiry and a late response after logout.</td>
+</tr>
+</tbody>
+</table>
+</div><p>The <a href="../../backend/cmd/server/main.go">server</a> allows cross-origin browser access for localhost. The <a href="../../backend/internal/http/router.go">router</a> shows no central check against cross-site request forgery. Test <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html">server-side origin checks and anti-forgery tokens</a> on browser changes, including sign-in. Handle tablet credentials separately. Verify Secure cookies through the proxy, prevent caching of session responses and reject changes from untrusted origins.</p>
+<h2 id="second-priority-passwords-and-recovery">Second priority · Passwords and recovery<a class="anchor" href="#second-priority-passwords-and-recovery" aria-label="Link to Second priority · Passwords and recovery">#</a></h2>
+<p>The <a href="../../frontend/src/shared/pages/ResetPassword/ResetPassword.component.tsx">reset form</a> and <a href="../../backend/internal/http/handlers/recovery.go">Go handler</a> set a six-character minimum. Registration delegates password policy to Supabase. The provider may reject passwords that pass these local checks.</p>
+<p>Use <a href="https://pages.nist.gov/800-63-4/sp800-63b.html">NIST SP 800-63B-4, section 3.1.1</a> as the baseline. Require 15 characters wherever a password alone can sign someone in. The eight-character minimum applies only when a second factor is always required. Support at least 64 characters, spaces, paste and password managers. Reject common, predictable and compromised passwords. Avoid mandatory character combinations and routine password changes. Require a change if there is evidence of compromise. Check <a href="https://supabase.com/docs/guides/auth/password-security">provider capabilities</a> and test identical rules at registration and reset, including long Unicode passphrases.</p>
+<p>Keep the generic recovery reply, <a href="../../backend/internal/services/auth/recovery.go">server-selected redirect</a>, encrypted recovery cookie and <a href="../../backend/supabase_recovery.sql">single-use grant</a>. The grant lasts at most 15 minutes after verification. The original email link has its own provider lifetime.</p>
+<ul>
+<li>Recovery counters live in one Go process. Verify <a href="https://supabase.com/docs/guides/auth/rate-limits">provider rate limits</a> behind the proxy and coordinate account throttling across instances. Check that several staff sharing one connection can still sign in.</li>
+<li>The <a href="../../frontend/src/shared/pages/ResetPassword/ResetPassword.logic.ts">reset page</a> removes the link secret after verification. Exclude it from logs, analytics and referrers. Test <a href="https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html">consistent responses and timing</a>, concurrent submissions, expired links and a reset notification to the account owner.</li>
+<li>After a successful reset, Go requests sign-out on every device and ignores provider errors. <a href="https://supabase.com/docs/guides/auth/signout">Issued access tokens can outlive sign-out</a>. Verify earlier sessions and outstanding recovery grants lose access after reset, including on a second device. Require a live session check for sensitive actions.</li>
+</ul>
+<h2 id="third-priority-stronger-sign-in">Third priority · Stronger sign-in<a class="anchor" href="#third-priority-stronger-sign-in" aria-label="Link to Third priority · Stronger sign-in">#</a></h2>
+<p class="note resolved"><strong>Resolved · <a href="decisions.html#q7-identity-and-sign-in-policy">D23</a>.</strong> No Instructor, supervisor, programmer or central admin must enrol in MFA. Keep password sign-in available for every role. No personal phone, hardware key or second-factor enrolment is a condition of using the app.</p>
+<p><strong>Tradeoff.</strong> A stolen password can let another person sign in. A password-only flow lacks the <a href="https://pages.nist.gov/800-63-4/sp800-63b.html">phishing resistance of a cryptographic authenticator</a>. For the implementation, require a recent password check for sensitive account changes and elevated appointments. Rate-limit retries, notify the account owner of security changes, log role changes without confidential contents and revoke affected sessions after recovery. A password recheck is still one factor.</p>
+<p>Test all four roles without MFA enrolment. Verify that recovery preserves current permissions and never reactivates a removed assignment. Respect any existing provider factors on retained accounts. Check the actual provider settings before rollout. Never silently disable an enrolled factor or claim the site meets a two-factor standard.</p>
+<h2 id="who-can-work-a-shift">Who can work a shift<a class="anchor" href="#who-can-work-a-shift" aria-label="Link to Who can work a shift">#</a></h2>
+<p>Today <a href="../../frontend/src/app/AuthContext.tsx">React</a> exposes both workflows to both account types. <a href="../../backend/supabase_instructor.sql">Database policies</a> check session editing rights or active instructor links for class reads.</p>
+<p>Under <a href="decisions.html#q2-permissions-and-coverage">D13 and D14</a>, a central administrator designates programmers. Programmers can mark part-time staff as supervisors. Programs can add roles as they grow. Camps may need a different structure.</p>
+<p><strong>Proposed checks.</strong> Enforce the grant rules on the server. Store roles separately from assignments. Record who granted or revoked each role, when and for what scope. <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html">Check permissions on every request</a>. Test that someone with only the Instructor role cannot designate a programmer, a supervisor without an assignment sees no roster, the next online request reflects a revoked appointment and a new Camps role inherits no Swimming permissions.</p>
+<p>Under <a href="decisions.html#q2-permissions-and-coverage">D15</a>, Swimming supervisor eligibility applies citywide. Check the active designation and the assignment or coverage for the requested shift. Ending coverage removes access to that shift while keeping the designation. Only the appointing programmer while still responsible, or a central admin, can revoke the designation under <a href="staffing.html#accounts-schedules-and-teams">D22</a>.</p>
+<p>Under <a href="decisions.html#q2-permissions-and-coverage">D9 and D25–D27</a>, only an accepted arrangement grants substitute access. Check it on every request, including exports and handoff claims. Enforce the covered role and interval from 30 minutes before to 30 minutes after the shift. Test a cancellation after the preparation window begins. Retain the review history.</p>
+<p>A <a href="../../backend/internal/http/handlers/device_shares.go">tablet code</a> retrieves a package. It establishes no individual staff identity. <a href="../../backend/supabase_results_sync.sql">Results grants</a> default to 12 hours for reads and 30 days for uploads. As documented in the sibling tablet project's <code>README.md</code> under “Shift login and logout” at <code>a202064</code>, logout retains local work. Queued uploads can retry at another instructor's login. On reassignment or offboarding, remove affected assignments, revoke related tablet grants and verify that each access path closes. Keep pending work attributed to its original assignment and require review if authorization has ended.</p></article>
+<nav class="pager" aria-label="Continue reading"><a rel="prev" href="database.html"><small>← Previous</small>Database design</a><a rel="next" href="delivery.html"><small>Next →</small>Delivery and verification</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p class="label">On this page</p><a href="#personal-decksupervisor-accounts">Personal DeckSupervisor accounts</a><a href="#what-the-review-establishes">What the review establishes</a><a href="#first-priority-shared-computers">First priority · Shared computers</a><a href="#second-priority-passwords-and-recovery">Second priority · Passwords and recovery</a><a href="#third-priority-stronger-sign-in">Third priority · Stronger sign-in</a><a href="#who-can-work-a-shift">Who can work a shift</a>
+<a class="top-link" href="#content">Back to top ↑</a></nav>
+</div>
+<dialog aria-label="Search the architecture guide">
+<div class="search-box"><input type="search" id="query" placeholder="Search all chapters" aria-label="Search all chapters" autocomplete="off" spellcheck="false">
+<button id="close" aria-label="Close search">Esc</button></div>
+<div id="results"></div>
+</dialog>
+</body>
+</html>

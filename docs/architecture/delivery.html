@@ -1,0 +1,179 @@
+<!doctype html>
+<!-- Generated from delivery.md by build.py. Edit Markdown, then rebuild. -->
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery and verification · DeckSupervisor</title>
+<link rel="icon" href="assets/mark.png">
+<link rel="stylesheet" href="assets/wiki.css">
+<script src="assets/search-index.js" defer></script>
+<script src="assets/wiki.js" defer></script>
+</head>
+<body class="delivery">
+<a class="skip" href="#content">Skip to content</a>
+<header><div class="bar">
+<button id="menu" aria-label="Browse chapters" aria-expanded="false" aria-controls="chapters">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<a class="brand" href="index.html"><img src="assets/mark.png" alt="">DeckSupervisor<span>Architecture</span></a>
+<button id="find" aria-label="Search this guide" aria-haspopup="dialog">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6"/></svg><span>Search this guide</span><kbd>/</kbd></button>
+<a class="source" href="delivery.md" title="Open Markdown source" aria-label="Open Markdown source">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg><span>Markdown</span></a>
+<button id="print" title="Print this chapter" aria-label="Print this chapter">
+<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg></button>
+</div></header>
+<div class="layout">
+<nav id="chapters" aria-label="Chapters"><p class="label">Start here</p><a href="index.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/></svg><span>Overview</span></a><a href="decisions.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 4H5v17h14V4h-4 M9 3h6v4H9z M8.5 13l2.5 2.5 5-5"/></svg><span>Decision record</span></a><p class="label">Design</p><a href="staffing.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 21v-2a6 5 0 0 1 12 0v2 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3 3 0 0 1 0 6 M17 14q4 1 4 5v2"/></svg><span>Staffing and access</span></a><a href="frontend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><span>Workflows and modules</span></a><a href="privacy.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8.6 11.5l2.3 2.4 4.6-5"/></svg><span>Customer data and privacy</span></a><p class="label">System</p><a href="backend.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M3 4h18v6H3z M3 14h18v6H3z M6 7h2m-2 10h2"/></svg><span>Backend and integrations</span></a><a href="database.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0 M4 6v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"/></svg><span>Database design</span></a><a href="authentication.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg><span>Authentication and sessions</span></a><p class="label">Implementation</p><a href="delivery.html" aria-current="page"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M5 22V3m0 1q4-3 8-1t7 0v10q-4 2-8 0t-7 1"/></svg><span>Delivery and verification</span></a><a href="handoff.html"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 3h6v5H9z M12 8v5M5 17v-4h14v4M2 17h6v5H2z M16 17h6v5h-6z"/></svg><span>Agent handoff</span></a>
+<div class="edition"><span>Implementation plan</span><a href="decisions.html">Review decisions →</a></div>
+</nav>
+<main id="content" tabindex="-1">
+<div class="eyebrow">Implementation <span>/</span> 09</div>
+<article><h1 id="delivery-and-verification">Delivery and verification</h1>
+<p>A structural refactor must leave a swimming class and its marks intact. The proposed cutover has a different test. Under <a href="decisions.html">D10 and D11</a>, staff retain independent DeckSupervisor accounts and verified identity links. The new schema starts with no operational records or inherited access. This design authorizes no transfer, deployment or deletion.</p>
+<h2 id="what-carries-forward">What carries forward<a class="anchor" href="#what-carries-forward" aria-label="Link to What carries forward">#</a></h2>
+<p>The <a href="../frontend-refactor/frontend-refactor-and-redux-plan-2026-12.md">original frontend plan</a> and <a href="../backend-rewrite/backend-rewrite-plan-2026-12.md">original backend plan</a> surveyed <code>3d5b80f</code>. They assumed Redux Toolkit and Laravel Go respectively. Both relied on preserving the current API and running separately.</p>
+<p>The <a href="../frontend-refactor/frontend-refactor-and-redux-plan-2026-12-revised.md">revised frontend plan</a> and <a href="../backend-rewrite/backend-rewrite-plan-2026-12-revised.md">revised backend plan</a> use <code>b0e5772</code>. Keep their test repairs, small changes and comparisons against an unchanged counterpart. Use the <a href="decisions.html#q5-backend-and-delivery">selected stack</a> and the updated branch sequence when an older proposal differs. The only change through <code>69061f9</code> adds a <a href="../../frontend/src/features/results/MarkReportCardModal.test.tsx">bulk option for partly marked skills</a> and its implementation. Include it in the next baseline.</p>
+<h2 id="implementation-sequence">Implementation sequence<a class="anchor" href="#implementation-sequence" aria-label="Link to Implementation sequence">#</a></h2>
+<h3 id="1-establish-a-reference-for-the-current-system">1. Establish a reference for the current system<a class="anchor" href="#1-establish-a-reference-for-the-current-system" aria-label="Link to 1. Establish a reference for the current system">#</a></h3>
+<p>Begin with the <a href="handoff.html">agent handoff</a>. The coordinator switches the existing website checkout to a new review branch from <code>develop</code>. Follow the <a href="handoff.html#commit-as-work-progresses">commit and merge instructions</a> throughout all seven milestones. Its first milestone repairs the checks that later work depends on. Passing those repairs leaves the wider behavioural tests and HTTP comparisons below to complete.</p>
+<p>Use F0 and B0–B1 from the revised plans. Pin the website, tablet and tools. Repair checks flagged by the <a href="../frontend-refactor/frontend-refactor-and-redux-audit-2026-12.md">frontend audit</a> and <a href="../backend-rewrite/backend-rewrite-audit-2026-12.md">backend audit</a>. Complete the <a href="#attendance-print-review">attendance review</a> before editing anything print-related. Keep historical comparisons separate from the two unchanged print runs used to detect new differences. Demonstrate that a deliberately changed page or HTTP response fails comparison.</p>
+<h3 id="2-isolate-immediate-privacy-fixes">2. Isolate immediate privacy fixes<a class="anchor" href="#2-isolate-immediate-privacy-fixes" aria-label="Link to 2. Isolate immediate privacy fixes">#</a></h3>
+<p>The <a href="../../frontend/src/app/CsvImportFlowContext.tsx">import flow</a> logs filenames and student details. Remove that output in an isolated change. Exercise successful and failed imports with synthetic data, inspect diagnostics and confirm the same classes load. Use the corrected build for subsequent comparisons. Production logs, retention and database settings remain unverified.</p>
+<h3 id="3-check-structural-changes-against-the-reference">3. Check structural changes against the reference<a class="anchor" href="#3-check-structural-changes-against-the-reference" aria-label="Link to 3. Check structural changes against the reference">#</a></h3>
+<p>Move one Swimming responsibility with its tests and consumers. Keep the server fixed. Compare supervisor, instructor and Results routes, drafts, storage keys, polling and prints. Verify existing enrolments and corrections survive a tablet retry and API restart. Use the same server while organising the remaining Swimming modules and introducing Redux Toolkit. For the <a href="backend.html#qualify-one-pinned-build">Laravel Go port</a>, hold both clients fixed and compare server responses, including authentication outages. Use each established reference only within that stage. Explicitly catalogue intended differences before building the new APIs, access rules and storage lifecycle.</p>
+<h3 id="4-rehearse-the-identity-only-cutover">4. Rehearse the identity-only cutover<a class="anchor" href="#4-rehearse-the-identity-only-cutover" aria-label="Link to 4. Rehearse the identity-only cutover">#</a></h3>
+<p>Use synthetic accounts and an isolated <a href="database.html">new schema</a>. Exercise <a href="authentication.html">sign-in and recovery</a> without an organization-managed account. Reconcile account IDs and verified staff links individually. Match by stable identifiers. Hold missing or conflicting links for review, even when names or emails agree. Apply the <a href="decisions.html#q7-identity-and-sign-in-policy">Instructor default</a> afresh. An unlinked account gets no staff access. Confirm disabled accounts stay disabled.</p>
+<p>Interrupt and repeat the transfer. Check for missing or duplicate identities and verify zero inherited roles, Teams, assignments, shares, schedules, rosters, Results or reports. Test a one-time setup for an independently verified central admin. Test that the first public registrant cannot claim it. Create responsibilities afresh and test denied access before granting each scope.</p>
+<p>Rehearse pausing old writes and accounting for pending work before switching systems. Reject old sessions, recovery links, tablet grants and queued writes at the new service. Test a stale tab, a shared browser with <a href="../../frontend/src/lib/storage.ts">legacy roster data</a> and a disconnected tablet returning under another instructor. Keep old local copies isolated. Flag unresolved edits for review in the original system. Never silently discard them or replay them into new classes.</p>
+<h3 id="5-verify-fresh-work-in-the-new-schema">5. Verify fresh work in the new schema<a class="anchor" href="#5-verify-fresh-work-in-the-new-schema" aria-label="Link to 5. Verify fresh work in the new schema">#</a></h3>
+<p>Create two Saturday Swimming sessions with new assignments. Import approved source files locally. Reimport tests below concern records created since cutover. An identical class code confers no link to prior marks.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Expected evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Scenario">Public registration</td>
+<td data-label="Expected evidence">Retry an interrupted signup. Verify one Instructor role, no staff listing and no access to shared records, including request assignments. A profile edit cannot change roles or employment status.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Independent use</td>
+<td data-label="Expected evidence">A guest imports and prints in the open page without recovery. Sign in as an Instructor, use personal tools and a directly linked class, decline a Team invitation and keep the class. Run a designated supervisor's own session without a Team.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Appointments</td>
+<td data-label="Expected evidence">Let the central admin appoint a programmer. Have that programmer designate a part-time supervisor. Deny a programmer appointing another programmer, a supervisor appointing a peer and a designation for someone without verified part-time status.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Revocation and recovery</td>
+<td data-label="Expected evidence">A local programmer can end a local assignment. Only the appointing programmer while still responsible, or a central admin, can revoke citywide eligibility. Verify password sign-in without mandatory MFA for each role, reauthentication on sensitive actions and revoked sessions after recovery.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Role growth</td>
+<td data-label="Expected evidence">Add a hypothetical Camps group leader. First verify that the code alone grants nothing. Then allow check-in for one assigned group. Check that existing Swimming permissions and other Camps groups remain unchanged.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Browser imports</td>
+<td data-label="Expected evidence">Exercise roster, Requests, planner and schematic files, including malformed rows. Inspect <a href="privacy.html">downstream requests</a> for custom groups, print hashes, totals, sharing and exports. Only approved fields leave the browser.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Identity and Results</td>
+<td data-label="Expected evidence">Reorder rows and repeat the import. Keep new enrolment IDs stable, avoid <a href="../../frontend/src/lib/api.ts">name-bearing IDs</a> and require review of ambiguous matches. Retry a new tablet edit after restart. It applies once to the correct swimmer.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Access and coverage</td>
+<td data-label="Expected evidence">Deny a Swimming programmer Camps at the same centre and Swimming outside their assigned area. Test absences for both duties. A named substitute accepts in the app without manager approval. Check the 30-minute limits on either side of the shift, late acceptance, refusal, cancellation by either party before start, manager intervention at any time and fresh acceptance for replacements. Retain history.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Covered duties</td>
+<td data-label="Expected evidence">The instructor sees assigned names, takes attendance, marks skills and prints class sheets. Deny contacts, roster management and bulk exports. A supervisor substitute can perform those tasks only for the covered work.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Citywide Swimming eligibility</td>
+<td data-label="Expected evidence">Designate <a href="staffing.html#a-saturday-in-the-north-family">Alex</a> once at Cedar. At Lake, allow only the covered Swimming shift. Check that Alex remains eligible after coverage ends, cannot reopen the shift and gains no Skating or Camps rights.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Recovery and handoff</td>
+<td data-label="Expected evidence">Run <a href="privacy.html#privacy-tests-for-the-proposal">all privacy tests</a>. Race claims, sign out and revoke access. Check the 10-minute idle lock, 15-minute offline lock, 8-hour roster limit, 24-hour reviewed edits and single-use 15-minute transfer independently. After sign-out, an assigned programmer sees schedules and totals immediately. Names require local reimport or explicit handoff.</td>
+</tr>
+<tr>
+<td data-label="Scenario">Reporting</td>
+<td data-label="Expected evidence">Verify <a href="backend.html#two-sessions-on-the-same-weekday">Saturday counts</a> of seven and five total twelve. Publish a Swimming report for one family. Deny a Camps programmer in the same family and a Swimming programmer elsewhere. Replace the author, publish a second version and reopen an older submission with its original questions and answers. Verify program-specific report cards separately.</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="decisions-for-rollout">Decisions for rollout<a class="anchor" href="#decisions-for-rollout" aria-label="Link to Decisions for rollout">#</a></h2>
+<p>The implementation branch ends with local verification and a rehearsal report. Actual administrator provisioning, hosted identity settings, release timing, rollback ownership, user communications and disposal of the old system require a separate rollout plan. The coordinator must report any check that depends on a hosted setting as unverified until it can be observed.</p>
+<h2 id="stop-and-rollback">Stop and rollback<a class="anchor" href="#stop-and-rollback" aria-label="Link to Stop and rollback">#</a></h2>
+<p>Revert structural changes independently. Stop cutover for mismatched identities, inherited privileges, unexpected transfers or unaccounted writes. Rehearse restoring the original service before accepting new writes. Once new work exists, pause writes on both sides and preserve each system's records for review. Resume only after verifying account changes, permissions and pending work. If recovery is unsafe, keep the affected action unavailable and tell staff why.</p>
+<p><strong>Never silently resume CSV uploads</strong> or restore expired sessions. Excluding records from transfer gives no permission to delete source data, backups, browser copies or tablet queues. Any disposal needs separate approval.</p>
+<h2 id="attendance-print-review">Attendance print review<a class="anchor" href="#attendance-print-review" aria-label="Link to Attendance print review">#</a></h2>
+<p class="note decision"><strong>Decision · 13 December 2026 · <a href="decisions.html#q5-backend-and-delivery">D33 and D34</a>.</strong> Preserve the reviewed current layout of 22 attendance templates. Correct Splash Private on a separate implementation commit. The <a href="assets/attendance-review.csv">page-by-page record</a> identifies all 46 pages, their measurements and their targets. The handoff archive also contains <code>DeckSupervisor-print-review.html</code>. Open that file directly to compare each front and back offline.</p>
+<h3 id="what-changed-before-this-refactor">What changed before this refactor<a class="anchor" href="#what-changed-before-this-refactor" aria-label="Link to What changed before this refactor">#</a></h3>
+<p>The <a href="../../frontend/test-fixtures/pdf-parity/historical/manifest.json">historical fixtures</a> are from <code>c315c45</code>. A fresh run of <code>npm run test:attendance-html-visual</code> in an unchanged <code>69061f9</code> frontend produced 23 two-page documents. Every page is still 11 × 8.5 inches. <strong>All 46 pages failed the historical comparison</strong> at the existing thresholds. All 46 current page images also matched both earlier audit renders at <code>b0e5772</code> byte for byte. This difference predates the proposed refactor.</p>
+<p>The review compared both sides visually and counted words and numbers per page with Poppler. Those counts agree on all 44 pages of the 22 standard templates. That check ignores order, punctuation and case. It cannot prove that every line is visible. Only Splash Private showed skills breaking across the two sides in this review. No physical printer was tested.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Template group</th>
+<th>Pages</th>
+<th>Observations and target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td data-label="Template group">Little Splash 1–5</td>
+<td data-label="Pages">10</td>
+<td data-label="Observations and target">Grid margins, vertical headings and day wrapping differ. Keep current placement. Recheck the long labels in levels 2 and 3.</td>
+</tr>
+<tr>
+<td data-label="Template group">Parent and Tot 1–3</td>
+<td data-label="Pages">6</td>
+<td data-label="Observations and target">Front row height and spacing on the back differ. Preserve each level's own headings and day labels.</td>
+</tr>
+<tr>
+<td data-label="Template group">Splash 1, 2A, 2B, 3–6</td>
+<td data-label="Pages">14</td>
+<td data-label="Observations and target">Front grids move slightly. Back columns start higher and use different spacing. Keep the current layouts and check the distinct 2A and 2B skill lists.</td>
+</tr>
+<tr>
+<td data-label="Template group">Splash 7–9 and Splash Fitness</td>
+<td data-label="Pages">8</td>
+<td data-label="Observations and target">Preserve the current column flow. The dense Splash 8 back reaches much closer to the lower edge than Fitness. Check every last line.</td>
+</tr>
+<tr>
+<td data-label="Template group">Teen/Adult 1–3</td>
+<td data-label="Pages">6</td>
+<td data-label="Observations and target">The three instruction columns use more vertical space. Retain the current grid and check long rotated headings and the last item in each column.</td>
+</tr>
+<tr>
+<td data-label="Template group">Splash Private</td>
+<td data-label="Pages">2</td>
+<td data-label="Observations and target"><strong>Correct before accepting.</strong> On the current front, the Splash 1, Splash 7 and Teen/Adult 2 headings appear below the roster with part of the first lines. The back starts mid-line. The historical back also has long text tight to the right edge.</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="before-changing-print-code-or-tests">Before changing print code or tests<a class="anchor" href="#before-changing-print-code-or-tests" aria-label="Link to Before changing print code or tests">#</a></h3>
+<ol>
+<li>Have a reviewer verify the branch's unchanged output against this record before editing print code, styles, mappings, browser assertions or the comparator. Use the <a href="../../frontend/scripts/run-attendance-html-visual.mjs">render script</a>, keep two fresh runs separate and inspect both sides at readable scale. Record the revision, tools, hashes, reviewer, differences and disposition per fixture. Investigate discrepancies from this review first. Keep independent work moving.</li>
+<li>For the 22 standard templates check the full grid, all day labels, rotated headers, instructions, writing space and edges. Once verified, use the current layout as the comparison target. No historical restoration is requested. Preserve the <a href="../../scripts/pdf-parity/compare-pdfs.sh">original comparison</a> as separate evidence. Do not weaken its thresholds, replace its files or label its failures a pass.</li>
+<li>For <a href="../../frontend/src/shared/attendance-print/templates/SplashPrivate.html">Splash Private</a>, reproduce the split in a failing test. Check the <a href="../../frontend/src/shared/attendance-print/templateDom.ts">front and back boundary</a> and <a href="../../frontend/src/shared/attendance-print/attendanceCompatibility.css">print styles</a>. Require exactly two landscape Letter pages. The front holds the roster grid. All skill headings and complete lines must fit legibly on the back, once each, in the intended order. Compare with the template text and inspect the actual raster, including the first lines and the rightmost column. Do not bless either broken page as the new reference.</li>
+<li>Review the correction separately, rerender twice and require identical results. Recheck all 22 unaffected templates, paired and odd jobs, and instructor covers. Freeze the corrected private pair only after it passes. Any new unexplained difference blocks the affected work.</li>
+</ol>
+<p><strong>Reproduction details.</strong> The review used Chromium 159.0.8154.58, <code>pdftoppm</code> 26.05.0 at 144 dpi, <code>pdftotext</code> 26.11.0 and ImageMagick 7.1.2-36. Each page in the record is a 1584 × 1224 PNG. The existing comparison requires SSIM of at least 0.98 and normalized RMSE of at most 0.05. PNG hashes help identify an exact run. Recheck rendering tools before attributing a hash change to an application edit.</p></article>
+<nav class="pager" aria-label="Continue reading"><a rel="prev" href="authentication.html"><small>← Previous</small>Authentication and sessions</a><a rel="next" href="handoff.html"><small>Next →</small>Agent handoff</a></nav>
+</main>
+<nav class="toc" aria-label="On this page"><p class="label">On this page</p><a href="#what-carries-forward">What carries forward</a><a href="#implementation-sequence">Implementation sequence</a><a href="#decisions-for-rollout">Decisions for rollout</a><a href="#stop-and-rollback">Stop and rollback</a><a href="#attendance-print-review">Attendance print review</a>
+<a class="top-link" href="#content">Back to top ↑</a></nav>
+</div>
+<dialog aria-label="Search the architecture guide">
+<div class="search-box"><input type="search" id="query" placeholder="Search all chapters" aria-label="Search all chapters" autocomplete="off" spellcheck="false">
+<button id="close" aria-label="Close search">Esc</button></div>
+<div id="results"></div>
+</dialog>
+</body>
+</html>
