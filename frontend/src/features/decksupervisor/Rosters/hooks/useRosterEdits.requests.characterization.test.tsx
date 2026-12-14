@@ -246,10 +246,13 @@ describe("ordering", () => {
             result.current.handleStudentLevelChange("d", "Splash 7");
         });
         await sent(2);
-        await settle(1, ok());
+        // The two hashes finish in either order, so find each request by its content.
+        const forA = calls.findIndex((c) => String(c.init?.body).includes(HASH_PAT));
+        const forD = 1 - forA;
+        await settle(forD, ok());
         expect(cacheLevel("d")).toBe("Splash 7");
         expect(cacheLevel("a")).toBe("Splash 4");
-        await settle(0, ok());
+        await settle(forA, ok());
         expect(cacheLevel("a")).toBe("Splash 5");
         expect(cacheLevel("d")).toBe("Splash 7");
         await waitFor(() => expect(result.current.saveStates["1001"]?.status).toBe("saved"));
