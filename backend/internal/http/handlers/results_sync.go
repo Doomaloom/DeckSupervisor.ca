@@ -61,7 +61,7 @@ func (h *API) resultClient(w http.ResponseWriter, r *http.Request, device bool) 
 	return c
 }
 func resultBody(w http.ResponseWriter, r *http.Request, out any, limit int64) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	r.Body = limitBody(w, r.Body, limit)
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if d.Decode(out) != nil || d.Decode(&struct{}{}) != io.EOF {

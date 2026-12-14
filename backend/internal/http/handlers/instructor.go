@@ -79,7 +79,7 @@ func (h *API) InstructorAssignments(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			AccountID *string `json:"account_id"`
 		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil {
+		if json.NewDecoder(limitBody(w, r.Body, 4096)).Decode(&body) != nil {
 			http.Error(w, "Invalid request", 400)
 			return
 		}
@@ -142,7 +142,7 @@ func (h *API) InstructorPlan(w http.ResponseWriter, r *http.Request) {
 			Rows            []lessonplan.Row `json:"rows"`
 			CurriculumLevel *string          `json:"curriculum_level"`
 		}
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 3<<20))
+		decoder := json.NewDecoder(limitBody(w, r.Body, 3<<20))
 		decoder.DisallowUnknownFields()
 		if decoder.Decode(&body) != nil || body.Rows == nil || len(body.Rows) > 200 {
 			http.Error(w, "Invalid activity rows", 400)

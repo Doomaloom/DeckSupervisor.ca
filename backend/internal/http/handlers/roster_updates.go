@@ -30,7 +30,7 @@ func (h *API) SyncRosterClassHashes(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Classes []rosterupdates.Class `json:"classes"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<20)).Decode(&body) != nil || body.Classes == nil {
+	if json.NewDecoder(limitBody(w, r.Body, 16<<20)).Decode(&body) != nil || body.Classes == nil {
 		http.Error(w, "Expected an array of classes", 400)
 		return
 	}
@@ -95,7 +95,7 @@ func (h *API) ResolveRosterPrintUpdates(w http.ResponseWriter, r *http.Request) 
 			Revision string `json:"revision"`
 		} `json:"updates"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body) != nil || len(body.Updates) == 0 {
+	if json.NewDecoder(limitBody(w, r.Body, 1<<20)).Decode(&body) != nil || len(body.Updates) == 0 {
 		http.Error(w, "Select updates to resolve", 400)
 		return
 	}
