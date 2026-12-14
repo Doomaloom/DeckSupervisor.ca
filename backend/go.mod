@@ -1,6 +1,6 @@
 module cob-aquatics
 
-go 1.21
+go 1.27
 
 require (
 	github.com/go-gota/gota v0.12.0
