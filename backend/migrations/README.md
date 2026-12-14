@@ -841,3 +841,26 @@ Final round: the full pass for `staff`, `staff_identity_links` and `auth.users`;
 test could show necessary were removed (the coverage and designation session lookups, the shift ids, the
 account lookups of duties and roster lines); `t06_70_scope_compare`; a test freeze for `clock_now()`; the
 audit row of a swallowed `auth.users` failure; `t06_concurrency.sh` section 6.
+
+## Swimming curriculum seed (0500)
+
+`0500_seed_swimming_curriculum.sql` seeds `public.curriculum_versions` and `public.curriculum_skills` for program `'swimming'` (`00000000-0000-0000-0000-000000005001`) directly from the frozen catalog rows in `public.result_curriculum` (`0301_result_curriculum.sql`), preserving exact versions (`templates-b50c7f987e101b7e` and `reportcards-1235f5a7e24f`), levels, `skill_id`s and `criteria` row-for-row without modifying `0301`.
+
+### Curriculum and enrolment separation
+
+* `public.curriculum_versions` and `public.curriculum_skills` are the website/content curriculum tables and agree row-for-row with `public.result_curriculum` (tablet frozen catalog).
+* `public.result_enrollments` and `public.result_aliases` remain intentionally separate from `public.enrolments` and `public.enrolment_aliases`: `enrolment_aliases` stores Go-computed keyed HMAC-SHA256 values (never stored unkeyed or readable directly), whereas `result_aliases` preserves the read-only tablet sync contract's unsalted SHA-256 `match_key`.
+
+## Policy seal and cross-scope deny matrix (0900)
+
+`0900_policy_seal.sql` seals the schema at the end of the migration chain:
+
+* `app_private.matrix_manifest(table_name, block, has_select_policy, note)` lists all 73 `public` tables across blocks `0001–0500` with RLS enabled and forced and all privileges revoked from `public, anon, authenticated, service_role`.
+* Four owner-only `SECURITY INVOKER` audit functions (`set search_path = ''`, execute revoked from `public, anon, authenticated, service_role`):
+  * `app_private.policy_audit()`: flags tables in `public`/`app_private` without forced RLS, policies open to `public`/`anon`, permissive `using (true)` / `with check (true)` policies for non-service roles (outside the seven static reference-data `SELECT` policies), `anon`/`PUBLIC` table or column grants, and any mismatch between `pg_class` and `app_private.matrix_manifest`.
+  * `app_private.grants_audit()`: compares all `public` and `app_private` table, view, column, schema and function privileges for `PUBLIC`, `anon`, `authenticated`, `service_role`, `app_key_custodian` and `app_blob_custodian` against the sealed contract allow-list, including verifying `anon`/`PUBLIC` hold zero privileges, `app_key_custodian` has zero access on `handoff_content`, and `app_blob_custodian` has zero access on `workspace_keys`/`handoff_keys`.
+  * `app_private.definer_exposure_audit()`: flags any `SECURITY DEFINER` function in `public`/`app_private` executable by `anon` or `PUBLIC`, or missing `search_path = ''` in `proconfig`.
+  * `app_private.migration_order_check()`: verifies ascending migration order, valid 64-hex SHA-256 checksums in `app_private.schema_migrations`, presence of all 43 migration versions through `0900`, `app_private.clock_offset.offset_seconds = 0`, and `app_private.clock_freeze.frozen = false`.
+* The migration role revokes default grants for tables, sequences and functions in `public` and `app_private` from `public, anon, authenticated, service_role`. PostgreSQL gives `PUBLIC` global function execution by default, so the migration also revokes default function execution for those roles across this database. Future migrations must explicitly grant access to new functions. Disposable tests grant access separately in helper schemas.
+
+Tests: `backend/tests/schema/fixtures/personas.sql` (all 10 personas plus `camp_group_leader` D14 fixture), `t07_10_policy_seal.sql`, `t07_20_deny_matrix.sql` (table-driven cross-scope matrix over 100% of `matrix_manifest`), and `t07_negative_controls.sh` (14 controls including an interrupted migration rollback).

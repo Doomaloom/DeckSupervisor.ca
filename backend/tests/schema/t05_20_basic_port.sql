@@ -10,6 +10,7 @@ begin;
 select t_sched.world();
 select t_res.act('postgres');
 create function pg_temp.result_op(n integer,base integer default 0) returns jsonb language sql as $$select jsonb_build_object('operationId','70000000-0000-0000-0000-'||lpad(n::text,12,'0'),'sessionId',t_res.sid(),'datasetId','decksupervisor:80000000-0000-0000-0000-000000000001','classId',t_res.cls(1),'enrollmentId','90000000-0000-0000-0000-000000000001','recordId','attendance:90000000-0000-0000-0000-000000000001:2026-10-05','kind','attendance','action','upsert','baseRevision',base,'lessonDate','2026-10-05','curriculumVersion','templates-b50c7f987e101b7e','payload',jsonb_build_object('status','present'))$$;
+grant execute on function pg_temp.result_op(integer,integer) to public;
 select t_res.act('2');
 select public.result_registry(t_res.sid(),jsonb_build_object('schemaVersion',1,'sessionId',t_res.sid(),'datasetId','decksupervisor:80000000-0000-0000-0000-000000000001','courses',jsonb_build_array(jsonb_build_object('sourceId',t_res.csid(31),'classId',t_res.cls(1),'instructorId',t_res.ins(1),'lessonDates',jsonb_build_array('2026-10-05'),'swimmers',jsonb_build_array(jsonb_build_object('sourceId',t_res.ssid(31),'enrollmentId','90000000-0000-0000-0000-000000000001','matchKey',repeat('a',64)))))));
 select t_support.check(public.result_registry(t_res.sid())->'courses'->0->>'sourceId'=t_res.csid(31),'browser source IDs preserved');

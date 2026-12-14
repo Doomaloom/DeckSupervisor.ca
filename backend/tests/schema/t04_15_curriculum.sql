@@ -10,9 +10,9 @@ insert into t_support.ids values ('camps', '00000000-0000-0000-0000-000000005002
 
 insert into t_support.ids values ('cv1', gen_random_uuid()), ('cv2', gen_random_uuid()), ('cvc', gen_random_uuid()), ('f1', gen_random_uuid());
 insert into public.curriculum_versions (id, program_id, version) values
-  (t_support.id('cv1'), t_support.id('swimming'), 'reportcards-1235f5a7e24f'),
+  (t_support.id('cv1'), t_support.id('swimming'), 'reportcards-v1-test'),
   (t_support.id('cv2'), t_support.id('swimming'), 'reportcards-v2'),
-  (t_support.id('cvc'), t_support.id('camps'), 'reportcards-1235f5a7e24f');
+  (t_support.id('cvc'), t_support.id('camps'), 'reportcards-v1-test');
 select t_support.check(true, 't04_curriculum two programs may use the same version label; each program has its own history');
 select t_support.denies($$insert into public.curriculum_versions (program_id, version) values (t_support.id('swimming'), 'reportcards-v2')$$, '23505', 't04_curriculum a version label is unique within a program');
 insert into public.curriculum_skills values (t_support.id('cv1'), 'LittleSplash1:1', 'LittleSplash1', '["LittleSplash1:1:1", "LittleSplash1:1:2"]');
@@ -47,7 +47,7 @@ select t_support.denies($$update public.curriculum_versions set retired_at = nul
 
 -- access: signed-in confirmed accounts read, nobody writes, anon reads nothing
 select t_support.as_user(t_support.uid(5));
-select t_support.eq((select count(*) from public.curriculum_versions), 3::bigint, 't04_access a signed-in account reads the curriculum versions');
+select t_support.eq((select count(*) from public.curriculum_versions where id in (t_support.id('cv1'), t_support.id('cv2'), t_support.id('cvc'))), 3::bigint, 't04_access a signed-in account reads the curriculum versions');
 select t_support.eq((select count(*) from public.report_card_form_maps), 2::bigint, 't04_access and the form maps');
 select t_support.denies($$insert into public.curriculum_versions (program_id, version) values (t_support.id('swimming'), 'mine')$$, '42501', 't04_access but writes none');
 select t_support.denies($$update public.report_card_forms set pdf_ref = 'x'$$, '42501', 't04_access nor updates');

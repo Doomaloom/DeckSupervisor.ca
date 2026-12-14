@@ -414,6 +414,12 @@ elif [ "$run_negative" -eq 1 ]; then
   else
     fail "upgrade (short-lived block)" "$root/upgrade6.log"
   fi
+  if bash "$tests_dir/t07_negative_controls.sh" --host "$root" --port "$port" >"$root/negative7.log" 2>&1; then
+    n=$(grep -c '^PASS' "$root/negative7.log" || true)
+    passes=$((passes + n)); summary PASS "negative controls (policy seal block): $n guards each made a named test fail when weakened"
+  else
+    fail "negative controls (policy seal block)" "$root/negative7.log"
+  fi
 fi
 
 elapsed=$(( $(date +%s) - started ))

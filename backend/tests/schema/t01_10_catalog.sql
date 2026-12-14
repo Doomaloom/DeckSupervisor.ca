@@ -315,10 +315,13 @@ select t_support.eq((
     'public.cancel_handoff a','public.claim_handoff a','public.issue_handoff_key a','public.issue_workspace_key a',
     'public.prepare_handoff a','public.purge_short_lived s','public.read_handoff_content a','public.release_workspace_key a',
     'public.revoke_invalid_handoffs s','public.revoke_workspace_keys a','public.store_handoff_content a',
-    'public.update_session a'
+    'public.update_session a',
+    -- M5-7 policy seal (0900)
+    'app_private.definer_exposure_audit ','app_private.grants_audit ',
+    'app_private.migration_order_check ','app_private.policy_audit '
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  285::bigint, 't01_catalog function count 285 (167 before content, +57 content, +24 results, +37 short-lived) = contract 44 + 3 recovery functions + 36 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
+  289::bigint, 't01_catalog function count 289 (167 before content, +57 content, +24 results, +37 short-lived, +4 policy seal) = contract 44 + 3 recovery functions + 36 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

@@ -132,6 +132,6 @@ select t_support.eq((select string_agg(c.relname || '>' || f.relname || ':' || k
   where k.contype = 'f' and c.relnamespace = 'public'::regnamespace and c.relname in ('print_baselines','print_updates','session_notes')),
   'print_baselines>classes:c print_baselines>classes:c print_updates>print_baselines:c session_notes>profiles:r session_notes>sessions:c session_notes>staff:n',
   't04_catalog the foreign key actions of the print and note tables are exactly the contract''s');
-select t_support.eq((select count(*) from public.curriculum_versions) + (select count(*) from public.report_templates) + (select count(*) from public.enrolments) + (select count(*) from public.print_baselines) + (select count(*) from public.session_notes), 0::bigint, 't04_catalog the block seeds no data');
+select t_support.eq((select count(*) from public.curriculum_versions where id not in ('00000000-0000-4000-8000-000000005101','00000000-0000-4000-8000-000000005102')) + (select count(*) from public.report_templates) + (select count(*) from public.enrolments) + (select count(*) from public.print_baselines) + (select count(*) from public.session_notes), 0::bigint, 't04_catalog the block seeds no data');
 
 rollback;

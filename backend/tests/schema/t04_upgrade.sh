@@ -43,7 +43,7 @@ snap() { psql_db "$db" -At -c "select (select count(*) from public.sessions) || 
 before=$(snap)
 check "the earlier blocks hold rows before the upgrade" "t" "$(psql_db "$db" -At -c "select (select count(*) from public.sessions) >= 3")"
 check "none of the new tables exists yet" "t" "$(psql_db "$db" -At -c "select to_regclass('public.report_templates') is null and to_regclass('public.enrolments') is null")"
-bash "$repo_root/scripts/db-build.sh" --host "$host" --port "$port" --user postgres --dbname "$db" >"$tmp/b2.log" 2>&1 || { cat "$tmp/b2.log" >&2; exit 1; }
+bash "$repo_root/scripts/db-build.sh" --host "$host" --port "$port" --user postgres --dbname "$db" --to 0250 >"$tmp/b2.log" 2>&1 || { cat "$tmp/b2.log" >&2; exit 1; }
 check "0200-0250 applied on top (eight files)" "8" "$(psql_db "$db" -At -c "select count(*) from app_private.schema_migrations where version >= '0200' and version < '0300'")"
 check "every earlier row is preserved" "$before" "$(snap)"
 check "the new tables start empty" "0" "$(psql_db "$db" -At -c "select (select count(*) from public.report_templates) + (select count(*) from public.report_submissions) + (select count(*) from public.report_card_counts) + (select count(*) from public.enrolments) + (select count(*) from public.custom_roster_groups) + (select count(*) from public.curriculum_versions)")"
