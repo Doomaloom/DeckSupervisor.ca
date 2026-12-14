@@ -20,7 +20,7 @@ type AttendanceRosterPayload = {
     }>;
 };
 
-export type AttendancePrintItem = {
+type AttendancePrintItem = {
     template: string;
     roster: AttendanceRosterPayload;
 };

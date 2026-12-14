@@ -10,7 +10,7 @@ export type StoredCourseLayout = {
     instructors: string[];
 };
 
-export type RequestAwareLayout = {
+type RequestAwareLayout = {
     columns: Course[][];
     instructors: string[];
     lockedInstructors: string[];

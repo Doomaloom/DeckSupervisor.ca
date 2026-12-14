@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 
-export type OwnLevelSwimmer = {
+type OwnLevelSwimmer = {
     id: string;
     name: string;
     level: string;

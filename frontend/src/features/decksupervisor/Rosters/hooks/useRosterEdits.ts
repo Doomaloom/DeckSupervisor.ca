@@ -20,7 +20,7 @@ type UseRosterEditsParams = {
 };
 
 // A save that did not go through. `target` is "class" or a swimmer's id.
-export type SaveFailure = {
+type SaveFailure = {
     target: string;
     message: string;
 };
