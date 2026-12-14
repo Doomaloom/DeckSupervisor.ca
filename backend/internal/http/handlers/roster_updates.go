@@ -21,8 +21,8 @@ func rosterUpdatesError(w http.ResponseWriter, err error) {
 }
 
 // All operations use the caller's token. The RPCs enforce session permissions.
-func SyncRosterClassHashes(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) SyncRosterClassHashes(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", 401)
 		return
@@ -53,8 +53,8 @@ func SyncRosterClassHashes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"classes": rows})
 }
 
-func GetRosterPrintUpdates(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) GetRosterPrintUpdates(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", 401)
 		return
@@ -83,8 +83,8 @@ func GetRosterPrintUpdates(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"updates": rows})
 }
 
-func ResolveRosterPrintUpdates(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) ResolveRosterPrintUpdates(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", 401)
 		return

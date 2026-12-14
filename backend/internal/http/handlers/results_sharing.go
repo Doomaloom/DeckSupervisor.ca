@@ -8,8 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-
-	"cob-aquatics/internal/services/supabase"
 )
 
 type resultSwimmerBinding struct {
@@ -36,7 +34,7 @@ type boundResultEnvelope struct {
 
 // This envelope exists only inside the existing bounded, expiring memory service.
 // No submitted sync/envelope fields are ever trusted to mint capabilities.
-func bindResultPackage(r *http.Request, session string, data json.RawMessage) (json.RawMessage, error) {
+func (h *API) bindResultPackage(r *http.Request, session string, data json.RawMessage) (json.RawMessage, error) {
 	var p map[string]json.RawMessage
 	if json.Unmarshal(data, &p) != nil {
 		return nil, errors.New("invalid package")
@@ -57,7 +55,7 @@ func bindResultPackage(r *http.Request, session string, data json.RawMessage) (j
 	if session == "" {
 		return clean, nil
 	}
-	c, err := supabase.NewClientFromRequest(r)
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +159,7 @@ func bindResultPackage(r *http.Request, session string, data json.RawMessage) (j
 	}
 	return json.Marshal(boundResultEnvelope{Package: clean, CreatorID: c.User.ID, Sync: binding})
 }
-func redeemResultPackage(r *http.Request, data []byte) (map[string]any, error) {
+func (h *API) redeemResultPackage(r *http.Request, data []byte) (map[string]any, error) {
 	var env boundResultEnvelope
 	// Only the exact envelope written by bindResultPackage is a bound package;
 	// anything else, including look-alike keys, stays import-only.
@@ -192,7 +190,7 @@ func redeemResultPackage(r *http.Request, data []byte) (map[string]any, error) {
 	_ = json.Unmarshal(bodyData, &body)
 	body["uploadHash"] = hash(upload)
 	body["readHash"] = hash(read)
-	c, err := supabase.NewServiceClientFromEnv()
+	c, err := h.clients.Service()
 	if err != nil {
 		return nil, err
 	}

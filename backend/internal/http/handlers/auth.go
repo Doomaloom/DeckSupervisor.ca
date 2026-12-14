@@ -20,8 +20,8 @@ type browserSessionResponse struct {
 	User      authsvc.User `json:"user"`
 }
 
-func SignIn(w http.ResponseWriter, r *http.Request) {
-	service, err := authsvc.NewServiceFromEnv()
+func (h *API) SignIn(w http.ResponseWriter, r *http.Request) {
+	service, err := h.clients.AuthService()
 	if err != nil {
 		http.Error(w, "Server configuration error", http.StatusInternalServerError)
 		return
@@ -44,8 +44,8 @@ func SignIn(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"session": toBrowserSession(session), "user": session.User})
 }
 
-func SignUp(w http.ResponseWriter, r *http.Request) {
-	service, err := authsvc.NewServiceFromEnv()
+func (h *API) SignUp(w http.ResponseWriter, r *http.Request) {
+	service, err := h.clients.AuthService()
 	if err != nil {
 		http.Error(w, "Server configuration error", http.StatusInternalServerError)
 		return
@@ -78,8 +78,8 @@ func SignUp(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(result)
 }
 
-func Session(w http.ResponseWriter, r *http.Request) {
-	service, err := authsvc.NewServiceFromEnv()
+func (h *API) Session(w http.ResponseWriter, r *http.Request) {
+	service, err := h.clients.AuthService()
 	if err != nil {
 		http.Error(w, "Server configuration error", http.StatusInternalServerError)
 		return
@@ -102,8 +102,8 @@ func Session(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"session": toBrowserSession(session), "user": session.User})
 }
 
-func SignOut(w http.ResponseWriter, r *http.Request) {
-	service, err := authsvc.NewServiceFromEnv()
+func (h *API) SignOut(w http.ResponseWriter, r *http.Request) {
+	service, err := h.clients.AuthService()
 	if err != nil {
 		http.Error(w, "Server configuration error", http.StatusInternalServerError)
 		return

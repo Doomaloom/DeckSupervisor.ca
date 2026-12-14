@@ -88,14 +88,14 @@ const maxCSVAnalyzeBytes = 32 << 20
 
 // AnalyzeCSV also serves guests (no session cookie). It only parses the upload
 // and returns it: nothing is stored or logged.
-func AnalyzeCSV(w http.ResponseWriter, r *http.Request) {
+func (h *API) AnalyzeCSV(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxCSVAnalyzeBytes)
 	if err := r.ParseMultipartForm(maxCSVAnalyzeBytes); err != nil {
 		http.Error(w, "Invalid or oversized roster CSV", http.StatusBadRequest)
 		return
 	}
 
-	client, err := supabasesvc.NewClientFromRequest(r)
+	client, err := h.clients.FromRequest(r)
 	isGuest := err != nil
 
 	var profile *profileRow

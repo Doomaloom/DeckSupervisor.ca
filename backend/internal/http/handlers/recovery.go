@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -36,22 +35,28 @@ type recoveryBudget struct {
 	Count int
 }
 
-var recoveryLimits = struct {
-	sync.Mutex
-	Rows map[string]recoveryBudget
-}{Rows: map[string]recoveryBudget{}}
+// recoveryLimiter is the in-memory budget for recovery requests. One belongs to
+// each API, so two apps in one process never share budgets.
+type recoveryLimiter struct {
+	mu   sync.Mutex
+	rows map[string]recoveryBudget
+}
 
-func recoveryAllowed(r *http.Request, kind, email string) bool {
+func newRecoveryLimiter() *recoveryLimiter {
+	return &recoveryLimiter{rows: map[string]recoveryBudget{}}
+}
+
+func (l *recoveryLimiter) allowed(r *http.Request, kind, email string) bool {
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		ip = r.RemoteAddr
 	}
 	now := time.Now()
-	recoveryLimits.Lock()
-	defer recoveryLimits.Unlock()
-	for key, row := range recoveryLimits.Rows {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for key, row := range l.rows {
 		if !row.Until.After(now) {
-			delete(recoveryLimits.Rows, key)
+			delete(l.rows, key)
 		}
 	}
 	keys := []string{kind + ":ip:" + ip}
@@ -60,13 +65,13 @@ func recoveryAllowed(r *http.Request, kind, email string) bool {
 		keys = append(keys, kind+":email:"+strings.ToLower(email))
 		limits = append(limits, 3)
 	}
-	if len(recoveryLimits.Rows) > 10000 {
+	if len(l.rows) > 10000 {
 		return false
 	}
 	for i, key := range keys {
 		hash := sha256.Sum256([]byte(key))
 		stored := hex.EncodeToString(hash[:])
-		row := recoveryLimits.Rows[stored]
+		row := l.rows[stored]
 		if row.Count >= limits[i] {
 			return false
 		}
@@ -74,19 +79,19 @@ func recoveryAllowed(r *http.Request, kind, email string) bool {
 	for _, key := range keys {
 		hash := sha256.Sum256([]byte(key))
 		stored := hex.EncodeToString(hash[:])
-		row := recoveryLimits.Rows[stored]
+		row := l.rows[stored]
 		if row.Count == 0 {
 			row.Until = now.Add(15 * time.Minute)
 		}
 		row.Count++
-		recoveryLimits.Rows[stored] = row
+		l.rows[stored] = row
 	}
 	return true
 }
-func recoveryCipher() (cipher.AEAD, error) {
-	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(os.Getenv("AUTH_RECOVERY_KEY")))
-	if err != nil || len(key) != 32 {
-		return nil, errors.New("missing recovery encryption key")
+func (h *API) recoveryCipher() (cipher.AEAD, error) {
+	key, err := h.cfg.Load().RecoveryKey()
+	if err != nil {
+		return nil, err
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -94,8 +99,8 @@ func recoveryCipher() (cipher.AEAD, error) {
 	}
 	return cipher.NewGCM(block)
 }
-func sealRecovery(data recoveryEnvelope) (string, error) {
-	aead, err := recoveryCipher()
+func (h *API) sealRecovery(data recoveryEnvelope) (string, error) {
+	aead, err := h.recoveryCipher()
 	if err != nil {
 		return "", err
 	}
@@ -106,13 +111,13 @@ func sealRecovery(data recoveryEnvelope) (string, error) {
 	payload, _ := json.Marshal(data)
 	return base64.RawURLEncoding.EncodeToString(aead.Seal(nonce, nonce, payload, []byte(recoveryCookie))), nil
 }
-func openRecovery(r *http.Request) (recoveryEnvelope, error) {
+func (h *API) openRecovery(r *http.Request) (recoveryEnvelope, error) {
 	var out recoveryEnvelope
 	cookie, err := r.Cookie(recoveryCookie)
 	if err != nil {
 		return out, err
 	}
-	aead, err := recoveryCipher()
+	aead, err := h.recoveryCipher()
 	if err != nil {
 		return out, err
 	}
@@ -132,7 +137,7 @@ func openRecovery(r *http.Request) (recoveryEnvelope, error) {
 func setRecoveryCookie(w http.ResponseWriter, r *http.Request, value string, age int) {
 	http.SetCookie(w, &http.Cookie{Name: recoveryCookie, Value: value, Path: "/api/auth/recovery", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: age})
 }
-func RequestPasswordRecovery(w http.ResponseWriter, r *http.Request) {
+func (h *API) RequestPasswordRecovery(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var body struct {
 		Email string `json:"email"`
@@ -147,31 +152,32 @@ func RequestPasswordRecovery(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Enter a valid email address.", 400)
 		return
 	}
-	if !recoveryAllowed(r, "request", email) {
+	if !h.recovery.allowed(r, "request", email) {
 		w.Header().Set("Retry-After", "900")
 		http.Error(w, "Too many reset requests. Try again later.", 429)
 		return
 	}
-	service, err := authsvc.NewServiceFromEnv()
+	service, err := h.clients.AuthService()
 	if err != nil {
 		http.Error(w, "Recovery is temporarily unavailable.", 503)
 		return
 	}
-	if _, err = recoveryCipher(); err != nil {
+	if _, err = h.recoveryCipher(); err != nil {
 		http.Error(w, "Recovery is temporarily unavailable.", 503)
 		return
 	}
-	if _, err = authsvc.RecoveryRedirectURL(); err != nil {
+	redirect, err := h.cfg.Load().RecoveryRedirectURL()
+	if err != nil {
 		http.Error(w, "Recovery is temporarily unavailable.", 503)
 		return
 	}
 	// Provider responses never reveal account existence. Confirmation is not delivery evidence.
-	_ = service.RequestRecovery(r.Context(), email)
+	_ = service.RequestRecovery(r.Context(), redirect, email)
 	writeJSON(w, map[string]any{"message": "If an account exists for that email, you will receive a password reset link."})
 }
-func VerifyPasswordRecovery(w http.ResponseWriter, r *http.Request) {
+func (h *API) VerifyPasswordRecovery(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if !recoveryAllowed(r, "verify", "") {
+	if !h.recovery.allowed(r, "verify", "") {
 		w.Header().Set("Retry-After", "900")
 		http.Error(w, "Too many verification attempts. Try again later.", 429)
 		return
@@ -183,11 +189,11 @@ func VerifyPasswordRecovery(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, recoveryInvalid, 400)
 		return
 	}
-	if _, err := recoveryCipher(); err != nil {
+	if _, err := h.recoveryCipher(); err != nil {
 		http.Error(w, "Recovery is temporarily unavailable.", 503)
 		return
 	}
-	service, err := authsvc.NewServiceFromEnv()
+	service, err := h.clients.AuthService()
 	if err != nil {
 		http.Error(w, "Recovery is temporarily unavailable.", 503)
 		return
@@ -209,7 +215,7 @@ func VerifyPasswordRecovery(w http.ResponseWriter, r *http.Request) {
 		expires = session.ExpiresAt
 	}
 	data := recoveryEnvelope{Token: session.AccessToken, Grant: hex.EncodeToString(hash[:]), Expires: expires}
-	client, err := supabasesvc.NewClientForSession(session)
+	client, err := h.clients.ForSession(session)
 	if err != nil {
 		http.Error(w, "Recovery is temporarily unavailable.", 503)
 		return
@@ -218,7 +224,7 @@ func VerifyPasswordRecovery(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Recovery is temporarily unavailable. Request another reset email.", 503)
 		return
 	}
-	cookie, err := sealRecovery(data)
+	cookie, err := h.sealRecovery(data)
 	if err != nil {
 		http.Error(w, "Recovery is temporarily unavailable.", 503)
 		return
@@ -226,12 +232,12 @@ func VerifyPasswordRecovery(w http.ResponseWriter, r *http.Request) {
 	setRecoveryCookie(w, r, cookie, int(expires-time.Now().Unix()))
 	writeJSON(w, map[string]any{"verified": true})
 }
-func recoverySession(r *http.Request) (recoveryEnvelope, *authsvc.Service, *supabasesvc.Client, error) {
-	data, err := openRecovery(r)
+func (h *API) recoverySession(r *http.Request) (recoveryEnvelope, *authsvc.Service, *supabasesvc.Client, error) {
+	data, err := h.openRecovery(r)
 	if err != nil {
 		return data, nil, nil, err
 	}
-	service, err := authsvc.NewServiceFromEnv()
+	service, err := h.clients.AuthService()
 	if err != nil {
 		return data, nil, nil, err
 	}
@@ -239,12 +245,12 @@ func recoverySession(r *http.Request) (recoveryEnvelope, *authsvc.Service, *supa
 	if err != nil {
 		return data, nil, nil, err
 	}
-	client, err := supabasesvc.NewClientForSession(session)
+	client, err := h.clients.ForSession(session)
 	return data, service, client, err
 }
-func PasswordRecoveryStatus(w http.ResponseWriter, r *http.Request) {
+func (h *API) PasswordRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	data, _, client, err := recoverySession(r)
+	data, _, client, err := h.recoverySession(r)
 	if err != nil {
 		http.Error(w, recoveryInvalid, 400)
 		return
@@ -257,7 +263,7 @@ func PasswordRecoveryStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{"verified": true})
 }
-func ResetRecoveredPassword(w http.ResponseWriter, r *http.Request) {
+func (h *API) ResetRecoveredPassword(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var body struct {
 		Password string `json:"password"`
@@ -271,12 +277,12 @@ func ResetRecoveredPassword(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Use at least six characters and meet your account's password requirements.", 400)
 		return
 	}
-	if !recoveryAllowed(r, "reset", "") {
+	if !h.recovery.allowed(r, "reset", "") {
 		w.Header().Set("Retry-After", "900")
 		http.Error(w, "Too many reset attempts. Try again later.", 429)
 		return
 	}
-	data, service, client, err := recoverySession(r)
+	data, service, client, err := h.recoverySession(r)
 	if err != nil {
 		http.Error(w, recoveryInvalid, 400)
 		return

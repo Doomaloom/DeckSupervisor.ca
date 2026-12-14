@@ -1,7 +1,6 @@
 package handlers_test
 
 import (
-	httpapi "cob-aquatics/internal/http"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -72,7 +71,7 @@ func TestResultsDeviceUsesOnlyServiceClientAndSeparateToken(t *testing.T) {
 	r := httptest.NewRequest("GET", "/api/device-results", nil)
 	r.Header.Set("Authorization", "Bearer "+strings.Repeat("a", 64))
 	w := httptest.NewRecorder()
-	httpapi.NewRouter().ServeHTTP(w, r)
+	sharedRouter.ServeHTTP(w, r)
 	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store, private" {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}

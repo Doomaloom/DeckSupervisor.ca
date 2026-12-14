@@ -10,11 +10,8 @@ import (
 
 	authsvc "cob-aquatics/internal/services/auth"
 	"cob-aquatics/internal/services/deviceshare"
-	"cob-aquatics/internal/services/supabase"
 	"github.com/gorilla/mux"
 )
-
-var deviceShareService = deviceshare.New()
 
 type createDeviceShareRequest struct {
 	SessionID string `json:"sessionId"`
@@ -30,10 +27,10 @@ type redeemDeviceShareRequest struct {
 	Code string `json:"code"`
 }
 
-func CreateDeviceShare(w http.ResponseWriter, r *http.Request) {
+func (h *API) CreateDeviceShare(w http.ResponseWriter, r *http.Request) {
 	// Only a signed-in supervisor may start a share. Redeeming, heartbeat and
 	// close stay open: tablets use a code and are never signed in.
-	if _, err := supabase.NewClientFromRequest(r); errors.Is(err, authsvc.ErrAuthUnavailable) {
+	if _, err := h.clients.FromRequest(r); errors.Is(err, authsvc.ErrAuthUnavailable) {
 		http.Error(w, authsvc.ErrAuthUnavailable.Error(), http.StatusServiceUnavailable)
 		return
 	} else if err != nil {
@@ -64,7 +61,7 @@ func CreateDeviceShare(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid instructor package", http.StatusBadRequest)
 			return
 		}
-		bound, err := bindResultPackage(r, request.SessionID, item.Package)
+		bound, err := h.bindResultPackage(r, request.SessionID, item.Package)
 		if err != nil {
 			http.Error(w, "Package binding unauthorized or invalid", http.StatusForbidden)
 			return
@@ -77,7 +74,7 @@ func CreateDeviceShare(w http.ResponseWriter, r *http.Request) {
 	if splitErr != nil {
 		client = r.RemoteAddr
 	}
-	started, err := deviceShareService.Create(packages, client)
+	started, err := h.devices.Create(packages, client)
 	if err != nil {
 		if errors.Is(err, deviceshare.ErrRateLimited) {
 			writeDeviceShareError(w, err)
@@ -89,13 +86,13 @@ func CreateDeviceShare(w http.ResponseWriter, r *http.Request) {
 	writeDeviceShareJSON(w, http.StatusCreated, started)
 }
 
-func HeartbeatDeviceShare(w http.ResponseWriter, r *http.Request) {
+func (h *API) HeartbeatDeviceShare(w http.ResponseWriter, r *http.Request) {
 	var request deviceShareHostRequest
 	if err := decodeDeviceShareBody(w, r, &request); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	expires, err := deviceShareService.Heartbeat(mux.Vars(r)["id"], request.HostToken)
+	expires, err := h.devices.Heartbeat(mux.Vars(r)["id"], request.HostToken)
 	if err != nil {
 		writeDeviceShareError(w, err)
 		return
@@ -103,20 +100,20 @@ func HeartbeatDeviceShare(w http.ResponseWriter, r *http.Request) {
 	writeDeviceShareJSON(w, http.StatusOK, map[string]any{"expiresAt": expires})
 }
 
-func CloseDeviceShare(w http.ResponseWriter, r *http.Request) {
+func (h *API) CloseDeviceShare(w http.ResponseWriter, r *http.Request) {
 	var request deviceShareHostRequest
 	if err := decodeDeviceShareBody(w, r, &request); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	if err := deviceShareService.Close(mux.Vars(r)["id"], request.HostToken); err != nil {
+	if err := h.devices.Close(mux.Vars(r)["id"], request.HostToken); err != nil {
 		writeDeviceShareError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func RedeemDeviceShare(w http.ResponseWriter, r *http.Request) {
+func (h *API) RedeemDeviceShare(w http.ResponseWriter, r *http.Request) {
 	var request redeemDeviceShareRequest
 	if err := decodeDeviceShareBody(w, r, &request); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -126,12 +123,12 @@ func RedeemDeviceShare(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		client = r.RemoteAddr
 	}
-	data, err := deviceShareService.Redeem(strings.TrimSpace(request.Code), client)
+	data, err := h.devices.Redeem(strings.TrimSpace(request.Code), client)
 	if err != nil {
 		writeDeviceShareError(w, err)
 		return
 	}
-	response, err := redeemResultPackage(r, data)
+	response, err := h.redeemResultPackage(r, data)
 	if err != nil {
 		http.Error(w, "Binding no longer authorized", http.StatusForbidden)
 		return

@@ -8,9 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
+
+	"cob-aquatics/internal/config"
 )
 
 const (
@@ -62,19 +63,19 @@ type authResponse struct {
 	User         User   `json:"user"`
 }
 
-func NewServiceFromEnv() (*Service, error) {
-	supabaseURL := strings.TrimSpace(os.Getenv("SUPABASE_URL"))
-	anonKey := strings.TrimSpace(os.Getenv("SUPABASE_ANON_KEY"))
-	if anonKey == "" {
-		anonKey = strings.TrimSpace(os.Getenv("VITE_SUPABASE_ANON_KEY"))
-	}
+// NewService builds an auth client from one snapshot of the configuration. It is
+// cheap and holds no request state; callers build one per use so that a missing
+// value is noticed at the point of use.
+func NewService(cfg config.Config, httpClient *http.Client) (*Service, error) {
+	supabaseURL := cfg.SupabaseURL
+	anonKey := cfg.SupabaseAnonKey
 	if supabaseURL == "" || anonKey == "" {
 		return nil, errors.New("missing supabase auth env config")
 	}
 	return &Service{
 		supabaseURL: strings.TrimSuffix(supabaseURL, "/"),
 		anonKey:     anonKey,
-		httpClient:  &http.Client{Timeout: 15 * time.Second},
+		httpClient:  httpClient,
 	}, nil
 }
 

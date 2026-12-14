@@ -7,26 +7,12 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
-	"strings"
 )
 
-// The redirect is server configuration, never a value supplied by the requesting browser.
-func RecoveryRedirectURL() (string, error) {
-	redirect, err := url.Parse(strings.TrimSpace(os.Getenv("SUPABASE_RECOVERY_REDIRECT_URL")))
-	if err != nil || redirect.Host == "" || (redirect.Scheme != "https" && !(redirect.Scheme == "http" && (redirect.Hostname() == "localhost" || redirect.Hostname() == "127.0.0.1"))) {
-		return "", errors.New("missing recovery redirect configuration")
-	}
-	if redirect.Path != "/reset-password" || redirect.RawQuery != "" || redirect.Fragment != "" {
-		return "", errors.New("invalid recovery redirect path")
-	}
-	return redirect.String(), nil
-}
-func (s *Service) RequestRecovery(ctx context.Context, email string) error {
-	redirect, err := RecoveryRedirectURL()
-	if err != nil {
-		return err
-	}
+// RequestRecovery asks the provider to email a reset link. redirect is the
+// server-configured redirect (config.Config.RecoveryRedirectURL), validated by
+// the caller.
+func (s *Service) RequestRecovery(ctx context.Context, redirect, email string) error {
 	return s.recoveryRequest(ctx, http.MethodPost, "/auth/v1/recover?redirect_to="+url.QueryEscape(redirect), "", map[string]string{"email": email})
 }
 func (s *Service) VerifyRecovery(ctx context.Context, hash string) (*Session, error) {

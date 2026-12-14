@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	supabasesvc "cob-aquatics/internal/services/supabase"
 	"github.com/gorilla/mux"
 )
 
@@ -21,8 +20,8 @@ type requestAssignmentRow struct {
 	UpdatedAt  string `json:"updated_at"`
 }
 
-func GetRequestAssignments(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) GetRequestAssignments(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -51,8 +50,8 @@ func GetRequestAssignments(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"assignments": mapRequestAssignments(rows)})
 }
 
-func CreateRequestAssignment(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) CreateRequestAssignment(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -106,8 +105,8 @@ func CreateRequestAssignment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"assignment": firstRequestAssignment(rows)})
 }
 
-func UpdateRequestAssignment(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) UpdateRequestAssignment(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -164,8 +163,8 @@ func UpdateRequestAssignment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"assignment": firstRequestAssignment(rows)})
 }
 
-func DeleteRequestAssignment(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) DeleteRequestAssignment(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
