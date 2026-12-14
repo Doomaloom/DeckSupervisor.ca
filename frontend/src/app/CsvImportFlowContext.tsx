@@ -97,6 +97,12 @@ const emptyState: ModalState = {
     rostersByCandidate: {},
 };
 
+// Error messages and payloads can carry roster rows or the file name, so only
+// the error class name is ever written to the console.
+function safeErrorName(error: unknown) {
+    return error instanceof Error ? error.name : "UnknownError";
+}
+
 function createLocalId() {
     if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
         return crypto.randomUUID();
@@ -204,18 +210,6 @@ export function CsvImportFlowProvider(
                     }
                     : undefined,
             );
-            console.log("[csv-import] inferred session candidates", {
-                fileName: file.name,
-                accountType,
-                scope: isGuest ? "guest" : accountType === "full_time"
-                    ? {
-                        teamId: currentTeamId,
-                        termKey: currentTerm?.key ?? null,
-                    }
-                    : "part_time",
-                sessions: response.candidates ?? [],
-                classesBySession: response.extracted.classesBySession ?? {},
-            });
 
             if (target) {
                 const analyzed: AnalyzedCsv = {
@@ -379,7 +373,10 @@ export function CsvImportFlowProvider(
         try {
             schematic = (await fetchSchematic(session.id)).schematic?.data;
         } catch (error) {
-            console.error("Failed to load schematic after roster upload", error);
+            console.error(
+                "Failed to load schematic after roster upload",
+                safeErrorName(error),
+            );
             showAppNotice(
                 "Roster uploaded. Report card totals were not updated because the saved Schematic could not be loaded.",
                 "info",
@@ -473,28 +470,6 @@ export function CsvImportFlowProvider(
                 await trackUploadedRosters(targetSession.id, candidateRosters);
             }
             storeProcessedRosters(candidateRosters, targetSession.id);
-            const dayStudents = getStudentsForDay(
-                candidate.dayOfWeek,
-                targetSession.id,
-            );
-            console.log("[csv-import] selected day students", {
-                day: candidate.dayOfWeek,
-                sessionKey: candidate.sessionKey,
-                sessionId: targetSession.id,
-                studentCount: dayStudents.length,
-                waitlistCount: dayStudents.filter((student) =>
-                    student.waitlist
-                ).length,
-                students: dayStudents.map((student) => ({
-                    id: student.id,
-                    code: student.code,
-                    name: student.name,
-                    instructor: student.instructor,
-                    level: student.level,
-                    waitlist: student.waitlist,
-                    time: student.time,
-                })),
-            });
 
             if (accountType !== "full_time") {
                 if (extractedClassesForCandidate.length > 0) {
@@ -515,7 +490,10 @@ export function CsvImportFlowProvider(
                     state.classesBySession,
                 );
             } catch (error) {
-                console.error("Failed to update report card totals after roster upload", error);
+                console.error(
+                    "Failed to update report card totals after roster upload",
+                    safeErrorName(error),
+                );
                 showAppNotice(
                     "Roster uploaded. Report card totals were not updated.",
                     "info",
