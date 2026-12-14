@@ -157,4 +157,59 @@ select t_support.as_user(t_support.uid(3));
 select t_support.eq((select count(*) from public.search_part_time_staff(t_support.id('swimming'), 'capword', 1000)), 25::bigint,
   't01_search_exact_term the result is capped at 25 rows');
 
+
+-- ---- SF2 relinking never inherits authority (t01_relink_inheritance) ----------------------------------------------
+-- The reviewer's attack: admin retires a programmer's link ('relinked'), links the same staff record to
+-- another account, which then holds the programmer role and scope.
+select t_support.as_user(t_support.uid(1));
+select public.admin_retire_staff_link(t_support.id('link2'), 'relinked');
+select t_support.denies($$select public.admin_link_staff_account(t_support.id('staff2'), t_support.uid(5))$$, '55000',
+  't01_relink_inheritance the admin cannot link a record that still holds appointments', 'before relinking');
+select t_support.as_service();
+insert into t_support.ids values ('run1', public.begin_identity_import(repeat('a', 64)));
+select t_support.eq(public.import_staff_link(t_support.id('run1'), 'S-002', 'Staff 2', 'full_time', 'supabase_auth', t_support.uid(5)::text, t_support.uid(5), now()),
+  'held:staff_has_appointments', 't01_relink_inheritance the importer holds the same relink instead of applying it');
+select t_support.as_owner();
+select t_support.eq((select count(*) from public.staff_identity_links where staff_id = t_support.id('staff2') and retired_at is null), 0::bigint,
+  't01_relink_inheritance no active link was created');
+select t_support.eq((select count(*) from public.staff_identity_link_holds where reason = 'staff_has_appointments'), 1::bigint,
+  't01_relink_inheritance a hold records the refused relink');
+select t_support.as_user(t_support.uid(5));
+select t_support.eq(jsonb_array_length(public.my_capabilities() -> 'roles'), 1, 't01_relink_inheritance the would-be heir holds no appointment');
+-- A first link of a never-linked record is unaffected; ending the appointments first allows the relink.
+select t_support.as_user(t_support.uid(1));
+select public.end_management_scope(t_support.id('scope2'), 'ended');
+select public.end_staff_role(t_support.id('prog2'), 'ended');
+select t_support.succeeds($$select public.admin_link_staff_account(t_support.id('staff2'), t_support.uid(5))$$,
+  't01_relink_inheritance after the appointments ended the relink is allowed');
+
+-- Retiring because employment ended or the account closed ends the appointments with audit rows.
+select t_support.as_user(t_support.uid(3));
+insert into t_support.ids values ('sup7b', public.designate_supervisor(t_support.id('staff7'), t_support.id('swimming'), t_support.id('scope3'), true));
+select t_support.as_user(t_support.uid(1));
+select public.admin_retire_staff_link(t_support.id('link3'), 'employment_ended');
+select public.admin_retire_staff_link(t_support.id('link7'), 'account_closed');
+select t_support.as_owner();
+select t_support.eq((select count(*) from public.staff_roles where staff_id in (t_support.id('staff3'), t_support.id('staff7')) and revoked_at is null), 0::bigint,
+  't01_retire_ends_appointments no active appointment remains for the two retired staff records');
+select t_support.eq((select count(*) from public.staff_roles where staff_id in (t_support.id('staff3'), t_support.id('staff7')) and revoke_reason = 'appointment_ended'), 2::bigint,
+  't01_retire_ends_appointments the appointments carry the reason appointment_ended');
+select t_support.eq((select count(*) from public.management_scopes ms join public.staff_roles r on r.id = ms.staff_role_id
+  where r.staff_id = t_support.id('staff3') and ms.revoked_at is null), 0::bigint, 't01_retire_ends_appointments the scope ended too');
+select t_support.eq((select count(*) from public.audit_events where action = 'scope_ended' and subject_id = t_support.id('scope3')), 1::bigint,
+  't01_retire_ends_appointments the scope end is audited');
+select t_support.eq((select count(*) from public.audit_events where action = 'designation_revoked' and subject_id = t_support.id('sup7b')), 1::bigint,
+  't01_retire_ends_appointments the supervisor designation end is audited');
+select t_support.eq((select count(*) from public.audit_events where action = 'programmer_appointment_ended' and subject_id = t_support.id('prog3')), 1::bigint,
+  't01_retire_ends_appointments the programmer end is audited');
+select t_support.mk_user(9);
+select t_support.as_user(t_support.uid(1));
+insert into t_support.ids values ('link9b', public.admin_link_staff_account(t_support.id('staff3'), t_support.uid(9)));
+select t_support.as_owner();
+select t_support.check(not app_private.manages(t_support.uid(9), t_support.id('swimming'), t_support.id('maple')) and app_private.has_staff_role(t_support.uid(9), 'programmer', t_support.id('swimming')) is null,
+  't01_retire_ends_appointments the new holder of the record inherits no authority');
+-- A retire with another reason leaves appointments, and retiring twice stays quiet.
+select t_support.as_user(t_support.uid(1));
+select t_support.succeeds($$select public.admin_retire_staff_link(t_support.id('link7'), 'account_closed')$$, 't01_retire_ends_appointments retiring twice is a no-op');
+
 rollback;

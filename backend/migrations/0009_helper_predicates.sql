@@ -231,6 +231,23 @@ as $$
   limit 1
 $$;
 
+-- Does the staff record still hold an appointment that has not ended: a staff_roles row (programmer
+-- or supervisor/designation) or a management scope of one of its roles? Relinking such a record to
+-- another account would hand the new account the old holder's authority.
+create function app_private.staff_has_active_appointment(p_staff uuid) returns boolean
+  language sql stable security definer set search_path = ''
+as $$
+  select exists (
+      select 1 from public.staff_roles r
+      where r.staff_id = p_staff and r.revoked_at is null
+        and (r.effective_to is null or app_private.clock() < r.effective_to))
+    or exists (
+      select 1 from public.management_scopes ms
+      join public.staff_roles r on r.id = ms.staff_role_id
+      where r.staff_id = p_staff and ms.revoked_at is null
+        and (ms.effective_to is null or app_private.clock() < ms.effective_to))
+$$;
+
 -- Who may read a staff_roles row (also used for supervisor_designations): the central admin; the
 -- holder through their own link; for supervisor rows, the programmer whose own scope made the
 -- appointment. A regular list never makes an appointment visible.
@@ -280,6 +297,7 @@ revoke all on function
   app_private.covers_staff(uuid, uuid),
   app_private.program_managing_place(uuid, uuid, uuid),
   app_private.has_scope_in_program(uuid, uuid),
+  app_private.staff_has_active_appointment(uuid),
   app_private.can_see_staff_role(uuid, uuid)
   from public, authenticated;
 grant execute on function
@@ -297,6 +315,7 @@ grant execute on function
   app_private.covers_staff(uuid, uuid),
   app_private.program_managing_place(uuid, uuid, uuid),
   app_private.has_scope_in_program(uuid, uuid),
+  app_private.staff_has_active_appointment(uuid),
   app_private.can_see_staff_role(uuid, uuid)
   to service_role;
 

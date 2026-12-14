@@ -77,7 +77,7 @@ create table public.staff_identity_link_holds (
   provider text not null,
   subject text not null,
   account_id uuid,
-  reason text not null check (reason in ('subject_conflict','staff_conflict','account_missing','account_unconfirmed','account_disabled','duplicate_input')),
+  reason text not null check (reason in ('subject_conflict','staff_conflict','account_missing','account_unconfirmed','account_disabled','duplicate_input','staff_has_appointments')),
   import_run_id uuid references public.identity_import_runs(id) on delete set null,
   created_at timestamptz not null default now(),
   resolved_at timestamptz,

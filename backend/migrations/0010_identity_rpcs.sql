@@ -228,6 +228,12 @@ begin
     end if;
     raise exception 'staff record or account already has an active link' using errcode = '55000';
   end if;
+  -- A staff record that was linked before and still holds an appointment must not pass its
+  -- authority to a new account: end the appointments first (or retire with employment_ended).
+  if exists (select 1 from public.staff_identity_links l where l.staff_id = p_staff and l.retired_at is not null)
+     and app_private.staff_has_active_appointment(p_staff) then
+    raise exception 'the staff record still holds appointments; end them before relinking' using errcode = '55000';
+  end if;
   insert into public.staff_identity_links
       (staff_id, provider, subject, account_id, verified_at, verified_via, verified_by_account_id)
     values (p_staff, 'supabase_auth', p_account::text, p_account, app_private.clock(), 'admin', v_actor)
@@ -247,6 +253,8 @@ as $$
 declare
   v_actor uuid := auth.uid();
   v_link public.staff_identity_links;
+  v_scope public.management_scopes;
+  v_role public.staff_roles;
 begin
   if v_actor is null or not app_private.is_central_admin(v_actor) then
     raise exception 'central admin only' using errcode = '42501';
@@ -264,6 +272,33 @@ begin
   update public.staff_identity_links
     set retired_at = app_private.clock(), retired_reason = p_reason where id = p_link;
   perform app_private.write_audit(v_actor, 'staff_link_retired', 'staff_link', p_link, '{}'::jsonb, 'allowed');
+  -- The person left (or the account was closed): their appointments end in the same transaction,
+  -- so a later link of the same staff record to another account inherits nothing.
+  if p_reason in ('employment_ended', 'account_closed') then
+    for v_scope in
+      select ms.* from public.management_scopes ms
+      join public.staff_roles r on r.id = ms.staff_role_id
+      where r.staff_id = v_link.staff_id and ms.revoked_at is null for update of ms
+    loop
+      update public.management_scopes set revoked_at = app_private.clock(), revoked_by_account_id = v_actor
+        where id = v_scope.id;
+      perform app_private.write_audit(v_actor, 'scope_ended', 'management_scope', v_scope.id,
+        jsonb_strip_nulls(jsonb_build_object('program_id', v_scope.program_id, 'staff_role_id', v_scope.staff_role_id,
+          'centre_id', v_scope.centre_id, 'family_id', v_scope.family_id)), 'allowed');
+    end loop;
+    for v_role in
+      select r.* from public.staff_roles r
+      where r.staff_id = v_link.staff_id and r.revoked_at is null for update
+    loop
+      update public.staff_roles
+        set revoked_at = app_private.clock(), revoked_by_account_id = v_actor, revoke_reason = 'appointment_ended'
+        where id = v_role.id;
+      perform app_private.write_audit(v_actor,
+        case when v_role.role_code = 'programmer' then 'programmer_appointment_ended' else 'designation_revoked' end,
+        'staff_role', v_role.id,
+        jsonb_build_object('program_id', v_role.program_id, 'staff_role_id', v_role.id), 'allowed');
+    end loop;
+  end if;
 end
 $$;
 revoke all on function public.admin_retire_staff_link(uuid, text) from public, anon;
@@ -365,6 +400,10 @@ begin
         where l.staff_id = v_staff.id and l.retired_at is null;
       if found then
         v_reason := case when v_link.import_run_id = p_run then 'duplicate_input' else 'staff_conflict' end;
+      elsif exists (select 1 from public.staff_identity_links l where l.staff_id = v_staff.id and l.retired_at is not null)
+            and app_private.staff_has_active_appointment(v_staff.id) then
+        -- a relink of a record that still holds appointments would inherit them
+        v_reason := 'staff_has_appointments';
       end if;
     end if;
   end if;

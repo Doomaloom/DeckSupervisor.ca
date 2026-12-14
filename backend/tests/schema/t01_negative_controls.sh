@@ -236,5 +236,20 @@ control "create_team: an ended scope still creates a Team" t01_60_review_fixes.s
 select t_nc.weaken('public.create_team(text,uuid,uuid[])', 'not app_private.has_scope_in_program(v_uid, p_program)', 'app_private.has_staff_role(v_uid, ''programmer'', p_program) is null');
 SQL
 
+control "relink: the admin path inherits appointments" t01_60_review_fixes.sql \
+  "the admin cannot link a record that still holds appointments" <<'SQL'
+select t_nc.weaken('public.admin_link_staff_account(uuid,uuid)', 'and app_private.staff_has_active_appointment(p_staff)', 'and false');
+SQL
+
+control "relink: the importer path inherits appointments" t01_60_review_fixes.sql \
+  "the importer holds the same relink" <<'SQL'
+select t_nc.weaken('public.import_staff_link(uuid,text,text,text,text,text,uuid,timestamptz)', 'and app_private.staff_has_active_appointment(v_staff.id)', 'and false');
+SQL
+
+control "retire: employment_ended leaves the appointments standing" t01_60_review_fixes.sql \
+  "no active appointment remains" <<'SQL'
+select t_nc.weaken('public.admin_retire_staff_link(uuid,text)', 'if p_reason in (''employment_ended'', ''account_closed'') then', 'if false then');
+SQL
+
 printf '%d controls, %d failed\n' "$count" "$failed"
 [ "$failed" -eq 0 ]
