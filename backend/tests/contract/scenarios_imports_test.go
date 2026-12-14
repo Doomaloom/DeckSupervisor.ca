@@ -17,6 +17,7 @@ func importsScenarios() []Scenario {
 	all = append(all, impPlannerScenarios()...)
 	all = append(all, impPlannerSizeScenarios()...)
 	all = append(all, impPlannerWrongVerbs()...)
+	all = append(all, impRosterScenarios()...)
 	return all
 }
 

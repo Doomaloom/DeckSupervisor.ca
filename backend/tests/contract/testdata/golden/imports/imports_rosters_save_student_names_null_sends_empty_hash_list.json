@@ -1,0 +1,48 @@
+{
+  "scenario": "imports_rosters_save_student_names_null_sends_empty_hash_list",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"success\":true}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "service",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "PATCH",
+      "path": "/rest/v1/custom_rosters",
+      "query": "id=eq.00000000-0000-4000-8000-0000000000f1\u0026owner_id=eq.00000000-0000-4000-8000-000000000001\u0026session_id=eq.00000000-0000-4000-8000-0000000000a1",
+      "apikey": "service",
+      "bearer": "user",
+      "fields": "day,instructor,service_name,session_id,source_codes,student_hashes,updated_at"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/custom_rosters",
+      "query": "",
+      "apikey": "service",
+      "bearer": "user",
+      "fields": "created_at,day,id,instructor,owner_id,service_name,session_id,source_codes,student_hashes,updated_at"
+    }
+  ]
+}

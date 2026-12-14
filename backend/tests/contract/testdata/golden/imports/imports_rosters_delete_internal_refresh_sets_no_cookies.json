@@ -1,0 +1,44 @@
+{
+  "scenario": "imports_rosters_delete_internal_refresh_sets_no_cookies",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=refresh_token",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "refresh_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "service",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "DELETE",
+      "path": "/rest/v1/custom_rosters",
+      "query": "id=eq.00000000-0000-4000-8000-0000000000f1\u0026owner_id=eq.00000000-0000-4000-8000-000000000001\u0026session_id=eq.00000000-0000-4000-8000-0000000000a1",
+      "apikey": "service",
+      "bearer": "user"
+    }
+  ]
+}
