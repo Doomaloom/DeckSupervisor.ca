@@ -546,11 +546,12 @@ create function public.purge_short_lived()
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_now timestamptz := app_private.clock(); h record; v_dead uuid[]; v_blob uuid[];
+  v_now timestamptz; h record; v_dead uuid[]; v_blob uuid[];
   v_keys integer := 0; v_cts integer := 0; v_rows integer := 0;
 begin
   perform app_private.revalidate_roster_keys('{}'::uuid[], '{}'::uuid[], true);
   perform app_private.revalidate_handoffs('{}'::uuid[], '{}'::uuid[], '{}'::uuid[], true);
+  v_now := app_private.clock_now();   -- after the handoff locks of the pass above: a purge that waited behind a claim judges expiry when it got them
   -- drafts: no content within 5 minutes; expired and never claimed
   for h in select x.id, x.session_id, x.content_stored_at, x.expires_at from public.handoffs x
            where x.claimed_at is null and x.revoked_at is null
