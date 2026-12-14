@@ -38,7 +38,7 @@ bash "$repo_root/scripts/db-build.sh" --host "$host" --port "$port" --user postg
   || { cat "$tmp/build.log" >&2; exit 1; }
 psql_db swimtest_nc6_template -f "$here/t00_support.sql" >/dev/null
 # t_nc.weaken(signature, from, to): rewrites a function body; fails if the pattern is not found.
-psql_db swimtest_nc6_template >/dev/null <<'SQL'
+cat >"$tmp/nc_lib.sql" <<'SQL'
 create schema t_nc;
 create function t_nc.weaken(p_sig text, p_from text, p_to text) returns void language plpgsql as $$
 declare d text; d2 text;
@@ -49,6 +49,7 @@ begin
   execute d2;
 end $$;
 SQL
+psql_db swimtest_nc6_template -f "$tmp/nc_lib.sql" >/dev/null
 
 count=0
 failed=0
@@ -72,7 +73,7 @@ control() { # name, test file, expected failing assertion fragment; patch SQL on
 }
 
 # Removes a table constraint whose definition matches a pattern (names are generated).
-psql_db swimtest_nc6_template >/dev/null <<'SQL'
+cat >"$tmp/nc_lib2.sql" <<'SQL'
 create function t_nc.drop_check(p_table regclass, p_like text) returns void language plpgsql as $$
 declare c record; n integer := 0;
 begin
@@ -82,6 +83,8 @@ begin
   if n = 0 then raise exception 'drop_check: nothing matched %', p_like; end if;
 end $$;
 SQL
+psql_db swimtest_nc6_template -f "$tmp/nc_lib2.sql" >/dev/null
+cat "$tmp/nc_lib2.sql" >>"$tmp/nc_lib.sql"
 
 W() { echo "select t_nc.weaken('$1', \$w\$$2\$w\$, \$w\$$3\$w\$);"; }
 
@@ -159,7 +162,7 @@ drop trigger handoffs_no_revival on public.handoffs;
 SQL
 control "revalidation tests only the sender" t06_40_invalidation.sql \
   "t06_unlink unlinking the recipient revokes it too" <<SQL
-$(W 'app_private.revalidate_handoffs()' 'elsif not exists (select 1 from app_private.handoff_standing(h.recipient_account_id, h.session_id, v_classes, v_now)) then' 'elsif false then')
+$(W 'app_private.revalidate_handoffs(uuid[],uuid[],uuid[],boolean)' 'elsif not exists (select 1 from app_private.handoff_standing(h.recipient_account_id, h.session_id, v_classes, v_now)) then' 'elsif false then')
 SQL
 
 # ---- the 15 minute and size constraints, bounds ----------------------------------------------------------------------------
@@ -180,13 +183,13 @@ SQL
 # ---- workspace keys ---------------------------------------------------------------------------------------------------------
 control "key release ignores the 8 hour expiry (release and the pre-check both weakened)" t06_20_workspace_keys.sql \
   "t06_roster_8h at exactly 8 hours the key is refused" <<SQL
-$(W 'app_private.key_ws_meta(uuid,text,text,timestamptz)' 'and p_now < least(k.expires_at, coalesce(k.not_after, '"'"'infinity'"'"'::timestamptz))' '')
+$(W 'public.release_workspace_key(text,text)' 'if v_now >= v_meta.o_end then perform app_private.deny(); end if;' '')
 $(W 'app_private.key_ws_release(uuid,text,text,timestamptz)' 'and p_now < least(k.expires_at, coalesce(k.not_after, '"'"'infinity'"'"'::timestamptz))' '')
 SQL
 control "key release ignores the owner of the key" t06_20_workspace_keys.sql \
   "t06_pending_24h another account (Dana) cannot release it" <<SQL
 $(W 'app_private.key_ws_release(uuid,text,text,timestamptz)' 'where k.account_id = p_account and k.kind' 'where k.kind')
-$(W 'app_private.key_ws_meta(uuid,text,text,timestamptz)' 'where k.account_id = p_account and k.kind' 'where k.kind')
+$(W 'app_private.key_ws_meta(uuid,text,text)' 'where k.account_id = p_account and k.kind' 'where k.kind')
 SQL
 control "key release does not check live authority" t06_20_workspace_keys.sql \
   "t06_roster_revoked a roster key is refused after access is revoked (unlinked)" <<SQL
@@ -197,9 +200,9 @@ control "a known end of coverage is not recorded on the key" t06_20_workspace_ke
   "t06_coverage_end the substitute's key is capped at the coverage end" <<SQL
 $(W 'public.issue_workspace_key(text,uuid,uuid,timestamptz)' 'case when p_kind = '"'"'roster'"'"' then v_st.o_ends end' 'null::timestamptz')
 SQL
-control "re-issuing a pending-edit key restarts the 24 hours" t06_20_workspace_keys.sql \
+control "re-issuing a live key replaces it and restarts the period (any kind)" t06_20_workspace_keys.sql \
   "t06_keys it is the same key" <<SQL
-$(W 'app_private.key_ws_issue(uuid,text,uuid,uuid,timestamptz,timestamptz,timestamptz,timestamptz)' 'if p_kind = '"'"'pending_edits'"'"'' 'if false')
+$(W 'app_private.key_ws_issue(uuid,text,uuid,uuid,timestamptz,timestamptz,timestamptz,timestamptz)' 'if p_now < least(v_row.expires_at, coalesce(v_row.not_after, '"'"'infinity'"'"'::timestamptz)) then' 'if false then')
 SQL
 control "sign-out does not zero or revoke roster keys" t06_20_workspace_keys.sql \
   "t06_roster_signout sign-out revokes the roster keys of the caller (two)" <<SQL
@@ -208,6 +211,138 @@ SQL
 control "revoked key bytes are not zeroed" t06_20_workspace_keys.sql \
   "t06_roster_signout the revoked key bytes are zeroed" <<SQL
 $(W 'app_private.key_ws_revoke(uuid,text,text,text,timestamptz)' 'set key_material = pg_catalog.decode(pg_catalog.repeat('"'"'00'"'"', 32), '"'"'hex'"'"'), revoked_at' 'set revoked_at')
+SQL
+
+# ---- review round: S4 idempotent roster issue, S5 revocation on loss of authority ----------------------------------------------------
+control "a roster re-issue replaces the live key (a second tab destroys the first tab's key)" t06_60_review_fixes.sql \
+  "t06_idempotent a roster re-issue at 7 h 59 min returns the same key" <<SQL
+$(W 'app_private.key_ws_issue(uuid,text,uuid,uuid,timestamptz,timestamptz,timestamptz,timestamptz)' 'if p_now < least(v_row.expires_at, coalesce(v_row.not_after, '"'"'infinity'"'"'::timestamptz)) then' 'if false then')
+SQL
+control "a future original time is an error for a roster key (it is meant to be ignored)" t06_60_review_fixes.sql \
+  "t06_original a future original time for a roster is ignored, not an error" <<SQL
+$(W 'public.issue_workspace_key(text,uuid,uuid,timestamptz)' 'v_orig := least(coalesce(p_original_at, v_now), v_now);' 'v_orig := coalesce(p_original_at, v_now);')
+SQL
+control "the triggers do not revoke roster keys" t06_60_review_fixes.sql \
+  "t06_loss_unlink unlinking the instructor revokes and zeroes her roster key and leaves the pending-edit key" <<SQL
+$(W 'app_private.invalidate_handoffs()' 'perform app_private.revalidate_roster_keys(v_s, v_a);' '')
+SQL
+control "roster revalidation never finds a key without authority" t06_60_review_fixes.sql \
+  "t06_loss_unlink unlinking the instructor revokes and zeroes her roster key and leaves the pending-edit key" <<SQL
+$(W 'app_private.revalidate_roster_keys(uuid[],uuid[],boolean)' 'if not exists (select 1 from app_private.handoff_standing(k.o_account' 'if false and not exists (select 1 from app_private.handoff_standing(k.o_account')
+SQL
+control "revalidation also revokes pending-edit keys" t06_60_review_fixes.sql \
+  "t06_loss_unlink unlinking the instructor revokes and zeroes her roster key and leaves the pending-edit key" <<SQL
+$(W 'app_private.key_ws_candidates(uuid[],uuid[],boolean,timestamptz)' "where k.kind = 'roster' and k.revoked_at is null" "where k.revoked_at is null")
+SQL
+control "the scheduled run does not revoke roster keys (revoke_invalid_handoffs)" t06_60_review_fixes.sql \
+  "t06_expiry revoke_invalid_handoffs revokes and zeroes the roster key" <<SQL
+$(W 'public.revoke_invalid_handoffs()' "app_private.revalidate_roster_keys('{}'::uuid[], '{}'::uuid[], true) as k" "0 as k")
+SQL
+control "the purge does not revoke roster keys" t06_60_review_fixes.sql \
+  "t06_expiry purge_short_lived revokes the roster key too" <<SQL
+$(W 'public.purge_short_lived()' "perform app_private.revalidate_roster_keys('{}'::uuid[], '{}'::uuid[], true);" "")
+SQL
+
+# ---- review round: S6 guards -----------------------------------------------------------------------------------------------------
+control "revoke_workspace_keys without the account filter (anyone revokes everyone's keys)" t06_60_review_fixes.sql \
+  "t06_revoke_filter a sign-out revokes exactly the caller's own roster key" <<SQL
+$(W 'app_private.key_ws_revoke(uuid,text,text,text,timestamptz)' 'where k.account_id = p_account and k.revoked_at is null' 'where k.revoked_at is null')
+SQL
+control "cancel_handoff without the party check" t06_60_review_fixes.sql \
+  "t06_cancel_party an account that is neither sender nor recipient cannot cancel" <<SQL
+$(W 'public.cancel_handoff(uuid)' 'if not found or v_me not in (h.sender_account_id, h.recipient_account_id)' 'if not found or false')
+SQL
+control "claim without the sender's live authority" t06_60_review_fixes.sql \
+  "t06_sender_live claim: the sender's lost authority refuses the claim" <<SQL
+$(W 'public.claim_handoff(text)' 'if not exists (select 1 from app_private.handoff_standing(h.sender_account_id, h.session_id, v_classes, v_now))
+     or not exists' 'if false
+     or not exists')
+SQL
+control "content store without the sender's live authority" t06_60_review_fixes.sql \
+  "t06_sender_live store: the sender's lost authority refuses the content" <<SQL
+$(W 'public.store_handoff_content(uuid,bytea)' 'if not exists (select 1 from app_private.handoff_standing(h.sender_account_id' 'if false and not exists (select 1 from app_private.handoff_standing(h.sender_account_id')
+SQL
+control "handoff key issue without the sender's live authority" t06_60_review_fixes.sql \
+  "t06_sender_live issue: the sender's lost authority refuses the key" <<SQL
+$(W 'public.issue_handoff_key(uuid)' 'if not exists (select 1 from app_private.handoff_standing(h.sender_account_id' 'if false and not exists (select 1 from app_private.handoff_standing(h.sender_account_id')
+SQL
+control "content read without the recipient's live authority" t06_60_review_fixes.sql \
+  "t06_recipient_live read: the recipient whose authority ended cannot read the content" <<SQL
+$(W 'public.read_handoff_content(uuid)' 'if not exists (select 1 from app_private.handoff_standing(h.recipient_account_id' 'if false and not exists (select 1 from app_private.handoff_standing(h.recipient_account_id')
+SQL
+control "the sessions trigger ignores archiving" t06_60_review_fixes.sql \
+  "t06_archived archiving the session revokes its open handoffs through the trigger" <<'SQL'
+drop trigger handoffs_invalidate on public.sessions;
+create constraint trigger handoffs_invalidate after update of supervisor_designation_id on public.sessions
+  deferrable initially deferred for each row
+  when (old.supervisor_designation_id is distinct from new.supervisor_designation_id)
+  execute function app_private.invalidate_handoffs();
+SQL
+control "the 100-key cap removed" t06_60_review_fixes.sql \
+  "t06_cap the 101st live key is refused" <<SQL
+$(W 'app_private.key_ws_issue(uuid,text,uuid,uuid,timestamptz,timestamptz,timestamptz,timestamptz)' 'and k.expires_at > p_now) >= 100 then' 'and k.expires_at > p_now) >= 100000 then')
+SQL
+control "a second content store is not refused by the RPC (only the table stops it)" t06_60_review_fixes.sql \
+  "t06_second_store a second store is refused with the uniform denial" <<SQL
+$(W 'public.store_handoff_content(uuid,bytea)' 'or h.content_stored_at is not null' 'or false')
+SQL
+control "a second handoff key is not refused by the RPC (only the table stops it)" t06_60_review_fixes.sql \
+  "t06_second_key a second key is refused with the uniform denial" <<SQL
+$(W 'public.issue_handoff_key(uuid)' 'or h.key_issued_at is not null' 'or false')
+SQL
+control "prepare does not cap the expiry at the permission deadline (the table check removed too)" t06_60_review_fixes.sql \
+  "t06_deadline_rpc prepare caps the expiry at the permission deadline itself" <<SQL
+$(W 'public.prepare_handoff(uuid,uuid[],uuid)' "v_exp := least(v_now + interval '15 minutes', coalesce(v_deadline, 'infinity'::timestamptz));" "v_exp := v_now + interval '15 minutes';")
+select t_nc.drop_check('public.handoffs', '%permission_deadline%');
+SQL
+control "a full recipient is answered differently from an ineligible one" t06_50_bounds_purge.sql \
+  "t06_bound_recipient an eleventh outstanding handoff for one recipient is refused with the uniform denial" <<SQL
+$(W 'public.prepare_handoff(uuid,uuid[],uuid)' "where h.recipient_account_id = p_recipient and h.claimed_at is null and h.revoked_at is null and h.expires_at > v_now) >= 10 then
+    perform app_private.deny();" "where h.recipient_account_id = p_recipient and h.claimed_at is null and h.revoked_at is null and h.expires_at > v_now) >= 10 then
+    raise exception 'limit reached' using errcode = '54000';")
+SQL
+
+# ---- review round: nits, scope, deferral, events ---------------------------------------------------------------------------------
+control "revalidation ignores the scope (every open handoff is re-tested and locked)" t06_40_invalidation.sql \
+  "t06_scope and does not even look at the handoffs of another session" <<SQL
+$(W 'app_private.revalidate_handoffs(uuid[],uuid[],uuid[],boolean)' 'and (p_all or x.session_id = any (p_sessions)' 'and (true or x.session_id = any (p_sessions)')
+SQL
+control "invalidation triggers fire at statement time, not at commit" t06_40_invalidation.sql \
+  "t06_deferred before commit the trigger has not run" <<'SQL'
+update pg_trigger set tgdeferrable = false, tginitdeferred = false where tgname = 'handoffs_invalidate';
+SQL
+control "invalidation triggers have no WHEN clause (an update of nothing fires them)" t06_10_catalog.sql \
+  "t06_triggers all ten are deferred row constraint triggers with a WHEN clause" <<'SQL'
+update pg_trigger set tgqual = null where tgname = 'handoffs_invalidate' and tgrelid = 'auth.users'::regclass;
+SQL
+control "the classes trigger does not watch a reassignment" t06_40_invalidation.sql \
+  "t06_reassign reassigning the class to another instructor revokes the old instructor's handoff" <<'SQL'
+drop trigger handoffs_invalidate on public.classes;
+create constraint trigger handoffs_invalidate after update of active on public.classes
+  deferrable initially deferred for each row when (old.active is distinct from new.active)
+  execute function app_private.invalidate_handoffs();
+SQL
+control "a failure inside the auth.users trigger fails the auth update" t06_60_review_fixes.sql \
+  "t06_authusers a failure inside the trigger does not fail the auth update" <<SQL
+$(W 'app_private.invalidate_handoffs_auth()' 'exception when others then' 'exception when no_data_found then')
+SQL
+control "the trigger-written revocation event names whoever fired the trigger" t06_40_invalidation.sql \
+  "t06_actor every event a trigger wrote carries no actor" <<SQL
+$(W 'app_private.revalidate_handoffs(uuid[],uuid[],uuid[],boolean)' "write_handoff_event(h.id, null, 'revoked'" "write_handoff_event(h.id, auth.uid(), 'revoked'")
+SQL
+control "handoff events readable by any signed-in account" t06_30_handoffs.sql \
+  "t06_visible nor events" <<'SQL'
+drop policy handoff_events_select on public.handoff_events;
+create policy handoff_events_select on public.handoff_events for select to authenticated using (true);
+SQL
+control "the vocabulary still holds claim_denied" t06_10_catalog.sql \
+  "t06_events the vocabulary has no never-written claim_denied action" <<'SQL'
+alter table public.handoff_events drop constraint handoff_events_action_check;
+alter table public.handoff_events add constraint handoff_events_action_check check (action in ('prepared','content_stored','claimed','claim_denied','content_delivered','cancelled','revoked','expired','purged'));
+SQL
+control "clock_now reads the transaction start" t06_60_review_fixes.sql \
+  "t06_clock_now clock_now() moves while a transaction runs" <<SQL
+$(W 'app_private.clock_now()' 'pg_catalog.clock_timestamp()' 'pg_catalog.now()')
 SQL
 
 # ---- separation of keys and ciphertext ------------------------------------------------------------------------------------------
@@ -237,6 +372,48 @@ SQL
 control "purge never clears drafts" t06_50_bounds_purge.sql \
   "t06_purge a draft with no content after 5 minutes is cleared" <<SQL
 $(W 'public.purge_short_lived()' '(x.content_stored_at is null and x.created_at + interval '"'"'5 minutes'"'"' <= v_now) or ' '')
+SQL
+
+# ---- concurrency controls: the real races, with a weakened function or trigger -------------------------------------------------------
+control_conc() { # name, sections, expected FAIL labels separated by '|'; patch SQL on stdin
+  local name=$1 sections=$2 expect=$3 label ok=1
+  count=$((count + 1))
+  { cat "$tmp/nc_lib.sql"; echo "select 1 from (select 1) x where false;"; cat; } >"$tmp/cpatch.sql"
+  if T06_PATCH="$tmp/cpatch.sql" T06_SECTIONS="$sections" bash "$here/t06_concurrency.sh" --host "$host" --port "$port" >"$tmp/conc.log" 2>&1; then
+    printf 'FAIL control %s: t06_concurrency.sh still passes with the guard weakened\n' "$name"; failed=$((failed + 1)); return
+  fi
+  local IFS='|'
+  for label in $expect; do
+    grep -q -F "FAIL concurrency: $label" "$tmp/conc.log" || { ok=0; printf 'FAIL control %s: no failure at "%s"\n' "$name" "$label"; }
+  done
+  unset IFS
+  if [ "$ok" -eq 1 ]; then printf 'PASS control %s: t06_concurrency.sh fails at "%s"\n' "$name" "$expect"; else failed=$((failed + 1)); tail -n 5 "$tmp/conc.log" | sed 's/^/    /'; fi
+}
+# the old invalidation: one statement trigger per table that re-tests and locks EVERY open handoff immediately
+old_invalidation=$(cat <<'SQL'
+create function app_private.invalidate_all() returns trigger language plpgsql security definer set search_path = '' as $f$
+begin perform app_private.revalidate_handoffs('{}'::uuid[], '{}'::uuid[], '{}'::uuid[], true); return null; end $f$;
+drop trigger handoffs_invalidate on public.sessions;
+drop trigger handoffs_invalidate on public.duties;
+create trigger handoffs_invalidate after update on public.sessions for each statement execute function app_private.invalidate_all();
+create trigger handoffs_invalidate after update on public.duties for each statement execute function app_private.invalidate_all();
+SQL
+)
+control_conc "immediate global invalidation brings back the deadlock" 3 "deadlock: assign_session_supervisor then cancel_duty: no deadlock, both completed" <<<"$old_invalidation"
+control_conc "immediate global invalidation couples unrelated centres" 3 "coupling: a Lake duty cancelled while a Cedar handoff row was locked finished at once (no wait, no error)" <<<"$old_invalidation"
+control_conc "handoffs are not revalidated at all by the schedule writes" 2 "unlink of the sender: revocation first: revoked, never claimed, key and ciphertext gone|supervisor replaced (recipient): revocation first: revoked, never claimed, key and ciphertext gone" <<'SQL'
+drop trigger handoffs_invalidate on public.session_instructors;
+drop trigger handoffs_invalidate on public.sessions;
+SQL
+control_conc "expiry judged on the transaction start clock in all five functions" 5 "stale clock: a claim that began before the expiry and got the lock after it is refused|stale clock: a content read that waited past the expiry is refused|stale clock: a content store that waited past the expiry is refused|stale clock: a key issue that waited past the expiry is refused|stale clock: a key release that began before the 8 hours and got the row after them is refused" <<SQL
+$(W 'public.claim_handoff(text)' 'v_now := app_private.clock_now();' 'v_now := app_private.clock();')
+$(W 'public.read_handoff_content(uuid)' 'v_now := app_private.clock_now();' 'v_now := app_private.clock();')
+$(W 'public.store_handoff_content(uuid,bytea)' 'v_now := app_private.clock_now();' 'v_now := app_private.clock();')
+$(W 'public.issue_handoff_key(uuid)' 'v_now := app_private.clock_now();' 'v_now := app_private.clock();')
+$(W 'public.release_workspace_key(text,text)' 'v_now := app_private.clock_now();' 'v_now := app_private.clock();')
+SQL
+control_conc "the purge judges expiry on its transaction start" 4 "purge racing a claim after the expiry: the purge expired it and removed key and ciphertext" <<SQL
+$(W 'public.purge_short_lived()' 'v_now := app_private.clock_now();' 'v_now := app_private.clock();')
 SQL
 
 # ---- the double claim: both claims win without the row lock and the conditional ---------------------------------------------------

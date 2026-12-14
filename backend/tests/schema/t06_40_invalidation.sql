@@ -195,14 +195,26 @@ select public.link_session_instructor(t_support.id('S1'), t_support.id('si_jo'),
 select t_support.as_owner();
 
 -- ---- t06_scope: a change revalidates only the handoffs it can affect --------------------------------------------------------------------------------------------
+-- A handoff of session S1 is made stale without any trigger running (the sender is unlinked with the trigger switched off). The archiving of the OTHER
+-- session S3 must re-test only S3's handoffs, so the stale one stays as it is (its live check still refuses it); S1's own change then revokes it.
 select t_sl.send('sc1', 5, 7, array['cA']);
 select t_sl.send('sc2', 15, 7, array['cX']);
 select t_support.as_owner();
+alter table public.session_instructors disable trigger handoffs_invalidate;
+select t_support.as_user(t_support.uid(7));
+select public.unlink_session_instructor(t_support.id('S1'), t_support.id('si_jo'));
+select t_support.as_owner();
+alter table public.session_instructors enable trigger handoffs_invalidate;
 update public.sessions set archived_at = app_private.clock() where id = t_support.id('S3');
 select t_support.eq(t_sl.state('sc2'), 'sender_authority_ended keys=0 blobs=0', 't06_scope archiving one session revokes its handoff');
-select t_support.eq(t_sl.state('sc1'), 'open keys=1 blobs=1', 't06_scope and leaves the open handoff of another session alone');
+select t_support.eq(t_sl.state('sc1'), 'open keys=1 blobs=1', 't06_scope and does not even look at the handoffs of another session (the stale one is untouched)');
 update public.sessions set archived_at = null where id = t_support.id('S3');
-select t_support.eq((select count(*) from public.handoffs where id = t_support.id('h_sc1') and revoked_at is null), 1::bigint, 't06_scope (control) the other session''s handoff is still open');
+update public.sessions set archived_at = app_private.clock() where id = t_support.id('S1');
+select t_support.eq(t_sl.state('sc1'), 'sender_authority_ended keys=0 blobs=0', 't06_scope (control) a change in its own session does revoke it');
+update public.sessions set archived_at = null where id = t_support.id('S1');
+select t_support.as_user(t_support.uid(7));
+select public.link_session_instructor(t_support.id('S1'), t_support.id('si_jo'), t_support.uid(5));
+select t_support.as_owner();
 
 -- ---- t06_designation: revoked designation (recipient is the supervisor, then sender) -------------------------------------------------------------------
 select t_sl.send('ds', 5, 7, array['cA']);

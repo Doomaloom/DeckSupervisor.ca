@@ -14,6 +14,12 @@ select t_sched.at('2040-01-07 10:00');
 -- the deferral itself)
 set constraints all immediate;
 
+create function t_sl.state(p_key text) returns text language sql security definer set search_path = pg_catalog as
+$$ select coalesce(revoke_reason, case when claimed_at is not null then 'claimed' else 'open' end)
+   || ' keys=' || (select count(*) from public.handoff_keys k where k.handoff_id = h.id)
+   || ' blobs=' || (select count(*) from public.handoff_content c where c.handoff_id = h.id)
+   from public.handoffs h where h.id = (select v from t_support.ids where k = 'h_' || p_key) $$;
+
 -- state of an account's keys for a work: kind:live|reason[:zero], oldest first
 create function t_sl.kstate(p_acct integer, p_work text) returns text language sql security definer set search_path = pg_catalog as
 $$ select coalesce(string_agg(k.kind || ':' || coalesce(k.revoke_reason, 'live')
@@ -34,16 +40,19 @@ begin
   return t_sched.deny_msg(format('select * from public.release_workspace_key(%L, %L)', p_kind, t_support.id(p_work)::text));
 end $$;
 
-create function t_sl.state(p_key text) returns text language sql security definer set search_path = pg_catalog as
-$$ select coalesce(revoke_reason, case when claimed_at is not null then 'claimed' else 'open' end)
-   || ' keys=' || (select count(*) from public.handoff_keys k where k.handoff_id = h.id)
-   || ' blobs=' || (select count(*) from public.handoff_content c where c.handoff_id = h.id)
-   from public.handoffs h where h.id = (select v from t_support.ids where k = 'h_' || p_key) $$;
 create function t_sl.claim_msg(p_who integer, p_key text) returns text language plpgsql as $$
 begin
   perform t_support.as_user(t_support.uid(p_who));
   return t_sched.deny_msg(format('select * from public.claim_handoff(%L)', t_sl.ref(p_key)));
 end $$;
+
+-- a session archived revokes its open handoffs (archived_at is watched by the sessions trigger)
+select t_sl.send('ar', 5, 7, array['cA']);
+select t_support.as_owner();
+update public.sessions set archived_at = app_private.clock() where id = t_support.id('S1');
+select t_support.eq(t_sl.state('ar'), 'sender_authority_ended keys=0 blobs=0', 't06_archived archiving the session revokes its open handoffs through the trigger');
+update public.sessions set archived_at = null where id = t_support.id('S1');
+
 
 -- ---- S4: a roster key is idempotent while it lives ------------------------------------------------------------------------------
 select t_support.as_user(t_support.uid(5));
@@ -207,9 +216,9 @@ select t_support.as_owner();
 select t_sl.wipe_keys(); select t_sl.both_keys(10, 'S1', 'cC');
 update auth.users set email = email, banned_until = banned_until, email_confirmed_at = email_confirmed_at where id = t_support.uid(10);
 select t_support.eq(t_sl.kstate(10, 'cC'), 'pending_edits:live,roster:live', 't06_authusers an update that changes neither watched column does nothing');
-alter table public.handoff_classes rename to hc_renamed;
+alter table public.workspace_keys rename to wk_renamed;   -- every revalidation reads it first: the trigger function fails
 select t_support.succeeds($$update auth.users set banned_until = '2041-01-01' where id = t_support.uid(10)$$, 't06_authusers a failure inside the trigger does not fail the auth update');
-alter table public.hc_renamed rename to handoff_classes;
+alter table public.wk_renamed rename to workspace_keys;
 update auth.users set banned_until = null where id = t_support.uid(10);
 
 -- ---- S5: designation expiry by time: nothing fires; the live check refuses; the scheduled run revokes ---------------------------
@@ -326,13 +335,6 @@ select t_support.as_user(t_support.uid(7));
 select public.link_session_instructor(t_support.id('S1'), t_support.id('si_jo'), t_support.uid(5));
 select t_support.as_user(t_support.uid(5));
 select t_support.succeeds(format('select public.read_handoff_content(%L)', t_support.id('h_rd')), 't06_recipient_live read (control): with the link back the same read succeeds');
-
--- a session archived revokes its open handoffs (archived_at is watched by the sessions trigger)
-select t_sl.send('ar', 5, 7, array['cA']);
-select t_support.as_owner();
-update public.sessions set archived_at = app_private.clock() where id = t_support.id('S1');
-select t_support.eq(t_sl.state('ar'), 'sender_authority_ended keys=0 blobs=0', 't06_archived archiving the session revokes its open handoffs through the trigger');
-update public.sessions set archived_at = null where id = t_support.id('S1');
 
 -- the RPC refuses a second store and a second key by itself (not by a unique violation)
 select t_sl.send('two', 5, 7, array['cA']);
