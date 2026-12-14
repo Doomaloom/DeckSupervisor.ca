@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"cob-aquatics/internal/curriculum"
-	"github.com/gorilla/mux"
+	"cob-aquatics/internal/http/routeparams"
+	"cob-aquatics/internal/lessonplan"
 )
 
 // Every request uses the caller's token; RLS provides the storage boundary.
@@ -35,7 +35,7 @@ func (h *API) InstructorClasses(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	// Filter by account as well as RLS: a supervisor in Instructor View sees only their own links.
 	q := url.Values{"session_id": {"eq." + sid}, "account_id": {"eq." + c.User.ID}, "active": {"eq.true"}, "select": {"id,name"}}
 	var assignments []struct {
@@ -67,7 +67,7 @@ func (h *API) InstructorAssignments(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_edit_session", map[string]any{"p_session_id": sid, "p_uid": c.User.ID}, &allowed); err != nil || !allowed {
 		http.Error(w, "Forbidden", 403)
@@ -83,8 +83,8 @@ func (h *API) InstructorAssignments(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid request", 400)
 			return
 		}
-		q.Set("id", "eq."+mux.Vars(r)["assignmentId"])
-		err = c.RPC(r.Context(), "link_session_instructor_assignment", map[string]any{"p_session": sid, "p_assignment": mux.Vars(r)["assignmentId"], "p_account": body.AccountID}, &rows)
+		q.Set("id", "eq."+routeparams.Param(r, "assignmentId"))
+		err = c.RPC(r.Context(), "link_session_instructor_assignment", map[string]any{"p_session": sid, "p_assignment": routeparams.Param(r, "assignmentId"), "p_account": body.AccountID}, &rows)
 	} else {
 		err = c.RPC(r.Context(), "instructor_assignment_accounts", map[string]any{"p_session": sid}, &rows)
 	}
@@ -105,7 +105,7 @@ func (h *API) SearchLinkableProfiles(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_edit_session", map[string]any{"p_session_id": sid, "p_uid": c.User.ID}, &allowed); err != nil || !allowed {
 		http.Error(w, "Forbidden", http.StatusForbidden)
@@ -122,31 +122,14 @@ func (h *API) SearchLinkableProfiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"results": rows})
 }
 
-var poolLocationPattern = regexp.MustCompile(`^(Lane( [1-9][0-9]?)?|Shallow end|Deep end)$`)
-
-type lessonRow struct {
-	Equipment  []string         `json:"equipment,omitempty"`
-	Skill      string           `json:"skill"`
-	Activity   string           `json:"activity"`
-	Activities []lessonActivity `json:"activities,omitempty"`
-	Location   string           `json:"location"`
-	Duration   int              `json:"duration"`
-	Workout    *lessonWorkout   `json:"workout,omitempty"`
-}
-
-type lessonActivity struct {
-	Kind string `json:"kind"`
-	Text string `json:"text"`
-}
-
 func (h *API) InstructorPlan(w http.ResponseWriter, r *http.Request) {
 	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	v := mux.Vars(r)
-	sid, cid, week := v["sessionId"], v["classId"], v["week"]
+	v := func(name string) string { return routeparams.Param(r, name) }
+	sid, cid, week := v("sessionId"), v("classId"), v("week")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_plan_class", map[string]any{"p_session": sid, "p_class": cid, "p_week": week}, &allowed); err != nil || !allowed {
 		http.Error(w, "Class or week unavailable", 403)
@@ -156,8 +139,8 @@ func (h *API) InstructorPlan(w http.ResponseWriter, r *http.Request) {
 	var plans []map[string]any
 	if r.Method == "PUT" {
 		var body struct {
-			Rows            []lessonRow `json:"rows"`
-			CurriculumLevel *string     `json:"curriculum_level"`
+			Rows            []lessonplan.Row `json:"rows"`
+			CurriculumLevel *string          `json:"curriculum_level"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 3<<20))
 		decoder.DisallowUnknownFields()
@@ -170,28 +153,8 @@ func (h *API) InstructorPlan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, row := range body.Rows {
-			if !validLessonEquipment(row.Equipment) {
-				http.Error(w, "Invalid equipment", 400)
-				return
-			}
-			if len(row.Skill) > 2000 || len(row.Activity) > 10000 || row.Duration < 1 || row.Duration > 240 || !poolLocationPattern.MatchString(row.Location) || !validLessonWorkout(row.Workout) {
-				http.Error(w, "Invalid activity row", 400)
-				return
-			}
-			if len(row.Activities) > 100 || (row.Workout != nil && len(row.Activities) > 0) {
-				http.Error(w, "Invalid activity row", 400)
-				return
-			}
-			texts := make([]string, 0, len(row.Activities))
-			for _, activity := range row.Activities {
-				if (activity.Kind != "library" && activity.Kind != "custom") || len(activity.Text) > 10000 || strings.TrimSpace(activity.Text) == "" {
-					http.Error(w, "Invalid activity row", 400)
-					return
-				}
-				texts = append(texts, activity.Text)
-			}
-			if len(texts) > 0 && row.Activity != strings.Join(texts, "\n\n") {
-				http.Error(w, "Invalid activity row", 400)
+			if message := lessonplan.RowError(row); message != "" {
+				http.Error(w, message, 400)
 				return
 			}
 		}
@@ -217,7 +180,7 @@ func (h *API) SessionInstructorRoster(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_edit_session", map[string]any{"p_session_id": sid, "p_uid": c.User.ID}, &allowed); err != nil || !allowed {
 		http.Error(w, "Forbidden", http.StatusForbidden)
@@ -234,21 +197,6 @@ func (h *API) SessionInstructorRoster(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"instructors": rows})
 }
 
-func validLessonEquipment(items []string) bool {
-	if len(items) > 50 {
-		return false
-	}
-	seen := map[string]bool{}
-	for _, item := range items {
-		key := strings.ToLower(strings.TrimSpace(item))
-		if key == "" || len([]rune(item)) > 100 || seen[key] {
-			return false
-		}
-		seen[key] = true
-	}
-	return true
-}
-
 // DeviceLessonPlans returns a supervisor-authorized session snapshot, using caller RLS.
 func (h *API) DeviceLessonPlans(w http.ResponseWriter, r *http.Request) {
 	c, err := h.clients.FromRequest(r)
@@ -256,7 +204,7 @@ func (h *API) DeviceLessonPlans(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
-	sid := mux.Vars(r)["sessionId"]
+	sid := routeparams.Param(r, "sessionId")
 	var allowed bool
 	if err = c.RPC(r.Context(), "can_edit_session", map[string]any{"p_session_id": sid, "p_uid": c.User.ID}, &allowed); err != nil || !allowed {
 		http.Error(w, "Forbidden", 403)

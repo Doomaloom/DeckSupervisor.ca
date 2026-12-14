@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"github.com/gorilla/mux"
+	"cob-aquatics/internal/http/routeparams"
 	"testing"
 )
 
@@ -88,14 +88,14 @@ func TestDeviceShareHTTPHostAndInstructorRedemption(t *testing.T) {
 		}
 	}
 	request = httptest.NewRequest(http.MethodPost, "/api/device-shares/"+started.ID+"/close", bytes.NewBufferString(`{"hostToken":"invalid"}`))
-	request = mux.SetURLVars(request, map[string]string{"id": started.ID})
+	request = routeparams.WithParams(request, map[string]string{"id": started.ID})
 	recorder = httptest.NewRecorder()
 	h.CloseDeviceShare(recorder, request)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("invalid host token status %d", recorder.Code)
 	}
 	request = httptest.NewRequest(http.MethodPost, "/api/device-shares/"+started.ID+"/close", bytes.NewBufferString(`{"hostToken":"`+started.HostToken+`"}`))
-	request = mux.SetURLVars(request, map[string]string{"id": started.ID})
+	request = routeparams.WithParams(request, map[string]string{"id": started.ID})
 	recorder = httptest.NewRecorder()
 	h.CloseDeviceShare(recorder, request)
 	if recorder.Code != http.StatusNoContent {

@@ -40,8 +40,7 @@ func (h *API) SignIn(w http.ResponseWriter, r *http.Request) {
 	}
 
 	service.SetSessionCookies(w, r, session, refreshToken)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": toBrowserSession(session), "user": session.User})
+	writeJSON(w, map[string]any{"session": toBrowserSession(session), "user": session.User})
 }
 
 func (h *API) SignUp(w http.ResponseWriter, r *http.Request) {
@@ -67,15 +66,14 @@ func (h *API) SignUp(w http.ResponseWriter, r *http.Request) {
 		service.SetSessionCookies(w, r, result.Session, refreshToken)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
 	if result.Session != nil {
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		writeJSON(w, map[string]any{
 			"session": toBrowserSession(result.Session),
 			"message": result.Message,
 		})
 		return
 	}
-	_ = json.NewEncoder(w).Encode(result)
+	writeJSON(w, result)
 }
 
 func (h *API) Session(w http.ResponseWriter, r *http.Request) {
@@ -98,8 +96,7 @@ func (h *API) Session(w http.ResponseWriter, r *http.Request) {
 	}
 
 	service.SetSessionCookies(w, r, session, refreshToken)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"session": toBrowserSession(session), "user": session.User})
+	writeJSON(w, map[string]any{"session": toBrowserSession(session), "user": session.User})
 }
 
 func (h *API) SignOut(w http.ResponseWriter, r *http.Request) {

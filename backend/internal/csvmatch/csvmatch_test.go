@@ -1,4 +1,4 @@
-package handlers
+package csvmatch
 
 import (
 	"testing"
@@ -25,7 +25,7 @@ func TestMatchCSVSessionCandidatePrefersExactTimeWindow(t *testing.T) {
 		location:      "Pool",
 		startTime24:   "16:00",
 		endTime24:     "19:00",
-	}, []sessionRow{
+	}, []SessionRow{
 		{
 			ID:                 "older",
 			CreatedBy:          "user-1",
@@ -73,7 +73,7 @@ func TestMatchCSVSessionCandidateFallsBackToSingleLegacyWindowlessSession(t *tes
 		location:      "Pool",
 		startTime24:   "09:00",
 		endTime24:     "13:00",
-	}, []sessionRow{
+	}, []SessionRow{
 		{
 			ID:              "legacy",
 			CreatedBy:       "user-1",
@@ -109,7 +109,7 @@ func TestMatchCSVSessionCandidatePrefersCombinedSessionOverSingleLocationOverlap
 		location:      "Small Pool",
 		startTime24:   "09:00",
 		endTime24:     "13:00",
-	}, []sessionRow{
+	}, []SessionRow{
 		{
 			ID:                 "single",
 			CreatedBy:          "user-1",
@@ -147,7 +147,7 @@ func TestMatchCSVSessionCandidatePrefersCombinedSessionOverSingleLocationOverlap
 func TestBuildCSVSessionCandidatesIncludesSessionWindow(t *testing.T) {
 	t.Parallel()
 
-	candidates := buildCSVSessionCandidates([]tasks.ExtractedSession{
+	candidates := BuildCandidates([]tasks.ExtractedSession{
 		{
 			SessionKey:         "Sa|winter|2026|pool|09:00|13:00",
 			DayOfWeek:          "Sa",
@@ -176,7 +176,7 @@ func TestBuildCSVSessionCandidatesGroupsRawSessionsByMatchedCombinedSession(t *t
 	location := "Main Pool"
 	updatedAt := "2026-01-02T10:00:00Z"
 
-	candidates := buildCSVSessionCandidates([]tasks.ExtractedSession{
+	candidates := BuildCandidates([]tasks.ExtractedSession{
 		{
 			SessionKey:         "Sa|winter|2026|big pool|09:00|11:00",
 			DayOfWeek:          "Sa",
@@ -207,7 +207,7 @@ func TestBuildCSVSessionCandidatesGroupsRawSessionsByMatchedCombinedSession(t *t
 			WaitlistCount:      2,
 			CourseCodes:        []string{"200"},
 		},
-	}, []sessionRow{
+	}, []SessionRow{
 		{
 			ID:                 "combined-session",
 			CreatedBy:          "user-1",
@@ -259,7 +259,7 @@ func TestMatchCSVSessionCandidateMatchesMiniSessionDay(t *testing.T) {
 		location:      "Pool",
 		startTime24:   "09:00",
 		endTime24:     "11:00",
-	}, []sessionRow{
+	}, []SessionRow{
 		{
 			ID:                 "mini-2",
 			CreatedBy:          "user-1",
@@ -294,7 +294,7 @@ func TestMatchCSVSessionCandidateDoesNotMatchDifferentMiniSessionDay(t *testing.
 		location:      "Pool",
 		startTime24:   "09:00",
 		endTime24:     "11:00",
-	}, []sessionRow{
+	}, []SessionRow{
 		{
 			ID:                 "mini-1",
 			CreatedBy:          "user-1",
@@ -316,7 +316,7 @@ func TestMatchCSVSessionCandidateDoesNotMatchDifferentMiniSessionDay(t *testing.
 func TestBuildCSVSessionCandidatesSortsMiniSessionsAfterWeekdayRange(t *testing.T) {
 	t.Parallel()
 
-	candidates := buildCSVSessionCandidates([]tasks.ExtractedSession{
+	candidates := BuildCandidates([]tasks.ExtractedSession{
 		{
 			SessionKey:         "mini-2",
 			DayOfWeek:          "Mini Session 2",

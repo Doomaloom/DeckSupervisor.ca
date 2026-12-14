@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strings"
 
+	"cob-aquatics/internal/http/routeparams"
 	authsvc "cob-aquatics/internal/services/auth"
 	"cob-aquatics/internal/services/deviceshare"
-	"github.com/gorilla/mux"
 )
 
 type createDeviceShareRequest struct {
@@ -92,7 +92,7 @@ func (h *API) HeartbeatDeviceShare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	expires, err := h.devices.Heartbeat(mux.Vars(r)["id"], request.HostToken)
+	expires, err := h.devices.Heartbeat(routeparams.Param(r, "id"), request.HostToken)
 	if err != nil {
 		writeDeviceShareError(w, err)
 		return
@@ -106,7 +106,7 @@ func (h *API) CloseDeviceShare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	if err := h.devices.Close(mux.Vars(r)["id"], request.HostToken); err != nil {
+	if err := h.devices.Close(routeparams.Param(r, "id"), request.HostToken); err != nil {
 		writeDeviceShareError(w, err)
 		return
 	}
