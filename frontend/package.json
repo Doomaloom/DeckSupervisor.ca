@@ -12,7 +12,8 @@
         "test:watch": "vitest --watch",
         "test:run": "vitest run",
         "test:attendance-html-visual": "node scripts/run-attendance-html-visual.mjs",
-        "test:pdf-visual": "npm run test:attendance-html-visual"
+        "test:pdf-visual": "npm run test:attendance-html-visual",
+        "test:print-reference": "bash ../scripts/pdf-parity/compare-print-reference.sh"
     },
     "dependencies": {
         "@heroicons/react": "^2.2.0",
