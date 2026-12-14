@@ -46,12 +46,6 @@ function instrument(name: "sessionStorage" | "localStorage") {
     };
 }
 
-const securityError = () => {
-    throw new DOMException("blocked", "SecurityError");
-};
-const quotaError = () => {
-    throw new DOMException("full", "QuotaExceededError");
-};
 const sessions = ["s1", "s2"].map((id) => ({
     id, session_day: "Monday", session_season: "Fall", session_year: 2026, location: "Pool",
     start_date: "2026-10-05", end_date: "2026-10-26", weeks: ["2026-10-05"],

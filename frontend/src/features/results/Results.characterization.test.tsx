@@ -54,12 +54,6 @@ function instrument(name: "sessionStorage" | "localStorage") {
     };
 }
 
-const securityError = () => {
-    throw new DOMException("blocked", "SecurityError");
-};
-const quotaError = () => {
-    throw new DOMException("full", "QuotaExceededError");
-};
 const sourceId = `session:${exportSession.id}:course:004201`;
 const registry = {
     schemaVersion: 1, sessionId: exportSession.id, datasetId: "synthetic-dataset",
