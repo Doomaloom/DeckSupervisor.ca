@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { requestPasswordRecovery } from "../../../lib/authClient";
+import { requestPasswordRecovery } from "../../../lib/auth/authClient";
 
 import { useState } from "react";
 

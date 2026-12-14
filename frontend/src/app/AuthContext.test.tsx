@@ -23,7 +23,7 @@ const {
     updateProfile,
 } = mocks;
 
-vi.mock("../lib/authClient", () => ({
+vi.mock("../lib/auth/authClient", () => ({
     bootstrapAuthSession: mocks.bootstrapAuthSession,
     onAuthSessionChanged: mocks.onAuthSessionChanged,
     signInWithPassword: mocks.signInWithPassword,

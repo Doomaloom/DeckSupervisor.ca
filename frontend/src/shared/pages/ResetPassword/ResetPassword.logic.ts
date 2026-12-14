@@ -1,11 +1,11 @@
 import type { FormEvent } from "react";
-import { resetRecoveredPassword, verifyPasswordRecovery } from "../../../lib/authClient";
+import { resetRecoveredPassword, verifyPasswordRecovery } from "../../../lib/auth/authClient";
 
 import { useEffect, useState } from "react";
 
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { passwordRecoveryStatus } from "../../../lib/authClient";
+import { passwordRecoveryStatus } from "../../../lib/auth/authClient";
 
 const invalid =
     "This recovery link is invalid, expired, or already used. Request another reset email.";

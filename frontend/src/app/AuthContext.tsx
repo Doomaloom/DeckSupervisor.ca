@@ -15,7 +15,7 @@ import {
     signInWithPassword,
     signOut as signOutFromBackend,
     signUpWithPassword,
-} from "../lib/authClient";
+} from "../lib/auth/authClient";
 import {
     fetchAccountData,
     updateProfile as updateProfileRequest,
