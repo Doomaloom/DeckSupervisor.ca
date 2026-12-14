@@ -1,4 +1,6 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { customRender } from "../../../test/render";
+import { readyStore } from "../../../test/readyStore";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -95,7 +97,7 @@ function setup(path = "/instructor") {
             { path: "/instructor/print", element: <PrintPlans /> },
         ],
     }], { initialEntries: [path] });
-    render(<RouterProvider router={router} />);
+    customRender(<RouterProvider router={router} />, { store: readyStore() });
     return router;
 }
 it("prints classes together without individual class selectors", async () => {

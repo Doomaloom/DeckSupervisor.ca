@@ -1,4 +1,6 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { customRender } from "../../../test/render";
+import { readyStore } from "../../../test/readyStore";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import InstructorLayout from "../InstructorLayout/InstructorLayout.component";
@@ -60,10 +62,10 @@ function View() {
 }
 it("keeps same-weekday sessions distinct, remembers selection on reload, and fetches metadata only", async () => {
     sessionStorage.setItem("instructor-session:account-a", "session-b");
-    const view = render(<View />);
+    const view = customRender(<View />, { store: readyStore() });
     await screen.findByRole("link", { name: /Plan session-b/ });
     view.unmount();
-    render(<View />);
+    customRender(<View />, { store: readyStore() });
     await screen.findByRole("link", { name: /Plan session-b/ });
     expect(sessionStorage.getItem("instructor-session:account-a")).toBe(
         "session-b",
@@ -77,7 +79,7 @@ it("remounts on account switch and rejects the previous account’s delayed clas
         })
     );
     sessionStorage.setItem("instructor-session:account-a", "session-a");
-    const view = render(<View />);
+    const view = customRender(<View />, { store: readyStore() });
     await waitFor(() => expect(mock.fetchInstructorClasses).toHaveBeenCalled());
     mock.auth.user = { id: "account-b" };
     mock.fetchInstructorSessions.mockResolvedValue({ sessions: [] });
@@ -89,7 +91,7 @@ it("remounts on account switch and rejects the previous account’s delayed clas
 });
 it("denies direct guest routes without instructor fetches", () => {
     mock.auth.user = null;
-    render(<View />);
+    customRender(<View />, { store: readyStore() });
     expect(screen.getByText("Sign in to Instructor View")).toBeVisible();
     expect(mock.fetchInstructorClasses).not.toHaveBeenCalled();
     expect(mock.fetchInstructorSessions).not.toHaveBeenCalled();

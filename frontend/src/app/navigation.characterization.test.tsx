@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT navigation behaviour of the real App on the real (jsdom) browser history:
@@ -126,7 +126,10 @@ async function mount(url?: string) {
     mockHubs();
     if (url !== undefined) window.history.replaceState({}, "", url);
     const { default: App } = await import("./App");
-    return render(<App />);
+    // The store and its provider are built after the reset, from the same fresh module instances as App.
+    const { customRender } = await import("../test/render");
+    const { readyStore } = await import("../test/readyStore");
+    return customRender(<App />, { store: readyStore() });
 }
 const sid = () => screen.getByTestId("sid");
 
