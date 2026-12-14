@@ -431,17 +431,49 @@ Owner: M5-5. Re-creates the old `result_*` model on the new sessions, classes, c
 
 A tablet authenticates with a grant token, not with a login. The Go API, as service_role, calls `public.result_apply(session, op, upload_token)`, `public.result_snapshot(session, class, read_token)` and, for a signed-in minter, `public.result_mint(session, creator_account, body)`. Signed-in website users call registry, admin, apply and snapshot as themselves, with no token. A token never opens anything alone. At every use the grant must be unexpired, unrevoked, and its holder must still hold the work through `class_assigned`, `coverage_in_force` or `can_open` (link stamp, coverage request, archive, ban and confirmation included), and its creator must still be a supervisor of the session or the holder. Tokens are stored as SHA-256 hex and never appear in plain text or audit rows. A presented token from a signed-in caller is refused.
 
-Every refusal is `42501 'not allowed'`, whatever was unknown or forbidden. Stale revision is `40001`, archived writes `55000`. Transient errors (40001, 40P01, 55P03, 57014, 53xx, 57Pxx, XXxxx) inside an apply are re-raised so the client can retry; they are never stored as a rejection.
+Every refusal of authority is `42501 'not allowed'`, whatever was unknown or forbidden. A stale revision is NOT an error: the call succeeds and returns `status: pending_review, reason: revision_conflict` and stores a conflict. Writes to an archived session fail with `55000`. Transient errors (40001, 40P01, 55P03, 57014, 53xx, 57Pxx, XXxxx) inside an apply are re-raised so the client can retry; they are never stored as a rejection.
 
-### Concurrency
+`result_is_service()` reads `current_setting('role')`. The Go API must therefore call the token RPCs (`result_apply`, `result_snapshot` with a token, `result_mint`) as the database role `service_role`: through PostgREST with the service key, or with `SET LOCAL ROLE service_role` inside the transaction of each call. It must never attach a user's `sub` claim to such a call (a call that carries a user identity is a website call, and a presented token from a signed-in caller is refused).
 
-Lock order: advisory session lock, share locks on session, entry, class and coverage rows (`result_lock_chain`), then the grant row, then result rows. An apply racing a revocation, the end of coverage or an unlink therefore serialises and either commits before the end or is refused, never both. `t05_concurrency.sh` proves it with two real sessions.
+### Creator authority through coverage
+
+A grant minted by a supervisor who holds that authority through accepted supervisor coverage (and who is neither the holder nor the session's responsible supervisor) records that request in `creator_coverage_request_id`. It is honoured only while THAT request keeps the creator a supervisor of the session (the live check calls `coverage_in_force` for exactly that request), so a later coverage of his never revives it. The end, cancellation or revocation of the request revokes the grant by trigger. A designation that merely expires fires nothing: the live check refuses, and a designation renewed after the window does not revive the grant. For a grant minted by a regular supervisor, the live check is `can_open_supervisor` and replacement of the session's supervisor revokes it by trigger; an expired and later renewed designation of such a creator would let it work again (open point, owner decision).
+
+### Bounds and stored growth
+
+| What | Bound | Over the bound |
+| --- | --- | --- |
+| stored invalid-operation receipts | 200 per grant, 2000 per session | uniform `42501`, nothing stored (valid operations are unaffected) |
+| revisions of one record | 1000 | uniform `42501` |
+| conflicts of one session | 5000 | uniform `42501` |
+| active grants of one session | 1000 | `22023 too many active grants` |
+| one operation | 16 KiB of JSON; `recordId` 80, `curriculumVersion` 64, `skillId` 64 characters; `createdAt` and `submittedAt` match an anchored ISO-8601 pattern | stored as a rejected receipt (hash only, counts toward the cap above) |
+| one registry call | 16 MiB of JSON text; 200 courses, 500 swimmers per course; at most 100000 enrollments per session over all calls | `Registry too large` / `Registry grew too large` / `Invalid registry` |
+| one alias reconciliation | 1 KiB | `Registry too large` |
+| one mint call | 2 MiB; 50 courses, 1000 enrollments | `Mint body too large` / `Invalid roster` |
+
+Retention is an OPEN owner decision: nothing is ever deleted (history, receipts, conflicts, grants), so the rows above only grow within these bounds. A retention rule (archive then purge after N years) needs an owner decision and a contract amendment.
+
+### Source ids and the tablet match key
+
+`source_id` of a course and of a swimmer is a token: `[A-Za-z0-9_.:-]`, at most 100 characters (course) or 64 (swimmer), and nothing that reads as an email or a phone number (the `lesson_plans` rule, `text_has_contact`; uuids are cut out before the phone test because a random uuid can hold ten digits in a row). What the real producers send: the website builds a course id as `session:<session id>:course:<course code>` (`resultRegistry.ts`, `exportPackage.ts`; codes in the tests are 6 digits such as `004201`, the website's own check only requires 1-1000 characters, so a very long code would be refused here) and a swimmer id as `crypto.randomUUID()`; the tablet (read only checkout, `transfer.go`) only echoes both. Both fit. Names cannot be detected by a database; only the shape is enforced.
+
+`result_aliases.match_key` is a carried-over tablet-contract field: the client builds it as an unsalted SHA-256 of course source id, name and phone. It is a dictionary-reversible pseudonym of a name and a phone number, which conflicts with the privacy rule; it is left as the contract has it and awaits an owner decision.
+
+### Other notes
+
+- `operation_id_reused` confirms that an operation id exists in the session. It is returned only to a caller who is authorised for the class of the stored receipt (website outcomes included, for the supervisor); for any other class the answer is the uniform denial.
+- All result RPCs of one session serialise on one advisory lock (`hashtextextended(session)`): one slow result call delays every other result call of that session, and a session cannot be written to by two devices at once. This is what makes races with revocation, unlink and the end of coverage serialise.
+- A responsible supervisor can still read the snapshot, the grants and the class list of an ARCHIVED session (read-only history); instructors and devices cannot. No write is possible once archived (apply, registry, resolve, mint refuse with 55000 or the uniform denial; all grants are revoked by the archive).
+- The `result_*` tables are the tablet-contract id space (course and enrollment ids as the tablet knows them). Another block defines `curriculum_versions`/`curriculum_skills` and `enrolments`/`enrolment_aliases`; how they relate to `result_curriculum`, `result_enrollments` and `result_aliases` is an open design point for the coordinator.
+- The identity rehearsal lists `result_curriculum` (seeded, 716 rows) as a table that must hold zero rows; it is reference data and the coordinator adds it to the reference list in `backend/rehearsal/checks.py` at merge.
 
 ### Wire shapes that changed
 
 - Denials are the uniform `42501 'not allowed'` instead of the bare insufficient_privilege text.
 - `result_mint` accepts an optional `holderId` (a covering account); unknown mint keys are refused.
 - Writes to an archived session fail with `55000`.
+- Source ids are tokens (see above); an instructor sending another class's enrollment gets the uniform denial instead of a stored rejection.
 - Stored `updatedAt` comes from `app_private.clock()`.
 - Apply re-raises transient errors (above).
 - A grant is bound to a holder; reinstating the old binding never revives a grant.
@@ -454,4 +486,4 @@ Lock order: advisory session lock, share locks on session, entry, class and cove
 
 ### Tests
 
-`t05_10_catalog`, `t05_20_basic_port`, `t05_30_audit_port`, `t05_40_outcomes_port`, `t05_50_live_authority`, plus `t05_negative_controls.sh`, `t05_concurrency.sh` and `t05_upgrade.sh`. The old file's assertions are mapped one by one in the M5-5 assertion map.
+`t05_10_catalog`, `t05_20_basic_port`, `t05_30_audit_port`, `t05_40_outcomes_port`, `t05_50_live_authority`, `t05_60_review_fixes`, plus `t05_negative_controls.sh`, `t05_concurrency.sh` and `t05_upgrade.sh`. The old file's assertions are mapped one by one in the M5-5 assertion map.
