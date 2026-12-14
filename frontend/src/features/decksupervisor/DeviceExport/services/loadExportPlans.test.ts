@@ -1,7 +1,7 @@
 import { webcrypto } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { fetchDeviceLessonPlans, type DeviceLessonPlan } from "../../../../lib/serverApi";
-import { curriculumLevels } from "../../../instructor/LessonPlans/lessonSkills";
+import { curriculumLevels } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
 import { classes, session, students } from "../fixtures";
 import { buildCourses, buildPackage, newRegistry } from "./exportPackage";
 import { loadExportPlans } from "./loadExportPlans";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import planningLevels from '../../features/instructor/LessonPlans/lessonSkills.json';
+import planningLevels from '../../workflows/swimming/curriculum/planning/lessonSkills.json';
 import { buildAttendancePrintDocument } from './buildAttendancePrintDocument';
 import { ATTENDANCE_STROKE, COMPLETED_PRINT_CURRICULUM_VERSION, earnedChecks } from './completedAttendance';
 import manifest from './completedPrintMap.json';

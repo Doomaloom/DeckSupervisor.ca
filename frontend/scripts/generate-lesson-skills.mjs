@@ -54,7 +54,7 @@ const levels = catalog.levels.map(({ id, name, skills }) => ({
     })),
 }));
 // Keep historical names readable without putting grouped skills back in new dropdowns.
-const destination = new URL("frontend/src/features/instructor/LessonPlans/", root);
+const destination = new URL("frontend/src/workflows/swimming/curriculum/planning/", root);
 const previous = JSON.parse(await readFile(new URL("lessonSkills.json", destination), "utf8"));
 let historical = [];
 try {
@@ -94,7 +94,7 @@ for (const level of levels) {
 }
 await writeFile(new URL("legacyLessonSkills.json", destination), JSON.stringify(legacy, null, 4) + "\n");
 await writeFile(
-    new URL("frontend/src/features/instructor/LessonPlans/lessonSkills.json", root),
+    new URL("frontend/src/workflows/swimming/curriculum/planning/lessonSkills.json", root),
     JSON.stringify(levels, null, 4) + "\n",
 );
 const supported = levels.filter((level) => level.skills.length).map((level) =>

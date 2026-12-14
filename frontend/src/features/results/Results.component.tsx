@@ -30,7 +30,7 @@ import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './MarkReport
 import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
 import {buildSessionTitle} from '../decksupervisor/Print/utils/printPayloads';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
-import {findCurriculumLevel} from '../instructor/LessonPlans/lessonSkills';
+import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
 import {describeOutcome,hasOutcome,outcomeOf} from './outcomes';
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:String(e);
 /** The server refused only the completion override (until backend/supabase_results_outcomes.sql is applied it refuses every one); the rest saved. */

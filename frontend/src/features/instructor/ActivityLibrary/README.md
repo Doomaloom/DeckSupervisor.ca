@@ -124,7 +124,7 @@ reopening, and conversion to text at desktop and mobile sizes.
 Lesson-plan skill options and short labels are generated from the current
 `rec-tablet/src/workflows/swimming/curriculum/` catalog and compact titles. Run
 `npm run generate:lesson-skills` from the frontend after tablet curriculum edits.
-The generator retains historical names in `LessonPlans/legacyLessonSkills.json`
+The generator retains historical names in `src/workflows/swimming/curriculum/planning/legacyLessonSkills.json`
 for saved rows and maps older activity-library links to current skill components;
 those historical entries do not appear as new skill choices. The curriculum parity
 test checks every level, skill, short title and criterion whenever the sibling

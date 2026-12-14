@@ -1,7 +1,7 @@
-import { sanitizeLevel } from "../../../shared/levels/sanitizeLevel";
+import { sanitizeLevel } from "../../../../shared/levels/sanitizeLevel";
 import levels from "./lessonSkills.json";
 import legacySkills from "./legacyLessonSkills.json";
-import type { LessonRow } from "../../../lib/serverApi";
+import type { LessonRow } from "../../../../lib/serverApi";
 
 export const curriculumLevels = levels.filter((level) =>
     level.skills.length > 0

@@ -1,4 +1,4 @@
-import { curriculumLevels, planningSkillIds } from "../LessonPlans/lessonSkills";
+import { curriculumLevels, planningSkillIds } from "../../../workflows/swimming/curriculum/planning/lessonSkills";
 import catalog from "./activities.json";
 
 export const activityCategories = [

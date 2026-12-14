@@ -6,7 +6,7 @@ import ActivityLibraryModal from "../../ActivityLibrary/ActivityLibraryModal/Act
 import { activityText } from "../../ActivityLibrary/activityLibrary";
 import DurationPicker from "./DurationPicker/DurationPicker.component";
 import WorkoutBuilderModal from "./WorkoutBuilderModal/WorkoutBuilderModal.component";
-import { curriculumLevels, findPlanningSkill, isWorkoutSkill } from "../lessonSkills";
+import { curriculumLevels, findPlanningSkill, isWorkoutSkill } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
 import { rowActivities, useLessonEditorLogic } from "./LessonEditor.logic";
 export function LessonEditor(props: {
     sessionId: string;

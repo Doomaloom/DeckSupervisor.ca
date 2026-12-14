@@ -2,7 +2,7 @@ import type { KeyboardEvent, PointerEvent } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
 import { fetchLessonPlan, type LessonRow, saveLessonPlan, } from "../../../../lib/serverApi";
-import { curriculumLevels, defaultWorkoutText, findCurriculumLevel, isWorkoutSkill, } from "../lessonSkills";
+import { curriculumLevels, defaultWorkoutText, findCurriculumLevel, isWorkoutSkill, } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
 export type RowDrag = {
     from: number;
     to: number;

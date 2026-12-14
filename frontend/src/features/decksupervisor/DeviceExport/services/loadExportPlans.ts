@@ -1,5 +1,5 @@
 import { fetchDeviceLessonPlans } from "../../../../lib/serverApi";
-import { findCurriculumLevel, findPlanningSkill } from "../../../instructor/LessonPlans/lessonSkills";
+import { findCurriculumLevel, findPlanningSkill } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
 import type { ExportCourse } from "./exportPackage";
 
 // Fetch at publication time so restarting a share publishes the latest saved plans.
