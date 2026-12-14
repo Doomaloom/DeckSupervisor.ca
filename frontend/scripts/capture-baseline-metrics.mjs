@@ -34,9 +34,9 @@ const callers = [
     { id: "full-time", email: "supervisor@example.invalid", promote: true },
     { id: "instructor", email: "instructor-a@example.invalid", promote: false },
     // Same accounts with a session selected through the UI first (desktop only: the empty-selection
-    // pages above are the bulk of the matrix; these show the loaded-data state).
+    // pages above are the bulk of the matrix; these show the loaded-data state). No full-time variant: the
+    // full-time home is a Team + Year + Season picker and the fixtures give it no selectable session.
     { id: "part-time+session", email: "supervisor@example.invalid", promote: false, select: "supervisor", desktopOnly: true },
-    { id: "full-time+session", email: "supervisor@example.invalid", promote: true, select: "supervisor", desktopOnly: true },
     { id: "instructor+session", email: "instructor-a@example.invalid", promote: false, select: "instructor", desktopOnly: true },
 ];
 
