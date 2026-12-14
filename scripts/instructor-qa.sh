@@ -25,7 +25,18 @@ for qa_migration in supabase_lesson_plan_activities.sql supabase_lesson_plan_equ
 done
 (cd "$qa_repo/backend"; GOCACHE=/tmp/cob-go-cache go build -o "$qa_root/api" ./cmd/instructor-qa)
 python3 "$qa_repo/backend/tests/instructor-qa/provider.py" "$qa_root" >"$qa_root/provider.log" 2>&1 & qa_children+=("$!")
+# QA_STACK=candidate serves the same fixture through the framework candidate
+# instead of the legacy router (default and "legacy": unchanged). The server logs
+# the stack it serves with first; prove it here so a run cannot silently use the
+# other one.
+qa_stack=${QA_STACK:-legacy}
 "$qa_root/api" >"$qa_root/api.log" 2>&1 & echo "$!" >"$qa_root/api.pid"
+for _ in $(seq 100); do grep -q 'instructor-qa: stack=' "$qa_root/api.log" 2>/dev/null && break; sleep .1; done
+qa_line=$(grep -m1 -o 'instructor-qa: stack=.*' "$qa_root/api.log" || true)
+case "$qa_stack:$qa_line" in
+ legacy:"instructor-qa: stack=legacy"|candidate:"instructor-qa: stack=candidate routes owned by framework=100 legacy=0") printf '%s\n' "$qa_line" ;;
+ *) printf 'QA stack check failed: QA_STACK=%s but the server reported "%s"\n' "$qa_stack" "$qa_line" >&2; exit 1 ;;
+esac
 # Available only to this disposable fixture's child command. Restarting both
 # persistence and API between the tablet and browser phases proves durability.
 qa_restart_results_backend() {
