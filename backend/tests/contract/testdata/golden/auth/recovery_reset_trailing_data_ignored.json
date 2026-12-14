@@ -1,0 +1,62 @@
+{
+  "scenario": "recovery_reset_trailing_data_ignored",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [
+    "decksupervisor_recovery=; Path=/api/auth/recovery; Max-Age=0; HttpOnly; SameSite=Lax",
+    "decksupervisor_access_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax",
+    "decksupervisor_refresh_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax"
+  ],
+  "body": "{\"message\":\"Password reset. Sign in with your new password.\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/claim_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_id"
+    },
+    {
+      "method": "PUT",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "password"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/finish_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_id,p_success"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/logout",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

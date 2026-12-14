@@ -1,0 +1,25 @@
+{
+  "scenario": "recovery_reset_eleventh_blocked",
+  "status": 429,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Retry-After": [
+      "900"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Too many reset attempts. Try again later.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

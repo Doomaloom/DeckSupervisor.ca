@@ -1,0 +1,22 @@
+{
+  "scenario": "recovery_reset_body_8193",
+  "status": 400,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Passwords must match.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,33 @@
+{
+  "scenario": "recovery_verify_provider_session_without_access_token",
+  "status": 400,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [
+    "decksupervisor_recovery=; Path=/api/auth/recovery; Max-Age=0; HttpOnly; SameSite=Lax"
+  ],
+  "body": "This recovery link is invalid, expired, or already used. Request another reset email.\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    }
+  ]
+}

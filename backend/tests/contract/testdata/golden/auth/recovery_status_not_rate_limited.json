@@ -1,0 +1,188 @@
+{
+  "scenario": "recovery_status_not_rate_limited",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"verified\":true}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

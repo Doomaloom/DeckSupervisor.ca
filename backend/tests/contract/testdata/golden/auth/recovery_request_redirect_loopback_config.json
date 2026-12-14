@@ -1,0 +1,28 @@
+{
+  "scenario": "recovery_request_redirect_loopback_config",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"message\":\"If an account exists for that email, you will receive a password reset link.\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/recover",
+      "query": "redirect_to=http%3A%2F%2F127.0.0.1%3A5173%2Freset-password",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "email"
+    }
+  ]
+}

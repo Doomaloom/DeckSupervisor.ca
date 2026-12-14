@@ -12,6 +12,7 @@ func authScenarios() []Scenario {
 	all = append(all, signInScenarios()...)
 	all = append(all, signUpScenarios()...)
 	all = append(all, wrongVerbScenarios()...)
+	all = append(all, recoveryScenarios()...)
 	return all
 }
 

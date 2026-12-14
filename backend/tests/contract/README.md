@@ -70,6 +70,26 @@ of every changed golden before committing. **Never rewrite fixtures to make a
 candidate pass.** A golden changes only when the current backend's contract is
 deliberately changed, with the reason in the commit message.
 
+## Scenario features
+
+- `Before []Step`: requests sent first over the same fake and target (status
+  asserted, not frozen). `Capture` keeps a `Set-Cookie` value as a run value for
+  later `{{VAR:name}}`. The golden covers the final `Request`; upstream
+  operations of all steps are recorded together.
+- `Env`: environment overrides for one scenario (for example
+  `AUTH_RECOVERY_KEY`, or an empty `SUPABASE_URL` to model missing config).
+- `UpstreamFields`: also record the JSON field names (never values) of upstream
+  request bodies. Off by default so older goldens keep matching.
+- `{{RUN}}` in a request is a six-digit number unique to the run in this
+  process; `Request.WantBodyLen` proves exact size-limit padding.
+- `IsolateClientIP`: send from a loopback address unique to the run
+  (127.x.y.z, works on Linux; other systems may only route 127.0.0.1). The
+  recovery rate limiter is process-global and keyed by IP and email, so these
+  scenarios use it together with `{{RUN}}` in emails and never share counters
+  (`-count=N` runs in one process stay independent).
+- Fake handlers may call `Fake.SetVar` to expose a generated value (such as a
+  grant id) as `{{VAR:name}}` in upstream queries and bodies.
+
 ## Add a family
 
 Rule: **a family worker edits only files with its family name** (`<family>` below).

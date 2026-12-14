@@ -1,0 +1,22 @@
+{
+  "scenario": "recovery_request_redirect_plain_http_remote",
+  "status": 503,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Recovery is temporarily unavailable.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

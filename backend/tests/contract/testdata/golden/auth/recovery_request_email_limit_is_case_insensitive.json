@@ -1,0 +1,50 @@
+{
+  "scenario": "recovery_request_email_limit_is_case_insensitive",
+  "status": 429,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Retry-After": [
+      "900"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Too many reset requests. Try again later.\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/recover",
+      "query": "redirect_to=http%3A%2F%2Flocalhost%3A3000%2Freset-password",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "email"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/recover",
+      "query": "redirect_to=http%3A%2F%2Flocalhost%3A3000%2Freset-password",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "email"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/recover",
+      "query": "redirect_to=http%3A%2F%2Flocalhost%3A3000%2Freset-password",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "email"
+    }
+  ]
+}

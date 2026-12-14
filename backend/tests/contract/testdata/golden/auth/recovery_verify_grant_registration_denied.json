@@ -1,0 +1,39 @@
+{
+  "scenario": "recovery_verify_grant_registration_denied",
+  "status": 503,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Recovery is temporarily unavailable. Request another reset email.\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    }
+  ]
+}
