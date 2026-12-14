@@ -11,6 +11,21 @@ const browser = await chromium.launch({
     headless: true,
 });
 const evidence = [];
+// Responsive navigation: below the md breakpoint the sidebar/menu panel is hidden
+// behind the "Open menu" button (Layout.tsx mobile header, InstructorWorkspace.component.tsx).
+// On desktop the desktop "Collapse sidebar" control must be present and no menu button shown.
+function isMobile(page) {
+    return page.viewportSize().width < 768;
+}
+async function openMenuIfMobile(page) {
+    if (!isMobile(page)) return;
+    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    await page.getByRole("button", { name: "Close menu", exact: true }).waitFor();
+}
+async function navLink(page, name) {
+    await openMenuIfMobile(page);
+    await page.getByRole("link", { name, exact: true }).click();
+}
 async function login(page, email) {
     await page.goto(base + "/sign-in");
     await page.getByPlaceholder("Email", { exact: true }).fill(email);
@@ -19,8 +34,23 @@ async function login(page, email) {
     );
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.waitForURL(base + "/");
-    await page.getByRole("link", { name: "Instructor View", exact: true })
-        .click();
+    if (isMobile(page)) {
+        assert.equal(
+            await page.getByRole("button", { name: "Collapse sidebar", exact: true }).isVisible(),
+            false,
+        );
+    }
+    else {
+        assert.equal(
+            await page.getByRole("button", { name: "Open menu", exact: true }).isVisible(),
+            false,
+        );
+        assert.equal(
+            await page.getByRole("button", { name: "Collapse sidebar", exact: true }).isVisible(),
+            true,
+        );
+    }
+    await navLink(page, "Instructor View");
     await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
 }
 try {
@@ -66,7 +96,7 @@ try {
             name: /Plan Swimmer 1/,
         })
             .getAttribute("href");
-        await page.getByRole("link", { name: "Home", exact: true }).click();
+        await navLink(page, "Home");
         await page.getByRole("button", { name: /Fall 2026/ }).nth(1).click();
         await page.getByRole("link", { name: /Plan Swimmer 1/ }).waitFor();
         const secondClass = await page.getByRole("link", {
@@ -82,7 +112,7 @@ try {
             ),
             "20000000-0000-0000-0000-000000000005",
         );
-        await page.getByRole("link", { name: "Home", exact: true }).click();
+        await navLink(page, "Home");
         await page.getByRole("button", { name: /Fall 2026/ }).first().click();
         await page.getByRole("link", { name: /Plan Swimmer 1/ }).click();
         await page.getByRole("button", { name: "Add activity", exact: true })
@@ -116,7 +146,7 @@ try {
         await page.getByRole("alert").filter({ hasText: "Your draft is retained" }).waitFor();
         assert.equal(await page.getByLabel("Activity / drill 1", { exact: true }).inputValue(), drill);
         page.once("dialog", d => d.dismiss());
-        await page.getByRole("link", {name:"Attendance", exact:true}).click();
+        await navLink(page, "Attendance");
         assert.equal(await page.getByLabel("Activity / drill 1", { exact: true }).inputValue(), drill);
         await page.unroute("**/plans/*");
         await Promise.all([
@@ -138,12 +168,13 @@ try {
             0,
         );
         await page.getByLabel("Next week", {exact:true}).click();
-        await page.getByRole("link", { name: "Print", exact: true }).click();
+        await navLink(page, "Print");
         await page.getByRole("button", {name:"Print PDF",exact:true}).waitFor();
         await page.locator('iframe[title$="preview"]').first().waitFor();
         await page.screenshot({path:resolve(output,`${name}-print.png`),fullPage:true});
-        await page.getByRole("link", {name:"Attendance",exact:true}).click();
+        await navLink(page, "Attendance");
         await page.getByRole("heading", {name:"Attendance and results",exact:true}).waitFor();
+        await openMenuIfMobile(page);
         await page.getByRole("button", { name: "Logout", exact: true }).click();
         await page.waitForURL(base + "/sign-in");
         await page.goto(base + "/instructor");
