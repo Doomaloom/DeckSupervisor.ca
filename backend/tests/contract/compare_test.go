@@ -35,8 +35,8 @@ type Observed struct {
 type Golden struct {
 	Scenario string `json:"scenario"`
 	Status   int    `json:"status"`
-	// Headers holds only the named headers (see namedHeaders) that are present.
-	// A named header absent here must be absent in the response.
+	// Headers holds every response header except Set-Cookie and the ignore set
+	// (see ignoredHeaders). A header absent here must be absent in the response.
 	Headers      map[string][]string `json:"headers"`
 	SetCookies   []string            `json:"setCookies"`
 	Body         string              `json:"body"`
@@ -44,24 +44,39 @@ type Golden struct {
 	Upstream     []UpstreamOp        `json:"upstream"`
 }
 
-// namedHeaders is the explicit list of response headers the contract covers.
-// Set-Cookie is handled separately (all values, in order). Date and
-// Content-Length are deliberately not covered: the body bytes are.
-var namedHeaders = []string{
-	"Content-Type",
-	"Cache-Control",
-	"Content-Disposition",
-	"Location",
-	"Vary",
-	"Allow",
-	"X-Content-Type-Options",
-	"Access-Control-Allow-Origin",
-	"Access-Control-Allow-Credentials",
-	"Access-Control-Allow-Methods",
-	"Access-Control-Allow-Headers",
-	"Access-Control-Expose-Headers",
-	"Access-Control-Max-Age",
-	"Retry-After",
+// ignoredHeaders is the whole ignore set: every other response header is
+// compared (Set-Cookie separately, all values in order). A header the golden
+// does not hold must be absent from the response, and a header the golden holds
+// must be present with the same values in the same order. A value that is
+// inherently variable is handled by a {{GEN:name}} placeholder with a rule in
+// the scenario's allowlist, never by ignoring the header.
+//
+//	Date            wall clock; carries no contract.
+//	Content-Length  framing; the body is compared byte for byte, so its length is.
+//	Connection,     hop-by-hop connection management (RFC 9110 section 7.6.1),
+//	Keep-Alive      owned by the transport, not by the application. The Go client
+//	                already drops "Connection: close"; another server may send
+//	                keep-alive hints.
+//
+// Transfer-Encoding never reaches the header map (the Go client consumes it).
+var ignoredHeaders = map[string]bool{
+	"Date":           true,
+	"Content-Length": true,
+	"Connection":     true,
+	"Keep-Alive":     true,
+}
+
+// comparedHeaders returns the response headers that take part in the
+// comparison: every name except Set-Cookie and the ignore set, sorted.
+func comparedHeaders(h http.Header) []string {
+	var names []string
+	for name := range h {
+		if name != "Set-Cookie" && !ignoredHeaders[name] {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // GenRule is the allowlist entry for one generated value: Pattern says what
@@ -187,7 +202,17 @@ func Compare(want Golden, c Ctx, got Observed) []string {
 		diffs = append(diffs, fmt.Sprintf("status: want %d, got %d", want.Status, got.Status))
 	}
 
-	for _, name := range namedHeaders {
+	names := map[string]bool{}
+	for _, name := range comparedHeaders(got.Header) {
+		names[name] = true
+	}
+	for name := range want.Headers {
+		names[name] = true
+		if ignoredHeaders[name] || name == "Set-Cookie" || name != http.CanonicalHeaderKey(name) {
+			diffs = append(diffs, fmt.Sprintf("golden holds header %q which is ignored, handled as a cookie or not in canonical form", name))
+		}
+	}
+	for _, name := range sortedKeys(names) {
 		wantValues := want.Headers[name]
 		gotValues := got.Header.Values(name)
 		if len(wantValues) != len(gotValues) {
@@ -196,15 +221,6 @@ func Compare(want Golden, c Ctx, got Observed) []string {
 		}
 		for i := range wantValues {
 			diffs = append(diffs, matchTemplate(fmt.Sprintf("header %s[%d]", name, i), wantValues[i], gotValues[i], c)...)
-		}
-	}
-	for name := range want.Headers {
-		known := false
-		for _, n := range namedHeaders {
-			known = known || n == name
-		}
-		if !known {
-			diffs = append(diffs, fmt.Sprintf("golden names header %q which is not in the covered header list", name))
 		}
 	}
 
@@ -333,7 +349,7 @@ func toGolden(scenario string, obs Observed, vars map[string]string, gens []Gen)
 		op.Query = generalize(op.Query)
 		g.Upstream = append(g.Upstream, op)
 	}
-	for _, name := range namedHeaders {
+	for _, name := range comparedHeaders(obs.Header) {
 		for _, v := range obs.Header.Values(name) {
 			g.Headers[name] = append(g.Headers[name], generalize(v))
 		}
