@@ -1,0 +1,39 @@
+{
+  "scenario": "sessions_update_location_normalised",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"session\":{\"id\":\"00000000-0000-4000-8000-0000000000a1\",\"location\":\"Hillcrest\",\"source_locations\":[\"Hillcrest\"]}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-000000000001\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "PATCH",
+      "path": "/rest/v1/sessions",
+      "query": "created_by=eq.00000000-0000-4000-8000-000000000001\u0026id=eq.00000000-0000-4000-8000-0000000000a1",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "location,source_locations"
+    }
+  ]
+}

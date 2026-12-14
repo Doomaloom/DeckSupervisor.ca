@@ -1,0 +1,54 @@
+{
+  "scenario": "sessions_create_profile_created_on_first_use",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"session\":{\"created_by\":\"00000000-0000-4000-8000-000000000001\",\"end_date\":\"2026-12-07\",\"id\":\"00000000-0000-4000-8000-0000000000a1\",\"instructors\":[{\"name\":\"Instructor One\"}],\"location\":\"Lakeside Pool\",\"session_day\":\"Monday\",\"session_end_time24\":\"18:30\",\"session_season\":\"Fall\",\"session_start_time24\":\"17:30\",\"session_year\":2026,\"source_locations\":[\"Lakeside Pool\"],\"start_date\":\"2026-09-14\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-000000000001\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/profiles",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "email,id"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-000000000001\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/sessions",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "created_by,end_date,instructors,location,session_day,session_end_time24,session_season,session_start_time24,session_year,source_locations,start_date"
+    }
+  ]
+}
