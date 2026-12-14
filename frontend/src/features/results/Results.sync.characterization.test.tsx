@@ -431,6 +431,23 @@ describe("attendance taps in the marking popup", () => {
         await waitFor(() => expect(classGets().length).toBe(gets + 1));
     });
 
+    it("an already_accepted receipt counts as saved (row says Saved, button stays pressed, no re-read); pending_review is a different outcome (review text, button reverts, class re-read)", async () => {
+        const user = userEvent.setup();
+        show(false);
+        const dialog = await openMark(user);
+        const gets = classGets().length;
+        server.submit = receipts([{ status: "already_accepted", revision: 1 }]);
+        await user.click(dayBtn(dialog, 1, "Fri Sep 4", "present"));
+        await waitFor(() => expect(within(dialog).getByText("Saved")).toBeVisible());
+        expect(dayBtn(dialog, 1, "Fri Sep 4", "present")).toHaveAttribute("aria-pressed", "true");
+        expect(classGets().length).toBe(gets);
+        server.submit = receipts([{ status: "pending_review" }]);
+        await user.click(dayBtn(dialog, 2, "Fri Sep 11", "present"));
+        expect(await within(dialog).findByText("Needs supervisor review. The saved value is unchanged.")).toBeVisible();
+        expect(dayBtn(dialog, 2, "Fri Sep 11", "present")).toHaveAttribute("aria-pressed", "false");
+        expect(classGets().length).toBe(gets + 1);
+    });
+
     it("an accepted tap is applied to the page from the receipt: the next tap is based on the receipt's revision (or on base + 1 when that is not larger)", async () => {
         const user = userEvent.setup();
         show(false);
