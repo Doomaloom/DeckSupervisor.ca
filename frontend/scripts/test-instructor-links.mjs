@@ -217,9 +217,25 @@ try {
                 .click(),
     );
     result.failedAutosaveRetainsDraftAndRetries = true;
-    await page.setViewportSize({ width: 390, height: 844 });
+    // Desktop: the sidebar collapse control (Layout.tsx, hidden below md) works.
     await page.getByRole("button", { name: "Collapse sidebar", exact: true })
         .click();
+    await page.getByRole("button", { name: "Expand sidebar", exact: true })
+        .click();
+    await page.getByRole("button", { name: "Collapse sidebar", exact: true })
+        .waitFor();
+    // Mobile: the desktop collapse control is not shown; navigation is behind the real menu.
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(
+        await page.getByRole("button", { name: "Collapse sidebar", exact: true })
+            .isVisible(),
+        false,
+    );
+    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    await page.getByRole("link", { name: "Manage Session", exact: true })
+        .waitFor();
+    await page.getByRole("button", { name: "Close menu", exact: true }).click();
+    await page.getByRole("button", { name: "Open menu", exact: true }).waitFor();
     await panel.scrollIntoViewIfNeeded();
     await panel.screenshot({
         path: resolve(out, "mobile-session-instructors.png"),
