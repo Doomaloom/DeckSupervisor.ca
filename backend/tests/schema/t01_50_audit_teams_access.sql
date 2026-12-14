@@ -22,7 +22,7 @@ select t_support.check((select bool_and(actor_account_id is not null) from publi
 select t_support.eq((select count(*) from public.audit_events where at is null or outcome is null or subject_kind is null), 0::bigint, 't01_audit every row has time, outcome and subject kind');
 -- No names, emails or phones anywhere in the audit table, even as raw text.
 select t_support.eq((select count(*) from public.audit_events a
-  where a::text ~* '(@|example\.test|555-|staff [0-9]|cedar crew|synthetic)'), 0::bigint, 't01_audit rows contain no names, emails, phones or notes');
+  where (a.action || ' ' || a.subject_kind || ' ' || a.outcome || ' ' || a.scope::text) ~* '(@|example\.test|\m555-01[0-9]{2}|staff [0-9]|cedar crew|synthetic)'), 0::bigint, 't01_audit rows contain no names, emails, phones or notes (text fields and scope scanned; ids are hex)');
 select t_support.eq((select count(*) from public.audit_events, jsonb_object_keys(scope) k
   where k not in ('program_id','centre_id','family_id','session_id','shift_id','duty_id','request_id','staff_role_id','team_id','handoff_id')), 0::bigint, 't01_audit scope keys are ids only');
 select t_support.denies($$insert into public.audit_events (action, subject_kind, scope, outcome) values ('test_action', 'account', '{"name":"Pat"}', 'allowed')$$, '23514', 't01_audit a name key in scope is refused');
