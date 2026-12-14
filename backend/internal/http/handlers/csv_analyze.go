@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"cob-aquatics/internal/csvmatch"
 	supabasesvc "cob-aquatics/internal/services/supabase"
 	"cob-aquatics/internal/sessionlocation"
 	"cob-aquatics/tasks"
@@ -143,7 +144,7 @@ func (h *API) AnalyzeCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if accountScope == "full_time" && termSeason != "" && termYear > 0 {
-		initialExtracted = filterExtractedClassesByTerm(initialExtracted, termSeason, termYear)
+		initialExtracted = csvmatch.FilterClassesByTerm(initialExtracted, termSeason, termYear)
 	}
 
 	instructorMap := map[string]string{}
@@ -170,7 +171,7 @@ func (h *API) AnalyzeCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if accountScope == "full_time" && termSeason != "" && termYear > 0 {
-		extractedData = filterExtractedClassesByTerm(extractedData, termSeason, termYear)
+		extractedData = csvmatch.FilterClassesByTerm(extractedData, termSeason, termYear)
 	}
 
 	scopeSessions := []sessionRow(nil)
@@ -184,7 +185,7 @@ func (h *API) AnalyzeCSV(w http.ResponseWriter, r *http.Request) {
 		userID = profile.ID
 	}
 
-	rawCandidates := buildCSVSessionCandidates(extractedData.Sessions, scopeSessions, userID)
+	rawCandidates := csvmatch.BuildCandidates(extractedData.Sessions, scopeSessions, userID)
 	rosters := buildCSVAnalyzeRosters(extractedData.ClassesBySession)
 
 	response := CSVAnalyzeResponse{
@@ -373,7 +374,7 @@ func buildCSVAnalyzeRosters(classesBySession map[string][]tasks.ExtractedClass) 
 }
 
 func buildCSVAnalyzeRostersByCandidate(
-	candidates []csvSessionCandidate,
+	candidates []csvmatch.Candidate,
 	classesBySession map[string][]tasks.ExtractedClass,
 ) map[string][]tasks.ClassRoster {
 	result := make(map[string][]tasks.ClassRoster, len(candidates))
@@ -416,7 +417,7 @@ func extractedClassToRoster(class tasks.ExtractedClass) tasks.ClassRoster {
 		Code:          class.CourseCode,
 		ServiceName:   class.ServiceName,
 		Location:      class.Location,
-		Time:          formatSessionTimeRange(class.StartTime24, class.EndTime24),
+		Time:          csvmatch.FormatSessionTimeRange(class.StartTime24, class.EndTime24),
 		Instructor:    strings.TrimSpace(class.Instructor),
 		StudentCount:  class.StudentCount,
 		WaitlistCount: class.WaitlistCount,
@@ -432,7 +433,7 @@ func sumRosterStudentCounts(rosters []tasks.ClassRoster) int {
 	return total
 }
 
-func convertCSVAnalyzeCandidates(candidates []csvSessionCandidate) []CSVAnalyzeCandidate {
+func convertCSVAnalyzeCandidates(candidates []csvmatch.Candidate) []CSVAnalyzeCandidate {
 	result := make([]CSVAnalyzeCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		result = append(result, CSVAnalyzeCandidate{
@@ -457,7 +458,7 @@ func convertCSVAnalyzeCandidates(candidates []csvSessionCandidate) []CSVAnalyzeC
 	return result
 }
 
-func convertCSVAnalyzeMatchedSession(match *csvMatchedSession) *CSVMatchedSession {
+func convertCSVAnalyzeMatchedSession(match *csvmatch.MatchedSession) *CSVMatchedSession {
 	if match == nil {
 		return nil
 	}

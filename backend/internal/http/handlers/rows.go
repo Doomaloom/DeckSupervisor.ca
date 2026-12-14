@@ -1,5 +1,7 @@
 package handlers
 
+import "cob-aquatics/internal/csvmatch"
+
 type profileRow struct {
 	ID          string  `json:"id"`
 	Email       string  `json:"email"`
@@ -33,22 +35,8 @@ type teamRow struct {
 	AvailableLocations []string `json:"available_locations"`
 }
 
-type sessionRow struct {
-	ID                 string              `json:"id"`
-	TeamID             *string             `json:"team_id"`
-	CreatedBy          string              `json:"created_by"`
-	SessionDay         string              `json:"session_day"`
-	SessionSeason      *string             `json:"session_season"`
-	SessionYear        *int                `json:"session_year"`
-	StartDate          *string             `json:"start_date"`
-	EndDate            *string             `json:"end_date"`
-	Location           *string             `json:"location"`
-	SourceLocations    []string            `json:"source_locations"`
-	SessionStartTime24 *string             `json:"session_start_time24"`
-	SessionEndTime24   *string             `json:"session_end_time24"`
-	Instructors        []map[string]string `json:"instructors"`
-	UpdatedAt          *string             `json:"updated_at,omitempty"`
-}
+// sessionRow is the session shape shared with the CSV matching rules.
+type sessionRow = csvmatch.SessionRow
 
 type shareRow struct {
 	AllowRosterEdits bool   `json:"allow_roster_edits"`
