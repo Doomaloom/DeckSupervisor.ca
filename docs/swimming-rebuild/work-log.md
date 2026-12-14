@@ -361,3 +361,11 @@ Not split in F2, left for F3 to F5 because no test pins hook order, callback ide
 
 - **F3 Redux started** on `sr/m3-f3-redux`: store factory, neutral `state/`, one empty API slice, one-way bridge from existing setters, generation on identity change, privacy marker tests. One worker, since it edits the app entry point and shared test helpers.
 - **M5-8 identity-only rehearsal started** on `sr/m5-identity-rehearsal`.
+
+### Milestone 5 after the foundation
+
+| Task | Branch | Worker commits | Merge | Notes |
+| --- | --- | --- | --- | --- |
+| M5-8 identity-only rehearsal | `sr/m5-identity-rehearsal` | `6130289` to `ad377b4` | `db03925` | New files only: `scripts/identity-rehearsal.sh`, `backend/rehearsal/`, legacy fixtures. Interrupted import (including a real kill) converges; replays change nothing; same-name pair linked by id only; former Team owner ends as Instructor only; old database byte-identical and refuses writes while paused. 44 nothing-inherited checks are SKIPPED, not passed, until later tables exist. Go-dependent rejections (old browser data, old tablet grants) deferred to Milestone 7. Found three importer defects. |
+| Importer fixes | `sr/m5-importer-fixes` | `0ed94fe`, `62cc5f5`, `c37cd31` | `304a26d` | Coordinator decisions: every existing Auth account, including banned and unconfirmed ones, gets a profile and the single Instructor role through a separate `service_role` import step, and a run cannot finish without it; a replayed duplicate row answers with its open hold and writes nothing; a run with the same digest resumes, a different digest is refused while one is open, and a run can be abandoned explicitly. Coordinator ran both on the branch: schema suite 721 checks and 48 controls, rehearsal 89 pass, 0 findings, 44 skipped, 8 of 8 controls caught. The worker did not run the new tests against the old code. |
+| M5-3 schedule and coverage schema | `sr/m5-schedule-schema` at `38684ef`, in security review | 11 commits from `217a060` | | 12 tables, 20 RPCs, 24 negative controls, 11 deviations. Suite green only on a scratch copy with three foundation test edits (exact catalog lists, an account-parameter allow-list, runner lines for its controls and concurrency script). Order chosen: importer fixes first (done), then the coordinator integrates the catalog edits when the review is back. |
