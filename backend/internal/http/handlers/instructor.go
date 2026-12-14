@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"cob-aquatics/internal/curriculum"
 	"cob-aquatics/internal/http/routeparams"
+	"cob-aquatics/internal/lessonplan"
 )
 
 // Every request uses the caller's token; RLS provides the storage boundary.
@@ -122,23 +122,6 @@ func (h *API) SearchLinkableProfiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"results": rows})
 }
 
-var poolLocationPattern = regexp.MustCompile(`^(Lane( [1-9][0-9]?)?|Shallow end|Deep end)$`)
-
-type lessonRow struct {
-	Equipment  []string         `json:"equipment,omitempty"`
-	Skill      string           `json:"skill"`
-	Activity   string           `json:"activity"`
-	Activities []lessonActivity `json:"activities,omitempty"`
-	Location   string           `json:"location"`
-	Duration   int              `json:"duration"`
-	Workout    *lessonWorkout   `json:"workout,omitempty"`
-}
-
-type lessonActivity struct {
-	Kind string `json:"kind"`
-	Text string `json:"text"`
-}
-
 func (h *API) InstructorPlan(w http.ResponseWriter, r *http.Request) {
 	c, err := h.clients.FromRequest(r)
 	if err != nil {
@@ -156,8 +139,8 @@ func (h *API) InstructorPlan(w http.ResponseWriter, r *http.Request) {
 	var plans []map[string]any
 	if r.Method == "PUT" {
 		var body struct {
-			Rows            []lessonRow `json:"rows"`
-			CurriculumLevel *string     `json:"curriculum_level"`
+			Rows            []lessonplan.Row `json:"rows"`
+			CurriculumLevel *string          `json:"curriculum_level"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 3<<20))
 		decoder.DisallowUnknownFields()
@@ -170,28 +153,8 @@ func (h *API) InstructorPlan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, row := range body.Rows {
-			if !validLessonEquipment(row.Equipment) {
-				http.Error(w, "Invalid equipment", 400)
-				return
-			}
-			if len(row.Skill) > 2000 || len(row.Activity) > 10000 || row.Duration < 1 || row.Duration > 240 || !poolLocationPattern.MatchString(row.Location) || !validLessonWorkout(row.Workout) {
-				http.Error(w, "Invalid activity row", 400)
-				return
-			}
-			if len(row.Activities) > 100 || (row.Workout != nil && len(row.Activities) > 0) {
-				http.Error(w, "Invalid activity row", 400)
-				return
-			}
-			texts := make([]string, 0, len(row.Activities))
-			for _, activity := range row.Activities {
-				if (activity.Kind != "library" && activity.Kind != "custom") || len(activity.Text) > 10000 || strings.TrimSpace(activity.Text) == "" {
-					http.Error(w, "Invalid activity row", 400)
-					return
-				}
-				texts = append(texts, activity.Text)
-			}
-			if len(texts) > 0 && row.Activity != strings.Join(texts, "\n\n") {
-				http.Error(w, "Invalid activity row", 400)
+			if message := lessonplan.RowError(row); message != "" {
+				http.Error(w, message, 400)
 				return
 			}
 		}
@@ -232,21 +195,6 @@ func (h *API) SessionInstructorRoster(w http.ResponseWriter, r *http.Request) {
 		rows = []map[string]any{}
 	}
 	writeJSON(w, map[string]any{"instructors": rows})
-}
-
-func validLessonEquipment(items []string) bool {
-	if len(items) > 50 {
-		return false
-	}
-	seen := map[string]bool{}
-	for _, item := range items {
-		key := strings.ToLower(strings.TrimSpace(item))
-		if key == "" || len([]rune(item)) > 100 || seen[key] {
-			return false
-		}
-		seen[key] = true
-	}
-	return true
 }
 
 // DeviceLessonPlans returns a supervisor-authorized session snapshot, using caller RLS.
