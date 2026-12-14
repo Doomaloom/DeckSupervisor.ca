@@ -175,3 +175,15 @@ begin
   select id into v_sup from public.duties where shift_id = v_shift and role_code = 'supervisor';
   return jsonb_build_object('session', v_s, 'entry', v_si, 'class', v_c, 'shift', v_shift, 'duty', v_duty, 'meeting', v_m, 'supervisor_duty', v_sup);
 end $$;
+
+-- Runs a statement as the current persona and reports "sqlstate:message", or 'ok' when it succeeds
+-- (used to compare refusals: every denial of authority must read the same).
+create function t_sched.deny_msg(p_sql text) returns text language plpgsql as $$
+declare v_state text; v_msg text;
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
+  return v_state || ':' || v_msg;
+end $$;
