@@ -2,8 +2,11 @@ package contract
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -23,11 +26,8 @@ type Row struct {
 	// unknown means it was not verified from the handler code.
 	Caller string `json:"caller"`
 	// Body: none | json | multipart | unknown.
-	Body string `json:"body"`
-	// Status: covered (a passing scenario exists) or pending.
-	Status   string `json:"status"`
-	Scenario string `json:"scenario"`
-	Notes    string `json:"notes"`
+	Body  string `json:"body"`
+	Notes string `json:"notes"`
 }
 
 func (r Row) Pair() string { return r.Method + " " + r.Template }
@@ -144,60 +144,117 @@ func TestManifestRowsAreWellFormed(t *testing.T) {
 		if !bodies[row.Body] {
 			t.Errorf("%s: body mode %q is not a known mode", row.Pair(), row.Body)
 		}
-		if row.Status != "covered" && row.Status != "pending" {
-			t.Errorf("%s: status %q must be covered or pending", row.Pair(), row.Status)
-		}
 		if strings.Contains(row.Path, "{") || !strings.HasPrefix(row.Path, "/") {
 			t.Errorf("%s: concrete path %q is not concrete", row.Pair(), row.Path)
 		}
 	}
 }
 
-// covered is a promise: a golden-backed scenario exists for the pair, and every
-// scenario claiming a pair points at a covered row.
-func TestManifestCoveredMatchesScenarios(t *testing.T) {
-	rows := map[string]Row{}
+// Coverage file: testdata/coverage/<family>.json, owned by one family worker.
+type Coverage struct {
+	Family string `json:"family"`
+	// Floor is the number of pairs this family must cover at least. It only goes up.
+	Floor int `json:"floor"`
+	// Pairs maps "METHOD template" to the scenarios that cover it (at least one).
+	Pairs map[string][]string `json:"pairs"`
+}
+
+func loadCoverage(t *testing.T) []Coverage {
+	t.Helper()
+	files, err := filepath.Glob("testdata/coverage/*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(files)
+	var out []Coverage
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c Coverage
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&c); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		if want := strings.TrimSuffix(filepath.Base(file), ".json"); c.Family != want {
+			t.Errorf("%s: family is %q, want %q (the file name)", file, c.Family, want)
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// A coverage claim is a promise: the pair exists in the inventory, no other
+// family claims it, and every named scenario exists in the same family with a
+// golden.
+func TestCoverageClaimsAreSound(t *testing.T) {
+	inventory := map[string]bool{}
 	for _, row := range loadManifest(t) {
-		rows[row.Pair()] = row
+		inventory[row.Pair()] = true
 	}
-	claimed := map[string]string{}
+	byName := map[string]Scenario{}
 	for _, s := range scenarios() {
-		if _, err := loadGolden(s.Name); err != nil {
-			t.Errorf("scenario %s: %v", s.Name, err)
-		}
-		for _, pair := range s.Pairs {
-			row, ok := rows[pair]
-			if !ok {
-				t.Errorf("scenario %s claims %q which is not a manifest pair", s.Name, pair)
-				continue
-			}
-			if row.Status != "covered" || row.Scenario != s.Name {
-				t.Errorf("scenario %s claims %s but its manifest row says status=%q scenario=%q", s.Name, pair, row.Status, row.Scenario)
-			}
-			claimed[pair] = s.Name
-		}
+		byName[s.Name] = s
 	}
-	for pair, row := range rows {
-		if row.Status == "covered" && claimed[pair] == "" {
-			t.Errorf("%s is marked covered but no scenario claims it", pair)
+	claimedBy := map[string]string{}
+	for _, c := range loadCoverage(t) {
+		for pair, names := range c.Pairs {
+			if !inventory[pair] {
+				t.Errorf("coverage %s names %q which is not in the route inventory", c.Family, pair)
+			}
+			if other, dup := claimedBy[pair]; dup {
+				t.Errorf("%s is claimed by families %q and %q", pair, other, c.Family)
+			}
+			claimedBy[pair] = c.Family
+			if len(names) == 0 {
+				t.Errorf("coverage %s lists %s with no scenario", c.Family, pair)
+			}
+			for _, name := range names {
+				s, ok := byName[name]
+				switch {
+				case !ok:
+					t.Errorf("coverage %s: %s names scenario %q which does not exist", c.Family, pair, name)
+				case s.Family != c.Family:
+					t.Errorf("coverage %s: %s names scenario %q which belongs to family %q", c.Family, pair, name, s.Family)
+				default:
+					if _, err := loadGolden(s); err != nil {
+						t.Errorf("coverage %s: %v", c.Family, err)
+					}
+				}
+			}
 		}
-		if row.Status == "pending" && row.Scenario != "" {
-			t.Errorf("%s is pending but names scenario %q", pair, row.Scenario)
+		if len(c.Pairs) < c.Floor {
+			t.Errorf("family %s covers %d pairs, below its floor %d (floors only go up)", c.Family, len(c.Pairs), c.Floor)
 		}
 	}
 }
 
-// Logs the coverage figure quoted in README.md.
-func TestManifestCoverageCount(t *testing.T) {
-	covered := 0
-	rows := loadManifest(t)
-	for _, row := range rows {
-		if row.Status == "covered" {
-			covered++
+// Every golden file belongs to a registered scenario of that family.
+func TestNoOrphanGoldens(t *testing.T) {
+	want := map[string]bool{}
+	for _, s := range scenarios() {
+		want[filepath.ToSlash(goldenPath(s))] = true
+	}
+	err := filepath.WalkDir(filepath.Join("testdata", "golden"), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && !want[filepath.ToSlash(path)] {
+			t.Errorf("golden %s belongs to no registered scenario", path)
 		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("covered %d of %d pairs", covered, len(rows))
-	if covered != 3 {
-		t.Errorf("covered = %d; update this number and README.md together when a family lands", covered)
+}
+
+// TestCoverageReport prints the covered count; nothing is hand-maintained.
+// Run: go test -run TestCoverageReport -v
+func TestCoverageReport(t *testing.T) {
+	total := 0
+	for _, c := range loadCoverage(t) {
+		t.Logf("family %-10s covers %3d pairs (floor %d)", c.Family, len(c.Pairs), c.Floor)
+		total += len(c.Pairs)
 	}
+	t.Logf("covered %d of %d pairs", total, len(loadManifest(t)))
 }

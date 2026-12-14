@@ -1,0 +1,38 @@
+{
+  "scenario": "recovery_verify_unknown_fields_ignored",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [
+    "decksupervisor_recovery={{GEN:recovery_sealed}}; Path=/api/auth/recovery; Max-Age={{GEN:recovery_max_age}}; HttpOnly; SameSite=Lax"
+  ],
+  "body": "{\"verified\":true}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    }
+  ]
+}

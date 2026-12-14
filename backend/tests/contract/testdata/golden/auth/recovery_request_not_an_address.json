@@ -1,0 +1,22 @@
+{
+  "scenario": "recovery_request_not_an_address",
+  "status": 400,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Enter a valid email address.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

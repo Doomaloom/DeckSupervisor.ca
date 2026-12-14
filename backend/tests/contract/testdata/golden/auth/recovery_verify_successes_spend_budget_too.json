@@ -1,0 +1,186 @@
+{
+  "scenario": "recovery_verify_successes_spend_budget_too",
+  "status": 429,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Retry-After": [
+      "900"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Too many verification attempts. Try again later.\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/verify",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "token_hash,type"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/register_recovery_grant",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_expires,p_id"
+    }
+  ]
+}

@@ -7,9 +7,8 @@ test on any call nobody expected. The frozen route inventory lives in
 `../../internal/http/testdata/routes.txt` and is guarded by
 `../../internal/http/route_inventory_test.go`.
 
-Coverage: **3 of 100** method/path pairs covered
-(`GET /api/health`, `GET /api/auth/session`, `POST /api/auth/sign-out`).
-Keep this number equal to `TestManifestCoverageCount`.
+Coverage: run `go test -run TestCoverageReport -v` (it prints the covered count per
+family and in total; no number is kept by hand).
 
 ## Run
 
@@ -25,15 +24,22 @@ No network, no ports other than ephemeral loopback ports, no real Supabase.
 
 | File | Purpose |
 |---|---|
-| `testdata/manifest.json` | One row per pair: template, concrete path, caller, body mode, `covered`/`pending`, scenario. Caller `unknown` means not verified from handler code. |
-| `manifest_test.go` | Fails if the manifest's pair set differs from the frozen inventory or the live router, or if `covered` rows and scenarios disagree. |
-| `target_test.go` | `Target` interface and `TargetFactory`. Default target is the production-shaped handler in-process. |
-| `fake_test.go` | Upstream fake. Records method, path, query and credential class (anon / service / user bearer), never a value. |
-| `compare_test.go` | The comparer and golden format. |
-| `compare_controls_test.go` | Negative controls: status, one body byte, missing cookie attribute, missing upstream operation, and more. Keep them. |
-| `scenarios_test.go` | The scenario list and runner. |
-| `write_goldens_test.go` | The only golden writer. |
-| `testdata/golden/<scenario>.json` | Expected status, named headers, every `Set-Cookie` in order, exact body, ordered upstream operations. |
+| `testdata/manifest.json` | The frozen list of all 100 pairs: template, concrete path, caller, body mode, notes. No coverage status. Nobody edits it unless the route inventory itself changes. |
+| `testdata/coverage/<family>.json` | One file per family: `floor` (pairs it must cover at least; only goes up) and `pairs` (`"METHOD template"` to the scenario names that cover it). |
+| `testdata/golden/<family>/<scenario>.json` | Expected status, named headers, every `Set-Cookie` in order, exact body, ordered upstream operations. |
+| `scenarios_<family>_test.go` | The family's scenarios; `init()` calls `registerFamily`. |
+| `fake_<family>_test.go` | Upstream fake handlers specific to the family. |
+| `registry_test.go` | `registerFamily` and `scenarios()` (all scenarios, sorted by name, names unique). Shared. |
+| `runner_test.go` | `Scenario`, `Request`, the runner and `TestScenarios`. Shared. |
+| `fixtures_test.go` | Synthetic fixtures every family may use (user JSON, synthetic JWT, session cookies, provider outage/refusal). Shared. |
+| `manifest_test.go` | Fails if the manifest differs from the frozen inventory or the live router, if a coverage file names a pair not in the inventory, if two families claim a pair, if a claimed scenario or golden does not exist or belongs to another family, if a family is below its floor, or if a golden has no scenario. Prints the coverage report. Shared. |
+| `target_test.go` | `Target` interface and `TargetFactory`. Default target is the production-shaped handler in-process. Shared. |
+| `fake_test.go` | Upstream fake core. Records method, path, query and credential class (anon / service / user bearer), never a value. Shared. |
+| `compare_test.go` | The comparer and golden format. Shared. |
+| `compare_controls_test.go` | Negative controls: status, one body byte, missing cookie attribute, missing upstream operation, and more. Keep them. Shared. |
+| `write_goldens_test.go` | The only golden writer. Shared. |
+
+Families today: `core` (`scenarios_core_test.go`) and `auth` (`scenarios_auth_test.go`).
 
 ## What is compared
 
@@ -64,17 +70,49 @@ of every changed golden before committing. **Never rewrite fixtures to make a
 candidate pass.** A golden changes only when the current backend's contract is
 deliberately changed, with the reason in the commit message.
 
+## Scenario features
+
+- `Before []Step`: requests sent first over the same fake and target (status
+  asserted, not frozen). `Capture` keeps a `Set-Cookie` value as a run value for
+  later `{{VAR:name}}`. The golden covers the final `Request`; upstream
+  operations of all steps are recorded together.
+- `Env`: environment overrides for one scenario (for example
+  `AUTH_RECOVERY_KEY`, or an empty `SUPABASE_URL` to model missing config).
+- `UpstreamFields`: also record the JSON field names (never values) of upstream
+  request bodies. Off by default so older goldens keep matching.
+- `{{RUN}}` in a request is a six-digit number unique to the run in this
+  process; `Request.WantBodyLen` proves exact size-limit padding.
+- `IsolateClientIP`: send from a loopback address unique to the run
+  (127.x.y.z, works on Linux; other systems may only route 127.0.0.1). The
+  recovery rate limiter is process-global and keyed by IP and email, so these
+  scenarios use it together with `{{RUN}}` in emails and never share counters
+  (`-count=N` runs in one process stay independent).
+- Fake handlers may call `Fake.SetVar` to expose a generated value (such as a
+  grant id) as `{{VAR:name}}` in upstream queries and bodies.
+
 ## Add a family
 
+Rule: **a family worker edits only files with its family name** (`<family>` below).
+Never edit a shared file (`registry_test.go`, `runner_test.go`, `fixtures_test.go`,
+`manifest_test.go`, `target_test.go`, `fake_test.go`, `compare_*`,
+`write_goldens_test.go`, `testdata/manifest.json`, another family's files, or this
+README). If a shared file really needs to change, ask the coordinator; put
+family-only helpers in your own files.
+
 1. Read the handlers; record the real caller kinds and error ordering.
-2. Add scenarios (success, denial, malformed, unavailable, stale where they
-   apply) to `scenarios_test.go`, each with a unique `Name`, the `Pairs` it fully
-   covers, `Vars` for tokens, an `Upstream` setup, and `Gen`/`Rules` for any
+2. Create `scenarios_<family>_test.go` with `func init() { registerFamily("<family>", <family>Scenarios) }`
+   and a builder returning `[]Scenario`. Each scenario has a name unique across
+   all families, `Vars` for tokens, an `Upstream` setup and `Gen`/`Rules` for any
    generated field. Register only the upstream calls the scenario expects.
-3. Write goldens with the helper above; review them.
-4. In `manifest.json` set `status` to `covered` and `scenario` to the name for
-   each covered pair. Update the count in `TestManifestCoverageCount` and here.
-5. Run the checks above.
+3. Put upstream fake handlers specific to the family in `fake_<family>_test.go`.
+4. Write goldens (they land in `testdata/golden/<family>/`) and review them:
+
+       CONTRACT_WRITE_GOLDENS=1 go test -count=1 -run 'TestHelperWriteGoldens/<scenario-prefix>' ./tests/contract/
+
+5. Create `testdata/coverage/<family>.json`:
+   `{"family": "<family>", "floor": N, "pairs": {"METHOD /template": ["scenario", ...]}}`.
+   Raise `floor` to the number of pairs you cover; it only goes up.
+6. Run the checks above and `go test -run TestCoverageReport -v`.
 
 ## Targets
 

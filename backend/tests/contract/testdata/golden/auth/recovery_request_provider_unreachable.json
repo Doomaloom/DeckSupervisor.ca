@@ -1,0 +1,28 @@
+{
+  "scenario": "recovery_request_provider_unreachable",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"message\":\"If an account exists for that email, you will receive a password reset link.\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/recover",
+      "query": "redirect_to=http%3A%2F%2Flocalhost%3A3000%2Freset-password",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "email"
+    }
+  ]
+}

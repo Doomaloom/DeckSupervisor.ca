@@ -1,0 +1,22 @@
+{
+  "scenario": "recovery_reset_five_characters",
+  "status": 400,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Use at least six characters and meet your account's password requirements.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,37 @@
+{
+  "scenario": "recovery_status_grant_not_pending",
+  "status": 400,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "This recovery link is invalid, expired, or already used. Request another reset email.\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/password_recovery_grants",
+      "query": "id=eq.{{VAR:GRANT}}\u0026select=id\u0026state=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

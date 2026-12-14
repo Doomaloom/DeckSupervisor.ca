@@ -1,0 +1,22 @@
+{
+  "scenario": "recovery_status_cookie_other_aad",
+  "status": 400,
+  "headers": {
+    "Cache-Control": [
+      "no-store"
+    ],
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "This recovery link is invalid, expired, or already used. Request another reset email.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

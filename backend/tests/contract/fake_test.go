@@ -1,9 +1,13 @@
 package contract
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -27,12 +31,18 @@ type UpstreamOp struct {
 	APIKey string `json:"apikey"`
 	// Bearer is the class of the Authorization bearer: user, anon, service or none.
 	Bearer string `json:"bearer"`
+	// Fields are the sorted, comma-joined top-level JSON field NAMES of the
+	// request body (never values); empty when the body is not a JSON object.
+	Fields string `json:"fields,omitempty"`
 }
 
 func (o UpstreamOp) String() string {
 	target := o.Path
 	if o.Query != "" {
 		target += "?" + o.Query
+	}
+	if o.Fields != "" {
+		return fmt.Sprintf("%s %s [apikey=%s bearer=%s fields=%s]", o.Method, target, o.APIKey, o.Bearer, o.Fields)
 	}
 	return fmt.Sprintf("%s %s [apikey=%s bearer=%s]", o.Method, target, o.APIKey, o.Bearer)
 }
@@ -51,11 +61,18 @@ type Fake struct {
 	mu     sync.Mutex
 	ops    []UpstreamOp
 	routes map[string]http.HandlerFunc
+	vars   map[string]string
+	// Overrides are extra environment variables Env sets after the standard
+	// ones (set before the target starts).
+	Overrides map[string]string
+	// RecordFields turns on UpstreamOp.Fields. Off by default so older goldens,
+	// which predate the field, keep matching byte for byte.
+	RecordFields bool
 }
 
 func NewFake(t *testing.T) *Fake {
 	t.Helper()
-	f := &Fake{t: t, routes: map[string]http.HandlerFunc{}}
+	f := &Fake{t: t, routes: map[string]http.HandlerFunc{}, vars: map[string]string{}}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
 	return f
@@ -85,6 +102,25 @@ func (f *Fake) Ops() []UpstreamOp {
 	return append([]UpstreamOp(nil), f.ops...)
 }
 
+// SetVar records a run value a fake handler observed (for example a generated
+// grant id) so goldens can hold {{VAR:name}} for it. Values are never stored.
+func (f *Fake) SetVar(name, value string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.vars[name] = value
+}
+
+// Vars returns a copy of the recorded run values.
+func (f *Fake) Vars() map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	for k, v := range f.vars {
+		out[k] = v
+	}
+	return out
+}
+
 // Env points the backend's Supabase configuration at this fake. It uses
 // t.Setenv, so tests that call it cannot run in parallel.
 func (f *Fake) Env(t *testing.T) {
@@ -94,6 +130,9 @@ func (f *Fake) Env(t *testing.T) {
 	t.Setenv("VITE_SUPABASE_ANON_KEY", "")
 	t.Setenv("SUPABASE_SERVICE_ROLE_KEY", fakeServiceKey)
 	t.Setenv("SUPABASE_SERVICE_KEY", "")
+	for name, value := range f.Overrides {
+		t.Setenv(name, value)
+	}
 }
 
 func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +142,19 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		Query:  r.URL.RawQuery,
 		APIKey: classifyKey(r.Header.Get("apikey")),
 		Bearer: classifyBearer(r.Header.Get("Authorization")),
+	}
+	if r.Body != nil && f.RecordFields {
+		raw, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) == nil && len(fields) > 0 {
+			names := make([]string, 0, len(fields))
+			for name := range fields {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			op.Fields = strings.Join(names, ",")
+		}
 	}
 	f.mu.Lock()
 	f.ops = append(f.ops, op)
