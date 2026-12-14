@@ -199,5 +199,27 @@ control "central admin no longer requires a confirmed email" t01_60_review_fixes
 select t_nc.weaken('app_private.is_central_admin(uuid)', 'app_private.account_confirmed(p_account)', 'app_private.account_usable(p_account)');
 SQL
 
+control "regular list: direct insert path restored" t01_60_review_fixes.sql \
+  "the table has no direct insert path" <<'SQL'
+grant insert (staff_id, centre_id, family_id, effective_from, effective_to) on public.staff_regular_lists to authenticated;
+create policy zz_rl_insert on public.staff_regular_lists for insert to authenticated
+  with check (app_private.me_manages_place(centre_id, family_id));
+SQL
+
+control "regular list: full-time staff may be listed" t01_60_review_fixes.sql \
+  "a full-time programmer cannot be listed" <<'SQL'
+select t_nc.weaken('public.add_regular_list_member(uuid,uuid,uuid,timestamptz)', ' and s.employment_status = ''part_time''', '');
+SQL
+
+control "regular list: staff_ref readable through the list" t01_60_review_fixes.sql \
+  "staff_ref is not readable" <<'SQL'
+grant select (staff_ref, source) on public.staff to authenticated;
+SQL
+
+control "regular list: membership makes the supervisor's appointment visible" t01_60_review_fixes.sql \
+  "the listed supervisor's staff_roles row stays hidden" <<'SQL'
+select t_nc.weaken('app_private.can_see_staff_role(uuid,uuid)', 'r.staff_id = app_private.staff_for_account(p_account)', 'r.staff_id = app_private.staff_for_account(p_account) or app_private.covers_staff(p_account, r.staff_id)');
+SQL
+
 printf '%d controls, %d failed\n' "$count" "$failed"
 [ "$failed" -eq 0 ]

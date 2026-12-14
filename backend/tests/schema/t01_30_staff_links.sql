@@ -197,24 +197,25 @@ select t_support.eq((select count(*) from public.search_part_time_staff('0000000
 select t_support.eq((select count(*) from public.staff), 1::bigint, 't01 a programmer with no regular list entry reads only own staff row directly');
 select t_support.as_owner();
 
--- regular lists
-insert into public.staff_regular_lists (staff_id, centre_id) values (t_support.id('staff4'), t_support.id('cedar'));
-insert into public.staff_regular_lists (staff_id, centre_id) values (t_support.id('staff8'), t_support.id('maple'));
+-- regular lists (written only through the RPCs; t01_regular_list_rpc covers the attack cases)
 select t_support.as_user(t_support.uid(2));                          -- programmer scoped to Cedar
+insert into t_support.ids values ('rl4', public.add_regular_list_member(t_support.id('staff4'), t_support.id('cedar'), null));
+select t_support.as_user(t_support.uid(3));                          -- programmer scoped to Maple (full-time staff8 is not eligible)
+select t_support.denies($$select public.add_regular_list_member(t_support.id('staff3'), t_support.id('maple'), null)$$, '42501',
+  't01_regular_list_grants_no_shift_access full-time staff cannot be listed', 'not allowed');
+select t_support.as_user(t_support.uid(2));
 select t_support.eq((select count(*) from public.staff_regular_lists), 1::bigint, 't01_regular_list_grants_no_shift_access a programmer sees only lists inside their scope');
 select t_support.eq((select count(*) from public.staff), 2::bigint, 't01_regular_list_grants_no_shift_access the programmer reads own row and the Cedar regular staff row');
-select t_support.eq(t_support.changed($$insert into public.staff_regular_lists (staff_id, centre_id) values (t_support.id('staff_new'), t_support.id('cedar'))$$), 1::bigint,
+select t_support.eq(public.add_regular_list_member(t_support.id('staff_new'), t_support.id('cedar'), null, now() + interval '1 day') is not null, true,
   't01_regular_list_grants_no_shift_access a programmer adds a list entry in own scope');
-select t_support.denies($$insert into public.staff_regular_lists (staff_id, centre_id) values (t_support.id('staff_new'), t_support.id('maple'))$$, '42501',
-  't01_regular_list_grants_no_shift_access a programmer cannot add an entry outside the scope');
-select t_support.eq(t_support.changed($$update public.staff_regular_lists set effective_to = now() + interval '1 day' where staff_id = t_support.id('staff_new')$$), 1::bigint,
-  't01_regular_list_grants_no_shift_access a list entry is ended through effective_to');
-select t_support.denies($$update public.staff_regular_lists set staff_id = t_support.id('staff4') where staff_id = t_support.id('staff_new')$$, '42501',
-  't01_regular_list_grants_no_shift_access only effective_to is updatable');
-select t_support.eq(t_support.changed($$delete from public.staff_regular_lists where centre_id = t_support.id('maple')$$), 0::bigint, 't01_regular_list_grants_no_shift_access a programmer cannot delete outside the scope');
+select t_support.denies($$select public.add_regular_list_member(t_support.id('staff_new'), t_support.id('maple'), null)$$, '42501',
+  't01_regular_list_grants_no_shift_access a programmer cannot add an entry outside the scope', 'not allowed');
+select t_support.denies($$update public.staff_regular_lists set effective_to = now() + interval '1 day'$$, '42501',
+  't01_regular_list_grants_no_shift_access there is no direct update');
+select t_support.denies($$delete from public.staff_regular_lists$$, '42501', 't01_regular_list_grants_no_shift_access there is no direct delete');
 select t_support.as_user(t_support.uid(4));                          -- the listed staff member
 select t_support.eq((select count(*) from public.staff_regular_lists), 1::bigint, 't01_regular_list_grants_no_shift_access the staff member reads own list');
-select t_support.denies($$insert into public.staff_regular_lists (staff_id, centre_id) values (t_support.id('staff4'), t_support.id('maple'))$$, '42501', 't01_regular_list_grants_no_shift_access the staff member cannot edit their list');
+select t_support.denies($$select public.add_regular_list_member(t_support.id('staff4'), t_support.id('maple'), null)$$, '42501', 't01_regular_list_grants_no_shift_access the staff member cannot edit their list', 'not allowed');
 select t_support.as_user(t_support.uid(5));
 select t_support.eq((select count(*) from public.staff_regular_lists), 0::bigint, 't01_regular_list_grants_no_shift_access a new instructor reads no lists');
 select t_support.as_owner();

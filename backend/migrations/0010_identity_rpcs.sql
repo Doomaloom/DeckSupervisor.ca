@@ -68,6 +68,19 @@ $$;
 revoke all on function public.my_capabilities() from public, anon;
 grant execute on function public.my_capabilities() to authenticated;
 
+-- The caller's own staff record in full (staff_ref included). Table access to staff is limited to
+-- the basic identity columns because a regular list makes other people's rows visible.
+create function public.my_staff_record()
+  returns table (id uuid, staff_ref text, display_name text, employment_status text, active boolean)
+  language sql stable security definer set search_path = ''
+as $$
+  select s.id, s.staff_ref, s.display_name::text, s.employment_status, s.active
+  from public.staff s
+  where s.id = app_private.me_staff() and app_private.me_usable()
+$$;
+revoke all on function public.my_staff_record() from public, anon;
+grant execute on function public.my_staff_record() to authenticated;
+
 -- Updates the three allowed columns on the caller's own row; nothing else exists to update.
 create function public.update_my_profile(
   p_first_name text, p_last_name text, p_preferred_location text

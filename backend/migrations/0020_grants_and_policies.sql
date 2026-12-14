@@ -35,7 +35,12 @@ create policy account_roles_select_own on public.account_roles for select to aut
   using (account_id = (select auth.uid()) and app_private.me_usable());
 
 -- ---- staff and links --------------------------------------------------------------------------
-grant select on public.staff to authenticated, service_role;
+-- The staff row policy shows the caller's own row and the rows of part-time staff on a regular list
+-- the caller's scopes cover. Row policies cannot limit columns, so authenticated holds SELECT on the
+-- basic identity columns only (no staff_ref, no source); the caller's own full record is
+-- public.my_staff_record(). service_role keeps the whole table.
+grant select on public.staff to service_role;
+grant select (id, display_name, employment_status, active, created_at, updated_at) on public.staff to authenticated;
 create policy staff_select on public.staff for select to authenticated
   using (id = app_private.me_staff() or app_private.me_covers_staff(id));
 
@@ -53,20 +58,12 @@ create policy staff_identity_link_holds_resolve on public.staff_identity_link_ho
               and ((resolved_at is null and resolved_by_account_id is null)
                    or resolved_by_account_id = (select auth.uid())));
 
--- A regular list is soft affinity: it never feeds can_open or any shift access.
-grant select, delete on public.staff_regular_lists to authenticated;
-grant insert (staff_id, centre_id, family_id, effective_from, effective_to) on public.staff_regular_lists to authenticated;
-grant update (effective_to) on public.staff_regular_lists to authenticated;
+-- A regular list is soft affinity: it never feeds can_open or any shift access. There is no direct
+-- write path: add_regular_list_member / remove_regular_list_member are the only writers.
+grant select on public.staff_regular_lists to authenticated;
 create policy staff_regular_lists_select on public.staff_regular_lists for select to authenticated
   using (staff_id = app_private.me_staff()
          or app_private.me_manages_place(centre_id, family_id));
-create policy staff_regular_lists_insert on public.staff_regular_lists for insert to authenticated
-  with check (app_private.me_manages_place(centre_id, family_id));
-create policy staff_regular_lists_update on public.staff_regular_lists for update to authenticated
-  using (app_private.me_manages_place(centre_id, family_id))
-  with check (app_private.me_manages_place(centre_id, family_id));
-create policy staff_regular_lists_delete on public.staff_regular_lists for delete to authenticated
-  using (app_private.me_manages_place(centre_id, family_id));
 
 -- ---- appointments (written only by the definer RPCs) -------------------------------------------
 grant select on public.staff_roles, public.supervisor_designations to authenticated, service_role;

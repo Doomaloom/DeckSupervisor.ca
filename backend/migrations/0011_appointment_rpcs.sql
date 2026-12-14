@@ -338,3 +338,77 @@ end
 $$;
 revoke all on function public.search_part_time_staff(uuid, text, integer) from public, anon;
 grant execute on function public.search_part_time_staff(uuid, text, integer) to authenticated;
+
+-- Regular lists (soft affinity, never access). The table has no direct write path: a programmer
+-- with an active scope over the place adds ACTIVE PART-TIME staff here. Unknown, inactive, full-time
+-- and out-of-scope all answer the same way, so the call is no existence probe.
+create function public.add_regular_list_member(
+  p_staff uuid, p_centre uuid, p_family uuid, p_effective_to timestamptz default null
+) returns uuid
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_program uuid;
+  v_id uuid;
+begin
+  if v_uid is null then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if (p_centre is null) = (p_family is null) then
+    raise exception 'give exactly one of centre or family' using errcode = '22023';
+  end if;
+  v_program := app_private.program_managing_place(v_uid, p_centre, p_family);
+  if v_program is null
+     or not exists (select 1 from public.staff s
+                    where s.id = p_staff and s.active and s.employment_status = 'part_time') then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if p_effective_to is not null and p_effective_to <= app_private.clock() then
+    raise exception 'effective_to must be in the future' using errcode = '22023';
+  end if;
+  select l.id into v_id from public.staff_regular_lists l
+    where l.staff_id = p_staff and l.centre_id is not distinct from p_centre
+      and l.family_id is not distinct from p_family
+      and (l.effective_to is null or app_private.clock() < l.effective_to);
+  if found then
+    return v_id;
+  end if;
+  insert into public.staff_regular_lists (staff_id, centre_id, family_id, effective_from, effective_to)
+    values (p_staff, p_centre, p_family, app_private.clock(), p_effective_to)
+    returning id into v_id;
+  perform app_private.write_audit(v_uid, 'regular_list_added', 'staff_regular_list', v_id,
+    jsonb_strip_nulls(jsonb_build_object('program_id', v_program, 'centre_id', p_centre, 'family_id', p_family)),
+    'allowed');
+  return v_id;
+end
+$$;
+revoke all on function public.add_regular_list_member(uuid, uuid, uuid, timestamptz) from public, anon;
+grant execute on function public.add_regular_list_member(uuid, uuid, uuid, timestamptz) to authenticated;
+
+create function public.remove_regular_list_member(p_list uuid) returns void
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_row public.staff_regular_lists;
+  v_program uuid;
+begin
+  if v_uid is null then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  select * into v_row from public.staff_regular_lists where id = p_list for update;
+  if found then
+    v_program := app_private.program_managing_place(v_uid, v_row.centre_id, v_row.family_id);
+  end if;
+  if not found or v_program is null then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  delete from public.staff_regular_lists where id = p_list;
+  perform app_private.write_audit(v_uid, 'regular_list_removed', 'staff_regular_list', p_list,
+    jsonb_strip_nulls(jsonb_build_object('program_id', v_program, 'centre_id', v_row.centre_id,
+      'family_id', v_row.family_id)), 'allowed');
+end
+$$;
+revoke all on function public.remove_regular_list_member(uuid) from public, anon;
+grant execute on function public.remove_regular_list_member(uuid) to authenticated;

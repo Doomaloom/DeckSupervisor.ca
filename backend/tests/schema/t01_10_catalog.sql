@@ -87,15 +87,14 @@ select t_support.eq((
     'program_roles authenticated SELECT','program_roles service_role SELECT',
     'programs authenticated SELECT','programs service_role SELECT',
     'roles authenticated SELECT','roles service_role SELECT',
-    'staff authenticated SELECT','staff service_role SELECT',
+    'staff service_role SELECT','staff.active authenticated SELECT','staff.created_at authenticated SELECT',
+    'staff.display_name authenticated SELECT','staff.employment_status authenticated SELECT',
+    'staff.id authenticated SELECT','staff.updated_at authenticated SELECT',
     'staff_identity_link_holds authenticated SELECT',
     'staff_identity_link_holds.resolved_at authenticated UPDATE',
     'staff_identity_link_holds.resolved_by_account_id authenticated UPDATE',
     'staff_identity_links authenticated SELECT',
-    'staff_regular_lists authenticated DELETE','staff_regular_lists authenticated SELECT',
-    'staff_regular_lists.centre_id authenticated INSERT','staff_regular_lists.effective_from authenticated INSERT',
-    'staff_regular_lists.effective_to authenticated INSERT','staff_regular_lists.effective_to authenticated UPDATE',
-    'staff_regular_lists.family_id authenticated INSERT','staff_regular_lists.staff_id authenticated INSERT',
+    'staff_regular_lists authenticated SELECT',
     'staff_roles authenticated SELECT','staff_roles service_role SELECT',
     'supervisor_designations authenticated SELECT','supervisor_designations service_role SELECT',
     'team_centres authenticated DELETE','team_centres authenticated INSERT','team_centres authenticated SELECT',
@@ -123,7 +122,7 @@ select t_support.eq((
     'app_private.handle_new_auth_user ','app_private.has_staff_role s','app_private.is_central_admin s',
     'app_private.is_designated_supervisor s','app_private.is_team_member as','app_private.is_team_owner as',
     'app_private.management_scopes_guard ','app_private.manages s','app_private.manages_family s',
-    'app_private.manages_place s','app_private.owns_scope s','app_private.staff_for_account s',
+    'app_private.manages_place s','app_private.program_managing_place s','app_private.owns_scope s','app_private.staff_for_account s',
     'app_private.me_can_see_staff_role as','app_private.me_confirmed as','app_private.me_covers_staff as',
     'app_private.me_is_admin as','app_private.me_manages_place as','app_private.me_owns_scope as',
     'app_private.me_programmer_role as','app_private.me_staff as','app_private.me_usable as',
@@ -135,13 +134,13 @@ select t_support.eq((
     'public.create_team_invite a','public.decline_team_invite a','public.designate_supervisor a',
     'public.end_management_scope a','public.end_staff_role a','public.finish_identity_import s',
     'public.finish_recovery_grant a','public.import_staff_link s','public.lookup_account a',
-    'public.my_capabilities a','public.provision_central_admin ','public.register_recovery_grant a',
+    'public.my_capabilities a','public.my_staff_record a','public.add_regular_list_member a','public.remove_regular_list_member a','public.provision_central_admin ','public.register_recovery_grant a',
     'public.remove_team_member a','public.revoke_designation a','public.revoke_team_invite a',
     'public.search_part_time_staff a','public.update_my_profile a','public.update_team a',
     'public.use_recovery_grant a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  68::bigint, 't01_catalog function count 68 = contract 44 + 3 recovery functions + 21 helper and trigger functions');
+  72::bigint, 't01_catalog function count 72 = contract 44 + 3 recovery functions + 25 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

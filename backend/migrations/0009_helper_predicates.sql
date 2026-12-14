@@ -184,21 +184,42 @@ as $$
     where ms.id = p_scope and r.staff_id = app_private.staff_for_account(p_account))
 $$;
 
--- The staff member is on a regular list that an active scope of the account covers.
+-- The staff member is on a regular list that an active scope of the account covers, and is still
+-- active part-time staff (a list entry left over from an employment change shows nothing). Used ONLY
+-- by the staff row policy, which exposes the basic identity columns (no staff_ref, no source).
 create function app_private.covers_staff(p_account uuid, p_staff uuid) returns boolean
   language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.staff_regular_lists l
+    join public.staff s on s.id = l.staff_id
     where l.staff_id = p_staff
+      and s.active and s.employment_status = 'part_time'
       and l.effective_from <= app_private.clock()
       and (l.effective_to is null or app_private.clock() < l.effective_to)
       and app_private.manages_place(p_account, l.centre_id, l.family_id))
 $$;
 
--- Who may read a staff_roles row (also used for supervisor_designations): the central admin;
--- the holder through their own link; a programmer (still active) for supervisor rows whose
--- appointing scope is theirs or whose staff is on a regular list in their scopes.
+-- The program under which an active scope of the account covers the place, or null. Used to name
+-- the program in audit rows of regular-list changes.
+create function app_private.program_managing_place(p_account uuid, p_centre uuid, p_family uuid)
+  returns uuid
+  language sql stable security definer set search_path = ''
+as $$
+  select pr.program_id
+  from public.program_roles pr
+  where pr.role_code = 'programmer'
+    and case
+      when p_centre is not null then app_private.manages(p_account, pr.program_id, p_centre)
+      when p_family is not null then app_private.manages_family(p_account, pr.program_id, p_family)
+      else false end
+  order by pr.program_id
+  limit 1
+$$;
+
+-- Who may read a staff_roles row (also used for supervisor_designations): the central admin; the
+-- holder through their own link; for supervisor rows, the programmer whose own scope made the
+-- appointment. A regular list never makes an appointment visible.
 create function app_private.can_see_staff_role(p_account uuid, p_staff_role uuid) returns boolean
   language sql stable security definer set search_path = ''
 as $$
@@ -208,13 +229,11 @@ as $$
       where r.id = p_staff_role
         and (
           r.staff_id = app_private.staff_for_account(p_account)
-          or (r.role_code = 'supervisor' and (
-            exists (
-              select 1 from public.supervisor_designations d
-              join public.management_scopes ms on ms.id = d.appointing_scope_id
-              where d.staff_role_id = r.id
-                and ms.staff_role_id = app_private.has_staff_role(p_account, 'programmer', ms.program_id))
-            or app_private.covers_staff(p_account, r.staff_id)))))
+          or (r.role_code = 'supervisor' and exists (
+            select 1 from public.supervisor_designations d
+            join public.management_scopes ms on ms.id = d.appointing_scope_id
+            where d.staff_role_id = r.id
+              and ms.staff_role_id = app_private.has_staff_role(p_account, 'programmer', ms.program_id)))))
 $$;
 
 -- Who may read an audit row (policy helper): own actions, central admin, or a programmer whose
@@ -245,6 +264,7 @@ revoke all on function
   app_private.manages_place(uuid, uuid, uuid, timestamptz),
   app_private.owns_scope(uuid, uuid),
   app_private.covers_staff(uuid, uuid),
+  app_private.program_managing_place(uuid, uuid, uuid),
   app_private.can_see_staff_role(uuid, uuid)
   from public, authenticated;
 grant execute on function
@@ -260,6 +280,7 @@ grant execute on function
   app_private.manages_place(uuid, uuid, uuid, timestamptz),
   app_private.owns_scope(uuid, uuid),
   app_private.covers_staff(uuid, uuid),
+  app_private.program_managing_place(uuid, uuid, uuid),
   app_private.can_see_staff_role(uuid, uuid)
   to service_role;
 

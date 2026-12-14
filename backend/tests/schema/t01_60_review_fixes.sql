@@ -35,6 +35,8 @@ select t_support.eq((
     'public.admin_link_staff_account',
     -- central admin only; p_effective_to is a future end date validated against clock()
     'public.add_management_scope',
+    -- scope holder only (checked inside); p_effective_to is a future end date validated against clock()
+    'public.add_regular_list_member',
     -- row column of audit_events handed in by its policy; the answer depends on auth.uid() only
     'app_private.can_read_audit',
     -- team owner only (checked inside); the invitee is the object, the answer reveals nothing
@@ -57,5 +59,62 @@ update auth.users set email_confirmed_at = now() where id = t_support.uid(1);
 select t_support.as_user(t_support.uid(1));
 select t_support.succeeds($$select public.admin_upsert_staff('S-900', 'Nine', 'part_time')$$, 't01_unconfirmed_admin confirming the email restores the admin');
 select t_support.as_owner();
+
+-- ---- M1 regular lists (t01_regular_list_rpc, t01_regular_list_basic_identity_only) -------------------------
+-- The attack: a Cedar programmer lists Maple's people on a Cedar list and reads them. The part-time
+-- supervisor of Maple (account 7, designated by programmer 3) is eligible to be listed; the full-time
+-- Maple programmer (staff 3) is not.
+select t_support.as_user(t_support.uid(3));
+insert into t_support.ids values ('sup7', public.designate_supervisor(t_support.id('staff7'), t_support.id('swimming'), t_support.id('scope3'), true));
+select t_support.as_user(t_support.uid(2));
+select t_support.denies($$insert into public.staff_regular_lists (staff_id, centre_id) values (t_support.id('staff3'), t_support.id('cedar'))$$, '42501',
+  't01_regular_list_rpc the table has no direct insert path', 'permission denied');
+select t_support.denies($$select public.add_regular_list_member(t_support.id('staff3'), t_support.id('cedar'), null)$$, '42501',
+  't01_regular_list_rpc a full-time programmer cannot be listed', 'not allowed');
+select t_support.denies($$select public.add_regular_list_member(gen_random_uuid(), t_support.id('cedar'), null)$$, '42501',
+  't01_regular_list_rpc an unknown staff id is refused with the same message (no existence oracle)', 'not allowed');
+select t_support.denies($$select public.add_regular_list_member(t_support.id('staff7'), t_support.id('maple'), null)$$, '42501',
+  't01_regular_list_rpc a place outside the caller''s scope is refused with the same message', 'not allowed');
+select t_support.denies($$select public.add_regular_list_member(t_support.id('staff7'), gen_random_uuid(), null)$$, '42501',
+  't01_regular_list_rpc an unknown centre looks the same', 'not allowed');
+select t_support.eq((select count(*) from public.staff), 1::bigint, 't01_regular_list_rpc nothing leaked by the refused attempts');
+select t_support.check(public.add_regular_list_member(t_support.id('staff7'), t_support.id('cedar'), null) is not null,
+  't01_regular_list_rpc an active part-time staff member of any centre can be listed');
+select t_support.eq((select count(*) from public.staff), 2::bigint, 't01_regular_list_basic_identity_only the listed staff row becomes visible');
+select t_support.eq((select display_name::text from public.staff where id = t_support.id('staff7')), 'Staff 7', 't01_regular_list_basic_identity_only display name is visible');
+select t_support.denies($$select staff_ref from public.staff$$, '42501', 't01_regular_list_basic_identity_only staff_ref is not readable', 'permission denied');
+select t_support.denies($$select source from public.staff$$, '42501', 't01_regular_list_basic_identity_only source is not readable', 'permission denied');
+select t_support.denies($$select * from public.staff$$, '42501', 't01_regular_list_basic_identity_only select * is refused', 'permission denied');
+select t_support.eq((select count(*) from public.staff_roles where staff_id = t_support.id('staff7')), 0::bigint,
+  't01_regular_list_basic_identity_only the listed supervisor''s staff_roles row stays hidden');
+select t_support.eq((select count(*) from public.supervisor_designations), 0::bigint,
+  't01_regular_list_basic_identity_only the designation stays hidden from a programmer who did not make it');
+select t_support.eq((select count(*) from public.management_scopes), 1::bigint,
+  't01_regular_list_basic_identity_only only the caller''s own scope is visible');
+select t_support.eq((select staff_ref from public.my_staff_record()), 'S-002', 't01_regular_list_basic_identity_only my_staff_record gives the caller their own staff_ref');
+select t_support.as_user(t_support.uid(3));
+select t_support.eq((select count(*) from public.staff_roles where staff_id = t_support.id('staff7')), 1::bigint,
+  't01_regular_list_basic_identity_only the appointing programmer still sees the designation they made');
+select t_support.as_owner();
+select t_support.eq((select count(*) from public.audit_events where action = 'regular_list_added'), 1::bigint, 't01_regular_list_rpc an addition is audited once');
+select t_support.eq((select scope ->> 'program_id' from public.audit_events where action = 'regular_list_added'), t_support.id('swimming')::text,
+  't01_regular_list_rpc the audit row names the program of the covering scope');
+select t_support.eq((select count(*) from public.audit_events where action = 'regular_list_added' and actor_account_id is null), 0::bigint, 't01_regular_list_rpc the audit row names the actor');
+-- a leftover entry shows nothing once the staff member is inactive
+update public.staff set active = false where id = t_support.id('staff7');
+select t_support.as_user(t_support.uid(2));
+select t_support.eq((select count(*) from public.staff), 1::bigint, 't01_regular_list_basic_identity_only an inactive staff member is no longer visible through a list');
+select t_support.as_owner();
+update public.staff set active = true where id = t_support.id('staff7');
+-- removal
+select t_support.as_user(t_support.uid(3));
+select t_support.denies($$select public.remove_regular_list_member((select id from public.staff_regular_lists limit 1))$$, '42501',
+  't01_regular_list_rpc a programmer of another centre cannot remove the entry', 'not allowed');
+select t_support.as_user(t_support.uid(2));
+select t_support.denies($$select public.remove_regular_list_member(gen_random_uuid())$$, '42501', 't01_regular_list_rpc an unknown list id looks the same', 'not allowed');
+select public.remove_regular_list_member((select id from public.staff_regular_lists where staff_id = t_support.id('staff7')));
+select t_support.eq((select count(*) from public.staff), 1::bigint, 't01_regular_list_rpc removal hides the row again');
+select t_support.as_owner();
+select t_support.eq((select count(*) from public.audit_events where action = 'regular_list_removed'), 1::bigint, 't01_regular_list_rpc a removal is audited');
 
 rollback;
