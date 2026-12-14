@@ -176,9 +176,9 @@ Limits that live in the handler and not in a package (200 rows, the 3 MiB body
 cap) are pinned by the goldens `imports_instructor_plan_put_200_rows_*`,
 `..._201_rows_rejected` and `..._200_rows_at_3mib`; they are unchanged.
 
-Allowed differences between the old and new text of moved code (the full check is
-`evidence .../mechanical-proof-step4.txt`; 247 of 249 declarations are identical
-after these renames, one is the intended extraction below, one is the alias):
+Allowed differences between the old and new text of moved code (a script that compares
+gofmt-normalised declaration text before and after found 247 of 249 declarations identical
+after these renames; one is the intended extraction below, one is the alias):
 
 * `normalizeSessionLocation`, `normalizeSessionLocationKey`,
   `normalizeSessionLocations`, `sessionPayloadSourceLocations`,
