@@ -35,7 +35,7 @@ export function lessonPlanHeading(
     return `${course.level} · ${course.code} · Week ${weekNumber || plan.week} Plan`;
 }
 
-export type PrintedPlanRow = {
+type PrintedPlanRow = {
     skill: string;
     activities: { title: string; explanation: string }[];
     equipment: string[];

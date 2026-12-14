@@ -30,7 +30,7 @@ export function levelComplete(level: string, successfulAttempts: Record<string, 
     return skills.length > 0 && skills.every(id => (successfulAttempts[id] ?? 0) >= 3);
 }
 
-export type LevelResult = { complete: boolean; result: 'C' | 'I'; registerIn: string };
+type LevelResult = { complete: boolean; result: 'C' | 'I'; registerIn: string };
 /** C and the next level's code when complete (or passed by the instructor); otherwise I and the same level again. An overridden next level replaces either. */
 export function levelResult(level: string, successfulAttempts: Record<string, number>, outcome?: { pass?: boolean; nextLevel?: string; hideResult?: boolean }): LevelResult {
     const complete = levelComplete(level, successfulAttempts) || !!outcome?.pass;
