@@ -9,7 +9,7 @@ import (
 const maxSessionPlannerImportBytes = 32 << 20
 
 func AnalyzeSessionPlannerCSV(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxSessionPlannerImportBytes)
+	r.Body = limitBody(w, r.Body, maxSessionPlannerImportBytes)
 	if err := r.ParseMultipartForm(maxSessionPlannerImportBytes); err != nil {
 		http.Error(w, "Invalid or oversized planner import", http.StatusBadRequest)
 		return

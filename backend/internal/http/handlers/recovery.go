@@ -142,7 +142,7 @@ func (h *API) RequestPasswordRecovery(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Email string `json:"email"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil {
+	if json.NewDecoder(limitBody(w, r.Body, 4096)).Decode(&body) != nil {
 		http.Error(w, "Enter a valid email address.", 400)
 		return
 	}
@@ -185,7 +185,7 @@ func (h *API) VerifyPasswordRecovery(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		TokenHash string `json:"token_hash"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil || body.TokenHash == "" || len(body.TokenHash) > 1024 {
+	if json.NewDecoder(limitBody(w, r.Body, 4096)).Decode(&body) != nil || body.TokenHash == "" || len(body.TokenHash) > 1024 {
 		http.Error(w, recoveryInvalid, 400)
 		return
 	}
@@ -269,7 +269,7 @@ func (h *API) ResetRecoveredPassword(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 		Confirm  string `json:"confirm_password"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil || body.Password != body.Confirm {
+	if json.NewDecoder(limitBody(w, r.Body, 8192)).Decode(&body) != nil || body.Password != body.Confirm {
 		http.Error(w, "Passwords must match.", 400)
 		return
 	}

@@ -91,7 +91,7 @@ const maxCSVAnalyzeBytes = 32 << 20
 // AnalyzeCSV also serves guests (no session cookie). It only parses the upload
 // and returns it: nothing is stored or logged.
 func (h *API) AnalyzeCSV(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxCSVAnalyzeBytes)
+	r.Body = limitBody(w, r.Body, maxCSVAnalyzeBytes)
 	if err := r.ParseMultipartForm(maxCSVAnalyzeBytes); err != nil {
 		http.Error(w, "Invalid or oversized roster CSV", http.StatusBadRequest)
 		return

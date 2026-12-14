@@ -1,5 +1,6 @@
 // Package app builds the production HTTP stack: the API route table, the static
-// file fallback and CORS, in that order. cmd/server and the contract suite both
+// file fallback and CORS, in that order, under a request-metrics layer that
+// changes nothing on the wire. cmd/server and the contract suite both
 // construct the server here, so there is one composition to keep honest.
 //
 // An App owns everything that is process-scoped for one server: the outbound
@@ -12,10 +13,12 @@ package app
 import (
 	"net/http"
 	"sync"
+	"time"
 
 	"cob-aquatics/internal/config"
 	httpapi "cob-aquatics/internal/http"
 	"cob-aquatics/internal/http/handlers"
+	"cob-aquatics/internal/http/requestmetrics"
 	"cob-aquatics/internal/transport"
 	"github.com/rs/cors"
 )
@@ -37,6 +40,8 @@ type Deps struct {
 	// Transport overrides the outbound transport (tests). Nil means a private
 	// copy of http.DefaultTransport's settings.
 	Transport http.RoundTripper
+	// Now is the clock used for request latency metrics. Nil means time.Now.
+	Now func() time.Time
 }
 
 // App is one constructed server.
@@ -44,6 +49,7 @@ type App struct {
 	handler   http.Handler
 	api       *handlers.API
 	transport *transport.Factory
+	metrics   *requestmetrics.Registry
 	closeOnce sync.Once
 }
 
@@ -65,7 +71,9 @@ func New(cfg config.Source, deps Deps) (*App, error) {
 	tf := transport.NewWithRoundTripper(deps.Transport)
 	api := handlers.NewAPI(handlers.Deps{Config: cfg, HTTPClient: tf.Client()})
 
+	metrics := requestmetrics.New(requestmetrics.Options{Now: deps.Now})
 	r := httpapi.NewRouterFor(api)
+	r.Use(metrics.RouteMiddleware)
 	r.PathPrefix("/").Handler(http.FileServer(http.Dir(deps.StaticDir)))
 
 	c := cors.New(cors.Options{
@@ -74,10 +82,16 @@ func New(cfg config.Source, deps Deps) (*App, error) {
 		AllowedHeaders:   []string{"*"},
 		AllowCredentials: true,
 	})
-	return &App{handler: c.Handler(r), api: api, transport: tf}, nil
+	return &App{handler: metrics.Middleware(c.Handler(r)), api: api, transport: tf, metrics: metrics}, nil
 }
 
-// Handler is the complete production handler.
+// Metrics returns a snapshot of this App's request metrics (route template,
+// never request path). Nothing serves it over HTTP; see
+// docs/swimming-rebuild/b2-lifecycle-and-metrics.md for the exposure options.
+func (a *App) Metrics() requestmetrics.Snapshot { return a.metrics.Snapshot() }
+
+// Handler is the complete production handler: metrics, CORS, router, static
+// fallback, outermost first.
 func (a *App) Handler() http.Handler { return a.handler }
 
 // Close releases the App's stores (stopping their timers) and idle upstream

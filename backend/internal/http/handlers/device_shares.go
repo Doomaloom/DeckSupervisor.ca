@@ -37,7 +37,7 @@ func (h *API) CreateDeviceShare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Sign in to share classes with tablets.", http.StatusUnauthorized)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, deviceshare.MaxSessionBytes+1024*1024)
+	r.Body = limitBody(w, r.Body, deviceshare.MaxSessionBytes+1024*1024)
 	var request createDeviceShareRequest
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(&request); err != nil {
@@ -137,7 +137,7 @@ func (h *API) RedeemDeviceShare(w http.ResponseWriter, r *http.Request) {
 }
 
 func decodeDeviceShareBody(w http.ResponseWriter, r *http.Request, target any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	r.Body = limitBody(w, r.Body, 64*1024)
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(target); err != nil {
 		return err
