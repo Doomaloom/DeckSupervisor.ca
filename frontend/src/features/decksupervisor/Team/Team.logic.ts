@@ -2,62 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "../../../app/AuthContext";
 
-import { formatSessionDisplayName } from "../../../shared/session/sessionLabels";
-
 import { createSessionShare, createTeam, createTeamInvite, fetchMemberTeams, fetchMySessions, fetchOwnedTeams, fetchTeamDetails, fetchTeamMembers, removeTeamMember, revokeTeamInvite, updateTeam } from "../../../lib/serverApi";
 
 import { getTorontoDate } from "../../../lib/torontoDate";
 
 import { clearCurrentTeamId, setCurrentTeamId } from "../../../lib/storage/teamStorage";
 
-export type TeamEntry = {
-    id: string;
-    name: string;
-    available_locations?: string[];
-};
+import type { InviteEntry, MemberEntry, ProfileResult, SessionEntry, TeamEntry } from "./Team.types";
 
-export type ProfileResult = {
-    id: string;
-    first_name: string;
-    last_name: string;
-    email: string;
-};
-
-export type InviteEntry = {
-    id: string;
-    invitee_id: string;
-    status: string;
-    profiles?: { first_name: string; last_name: string; email: string } | null;
-};
-
-export type MemberEntry = {
-    user_id: string;
-    role: string;
-    profiles?: { first_name: string; last_name: string; email: string } | null;
-};
-
-export type SessionEntry = {
-    id: string;
-    team_id: string | null;
-    session_day: string;
-    session_season: string | null;
-    session_year: number | null;
-    start_date: string | null;
-    end_date: string | null;
-    session_start_time24: string | null;
-    session_end_time24: string | null;
-};
-
-export function getSessionLabel(session: SessionEntry) {
-    return formatSessionDisplayName({
-        sessionDay: session.session_day,
-        sessionSeason: session.session_season,
-        sessionYear: session.session_year,
-        startDate: session.start_date,
-        sessionStartTime24: session.session_start_time24,
-        sessionEndTime24: session.session_end_time24,
-    });
-}
 export function useTeamLogic() {
     const { accountType, isGuest, user } = useAuth();
     const [teams, setTeams] = useState<TeamEntry[]>([]);

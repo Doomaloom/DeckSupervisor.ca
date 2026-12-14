@@ -1,5 +1,5 @@
-export type NoteTabKey = "general" | "recognition" | "feedback" | "coaching";
-export type ReportTabKey = "report";
+type NoteTabKey = "general" | "recognition" | "feedback" | "coaching";
+type ReportTabKey = "report";
 export type TabKey = NoteTabKey | "todo" | ReportTabKey;
 
 export type NoteItem = {
@@ -25,19 +25,19 @@ export type InstructorTextEntry = {
     text: string;
 };
 
-export type InstructorCoverEntry = {
+type InstructorCoverEntry = {
     instructor: string;
     coveredBy: string;
     details: string;
 };
 
-export type ChallengingTimeEntry = {
+type ChallengingTimeEntry = {
     time: string;
     lessons: string;
     description: string;
 };
 
-export type NewClassLayoutEntry = {
+type NewClassLayoutEntry = {
     level: string;
     description: string;
 };
@@ -49,12 +49,12 @@ export type SafetyConcernType =
     | "equipment"
     | "process";
 
-export type SafetyConcernEntry = {
+type SafetyConcernEntry = {
     concernType: SafetyConcernType;
     description: string;
 };
 
-export type DeckSetupEntry = {
+type DeckSetupEntry = {
     item: string;
     description: string;
 };
@@ -65,17 +65,17 @@ export type ParentFeedbackType =
     | "comment"
     | "praise";
 
-export type ParentFeedbackEntry = {
+type ParentFeedbackEntry = {
     feedbackType: ParentFeedbackType;
     description: string;
 };
 
-export type AdminWorkEntry = {
+type AdminWorkEntry = {
     work: string;
     description: string;
 };
 
-export type InitiativeEntry = {
+type InitiativeEntry = {
     title: string;
     brief: string;
 };

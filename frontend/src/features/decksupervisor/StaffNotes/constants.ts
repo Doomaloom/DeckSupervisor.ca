@@ -39,7 +39,7 @@ export const PARENT_FEEDBACK_TYPES: ParentFeedbackType[] = [
     "praise",
 ];
 
-export const dayNames: Record<string, string> = {
+const dayNames: Record<string, string> = {
     Mo: "Monday",
     Tu: "Tuesday",
     We: "Wednesday",
@@ -49,7 +49,7 @@ export const dayNames: Record<string, string> = {
     Su: "Sunday",
 };
 
-export const getSessionYear = (
+const getSessionYear = (
     sessionYear: number | null,
     startDate: string | null,
 ) => {

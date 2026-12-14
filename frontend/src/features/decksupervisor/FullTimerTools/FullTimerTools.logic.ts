@@ -10,14 +10,14 @@ import { fetchTeamSessions } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
-export type TeamSessionRow = {
+type TeamSessionRow = {
     id: string;
     session_season: string | null;
     session_year: number | null;
     start_date: string | null;
 };
 
-export type SessionTermOption = {
+type SessionTermOption = {
     key: string;
     season: string;
     year: number;
@@ -25,7 +25,7 @@ export type SessionTermOption = {
     sessionCount: number;
 };
 
-export const seasonRank: Record<string, number> = {
+const seasonRank: Record<string, number> = {
     winter: 0,
     spring: 1,
     summer: 2,
@@ -34,7 +34,7 @@ export const seasonRank: Record<string, number> = {
 
 export const seasonOptions = ["Winter", "Spring", "Summer", "Fall"];
 
-export function toTitleCase(value: string) {
+function toTitleCase(value: string) {
     if (!value) {
         return "";
     }
