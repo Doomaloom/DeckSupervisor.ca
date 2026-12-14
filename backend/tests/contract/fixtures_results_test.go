@@ -164,7 +164,13 @@ type resStep struct {
 	Req  Request
 	// NewIP sends this step from a loopback address no earlier step used.
 	NewIP bool
-	Want  resWant
+	// Timeout replaces the client's 20 second limit for this step. The limit
+	// covers the whole exchange (writing the request, the server's work, reading
+	// the response); the 64 MiB create steps need about 15 s under the race
+	// detector on an idle machine, so on a loaded one they overran 20 s while
+	// the server was still working correctly.
+	Timeout time.Duration
+	Want    resWant
 	// Capture maps a run value name to a regexp (one group) over the body.
 	Capture map[string]string
 	// Check runs after the captures with every run value in force.
@@ -272,6 +278,9 @@ func runResultsCase(t *testing.T, factory TargetFactory, c resCase) {
 		if step.NewIP {
 			client = newClient(ipFor(runCounter.Add(1) + 1))
 		}
+		if step.Timeout > 0 {
+			client.Timeout = step.Timeout
+		}
 		start := time.Now()
 		resp := send(t, client, target.BaseURL(), step.Req, run, vars)
 		body, err := io.ReadAll(resp.Body)
@@ -280,6 +289,9 @@ func runResultsCase(t *testing.T, factory TargetFactory, c resCase) {
 			t.Fatalf("step %d %s: %v", i+1, step.Name, err)
 		}
 		window := Window{Start: start, End: time.Now()}
+		if took := window.End.Sub(start); took > time.Second {
+			t.Logf("step %d %s took %s (%d request bytes, %d response bytes)", i+1, step.Name, took.Round(time.Millisecond), len(step.Req.Body), len(body))
+		}
 		ops := fake.Ops()
 		delta := append([]UpstreamOp(nil), ops[seen:]...)
 		seen = len(ops)

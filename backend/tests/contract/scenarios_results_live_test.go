@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Stateful device share cases (see resCase). They create real rooms in the
@@ -215,6 +216,11 @@ func resLiveRoomLimit() resCase {
 	return resCase{Name: "res_live_room_limit_64", Vars: resLiveVars(), Fields: true, Rules: resRules(), Upstream: providerUserOK, Steps: steps}
 }
 
+// resBigStepTimeout is the client limit for the two 64 MiB create steps (see
+// resStep.Timeout): generous, because it only has to exceed the slowest honest
+// run (race detector, loaded machine), not detect a slow server.
+const resBigStepTimeout = 3 * time.Minute
+
 const (
 	resMiB       = 1024 * 1024
 	resPackageMB = 10 * resMiB
@@ -265,8 +271,8 @@ func resLiveTotalBytes() resCase {
 	return resCase{
 		Name: "res_live_session_bytes_boundary", Vars: resLiveVars(), Fields: true, Rules: resRules(), Upstream: providerUserOK,
 		Steps: []resStep{
-			{Name: "total_one_byte_over_64MiB", Req: resBrowser("POST", "/api/device-shares", build(1)), Want: resText(400, "active device shares exceed the 64 MB storage limit", resCreateAuthOnly...)},
-			{Name: "total_exactly_64MiB", Req: resBrowser("POST", "/api/device-shares", build(0)), Want: resJSON(201, fmt.Sprintf(resCreated, strings.Join(rows, ",")), resCreateAuthOnly...)},
+			{Name: "total_one_byte_over_64MiB", Timeout: resBigStepTimeout, Req: resBrowser("POST", "/api/device-shares", build(1)), Want: resText(400, "active device shares exceed the 64 MB storage limit", resCreateAuthOnly...)},
+			{Name: "total_exactly_64MiB", Timeout: resBigStepTimeout, Req: resBrowser("POST", "/api/device-shares", build(0)), Want: resJSON(201, fmt.Sprintf(resCreated, strings.Join(rows, ",")), resCreateAuthOnly...)},
 			{Name: "store_full_refuses_even_a_tiny_share", Req: resBrowser("POST", "/api/device-shares", resCreateBody("", resPackage("Alex Example"))), Want: resText(400, "active device shares exceed the 64 MB storage limit", resCreateAuthOnly...)},
 		},
 	}

@@ -1,7 +1,10 @@
 # HTTP contract runner (B1)
 
 Black-box contract tests for the Go backend. Scenarios talk to a server over
-real HTTP (`httptest.NewServer`, ephemeral loopback port). Upstream Supabase
+real HTTP on an ephemeral loopback port. The server is a **target** (see
+Targets): the current stack in this process (default), the current server
+built as a binary and run as a child process, or any other server binary (a
+candidate implementation). Upstream Supabase
 Auth and PostgREST are deterministic fakes that record every call and fail the
 test on any call nobody expected. The frozen route inventory lives in
 `../../internal/http/testdata/routes.txt` and is guarded by
@@ -14,11 +17,23 @@ family and in total; no number is kept by hand).
 
 From `backend/`:
 
-    go test -count=1 ./tests/contract/...
-    go test -count=2 ./tests/contract/...        # determinism
+    go test -count=1 ./tests/contract/...                                  # in-process (default, fast)
+    go test -count=2 ./tests/contract/...                                  # determinism
     go test -race -count=1 ./tests/contract/... ./internal/http/...
+    CONTRACT_TARGET=external-current go test -count=1 ./tests/contract/    # the same suite against ./cmd/server as a child process
+    CONTRACT_TARGET=both go test -count=1 ./tests/contract/                # in-process and external, every test once per target
+    CONTRACT_TARGET=candidate CONTRACT_TARGET_BIN=/path/to/server \
+      CONTRACT_FROZEN_DEFECTS=report go test -count=1 ./tests/contract/    # judge a candidate (see Judging a candidate)
 
 No network, no ports other than ephemeral loopback ports, no real Supabase.
+
+| Variable | Values | Meaning |
+|---|---|---|
+| `CONTRACT_TARGET` | `in-process` (default), `external-current`, `candidate`, `both`, or a comma list | Which targets every scenario and every family-local test runs against. `both` is `in-process` plus the external binary (the candidate when `CONTRACT_TARGET_BIN` is set, else the current server). Sub-tests are named `<test>/<target>/...`. |
+| `CONTRACT_TARGET_BIN` | path | The server binary for `candidate`. `external-current` always builds `./cmd/server` of this module and ignores it. |
+| `CONTRACT_FROZEN_DEFECTS` | `enforce` (default), `report` | What a mismatch in a registered frozen defect means (see Frozen defects). |
+| `CONTRACT_FROZEN_REPORT` | path | In `report` mode also write the summary table to this file. |
+| `CONTRACT_WRITE_GOLDENS` | `1` | Enables the golden writers; they always use the current in-process stack. |
 
 ## Layout
 
@@ -37,14 +52,18 @@ No network, no ports other than ephemeral loopback ports, no real Supabase.
 | `capture_test.go` | Body capture and derived run values (see Capture). Shared. |
 | `frozen_defects_test.go` | `TestFrozenDefectRegistry`. Shared. |
 | `mutation_controls_test.go` | End-to-end negative controls: mutated servers must fail the real comparison. Shared. |
-| `target_test.go` | `Target` interface and `TargetFactory`. Default target is the production-shaped handler in-process. Shared. |
+| `target_test.go` | The target contract (`Target`, `TargetKind`, `TargetFactory`), `CONTRACT_TARGET` selection, `forEachTarget`, and the in-process target. Shared. |
+| `target_external_test.go`, `target_external_controls_test.go` | The external-binary target (child process per instance) and its controls (clear failures, exact environment, redaction). Shared. |
+| `frozen_report_test.go`, `frozen_report_controls_test.go` | `CONTRACT_FROZEN_DEFECTS=report`: the judge, the summary table and the negative controls. Shared. |
+| `route_probe_test.go`, `route_probe_controls_test.go` | Black-box route listing against any target (see Route probe). Shared. |
+| `scenarios_results_share_test.go` | Device share lifecycle goldens built from step lists (see Scenario features). |
 | `fake_test.go` | Upstream fake core. Records method, path, query and credential class (anon / service / user bearer), never a value. Shared. |
 | `compare_test.go` | The comparer and golden format. Shared. |
 | `compare_controls_test.go`, `capture_controls_test.go` | Negative controls for the comparer and for capture: status, one body byte, missing cookie attribute, missing upstream operation, any unexpected or missing or reordered header, wrong-shaped captures, and more. Keep them. Shared. |
 | `write_goldens_test.go`, `write_rosters_goldens_test.go` | The only golden writers (the second one is the documented second step for the binary schematic-maker goldens). Shared. |
 | `main_test.go` | Gives the whole suite a private temporary directory (see Known limits). Shared. |
 
-Nine families, 3,933 goldens, 100 of 100 method/path pairs: `core` (1 pair), `auth` (8), `imports` (9), `planner` (13), `results` (16), `rosters` (12), `sessions` (11), `staff` (14), `teams` (16).
+Nine families, 3,964 goldens, 100 of 100 method/path pairs: `core` (1 pair), `auth` (8), `imports` (9), `planner` (13), `results` (16), `rosters` (12), `sessions` (11), `staff` (14), `teams` (16).
 
 ## What is compared
 
@@ -114,6 +133,10 @@ deliberately changed, with the reason in the commit message.
   value from a captured one (`CODE_LC` from `CODE`). Planner scenarios use it for
   `CODE`, `HOST`, `P2`, `P3`; real randomness keeps rooms apart across scenarios
   and `-count=N`. A new shape goes into `captureShapes` and is reviewed.
+- Lifecycles with generated values (`scenarios_results_share_test.go`): a
+  `resCase` is a list of steps; `resCaseScenarios` turns step i into one
+  scenario whose `Before` steps replay steps 0..i-1. Used for the device share
+  create/redeem/heartbeat/close success paths, bound and unbound.
 - `Env`: environment overrides for one scenario (for example
   `AUTH_RECOVERY_KEY`, or an empty `SUPABASE_URL` to model missing config).
 - `UpstreamFields`: also record the JSON field names (never values) of upstream
@@ -155,18 +178,133 @@ family-only helpers in your own files.
 
 ## Targets
 
-`targetFactories()` lists the stacks. Today only `StartCurrentTarget`. A
-candidate adds a factory that starts it against the same `Fake` (see
-`Fake.Env` for the environment variable names it must honour) and the same
-scenarios and goldens run unchanged.
+A **target** is a way to obtain a running server (`target_test.go`). Scenarios
+and family-local tests only see a `Target`: `BaseURL()` and `TempDir()` (the
+directory the server uses for temporary files). `TargetKind.Start(t, env)` has
+one contract:
 
-`scenarioDiffs(t, factory, scenario)` returns every difference between a
-scenario's golden and any target without failing the test; `mutation_controls_test.go`
-uses it to prove that a server wrapped to differ in one way is detected, by the
-right scenarios and only by them (status on one route, a cookie without
-`HttpOnly`, an added header, a dropped header, one changed body byte, an extra
-upstream call, a missing upstream call, a different upstream credential class, a
-share code of the wrong shape; an identity wrapper must pass).
+- It returns a **new instance with fresh process-scoped state** (planner rooms,
+  device shares, redeem/create/recovery rate limiters). Nothing is shared with
+  an earlier instance, so a test never needs a "close the rooms" or "use a new
+  client address" trick for correctness; those tricks (`IsolateClientIP`,
+  `{{RUN}}`, closing rooms) remain harmless and keep a long-lived server
+  usable.
+- `env` is exactly the environment the server must see (`Fake.EnvMap()`: the
+  fake's `SUPABASE_URL`, placeholder keys, then `Scenario.Env`). A key with an
+  empty value is set and empty. `env["TMPDIR"]`, when present, is the server's
+  temporary directory (the spill test uses it); otherwise the target picks one.
+- The instance is stopped when `t` ends.
+
+`TargetFactory` is `func(t, *Fake) Target` (it calls `Start` with the fake's
+environment); `forEachTarget(t, body)` runs `body` once per selected target in
+a sub-test named after it. `scenarioDiffs(t, factory, scenario)` returns every
+difference between a scenario's golden and a target without failing the test;
+`mutation_controls_test.go` uses it to prove that a server wrapped to differ in
+one way is detected, by the right scenarios and only by them (status on one
+route, a cookie without `HttpOnly`, an added header, a dropped header, one
+changed body byte, an extra upstream call, a missing upstream call, a different
+upstream credential class, a share code of the wrong shape; an identity wrapper
+must pass). Mutants wrap an in-process handler, so they always use the
+in-process target, whatever `CONTRACT_TARGET` says; so do the golden writers.
+
+### in-process
+
+`app.New(config.FromLookup(<env>), app.Deps{StaticDir: <missing dir>})` behind
+an `httptest` server. The configuration is injected through the lookup, so the
+test process environment is not mutated and an unrelated variable of the
+developer's shell cannot leak in. The one process-environment read left is
+`TMPDIR` (net/http's multipart spill calls `os.TempDir` per request): when a test
+passes `TMPDIR`, the target uses `t.Setenv("TMPDIR", ...)` for it. `main.go`'s
+own code (`PORT`, `ListenAndServe`, the `../frontend/dist/` working-directory
+default) is not exercised in this mode; `external-current` covers it.
+
+### external-current and candidate
+
+`target_external_test.go` starts the binary as a **child process per instance**:
+
+- environment is exactly `PATH`, `TMPDIR`, `PORT` plus the passed variables:
+  nothing else is inherited (a control proves it with a leaked variable);
+- `PORT` is a free loopback port found by listening on `127.0.0.1:0` and
+  closing; the server ignores a failed bind and exits normally, so a process
+  that exits before answering is retried with another port (up to 12 attempts,
+  short back-off) and the target then fails showing every attempt's output;
+- the working directory is `<tmp>/app/work`, so `../frontend/dist/` does not
+  exist: the same "production image without a built frontend" situation as the
+  in-process target (a provided dist is not supported);
+- readiness is `GET /api/health` answering 200 (the only readiness signal the
+  server has), then a short check that the process is still alive;
+- stdout/stderr are captured (1 MiB cap) and printed to the test log only when
+  the test failed, with every passed environment value (4 characters or more)
+  replaced by `<redacted>`;
+- cleanup kills the process and waits for it. A missing or non-executable
+  binary, a `PORT` set by a scenario and an early exit fail with a clear message.
+
+`external-current` builds `./cmd/server` once per test process into the suite's
+private temporary directory; `candidate` uses `CONTRACT_TARGET_BIN`.
+
+**Restart rule: every `Start` is a new process.** There is no reuse. It was
+measured first: starting and killing a process costs about 30 ms, so the 3,900
+scenarios add about two minutes, which is acceptable for an opt-in mode, and
+reuse would be hard to make correct: every scenario has its own fake upstream on
+its own port, so `SUPABASE_URL` differs for every scenario and no two scenarios
+have an identical environment; sharing a process would need a stable upstream
+front door and would give up the per-scenario fresh state (rate limiters,
+share stores, the 200/minute redeem budget) that makes scenarios independent.
+Within one test, requests share the instance: a scenario's `Before` steps, a
+live case's steps and the many requests of a concurrency test all hit the same
+process, as they should.
+
+### Judging a candidate
+
+    CONTRACT_TARGET=candidate CONTRACT_TARGET_BIN=/path/to/server \
+      CONTRACT_FROZEN_DEFECTS=report go test -count=1 ./tests/contract/
+
+A candidate binary must: read its configuration only from the environment
+(`PORT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
+`AUTH_RECOVERY_KEY`, `SUPABASE_RECOVERY_REDIRECT_URL`, `CUSTOM_ROSTER_PEPPER`, ...;
+a variable set to the empty string is "set and empty"); listen on `PORT` on the
+loopback interface; answer `GET /api/health` with 200 as soon as it serves;
+look for static files at `../frontend/dist/` relative to its working directory;
+allow the CORS origin `http://localhost:3000`; use `TMPDIR` for temporary files
+(the spill test); and keep process-scoped state (rooms, limiters) in memory of
+one process. To be run against the same tests it needs nothing else.
+
+## Frozen defects in report mode
+
+`CONTRACT_FROZEN_DEFECTS=enforce` (default) fails on every mismatch; the
+current server passes in it. With `report`, a mismatch in a **registered**
+golden scenario, or at the defect assertion of a registered family-local test
+(`panic-drops-connection`: the dropped connection; `temp-file-leak`: the spill
+and the leftover file), is collected instead of failing, and a deterministic
+table is printed after the run (and written to `CONTRACT_FROZEN_REPORT`):
+
+    === frozen defects: mode=report, not reproduced: N ===
+    CATEGORY  KIND  NAME  TARGET
+
+sorted, with no ports or timings, so two runs diff cleanly. A registered test
+that is not reproduced is skipped at that point (what follows describes the
+defective flow); the planner padded-id test records the route and continues. A
+mismatch in anything unregistered fails in both modes. Controls
+(`frozen_report_controls_test.go`): a mutant that rewrites the leaked upstream
+address (registered golden), one that turns a dropped connection into a 500
+(registered test), and one that breaks an unregistered scenario; enforce fails
+all three, report passes the first two and lists them and still fails the third.
+
+## Route probe
+
+The manifest check walks the legacy mux in-process, which an external binary
+cannot offer. `TestRouteProbe` (`route_probe_test.go`) works against any target:
+for each of the 100 inventory pairs it sends one unauthenticated request with
+`{param}` filled by `probe-<param>`; the pair is routed unless the answer is the
+static fallback's, status 404 with exactly `404 page not found\n`. 15 non-routes
+(unknown paths, a verb the path lacks, extra segments, the root, a static file)
+must be exactly that fallback. Some handlers legitimately answer 404 with their
+own words (`shared planner session not found` for the planner `{code}` routes,
+`shared device session not found` for redeem, heartbeat and close); the exact
+body bytes tell them from the fallback, so none of the 100 pairs is ambiguous on
+the current server. A candidate whose fallback differs in body would fail the
+non-route samples, which is a contract difference too (goldens hold the exact
+text).
 
 ## Manifest assertions
 
@@ -181,25 +319,24 @@ share code of the wrong shape; an identity wrapper must pass).
 - for a claimed pair, none of its scenarios has that method and a path matching
   its template (`{param}` matches one non-empty segment) as its compared request;
 - a pair has no scenario with a 2xx/3xx golden and is not in `successExceptions`.
-  The exceptions are the four device-share pairs (create, redeem, heartbeat,
-  close), whose success path needs a real room and is covered by the stateful
-  `TestResultsLive`; an exception that stops being needed must be removed;
+  The map is empty: the four device-share pairs (create, redeem, heartbeat,
+  close) used to be listed because their success path needs a real room; their
+  lifecycle is now golden scenarios (`res_share_*`) that capture the room id,
+  host token and codes. An exception that stops being needed must be removed;
 - a family's file `floor`, its number of claimed pairs and the reviewed table
   `reviewedFloors` in `manifest_test.go` do not all agree, so pairs cannot be
   dropped silently. Raising coverage means editing the claim, the floor and the
   table in one commit. A new family adds its line to `reviewedFloors` (a shared
   file: ask the coordinator).
 
-## Known gap: the production entry point
+## The production entry point
 
-`cmd/server/main.go` has no constructor, so `ProductionShapedHandler` copies its
-composition (router, static `FileServer` fallback on `/`, `rs/cors` with the
-same options). Differences: the static directory is a parameter (main hard-codes
-`../frontend/dist/` relative to its working directory; the suite uses a missing
-directory, like a production image without `frontend/dist`), and `PORT` /
-`ListenAndServe` are replaced by httptest. A drift in `main.go` is not detected
-until a constructor (for example `httpapi.NewServer(staticDir)`) is extracted
-and both `main.go` and this package call it.
+`cmd/server/main.go` composes the server through `internal/app.New` with
+`app.DefaultStaticDir` and calls `ListenAndServe` on `PORT`. The in-process
+target uses the same constructor with a missing static directory and httptest in
+place of `PORT`/`ListenAndServe`, so a drift in `main.go` itself (port handling,
+static directory, ignoring a failed bind) is invisible in that mode; the
+`external-current` target runs the real binary and covers it.
 
 ## Frozen defects
 
@@ -228,32 +365,42 @@ reviewed; edit it by hand only to keep it in step with a deliberate change.
   passage of time: the expiry of a planner room (24 hours), of a device share or
   of a recovery cookie is checked only as a window around the response time, never
   by letting it elapse.
-- **Redeem budget.** The device-share redeem limiter allows 200 redeems per
-  minute per process and the live cases use about 54 of them per run, so at most
-  three repeats (`-count=3`) fit in one process per minute. A fourth in the same
-  minute can hit the limiter.
+- **Redeem budget and other process-scoped state.** Every instance is a new
+  server, so the 200/minute device-share redeem budget, the create limiter, the
+  planner rooms and the 64 room / 64 MiB device-share limits are per instance.
+  The live cases that approach a limit (64 rooms, 64 MiB, 54 redeems) each get
+  their own instance, so `-count=N` has no per-minute ceiling any more.
 - **Suite-wide temporary directory.** `main_test.go` points `TMPDIR` at a private
   directory removed after the run, because the current server leaves one spilled
-  multipart file behind for every upload over 32 MiB (a frozen defect).
-- **Stateful family-local tests still call the in-process target directly**
-  (`StartCurrentTarget`), not the target list, so they never run against a
-  candidate: `TestResultsLive` (through `runResultsCase`);
-  `TestPlannerConcurrentWritersOnSameClass`, `TestPlannerConcurrentJoinLeaveAndClose`,
-  `TestPlannerPaddedParticipantIDDropsConnection`, `TestPlannerNoRateLimitsOrCreationLimits`,
-  `TestPlannerLargeSnapshotIsAcceptedAndEchoed`; `TestRostersDecodedContentControls`,
-  `TestRostersSchematicMakerSpillsToDisk`, `TestRostersJSONNullBodyAbortsConnection`;
-  `TestImportsLargeGeneratedUploads`, `TestImportsResolveStudentIdsOrderInsensitive`,
-  `TestImportsClassesNullRowAbortsConnection`, `TestImportsPlanPutLargestValidBody`,
-  `TestImportsCustomRosterSaveWithManyNames`; `TestSessionsNullBodyAbortsConnection`;
-  `TestTeamsCurrentOrderInsensitive`, `TestTeamsCreateJSONNullBodyAbortsConnection`.
-  A follow-up routes them through the target list and adds an external-binary
-  target after a pending refactor merges.
-- **Process-global state.** The planner and device-share services keep rooms in
-  process memory and the recovery rate limiter is process-global; scenarios stay
-  independent through real randomness, `{{RUN}}` and `IsolateClientIP`. An
-  external-binary target will need the same isolation or a fresh process.
-- **Environment reached by the in-process stack.** `TestRostersSchematicMakerSpillsToDisk`
-  sets `TMPDIR` for the handler (read on every request); an external binary would
-  need the variable at start.
+  multipart file behind for every upload over 32 MiB (a frozen defect). An external
+  instance gets its own `TMPDIR` inside the test's temporary directory, so nothing
+  of it outlives the test either.
+- **What stays in-process whatever `CONTRACT_TARGET` says:** the golden writers
+  (they must describe the current stack) and the mutant controls (they wrap an
+  in-process handler; `TestExternalTarget*`, `TestFrozenDefectReportModeControls`
+  and `TestRouteProbeDistinguishesRoutedFromUnrouted` are controls of the harness
+  itself, not of a target).
+- **Stateful family-local tests** (`TestResultsLive`, the five `TestPlanner*`,
+  `TestRosters*`, `TestImports*`, `TestSessionsNullBodyAbortsConnection`,
+  `TestTeams*`) run once per selected target. What `TestResultsLive` keeps are
+  the cases that need many requests or a cross-request comparison: the 10-create
+  rate limit, the 64-room limit, the 10 MiB package and 64 MiB session limits, the
+  65 MiB request cap, and that two redemptions issue independent tokens.
+- **External instances listen on all interfaces.** The server binds `:PORT`
+  (it has no listen-address setting), so an external instance is reachable from
+  other hosts for the few seconds it lives, on an ephemeral port. The suite only
+  ever connects over loopback.
+- **Fresh-process cost.** About 30 ms per instance. Measured on a shared
+  12-core machine (load 5 to 11): in-process 44 s, `external-current` 159 s, `both`
+  191 s, `-count=3` in-process 124 s, `-race` in-process 244 s.
+- **Timing under `-race`.** The two 64 MiB create steps of
+  `res_live_session_bytes_boundary` take about 15 s each under the race detector;
+  the client's whole-exchange limit is 20 s, so on a loaded machine the request
+  failed with `Client.Timeout exceeded while awaiting headers` while the server
+  was working correctly. Those two steps (`resStep.Timeout`) have a 3 minute
+  limit; nothing they assert changed.
+- **A candidate that cannot run the static fallback directory** (it must serve
+  404 for unknown paths when `../frontend/dist/` is missing) cannot match the
+  goldens; a provided dist is not supported.
 - **Library text and addresses** in about a hundred goldens are frozen defects, not
   contract (see Frozen defects).
