@@ -12,8 +12,9 @@ every handler, every golden and the legacy binary are unchanged (`go test ./test
 | Setting | Meaning |
 | --- | --- |
 | `DATA_VERSION` | empty or `1`: legacy behaviour, none of the settings below is read. `2`: new-schema mode. Anything else stops the process at start-up. |
-| `ALLOWED_ORIGINS` | new mode, required: comma-separated exact origins (`scheme://host[:port]`). No wildcard, path, query or user info; scheme and host are lower-cased. Also becomes the CORS allow-list unless the caller supplied one. |
-| `SESSION_ENVELOPE_KEY` | new mode, required: 32 random bytes, base64. HMAC key of the session envelope. |
+| `LOOKUP_RATE_PER_MINUTE`, `LOOKUP_RATE_PER_HOUR` | default 10 and 60 targeted lookups per account (whole numbers, minute not above hour). |
+| `ALLOWED_ORIGINS` | new mode, required: an entry naming the default port (`https://host:443`, `http://host:80`) is refused with a clear error (browsers never send it, so it would never match); comma-separated exact origins (`scheme://host[:port]`). No wildcard, path, query or user info; scheme and host are lower-cased. Also becomes the CORS allow-list unless the caller supplied one. |
+| `SESSION_ENVELOPE_KEY` | new mode, required: 32 random bytes, base64; all-zero or a repeated 1, 2, 4, 8 or 16 byte block is refused. HMAC key of the session envelope. |
 | `SESSION_IDLE_TIMEOUT` | default `10m` (Go duration, at least 1 s). |
 | `SESSION_ABSOLUTE_TIMEOUT` | default `12h`, at most 30 days, never below the idle limit. |
 
@@ -96,8 +97,23 @@ the access token's `session_id` differs, and a refresh that yields tokens of ano
 * Every request carrying an access or refresh token is checked: valid while strictly less than the limit has
   elapsed. At exactly idle after `act`, or exactly absolute after `iat`, the session is over (tested to the
   millisecond with the injected clock, `Deps.Now`, which `app.New` and `candidate.NewStandalone` hand to the API).
-* A foreground response (any route except the one below) re-issues the envelope with `act = now`.
-* **Background refresh is `GET /api/auth/session` only.** It is checked but never extends `act`.
+* **Activity is an explicit allow-list.** `newmode.Routes` (`internal/http/newmode/routes.go`) classifies every
+  route template as Stub, Replaced, Added or Retained, with an `Activity` flag. Only the ten routes of section 5
+  (account, profile, staff link, lookup, the six appointment routes) are foreground. A request extends `act` only if
+  its route is foreground, it arrived with a valid envelope, and the answer is not 401, 403, 501 or 5xx. Everything
+  else is checked against the limits but never counted: `GET /api/auth/session` (the background refresh),
+  `/api/health`, all `/api/planner-shares*` (the frontend polls and sends heartbeats), the 501 stubs, the retained
+  analyse routes, static files and unknown paths (not behind the guard at all). A route missing from the table is a
+  fixed 501 and not activity; `TestEveryRouteIsClassified` fails until it is listed, and
+  `TestClassificationMatchesBehaviour` checks the table against what is served (100 legacy pairs: 4 replaced
+  (account, profile, sign-in, sign-up), 22 retained, 74 stubs; plus 8 added).
+* **Ending a session also ends it at the provider.** On idle, absolute or invalid-envelope expiry the guard calls the
+  provider's local logout with the access token (if that fails, with a token refreshed from the refresh token), bounded
+  to 3 s and best effort; the 401 is the same whatever happens, and a failure logs only the fixed text
+  `guard: provider logout after expiry failed`. Residual: if the provider is unreachable at that moment, the refresh
+  token stays valid at the provider until its own lifetime; the Go API still refuses it (the envelope is gone), but the
+  provider would accept it directly. A tampered envelope presented with real tokens therefore also ends that
+  session (an attacker holding the tokens can end it, not extend it).
 * Expiry or any invalid envelope: all three cookies cleared (`Max-Age<0`), `401`, `Content-Type: text/plain`, body
   `Unauthorized\n`: the shape every existing 401 has. Two tabs share one cookie jar, so the first request of either
   tab clears it and both end; the other tab's next call finds no cookies.
@@ -115,10 +131,24 @@ the access token's `session_id` differs, and a refresh that yields tokens of ano
 * Rollback to the legacy binary: it ignores the unknown cookie; the limits stop applying (the legacy session lives
   as long as the provider's tokens, refresh renewed for 30 days), and the stale envelope cookie lapses at its own
   expiry. Signing in again after a roll-forward creates a fresh envelope. Nothing stored in the database is involved.
+* Limits bind only the Go API: a holder of the tokens who talks to the provider or to PostgREST directly is not
+  limited by the envelope; the provider's own lifetimes govern that.
+* `X-Forwarded-Proto` is trusted for the `Secure` flag, as the existing cookies do, so the proxy must overwrite it.
+* No key rotation: one key, no dual-key window; changing it signs everyone out.
 * Not covered: a client that bypasses Go and calls the provider with a stolen refresh token (HttpOnly keeps it
   out of page scripts); the provider's own lifetimes are unverified.
 
 ## 5. Endpoints (new mode, JSON)
+
+Sign-in and sign-up keep their legacy provider calls and cookies, but in the new mode answer with fixed codes and
+cap the body at 8 KiB (`400 invalid_request`): every sign-in refusal (wrong password, unknown, unconfirmed, disabled)
+is `401 {"error":"invalid_credentials"}`, an outage is `503 {"error":"unavailable"}`, sign-up refusals are
+`400 {"error":"sign_up_rejected"}`, and an address that already exists gets the same `200 {"message":"Check your email
+for a confirmation link."}` as a new address awaiting confirmation. What remains distinguishable: when the provider
+auto-confirms (no email step) a new address gets a session and cookies while an existing one gets the message; with
+confirmation required the two responses are identical in status, headers and body, but only the new address receives a
+mail, and timing was not equalised. A weak password is distinguishable (it says nothing about existence). An
+unconfirmed user can no longer be told apart from a wrong password (a usability cost, owner decision if unwanted).
 
 All need a signed-in cookie session (else `401 {"error":"unauthorized"}`, or `503 {"error":"unavailable"}` when the
 provider is down). Bodies are one JSON object of at most 8 KiB with unknown fields refused (except `PUT /api/profile`,
@@ -137,6 +167,12 @@ Ids are lower-case UUIDs; anything else is `400 invalid_request` before any call
 | `POST /api/admin/management-scopes/{id}/end` | `reason` | `204`; repeat is a no-op | `end_management_scope` |
 | `POST /api/appointments/supervisors` | `staff_id`, `program_id`, `scope_id`, `part_time_confirmed` (must be `true`) | `200 {"designation":{"id"}}`; retry by the same programmer returns the same id | `designate_supervisor` |
 | `POST /api/appointments/supervisors/{id}/revoke` | `{}` or `reason` | `204`; repeat is a no-op | `revoke_designation` |
+
+Lookups are limited per account before the database is asked: by default 10 a minute and 60 an hour
+(`LOOKUP_RATE_PER_MINUTE`, `LOOKUP_RATE_PER_HOUR`), sliding windows, injectable clock. Every attempt counts, refused
+ones included, so a client that keeps hammering stays locked out. Refusal: `429 {"error":"rate_limited"}` with
+`Retry-After`. The counters are process memory: a restart or a second instance starts from zero (residual risk;
+a shared limiter is later work). `search_part_time_staff` has no endpoint yet; whoever adds one must use the same limiter.
 
 The first call and a retry are both `200` (the RPCs return the existing id and do not say which it was).
 Not built here: N-01 to N-05 (admin staff and link tools), N-07 staff search, N-15 to N-17, appointments list.
@@ -224,6 +260,13 @@ an unconfirmed and a disabled account. Everything is removed at the end.
 | restart, sign-out, configuration | `TestRestartDoesNotGrantFreshTime`, `TestSignOutEndsSessionAndReplayFails`, `TestEnvelopeCookieAttributesAndConfig`, `TestNewModeSwitch` |
 | default mode unchanged, bad mode refuses to start | `TestDefaultModeInventoryUnchangedAndNewModeAdds`, `TestInvalidModeRefusesToStart` |
 | no private data in logs | `TestNoPrivateDataInLogs` (runs last; emails, names, ids, password, tokens, keys) |
+
+Added after review: `TestBackgroundTrafficNeverKeepsSession` (8 background classes x 2 stacks, plus static),
+`TestFailedForegroundRequestsDoNotExtend`, `TestLookupRateLimit`, `TestExpiryEndsProviderSession`,
+`TestSignInAndSignUpFixedCodes`, `TestTabletProbeNeverSeesCookies` (a test-only handler mounted on the exempt routes
+through `newmode.SetTestHandler`, a seam that is empty in production), `TestLogScannerDetectsPlantedLeaks`,
+`TestEveryRouteIsClassified`, `TestClassificationMatchesBehaviour`, `TestUnclassifiableRouteFailsClosed`,
+`TestNewRefusesInvalidNewModeConfiguration`.
 
 Without `initdb`, `psql` or `python3` the end-to-end tests skip with a message (they do not pass silently).
 
