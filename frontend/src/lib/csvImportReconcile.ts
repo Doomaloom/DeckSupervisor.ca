@@ -14,7 +14,7 @@ export type CsvReconcileTarget = {
     sessionEndTime24?: string | null;
 };
 
-export type CsvReconcileResult = {
+type CsvReconcileResult = {
     classes: ExtractedClass[];
     rosters: ClassRoster[];
     courseCodes: string[];

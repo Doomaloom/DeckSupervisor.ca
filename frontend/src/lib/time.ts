@@ -1,4 +1,4 @@
-export function convertTo24Hour(time12h: string): string {
+function convertTo24Hour(time12h: string): string {
     if (!time12h) {
         return "00:00";
     }

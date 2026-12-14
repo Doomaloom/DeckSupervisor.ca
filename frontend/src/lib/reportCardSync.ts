@@ -9,7 +9,7 @@ type SyncReportCardsForDayParams = {
     teamId: string | null;
 };
 
-export type SyncReportCardsForDayResult =
+type SyncReportCardsForDayResult =
     | { status: "synced" }
     | { status: "blocked_unassigned" }
     | { status: "empty" };
@@ -27,7 +27,7 @@ export type SavedSchematicAssignments = {
 
 // Waitlisted swimmers are not in a class, so they get no report card (Schematic,
 // Device Export and marking sheets leave them out too).
-export function reportCardStudents(students: Student[]) {
+function reportCardStudents(students: Student[]) {
     return students.filter((student) => !student.waitlist);
 }
 
