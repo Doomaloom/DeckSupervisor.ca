@@ -76,16 +76,18 @@ exact header `staff_ref,display_name,employment_status,provider,subject,account_
 Calls `begin_identity_import(digest)`, `import_staff_link(...)` per row, `finish_identity_import(...)`
 as `service_role` (`SET ROLE`; it refuses to start unless `current_user` is a non-superuser
 `service_role`, so the schema's own grants decide). The digest is the SHA-256 of the input bytes.
-It keeps a state file (run id, digest, rows done, status): a restart closes the stale run it finds as
-`interrupted` and begins a new run; rows already linked answer `unchanged`, held rows are held again
-without a second hold row. `--stop-after N` exits with 75 after N rows without closing the run (a
+The state file is only a progress note: `begin_identity_import` resumes the open run of the same digest
+and refuses another digest while a run is open (`--abandon-running` abandons it first, audited). After
+the rows it runs `import_account_baselines` in batches, and only then `finish_identity_import`. Rows
+already linked answer `unchanged`, held rows answer with their open hold's reason without a second hold
+row. `--stop-after N` exits with 75 after N rows without closing the run (a
 simulated kill); `--row-delay S` lets a test land a real `kill -9` mid-run. `--negative-control-variant
 email-match` exists only for negative control C1 and is never used by default.
 
 ## Flow
 
 A: import, follow-up file (conflicts), replay x2. B: `--stop-after 4` (exit 75), a run killed with
-`kill -9` after three rows of its own run, rerun to completion, follow-up file, replay x2. Then the
+`kill -9` after three rows of the resumed run, a different input refused, the state file deleted, rerun to completion (resuming the same run), follow-up file, replay x2. Then the
 assertions, a probe, the old-side pause/switch-back, and the negative controls.
 
 ## Assertions (every line is labelled `PASS`, `FAIL`, `SKIPPED (table not built yet)` or `FINDING`)
@@ -104,15 +106,11 @@ assertions, a probe, the old-side pause/switch-back, and the negative controls.
 `SKIPPED` lines (the later-block tables not yet built: currently 44) are counted separately and are
 never a pass; when a later block lands the same line turns into a real zero-rows check.
 
-`FINDING` lines are not failures but gaps in the schema or importer (see the report of this task):
-1. *Baseline gap.* The signup trigger fires only for new `auth.users` rows and the importer calls
-   `ensure_account_baseline` only for linked accounts, so every pre-existing account that is held,
-   unlisted or missing from the links file ends with no profile and no Instructor role. Q3 says
-   "unlisted accounts get Instructor only".
-2. *Replay of duplicate rows inside one file* (probe database): the hold reason flips from
-   `duplicate_input` to `subject_conflict`/`staff_conflict` on the first replay, so the first replay
-   adds a hold and an audit row. The main and follow-up files do not contain such rows, so the "replay
-   changes nothing" assertion holds for them.
+There are no open findings: the baseline gap and the replay flip of duplicate rows found by the first
+version of this rehearsal are fixed in the schema and are real assertions now (every account has a
+profile and exactly one Instructor role; the duplicate-row file gives one hold and one audit row across a
+run and two replays; the killed run is resumed from the input digest after the state file is deleted, and a
+different input is refused while it is open).
 
 ## Negative controls (run by the script; weakened variants are temp copies or flags, never default)
 
@@ -122,6 +120,8 @@ never a pass; when a later block lands the same line turns into a real zero-rows
 | C2 | temp copy of migration 0010 without the confirmed-account branch, built with `db-build.sh --migrations-dir` | unconfirmed account |
 | C3 | temp copy of 0010 that re-inserts instead of answering `unchanged` | replay checks |
 | C4 | the pause step is not applied | every "write refused while paused" check |
+| C5 | the baseline step creates nothing | the baseline assertion |
+| C6 | the conflict reason depends on the run again | the duplicate-row replay assertion |
 
 Each patch must apply exactly once or the script stops (an ineffective control is an error). After
 the controls the script checks the committed migrations are unchanged and that the old database is
