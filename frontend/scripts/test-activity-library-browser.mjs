@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 const root = resolve(import.meta.dirname, "..");
 const output = resolve(process.argv[2] || "/tmp/activity-library-qa");
-const catalog = JSON.parse(await readFile(resolve(root, "src/features/instructor/ActivityLibrary/activities.json"), "utf8"));
+const catalog = JSON.parse(await readFile(resolve(root, "src/workflows/swimming/curriculum/activities.json"), "utf8"));
 const fixture = "/__activity-library-fixture.tsx";
 const session = {
     id: "qa-session",

@@ -1,6 +1,6 @@
 # Activity library source review
 
-The application uses `activities.json`, a reviewed, read-only collection derived
+The application uses `src/workflows/swimming/curriculum/activities.json`, a reviewed, read-only collection derived
 from the user-supplied `COB-Aquatics-SPA/Activity library.pdf` (Lifesaving
 Society, _Teaching Swim for Life_). The 164 MB scan is not needed by the
 application or included in its build.

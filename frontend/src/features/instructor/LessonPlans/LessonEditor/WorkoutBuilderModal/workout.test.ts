@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { newSet, newWorkout, sectionDistance, workoutDistance, workoutError, workoutText, } from "../../../../../shared/workouts/workout";
-import catalog from "../../../ActivityLibrary/activities.json";
+import catalog from "../../../../../workflows/swimming/curriculum/activities.json";
 import { workoutComponentPresets, workoutPresets } from "./workoutPresets";
 
 it("preserves PDF distances and differentiates rest from send-offs", () => {
