@@ -9,7 +9,7 @@ import {
     saveFullTimeInstructorAssignments,
     saveFullTimeRequestEntries,
 } from "./fullTimeStorage";
-import { getFullTimeRostersStorageKey, saveStoredFullTimeRosters } from "./Rosters.logic";
+import { getFullTimeRostersStorageKey, saveStoredFullTimeRosters } from "./fullTimeStorage";
 
 type Call = { op: "get" | "set" | "remove"; key: string; value?: string };
 
