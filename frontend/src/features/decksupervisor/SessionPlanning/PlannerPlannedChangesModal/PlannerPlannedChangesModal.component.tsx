@@ -1,4 +1,4 @@
-import { getPlannerMoveTargetLabel } from "../../../../lib/sessionPlanner";
+import { getPlannerMoveTargetLabel } from "../planner";
 
 import { dayNames } from "../utils/plannerPresentation";
 import { PlannerPlannedChangesModalProps, statusLabels, usePlannerPlannedChangesModalLogic } from "./PlannerPlannedChangesModal.logic";

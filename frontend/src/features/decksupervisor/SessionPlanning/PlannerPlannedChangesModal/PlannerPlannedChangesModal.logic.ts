@@ -4,12 +4,12 @@ import type { PlannerClass, PlannerDataset, PlannerParticipant, PlannerParticipa
 
 import { dayNames } from "../utils/plannerPresentation";
 
-export type PlannedChangeRow = {
+type PlannedChangeRow = {
     participant: PlannerParticipant;
     callRecord: PlannerParticipantCallRecord;
 };
 
-export type PlannedChangeGroup = {
+type PlannedChangeGroup = {
     plannerClass: PlannerClass;
     rows: PlannedChangeRow[];
 };

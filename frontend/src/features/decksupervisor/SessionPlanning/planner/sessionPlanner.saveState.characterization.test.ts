@@ -1,6 +1,6 @@
 // Characterization tests: pin CURRENT planner save-state v1 (build, serialise, parse, apply).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlannerDataset } from "../types/planner";
+import type { PlannerDataset } from "../../../../types/planner";
 import {
     applyPlannerSaveState,
     buildPlannerSaveState,
@@ -8,7 +8,7 @@ import {
     parsePlannerSaveState,
     plannerSaveStateToSharePayload,
     plannerSaveStateToText,
-} from "./sessionPlanner";
+} from "./index";
 
 const KEY_A = "00450001|Mo|04:00 pm - 04:30 pm|test pool|spring|2026";
 const KEY_B = "00450002|Mo|04:00 pm - 04:30 pm|test pool|spring|2026";
