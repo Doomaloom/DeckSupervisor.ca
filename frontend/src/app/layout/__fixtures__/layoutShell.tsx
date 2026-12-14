@@ -87,7 +87,7 @@ export function installFetch(routes: Record<string, Responder | unknown> = {}) {
 
 function LocationProbe() {
     const location = useLocation();
-    return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
+    return <span data-testid="location">{`${location.pathname}${location.search}`}</span>;
 }
 
 export function shell(url: string, children: React.ReactNode = <p>page body</p>) {
