@@ -2,6 +2,9 @@
 # Disposable new-schema local QA stack; never consumes hosted Supabase credentials.
 # Ports: PG 55444, fake-auth 18086, schema-qa gateway 18083, candidate 18084, Vite 18085.
 set -euo pipefail
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGTARGETSESSIONATTRS PGLOADBALANCEHOSTS
+unset CANDIDATE_LEGACY
+export NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
 
 qa_repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 qa_root=$(mktemp -d /tmp/cob-schema-qa.XXXXXX)
@@ -11,7 +14,8 @@ qa_created_nm_symlink=0
 qa_failed=0
 
 dump_logs() {
-  for log_file in "$qa_root"/*.log; do
+  # Runtime logs may contain SQL values or request details.
+  for log_file in "$qa_root"/{init,db-build,build,vite}.log; do
     [[ -f "$log_file" ]] || continue
     printf '=== %s ===\n' "$(basename -- "$log_file")" >&2
     tail -n 80 "$log_file" >&2 || true
@@ -39,6 +43,16 @@ cleanup() {
   exit "$rc"
 }
 trap cleanup EXIT
+
+# Do not mistake an existing process for a healthy QA service.
+python3 - <<'PYTHON'
+import socket
+for port in (18083, 18084, 18085, 18086):
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", port))
+        listener.listen()
+PYTHON
 
 initdb -D "$qa_root/data" -U postgres --auth=trust --no-locale --encoding=UTF8 >"$qa_root/init.log" 2>&1
 pg_ctl -D "$qa_root/data" -l "$qa_root/postgres.log" -o "-k $sock -p 55444 -c listen_addresses=''" -w start >/dev/null
@@ -74,6 +88,7 @@ for _ in range(100):
 else:
     raise SystemExit("fake-auth on 18086 did not become ready")
 PY
+kill -0 "${qa_children[@]}"
 
 SUPABASE_ANON_KEY="$anon_key" \
 SUPABASE_SERVICE_ROLE_KEY="$service_key" \
@@ -99,8 +114,21 @@ for _ in range(100):
 else:
     raise SystemExit("schema-qa gateway on 18083 did not become ready")
 PY
+kill -0 "${qa_children[@]}"
 
-(cd "$qa_repo/backend" && GOCACHE=/tmp/cob-go-cache go build -o "$qa_root/candidate" ./cmd/candidate) >"$qa_root/build.log" 2>&1
+# The production entry point listens on every interface. Bind this build to loopback only.
+python3 - "$qa_repo/backend/cmd/candidate/main.go" "$qa_root" <<'PYTHON'
+import json, pathlib, sys
+source, root = map(pathlib.Path, sys.argv[1:])
+code = source.read_text()
+address = 'addr := ":" + cfg.Load().Port'
+if code.count(address) != 1:
+    raise SystemExit("schema-qa: review candidate listen address before running")
+local = root / "candidate.go"
+local.write_text(code.replace(address, 'addr := "127.0.0.1:" + cfg.Load().Port'))
+(root / "overlay.json").write_text(json.dumps({"Replace": {str(source): str(local)}}))
+PYTHON
+(cd "$qa_repo/backend" && go build -overlay "$qa_root/overlay.json" -o "$qa_root/candidate" ./cmd/candidate) >"$qa_root/build.log" 2>&1
 
 PORT=18084 \
 DATA_VERSION=2 \
@@ -125,6 +153,7 @@ for _ in range(150):
 else:
     raise SystemExit("cmd/candidate on 18084 did not become ready")
 PY
+kill -0 "${qa_children[@]}"
 
 if [[ ! -e "$qa_repo/frontend/node_modules" ]]; then
   common_git_dir=$(git -C "$qa_repo" rev-parse --git-common-dir 2>/dev/null || true)
@@ -149,6 +178,7 @@ const { defineConfig } = require("vite");
 const react = require("@vitejs/plugin-react");
 
 export default defineConfig({
+    envDir: false,
     plugins: [react()],
     server: {
         host: "127.0.0.1",
@@ -177,6 +207,7 @@ for _ in range(300):
 else:
     raise SystemExit("Vite dev server on 18085 did not become ready")
 PY
+kill -0 "${qa_children[@]}"
 
 printf 'New-schema QA URL http://127.0.0.1:18085 (API 18084, gateway 18083, fake-auth 18086, PG 55444)\n'
 

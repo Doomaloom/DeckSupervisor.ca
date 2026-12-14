@@ -36,3 +36,15 @@ Or run the disposable stack interactively:
 ```bash
 bash scripts/schema-qa.sh
 ```
+
+Requires local PostgreSQL tools (initdb, pg_ctl and psql), Python 3, Go, Node,
+the installed frontend dependencies including playwright-core, and Chromium
+at /usr/bin/chromium. Linked worktrees may reuse the main checkout's node_modules.
+The wrapper applies a temporary Go build overlay to bind the candidate to
+loopback. It leaves the production entry point unchanged and disables Vite
+.env loading. Run one instance at a time using the ports above.
+
+The browser test checks sign-in and profile persistence. It currently confirms
+the legacy SPA shows "Instructor access unavailable" at /instructor because
+it expects profile.account_type, absent in DATA_VERSION=2. Update this assertion
+when the SPA consumes capabilities.roles.

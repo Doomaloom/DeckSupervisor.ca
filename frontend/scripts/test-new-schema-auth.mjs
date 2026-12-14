@@ -188,6 +188,7 @@ const dupSignup = await dupClient.request("/api/auth/sign-up", {
     body: { email: instructorEmail, password: PASSWORD },
 });
 assert.equal(dupSignup.status, 200);
+assert.equal(dupClient.jar.size, 0);
 assert.equal(dupSignup.json?.session, undefined, "duplicate signup must not return a session");
 assert.equal(dupSignup.json?.message, "Check your email for a confirmation link.");
 assert.equal(
@@ -239,17 +240,22 @@ insert into public.centres (id, name) values ('${CENTRE_ID}'::uuid, 'QA Aquatic 
 `);
 
 // Password-only sign-in (no MFA) for Central Admin, Programmer, Supervisor, Instructor
-for (const [client, email] of [
-    [adminClient, "central-admin@example.test"],
-    [progClient, "programmer@example.test"],
-    [supClient, "supervisor@example.test"],
-    [instructorClient, instructorEmail],
+for (const [client, email, id] of [
+    [adminClient, "central-admin@example.test", adminId],
+    [progClient, "programmer@example.test", progId],
+    [supClient, "supervisor@example.test", supId],
+    [instructorClient, instructorEmail, instructorId],
 ]) {
+    client.jar.clear();
     const signIn = await client.request("/api/auth/sign-in", {
         method: "POST",
         body: { email, password: PASSWORD },
     });
-    assert.equal(signIn.status, 200, `sign-in failed for ${email}: ${signIn.raw}`);
+    assert.equal(signIn.status, 200, `sign-in failed for ${email}`);
+    assert.ok(client.jar.has("decksupervisor_session"));
+    const account = await client.request("/api/account");
+    assert.equal(account.status, 200);
+    assert.equal(account.json.profile.id, id);
 }
 
 const adminBearer = await gatewayToken("central-admin@example.test", PASSWORD);
@@ -516,7 +522,9 @@ try {
     // Navigate to /instructor and /account under strict zero console/page error monitoring.
     strictErrorsArmed = true;
     await page.goto(`${VITE_URL}/instructor`);
-    await page.getByRole("heading", { level: 1 }).waitFor();
+    const heading = await page.getByRole("heading", { level: 1 }).innerText();
+    assert.equal(heading, "Instructor access unavailable");
+    assert.equal(page.url(), `${VITE_URL}/instructor`);
 
     await page.goto(`${VITE_URL}/account`);
     await page.getByRole("heading", { name: "Account", exact: true, level: 2 }).waitFor();
@@ -562,7 +570,8 @@ try {
 
     summary.browserCheck = {
         signedInViaUi: true,
-        instructorViewRendered: true,
+        instructorViewRendered: false,
+        instructorHeading: heading,
         preferredLocationPersisted: newLocation,
         unexpectedConsoleErrors: unexpectedConsoleErrors.length,
         unexpectedErrorResponses: unexpectedErrorResponses.length,
@@ -574,10 +583,14 @@ try {
 }
 
 // 6. Negative control: tampered decksupervisor_session cookie rejected with 401 and clears cookies
+assert.equal((await instructorClient.request("/api/account")).status, 200);
 const validCookies = instructorClient.cookieHeader();
 const sessionVal = instructorClient.jar.get("decksupervisor_session");
 assert.ok(sessionVal && sessionVal.includes("."), "expected signed session envelope cookie");
-const tamperedSessionVal = sessionVal.slice(0, -1) + (sessionVal.endsWith("A") ? "B" : "A");
+// Alter a full base64 digit. Changing only trailing padding bits may decode identically.
+const offset = sessionVal.lastIndexOf(".") + 1;
+assert.ok(offset < sessionVal.length);
+const tamperedSessionVal = sessionVal.slice(0, offset) + (sessionVal[offset] === "A" ? "B" : "A") + sessionVal.slice(offset + 1);
 const tamperedCookieHeader = validCookies.replace(sessionVal, tamperedSessionVal);
 
 const tamperedRes = await makeCookieClient(VITE_URL).request("/api/account", {
