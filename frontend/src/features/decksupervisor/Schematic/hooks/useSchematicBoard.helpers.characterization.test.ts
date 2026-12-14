@@ -4,7 +4,7 @@ import {
     clearSelectionAndDrag,
     findSwapCandidatesForBlock,
     sortCoursesByStart,
-} from "./useSchematicBoard";
+} from "../utils/boardMoves";
 
 function makeCourse(
     code: string,
