@@ -1,0 +1,99 @@
+{
+  "scenario": "res_share_bound_lifecycle_close",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_admin",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_action,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_registry",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/session_instructor_roster",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_admin",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_action,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_registry",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/session_instructor_roster",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_mint",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "p_body,p_creator,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_mint",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "p_body,p_creator,p_session"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "scenario": "res_share_create_refresh_only_cookie_sets_no_cookies_create",
+  "status": 201,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"id\":\"{{GEN:id}}\",\"hostToken\":\"{{GEN:host}}\",\"codes\":[{\"instructor\":\"Alex Example\",\"code\":\"{{GEN:code}}\"}],\"expiresAt\":\"{{GEN:expires}}\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=refresh_token",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "refresh_token"
+    }
+  ]
+}

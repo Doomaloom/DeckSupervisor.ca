@@ -1,0 +1,89 @@
+{
+  "scenario": "res_share_bound_redeem_mint_500_create_bound",
+  "status": 201,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"id\":\"{{GEN:id}}\",\"hostToken\":\"{{GEN:host}}\",\"codes\":[{\"instructorId\":\"instructor-a\",\"instructor\":\"Alex Example\",\"code\":\"{{VAR:ALEX}}\"},{\"instructorId\":\"instructor-b\",\"instructor\":\"Sam Example\",\"code\":\"{{GEN:code}}\"}],\"expiresAt\":\"{{GEN:expires}}\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_admin",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_action,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_registry",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/session_instructor_roster",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_admin",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_action,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_registry",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/session_instructor_roster",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    }
+  ]
+}

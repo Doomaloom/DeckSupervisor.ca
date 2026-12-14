@@ -31,23 +31,18 @@ func resCodeRow(instructor string) string {
 
 func resLiveVars() map[string]string { return resVars() }
 
+// resLiveCases are the cases that stay stateful: they need many requests
+// (limits, rate limits, 64 MiB bodies) or compare values across requests. The
+// device share lifecycle, forged keys, create variants and mint failures are
+// ordinary golden scenarios now (scenarios_results_share_test.go).
 func resLiveCases() []resCase {
 	return []resCase{
-		resLiveUnbound(),
-		resLiveBound(),
-		resLiveForgedKeys(),
+		resLiveBoundTokensIndependent(),
 		resLiveRateLimit(),
 		resLiveRoomLimit(),
 		resLiveSizes(),
 		resLiveTotalBytes(),
 		resLiveRequestCap(),
-		resLiveCreateVariants("res_live_create_instructor_name_is_trimmed"),
-		resLiveCreateVariants("res_live_create_refresh_only_cookie_sets_no_cookies"),
-		resLiveCreateVariants("res_live_create_bound_roster_name_is_trimmed"),
-		resLiveMintFailure("res_live_bound_redeem_mint_500", 500),
-		resLiveMintFailure("res_live_bound_redeem_mint_403", 403),
-		resLiveMintFailure("res_live_bound_redeem_mint_404", 404),
-		resLiveMintFailure("res_live_bound_redeem_mint_drop", -1),
 	}
 }
 
@@ -142,6 +137,16 @@ func resLiveBound() resCase {
 			{Name: "redeem_after_close_mints_nothing", Req: redeem("{{VAR:ALEX}}"), Want: resText(404, "shared device session not found")},
 		},
 	}
+}
+
+// resLiveBoundTokensIndependent keeps the one cross-request check of the bound
+// lifecycle: two redemptions of the same code issue different upload and read
+// tokens. A golden cannot say "different from the other response".
+func resLiveBoundTokensIndependent() resCase {
+	c := resLiveBound()
+	c.Name = "res_live_bound_redeem_tokens_independent"
+	c.Steps = c.Steps[:3]
+	return c
 }
 
 func resLiveMintFailure(name string, status int) resCase {

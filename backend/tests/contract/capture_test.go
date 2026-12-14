@@ -41,6 +41,12 @@ var captureShapes = map[string]*regexp.Regexp{
 	"share-code": regexp.MustCompile(`^[A-HJ-NP-Z2-9]{6}$`),
 	// Planner participant id: sixteen characters of the same alphabet.
 	"participant-id": regexp.MustCompile(`^[A-HJ-NP-Z2-9]{16}$`),
+	// Device share room id: 24 random bytes, lower-case hex.
+	"device-share-id": regexp.MustCompile(`^[0-9a-f]{48}$`),
+	// Device share host token: 32 random bytes, lower-case hex.
+	"device-share-host-token": regexp.MustCompile(`^[0-9a-f]{64}$`),
+	// Device share redeem code: six decimal digits.
+	"device-share-code": regexp.MustCompile(`^[0-9]{6}$`),
 }
 
 // Derive computes a run value from another one. Op is a name in deriveOps.

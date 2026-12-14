@@ -17,6 +17,7 @@ func resultsScenarios() []Scenario {
 	all = append(all, resShareCreateScenarios()...)
 	all = append(all, resShareRedeemScenarios()...)
 	all = append(all, resShareHostScenarios()...)
+	all = append(all, resShareLifecycleScenarios()...)
 	all = append(all, resDeviceResultsScenarios()...)
 	all = append(all, resDeviceUploadScenarios()...)
 	all = append(all, resBrowserResultsScenarios()...)

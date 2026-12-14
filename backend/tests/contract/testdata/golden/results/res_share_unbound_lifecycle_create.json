@@ -1,0 +1,27 @@
+{
+  "scenario": "res_share_unbound_lifecycle_create",
+  "status": 201,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"id\":\"{{VAR:ID}}\",\"hostToken\":\"{{VAR:HOST}}\",\"codes\":[{\"instructor\":\"Alex Example\",\"code\":\"{{VAR:ALEX}}\"},{\"instructor\":\"Sam Example\",\"code\":\"{{VAR:SAM}}\"}],\"expiresAt\":\"{{GEN:expires}}\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}
