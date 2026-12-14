@@ -81,9 +81,13 @@ command -v sha256sum >/dev/null || die "sha256sum not found"
 # ---- guards: nothing below connects before all of these pass --------------------------------
 [ -n "$dbname" ] || die "no database name (--dbname or PGDATABASE)"
 [[ "$dbname" =~ ^[A-Za-z0-9_]+$ ]] || die "database name must match [A-Za-z0-9_]+"
+case "$dbname" in
+  postgres|template0|template1) die "database '$dbname' is never a build target" ;;
+esac
 if [ "$allow_non_disposable" -ne 1 ]; then
   [ -n "$prefix" ] || die "empty --db-prefix needs --allow-non-disposable"
   [ "${#prefix}" -ge 6 ] || die "--db-prefix must be at least 6 characters (got '${prefix}')"
+  [ "${#dbname}" -gt "${#prefix}" ] || die "database name must have at least one character after the prefix '$prefix'"
   case "$dbname" in
     "$prefix"*) ;;
     *) die "database '$dbname' does not start with the disposable prefix '$prefix' (override: --allow-non-disposable)" ;;
@@ -114,6 +118,7 @@ run_psql() { psql "${psql_args[@]}" "$@"; }
 # (a second run waits here, then sees the first run's ledger and applies nothing twice).
 cleanup_build() {
   [ -z "${tmp_ledger:-}" ] || rm -f "$tmp_ledger"
+  [ -z "${tmp_lock:-}" ] || rm -f "$tmp_lock"
   if [ -n "${lock_pid:-}" ]; then
     exec {lock_in}>&- 2>/dev/null || true
     kill "$lock_pid" 2>/dev/null || true
@@ -125,6 +130,7 @@ if [ "$dry_run" -ne 1 ]; then
   coproc LOCKER { psql "${psql_args[@]}" -At 2>&1; }
   lock_pid=$LOCKER_PID
   lock_in=${LOCKER[1]}
+  lock_out=${LOCKER[0]}
   printf "select 'locked' from (select pg_advisory_lock(hashtext('swimming-rebuild:db-build'))) l;\n" >&"$lock_in"
   IFS= read -r lock_line <&"${LOCKER[0]}" || true
   [ "$lock_line" = "locked" ] || die "could not take the build lock on database '$dbname' (is the server reachable?): $lock_line"
@@ -206,12 +212,20 @@ elif [ "$with_auth_stub" -eq 1 ]; then
 fi
 
 tmp_ledger=$(mktemp "${TMPDIR:-/tmp}/db-build-ledger.XXXXXX")
+tmp_lock=$(mktemp "${TMPDIR:-/tmp}/db-build-lock.XXXXXX")
 count=0
 for i in "${plan[@]+"${plan[@]}"}"; do
   printf "insert into app_private.schema_migrations (version, name, checksum) values ('%s', '%s', '%s');\n" \
     "${versions[$i]}" "${names[$i]}" "${sums[$i]}" >"$tmp_ledger"
   # One transaction per file: the file and its ledger row commit together or not at all.
-  if ! run_psql -1 -f "${files[$i]}" -f "$tmp_ledger"; then
+  # The lock is also taken INSIDE the transaction (first statement), so a migration backend that
+  # outlives a killed runner still excludes the next runner; the next runner then sees the ledger
+  # row (if the first one committed) and stops instead of applying the file twice.
+  printf "select pg_advisory_xact_lock(hashtext('swimming-rebuild:db-apply'));\ndo \$\$ begin if exists (select 1 from app_private.schema_migrations where version = '%s') then raise exception 'migration %s was already applied by a concurrent run'; end if; end \$\$;\n" \
+    "${versions[$i]}" "${versions[$i]}" >"$tmp_lock"
+  # (the migration psql does not inherit the lock session's pipe: when the runner is killed the lock
+  # session ends and only the in-transaction lock remains)
+  if ! run_psql -1 -f "$tmp_lock" -f "${files[$i]}" -f "$tmp_ledger" {lock_in}>&- {lock_out}<&-; then
     die "migration ${versions[$i]} (${names[$i]}) failed; its transaction was rolled back"
   fi
   printf 'applied %s %s\n' "${versions[$i]}" "${names[$i]}"

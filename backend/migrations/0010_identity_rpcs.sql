@@ -213,7 +213,9 @@ begin
   if v_actor is null or not app_private.is_central_admin(v_actor) then
     raise exception 'central admin only' using errcode = '42501';
   end if;
-  if not exists (select 1 from public.staff s where s.id = p_staff and s.active) then
+  -- lock the staff row first: a concurrent appointment and this link cannot interleave
+  perform 1 from public.staff s where s.id = p_staff and s.active for update;
+  if not found then
     raise exception 'staff record not found or inactive' using errcode = 'P0002';
   end if;
   if not exists (select 1 from public.profiles p where p.id = p_account)
@@ -262,6 +264,9 @@ begin
   if p_reason is null or p_reason not in ('employment_ended', 'relinked', 'error', 'account_closed') then
     raise exception 'invalid retire reason' using errcode = '22023';
   end if;
+  -- staff row first (same order as the link and appoint paths), then the link
+  perform 1 from public.staff s
+    where s.id = (select l.staff_id from public.staff_identity_links l where l.id = p_link) for update;
   select * into v_link from public.staff_identity_links where id = p_link for update;
   if not found then
     raise exception 'link not found' using errcode = 'P0002';
@@ -382,7 +387,7 @@ begin
   elsif p_provider = 'supabase_auth' and p_subject <> p_account_id::text then
     v_reason := 'subject_conflict';
   else
-    select * into v_staff from public.staff where staff_ref = p_staff_ref;
+    select * into v_staff from public.staff where staff_ref = p_staff_ref for update;
     -- Exactly the same link already active: nothing to change.
     select * into v_link from public.staff_identity_links l
       where l.provider = p_provider and l.subject = p_subject and l.retired_at is null;

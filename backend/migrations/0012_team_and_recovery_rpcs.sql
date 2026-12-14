@@ -175,7 +175,7 @@ grant execute on function public.remove_team_member(uuid, uuid) to authenticated
 -- One-use recovery grants (shape and behaviour of backend/supabase_recovery.sql; times come
 -- from app_private.clock()). The Go server calls finish_recovery_grant; use_recovery_grant is
 -- the contract's name for the success case and is kept as a thin alias.
--- Up to 5 pending grants per account; a duplicate id answers exactly like a fresh one (nothing is
+-- Up to 5 live (non-expired, any state) grants per account; a duplicate id answers exactly like a fresh one (nothing is
 -- written, nothing is said), so the call is no oracle for ids in use by other accounts.
 create function public.register_recovery_grant(p_id text, p_expires timestamptz) returns void
   language plpgsql security definer set search_path = ''
@@ -186,8 +186,9 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
   delete from public.password_recovery_grants where expires_at < app_private.clock();
+  -- every non-expired grant counts, whatever its state (register + claim in a loop must not grow it)
   if (select count(*) from public.password_recovery_grants g
-      where g.user_id = auth.uid() and g.state = 'pending') >= 5 then
+      where g.user_id = auth.uid()) >= 5 then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   insert into public.password_recovery_grants (id, user_id, expires_at) values (p_id, auth.uid(), p_expires)

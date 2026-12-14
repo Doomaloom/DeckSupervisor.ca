@@ -154,6 +154,22 @@ revoke all on function app_private.management_scopes_immutable_guard() from publ
 create trigger management_scopes_immutable_guard before update or delete on public.management_scopes
   for each row execute function app_private.management_scopes_immutable_guard();
 
+-- TRUNCATE (also by cascade from staff or profiles) never wipes appointment history.
+create function app_private.appointments_no_truncate() returns trigger
+  language plpgsql set search_path = ''
+as $$
+begin
+  raise exception 'appointment tables are never truncated' using errcode = '42501';
+end
+$$;
+revoke all on function app_private.appointments_no_truncate() from public;
+create trigger staff_roles_no_truncate before truncate on public.staff_roles
+  for each statement execute function app_private.appointments_no_truncate();
+create trigger management_scopes_no_truncate before truncate on public.management_scopes
+  for each statement execute function app_private.appointments_no_truncate();
+create trigger supervisor_designations_no_truncate before truncate on public.supervisor_designations
+  for each statement execute function app_private.appointments_no_truncate();
+
 alter table public.staff_roles enable row level security;
 alter table public.staff_roles force row level security;
 alter table public.management_scopes enable row level security;

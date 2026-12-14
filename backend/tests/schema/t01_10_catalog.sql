@@ -120,7 +120,7 @@ select t_support.eq((
     'app_private.handle_new_auth_user ','app_private.has_staff_role s','app_private.is_central_admin s',
     'app_private.is_designated_supervisor s','app_private.is_team_member as','app_private.is_team_owner as',
     'app_private.management_scopes_guard ','app_private.manages s','app_private.manages_family s',
-    'app_private.has_scope_in_program s','app_private.staff_has_active_appointment s','app_private.me_has_scope_in_program as','app_private.manages_place s','app_private.me_manages_team_centre as','app_private.staff_roles_immutable_guard ','app_private.management_scopes_immutable_guard ','app_private.program_managing_place s','app_private.owns_scope s','app_private.staff_for_account s',
+    'app_private.has_scope_in_program s','app_private.staff_has_active_appointment s','app_private.me_has_scope_in_program as','app_private.manages_place s','app_private.me_manages_team_centre as','app_private.staff_roles_immutable_guard ','app_private.appointments_no_truncate ','app_private.management_scopes_immutable_guard ','app_private.program_managing_place s','app_private.owns_scope s','app_private.staff_for_account s',
     'app_private.me_can_see_staff_role as','app_private.me_confirmed as','app_private.me_covers_staff as',
     'app_private.me_is_admin as','app_private.me_manages_place as','app_private.me_owns_scope as',
     'app_private.me_programmer_role as','app_private.me_staff as','app_private.me_usable as',
@@ -138,13 +138,14 @@ select t_support.eq((
     'public.use_recovery_grant a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  80::bigint, 't01_catalog function count 80 = contract 44 + 3 recovery functions + 33 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
+  81::bigint, 't01_catalog function count 81 = contract 44 + 3 recovery functions + 34 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (
   'centres_time_zone_valid','profiles_guard','profiles_touch','account_roles_guard','staff_guard',
   'staff_roles_guard','management_scopes_guard','admin_setup_closed','audit_events_append_only',
-  'staff_roles_immutable_guard','management_scopes_immutable_guard')), 11::bigint,
+  'staff_roles_immutable_guard','management_scopes_immutable_guard','staff_roles_no_truncate',
+  'management_scopes_no_truncate','supervisor_designations_no_truncate')), 14::bigint,
   't01_catalog the contract''s table triggers exist');
 select t_support.check(not exists (select 1 from pg_proc p where p.pronamespace = 'app_private'::regnamespace
   and p.proname = 'clock' and not p.prosecdef), 't01_catalog clock() is definer so the offset table needs no grant');

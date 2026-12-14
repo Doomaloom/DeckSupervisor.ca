@@ -291,5 +291,17 @@ control "teams: centres outside the owner's scopes accepted" t01_60_review_fixes
 select t_nc.weaken('public.create_team(text,uuid,uuid[])', 'not app_private.manages(v_uid, p_program, c.id)', 'false');
 SQL
 
+control "appointments: truncate guard dropped" t01_60_review_fixes.sql \
+  "staff_roles cannot be truncated" <<'SQL'
+drop trigger staff_roles_no_truncate on public.staff_roles;
+drop trigger management_scopes_no_truncate on public.management_scopes;
+drop trigger supervisor_designations_no_truncate on public.supervisor_designations;
+SQL
+
+control "recovery grants: cap counts pending only again" t01_60_review_fixes.sql \
+  "a claimed grant still counts against the cap" <<'SQL'
+select t_nc.weaken('public.register_recovery_grant(text,timestamptz)', 'where g.user_id = auth.uid()) >= 5', 'where g.user_id = auth.uid() and g.state = ''pending'') >= 5');
+SQL
+
 printf '%d controls, %d failed\n' "$count" "$failed"
 [ "$failed" -eq 0 ]

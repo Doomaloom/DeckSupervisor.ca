@@ -119,7 +119,13 @@ expect_refused() { # label, expected message fragment, command...
   else passes=$((passes + 1)); summary PASS "runner: $label"; fi
 }
 expect_refused "database name without the disposable prefix is refused" "disposable prefix" \
-  bash "$build" --host "$root" --port "$port" --user postgres --dbname postgres
+  bash "$build" --host "$root" --port "$port" --user postgres --dbname scratch_noprefix
+expect_refused "the names postgres, template0 and template1 are refused outright" "never a build target" \
+  bash "$build" --host "$root" --port "$port" --user postgres --dbname postgres --allow-non-disposable
+expect_refused "template1 is refused even with the override" "never a build target" \
+  bash "$build" --host "$root" --port "$port" --user postgres --dbname template1 --allow-non-disposable
+expect_refused "a name that is only the prefix is refused" "at least one character after the prefix" \
+  bash "$build" --host "$root" --port "$port" --user postgres --dbname swimtest_
 expect_refused "port 5432 is refused" "5432 refused" \
   bash "$build" --host "$root" --port 5432 --user postgres --dbname swimtest_main
 expect_refused "a missing port is refused (no implicit 5432)" "no port given" \
@@ -133,7 +139,7 @@ expect_refused "a port with a sign is refused" "plain digits" \
 expect_refused "a missing host is refused (no default socket)" "no host given" \
   env -u PGHOST bash "$build" --port "$port" --user postgres --dbname swimtest_main
 expect_refused "a --db-prefix shorter than 6 characters is refused" "at least 6 characters" \
-  bash "$build" --host "$root" --port "$port" --user postgres --dbname postgres --db-prefix post
+  bash "$build" --host "$root" --port "$port" --user postgres --dbname posttest --db-prefix post
 expect_refused "a TCP host is refused" "TCP host" \
   bash "$build" --host 127.0.0.1 --port "$port" --user postgres --dbname swimtest_main
 expect_refused "a bad --to is refused" "four digit" \
@@ -197,6 +203,25 @@ if wait "$r1" && wait "$r2" \
   passes=$((passes + 1)); summary PASS "runner: two concurrent builds apply the file exactly once"
 else fail "runner: concurrent builds interleaved" "$root/race2.log"; fi
 
+# Killing the runner does not release the exclusion: the migration backend keeps its transaction
+# (and its in-transaction lock), so the next runner waits for it and then stops instead of applying
+# the same file twice.
+mkdir -p "$root/kill_mig"
+printf 'select pg_sleep(4);\ncreate table public.kill_one (id int);\n' >"$root/kill_mig/0001_slow.sql"
+new_db swimtest_kill
+bash "$build" --host "$root" --port "$port" --user postgres --dbname swimtest_kill --migrations-dir "$root/kill_mig" >"$root/kill1.log" 2>&1 &
+killed=$!
+sleep 1.5
+kill -9 "$killed" 2>/dev/null || true
+sleep 0.5
+if build_db swimtest_kill --migrations-dir "$root/kill_mig" >"$root/kill2.log" 2>&1; then
+  fail "runner: a second build after a killed runner must not re-apply the file" "$root/kill2.log"
+elif grep -q "already applied by a concurrent run" "$root/kill2.log" \
+   && [ "$(psql_db swimtest_kill -At -c "select count(*) from app_private.schema_migrations")" = "1" ]; then
+  passes=$((passes + 1)); summary PASS "runner: the lock outlives a killed runner (in-transaction lock); the file is applied once"
+else fail "runner: killed-runner exclusion" "$root/kill2.log"; fi
+wait "$killed" 2>/dev/null || true
+
 # Dry run changes nothing.
 new_db swimtest_dry
 if build_db swimtest_dry --with-auth-stub --dry-run >"$root/dry.log" 2>&1 \
@@ -231,6 +256,49 @@ if build_db swimtest_mini --migrations-dir "$work" --to 0002 >"$root/mini3.log" 
    && [ "$(psql_db swimtest_mini -At -c "select count(*) from app_private.schema_migrations")" = "3" ]; then
   passes=$((passes + 1)); summary PASS "runner: --to stops at the given version, a later run continues"
 else fail "runner: --to" "$root/mini3.log"; fi
+
+# ---- 2b. two-session race: appoint versus relink of the same staff record -----------------------------
+# Session A appoints a programmer and holds its transaction open; session B links the same (once
+# linked) record to a new account meanwhile. The staff row lock makes B wait, then refuse.
+new_db swimtest_conc
+build_db swimtest_conc --with-auth-stub >"$root/conc_build.log" 2>&1
+psql_db swimtest_conc -f "$tests_dir/t00_support.sql" >/dev/null 2>&1
+psql_db swimtest_conc >/dev/null <<'SQL'
+select t_support.mk_user(1); select t_support.mk_user(2); select t_support.mk_user(3);
+select public.provision_central_admin(t_support.uid(1), now() + interval '1 day');
+begin;
+select t_support.as_user(t_support.uid(1));
+select public.admin_upsert_staff('C-1', 'Conc One', 'full_time') as sid \gset
+select public.admin_link_staff_account(:'sid', t_support.uid(2)) as lid \gset
+select public.admin_retire_staff_link(:'lid', 'relinked');
+commit;
+SQL
+conc_staff=$(psql_db swimtest_conc -At -c "select id from public.staff where staff_ref = 'C-1'")
+psql_db swimtest_conc -v sid="$conc_staff" >"$root/conc_a.log" 2>&1 <<'SQL' &
+begin;
+select t_support.as_user(t_support.uid(1));
+select public.appoint_programmer(:'sid', '00000000-0000-0000-0000-000000005001') is not null;
+select pg_sleep(3);
+commit;
+SQL
+conc_a=$!
+sleep 1.2
+if psql_db swimtest_conc -v sid="$conc_staff" >"$root/conc_b.log" 2>&1 <<'SQL'; then
+begin;
+select t_support.as_user(t_support.uid(1));
+select public.admin_link_staff_account(:'sid', t_support.uid(3));
+commit;
+SQL
+  fail "runner: a relink racing an appointment must be refused" "$root/conc_b.log"
+  wait "$conc_a" || true
+else
+  wait "$conc_a" || true
+  if grep -q "before relinking" "$root/conc_b.log" \
+     && [ "$(psql_db swimtest_conc -At -c "select count(*) from public.staff_roles where staff_id = '$conc_staff' and revoked_at is null")" = "1" ] \
+     && [ "$(psql_db swimtest_conc -At -c "select count(*) from public.staff_identity_links where staff_id = '$conc_staff' and retired_at is null")" = "0" ]; then
+    passes=$((passes + 1)); summary PASS "concurrency: a relink racing an appointment waits on the staff row lock, then is refused"
+  else fail "concurrency: unexpected outcome" "$root/conc_b.log"; fi
+fi
 
 # ---- 3. upgrade test ---------------------------------------------------------------------------
 if [ "$migration_files" -gt "$upgrade_k" ] && [ "$upgrade_k" -ge 1 ]; then

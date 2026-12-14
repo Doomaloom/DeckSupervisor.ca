@@ -224,8 +224,21 @@ select t_support.denies($$select public.register_recovery_grant(repeat('6', 64),
   't01_recovery_grant_flooding a sixth pending grant is refused', 'not allowed');
 select t_support.eq((select count(*) from public.password_recovery_grants), 5::bigint, 't01_recovery_grant_flooding five stay');
 select t_support.eq(public.claim_recovery_grant(repeat('1', 64)), true, 't01_recovery_grant_flooding a claimed grant is no longer pending');
-select public.register_recovery_grant(repeat('6', 64), now() + interval '10 minutes');
-select t_support.eq((select count(*) from public.password_recovery_grants), 6::bigint, 't01_recovery_grant_flooding the cap counts pending grants only');
+select t_support.denies($$select public.register_recovery_grant(repeat('6', 64), now() + interval '10 minutes')$$, '42501',
+  't01_recovery_grant_flooding a claimed grant still counts against the cap', 'not allowed');
+-- register + claim in a loop (the review's flood) stays at five rows
+do $loop$
+begin
+  for i in 1..30 loop
+    begin
+      perform public.register_recovery_grant(lpad(i::text, 64, 'f'), now() + interval '10 minutes');
+      perform public.claim_recovery_grant(lpad(i::text, 64, 'f'));
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+end
+$loop$;
+select t_support.eq((select count(*) from public.password_recovery_grants), 5::bigint, 't01_recovery_grant_flooding register+claim in a loop cannot grow past the cap');
 -- no existence oracle: the same id from another account is silently ignored, exactly like a new one
 select t_support.as_user(t_support.uid(8));
 select t_support.succeeds($$select public.register_recovery_grant(repeat('2', 64), now() + interval '10 minutes')$$,
@@ -288,5 +301,14 @@ select t_support.denies($$select public.create_team('Wide', t_support.id('swimmi
   't01_team_centres_in_scope create_team refuses a centre outside the owner''s scopes', 'active scopes');
 select t_support.check(public.create_team('Narrow', t_support.id('swimming'), array[t_support.id('maple')]) is not null,
   't01_team_centres_in_scope a centre inside the scope is accepted');
+
+
+-- ---- N3 appointment history is never truncated (t01_appointment_no_truncate) -------------------------------------------
+select t_support.as_owner();
+select t_support.denies($$truncate public.staff_roles cascade$$, '42501', 't01_appointment_no_truncate staff_roles cannot be truncated', 'never truncated');
+select t_support.denies($$truncate public.management_scopes cascade$$, '42501', 't01_appointment_no_truncate management_scopes cannot be truncated', 'never truncated');
+select t_support.denies($$truncate public.supervisor_designations cascade$$, '42501', 't01_appointment_no_truncate supervisor_designations cannot be truncated', 'never truncated');
+select t_support.denies($$truncate public.staff cascade$$, '42501', 't01_appointment_no_truncate a cascade from staff cannot wipe appointments', 'never truncated');
+select t_support.check((select count(*) from public.staff_roles) >= 2, 't01_appointment_no_truncate the appointments are still there');
 
 rollback;

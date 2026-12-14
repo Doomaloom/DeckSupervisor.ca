@@ -13,7 +13,7 @@ begin
   if v_actor is null or not app_private.is_central_admin(v_actor) then
     raise exception 'central admin only' using errcode = '42501';
   end if;
-  select * into v_staff from public.staff where id = p_staff and active;
+  select * into v_staff from public.staff where id = p_staff and active for update;
   if not found then
     raise exception 'staff record not found or inactive' using errcode = 'P0002';
   end if;
@@ -198,7 +198,7 @@ begin
   if p_staff = v_my_staff then
     raise exception 'cannot designate oneself' using errcode = '42501';
   end if;
-  select * into v_target from public.staff where id = p_staff and active;
+  select * into v_target from public.staff where id = p_staff and active for update;
   if not found or v_target.employment_status <> 'part_time' then
     raise exception 'the target must be active part-time staff' using errcode = '55000';
   end if;
