@@ -1,5 +1,6 @@
 import { getStoredItem, setStoredItem } from "../../../lib/storage/browserStorage";
 import { normalizeInstructorAssignments, normalizeRequestEntries, } from "./fullTimePlanning";
+import type { ClassRoster } from "../../../types/app";
 import type { FullTimeInstructorAssignments, FullTimeRequestEntry, } from "./types";
 
 function getStorageScopeKey(teamId: string, termKey: string) {
@@ -70,5 +71,32 @@ export function saveFullTimeRequestEntries(
     setStoredItem(
         getFullTimeRequestListStorageKey(teamId, termKey),
         JSON.stringify(entries),
+    );
+}
+
+export type StoredFullTimeRosters = {
+    fileName: string;
+    importedAt: string;
+    classes: ClassRoster[];
+};
+
+export function getFullTimeRostersStorageKey(teamId: string) {
+    return `cob:full-time-rosters:${teamId}`;
+}
+
+export function saveStoredFullTimeRosters(
+    teamId: string,
+    fileName: string,
+    classes: ClassRoster[],
+) {
+    setStoredItem(
+        getFullTimeRostersStorageKey(teamId),
+        JSON.stringify(
+            {
+                fileName,
+                importedAt: new Date().toISOString(),
+                classes,
+            } satisfies StoredFullTimeRosters,
+        ),
     );
 }

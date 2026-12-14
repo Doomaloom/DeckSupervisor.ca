@@ -3,7 +3,7 @@ import { buildRosterGroups } from "../../Rosters/utils";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
 import type { Student } from "../../../../types/app";
-import { restoreEditedStudentLevels } from "./useManageSessionForm";
+import { restoreEditedStudentLevels } from "../utils/manageSessionRosterSync";
 
 const student = (id: string, extra: Partial<Student> = {}): Student => ({
     id,

@@ -16,7 +16,7 @@ export type CustomRostersPanelProps = {
     onSave: (next: CustomRoster[]) => void;
 };
 
-export function buildTimeKey(time: string) {
+function buildTimeKey(time: string) {
     const start = extractStartTime(time);
     const end = extractEndTime(time);
     return `${start}-${end}`;

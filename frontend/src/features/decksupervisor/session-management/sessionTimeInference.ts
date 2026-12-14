@@ -12,7 +12,7 @@ export type SessionIdentityCriteria = {
     locations?: string[] | null;
 };
 
-export type InferredSessionWindow = {
+type InferredSessionWindow = {
     sessionStartTime24: string;
     sessionEndTime24: string;
     classCount: number;
@@ -44,7 +44,7 @@ function hasIdentityCriteria(criteria: SessionIdentityCriteria) {
     );
 }
 
-export function matchesSessionIdentity(
+function matchesSessionIdentity(
     value: SessionIdentityShape,
     criteria: SessionIdentityCriteria,
 ) {

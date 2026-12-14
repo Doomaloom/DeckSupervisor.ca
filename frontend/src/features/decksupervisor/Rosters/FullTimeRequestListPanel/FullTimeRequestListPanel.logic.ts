@@ -2,7 +2,7 @@ import React from "react";
 
 import type { FullTimeRequestEntry } from "../types";
 
-export type FullTimeRequestDraft = {
+type FullTimeRequestDraft = {
     firstName: string;
     lastName: string;
     phone: string;
