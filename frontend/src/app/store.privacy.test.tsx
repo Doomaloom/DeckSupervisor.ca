@@ -111,6 +111,16 @@ describe("no private marker reaches the store, its actions, its cache keys or th
         expect(recorder.snapshots.join("\n")).not.toContain(PRIVATE.email);
     });
 
+    it("a reload while signed in (the first answer is an authenticated user): the user id and email appear nowhere", async () => {
+        backend.setServerUser(PRIVATE);
+        await mount();
+        await waitFor(() => expect(log.at(-1)).toContain(MARKERS.freeText));
+        expect(store.getState().auth).toMatchObject({ status: "authenticated", generation: 0 });
+        expect(recorder.actions.some((a) => a.type === "auth/resolved")).toBe(true);
+        expect(JSON.stringify(recorder.actions)).not.toContain(PRIVATE.id);
+        expect(recorder.scan()).toEqual({});
+    });
+
     it("failed sign-in whose error text carries every marker", async () => {
         backend.fake.setFallback(async (req) =>
             req.path === "/api/auth/sign-in"
