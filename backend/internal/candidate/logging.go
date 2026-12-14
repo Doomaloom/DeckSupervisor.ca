@@ -18,7 +18,7 @@ func NewLogger(w io.Writer, level slog.Level) *slog.Logger {
 	return slog.New(redact{slog.NewTextHandler(w, &slog.HandlerOptions{Level: level})})
 }
 
-var requestLine = regexp.MustCompile(`^([A-Z]+) /\S*( \d{3})$`)
+var requestLine = regexp.MustCompile(`(?s)^([A-Z]+) /.*( \d{3})$`)
 
 type redact struct{ slog.Handler }
 

@@ -61,28 +61,35 @@ func TestProbeResponseLogPrivacy(t *testing.T) {
 		name     string
 		level    slog.Level
 		redacted bool
-	}{{"raw warn", slog.LevelWarn, false}, {"raw debug", slog.LevelDebug - 4, false}, {"redacted warn", slog.LevelWarn, true}, {"redacted debug", slog.LevelDebug - 4, true}} {
+	}{{"raw warn", slog.LevelWarn, false}, {"raw debug", slog.LevelDebug - 4, false}, {"redacted warn", slog.LevelWarn, true}, {"redacted debug", slog.LevelDebug - 4, true}, {"candidate default warn", slog.LevelWarn, true}} {
 		level := mode.level
 		var out syncBuffer
 		logger := slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: level, AddSource: true}))
 		if mode.redacted {
 			logger = NewLogger(&out, level)
 		}
-		fw, err := laravel.New(laravel.Options{
-			Config:     config.FromEnv(config.NewEnv(map[string]string{"APP_ENV": "production", "APP_DEBUG": "false"})),
-			Logger:     logger,
-			Middleware: func(m *laravel.Middleware, _ *config.Config) { m.Global, m.Web, m.API = nil, nil, nil },
-			Routes: laravel.Routes{Bare: func(route *routing.Router, _ *config.Config) {
-				route.Handle("/panic/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic("handler panic") }))
-				route.Post("/native-panic/{id}", func(r *web.Request) *web.Response { panic("native panic") })
-				route.Post("/native-big/{id}", func(r *web.Request) *web.Response { return web.Text("x") })
-				route.Handle("/{rest...}", http.NotFoundHandler())
-			}},
-		})
+		// The candidate's own configuration (frameworkOptions: its env map,
+		// middleware removal, disk unmounting, no limits on mounted routes and
+		// catch-all); only the logger is swapped, plus three probe routes.
+		static := http.NotFoundHandler()
+		oo := Options{Logger: logger}
+		if mode.name == "candidate default warn" {
+			oo = Options{LogWriter: &out}
+		}
+		fo := frameworkOptions(nil, static, oo)
+		mounted := fo.Routes.Bare
+		fo.Routes.Bare = func(route *routing.Router, cfg *config.Config) {
+			mounted(route, cfg)
+			route.Handle("/panic/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic("handler panic") }))
+			route.Post("/native-panic/{id}", func(r *web.Request) *web.Response { panic("native panic") })
+			route.Post("/native-big/{id}", func(r *web.Request) *web.Response { return web.Text("x") })
+		}
+		fw, err := laravel.New(fo)
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := pairOf(t, http.NotFoundHandler(), fw, nil)
+		t.Cleanup(func() { _ = fw.Close() })
+		p := pairOf(t, http.NotFoundHandler(), &kernelHandler{app: fw, static: static}, nil)
 		for _, rq := range secretRequests() {
 			do(t, p.cand.URL, rq)
 		}
