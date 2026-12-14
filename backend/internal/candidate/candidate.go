@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/gorilla/mux"
@@ -33,9 +32,8 @@ type Options struct {
 	StaticDir string
 	// AllowedOrigins overrides app.DefaultAllowedOrigins when non-nil.
 	AllowedOrigins []string
-	// Logger receives everything the framework logs. Nil means a logger that
-	// writes warnings and above to w (stderr when nil) in the framework's text
-	// form. Tests pass their own to capture and inspect what is logged.
+	// Logger receives everything the framework logs. Nil means NewLogger at
+	// warning level writing to LogWriter. Tests pass their own to capture and inspect what is logged.
 	Logger *slog.Logger
 	// LogWriter is where the default logger writes. Nil means io.Discard: the
 	// candidate binary passes os.Stderr.
@@ -112,7 +110,6 @@ func New(api *handlers.API, opts Options) (*App, error) {
 	if opts.AllowedOrigins == nil {
 		opts.AllowedOrigins = app.DefaultAllowedOrigins
 	}
-
 	legacyRouter := httpapi.NewRouterFor(api)
 	entries, err := InventoryOf(legacyRouter)
 	if err != nil {
@@ -120,7 +117,13 @@ func New(api *handlers.API, opts Options) (*App, error) {
 	}
 	static := http.FileServer(http.Dir(opts.StaticDir))
 	legacyRouter.PathPrefix("/").Handler(static)
+	return assemble(entries, legacyRouter, static, opts)
+}
 
+// assemble builds the candidate over a legacy router that already holds the
+// entries and the static fallback. Which stack owns an entry is decided here,
+// once, from opts.Legacy.
+func assemble(entries []Entry, legacyRouter *mux.Router, static http.Handler, opts Options) (*App, error) {
 	owned := make([]Entry, 0, len(entries))
 	legacyOwned := map[string]bool{}
 	for _, e := range entries {
@@ -140,7 +143,8 @@ func New(api *handlers.API, opts Options) (*App, error) {
 	// The selector decides the owner before anything runs. The legacy mux
 	// matches first (it is the inventory); a request whose matched route is
 	// legacy-owned goes to the legacy router, everything else to the framework
-	// (whose catch-all hands unknown paths to the same static handler).
+	// (whose catch-all hands unknown paths to the same static handler). Nothing
+	// is retried on the other stack after a handler has run.
 	var selector http.Handler = kernel
 	if len(legacyOwned) > 0 {
 		selector = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -154,19 +158,22 @@ func New(api *handlers.API, opts Options) (*App, error) {
 			kernel.ServeHTTP(w, r)
 		})
 	}
+	return &App{handler: front(selector, opts.AllowedOrigins), kernel: kernel.app, entries: entries}, nil
+}
 
-	// mux supplies the path cleaning (301 redirects for //, . and ..) the
-	// legacy stack has; the framework would answer those requests differently.
+// front puts the legacy outer layers around a selector: mux path cleaning
+// (301 redirects for //, . and .., which the framework would answer
+// differently) inside the legacy CORS handler, in the legacy order.
+func front(selector http.Handler, origins []string) http.Handler {
 	clean := mux.NewRouter()
 	clean.PathPrefix("/").Handler(selector)
-
 	c := cors.New(cors.Options{
-		AllowedOrigins:   opts.AllowedOrigins,
+		AllowedOrigins:   origins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"*"},
 		AllowCredentials: true,
 	})
-	return &App{handler: c.Handler(clean), kernel: kernel.app, entries: entries}, nil
+	return c.Handler(clean)
 }
 
 // kernelHandler is the framework application behind the request adapters.
@@ -177,10 +184,11 @@ type kernelHandler struct {
 
 func (k *kernelHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The framework always removes one trailing slash before routing, so
-	// /api/health/ would reach /api/health. The legacy router has no such
+	// /api/health/ (or /api/health%2F, which the legacy router decodes to the
+	// same thing) would reach /api/health. The legacy router has no such
 	// route and answers from the static handler: do the same without the
 	// framework.
-	if p := r.URL.Path; len(p) > 1 && strings.HasSuffix(r.URL.EscapedPath(), "/") {
+	if p := r.URL.Path; len(p) > 1 && strings.HasSuffix(p, "/") {
 		k.static.ServeHTTP(w, r)
 		return
 	}
@@ -188,52 +196,74 @@ func (k *kernelHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// segment, while the legacy router matches the decoded path. Give the
 	// framework the canonical encoding of the decoded path, and keep the
 	// request URL for the handlers.
-	original := r.URL
-	routed := *original
+	// The framework also deletes Forwarded and X-Forwarded-* headers from
+	// untrusted peers and may rewrite Host, and the legacy handlers read
+	// X-Forwarded-Proto: it works on a deep copy and the handlers get the
+	// headers, Host and URL the client sent (see adapt).
+	original := r
+	routed := *r.URL
 	routed.RawPath = ""
-	r = r.WithContext(context.WithValue(r.Context(), originalURL{}, original))
-	r2 := r.Clone(r.Context())
+	r2 := r.Clone(context.WithValue(r.Context(), originalRequest{}, original))
 	r2.URL = &routed
-	k.app.ServeHTTP(&stripWriter{ResponseWriter: w}, r2)
+	k.app.ServeHTTP(&stripWriter{ResponseWriter: w}, r2.WithContext(context.WithValue(r2.Context(), originalWriter{}, w)))
 }
 
-type originalURL struct{}
+type originalRequest struct{}
+
+type originalWriter struct{}
 
 func newKernel(owned []Entry, static http.Handler, opts Options) (*kernelHandler, error) {
+	fw, err := laravel.New(frameworkOptions(owned, static, opts))
+	if err != nil {
+		return nil, fmt.Errorf("candidate: framework: %w", err)
+	}
+	return &kernelHandler{app: fw, static: static}, nil
+}
+
+// frameworkOptions is the whole framework configuration of the candidate: an
+// explicit environment (the process environment and any .env file are never
+// read), production mode, a redacting logger, no middleware at all, and the
+// legacy registrations mounted as standard handlers under Routes.Bare.
+func frameworkOptions(owned []Entry, static http.Handler, opts Options) laravel.Options {
 	vars := map[string]string{"APP_ENV": "production", "APP_DEBUG": "false"}
 	for k, v := range opts.Env {
 		vars[k] = v
 	}
-	cfg := config.FromEnv(config.NewEnv(vars))
-
 	logger := opts.Logger
 	if logger == nil {
 		w := opts.LogWriter
 		if w == nil {
 			w = io.Discard
 		}
-		logger = slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn}))
+		logger = NewLogger(w, slog.LevelWarn)
 	}
-
-	k := &kernelHandler{static: static}
-	fw, err := laravel.New(laravel.Options{
+	cfg := config.FromEnv(config.NewEnv(vars))
+	// The framework serves each local disk with a mount (default /storage,
+	// GET and PUT) as native fallback routes that would shadow the legacy
+	// static fallback. Legacy has no such routes: unmount every disk.
+	disks := make(map[string]config.Disk, len(cfg.Filesystems.Disks))
+	for name, d := range cfg.Filesystems.Disks {
+		if local, ok := d.(config.LocalDisk); ok {
+			local.Mount = ""
+			d = local
+		}
+		disks[name] = d
+	}
+	cfg.Filesystems.Disks = disks
+	return laravel.Options{
 		Config: cfg,
 		Logger: logger,
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			// Every default changes the wire: security headers, host
 			// checks, CORS, method override, string trimming, empty-to-null,
-			// cookies/session/CSRF. Legacy has none of them.
+			// cookies/session/CSRF, and forwarded-header handling. Legacy
+			// has none of them.
 			m.Global, m.Web, m.API, m.Proxies = nil, nil, nil, nil
 		},
 		Routes: laravel.Routes{Bare: func(route *routing.Router, _ *config.Config) {
 			mount(route, owned, static)
 		}},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("candidate: framework: %w", err)
 	}
-	k.app = fw
-	return k, nil
 }
 
 // mount registers every owned entry as a standard handler, then a catch-all
@@ -259,16 +289,26 @@ func mount(route *routing.Router, owned []Entry, static http.Handler) {
 // router's do not).
 func adapt(e Entry, names []string, registered map[string]bool, static http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The framework hands a standard handler its own response writer. That
+		// wrapper hides the hook net/http's MaxBytesReader uses to close the
+		// connection gracefully after a body over the limit (without it the
+		// client sees a TCP reset instead of the handler's answer: contract
+		// scenario imports_csv_body_33mib). The legacy handlers get the server's
+		// writer back; the request id header the framework already put on the
+		// shared header map is removed first.
+		if raw, ok := r.Context().Value(originalWriter{}).(http.ResponseWriter); ok {
+			raw.Header().Del("X-Request-Id")
+			w = raw
+		}
 		if r.Method == http.MethodHead && !registered["HEAD "+e.Template] {
-			restoreURL(r)
-			static.ServeHTTP(w, r)
+			static.ServeHTTP(w, restore(r))
 			return
 		}
 		values := make(map[string]string, len(names))
 		for _, n := range names {
 			values[n] = r.PathValue(n)
 		}
-		restoreURL(r)
+		r = restore(r)
 		if e.Grouped != nil {
 			// The group's own router sets the variables (legacy seam).
 			e.Handler.ServeHTTP(w, r)
@@ -279,10 +319,16 @@ func adapt(e Entry, names []string, registered map[string]bool, static http.Hand
 	})
 }
 
-func restoreURL(r *http.Request) {
-	if u, ok := r.Context().Value(originalURL{}).(*url.URL); ok {
-		r.URL = u
+// restore returns r with the URL, headers and Host of the request as it
+// arrived, before the framework's copy was normalised.
+func restore(r *http.Request) *http.Request {
+	o, ok := r.Context().Value(originalRequest{}).(*http.Request)
+	if !ok {
+		return r
 	}
+	nr := *r
+	nr.URL, nr.Header, nr.Host = o.URL, o.Header, o.Host
+	return &nr
 }
 
 // templateNames returns the {name} variables of a mux template.

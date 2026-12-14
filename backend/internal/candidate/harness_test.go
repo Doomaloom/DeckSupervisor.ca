@@ -1,17 +1,23 @@
 package candidate
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gorilla/mux"
+	"github.com/rs/cors"
 
 	"cob-aquatics/internal/app"
 	"cob-aquatics/internal/config"
@@ -44,10 +50,38 @@ func newPair(t *testing.T, static string, cfg config.Source, opts Options) *pair
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = closeC() })
-	p := &pair{legacy: httptest.NewServer(l.Handler()), cand: httptest.NewServer(c.Handler()), candApp: c}
+	return pairOf(t, l.Handler(), c.Handler(), c)
+}
+
+func pairOf(t *testing.T, legacy, cand http.Handler, c *App) *pair {
+	t.Helper()
+	p := &pair{legacy: httptest.NewServer(legacy), cand: httptest.NewServer(cand), candApp: c}
 	t.Cleanup(p.legacy.Close)
 	t.Cleanup(p.cand.Close)
 	return p
+}
+
+// miniPair builds both stacks over the same hand-written entries (instead of
+// the production inventory): the legacy side is a gorilla router plus the static
+// handler plus CORS, the candidate side goes through the real adapters.
+func miniPair(t *testing.T, static string, entries ...Entry) *pair {
+	t.Helper()
+	if static == "" {
+		static = filepath.Join(t.TempDir(), "missing-dist")
+	}
+	fs := http.FileServer(http.Dir(static))
+	legacy := legacyFront(entries, fs)
+	k, err := newKernel(groupedEntries(entries, fs), fs, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = k.app.Close() })
+	return pairOf(t, legacy, front(k, []string{"http://localhost:3000"}), nil)
+}
+
+func groupedEntries(entries []Entry, static http.Handler) []Entry {
+	g, _ := Group(entries, static)
+	return g
 }
 
 // request is one wire request. Path is sent verbatim (escapes untouched).
@@ -73,31 +107,40 @@ var ignoredHeaders = map[string]bool{"Date": true, "Content-Length": true, "Conn
 
 func do(t *testing.T, base string, rq request) observed {
 	t.Helper()
-	client := &http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Transport:     &http.Transport{DisableCompression: true, DisableKeepAlives: true},
-		Timeout:       cmpDur(rq.Timeout, 30*time.Second),
-	}
-	req, err := http.NewRequest(rq.Method, base+"/", bytes.NewReader(rq.Body))
+	return rawDo(t, strings.TrimPrefix(base, "http://"), rq)
+}
+
+// rawDo writes the request line byte for byte over a TCP connection (HTTP/1.1,
+// one request per connection, redirects never followed, no decompression) and
+// parses the reply.
+func rawDo(t *testing.T, addr string, rq request) observed {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Send the path exactly as given, bypassing URL normalisation.
-	req.URL.Path, req.URL.RawPath = "", ""
-	req.URL.Opaque = ""
-	reqURI := rq.Path
-	if i := strings.IndexByte(reqURI, '?'); i >= 0 {
-		req.URL.RawQuery = reqURI[i+1:]
-		reqURI = reqURI[:i]
-	}
-	req.URL.Opaque = "//" + req.URL.Host + reqURI
-	for k, v := range rq.Header {
-		req.Header[k] = v
-	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(cmpDur(rq.Timeout, 30*time.Second)))
+	host := addr
 	if rq.Host != "" {
-		req.Host = rq.Host
+		host = rq.Host
 	}
-	resp, err := client.Do(req)
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n", rq.Method, rq.Path, host)
+	for k, v := range rq.Header {
+		for _, vv := range v {
+			fmt.Fprintf(&b, "%s: %s\r\n", k, vv)
+		}
+	}
+	if len(rq.Body) > 0 || rq.Method == "POST" || rq.Method == "PUT" || rq.Method == "PATCH" {
+		fmt.Fprintf(&b, "Content-Length: %d\r\n", len(rq.Body))
+	}
+	b.WriteString("\r\n")
+	b.Write(rq.Body)
+	// The server may answer (and close) before it has read the whole body, so
+	// writing happens on the side and only the reply decides the outcome.
+	go func() { _, _ = conn.Write(b.Bytes()) }()
+	resp, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: rq.Method})
 	if err != nil {
 		return observed{Err: errClass(err)}
 	}
@@ -132,8 +175,8 @@ func errClass(err error) string {
 	switch {
 	case strings.Contains(s, "EOF"):
 		return "EOF"
-	case strings.Contains(s, "reset"):
-		return "reset"
+	case strings.Contains(s, "reset"), strings.Contains(s, "broken pipe"):
+		return "connection closed"
 	case strings.Contains(s, "timeout") || strings.Contains(s, "deadline"):
 		return "timeout"
 	}
@@ -143,6 +186,7 @@ func errClass(err error) string {
 // diff returns "" when a and b are identical, else a one-line description.
 func diff(a, b observed) string {
 	var out []string
+	a, b = hideHosts(a), hideHosts(b)
 	if a.Err != b.Err {
 		out = append(out, fmt.Sprintf("error %q vs %q", a.Err, b.Err))
 	}
@@ -186,4 +230,36 @@ func clip(b []byte) string {
 func (p *pair) compare(t *testing.T, rq request) string {
 	t.Helper()
 	return diff(do(t, p.legacy.URL, rq), do(t, p.cand.URL, rq))
+}
+
+// hideHosts replaces loopback host:port pairs in header values (Location) so
+// two servers on different ports compare equal.
+func hideHosts(o observed) observed {
+	h := http.Header{}
+	for k, v := range o.Header {
+		vv := make([]string, len(v))
+		for i, s := range v {
+			vv[i] = hostPort.ReplaceAllString(s, "http://HOST")
+		}
+		h[k] = vv
+	}
+	o.Header = h
+	o.Body = hostPort.ReplaceAll(o.Body, []byte("http://HOST"))
+	o.Body = bareHostPort.ReplaceAll(o.Body, []byte("HOST"))
+	return o
+}
+
+var bareHostPort = regexp.MustCompile(`127\.0\.0\.1:\d+`)
+
+var hostPort = regexp.MustCompile(`http://127\.0\.0\.1:\d+`)
+
+// legacyFront is the legacy composition over hand-written entries: gorilla
+// router, static fallback, CORS (the order internal/app.New uses).
+func legacyFront(entries []Entry, static http.Handler) http.Handler {
+	r := mux.NewRouter()
+	for _, e := range entries {
+		r.Handle(e.Template, e.Handler).Methods(e.Method)
+	}
+	r.PathPrefix("/").Handler(static)
+	return cors.New(cors.Options{AllowedOrigins: []string{"http://localhost:3000"}, AllowedMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}, AllowedHeaders: []string{"*"}, AllowCredentials: true}).Handler(r)
 }

@@ -38,8 +38,7 @@ func main() {
 	defer closeAll()
 
 	addr := ":" + cfg.Load().Port
-	fmt.Printf("Candidate server running on port %s\n", cfg.Load().Port)
-	if err := candidate.ServeStd(context.Background(), addr, server.Handler(), 20*time.Second, func(net.Addr) {}); err != nil && err != http.ErrServerClosed {
+	if err := candidate.ServeStd(context.Background(), addr, server.Handler(), 20*time.Second, func(a net.Addr) { fmt.Printf("Candidate server running on %s\n", a) }); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 }
