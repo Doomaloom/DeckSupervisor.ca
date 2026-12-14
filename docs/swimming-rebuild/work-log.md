@@ -274,3 +274,18 @@ The website's own round trip does not run those tablet tests. No copy or link is
 | 13 Dec 2026 | Moved the Swimming print stack (attendance, lesson plan PDF, report cards, levels) into `workflows/swimming/` as whole units, not kept in `shared/` with injected data. | These modules depend on the Swimming curriculum throughout, so they are not neutral. Injection would change signatures and test inputs; a whole move is mechanical and the print reference guards it. |
 | 13 Dec 2026 | Ran two F1 workers in parallel on disjoint folders, against the plan's advice to serialise import changes. | Their folders do not overlap and each brief names the other's area. Conflicts, if any, are resolved by merging the review branch into the later branch, never by rebasing. |
 | 13 Dec 2026 | Accepted that the curriculum move breaks two path references in the read-only tablet repository's tests. | The plan requires the move and forbids recreating deleted paths. Logged as a cross-repository follow-up. |
+## Paused at the usage limit, 14 Dec 2026
+
+Review branch tip before this note: `97438f7`. Milestones 1 and 2 closed. Milestone 3: F1 complete (all five items merged, enforced dependency rules at zero apart from one test-only entry). Milestone 4: B2 steps 1 to 4 merged; contract hardening parts A and B merged (`2fbf33c`, `97438f7`); after the part B merge build, vet and 19 Go test packages passed, and the external-binary run was started but its result was not read.
+
+Three agents were stopped by the coordinator to stay inside the limit. Nothing of theirs is merged. To resume:
+
+| Task | Branch and worktree | State | Next action |
+| --- | --- | --- | --- |
+| B2 step 5, metrics and lifecycle | `sr/m4-b2-lifecycle-clean` at `6f2e27f`, worktree `m4-b2-lifecycle` | Worker finished and reported all checks pass. The coordinator rebuilt the branch commit by commit without a 12 MB build artifact (`backend/schematic maker/main`, containing local paths) that the worker committed in `3f772a1` and removed in `b501673`; the final tree is identical to the worker tip `b501673`. Authors and messages kept; commit IDs differ. The original branch `sr/m4-b2-lifecycle` must not be merged. | Independent review was started and stopped before reporting. Rerun the review, then merge. |
+| B3, framework qualification | `sr/m4-b3-qualify` at `98bcb84`, worktree `m4-b3-qualify` | Three commits: dependency added with `rs/cors` pinned back, candidate entry point, probes. Two uncommitted files in the worktree. Worker was investigating one test failure when stopped. No report, no design note yet. | Relaunch a worker on the same worktree to finish probes, the contract comparison and `b3-framework-qualification.md`; then independent review. |
+| F2, dead code and `lib/` | `sr/m3-f2-deadcode-lib` at `1fe5d54`, worktree `m3-f2-deadcode-lib` | No commits yet. | Relaunch with `<worktrees>/briefs/frontend-f2.md` and the same task text. |
+
+Milestones 5 to 7: a task breakdown is at `<worktrees>/briefs/m5-m7-breakdown.md` (outside the repository). Tasks M5-0 (schema contract), M5-1 (foundation migrations), M5-2 (fake Auth v2), the M5-10 library and the M5-8 fixtures can start now with no file overlap. Its proposed defaults for open questions have not been accepted or logged as decisions yet; re-authentication on sensitive actions is outside the owner's auth scope and should be logged as unmet unless the owner says otherwise.
+
+Still to run after the B2 step 5 merge: `CONTRACT_TARGET=external-current go test ./tests/contract/` and the three QA commands on the review branch.
