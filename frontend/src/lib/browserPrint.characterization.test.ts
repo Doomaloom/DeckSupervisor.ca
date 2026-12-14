@@ -10,7 +10,7 @@ function makePopup(log: string[] = [], printResults: boolean[] | null = null) {
     const popup = {
         document: {
             open: vi.fn(() => log.push("doc.open")),
-            write: vi.fn(() => log.push("doc.write")),
+            write: vi.fn((_html: string) => log.push("doc.write")),
             close: vi.fn(() => log.push("doc.close")),
         },
         addEventListener: vi.fn((type: string, listener: () => void, options?: unknown) => {
