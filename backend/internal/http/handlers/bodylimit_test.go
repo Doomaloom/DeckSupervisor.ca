@@ -2,7 +2,7 @@ package handlers
 
 import (
 	"bytes"
-	"io"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,10 +41,15 @@ func (w wrapped) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // TestLimitBodyKeepsTheCleanRefusalBehindAWrappedWriter: a body over its limit
 // is refused with the handler's own 413 even though the writer is wrapped. With
 // a plain http.MaxBytesReader on the wrapper, the connection is not closed
-// cleanly and the client sees a reset instead.
+// cleanly and the client can see a reset instead. That failure is timing
+// dependent; this test is a smoke test of the helper, and the reproducing
+// coverage is the contract scenarios with 4 MiB bodies (for example
+// imports_instructor_plan_put_body_4mib), which failed repeatedly before
+// limitBody existed.
 func TestLimitBodyKeepsTheCleanRefusalBehindAWrappedWriter(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := io.Copy(io.Discard, limitBody(w, r.Body, 1024)); err != nil {
+		var v map[string]string
+		if err := json.NewDecoder(limitBody(w, r.Body, 3<<20)).Decode(&v); err != nil {
 			http.Error(w, "too large", http.StatusRequestEntityTooLarge)
 			return
 		}
@@ -52,8 +57,8 @@ func TestLimitBodyKeepsTheCleanRefusalBehindAWrappedWriter(t *testing.T) {
 	})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler(wrapped{w}, r) }))
 	defer srv.Close()
-	body := bytes.Repeat([]byte("x"), 8<<20)
-	for i := 0; i < 5; i++ {
+	body := append(append([]byte(`{"x":"`), bytes.Repeat([]byte("a"), 4<<20)...), `"}`...)
+	for i := 0; i < 20; i++ {
 		resp, err := http.Post(srv.URL, "application/octet-stream", bytes.NewReader(body))
 		if err != nil {
 			t.Fatalf("attempt %d: %v", i, err)
