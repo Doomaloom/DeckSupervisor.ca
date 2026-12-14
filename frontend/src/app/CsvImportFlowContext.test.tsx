@@ -29,7 +29,7 @@ vi.mock("../lib/serverApi", () => ({
 vi.mock("../lib/rosterPrintUpdates", () => ({
     trackUploadedRosters: mocks.trackUploadedRosters,
 }));
-vi.mock("../components/CsvSessionImportModal", () => ({
+vi.mock("./csv-import/CsvSessionImportModal", () => ({
     default: (props: {
         candidates: CsvSessionCandidate[];
         error: string;
