@@ -48,8 +48,8 @@ type csvCandidateBucket struct {
 	endTime24     string
 }
 
-func CSVSessionCandidates(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) CSVSessionCandidates(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return

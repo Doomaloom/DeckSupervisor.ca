@@ -2,31 +2,25 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"net/http"
-	"os"
 
-	httpapi "cob-aquatics/internal/http"
-	"github.com/rs/cors"
+	"cob-aquatics/internal/app"
+	"cob-aquatics/internal/config"
 )
 
 func main() {
-	r := httpapi.NewRouter()
-
-	r.PathPrefix("/").Handler(http.FileServer(http.Dir("../frontend/dist/")))
-
-	c := cors.New(cors.Options{
-		AllowedOrigins:   []string{"http://localhost:3000"},
-		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"*"},
-		AllowCredentials: true,
-	})
-
-	handler := c.Handler(r)
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	cfg := config.FromOS()
+	server, err := app.New(cfg, app.Deps{StaticDir: app.DefaultStaticDir})
+	if err != nil {
+		log.Fatal(err)
 	}
+	defer server.Close()
+
+	port := cfg.Load().Port
 
 	fmt.Printf("Server running on port %s\n", port)
-	http.ListenAndServe(":"+port, handler)
+	// As before, a failure to listen is not reported and ends the process
+	// normally; there is no graceful shutdown.
+	http.ListenAndServe(":"+port, server.Handler())
 }

@@ -1,7 +1,6 @@
 package handlers_test
 
 import (
-	httpapi "cob-aquatics/internal/http"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -23,7 +22,7 @@ func recoveryRequest(method, path, body string, cookie *http.Cookie, ip string) 
 		r.AddCookie(cookie)
 	}
 	w := httptest.NewRecorder()
-	httpapi.NewRouter().ServeHTTP(w, r)
+	sharedRouter.ServeHTTP(w, r)
 	return w
 }
 func recoveryConfig(t *testing.T, handler http.HandlerFunc) {

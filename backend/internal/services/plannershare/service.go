@@ -112,6 +112,14 @@ func NewService() *Service {
 	}
 }
 
+// Release drops every room. Rooms hold no goroutines or timers; this only frees
+// memory when an app instance is closed.
+func (s *Service) Release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sessions = make(map[string]*shareRoom)
+}
+
 func (s *Service) Create(baseURL string, dataset PlannerDataset, displayName string, locationOverrides map[string]string, callbackPhoneNumber string, ccEmail string, isGuest bool) (string, ShareSession, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

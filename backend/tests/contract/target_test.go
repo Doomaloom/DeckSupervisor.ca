@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	httpapi "cob-aquatics/internal/http"
-	"github.com/rs/cors"
+	"cob-aquatics/internal/app"
+	"cob-aquatics/internal/config"
 )
 
 // Target is a server the scenarios talk to over real HTTP. Scenarios only see a
@@ -44,31 +44,26 @@ func StartCurrentTarget(t *testing.T, upstream *Fake) Target {
 	upstream.Env(t)
 	// The production image has no frontend/dist beside the binary's working
 	// directory; model that with a directory that does not exist.
-	server := httptest.NewServer(ProductionShapedHandler(filepath.Join(t.TempDir(), "missing-dist")))
+	server := httptest.NewServer(ProductionShapedHandler(t, filepath.Join(t.TempDir(), "missing-dist")))
 	t.Cleanup(server.Close)
 	return httpTarget{name: "current", url: server.URL}
 }
 
-// ProductionShapedHandler mirrors the composition in cmd/server/main.go:
-//
-//	r := httpapi.NewRouter()
-//	r.PathPrefix("/").Handler(http.FileServer(http.Dir("../frontend/dist/")))
-//	handler := cors.New(cors.Options{...}).Handler(r)
-//
-// Differences from the real entry point (main() is not importable and has no
-// constructor): the static directory is a parameter here (main hard-codes
-// "../frontend/dist/" relative to the process working directory), and main also
-// reads PORT and calls ListenAndServe, which the httptest server replaces. The
-// CORS options and the order of composition are copied verbatim, so a drift in
-// main.go would NOT be noticed by this suite until a constructor is extracted.
-func ProductionShapedHandler(staticDir string) http.Handler {
-	r := httpapi.NewRouter()
-	r.PathPrefix("/").Handler(http.FileServer(http.Dir(staticDir)))
-	c := cors.New(cors.Options{
-		AllowedOrigins:   []string{"http://localhost:3000"},
-		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"*"},
-		AllowCredentials: true,
-	})
-	return c.Handler(r)
+// ProductionShapedHandler builds the production stack through the same
+// constructor cmd/server uses (internal/app.New): router, static fallback and
+// CORS, in the order main composes them. The static directory is a parameter
+// here (main passes app.DefaultStaticDir, relative to the process working
+// directory); main also reads PORT and calls ListenAndServe, which the httptest
+// server replaces. The configuration is read from the process environment on
+// every use, exactly as the server does, so per-test and per-scenario
+// environment (Fake.Env, Scenario.Env) keeps working. The app is closed when
+// the test ends.
+func ProductionShapedHandler(t *testing.T, staticDir string) http.Handler {
+	t.Helper()
+	server, err := app.New(config.FromOS(), app.Deps{StaticDir: staticDir})
+	if err != nil {
+		t.Fatalf("construct production stack: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	return server.Handler()
 }

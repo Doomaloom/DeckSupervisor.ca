@@ -42,13 +42,13 @@ func resultError(w http.ResponseWriter, err error) {
 		http.Error(w, "Invalid request", 400)
 	}
 }
-func resultClient(w http.ResponseWriter, r *http.Request, device bool) *supabase.Client {
+func (h *API) resultClient(w http.ResponseWriter, r *http.Request, device bool) *supabase.Client {
 	var c *supabase.Client
 	var err error
 	if device {
-		c, err = supabase.NewServiceClientFromEnv()
+		c, err = h.clients.Service()
 	} else {
-		c, err = supabase.NewClientFromRequest(r)
+		c, err = h.clients.FromRequest(r)
 	}
 	if errors.Is(err, authsvc.ErrAuthUnavailable) {
 		http.Error(w, resultUnavailable, 502)
@@ -70,8 +70,8 @@ func resultBody(w http.ResponseWriter, r *http.Request, out any, limit int64) bo
 	}
 	return true
 }
-func resultRPC(w http.ResponseWriter, r *http.Request, name string, args map[string]any, device bool) {
-	c := resultClient(w, r, device)
+func (h *API) resultRPC(w http.ResponseWriter, r *http.Request, name string, args map[string]any, device bool) {
+	c := h.resultClient(w, r, device)
 	if c == nil {
 		return
 	}
@@ -86,7 +86,7 @@ func resultRPC(w http.ResponseWriter, r *http.Request, name string, args map[str
 	}
 	writeDeviceShareJSON(w, 200, out)
 }
-func ResultsRegistry(w http.ResponseWriter, r *http.Request) {
+func (h *API) ResultsRegistry(w http.ResponseWriter, r *http.Request) {
 	args := map[string]any{"p_session": mux.Vars(r)["sessionId"]}
 	if r.Method != "GET" {
 		var body json.RawMessage
@@ -96,9 +96,9 @@ func ResultsRegistry(w http.ResponseWriter, r *http.Request) {
 		args["p_body"] = body
 		args["p_reconcile"] = strings.HasSuffix(r.URL.Path, "/reconcile")
 	}
-	resultRPC(w, r, "result_registry", args, false)
+	h.resultRPC(w, r, "result_registry", args, false)
 }
-func ResultsAdmin(w http.ResponseWriter, r *http.Request) {
+func (h *API) ResultsAdmin(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	action := "grants"
 	body := map[string]any{}
@@ -124,7 +124,7 @@ func ResultsAdmin(w http.ResponseWriter, r *http.Request) {
 		}
 		body["id"] = vars["conflictId"]
 	}
-	c := resultClient(w, r, false)
+	c := h.resultClient(w, r, false)
 	if c == nil {
 		return
 	}
@@ -146,7 +146,7 @@ func ResultsAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	writeDeviceShareJSON(w, 200, out)
 }
-func Results(w http.ResponseWriter, r *http.Request) {
+func (h *API) Results(w http.ResponseWriter, r *http.Request) {
 	device := strings.HasPrefix(r.URL.Path, "/api/device-results")
 	session := mux.Vars(r)["sessionId"]
 	token := ""
@@ -169,7 +169,7 @@ func Results(w http.ResponseWriter, r *http.Request) {
 		if cls := r.URL.Query().Get("classId"); cls != "" {
 			args["p_class"] = cls
 		}
-		resultRPC(w, r, "result_snapshot", args, device)
+		h.resultRPC(w, r, "result_snapshot", args, device)
 		return
 	}
 	var body struct {
@@ -183,7 +183,7 @@ func Results(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid operations", 400)
 		return
 	}
-	c := resultClient(w, r, device)
+	c := h.resultClient(w, r, device)
 	if c == nil {
 		return
 	}

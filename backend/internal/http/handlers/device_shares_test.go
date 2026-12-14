@@ -28,23 +28,25 @@ func signedInDeviceShareRequest(t *testing.T, payload []byte) *http.Request {
 }
 
 func TestDeviceShareCreateRequiresSignIn(t *testing.T) {
+	h := NewAPI(Deps{})
 	t.Setenv("SUPABASE_URL", "")
 	t.Setenv("SUPABASE_ANON_KEY", "")
 	t.Setenv("VITE_SUPABASE_ANON_KEY", "")
 	payload := `{"packages":[{"instructor":"Alex","package":{"schemaVersion":1,"kind":"rec-tablet-classes","datasetId":"demo","instructor":"Alex","courses":[{"sourceId":"course-a"}]}}]}`
 	request := httptest.NewRequest(http.MethodPost, "/api/device-shares", bytes.NewBufferString(payload))
 	recorder := httptest.NewRecorder()
-	CreateDeviceShare(recorder, request)
+	h.CreateDeviceShare(recorder, request)
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("guest create status %d: %s", recorder.Code, recorder.Body.String())
 	}
 }
 
 func TestDeviceShareHTTPHostAndInstructorRedemption(t *testing.T) {
+	h := NewAPI(Deps{})
 	payload := []byte(`{"packages":[{"instructor":"Alex","package":{"schemaVersion":1,"kind":"rec-tablet-classes","datasetId":"demo","instructor":"Alex","courses":[{"sourceId":"course-a"}] }},{"instructor":"Sam","package":{"schemaVersion":1,"kind":"rec-tablet-classes","datasetId":"demo","instructor":"Sam","courses":[{"sourceId":"course-b"}]}}]}`)
 	request := signedInDeviceShareRequest(t, payload)
 	recorder := httptest.NewRecorder()
-	CreateDeviceShare(recorder, request)
+	h.CreateDeviceShare(recorder, request)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create status %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -66,7 +68,7 @@ func TestDeviceShareHTTPHostAndInstructorRedemption(t *testing.T) {
 		request = httptest.NewRequest(http.MethodPost, "/api/device-shares/redeem", bytes.NewBufferString(`{"code":"`+item.Code+`"}`))
 		request.RemoteAddr = "192.0.2.20:1234"
 		recorder = httptest.NewRecorder()
-		RedeemDeviceShare(recorder, request)
+		h.RedeemDeviceShare(recorder, request)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("redeem %s status %d: %s", item.Instructor, recorder.Code, recorder.Body.String())
 		}
@@ -88,23 +90,24 @@ func TestDeviceShareHTTPHostAndInstructorRedemption(t *testing.T) {
 	request = httptest.NewRequest(http.MethodPost, "/api/device-shares/"+started.ID+"/close", bytes.NewBufferString(`{"hostToken":"invalid"}`))
 	request = mux.SetURLVars(request, map[string]string{"id": started.ID})
 	recorder = httptest.NewRecorder()
-	CloseDeviceShare(recorder, request)
+	h.CloseDeviceShare(recorder, request)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("invalid host token status %d", recorder.Code)
 	}
 	request = httptest.NewRequest(http.MethodPost, "/api/device-shares/"+started.ID+"/close", bytes.NewBufferString(`{"hostToken":"`+started.HostToken+`"}`))
 	request = mux.SetURLVars(request, map[string]string{"id": started.ID})
 	recorder = httptest.NewRecorder()
-	CloseDeviceShare(recorder, request)
+	h.CloseDeviceShare(recorder, request)
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("close status %d: %s", recorder.Code, recorder.Body.String())
 	}
 }
 
 func TestDeviceShareCreateRejectsMismatchedInstructorPackage(t *testing.T) {
+	h := NewAPI(Deps{})
 	request := signedInDeviceShareRequest(t, []byte(`{"packages":[{"instructor":"Alex","package":{"schemaVersion":1,"kind":"rec-tablet-classes","datasetId":"demo","instructor":"Sam","courses":[{}]}}]}`))
 	recorder := httptest.NewRecorder()
-	CreateDeviceShare(recorder, request)
+	h.CreateDeviceShare(recorder, request)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("mismatched package accepted with status %d", recorder.Code)
 	}

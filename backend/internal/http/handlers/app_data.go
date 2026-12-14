@@ -88,8 +88,8 @@ type rosterStudentLevelEditRow struct {
 	Level           string `json:"level"`
 }
 
-func AccountData(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) AccountData(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -128,8 +128,8 @@ func AccountData(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func UpdateProfile(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) UpdateProfile(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -165,8 +165,8 @@ func UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"profile": rows[0]})
 }
 
-func CurrentTeams(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) CurrentTeams(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -234,8 +234,8 @@ func CurrentTeams(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"teams": allTeams})
 }
 
-func CurrentSession(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) CurrentSession(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -294,8 +294,8 @@ func CurrentSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"session": row, "access": access})
 }
 
-func MySessions(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) MySessions(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -319,8 +319,8 @@ func MySessions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"sessions": rows})
 }
 
-func SharedSessionsToday(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) SharedSessionsToday(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -337,8 +337,8 @@ func SharedSessionsToday(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"sharedSessions": rows})
 }
 
-func TeamSessions(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) TeamSessions(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -363,8 +363,8 @@ func TeamSessions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"sessions": rows})
 }
 
-func CreateSession(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) CreateSession(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -388,7 +388,7 @@ func CreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	normalizeSessionPayloadLocations(payload)
 	payload["created_by"] = profile.ID
-	serviceClient, err := supabasesvc.NewServiceClientFromEnv()
+	serviceClient, err := h.clients.Service()
 	if err != nil {
 		http.Error(w, "Server configuration error", http.StatusInternalServerError)
 		return
@@ -423,8 +423,8 @@ func userCanCreateSessionForTeam(r *http.Request, client *supabasesvc.Client, te
 	return client.Get(r.Context(), "/rest/v1/team_members", memberQuery, &members) == nil && len(members) > 0
 }
 
-func UpdateSession(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) UpdateSession(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -483,8 +483,8 @@ func UpdateSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"session": rows[0]})
 }
 
-func DeleteSession(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) DeleteSession(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -505,8 +505,8 @@ func DeleteSession(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func ReportCardTotals(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) ReportCardTotals(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -530,8 +530,8 @@ func ReportCardTotals(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"totals": rows})
 }
 
-func SyncReportCards(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) SyncReportCards(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -594,8 +594,8 @@ func SyncReportCards(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"status": "synced"})
 }
 
-func GetSchematic(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) GetSchematic(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -613,8 +613,8 @@ func GetSchematic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"schematic": firstSchematic(rows)})
 }
 
-func GetSchematics(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) GetSchematics(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -654,8 +654,8 @@ func writeSchematicSaveError(w http.ResponseWriter, err error) {
 	}
 }
 
-func UpsertSchematic(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) UpsertSchematic(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -675,8 +675,8 @@ func UpsertSchematic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"schematic": schematicRow{SessionID: sessionID, Data: payload.Data}})
 }
 
-func GetRosterEdits(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) GetRosterEdits(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -705,8 +705,8 @@ func GetRosterEdits(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"rosterEdits": levelRows, "studentEdits": studentRows})
 }
 
-func UpsertRosterLevelEdit(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) UpsertRosterLevelEdit(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -727,8 +727,8 @@ func UpsertRosterLevelEdit(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func UpsertRosterStudentLevelEdit(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) UpsertRosterStudentLevelEdit(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -752,8 +752,8 @@ func UpsertRosterStudentLevelEdit(w http.ResponseWriter, r *http.Request) {
 // SetRosterClassLevel is the whole-class save: it sets (or, with an empty
 // level, clears) the class edit and removes every swimmer edit for the class,
 // so the saved state reads as "whole class" after a reload.
-func SetRosterClassLevel(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) SetRosterClassLevel(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -804,8 +804,8 @@ func SetRosterClassLevel(w http.ResponseWriter, r *http.Request) {
 }
 
 // DeleteRosterStudentLevelEdit removes one swimmer's saved level.
-func DeleteRosterStudentLevelEdit(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) DeleteRosterStudentLevelEdit(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return

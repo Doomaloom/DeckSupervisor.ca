@@ -15,8 +15,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	httpapi "cob-aquatics/internal/http"
 )
 
 type auditCall struct {
@@ -67,7 +65,7 @@ func auditRequest(method, path, body, remote string, signedIn bool, headers ...s
 		r.Header.Set(headers[i], headers[i+1])
 	}
 	w := httptest.NewRecorder()
-	httpapi.NewRouter().ServeHTTP(w, r)
+	sharedRouter.ServeHTTP(w, r)
 	return w
 }
 

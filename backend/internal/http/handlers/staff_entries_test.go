@@ -7,8 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	httpapi "cob-aquatics/internal/http"
 )
 
 const testUser = "00000000-0000-0000-0000-000000000002"
@@ -41,7 +39,7 @@ func staffRequest(method, path, body string, signedIn bool) *httptest.ResponseRe
 		r.AddCookie(&http.Cookie{Name: "decksupervisor_access_token", Value: "user-access-token"})
 	}
 	w := httptest.NewRecorder()
-	httpapi.NewRouter().ServeHTTP(w, r)
+	sharedRouter.ServeHTTP(w, r)
 	return w
 }
 

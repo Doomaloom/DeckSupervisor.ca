@@ -11,16 +11,16 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 	"unicode"
 
+	"cob-aquatics/internal/config"
 	authsvc "cob-aquatics/internal/services/auth"
-	supabasesvc "cob-aquatics/internal/services/supabase"
 )
 
 type Service struct {
+	cfg            config.Config
 	supabaseURL    string
 	serviceRoleKey string
 	pepper         string
@@ -60,27 +60,31 @@ type rosterRow struct {
 	CreatedAt     string   `json:"created_at"`
 }
 
-func NewServiceFromEnv() (*Service, error) {
-	supabaseURL := strings.TrimSpace(os.Getenv("SUPABASE_URL"))
-	serviceRoleKey, keyErr := supabasesvc.ServiceKeyFromEnv()
-	pepper := strings.TrimSpace(os.Getenv("CUSTOM_ROSTER_PEPPER"))
+// NewService builds a per-request service from one configuration snapshot. It
+// fails, before anything else happens, when the URL, service-role key or pepper
+// is missing.
+func NewService(cfg config.Config, httpClient *http.Client) (*Service, error) {
+	supabaseURL := cfg.SupabaseURL
+	serviceRoleKey, keyErr := cfg.ServiceRoleKey()
+	pepper := cfg.CustomRosterPepper
 
 	if supabaseURL == "" || keyErr != nil || pepper == "" {
 		return nil, errors.New("missing supabase env config")
 	}
 
 	return &Service{
+		cfg:            cfg,
 		supabaseURL:    strings.TrimSuffix(supabaseURL, "/"),
 		serviceRoleKey: serviceRoleKey,
 		pepper:         pepper,
-		httpClient:     &http.Client{Timeout: 15 * time.Second},
+		httpClient:     httpClient,
 	}, nil
 }
 
 func (s *Service) UserIDFromRequest(r *http.Request) (string, string, error) {
 	auth := strings.TrimSpace(r.Header.Get("Authorization"))
 	if auth == "" {
-		authService, err := authsvc.NewServiceFromEnv()
+		authService, err := authsvc.NewService(s.cfg, s.httpClient)
 		if err != nil {
 			return "", "", err
 		}

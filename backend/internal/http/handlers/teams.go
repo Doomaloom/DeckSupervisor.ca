@@ -6,12 +6,11 @@ import (
 	"net/url"
 	"strings"
 
-	supabasesvc "cob-aquatics/internal/services/supabase"
 	"github.com/gorilla/mux"
 )
 
-func OwnedTeams(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) OwnedTeams(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -28,8 +27,8 @@ func OwnedTeams(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"teams": rows})
 }
 
-func MemberTeams(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) MemberTeams(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -45,8 +44,8 @@ func MemberTeams(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"teams": rows})
 }
 
-func TeamDetails(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) TeamDetails(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -72,8 +71,8 @@ func TeamDetails(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"invites": invites, "members": members})
 }
 
-func TeamMembers(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) TeamMembers(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -90,8 +89,8 @@ func TeamMembers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"members": rows})
 }
 
-func CreateTeam(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) CreateTeam(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -114,8 +113,8 @@ func CreateTeam(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"team": rows[0]})
 }
 
-func UpdateTeam(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) UpdateTeam(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -136,8 +135,8 @@ func UpdateTeam(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"team": rows})
 }
 
-func SearchInvitableProfiles(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) SearchInvitableProfiles(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -156,8 +155,8 @@ func SearchInvitableProfiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"results": rows})
 }
 
-func CreateTeamInvite(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) CreateTeamInvite(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -179,8 +178,8 @@ func CreateTeamInvite(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"invite": firstMap(rows)})
 }
 
-func AcceptTeamInvite(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) AcceptTeamInvite(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -194,8 +193,8 @@ func AcceptTeamInvite(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func DeclineTeamInvite(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) DeclineTeamInvite(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -209,8 +208,8 @@ func DeclineTeamInvite(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func RevokeTeamInvite(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) RevokeTeamInvite(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -224,8 +223,8 @@ func RevokeTeamInvite(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func RemoveTeamMember(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) RemoveTeamMember(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -242,8 +241,8 @@ func RemoveTeamMember(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func CreateSessionShare(w http.ResponseWriter, r *http.Request) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) CreateSessionShare(w http.ResponseWriter, r *http.Request) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return

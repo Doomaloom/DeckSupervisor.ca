@@ -121,11 +121,11 @@ func staffEntryError(w http.ResponseWriter, err error) {
 	http.Error(w, err.Error(), status)
 }
 
-func SessionNotes(w http.ResponseWriter, r *http.Request)   { listStaffEntries(w, r, false) }
-func SessionReports(w http.ResponseWriter, r *http.Request) { listStaffEntries(w, r, true) }
+func (h *API) SessionNotes(w http.ResponseWriter, r *http.Request)   { h.listStaffEntries(w, r, false) }
+func (h *API) SessionReports(w http.ResponseWriter, r *http.Request) { h.listStaffEntries(w, r, true) }
 
-func listStaffEntries(w http.ResponseWriter, r *http.Request, reports bool) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) listStaffEntries(w http.ResponseWriter, r *http.Request, reports bool) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -162,13 +162,21 @@ func listStaffEntries(w http.ResponseWriter, r *http.Request, reports bool) {
 	}
 }
 
-func CreateSessionReport(w http.ResponseWriter, r *http.Request) { writeStaffEntry(w, r, true, true) }
-func UpdateSessionReport(w http.ResponseWriter, r *http.Request) { writeStaffEntry(w, r, true, false) }
-func CreateSessionNote(w http.ResponseWriter, r *http.Request)   { writeStaffEntry(w, r, false, true) }
-func UpdateSessionNote(w http.ResponseWriter, r *http.Request)   { writeStaffEntry(w, r, false, false) }
+func (h *API) CreateSessionReport(w http.ResponseWriter, r *http.Request) {
+	h.writeStaffEntry(w, r, true, true)
+}
+func (h *API) UpdateSessionReport(w http.ResponseWriter, r *http.Request) {
+	h.writeStaffEntry(w, r, true, false)
+}
+func (h *API) CreateSessionNote(w http.ResponseWriter, r *http.Request) {
+	h.writeStaffEntry(w, r, false, true)
+}
+func (h *API) UpdateSessionNote(w http.ResponseWriter, r *http.Request) {
+	h.writeStaffEntry(w, r, false, false)
+}
 
-func writeStaffEntry(w http.ResponseWriter, r *http.Request, reports, create bool) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) writeStaffEntry(w http.ResponseWriter, r *http.Request, reports, create bool) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -231,15 +239,15 @@ func writeStaffEntry(w http.ResponseWriter, r *http.Request, reports, create boo
 	writeJSON(w, map[string]any{key: rows[0]})
 }
 
-func DeleteSessionNote(w http.ResponseWriter, r *http.Request) {
-	deleteStaffEntry(w, r, "session_notes")
+func (h *API) DeleteSessionNote(w http.ResponseWriter, r *http.Request) {
+	h.deleteStaffEntry(w, r, "session_notes")
 }
-func DeleteSessionReport(w http.ResponseWriter, r *http.Request) {
-	deleteStaffEntry(w, r, "session_reports")
+func (h *API) DeleteSessionReport(w http.ResponseWriter, r *http.Request) {
+	h.deleteStaffEntry(w, r, "session_reports")
 }
 
-func deleteStaffEntry(w http.ResponseWriter, r *http.Request, table string) {
-	client, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) deleteStaffEntry(w http.ResponseWriter, r *http.Request, table string) {
+	client, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return

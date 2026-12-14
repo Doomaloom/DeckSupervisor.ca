@@ -34,8 +34,8 @@ type resolveCustomRosterResponse struct {
 	Rosters []customrosters.ResolvedRoster `json:"rosters"`
 }
 
-func SaveCustomRoster(w http.ResponseWriter, r *http.Request) {
-	service, err := customrosters.NewServiceFromEnv()
+func (h *API) SaveCustomRoster(w http.ResponseWriter, r *http.Request) {
+	service, err := customrosters.NewService(h.cfg.Load(), h.httpClient)
 	if err != nil {
 		http.Error(w, "Server configuration error", http.StatusInternalServerError)
 		return
@@ -71,8 +71,8 @@ func SaveCustomRoster(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]bool{"success": true})
 }
 
-func ResolveCustomRosters(w http.ResponseWriter, r *http.Request) {
-	service, err := customrosters.NewServiceFromEnv()
+func (h *API) ResolveCustomRosters(w http.ResponseWriter, r *http.Request) {
+	service, err := customrosters.NewService(h.cfg.Load(), h.httpClient)
 	if err != nil {
 		http.Error(w, "Server configuration error", http.StatusInternalServerError)
 		return
@@ -104,8 +104,8 @@ func ResolveCustomRosters(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(resolveCustomRosterResponse{Rosters: rosters})
 }
 
-func DeleteCustomRoster(w http.ResponseWriter, r *http.Request) {
-	service, err := customrosters.NewServiceFromEnv()
+func (h *API) DeleteCustomRoster(w http.ResponseWriter, r *http.Request) {
+	service, err := customrosters.NewService(h.cfg.Load(), h.httpClient)
 	if err != nil {
 		http.Error(w, "Server configuration error", http.StatusInternalServerError)
 		return

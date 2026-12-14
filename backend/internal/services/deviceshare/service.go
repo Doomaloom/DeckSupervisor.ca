@@ -149,6 +149,20 @@ func (s *Service) Create(packages []InstructorPackage, client string) (Started, 
 	return Started{ID: r.id, HostToken: token, Codes: codes, ExpiresAt: r.expires}, nil
 }
 
+// Release drops every room and stops its expiry timer. The service must not be
+// used for new shares afterwards. It exists so an app instance can free what it
+// owns; nothing in a request path calls it.
+func (s *Service) Release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, r := range s.rooms {
+		if r.timer != nil {
+			r.timer.Stop()
+		}
+		delete(s.rooms, id)
+	}
+}
+
 func (s *Service) Heartbeat(id, token string) (time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

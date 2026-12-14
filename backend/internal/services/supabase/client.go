@@ -3,16 +3,14 @@ package supabase
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
-	"time"
 
+	"cob-aquatics/internal/config"
 	authsvc "cob-aquatics/internal/services/auth"
 )
 
@@ -32,8 +30,28 @@ type APIError struct {
 
 func (e *APIError) Error() string { return e.Message }
 
-func NewClientFromRequest(r *http.Request) (*Client, error) {
-	authService, err := authsvc.NewServiceFromEnv()
+// Factory builds per-request clients. It holds only the configuration source and
+// the shared outbound client; every credential lives in the Client it returns,
+// which belongs to one request.
+type Factory struct {
+	cfg        config.Source
+	httpClient *http.Client
+}
+
+func NewFactory(cfg config.Source, httpClient *http.Client) *Factory {
+	return &Factory{cfg: cfg, httpClient: httpClient}
+}
+
+// AuthService builds the sign-in provider client from the current configuration.
+func (f *Factory) AuthService() (*authsvc.Service, error) {
+	return authsvc.NewService(f.cfg.Load(), f.httpClient)
+}
+
+// FromRequest verifies the caller's cookies and returns a client bound to that
+// caller's token.
+func (f *Factory) FromRequest(r *http.Request) (*Client, error) {
+	cfg := f.cfg.Load()
+	authService, err := authsvc.NewService(cfg, f.httpClient)
 	if err != nil {
 		return nil, err
 	}
@@ -46,19 +64,20 @@ func NewClientFromRequest(r *http.Request) (*Client, error) {
 		return nil, errors.New("unauthorized")
 	}
 
-	return NewClientForSession(session)
+	return newClientForSession(cfg, f.httpClient, session)
 }
 
-// Used only after the auth provider verifies a session. No service-role credential.
-func NewClientForSession(session *authsvc.Session) (*Client, error) {
+// ForSession is used only after the auth provider verifies a session. No service-role credential.
+func (f *Factory) ForSession(session *authsvc.Session) (*Client, error) {
+	return newClientForSession(f.cfg.Load(), f.httpClient, session)
+}
+
+func newClientForSession(cfg config.Config, httpClient *http.Client, session *authsvc.Session) (*Client, error) {
 	if session == nil || session.User.ID == "" || session.AccessToken == "" {
 		return nil, errors.New("unauthorized")
 	}
-	supabaseURL := strings.TrimSpace(os.Getenv("SUPABASE_URL"))
-	anonKey := strings.TrimSpace(os.Getenv("SUPABASE_ANON_KEY"))
-	if anonKey == "" {
-		anonKey = strings.TrimSpace(os.Getenv("VITE_SUPABASE_ANON_KEY"))
-	}
+	supabaseURL := cfg.SupabaseURL
+	anonKey := cfg.SupabaseAnonKey
 	if supabaseURL == "" || anonKey == "" {
 		return nil, errors.New("missing supabase env config")
 	}
@@ -66,15 +85,17 @@ func NewClientForSession(session *authsvc.Session) (*Client, error) {
 	return &Client{
 		supabaseURL: strings.TrimSuffix(supabaseURL, "/"),
 		apiKey:      anonKey,
-		httpClient:  &http.Client{Timeout: 15 * time.Second},
+		httpClient:  httpClient,
 		accessToken: session.AccessToken,
 		User:        session.User,
 	}, nil
 }
 
-func NewServiceClientFromEnv() (*Client, error) {
-	supabaseURL := strings.TrimSpace(os.Getenv("SUPABASE_URL"))
-	serviceRoleKey, err := ServiceKeyFromEnv()
+// Service returns a client that uses the service-role credential.
+func (f *Factory) Service() (*Client, error) {
+	cfg := f.cfg.Load()
+	supabaseURL := cfg.SupabaseURL
+	serviceRoleKey, err := cfg.ServiceRoleKey()
 	if supabaseURL == "" || err != nil {
 		return nil, errors.New("missing supabase service env config")
 	}
@@ -82,35 +103,8 @@ func NewServiceClientFromEnv() (*Client, error) {
 	return &Client{
 		supabaseURL: strings.TrimSuffix(supabaseURL, "/"),
 		apiKey:      serviceRoleKey,
-		httpClient:  &http.Client{Timeout: 15 * time.Second},
+		httpClient:  f.httpClient,
 	}, nil
-}
-
-// ServiceKeyFromEnv supports the legacy deployment name, but never treats a
-// publishable/anon key as an administrative credential. Supabase validates the
-// credential itself; decoding the configured JWT here only selects its kind.
-func ServiceKeyFromEnv() (string, error) {
-	for _, name := range []string{"SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY"} {
-		key := strings.TrimSpace(os.Getenv(name))
-		if strings.HasPrefix(key, "sb_secret_") && len(key) > len("sb_secret_") {
-			return key, nil
-		}
-		parts := strings.Split(key, ".")
-		if len(parts) != 3 {
-			continue
-		}
-		payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-		if err != nil {
-			continue
-		}
-		var claims struct {
-			Role string `json:"role"`
-		}
-		if json.Unmarshal(payload, &claims) == nil && claims.Role == "service_role" {
-			return key, nil
-		}
-	}
-	return "", errors.New("missing valid Supabase service-role key")
 }
 
 func (c *Client) Get(ctx context.Context, path string, query url.Values, out any) error {

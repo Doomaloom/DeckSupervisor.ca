@@ -9,13 +9,12 @@ import (
 	"strings"
 
 	"cob-aquatics/internal/curriculum"
-	supabasesvc "cob-aquatics/internal/services/supabase"
 	"github.com/gorilla/mux"
 )
 
 // Every request uses the caller's token; RLS provides the storage boundary.
-func InstructorSessions(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) InstructorSessions(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", 401)
 		return
@@ -30,8 +29,8 @@ func InstructorSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{"sessions": rows})
 }
-func InstructorClasses(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) InstructorClasses(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", 401)
 		return
@@ -62,8 +61,8 @@ func InstructorClasses(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{"classes": rows})
 }
-func InstructorAssignments(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) InstructorAssignments(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", 401)
 		return
@@ -100,8 +99,8 @@ func InstructorAssignments(w http.ResponseWriter, r *http.Request) {
 }
 
 // Search is scoped to session ownership, including sessions without a team.
-func SearchLinkableProfiles(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) SearchLinkableProfiles(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -140,8 +139,8 @@ type lessonActivity struct {
 	Text string `json:"text"`
 }
 
-func InstructorPlan(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) InstructorPlan(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", 401)
 		return
@@ -212,8 +211,8 @@ func InstructorPlan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"plan": plan})
 }
 
-func SessionInstructorRoster(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) SessionInstructorRoster(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
@@ -251,8 +250,8 @@ func validLessonEquipment(items []string) bool {
 }
 
 // DeviceLessonPlans returns a supervisor-authorized session snapshot, using caller RLS.
-func DeviceLessonPlans(w http.ResponseWriter, r *http.Request) {
-	c, err := supabasesvc.NewClientFromRequest(r)
+func (h *API) DeviceLessonPlans(w http.ResponseWriter, r *http.Request) {
+	c, err := h.clients.FromRequest(r)
 	if err != nil {
 		http.Error(w, "Unauthorized", 401)
 		return

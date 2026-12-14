@@ -30,9 +30,10 @@ func signedInRequest(method, path string) *http.Request {
 }
 
 func TestSessionCheckKeepsCookiesDuringProviderOutage(t *testing.T) {
+	h := NewAPI(Deps{})
 	authProviderDown(t, http.StatusServiceUnavailable)
 	w := httptest.NewRecorder()
-	Session(w, signedInRequest(http.MethodGet, "/api/auth/session"))
+	h.Session(w, signedInRequest(http.MethodGet, "/api/auth/session"))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status=%d, want 503: %s", w.Code, w.Body.String())
 	}
@@ -45,9 +46,10 @@ func TestSessionCheckKeepsCookiesDuringProviderOutage(t *testing.T) {
 }
 
 func TestSessionCheckStillSignsOutARefusedSignIn(t *testing.T) {
+	h := NewAPI(Deps{})
 	authProviderDown(t, http.StatusBadRequest)
 	w := httptest.NewRecorder()
-	Session(w, signedInRequest(http.MethodGet, "/api/auth/session"))
+	h.Session(w, signedInRequest(http.MethodGet, "/api/auth/session"))
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("status=%d, want 401", w.Code)
 	}
@@ -63,9 +65,10 @@ func TestSessionCheckStillSignsOutARefusedSignIn(t *testing.T) {
 }
 
 func TestResultsReportOutageNotExpiredSignIn(t *testing.T) {
+	h := NewAPI(Deps{})
 	authProviderDown(t, http.StatusBadGateway)
 	w := httptest.NewRecorder()
-	if c := resultClient(w, signedInRequest(http.MethodGet, "/api/sessions/s/result-identities"), false); c != nil {
+	if c := h.resultClient(w, signedInRequest(http.MethodGet, "/api/sessions/s/result-identities"), false); c != nil {
 		t.Fatal("no client expected during an outage")
 	}
 	if w.Code != http.StatusBadGateway || strings.TrimSpace(w.Body.String()) != resultUnavailable {
@@ -74,16 +77,17 @@ func TestResultsReportOutageNotExpiredSignIn(t *testing.T) {
 
 	authProviderDown(t, http.StatusBadRequest)
 	w = httptest.NewRecorder()
-	resultClient(w, signedInRequest(http.MethodGet, "/api/sessions/s/result-identities"), false)
+	h.resultClient(w, signedInRequest(http.MethodGet, "/api/sessions/s/result-identities"), false)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("refused sign-in: status=%d, want 401", w.Code)
 	}
 }
 
 func TestDeviceShareCreateReportsSignInOutage(t *testing.T) {
+	h := NewAPI(Deps{})
 	authProviderDown(t, http.StatusServiceUnavailable)
 	w := httptest.NewRecorder()
-	CreateDeviceShare(w, signedInRequest(http.MethodPost, "/api/device-shares"))
+	h.CreateDeviceShare(w, signedInRequest(http.MethodPost, "/api/device-shares"))
 	if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "Sign in to share") {
 		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
 	}
