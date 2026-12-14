@@ -3,7 +3,7 @@ import {render,screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {expect,it,vi} from 'vitest';
 import {SupervisorResults} from './Results.component';
-import {session} from '../decksupervisor/DeviceExport/fixtures';
+import {session} from '../../test/deviceExportFixtures';
 vi.mock('../../app/AuthContext',()=>({useAuth:()=>({isGuest:true,user:null})}));
 vi.mock('../../app/useCurrentSession',()=>({useCurrentSession:()=>({session,sessionId:session.id,loading:false})}));
 vi.mock('../instructor/session/InstructorSessionContext',()=>({useInstructorSession:()=>({session:null,sessionId:'',loading:false})}));

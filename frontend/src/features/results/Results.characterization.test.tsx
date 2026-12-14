@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT Results page browser storage in LOCAL storage:
 // result-display-package:<sessionId> (an array of packages) and results-oddities-ignored:<sessionId>.
 import { ResultsView } from "./Results.component";
-import { session as exportSession } from "../decksupervisor/DeviceExport/fixtures";
+import { session as exportSession } from "../../test/deviceExportFixtures";
 import { setStorageScope } from "../../lib/storageScope";
 
 const mocks = vi.hoisted(() => ({ registry: vi.fn(), results: vi.fn(), grants: vi.fn(), roster: vi.fn() }));

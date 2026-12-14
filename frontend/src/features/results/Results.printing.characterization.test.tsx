@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ResultsView } from "./Results.component";
-import { session, classes, students } from "../decksupervisor/DeviceExport/fixtures";
+import { session, classes, students } from "../../test/deviceExportFixtures";
 import { buildCourses, type ExportCourse } from "../decksupervisor/DeviceExport/services/exportPackage";
 import { courseSourceId, studentMatchKey } from "../decksupervisor/DeviceExport/services/resultRegistry";
 import { installLocalStorage } from "../../test/storage";

@@ -6,7 +6,7 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {webcrypto} from 'node:crypto';
 import {ResultsView} from './Results.component';
 import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
-import {session,classes,students} from '../decksupervisor/DeviceExport/fixtures';
+import {session,classes,students} from '../../test/deviceExportFixtures';
 import {buildCourses,type ExportCourse} from '../decksupervisor/DeviceExport/services/exportPackage';
 import {loadRegistry} from '../decksupervisor/DeviceExport/services/exportStorage';
 import {courseSourceId,studentMatchKey} from '../decksupervisor/DeviceExport/services/resultRegistry';

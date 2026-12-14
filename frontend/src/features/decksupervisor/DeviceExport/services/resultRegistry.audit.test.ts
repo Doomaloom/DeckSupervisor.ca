@@ -4,7 +4,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {recoverRegistry,registerResults,studentMatchKey,courseSourceId,assertRegisteredRoster} from './resultRegistry';
 import {buildCourses,buildPackage,newRegistry,type ExportCourse,type ExportRegistry} from './exportPackage';
 import {loadRegistry,saveRegistry} from './exportStorage';
-import {session,classes,students} from '../fixtures';
+import {session,classes,students} from '../../../../test/deviceExportFixtures';
 import {installLocalStorage} from '../../../../test/storage';
 import {setStorageScope} from '../../../../lib/storageScope';
 const mocks=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),classes:vi.fn()}));

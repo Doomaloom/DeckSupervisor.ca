@@ -4,7 +4,7 @@ import { setExtractedClassesForSession } from "../../../../lib/extractedClassesS
 import { fetchRosterEdits, fetchSchematic } from "../../../../lib/serverApi";
 import { setStudentsForDay } from "../../../../lib/storage";
 import { setStorageScope } from "../../../../lib/storageScope";
-import { classes, session, students } from "../fixtures";
+import { classes, session, students } from "../../../../test/deviceExportFixtures";
 import { loadExportCourses } from "./loadExportCourses";
 vi.mock(
     "../../../../lib/serverApi",
