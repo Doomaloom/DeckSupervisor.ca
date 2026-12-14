@@ -1,0 +1,264 @@
+// Characterization tests: pin CsvImportFlowContext signed-in, full-time, and late-response behaviour.
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getCurrentSessionId, loadSessions } from "../lib/storage/sessionStorage";
+import { getExtractedClassesForScope, getExtractedClassesForSession } from "../lib/storage/extractedClassesStorage";
+import { getStudentsForDay } from "../lib/storage/storage";
+import { setStorageScope } from "../lib/storage/storageScope";
+import type { ClassRoster, CsvSessionCandidate } from "../types/app";
+import { CsvImportFlowProvider } from "./CsvImportFlowContext";
+
+const mocks = vi.hoisted(() => ({
+    navigate: vi.fn(),
+    fetchCsvAnalyze: vi.fn(),
+    createSession: vi.fn(),
+    fetchSchematic: vi.fn(),
+    trackUploadedRosters: vi.fn(),
+    syncReportCardsForDay: vi.fn(),
+    showAppNotice: vi.fn(),
+    auth: { accountType: "part_time" as string | null, isGuest: false, user: { id: "user-a" } as { id: string } | null },
+    teamId: "",
+    term: null as { season: string; year: number; key: string } | null,
+}));
+
+vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
+vi.mock("./AuthContext", () => ({ useAuth: () => mocks.auth }));
+vi.mock("./DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.fn() }) }));
+vi.mock("./useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: mocks.teamId }) }));
+vi.mock("./useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: mocks.term }) }));
+vi.mock("../lib/serverApi", () => ({
+    fetchCsvAnalyze: mocks.fetchCsvAnalyze,
+    createSession: mocks.createSession,
+    fetchSchematic: mocks.fetchSchematic,
+}));
+vi.mock("../lib/api/rosterPrintUpdates", () => ({
+    trackUploadedRosters: mocks.trackUploadedRosters,
+}));
+vi.mock("../lib/api/reportCardSync", async (orig) => ({
+    ...await orig<typeof import("../lib/api/reportCardSync")>(),
+    syncReportCardsForDay: mocks.syncReportCardsForDay,
+}));
+vi.mock("../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
+vi.mock("./csv-import/CsvSessionImportModal", () => ({
+    default: (props: {
+        open: boolean;
+        loading: boolean;
+        candidates: CsvSessionCandidate[];
+        error: string;
+        onSelectCandidate: (candidate: CsvSessionCandidate) => void;
+    }) => (
+        props.open
+            ? (
+                <div>
+                    {props.loading ? <p>loading</p> : null}
+                    {props.candidates.map((c) => (
+                        <button key={c.sessionKey} type="button" onClick={() => props.onSelectCandidate(c)}>
+                            import {c.sessionKey}
+                        </button>
+                    ))}
+                    <p role="status">{props.error}</p>
+                </div>
+            )
+            : null
+    ),
+}));
+
+const candidate: CsvSessionCandidate = {
+    sessionKey: "thu",
+    sourceSessionKeys: ["thu-src"],
+    rawLocations: ["Lakeside Demo Pool"],
+    dayOfWeek: "Th",
+    sessionSeason: "Fall",
+    sessionYear: 2026,
+    startDate: "2026-09-17",
+    endDate: "2026-12-10",
+    location: "Lakeside Demo Pool",
+    sessionStartTime24: "15:30",
+    sessionEndTime24: "16:00",
+    classCount: 1,
+    studentCount: 1,
+    waitlistCount: 0,
+    courseCodes: ["98001"],
+    matchedSession: null,
+};
+
+const roster: ClassRoster = {
+    sessionKey: "thu-src",
+    code: "98001",
+    serviceName: "Little Splash 1",
+    day: "Th",
+    time: "15:30-16:00",
+    location: "Lakeside Demo Pool",
+    schedule: "Th",
+    instructor: "",
+    students: [{ name: "Pat Fake", phone: "555-0101", instructor: "", level: "Little Splash 1" }],
+};
+
+const analyzePayload = (matchedSession: CsvSessionCandidate["matchedSession"] = null) => ({
+    success: true,
+    warnings: [],
+    rosters: [roster],
+    totalStudents: 1,
+    extracted: {
+        totalSessions: 1,
+        totalClasses: 1,
+        sessions: [],
+        classesBySession: {
+            "thu-src": [{
+                sessionKey: "thu-src",
+                dayOfWeek: "Th",
+                sessionSeason: "Fall",
+                sessionYear: 2026,
+                courseCode: "98001",
+                serviceName: "Little Splash 1",
+                location: "Lakeside Demo Pool",
+                startTime24: "15:30",
+                endTime24: "16:00",
+                durationMinutes: 30,
+                studentCount: 1,
+                waitlistCount: 0,
+            }],
+        },
+    },
+    candidates: [{ ...candidate, matchedSession }],
+    rostersByCandidateKey: { thu: [roster] },
+});
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    setStorageScope("user-a");
+    mocks.auth = { accountType: "part_time", isGuest: false, user: { id: "user-a" } };
+    mocks.teamId = "";
+    mocks.term = null;
+    mocks.trackUploadedRosters.mockResolvedValue(undefined);
+    mocks.fetchSchematic.mockResolvedValue({ schematic: null });
+    mocks.syncReportCardsForDay.mockResolvedValue({ status: "synced" });
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+describe("CsvImportFlowContext characterization", () => {
+    it("part-time signed-in new session: creates remote session, tracks uploaded rosters, stores extracted classes, syncs schematic/report cards, and navigates", async () => {
+        mocks.fetchCsvAnalyze.mockResolvedValue(analyzePayload(null));
+        mocks.createSession.mockResolvedValue({
+            session: {
+                id: "remote-sess-1",
+                team_id: null,
+                created_by: "user-a",
+                session_day: "Th",
+                session_season: "Fall",
+                session_year: 2026,
+                start_date: "2026-09-17",
+                end_date: "2026-12-10",
+                location: "Lakeside Demo Pool",
+                source_locations: ["Lakeside Demo Pool"],
+                session_start_time24: "15:30",
+                session_end_time24: "16:00",
+                instructors: [],
+            },
+        });
+        mocks.fetchSchematic.mockResolvedValue({
+            schematic: { data: { codes: ["98001"], instructors: ["Coach Jordan"] } },
+        });
+
+        const { container } = render(
+            <CsvImportFlowProvider>
+                <span />
+            </CsvImportFlowProvider>,
+        );
+        fireEvent.change(container.querySelector("input[type=file]") as HTMLInputElement, {
+            target: { files: [new File(["csv"], "roster.csv", { type: "text/csv" })] },
+        });
+        fireEvent.click(await screen.findByRole("button", { name: "import thu" }));
+
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/manage-sessions"));
+        expect(mocks.fetchCsvAnalyze).toHaveBeenCalledWith(expect.any(File), undefined);
+        expect(mocks.createSession).toHaveBeenCalledTimes(1);
+        expect(mocks.trackUploadedRosters).toHaveBeenCalledWith("remote-sess-1", [roster]);
+        expect(getCurrentSessionId()).toBe("remote-sess-1");
+        expect(getStudentsForDay("Th", "remote-sess-1").map((s) => s.instructor)).toEqual(["Coach Jordan"]);
+        expect(getExtractedClassesForSession("remote-sess-1")).toHaveLength(1);
+        expect(mocks.syncReportCardsForDay).toHaveBeenCalledTimes(1);
+        expect(loadSessions()).toHaveLength(0);
+    });
+
+    it("full-time signed-in import: sends team/term scope to fetchCsvAnalyze, updates extracted classes for scope, and does not sync report cards or navigate", async () => {
+        mocks.auth.accountType = "full_time";
+        mocks.teamId = "team-1";
+        mocks.term = { season: "fall", year: 2026, key: "fall-2026" };
+        mocks.fetchCsvAnalyze.mockResolvedValue(analyzePayload({
+            id: "ft-sess-1",
+            label: "Thu Fall",
+            ownedByUser: true,
+            session: {
+                id: "ft-sess-1",
+                team_id: "team-1",
+                created_by: "user-a",
+                session_day: "Th",
+                session_season: "fall",
+                session_year: 2026,
+                start_date: "2026-09-17",
+                end_date: "2026-12-10",
+                location: "Lakeside Demo Pool",
+                source_locations: [],
+                session_start_time24: "15:30",
+                session_end_time24: "16:00",
+                instructors: [],
+            },
+        }));
+
+        const { container } = render(
+            <CsvImportFlowProvider>
+                <span />
+            </CsvImportFlowProvider>,
+        );
+        fireEvent.change(container.querySelector("input[type=file]") as HTMLInputElement, {
+            target: { files: [new File(["csv"], "roster.csv", { type: "text/csv" })] },
+        });
+        fireEvent.click(await screen.findByRole("button", { name: "import thu" }));
+
+        await waitFor(() => expect(mocks.trackUploadedRosters).toHaveBeenCalledWith("ft-sess-1", [roster]));
+        expect(mocks.fetchCsvAnalyze).toHaveBeenCalledWith(expect.any(File), {
+            teamId: "team-1",
+            termSeason: "fall",
+            termYear: 2026,
+        });
+        expect(getExtractedClassesForScope("team-1", "fall-2026")).toHaveLength(1);
+        expect(mocks.fetchSchematic).not.toHaveBeenCalled();
+        expect(mocks.syncReportCardsForDay).not.toHaveBeenCalled();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+
+    // characterization: without a store/identity guard, a late fetchCsvAnalyze response after an account switch currently populates the modal for the new user
+    it("late fetchCsvAnalyze resolving after user switch without a store still updates modal state", async () => {
+        let resolveAnalyze!: (value: ReturnType<typeof analyzePayload>) => void;
+        mocks.fetchCsvAnalyze.mockImplementation(
+            () => new Promise((resolve) => { resolveAnalyze = resolve; }),
+        );
+        const view = render(
+            <CsvImportFlowProvider>
+                <span />
+            </CsvImportFlowProvider>,
+        );
+        fireEvent.change(view.container.querySelector("input[type=file]") as HTMLInputElement, {
+            target: { files: [new File(["csv"], "roster.csv", { type: "text/csv" })] },
+        });
+        expect(await screen.findByText("loading")).toBeInTheDocument();
+
+        mocks.auth = { accountType: "part_time", isGuest: false, user: { id: "user-b" } };
+        setStorageScope("user-b");
+        view.rerender(
+            <CsvImportFlowProvider>
+                <span />
+            </CsvImportFlowProvider>,
+        );
+
+        await act(async () => {
+            resolveAnalyze(analyzePayload(null));
+        });
+        expect(screen.getByRole("button", { name: "import thu" })).toBeInTheDocument();
+    });
+});
