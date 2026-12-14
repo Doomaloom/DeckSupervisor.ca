@@ -72,7 +72,7 @@ func mutantFactory(m mutant) TargetFactory {
 			t.Cleanup(proxy.Close)
 			t.Setenv("SUPABASE_URL", proxy.URL)
 		}
-		var handler http.Handler = ProductionShapedHandler(filepath.Join(t.TempDir(), "missing-dist"))
+		var handler http.Handler = ProductionShapedHandler(t, filepath.Join(t.TempDir(), "missing-dist"))
 		if m.wrap != nil {
 			handler = m.wrap(fake, handler)
 		}
