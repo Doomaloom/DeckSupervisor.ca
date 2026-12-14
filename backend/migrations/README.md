@@ -418,71 +418,122 @@ the local owner does.
 
 Versioned curriculum, report card forms and maps; session report templates with drafts and immutable
 versions; report submissions; per-session report card totals; opaque enrolments, custom roster groups and
-level edits. 17 tables, 11 RPCs. Every time test goes through `app_private.clock()`; every refusal of
-authority is the uniform `42501 not allowed` (an unknown id reads like a forbidden one); `40001` is a stale
-revision, `55000` a state that no longer allows it (archived session, empty template, a bound), `22023` an
-invalid argument of an authorised caller. Authority is only ever derived live from the schedule predicates
-and the management scope; the author of a template or report confers nothing.
+level edits; print baselines and pending print updates; session notes. 20 tables, 22 RPCs. Every time test
+goes through `app_private.clock()`; every refusal of authority is the uniform `42501 not allowed` (an unknown
+id looks exactly like an id the caller may not touch); `40001` is a stale revision, `55000` a state that no
+longer allows it (archived session, empty template, a limit, an inactive class), `22023` an invalid argument
+of an authorised caller. Authority is only ever derived live from the schedule predicates and the management
+scope; the author of a template or report confers nothing. Locks are taken before authority is read
+(sessions row first, then the rows of this block), and every bound is counted under a lock that serialises.
 
 | File | Contents |
 | --- | --- |
 | `0200_curriculum_forms.sql` | `curriculum_versions`, `curriculum_skills`, `report_card_forms`, `report_card_form_maps` (owner-written, immutable, map and criteria allow-lists) |
-| `0201_report_templates.sql` | field and answer validators, `report_templates`, `report_template_drafts`, `report_template_versions` (immutable), `report_submissions` |
-| `0202_counts_enrolments.sql` | `report_card_count_sets`, `report_card_counts`, `enrolments`, `enrolment_aliases`, custom roster groups (3 tables), two level-edit tables |
-| `0210_content_predicates.sql` | `can_manage_template`, `can_read_template`, `template_matches_session`, `can_supervise_class`, `can_set_count`, `can_read_reports` and their `me_*` wrappers |
-| `0220_content_rpcs.sql` | `create_report_template`, `save_report_template_draft`, `publish_report_template`, `submit_report`, `replace_report_card_counts`, `set_report_card_count`, `register_enrolments`, `save_custom_roster_group`, `delete_custom_roster_group`, `set_class_level`, `set_enrolment_level` |
-| `0250_content_grants_policies.sql` | SELECT-only grants and 16 policies; no grant and no policy at all on `enrolment_aliases` |
+| `0201_report_templates.sql` | field and answer validators, `report_templates`, `report_template_drafts`, `report_template_versions` (immutable), `report_submissions` (deleted only through `delete_report_submission`) |
+| `0202_counts_enrolments.sql` | `report_card_count_sets`, `report_card_counts`, `enrolments`, `enrolment_aliases` (keyed, per class), custom roster groups (3 tables), two level-edit tables, `level_text_ok` |
+| `0203_print_notes_tables.sql` | `class_details_ok`, `print_baselines`, `print_updates`, `session_notes` and their guards |
+| `0210_content_predicates.sql` | `can_manage_template`, `can_read_template`, `template_matches_session`, `can_supervise_class`, `can_set_count`, `can_read_reports`, `can_write_note` and the `me_*` wrappers |
+| `0220_content_rpcs.sql` | `create_report_template`, `save_report_template_draft`, `publish_report_template`, `submit_report`, `delete_report_submission`, `replace_report_card_counts`, `set_report_card_count`, `register_enrolments` (service role), `save_custom_roster_group`, `delete_custom_roster_group`, `set_class_level`, `set_enrolment_level` |
+| `0221_print_notes_rpcs.sql` | `sync_print_baselines`, `resolve_print_updates`, `add_session_note`, `update_session_note`, `delete_session_note` |
+| `0250_content_grants_policies.sql` | SELECT-only grants and 19 policies; no grant and no policy at all on `enrolment_aliases` |
 
-Decisions (each a place where a product owner might choose differently):
+### Enrolments and the match key (what the Go API must do)
 
-* Templates. A centre template needs a CURRENT scope on that centre or a family containing it (program and
-  place on one scope row); a family template needs a scope on that very family. Checked on create, every draft
-  save and every publish, after the template row is locked. A former programmer, a Camps programmer and a
-  single-centre programmer fail the same way. Drafts are readable only by programmers who manage the template
-  now; published versions and the template row also by a supervisor who holds the supervisor tools of a session
-  inside the template's scope (a citywide designation without such a session reads nothing).
-* Publish does not consume the draft. Two programmers publishing at the same moment each get their own number
-  (2 and 3), none skipped; the two versions are identical if neither edited in between. A save in between makes
-  the older draft revision stale (`40001`). At most 200 versions per template, 100 templates per scope.
-* Field definitions are an allow-list: types `text`, `long_text`, `number`, `choice`, `multi_choice`, `yes_no`,
-  `date`, `table` (columns `text`, `number`, `choice`); labels, help and answers refuse email-like and
-  phone-like text and are length-bounded; at most 100 fields, 10 columns, 50 rows. Participant names cannot be
-  detected by a database and stay a rule for the application and the privacy document.
-* Who may read a report (submission): the supervisor tools of its session (`can_open_supervisor`: the
-  responsible supervisor, and a covering supervisor substitute only inside the window) and an overseeing
-  programmer in scope (`can_manage_session`). The author keeps nothing of their own: an author who loses the
-  tools (replaced, designation ended, coverage over) reads and edits nothing at once. Who may submit: the
-  supervisor tools only (not an instructor, not a programmer); only the author edits a report; the bound
-  version never changes; at most 20 reports per session; a report is never deleted (contract U9's 24 hour
-  author delete is not implemented).
-* Totals. `replace_report_card_counts(session, expected_revision, counts)`: the responsible supervisor or an
-  overseeing programmer; the session row is locked (two replacements serialise, the second is stale); revision
-  0 for the first save; a non-empty set needs every ACTIVE schedule entry (inactive entries may be listed to
-  keep their count); an empty list is the confirmed empty set and clears only that session. A covering
-  SUPERVISOR substitute may use `set_report_card_count` for an entry only while supervisor-capacity coverage is
-  in force for EVERY active class of that entry; an instructor-capacity substitute never writes totals.
-  Readers: managers and the supervisor tools; a linked instructor reads only their own row.
-* Level edits and enrolment registration: the session's manager, or supervisor-capacity coverage in force on a
-  meeting of THAT class; instructors and instructor substitutes are refused (STAFF:89). Archived session or
-  inactive class: `55000`.
-* Enrolments. Opaque ids per class and session; the match key is session scoped, never readable (no grant, no
-  policy, definer code only) and never returned except echoed to the caller who sent it. A key sent twice, or
-  already resolving to another class of the session, is returned with a null id for review; nothing is merged.
-  At most 200 keys per call, 300 enrolments per class, 50 groups per owner and session. An identical class code
-  in a new session is a new class id: nothing is linked.
-* Foreign keys into earlier blocks are all `ON DELETE RESTRICT` (authorship of templates, drafts and versions is
-  `SET NULL`); the only cascades are the two group child tables inside the block. No table is ever truncated.
+`register_enrolments(p_actor uuid, p_class uuid, p_match_keys text[])` is executable by `service_role` ONLY.
+It takes the acting account explicitly and checks that account's LIVE authority inside
+(`can_supervise_class`: the session's manager, or supervisor-capacity coverage in force on a meeting of that
+class); every refusal is the uniform `42501 not allowed`, and an audit row `enrolments_registered` is written
+with the actor as subject (scope: program, centre, session ids only; never a key).
+
+* The stored `match_key` is a KEYED value. The Go API MUST compute it as
+  `hex(HMAC-SHA256(secret, session_id || class_id || client_key))` with a secret held OUTSIDE the database and
+  its backups, and pass only that value. The function must NEVER be called with a raw client key, a name, or an
+  unkeyed hash of one (such a value would be dictionary-reversible from a dump). `enrolment_aliases` holds
+  keyed values only; it has no grant and no policy, so only definer code reads it, and nothing returns a stored
+  key except to the caller who just sent it. A database or backup alone can neither reverse nor correlate keys.
+* One key is one enrolment per CLASS (`unique (class_id, match_key)`): the same key in two classes of one
+  session gives two independent enrolments, so a substitute covering class A learns nothing about class B and a
+  child who moves class is registered again. A key already registered in the SAME class returns its existing
+  id (repeating a call is idempotent). A key repeated inside ONE call is returned with a null id for review
+  (nothing is created for it). At most 200 keys per call and 300 enrolments per class; the bound is counted
+  once, so 200 keys into an empty class, then 100 more, succeed and the 301st is refused.
+* The class is read again after the session row is locked, so a concurrent `replace_classes` cannot let a
+  write land in a just-deactivated class (`set_class_level` and `set_enrolment_level` do the same).
+
+### Decisions (each a place where a product owner might choose differently)
+
+* Templates. A centre template needs a CURRENT scope on that centre or a family containing it; a family
+  template needs a scope on that very family. Checked on create, every draft save and every publish, after the
+  template row is locked. Drafts are readable only by programmers who manage the template now. The template
+  row (title) and its published versions are also read by a supervisor who holds the supervisor tools of a
+  session inside the template's scope, but only once the template has a published version; `submit_report` on
+  an unpublished template is the uniform denial. Publishing does not consume the draft: two programmers who
+  publish at the same moment each get their own number, none skipped. At most 200 versions per template and
+  100 templates per scope (the centre or family row is locked while counting). Number fields: min and max of at
+  most 20 characters and 1e9 in size.
+* Reports. Authored and updated only by the supervisor tools (`can_open_supervisor`); only the author edits;
+  the bound version never changes; at most 20 per session (the session row is locked FOR UPDATE).
+  Who reads a report: the supervisor tools of its session and an overseeing programmer in scope
+  (`can_manage_session`); an author who loses the tools reads and edits nothing at once.
+  `delete_report_submission(p_report, p_revision)` hard-deletes a report: the author within 24 hours of
+  creation while still holding the supervisor tools, and at any time whoever passes `can_manage_session` for the
+  session (even when the session is archived, as a privacy removal); a report whose author lost the tools can
+  be read and deleted, never edited, by the session's manager. Audit rows hold ids only (`report_submitted`,
+  `report_edited`, `report_deleted`). A report is never deleted by anything else (a trigger refuses it).
+* Totals. `replace_report_card_counts` and `set_report_card_count` as in the contract; a covering SUPERVISOR
+  substitute may set one entry's total only while supervisor coverage is in force for EVERY active class of the
+  entry; an entry of another session is the uniform denial.
+* Level edits, enrolment registration and groups need SUPERVISOR authority over EVERY covered class;
+  instructors and instructor substitutes are refused. A level is at most 40 characters of letters, digits,
+  spaces and `+ - / .`, no date-like text, no digit run of 5 or more, at most six digits in all, no email or
+  phone-like text. Validation against the curriculum's level names arrives when the curriculum is seeded.
+  Group labels are at most 60 characters. A database cannot detect a participant name: labels, template text,
+  report answers and notes stay an owner decision, and staff must be told not to identify participants.
+* `delete_custom_roster_group` is allowed in an archived session (removing roster-derived data is cleanup, not
+  a new write); saving is refused. A bad payload on any group id answers `22023` whether or not the id exists;
+  a valid payload on another owner's group is the uniform denial.
+* Print baselines. `roster_hash` is a client-computed hash of a class's roster CONTENTS; it is derived from
+  participant names, so it is sensitive (never logged, never in an audit row) and awaits the same owner decision
+  as every other name-derived hash: until then it is a change indicator only, never a key, joined on nothing.
+  `class_details` holds only code, level, pool, weekday, start and end time, capacity, registered and waitlist
+  (`class_details_ok`, no names). `sync_print_baselines(p_session, p_classes, p_empty_hash default null)` is the
+  contract's two-argument RPC plus one trailing argument: the client's hash of an empty roster, required when a
+  class that has a baseline is absent from the upload (it becomes empty and is queued). `resolve_print_updates`
+  removes a pending update only when the revision matches. Both need the supervisor tools of the session, are
+  refused in an archived session, and write one audit row without any hash. The old browser flow let any
+  reader of a session confirm updates; here only the supervisor tools may.
+  Read: whoever opens the class (instructors) and whoever has supervisor authority over it.
+* Session notes. Types general, recognition, feedback, coaching, todo; body at most 2000 characters without
+  email or phone text; at most 200 per session. Insert: the supervisor tools, or an instructor of a class of the
+  session (their own notes; an overseeing programmer who only oversees does not write). Read: the author, and the
+  session's manager. Update and delete: the author only, and only while still holding that access. An archived
+  session refuses every write. `subject_staff_id` must be a staff record that belongs to the session (a linked
+  instructor entry, or the responsible supervisor's designation); any other staff id is the uniform denial.
+* Foreign keys into earlier blocks are `ON DELETE RESTRICT` except where the contract says cascade (print
+  baselines with their class, print updates with their baseline, notes with their session); the only other
+  cascades are the two group child tables. Staff deletion sets `subject_staff_id` null. No table is truncated.
 * No data is seeded. The curriculum seed (generator output) and the report card form rows are written by the
-  owner; no RPC writes them.
+  owner; no RPC writes them. NOTE for the coordinator: the 0300 block currently seeds `result_curriculum` and
+  keeps `result_enrollments` and `result_aliases`, while the contract makes `curriculum_versions` and
+  `curriculum_skills`, and `enrolments` and `enrolment_aliases`, the single model; a unification step is planned
+  after both blocks merge. This block does not touch or seed any of them.
 
-Not built here (listed in the contract for this block): `print_baselines`, `print_updates`, `session_notes` and
-their RPCs `sync_print_baselines` and `resolve_print_updates`; `delete_report_submission`.
+### Amendments to the contract text
+
+`register_enrolments` takes `p_actor` first and is service-role only (keyed, per-class keys); the alias key is
+`(class_id, match_key)`, not `(session_id, match_key)`; `save_custom_roster_group` has an optional trailing
+`p_session_instructor`; `sync_print_baselines` has an optional trailing `p_empty_hash`; extra RPCs
+`set_report_card_count`, `add_session_note`, `update_session_note`, `delete_session_note`;
+`delete_report_submission` is built (U9: author 24 hours, manager any time); `enrolment_aliases` gains `class_id`;
+level edits are plain text of at most 40 characters instead of `label_text`.
 
 Tests: `t04_10_catalog` (exact tables, privileges, policies, EXECUTE grants, triggers, foreign key actions),
-`t04_15_curriculum`, `t04_20_templates`, `t04_30_submissions`, `t04_40_counts`, `t04_50_enrolments`;
-`t04_negative_controls.sh` (54 weakened guards plus 3 weakened locks run against the real concurrency script),
-`t04_concurrency.sh` (two real sessions) and `t04_upgrade.sh`. The persona world is
-`tests/schema/fixtures/content_world.sql` on top of `schedule_world.sql`.
+`t04_15_curriculum`, `t04_20_templates`, `t04_30_submissions`, `t04_40_counts`, `t04_50_enrolments`,
+`t04_60_review_fixes`, `t04_65_print_notes`; `t04_negative_controls.sh` (every weakened guard must make a NAMED
+assertion fail, five of them run against the real concurrency script), `t04_concurrency.sh` (two real sessions;
+overlap is proven by `pg_stat_activity` showing the second session waiting on a lock, not by timing) and
+`t04_upgrade.sh`. The persona world is `tests/schema/fixtures/content_world.sql` on top of `schedule_world.sql`.
 
-Foundation edits needed (kept as a patch, not committed): `t01_10_catalog.sql` (45 more EXECUTE lines, function
-count 167 to 212) and `scripts/test-schema.sh` (runner lines for the three new shell scripts).
+Foundation edits needed (kept as a patch, not committed): `t01_10_catalog.sql` (57 more EXECUTE lines,
+function count 167 to 224, `session_notes` excluded from the framework-table regex) and `scripts/test-schema.sh`
+(runner lines for the three new shell scripts).
