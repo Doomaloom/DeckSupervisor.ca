@@ -93,11 +93,16 @@ describe("polling cadence", () => {
         expect(calls[0].url).toBe("/api/planner-shares/ABC123?participantId=guest-1");
         expect(calls[0].init?.method).toBeUndefined();
         expect(calls[0].init?.credentials).toBe("include");
+        await respond(0, json({ session: shareSession({ version: 1 }) }));
         await tick(3999);
         expect(pollCalls()).toHaveLength(1);
         await tick(1);
         expect(pollCalls()).toHaveLength(2);
-        await tick(8000);
+        await respond(1, json({ session: shareSession({ version: 1 }) }));
+        await tick(4000);
+        expect(pollCalls()).toHaveLength(3);
+        await respond(2, json({ session: shareSession({ version: 1 }) }));
+        await tick(4000);
         expect(pollCalls()).toHaveLength(4);
         expect(calls.every((c) => !c.url.includes("heartbeat"))).toBe(true);
     });
@@ -113,15 +118,19 @@ describe("polling cadence", () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    // characterization: current behaviour, see report
-    it("there is no in-flight guard: a slow poll does not delay the next tick, so requests overlap", async () => {
+    // Row 2 fix (revised plan line 156): single active poll on the 4000 ms cadence
+    it("single active poll guard: skips ticks while a poll is in flight and resumes on the 4000 ms cadence once it settles", async () => {
         joinedMember();
         mount();
         await flush();
         await tick(4000);
         await tick(4000);
-        expect(pollCalls()).toHaveLength(3);
+        expect(pollCalls()).toHaveLength(1);
         expect(setDataset).not.toHaveBeenCalled();
+        await respond(0, json({ session: shareSession({ marker: "first" }) }));
+        expect(lastDatasetMarker()).toBe("first");
+        await tick(4000);
+        expect(pollCalls()).toHaveLength(2);
     });
 });
 
@@ -160,9 +169,9 @@ describe("what a successful poll applies", () => {
         joinedMember();
         mount();
         await flush();
+        await respond(0, json({ session: shareSession({ marker: "newer", version: 7 }) }));
         await tick(4000);
-        await respond(1, json({ session: shareSession({ marker: "newer", version: 7 }) }));
-        await respond(0, json({ session: shareSession({ marker: "older", version: 3 }) }));
+        await respond(1, json({ session: shareSession({ marker: "older", version: 3 }) }));
         expect(setDataset.mock.calls.map((c) => (c[0] as PlannerDataset).sourceFileName)).toEqual(["newer", "older"]);
     });
 });
@@ -374,8 +383,8 @@ describe("join, leave and close", () => {
 });
 
 describe("a poll response arriving after a mutation response", () => {
-    // characterization: current behaviour, see report
-    it("the older poll snapshot overwrites the dataset the mutation returned (hook level, host saving details)", async () => {
+    // Row 2 fix (revised plan line 156): invalidate older polls when a write runs
+    it("an older poll started before a mutation is dropped and does not overwrite the mutation's dataset (hook level, host saving details)", async () => {
         store.set("plannerShareParticipant:ABC123", "host-1");
         const { result } = mount();
         await flush();
@@ -387,12 +396,12 @@ describe("a poll response arriving after a mutation response", () => {
         await act(async () => { calls[2].resolve(json({ session: shareSession({ marker: "after-mutation", version: 2 }) })); await saving; });
         expect(lastDatasetMarker()).toBe("after-mutation");
         await respond(1, json({ session: shareSession({ marker: "stale-poll", version: 1 }) }));
-        expect(lastDatasetMarker()).toBe("stale-poll");
-        expect(result.current.shareSession?.version).toBe(1);
+        expect(lastDatasetMarker()).toBe("after-mutation");
+        expect(result.current.shareSession?.version).toBe(2);
     });
 
-    // characterization: current behaviour, see report
-    it("a planned move saved through the shared session disappears when an earlier poll lands afterwards (page level)", async () => {
+    // Row 2 fix (revised plan line 156): invalidate older polls when a page-level mutation runs
+    it("a planned move saved through the shared session stays when an earlier poll lands afterwards (page level)", async () => {
         joinedMember();
         const wrapper = ({ children }: { children: ReactNode }) => (
             <MemoryRouter initialEntries={["/?share=abc123"]}>{children}</MemoryRouter>
@@ -420,7 +429,45 @@ describe("a poll response arriving after a mutation response", () => {
         expect(result.current.dataset?.classes[0]).toMatchObject({ plannedMoveType: "new_time", plannedMoveTime: "6:00 PM" });
 
         await respond(1, json({ session: shareSession({ dataset: withMove("", "") as never, version: 1 }) }));
-        expect(result.current.dataset?.classes[0]).toMatchObject({ plannedMoveType: "", plannedMoveTime: "" });
+        expect(result.current.dataset?.classes[0]).toMatchObject({ plannedMoveType: "new_time", plannedMoveTime: "6:00 PM" });
+    });
+
+    // Row 2 fix (revised plan line 156): serialize conflicting writes
+    it("conflicting writes are serialized so the second write waits for the first to settle", async () => {
+        joinedMember();
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <MemoryRouter initialEntries={["/?share=abc123"]}>{children}</MemoryRouter>
+        );
+        const klass = {
+            classKey: "A", eventId: "E-A", sessionKey: "s", serviceName: "Fake Swim", dayOfWeek: "Mo", eventTime: "04:00 PM - 04:30 PM",
+            facility: "Pool A", sessionSeason: "Spring", sessionYear: 2026, minimumCapacity: 2, maximumCapacity: 6, bookedCount: 0,
+            waitlistCount: 0, participantIds: [], waitingParticipantIds: [], laneIndex: 0, planningStatus: "active",
+            plannedMoveType: "", plannedMoveTime: "", plannedMoveTargetClassKey: "", barcodeCancelledAt: "",
+        };
+        const withState = (status: string, moveTime: string) => ({
+            ...dataset("d"), classes: [{ ...klass, planningStatus: status, plannedMoveType: moveTime ? "new_time" : "", plannedMoveTime: moveTime }],
+        });
+        const { result } = renderHook(() => useSessionPlanningLogic(), { wrapper });
+        await flush();
+        await respond(0, json({ session: shareSession({ dataset: withState("active", "") as never }) }));
+
+        let moving: Promise<void> = Promise.resolve();
+        let statusing: Promise<void> = Promise.resolve();
+        act(() => {
+            moving = result.current.setClassMove("A", { plannedMoveType: "new_time", plannedMoveTime: "6:00 PM" });
+            statusing = result.current.setClassStatus("A", "pending_cancellation" as never);
+        });
+        await flush();
+        // Second write must not be dispatched until the first write settles.
+        expect(calls).toHaveLength(2);
+        expect(calls[1].url).toBe("/api/planner-shares/ABC123/class-move");
+
+        await act(async () => { calls[1].resolve(json({ session: shareSession({ dataset: withState("active", "6:00 PM") as never, version: 2 }) })); await moving; });
+        expect(calls).toHaveLength(3);
+        expect(calls[2].url).toBe("/api/planner-shares/ABC123/class-status");
+
+        await act(async () => { calls[2].resolve(json({ session: shareSession({ dataset: withState("pending_cancellation", "6:00 PM") as never, version: 3 }) })); await statusing; });
+        expect(result.current.dataset?.classes[0]).toMatchObject({ planningStatus: "pending_cancellation", plannedMoveTime: "6:00 PM" });
     });
 });
 

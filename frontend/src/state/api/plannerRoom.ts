@@ -6,8 +6,8 @@
  * keeps it in component state only. No RTK Query endpoint exists for planner shares: the only consumers
  * need the whole snapshot, and no ids or flags are used elsewhere.
  *
- * `startRoomPoll` is the single poll loop of one room view: one request at once on mount and then one on
- * every interval tick (today with no guard against overlap). It is moved out of the hook unchanged.
+ * `startRoomPoll` is the single poll loop of one room view: one active request at a time on a 4000 ms
+ * cadence (ticks while a poll is in flight are skipped; revised plan line 156).
  */
 
 import { removeStoredItem } from "../../lib/storage/browserStorage";
@@ -15,29 +15,59 @@ import { registerIdentitySweeper } from "../identityCleanup";
 
 export const ROOM_POLL_INTERVAL_MS = 4000;
 
+export type RoomPollEpoch = {
+    isCurrent: () => boolean;
+    writeSequence: () => number;
+    hasActiveWrites: () => boolean;
+    recordAppliedVersion: (version: number | undefined) => void;
+};
+
 export type RoomPollHandlers<T> = {
     read: () => Promise<T>;
     /**
-     * Version of an answer. Polls overlap (no in-flight guard): an answer at the SAME version as one already
-     * applied that belongs to an OLDER request is dropped, because the newer request has already shown
-     * fresher participants, last-seen times and host rights at that version.
+     * Version of an answer. An answer at the SAME version as one already applied that belongs to an
+     * OLDER request is dropped, because the newer request has already shown fresher participants,
+     * last-seen times and host rights at that version.
      */
     versionOf?: (result: T) => number | undefined;
+    epoch?: RoomPollEpoch;
     onResult: (result: T) => void;
     onFailure: (error: unknown) => void;
 };
 
-export function startRoomPoll<T>({ read, versionOf, onResult, onFailure }: RoomPollHandlers<T>): () => void {
+export function startRoomPoll<T>({ read, versionOf, epoch, onResult, onFailure }: RoomPollHandlers<T>): () => void {
     let active = true;
+    let inFlight = false;
     let requestSequence = 0;
     let appliedSequence = 0;
     let appliedVersion: number | null = null;
     const sync = async () => {
+        if (!active || inFlight) {
+            return;
+        }
+        if (epoch && !epoch.isCurrent()) {
+            return;
+        }
+        inFlight = true;
         requestSequence += 1;
         const sequence = requestSequence;
+        const writeSequenceAtStart = epoch ? epoch.writeSequence() : 0;
+        const hadActiveWritesAtStart = epoch ? epoch.hasActiveWrites() : false;
         try {
             const result = await read();
             if (!active) {
+                return;
+            }
+            if (epoch && !epoch.isCurrent()) {
+                return;
+            }
+            // Drop any poll that overlapped a mutation (revised plan line 156).
+            if (
+                epoch &&
+                (hadActiveWritesAtStart ||
+                    epoch.hasActiveWrites() ||
+                    epoch.writeSequence() !== writeSequenceAtStart)
+            ) {
                 return;
             }
             if (versionOf) {
@@ -48,6 +78,7 @@ export function startRoomPoll<T>({ read, versionOf, onResult, onFailure }: RoomP
                     }
                     appliedVersion = version;
                     appliedSequence = Math.max(appliedSequence, sequence);
+                    epoch?.recordAppliedVersion(version);
                 }
             }
             onResult(result);
@@ -55,7 +86,20 @@ export function startRoomPoll<T>({ read, versionOf, onResult, onFailure }: RoomP
             if (!active) {
                 return;
             }
+            if (epoch && !epoch.isCurrent()) {
+                return;
+            }
+            if (
+                epoch &&
+                (hadActiveWritesAtStart ||
+                    epoch.hasActiveWrites() ||
+                    epoch.writeSequence() !== writeSequenceAtStart)
+            ) {
+                return;
+            }
             onFailure(error);
+        } finally {
+            inFlight = false;
         }
     };
     void sync();
@@ -84,6 +128,102 @@ export function createGenerationCounter() {
         capture: () => {
             const captured = value;
             return () => value === captured;
+        },
+    };
+}
+
+type GenerationState = {
+    isCurrent: () => boolean;
+    writeSequence: number;
+    activeWrites: number;
+    appliedVersion: number | null;
+    writeQueue: Promise<void>;
+};
+
+export type SharedWriteOutcome<T> =
+    | { applied: true; value: T }
+    | { applied: false };
+
+/**
+ * Per-room-view generation & write/poll coordinator (revised plan line 156):
+ * - Serializes conflicting shared writes within a generation.
+ * - Bumps `writeSequence` around every write so overlapping older polls are dropped.
+ */
+export function createRoomSyncCoordinator() {
+    const generations = createGenerationCounter();
+    const makeState = (): GenerationState => ({
+        isCurrent: generations.capture(),
+        writeSequence: 0,
+        activeWrites: 0,
+        appliedVersion: null,
+        writeQueue: Promise.resolve(),
+    });
+    let state = makeState();
+
+    const epochOf = (target: GenerationState): RoomPollEpoch => ({
+        isCurrent: target.isCurrent,
+        writeSequence: () => target.writeSequence,
+        hasActiveWrites: () => target.activeWrites > 0,
+        recordAppliedVersion: (version) => {
+            if (!target.isCurrent() || typeof version !== "number") {
+                return;
+            }
+            target.appliedVersion = target.appliedVersion === null
+                ? version
+                : Math.max(target.appliedVersion, version);
+        },
+    });
+
+    return {
+        next: () => {
+            const generation = generations.next();
+            state = makeState();
+            return generation;
+        },
+        capture: () => state.isCurrent,
+        currentEpoch: () => epochOf(state),
+        recordAppliedVersion: (version: number | undefined) => {
+            if (typeof version !== "number") {
+                return;
+            }
+            state.appliedVersion = state.appliedVersion === null
+                ? version
+                : Math.max(state.appliedVersion, version);
+        },
+        runWrite: async <T,>(task: () => Promise<T>): Promise<SharedWriteOutcome<T>> => {
+            const target = state;
+            if (!target.isCurrent()) {
+                return { applied: false };
+            }
+            const waitFor = target.activeWrites > 0 ? target.writeQueue : null;
+            let releaseQueue!: () => void;
+            target.writeQueue = new Promise<void>((resolve) => {
+                releaseQueue = resolve;
+            });
+            target.activeWrites += 1;
+            target.writeSequence += 1;
+            try {
+                if (waitFor) {
+                    await waitFor;
+                    if (!target.isCurrent()) {
+                        return { applied: false };
+                    }
+                }
+                const value = await task();
+                if (!target.isCurrent()) {
+                    return { applied: false };
+                }
+                return { applied: true, value };
+            } catch (error) {
+                if (!target.isCurrent()) {
+                    return { applied: false };
+                }
+                throw error;
+            } finally {
+                target.activeWrites -= 1;
+                target.writeSequence += 1;
+                releaseQueue();
+            }
         },
     };
 }

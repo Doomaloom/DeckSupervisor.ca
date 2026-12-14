@@ -137,6 +137,7 @@ describe("enter, leave, rejoin", () => {
         await flush();
         expect(calls[3].url).toBe("/api/planner-shares/ABC123?participantId=guest-2");
         expect(vi.getTimerCount()).toBe(1);
+        await respond(3, json({ session: shareSession({ marker: "again-poll" }) }));
         await tick(4000);
         expect(pollsOf("ABC123")).toHaveLength(3);
     });
@@ -166,6 +167,7 @@ describe("code change (row 1: a new generation per room and participant)", () =>
         expect(markers()).not.toContain("old-room");
         expect(vi.getTimerCount()).toBe(1);
         expect(result.current.shareCode).toBe("XYZ789");
+        await respond(1, json({ session: shareSession({ code: "XYZ789", marker: "xyz-initial" }) }));
         await tick(4000);
         expect(pollsOf("XYZ789")).toHaveLength(2);
         expect(pollsOf("ABC123")).toHaveLength(1);
@@ -375,16 +377,20 @@ describe("account switch (row 1: the identity registry ends the room view)", () 
 });
 
 describe("version and ordering of poll answers", () => {
-    it("two overlapping polls at the SAME version: the older request answering last does not put the older participant list back", async () => {
+    // Row 2 fix (revised plan line 156): single active poll prevents overlapping polls at the same version
+    it("single active poll at the SAME version: a slow poll skips the 4000 ms tick instead of overlapping, then the next tick updates the participant list", async () => {
         member();
         const { result } = mount();
         await flush();
-        await tick(4000); // second poll while the first is still open
-        const newer = shareSession({ version: 5, participants: [person("host-1", "Fake Host", true), person("guest-1", "Fake Guest"), person("guest-2", "Joined Later")] });
+        await tick(4000); // skipped while the first poll is still open
+        expect(pollsOf("ABC123")).toHaveLength(1);
         const older = shareSession({ version: 5, participants: [person("host-1", "Fake Host", true), person("guest-1", "Fake Guest")] });
-        await respond(1, json({ session: newer }));
-        expect(result.current.shareSession?.participants).toHaveLength(3);
+        const newer = shareSession({ version: 5, participants: [person("host-1", "Fake Host", true), person("guest-1", "Fake Guest"), person("guest-2", "Joined Later")] });
         await respond(0, json({ session: older }));
+        expect(result.current.shareSession?.participants).toHaveLength(2);
+        await tick(4000);
+        expect(pollsOf("ABC123")).toHaveLength(2);
+        await respond(1, json({ session: newer }));
         expect(result.current.shareSession?.participants).toHaveLength(3);
     });
 

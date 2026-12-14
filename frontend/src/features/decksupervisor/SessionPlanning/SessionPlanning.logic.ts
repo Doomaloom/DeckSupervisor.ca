@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useLocation, useNavigate } from "react-router-dom";
 
-import type { PlannerCallRecordUpdate, PlannerCallStatus, PlannerClass, PlannerClassStatus, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord } from "../../../types/planner";
+import type { PlannerCallRecordUpdate, PlannerCallStatus, PlannerClass, PlannerClassStatus, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord, PlannerShareSession } from "../../../types/planner";
 
 import { applyPlannerSaveState, buildPlannerSaveState, getPlannerMoveTargetLabel, loadPlannerDataset, mergePlannerDatasets, parsePlannerSaveState, plannerSaveStateToSharePayload, plannerSaveStateToText, savePlannerDataset, updatePlannerCallRecord, updatePlannerClassLanes, updatePlannerClassMetadata, updatePlannerClassMove, updatePlannerClassStatus, } from "./planner";
 
@@ -34,6 +34,7 @@ export function useSessionPlanningLogic() {
     const {
         applySharedSession,
         captureShareGeneration,
+        runSharedWrite,
         isPopout,
         isSharedMode,
         isShareHost,
@@ -136,6 +137,27 @@ export function useSessionPlanningLogic() {
         }
     };
 
+    const applySharedMutation = async (
+        task: () => Promise<{ session: PlannerShareSession }>,
+        fallbackError: string,
+    ) => {
+        try {
+            const outcome = await runSharedWrite(task);
+            if (!outcome.applied) {
+                return;
+            }
+            applySharedSession(outcome.value.session);
+            setError("");
+            setStatusMessage("");
+        } catch (mutationError) {
+            setError(
+                mutationError instanceof Error
+                    ? mutationError.message
+                    : fallbackError,
+            );
+        }
+    };
+
     const setClassStatus = async (
         classKey: string,
         status: PlannerClassStatus,
@@ -143,72 +165,45 @@ export function useSessionPlanningLogic() {
         if (!dataset) {
             return;
         }
-        const isCurrent = captureShareGeneration();
-        try {
-            if (shareCode && shareParticipantId) {
-                const response = await updatePlannerShareClassStatus(
-                    shareCode,
-                    {
+        if (shareCode && shareParticipantId) {
+            await applySharedMutation(
+                () =>
+                    updatePlannerShareClassStatus(shareCode, {
                         participantId: shareParticipantId,
                         classKey,
                         status,
-                    },
-                );
-                if (!isCurrent()) {
-                    return;
-                }
-                applySharedSession(response.session);
-            } else {
-                persistLocalDataset(
-                    updatePlannerClassStatus(dataset, classKey, status),
-                );
-            }
-            setError("");
-            setStatusMessage("");
-        } catch (statusError) {
-            if (!isCurrent()) {
-                return;
-            }
-            setError(
-                statusError instanceof Error
-                    ? statusError.message
-                    : "Failed to update class status.",
+                    }),
+                "Failed to update class status.",
             );
+            return;
         }
+        persistLocalDataset(
+            updatePlannerClassStatus(dataset, classKey, status),
+        );
+        setError("");
+        setStatusMessage("");
     };
 
     const setClassLanes = async (laneIndexes: Record<string, number>) => {
         if (!dataset) {
             return;
         }
-        const isCurrent = captureShareGeneration();
-        try {
-            if (shareCode && shareParticipantId) {
-                const response = await updatePlannerShareClassLanes(shareCode, {
-                    participantId: shareParticipantId,
-                    classLaneIndexes: laneIndexes,
-                });
-                if (!isCurrent()) {
-                    return;
-                }
-                applySharedSession(response.session);
-            } else {
-                persistLocalDataset(
-                    updatePlannerClassLanes(dataset, laneIndexes),
-                );
-            }
-            setError("");
-            setStatusMessage("");
-        } catch (laneError) {
-            if (!isCurrent()) {
-                return;
-            }
-            setError(
-                laneError instanceof Error
-                    ? laneError.message
-                    : "Failed to update planner columns.",
+        if (shareCode && shareParticipantId) {
+            await applySharedMutation(
+                () =>
+                    updatePlannerShareClassLanes(shareCode, {
+                        participantId: shareParticipantId,
+                        classLaneIndexes: laneIndexes,
+                    }),
+                "Failed to update planner columns.",
             );
+            return;
         }
+        persistLocalDataset(
+            updatePlannerClassLanes(dataset, laneIndexes),
+        );
+        setError("");
+        setStatusMessage("");
     };
 
     const setClassMove = async (
@@ -222,38 +217,26 @@ export function useSessionPlanningLogic() {
         if (!dataset) {
             return;
         }
-        const isCurrent = captureShareGeneration();
-        try {
-            if (shareCode && shareParticipantId) {
-                const response = await updatePlannerShareClassMove(shareCode, {
-                    participantId: shareParticipantId,
-                    classKey,
-                    plannedMoveType: update.plannedMoveType ?? "",
-                    plannedMoveTime: update.plannedMoveTime ?? "",
-                    plannedMoveTargetClassKey:
-                        update.plannedMoveTargetClassKey ?? "",
-                });
-                if (!isCurrent()) {
-                    return;
-                }
-                applySharedSession(response.session);
-            } else {
-                persistLocalDataset(
-                    updatePlannerClassMove(dataset, classKey, update),
-                );
-            }
-            setError("");
-            setStatusMessage("");
-        } catch (moveError) {
-            if (!isCurrent()) {
-                return;
-            }
-            setError(
-                moveError instanceof Error
-                    ? moveError.message
-                    : "Failed to update planned move.",
+        if (shareCode && shareParticipantId) {
+            await applySharedMutation(
+                () =>
+                    updatePlannerShareClassMove(shareCode, {
+                        participantId: shareParticipantId,
+                        classKey,
+                        plannedMoveType: update.plannedMoveType ?? "",
+                        plannedMoveTime: update.plannedMoveTime ?? "",
+                        plannedMoveTargetClassKey:
+                            update.plannedMoveTargetClassKey ?? "",
+                    }),
+                "Failed to update planned move.",
             );
+            return;
         }
+        persistLocalDataset(
+            updatePlannerClassMove(dataset, classKey, update),
+        );
+        setError("");
+        setStatusMessage("");
     };
 
     const setClassMetadata = async (
@@ -263,38 +246,23 @@ export function useSessionPlanningLogic() {
         if (!dataset) {
             return;
         }
-        const isCurrent = captureShareGeneration();
-        try {
-            if (shareCode && shareParticipantId) {
-                const response = await updatePlannerShareClassMetadata(
-                    shareCode,
-                    {
+        if (shareCode && shareParticipantId) {
+            await applySharedMutation(
+                () =>
+                    updatePlannerShareClassMetadata(shareCode, {
                         participantId: shareParticipantId,
                         classKey,
                         barcodeCancelledAt: update.barcodeCancelledAt ?? "",
-                    },
-                );
-                if (!isCurrent()) {
-                    return;
-                }
-                applySharedSession(response.session);
-            } else {
-                persistLocalDataset(
-                    updatePlannerClassMetadata(dataset, classKey, update),
-                );
-            }
-            setError("");
-            setStatusMessage("");
-        } catch (metadataError) {
-            if (!isCurrent()) {
-                return;
-            }
-            setError(
-                metadataError instanceof Error
-                    ? metadataError.message
-                    : "Failed to update class metadata.",
+                    }),
+                "Failed to update class metadata.",
             );
+            return;
         }
+        persistLocalDataset(
+            updatePlannerClassMetadata(dataset, classKey, update),
+        );
+        setError("");
+        setStatusMessage("");
     };
 
     const setCallRecord = async (
@@ -304,35 +272,23 @@ export function useSessionPlanningLogic() {
         if (!dataset) {
             return;
         }
-        const isCurrent = captureShareGeneration();
-        try {
-            if (shareCode && shareParticipantId) {
-                const response = await updatePlannerShareCallRecord(shareCode, {
-                    participantId: shareParticipantId,
-                    participantRecordId: participantId,
-                    update,
-                });
-                if (!isCurrent()) {
-                    return;
-                }
-                applySharedSession(response.session);
-            } else {
-                persistLocalDataset(
-                    updatePlannerCallRecord(dataset, participantId, update),
-                );
-            }
-            setError("");
-            setStatusMessage("");
-        } catch (recordError) {
-            if (!isCurrent()) {
-                return;
-            }
-            setError(
-                recordError instanceof Error
-                    ? recordError.message
-                    : "Failed to update call record.",
+        if (shareCode && shareParticipantId) {
+            await applySharedMutation(
+                () =>
+                    updatePlannerShareCallRecord(shareCode, {
+                        participantId: shareParticipantId,
+                        participantRecordId: participantId,
+                        update,
+                    }),
+                "Failed to update call record.",
             );
+            return;
         }
+        persistLocalDataset(
+            updatePlannerCallRecord(dataset, participantId, update),
+        );
+        setError("");
+        setStatusMessage("");
     };
 
     const startCall = async (participantId: string) => {
@@ -422,6 +378,9 @@ export function useSessionPlanningLogic() {
         const isCurrent = captureShareGeneration();
         try {
             const importedState = parsePlannerSaveState(await file.text());
+            if (!isCurrent()) {
+                return;
+            }
             const localRestoreResult = applyPlannerSaveState(
                 dataset,
                 importedState,
@@ -432,14 +391,16 @@ export function useSessionPlanningLogic() {
             setSelectedClassKey(importedState.selection.selectedClassKey);
 
             if (shareCode && shareParticipantId) {
-                const response = await applyPlannerShareSaveState(shareCode, {
-                    participantId: shareParticipantId,
-                    ...plannerSaveStateToSharePayload(importedState),
-                });
-                if (!isCurrent()) {
+                const outcome = await runSharedWrite(() =>
+                    applyPlannerShareSaveState(shareCode, {
+                        participantId: shareParticipantId,
+                        ...plannerSaveStateToSharePayload(importedState),
+                    })
+                );
+                if (!outcome.applied) {
                     return;
                 }
-                applySharedSession(response.session);
+                applySharedSession(outcome.value.session);
             } else {
                 persistLocalDataset(localRestoreResult.dataset);
             }
