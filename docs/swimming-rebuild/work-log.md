@@ -96,7 +96,7 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | F0 edits and sync | `sr/m2-f0-edits` | Five new test files | `a59868c` `ca666a3` `461c6fd` `c377a53` `91a5bbf` `40009bc` `b0b0935` | `970fd02` | 179 tests. tsc 0, Vitest 1891 in 189 files after merge. |
 | B2 step 1, Go toolchain | `sr/m4-b2-toolchain` | `backend/go.mod`, `backend/Dockerfile`, `docs/swimming-rebuild/b2-toolchain.md` | `b368783` `f3af256` `52064c0` | `2c08f10` | `go 1.27`, builder 1.27.4. No dependency moved, no source edit, every golden unchanged. Build, vet and tests pass after merge. Image build unverified (no Docker). One contract test (`res_live_session_bytes_boundary`) can time out under the race detector on a loaded machine; it did so before the upgrade too. |
 | B2 step 2, constructor and configuration | `sr/m4-b2-constructor` | `backend/cmd/server`, `backend/internal`, `backend/tests/contract/target_test.go`, `docs/swimming-rebuild/b2-constructor.md` | `881c117` `c948709` `b8d49f5` `f134f3f` `2191fbe` | `c2f879f` | Independent review: merge, no must-fix. All 89 handlers compared old against new with no change in order, error path or status. No token, user ID or client is kept on a process-scoped object; reviewer's own leak experiment made the concurrency test fail as it should. Every golden unchanged. Worker ran the three QA commands and the RLS script: all exit 0. Build, vet and 15 test packages pass after merge on Go 1.27. Review notes: `<worktrees>/evidence/m4-b2-constructor-review/notes.md`. |
-| B2 steps 3 and 4 | `sr/m4-b2-params` running | `backend/internal`, `backend/cmd/server` | | | Route parameter seam, response writer inventory, mechanical split of `app_data.go`, secret redaction on configuration types, wider identity concurrency test. |
+| B2 steps 3 and 4 | `sr/m4-b2-params` in independent review | `backend/internal`, `docs/swimming-rebuild/b2-params-split.md` | `98d030f` to `9471f0a` (11 commits) | | Worker reports all checks, the race run and the three QA commands pass and no golden changed. Not merged until the reviewer reports. |
 | Contract hardening, part A | `sr/m2-contract-hardening` | `backend/tests/contract/` | `d29c0af` `db0004a` `a5f2e72` `356f5e2` `17b8de0` `519c849` | `2fbf33c` | No golden changed. Planner captures generated values from responses; the random source swap is gone. All headers compared except `Date`, `Content-Length`, `Connection`, `Keep-Alive`; the current server emits nothing outside the old list. Ten mutated servers detected, none missed. Manifest asserts claimed pairs equal the inventory, each claim is exercised, each pair has a success path. Registry of 214 frozen defects. |
 | Fix after merge | coordinator | `backend/tests/contract/mutation_controls_test.go` | `c5251bf` | direct | One call site used the handler signature from before the constructor merge. Contract and internal packages pass after the fix; mutant controls pass. |
 | Contract hardening, part B | `sr/m4-contract-targets` running | `backend/tests/contract/` | | | External binary target, stateful tests through the target list, frozen-defect report mode, device share success paths as goldens, black-box route probe. |
@@ -104,7 +104,7 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | F1 item 3, Swimming print stack and levels | `sr/m3-f1-print-stack` running | `shared/attendance-print`, `shared/pdf/lessonPlan`, `shared/report-cards`, `shared/levels` to `workflows/swimming/` | | | |
 | F1 item 5, shell, tutorials, supervisor-only modules | `sr/m3-f1-shell` | `shared/tutorials/`, `app/layout/`, `app/csv-import/`, `features/decksupervisor/{session-management,accounts,masterlist}/` | `9fbec25` `23d222c` `7922d0c` `fa5b15b` | `e900db2` | Moves only. Same 190 files and 1,895 tests, same build chunks and sizes, print reference matches. `neutral-ui-to-feature` 2 to 0, `app-import` 133 to 127. tsc 0 and `check:deps` 0 new after merge. `23d222c` does not compile alone (it removed a file whose new home arrives in `7922d0c`); do not bisect through it. Gap found: no unit test covers the visible text of `Layout`. |
 | Shell layout characterization tests | `sr/m3-layout-tests` running | new test files in `frontend/src/app/layout/` | | | Closes the gap above before F2 splits the shell. |
-| Baseline record | `sr/m2-baseline-record` running | | | | |
+| Baseline record | `sr/m2-baseline-record` | `scripts/baseline/`, `frontend/scripts/capture-baseline-*.mjs`, `docs/swimming-rebuild/baseline-d6bdd7e.{md,json}` | `668d934` `48f6654` `783d56d` `9b6dce9` | `b8da141` | Six added files, no existing file changed. Two capture runs agree on all 230 route captures. Binary and bundle builds reproducible. Docker image build not run. Full-time caller made by promoting a fixture account in the disposable database; no selected-session variant for it. |
 
 ### Follow-up from the logging fix
 
@@ -209,6 +209,19 @@ Verdict: ready with fixes. No blocker. Notes: `<worktrees>/evidence/m2-review/no
 | Timing rows, clock-dependent expiry, some size rows and CORS for test hosts not covered | Logged; clock injection belongs to B2, the rest to B3 and B5 |
 | Routes test walks the element tree and will break on lazy routes; 137 path-based mocks | Passed to the frontend refactor workers |
 | All commits carry one author name, so preserved authorship cannot be verified beyond the co-author trailers | Noted for the final report |
+
+### Composition findings from the baseline record (current behaviour, not yet changed)
+
+Recorded at `d6bdd7e` against the built server binary with a fake upstream. Each is a decision or fix for a later step, not a regression.
+
+- The server listens on all interfaces, sets no timeouts and ignores a failed bind.
+- No security headers (CSP, HSTS, frame, referrer) on any 200 from the server; `vercel.json` sets none either. Production headers from the hosts were not observed.
+- `/assets/` returns a directory listing when a build folder is present. The Docker image contains no frontend, so there every non-API path is 404.
+- A request from a disallowed origin is not rejected; it runs and only lacks the CORS headers. The allowed origin is hard-coded to `http://localhost:3000` with credentials. This is the gap the owner's "session and forgery checks" decision closes in Milestone 5.
+- Method mismatch and unknown API paths return a plain 404 from the static handler, never 405.
+- `/api/health` is liveness only.
+- The entry chunk holds every page (1.6 MB raw, 372 kB gzip); no route-level lazy loading.
+- One page load issues `GET /api/teams/current` up to 8 times and `GET /api/account` up to 3 times. F3 to F5 should remove the duplicates; the record is the comparison point.
 
 ### Load-sensitive tests
 
