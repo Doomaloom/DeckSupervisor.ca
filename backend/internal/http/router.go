@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cob-aquatics/internal/http/handlers"
+	"cob-aquatics/internal/http/newmode"
 	"github.com/gorilla/mux"
 )
 
@@ -142,5 +143,6 @@ func NewRouterFor(api *handlers.API) *mux.Router {
 
 	// Health
 	r.HandleFunc("/api/health", handlers.Health).Methods("GET")
+	newmode.Install(r, api) // no-op unless DATA_VERSION=2
 	return r
 }

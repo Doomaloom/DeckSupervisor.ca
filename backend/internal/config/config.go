@@ -64,6 +64,7 @@ type Config struct {
 	serviceKeyCandidates []string
 	recoveryKey          string
 	recoveryRedirect     string
+	newMode              rawNewMode
 }
 
 // Load reads every variable once from lookup. A nil lookup reads the process
@@ -87,6 +88,7 @@ func Load(lookup Lookup) Config {
 		},
 		recoveryKey:      get(EnvRecoveryKey),
 		recoveryRedirect: get(EnvRecoveryRedirectURL),
+		newMode:          loadRawNewMode(get),
 	}
 	if port, _ := lookup(EnvPort); port != "" {
 		cfg.Port = port
