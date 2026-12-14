@@ -12,7 +12,7 @@ import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
-import { createSessionNote, deleteSessionNote, fetchSessionNotes, fetchSessionReports, type StaffEntry, type StaffEntryScope, updateSessionNote, } from "../../../lib/serverApi";
+import { createSessionNote, deleteSessionNote, fetchSessionNotes, fetchSessionReports, type StaffEntryScope, updateSessionNote, } from "../../../lib/serverApi";
 
 import { useSessionInstructors } from "../Print/hooks/useSessionInstructors";
 
@@ -22,14 +22,10 @@ import { useSessionReports } from "./hooks/useSessionReports";
 
 import type { NoteItem, ReportItem, TabKey, TodoItem } from "./types";
 
-import { normalizeReportData } from "./utils/reportData";
-
 import { buildStorageKey, loadJson, saveJson } from "./utils/storage";
 
-export const createId = () =>
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+import { createId, mapSessionNoteRow, mapSessionReportRow, mapSessionTodoRow, normalizeGuestReports } from "./StaffNotes.entries";
+
 export function useStaffNotesLogic() {
     const { accountType, isGuest, user } = useAuth();
     const { sessionId: currentSessionId, session: currentSession, access } =
@@ -133,31 +129,11 @@ export function useStaffNotesLogic() {
                 clearReports();
             } else if (activeTab === "report") {
                 const stored = loadJson<ReportItem[]>(storageKey, []);
-                const normalized = stored
-                    .map((item) => {
-                        const createdAt = item.createdAt ||
-                            new Date().toISOString();
-                        const updatedAt = item.updatedAt || createdAt;
-                        return {
-                            id: item.id,
-                            createdAt,
-                            updatedAt,
-                            title: item.title || "Untitled report",
-                            reportData: normalizeReportData(
-                                item.reportData,
-                                instructorNames,
-                            ),
-                            createdBy: item.createdBy,
-                            authorName: item.authorName ?? "Guest",
-                            sessionContext: item.sessionContext ||
-                                currentSessionContext ||
-                                undefined,
-                        };
-                    })
-                    .sort((a, b) =>
-                        new Date(b.updatedAt).getTime() -
-                        new Date(a.updatedAt).getTime()
-                    );
+                const normalized = normalizeGuestReports(
+                    stored,
+                    instructorNames,
+                    currentSessionContext,
+                );
                 setLoadedReports(normalized);
                 setNotes([]);
                 setTodos([]);
@@ -186,42 +162,19 @@ export function useStaffNotesLogic() {
         setNotes([]);
         setTodos([]);
         clearReports();
-        const authorName = (row: StaffEntry) => {
-            const author = row.author;
-            return author
-                ? `${author.first_name ?? ""} ${author.last_name ?? ""}`
-                    .trim() ||
-                author.email || "Unknown author"
-                : "Unknown author";
-        };
-        const sessionContext = (row: StaffEntry) =>
-            row.session
-                ? formatSessionContext(
-                    row.session.session_day,
-                    row.session.location,
-                    row.session.session_season,
-                    row.session.session_year,
-                    row.session.start_date,
-                )
-                : currentSessionContext;
         const loadFromDb = async () => {
             try {
                 if (activeTab === "report") {
                     const { reports: rows } = await fetchSessionReports(scope);
                     if (!active) return;
-                    setLoadedReports(rows.map((row) => ({
-                        id: row.id,
-                        createdAt: row.created_at,
-                        updatedAt: row.updated_at ?? row.created_at,
-                        title: row.title || "Untitled report",
-                        reportData: normalizeReportData(
-                            row.report_data,
-                            isFullTime ? [] : instructorNames,
-                        ),
-                        createdBy: row.created_by,
-                        authorName: authorName(row),
-                        sessionContext: sessionContext(row) || undefined,
-                    })));
+                    setLoadedReports(rows.map((row) =>
+                        mapSessionReportRow(
+                            row,
+                            isFullTime,
+                            instructorNames,
+                            currentSessionContext,
+                        )
+                    ));
                     return;
                 }
                 const { notes: rows } = await fetchSessionNotes(scope);
@@ -230,27 +183,11 @@ export function useStaffNotesLogic() {
                     row.note_type === activeTab
                 );
                 if (activeTab === "todo") {
-                    setTodos(
-                        filtered.map((row) => ({
-                            id: row.id,
-                            createdAt: row.created_at,
-                            createdBy: row.created_by,
-                            text: row.text,
-                            done: row.done ?? false,
-                        })),
-                    );
+                    setTodos(filtered.map(mapSessionTodoRow));
                 } else {
-                    setNotes(filtered.map((row) => ({
-                        id: row.id,
-                        createdAt: row.created_at,
-                        createdBy: row.created_by,
-                        text: row.text,
-                        employeeName: row.employee_name ?? undefined,
-                        authorName: isFullTime ? authorName(row) : undefined,
-                        sessionContext: isFullTime
-                            ? sessionContext(row) || undefined
-                            : undefined,
-                    })));
+                    setNotes(filtered.map((row) =>
+                        mapSessionNoteRow(row, isFullTime, currentSessionContext)
+                    ));
                 }
             } catch (error) {
                 if (active) {
