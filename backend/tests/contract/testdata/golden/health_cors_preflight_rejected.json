@@ -1,0 +1,13 @@
+{
+  "scenario": "health_cors_preflight_rejected",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": []
+}

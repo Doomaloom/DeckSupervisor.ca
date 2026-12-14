@@ -1,0 +1,25 @@
+{
+  "scenario": "health_cors_preflight_allowed",
+  "status": 204,
+  "headers": {
+    "Access-Control-Allow-Credentials": [
+      "true"
+    ],
+    "Access-Control-Allow-Headers": [
+      "Content-Type"
+    ],
+    "Access-Control-Allow-Methods": [
+      "GET"
+    ],
+    "Access-Control-Allow-Origin": [
+      "http://localhost:3000"
+    ],
+    "Vary": [
+      "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": []
+}

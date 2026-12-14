@@ -1,0 +1,16 @@
+{
+  "scenario": "sign_out_no_cookies",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [
+    "decksupervisor_access_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax",
+    "decksupervisor_refresh_token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax"
+  ],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": []
+}

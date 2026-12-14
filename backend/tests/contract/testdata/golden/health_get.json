@@ -1,0 +1,16 @@
+{
+  "scenario": "health_get",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"status\":\"ok\"}",
+  "bodyEncoding": "text",
+  "upstream": []
+}

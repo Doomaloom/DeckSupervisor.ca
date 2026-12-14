@@ -1,0 +1,145 @@
+package contract
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// Synthetic credential placeholders. They only let the fake classify which
+// class of credential the code under test presented; they are not secrets and
+// are never written to a golden.
+const (
+	fakeAnonKey    = "contract-anon-placeholder"
+	fakeServiceKey = "sb_secret_contract_placeholder"
+)
+
+// UpstreamOp is one recorded call from the backend to the fake Auth or
+// PostgREST service. It holds the credential CLASS, never a credential value.
+type UpstreamOp struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	Query  string `json:"query"`
+	// APIKey is the class of the apikey header: anon, service, other or none.
+	APIKey string `json:"apikey"`
+	// Bearer is the class of the Authorization bearer: user, anon, service or none.
+	Bearer string `json:"bearer"`
+}
+
+func (o UpstreamOp) String() string {
+	target := o.Path
+	if o.Query != "" {
+		target += "?" + o.Query
+	}
+	return fmt.Sprintf("%s %s [apikey=%s bearer=%s]", o.Method, target, o.APIKey, o.Bearer)
+}
+
+// Fake is a deterministic stand-in for Supabase Auth and PostgREST. Every
+// request is recorded. A request with no registered handler is answered 501 and
+// fails the test immediately: there are no implicit upstream calls.
+// errorer is the part of *testing.T the fake needs, so tests can observe failures.
+type errorer interface {
+	Errorf(format string, args ...any)
+}
+
+type Fake struct {
+	t      errorer
+	server *httptest.Server
+	mu     sync.Mutex
+	ops    []UpstreamOp
+	routes map[string]http.HandlerFunc
+}
+
+func NewFake(t *testing.T) *Fake {
+	t.Helper()
+	f := &Fake{t: t, routes: map[string]http.HandlerFunc{}}
+	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(f.server.Close)
+	return f
+}
+
+// On registers the response for "METHOD /path" (the query string is recorded
+// but not part of the key).
+func (f *Fake) On(method, path string, handler http.HandlerFunc) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.routes[method+" "+path] = handler
+}
+
+// JSON registers a fixed JSON response.
+func (f *Fake) JSON(method, path string, status int, body string) {
+	f.On(method, path, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	})
+}
+
+// Ops returns a copy of the recorded upstream operations in arrival order.
+func (f *Fake) Ops() []UpstreamOp {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]UpstreamOp(nil), f.ops...)
+}
+
+// Env points the backend's Supabase configuration at this fake. It uses
+// t.Setenv, so tests that call it cannot run in parallel.
+func (f *Fake) Env(t *testing.T) {
+	t.Helper()
+	t.Setenv("SUPABASE_URL", f.server.URL)
+	t.Setenv("SUPABASE_ANON_KEY", fakeAnonKey)
+	t.Setenv("VITE_SUPABASE_ANON_KEY", "")
+	t.Setenv("SUPABASE_SERVICE_ROLE_KEY", fakeServiceKey)
+	t.Setenv("SUPABASE_SERVICE_KEY", "")
+}
+
+func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
+	op := UpstreamOp{
+		Method: r.Method,
+		Path:   r.URL.Path,
+		Query:  r.URL.RawQuery,
+		APIKey: classifyKey(r.Header.Get("apikey")),
+		Bearer: classifyBearer(r.Header.Get("Authorization")),
+	}
+	f.mu.Lock()
+	f.ops = append(f.ops, op)
+	handler := f.routes[r.Method+" "+r.URL.Path]
+	f.mu.Unlock()
+	if handler == nil {
+		f.t.Errorf("unexpected upstream call: %s", op)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotImplemented)
+		_, _ = w.Write([]byte(`{"error":"unexpected upstream call"}`))
+		return
+	}
+	handler(w, r)
+}
+
+func classifyKey(value string) string {
+	switch value {
+	case "":
+		return "none"
+	case fakeAnonKey:
+		return "anon"
+	case fakeServiceKey:
+		return "service"
+	}
+	return "other"
+}
+
+func classifyBearer(header string) string {
+	if header == "" {
+		return "none"
+	}
+	token := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
+	switch token {
+	case fakeAnonKey:
+		return "anon"
+	case fakeServiceKey:
+		return "service"
+	}
+	return "user"
+}
