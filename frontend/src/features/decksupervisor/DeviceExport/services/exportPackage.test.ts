@@ -1,15 +1,23 @@
 import { webcrypto } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { classes, session, students } from "../../../../test/deviceExportFixtures";
 import { buildCourses, buildPackage, newRegistry, parseDates, readRegistry, startTime, suggestDates, } from "./exportPackage";
 
 beforeEach(() => {
     vi.stubGlobal("crypto", webcrypto);
 });
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 describe("Rec Tablet class packages", () => {
     it("exports only the selected instructor, booked swimmers, and device fields", async () => {
+        // deterministic ids: a random UUID segment ending in "555" would match the privacy regex below
+        let uuidCounter = 0;
+        vi.spyOn(crypto, "randomUUID").mockImplementation(() =>
+            `00000000-0000-4000-8000-${String(++uuidCounter).padStart(12, "0")}` as `${string}-${string}-${string}-${string}-${string}`
+        );
         const courses = buildCourses(session, classes, students);
         const result = await buildPackage(
             session.id,
