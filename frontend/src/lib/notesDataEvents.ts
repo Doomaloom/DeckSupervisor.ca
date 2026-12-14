@@ -41,14 +41,14 @@ export function getActiveRosterEditsReader(): ScopedRosterEditsReader | null {
     return activeRosterEditsReader;
 }
 
-export async function withActiveRosterEditsReader<T>(
+export function withActiveRosterEditsReader<T>(
     reader: ScopedRosterEditsReader,
-    fn: () => Promise<T>,
-): Promise<T> {
+    fn: () => T,
+): T {
     const previous = activeRosterEditsReader;
     activeRosterEditsReader = reader;
     try {
-        return await fn();
+        return fn();
     } finally {
         activeRosterEditsReader = previous;
     }

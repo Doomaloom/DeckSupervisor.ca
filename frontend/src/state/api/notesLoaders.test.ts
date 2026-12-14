@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onNotesDataWritten } from "../../lib/notesDataEvents";
+import { getActiveRosterEditsReader, onNotesDataWritten, withActiveRosterEditsReader } from "../../lib/notesDataEvents";
 import {
     createRequestAssignment,
     createSessionNote,
@@ -160,13 +160,40 @@ describe("Resource 4 shared loaders (outside Redux)", () => {
 
     it("withRosterEditsLoaderScope routes applySavedLevelEditsToStoredRoster readers through loadRosterEdits", async () => {
         const scope = { generation: 2, userId: "a" };
-        const out = await withRosterEditsLoaderScope(scope, async () => {
+        const out = await withRosterEditsLoaderScope(scope, () => {
             const p = loadRosterEdits(scope, S1);
             pending[0].resolve(json({ rosterEdits: [], studentEdits: [] }));
             return p;
         });
         expect(out).toEqual({ rosterEdits: [], studentEdits: [] });
         expect(calls[0].url).toBe(`/api/roster-edits?sessionId=${S1}`);
+        expect(getActiveRosterEditsReader()).toBeNull();
+    });
+
+    it("overlapping withActiveRosterEditsReader calls settling out of order leave getActiveRosterEditsReader() as null", async () => {
+        const gate1 = new Promise<void>((resolve) => setTimeout(resolve, 15));
+        const gate2 = new Promise<void>((resolve) => setTimeout(resolve, 2));
+        const reader1 = vi.fn(async () => ({ rosterEdits: [{ code: "1001", level: "Splash 5" }], studentEdits: [] }));
+        const reader2 = vi.fn(async () => ({ rosterEdits: [{ code: "2002", level: "Splash 6" }], studentEdits: [] }));
+
+        const p1 = withActiveRosterEditsReader(reader1, async () => {
+            const captured = getActiveRosterEditsReader()!;
+            await gate1;
+            return captured(S1);
+        });
+        expect(getActiveRosterEditsReader()).toBeNull();
+
+        const p2 = withActiveRosterEditsReader(reader2, async () => {
+            const captured = getActiveRosterEditsReader()!;
+            await gate2;
+            return captured(S2);
+        });
+        expect(getActiveRosterEditsReader()).toBeNull();
+
+        const [r2, r1] = await Promise.all([p2, p1]);
+        expect(r2.rosterEdits[0].code).toBe("2002");
+        expect(r1.rosterEdits[0].code).toBe("1001");
+        expect(getActiveRosterEditsReader()).toBeNull();
     });
 });
 

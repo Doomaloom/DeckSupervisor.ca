@@ -86,6 +86,16 @@ export function useRosterEdits({
     const mounted = useRef(true);
 
     useEffect(() => {
+        inFlight.current.clear();
+        retries.current.clear();
+        afterFailedClass.current.clear();
+        queues.current.clear();
+        savedTimers.current.forEach((timer) => clearTimeout(timer));
+        savedTimers.current.clear();
+        setSaveStates({});
+    }, [generation]);
+
+    useEffect(() => {
         mounted.current = true;
         const timers = savedTimers.current;
         return () => {
@@ -165,6 +175,7 @@ export function useRosterEdits({
     };
 
     const save = (plan: EditPlan) => {
+        const scheduledGeneration = generationRef.current;
         clearTimeout(savedTimers.current.get(plan.code));
         inFlight.current.set(
             plan.code,
@@ -172,7 +183,7 @@ export function useRosterEdits({
         );
         updateCard(plan.code, (current) => ({ ...current, status: "saving" }));
         const queued = (queues.current.get(plan.code) ?? Promise.resolve())
-            .then(() => saveNow(plan));
+            .then(() => saveNow(plan, scheduledGeneration));
         queues.current.set(plan.code, queued);
         return queued;
     };
@@ -201,9 +212,11 @@ export function useRosterEdits({
         }
     };
 
-    const saveNow = async (plan: EditPlan) => {
+    const saveNow = async (plan: EditPlan, startedGeneration: number) => {
+        if (startedGeneration !== generationRef.current) {
+            return;
+        }
         const key = keyOf(plan.code, plan.target);
-        const startedGeneration = generationRef.current;
         invalidateRosterEdits();
         try {
             // The server call is awaited inside the try, so a failure always

@@ -217,10 +217,10 @@ export async function applySavedLevelEditsToStoredRoster(
     isActive: () => boolean = () => true,
     options?: { silent?: boolean },
 ): Promise<void> {
+    const readEdits = getActiveRosterEditsReader() ?? fetchRosterEditsRequest;
     if (!day || !sessionId || getStudentsForDay(day, sessionId).length === 0) {
         return;
     }
-    const readEdits = getActiveRosterEditsReader() ?? fetchRosterEditsRequest;
     const data = await readEdits(sessionId);
     if (!isActive()) {
         return;

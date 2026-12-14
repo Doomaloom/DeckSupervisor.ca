@@ -418,16 +418,25 @@ describe("Rosters flow: UUID store path, A -> B isolation, and late save guard",
         // Start a save for A, then switch A -> B before the server responds
         act(() => result.current.edits.handleClassLevelChange("1001", "Splash 6"));
         await waitFor(() => expect(backend.fake.callsTo("POST /api/roster-edits/class")).toHaveLength(1));
+        expect(result.current.edits.saveStates["1001"]?.status).toBe("saving");
 
         await act(async () => { await auth!.signIn(B.email, PASSWORD); });
         await waitFor(() => expect(result.current.data.students[0]?.id).toBe("sb"));
+        // Identity switch resets saveStates so B never sees A's stuck "saving" indicator.
+        expect(result.current.edits.saveStates["1001"]).toBeUndefined();
 
         // Release A's late save confirmation: B's storage must stay Splash 4, receive no entry for A.sessionId, and never flip saveStates to "saved"
         await act(async () => { heldSaveA.release(); await new Promise((r) => setTimeout(r, 20)); });
         expect(getStudentsForDay("Th", B.sessionId)[0].level).toBe("Splash 4");
         expect(sessionStorage.getItem("cob:user-b:studentsBySession") ?? "").not.toContain("Splash 6");
         expect((JSON.parse(sessionStorage.getItem("cob:user-b:studentsBySession") ?? "{}") as Record<string, unknown>)[A.sessionId]).toBeUndefined();
-        expect(result.current.edits.saveStates["1001"]?.status).not.toBe("saved");
+        expect(result.current.edits.saveStates["1001"]).toBeUndefined();
+
+        // Subsequent save in B works cleanly and transitions to "saved" (inFlight and queues were reset on generation change).
+        backend.fake.route("POST /api/roster-edits/class", () => new Response(null, { status: 204 }));
+        act(() => result.current.edits.handleClassLevelChange("1001", "Splash 7"));
+        await waitFor(() => expect(result.current.edits.saveStates["1001"]).toEqual({ status: "saved", failures: [] }));
+        expect(getStudentsForDay("Th", B.sessionId)[0].level).toBe("Splash 7");
         assertNoPrivateDataInStore();
         unmount();
     });

@@ -55,6 +55,7 @@ export function useRequestsLogic() {
         let active = true;
         setAssignments([]);
         setError("");
+        setAssignmentSaving(false);
         const loadAssignments = async () => {
             setAssignmentsLoading(true);
             try {
@@ -401,7 +402,9 @@ export function useRequestsLogic() {
                     : "Failed to save assignment.",
             );
         } finally {
-            setAssignmentSaving(false);
+            if (startedGeneration === generationRef.current) {
+                setAssignmentSaving(false);
+            }
         }
     };
 
@@ -441,7 +444,9 @@ export function useRequestsLogic() {
                     : "Failed to delete assignment.",
             );
         } finally {
-            setAssignmentSaving(false);
+            if (startedGeneration === generationRef.current) {
+                setAssignmentSaving(false);
+            }
         }
     };
 

@@ -23,5 +23,5 @@ onNotesDataWritten((kind) => {
 export const loadRosterEdits = (scope: LoaderScope, sessionId: string) =>
     sharedRead(sessionReadKey(scope, "roster-edits", sessionId.toLowerCase(), epoch), () => fetchRosterEdits(sessionId));
 
-export const withRosterEditsLoaderScope = <T,>(scope: LoaderScope, fn: () => Promise<T>) =>
+export const withRosterEditsLoaderScope = <T,>(scope: LoaderScope, fn: () => T): T =>
     withActiveRosterEditsReader((sessionId) => loadRosterEdits(scope, sessionId), fn);
