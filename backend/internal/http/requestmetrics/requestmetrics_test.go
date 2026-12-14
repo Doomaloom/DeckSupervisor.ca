@@ -276,11 +276,12 @@ func TestClientAbortIsCountedAndInFlightReturnsToZero(t *testing.T) {
 	errc := make(chan error, 1)
 	go func() { _, err := http.DefaultClient.Do(req); errc <- err }()
 	<-started
-	if got := reg.Snapshot().InFlight; len(got) != 1 || got[0].Template != "/wait/{id}" || got[0].Value != 1 {
-		t.Fatalf("in flight %+v", got)
-	}
+	inFlight := reg.Snapshot().InFlight
 	cancel()
 	<-errc
+	if len(inFlight) != 1 || inFlight[0].Template != "/wait/{id}" || inFlight[0].Value != 1 {
+		t.Fatalf("in flight %+v", inFlight)
+	}
 	waitFor(t, func() bool { return len(reg.Snapshot().Aborted) == 1 })
 	snap := reg.Snapshot()
 	if snap.Aborted[0].Template != "/wait/{id}" || snap.Aborted[0].Count != 1 || len(snap.InFlight) != 0 {
