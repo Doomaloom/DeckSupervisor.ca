@@ -23,7 +23,7 @@ export function currentCardTicks(records:ResultRecord[],levelId:string,version:s
 
 /** `outcomeOperationId`: the operation in `operations` that saves the swimmer's completion override (see outcomes.ts), when it changed. */
 export type CardMarkPlan={possible:boolean;operations:ResultOperation[];changes:string[];warnings:string[];outcomeOperationId?:string};
-export type CardMarkInput={records:ResultRecord[];classId:string;enrollmentId:string;levelId:string;
+type CardMarkInput={records:ResultRecord[];classId:string;enrollmentId:string;levelId:string;
  /** Criterion ids that should be ticked on this level's card afterwards. */
  desired:Set<string>;context:FixContext;
  /** Skills (ids) that, when partially wanted, end with no fully successful attempt (no checks on the attendance sheet): every criterion not wanted is set to not yet on all its successful attempts. A fully wanted skill is never cleared. */

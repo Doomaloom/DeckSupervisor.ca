@@ -7,7 +7,7 @@ import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../workflows/swimming/print
 import {reportCardMap,reportCardMarks,type ReportCardPrint} from '../../workflows/swimming/report-cards/reportCards';
 import {hasOutcome,outcomeOf} from './outcomes';
 
-export type CompletedSwimmer={enrollmentId:string;local?:LocalIdentity};
+type CompletedSwimmer={enrollmentId:string;local?:LocalIdentity};
 export type CompletedClassInput={course:api.ResultCourse;swimmers:CompletedSwimmer[];data:api.Results};
 
 /** Builds one class's completed sheets, or throws the reason it cannot print yet. Swimmers arrive in blank-sheet order. */
@@ -30,7 +30,7 @@ export function buildCompletedClass({course,swimmers,data}:CompletedClassInput,o
 }
 
 /** A swimmer left out of a report card print: how the list names them, why, and the plain sentence used when nobody at all could be printed. */
-export type SkippedSwimmer={name:string;reason:string;error:string};
+type SkippedSwimmer={name:string;reason:string;error:string};
 /** `swimmers` (report cards only) lists, per class that still printed, the swimmers who were left out of it. */
 export type PrintBatch<T>={items:T[];printed:string[];skipped:{label:string;reason:string}[];swimmers?:{label:string;skipped:SkippedSwimmer[]}[]};
 /** Prints every class that is ready and reports the rest instead of failing the whole batch. */
@@ -44,12 +44,12 @@ export const buildCompletedBatch=(classes:(CompletedClassInput&{label:string})[]
 /** Unresolved conflicts of the class block every kind of printing. */
 const assertNoConflicts=({course,data}:Pick<CompletedClassInput,'course'|'data'>)=>{if(data.conflicts.some(c=>!c.resolved&&c.operation.classId===course.classId))throw new Error('Resolve this class’s conflicts before printing.');};
 /** Checks shared by completed sheets and report cards: no open conflicts, and every swimmer named. */
-export function assertClassPrintable({course,swimmers,data}:CompletedClassInput){
+function assertClassPrintable({course,swimmers,data}:CompletedClassInput){
  assertNoConflicts({course,data});
  if(!swimmers.length||swimmers.some(s=>!s.local))throw new Error('Load and reconcile every student name before printing.');
 }
 
-export type ReportCardClass={items:ReportCardPrint[];skippedSwimmers:SkippedSwimmer[]};
+type ReportCardClass={items:ReportCardPrint[];skippedSwimmers:SkippedSwimmer[]};
 /**
  * One filled report card per swimmer who has a resolvable name and a level with a card scan, on the card of the swimmer's own level.
  * Other swimmers (unresolved, unsupported level such as Private, no scan) are skipped and listed; unresolved conflicts still refuse the

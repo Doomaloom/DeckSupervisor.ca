@@ -12,8 +12,8 @@ export {TIMED_SKILLS};
  * them but not another is flagged for the supervisor to fix or ignore. Generic outcome criteria (distances, times,
  * repetitions, continuous sequences, Water Smart participation) differ per skill and are never compared.
  */
-export type EquivalentGroup={key:string;label:string;criterionIds:string[]};
-export type OddityCriterion={criterionId:string;skillId:string;skillName:string;ticked:boolean;successfulMarks:number;skillSuccesses:number;skillComplete:boolean;attempts:number};
+type EquivalentGroup={key:string;label:string;criterionIds:string[]};
+type OddityCriterion={criterionId:string;skillId:string;skillName:string;ticked:boolean;successfulMarks:number;skillSuccesses:number;skillComplete:boolean;attempts:number};
 /** One skill involved in an oddity, with every subskill on its report card; `matched` marks the subskills of the oddity's group. */
 export type OdditySkill={skillId:string;skillName:string;successes:number;complete:boolean;attempts:number;criteria:{criterionId:string;label:string;ticked:boolean;successfulMarks:number;matched:boolean}[]};
 export type Oddity={id:string;classId:string;enrollmentId:string;level:string;key:string;label:string;criteria:OddityCriterion[];skills:OdditySkill[]};
@@ -24,7 +24,7 @@ export type FixPlan={direction:FixDirection;possible:boolean;operations:ResultOp
 const criteriaText=curriculum.criteria as Record<string,string>,skillNames=curriculum.skills as Record<string,string>;
 const criterionList=Object.entries(criteriaText);
 /** Generic outcome criteria (normalized text) that differ per skill and must never be compared. */
-export const EXCLUDED_CRITERIA=[/^participation in a water activity/,/minimum distance/,/^distance (completed|requirement)/,/minimum time met/,/^time (requirement met|met or bettered)/,/^repetitions completed/,/^completion of skills in a continuous sequence/,/^continuous propulsion$/,/^\d+ m\b/,/^\d+ metres? distance/,/^\d+ seconds? time/,/must sees/,/as fast as possible/];
+const EXCLUDED_CRITERIA=[/^participation in a water activity/,/minimum distance/,/^distance (completed|requirement)/,/minimum time met/,/^time (requirement met|met or bettered)/,/^repetitions completed/,/^completion of skills in a continuous sequence/,/^continuous propulsion$/,/^\d+ m\b/,/^\d+ metres? distance/,/^\d+ seconds? time/,/must sees/,/as fast as possible/];
 export const normalizeCriterion=(text:string)=>text.toLowerCase().trim().replace(/[;,:.]/g,' ').replace(/\s+/g,' ').trim();
 const skillOf=(criterionId:string)=>criterionId.split(':').slice(0,2).join(':'),levelOf=(id:string)=>id.split(':')[0];
 const skillCriteria=(skillId:string)=>criterionList.map(([id])=>id).filter(id=>skillOf(id)===skillId);
@@ -87,9 +87,9 @@ const timingAllows=(r:{timed?:ResultPayload['timed']},criterionId:string,skillId
 const quoted=(text:string)=>`"${text.trim().replace(/:$/,'').trim()}"`;
 
 /** How the tick/untick core words its `changes` and `warnings`: per criterion (skill name and criterion label) and per skill. Defaults to the curriculum wording. */
-export type PlanNames={criterion:(criterionId:string)=>{skill:string;label:string};skill:(skillId:string)=>string};
-export type CriteriaChange={classId:string;enrollmentId:string;toTick:string[];toUntick:string[]};
-export type CriteriaPlanOptions={
+type PlanNames={criterion:(criterionId:string)=>{skill:string;label:string};skill:(skillId:string)=>string};
+type CriteriaChange={classId:string;enrollmentId:string;toTick:string[];toUntick:string[]};
+type CriteriaPlanOptions={
  names?:PlanNames;
  /** Skills whose success count is reported (defaults to the skills of toTick and toUntick, in that order). */
  skills?:string[];
@@ -106,7 +106,7 @@ export type CriteriaPlanOptions={
  /** Criteria to set to not yet on EVERY attempt where they are successful (not just enough to lose the tick), so the skill keeps no fully successful attempt. May also name criteria that are already unticked; one named in toUntick too is handled once, here. */
  clear?:string[];
 };
-export type CriteriaPlan={possible:boolean;operations:ResultOperation[];changes:string[];warnings:string[]};
+type CriteriaPlan={possible:boolean;operations:ResultOperation[];changes:string[];warnings:string[]};
 const defaultNames:PlanNames={criterion:id=>({skill:skillNames[skillOf(id)]??skillOf(id),label:(criteriaText[id]??id).trim().replace(/:$/,'').trim()}),skill:id=>skillNames[id]??id};
 
 /**

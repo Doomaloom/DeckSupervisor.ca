@@ -11,7 +11,7 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 type RowState={kind:'saving'|'saved'|'failed'|'review';message?:string};
 const toggleClass=(on:boolean,tone:'present'|'absent')=>`inline-flex min-h-12 flex-1 items-center justify-center gap-1 rounded-2xl border-2 px-3 text-base transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 sm:min-w-[7rem] ${on?`font-bold ${tone==='present'?'border-primary bg-primary text-white':'border-danger bg-danger text-accent'}`:'border-secondary/40 bg-bg font-semibold text-secondary hover:border-secondary'}`;
 
-export type AttendanceDaysProps={
+type AttendanceDaysProps={
  name:string;lessonDates:string[];statusOf:(date:string)=>AttendanceStatus;disabled?:boolean;
  /** The browser's local date (YYYY-MM-DD); tests pass their own. */
  today?:string;
