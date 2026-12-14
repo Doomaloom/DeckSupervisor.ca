@@ -7,6 +7,9 @@ import {
 } from "../../../../lib/api/rosterEdits";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { formatLevelName } from "../../../../shared/levels/formatLevelName";
+import { invalidateRosterEdits, withRosterEditsLoaderScope } from "../../../../state/api/rosterEdits";
+import { isSupersededRead } from "../../../../state/api/sessionsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import type { Student } from "../../../../types/app";
 
 type UseRosterEditsParams = {
@@ -64,6 +67,10 @@ export function useRosterEdits({
     canEdit,
     onInstructorPdfDirty,
 }: UseRosterEditsParams) {
+    const scopeOf = useSessionLoaderScope(currentUserId);
+    const generation = useSessionGeneration();
+    const generationRef = useRef(generation);
+    generationRef.current = generation;
     const [saveStates, setSaveStates] = useState<Record<string, CardSaveState>>(
         {},
     );
@@ -77,6 +84,16 @@ export function useRosterEdits({
     // Swimmer saves made while a class save was waiting for a retry.
     const afterFailedClass = useRef(new Map<string, Map<string, EditPlan>>());
     const mounted = useRef(true);
+
+    useEffect(() => {
+        inFlight.current.clear();
+        retries.current.clear();
+        afterFailedClass.current.clear();
+        queues.current.clear();
+        savedTimers.current.forEach((timer) => clearTimeout(timer));
+        savedTimers.current.clear();
+        setSaveStates({});
+    }, [generation]);
 
     useEffect(() => {
         mounted.current = true;
@@ -158,6 +175,7 @@ export function useRosterEdits({
     };
 
     const save = (plan: EditPlan) => {
+        const scheduledGeneration = generationRef.current;
         clearTimeout(savedTimers.current.get(plan.code));
         inFlight.current.set(
             plan.code,
@@ -165,7 +183,7 @@ export function useRosterEdits({
         );
         updateCard(plan.code, (current) => ({ ...current, status: "saving" }));
         const queued = (queues.current.get(plan.code) ?? Promise.resolve())
-            .then(() => saveNow(plan));
+            .then(() => saveNow(plan, scheduledGeneration));
         queues.current.set(plan.code, queued);
         return queued;
     };
@@ -173,29 +191,42 @@ export function useRosterEdits({
     // After a failed whole class save the server may hold only part of it, so
     // the cache is rebuilt from what the server really has. The screen keeps
     // the change.
-    const reloadCacheFromServer = async () => {
+    const reloadCacheFromServer = async (startedGeneration: number) => {
         if (!sessionId) {
             return;
         }
         try {
-            await applySavedLevelEditsToStoredRoster(
-                selectedDay,
-                sessionId,
-                () => mounted.current,
-                { silent: true },
+            await withRosterEditsLoaderScope(scopeOf(), () =>
+                applySavedLevelEditsToStoredRoster(
+                    selectedDay,
+                    sessionId,
+                    () => mounted.current && startedGeneration === generationRef.current,
+                    { silent: true },
+                )
             );
         } catch (error) {
+            if (isSupersededRead(error)) {
+                return;
+            }
             console.error("Failed to reload saved levels", error);
         }
     };
 
-    const saveNow = async (plan: EditPlan) => {
+    const saveNow = async (plan: EditPlan, startedGeneration: number) => {
+        if (startedGeneration !== generationRef.current) {
+            return;
+        }
         const key = keyOf(plan.code, plan.target);
+        invalidateRosterEdits();
         try {
             // The server call is awaited inside the try, so a failure always
             // reaches the catch and the cache is not written.
             await plan.persist?.();
         } catch (error) {
+            invalidateRosterEdits();
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             console.error("Failed to save roster level edit", error);
             retries.current.set(key, () => {
                 void save(plan);
@@ -209,8 +240,12 @@ export function useRosterEdits({
                 message: plan.failureMessage,
             });
             if (plan.target === "class") {
-                await reloadCacheFromServer();
+                await reloadCacheFromServer(startedGeneration);
             }
+            return;
+        }
+        invalidateRosterEdits();
+        if (startedGeneration !== generationRef.current) {
             return;
         }
         retries.current.delete(key);

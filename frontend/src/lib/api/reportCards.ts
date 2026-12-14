@@ -1,4 +1,5 @@
 import { request } from "../http/request";
+import { notifyNotesDataWritten } from "../notesDataEvents";
 
 export function fetchReportCardTotals(teamId: string, sessionLabel: string) {
     const params = new URLSearchParams({ session: sessionLabel, teamId });
@@ -13,5 +14,10 @@ export function syncReportCards(body: Record<string, unknown>) {
             method: "POST",
             body,
         },
-    );
+    ).then((response) => {
+        if (response?.status !== "blocked_unassigned") {
+            notifyNotesDataWritten("totals");
+        }
+        return response;
+    });
 }

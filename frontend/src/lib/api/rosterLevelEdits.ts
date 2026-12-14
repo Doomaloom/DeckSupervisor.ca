@@ -1,4 +1,5 @@
 import { request } from "../http/request";
+import { notifyNotesDataWritten } from "../notesDataEvents";
 
 export function fetchRosterEdits(sessionId: string) {
     return request<{
@@ -9,10 +10,16 @@ export function fetchRosterEdits(sessionId: string) {
     }>(`/api/roster-edits?sessionId=${encodeURIComponent(sessionId)}`);
 }
 export function upsertRosterLevelEdit(body: Record<string, unknown>) {
-    return request<void>("/api/roster-edits/level", { method: "POST", body });
+    return request<void>("/api/roster-edits/level", { method: "POST", body }).then((response) => {
+        notifyNotesDataWritten("roster-edits");
+        return response;
+    });
 }
 export function upsertRosterStudentLevelEdit(body: Record<string, unknown>) {
-    return request<void>("/api/roster-edits/student", { method: "POST", body });
+    return request<void>("/api/roster-edits/student", { method: "POST", body }).then((response) => {
+        notifyNotesDataWritten("roster-edits");
+        return response;
+    });
 }
 export function deleteRosterStudentLevelEdit(
     sessionId: string,
@@ -22,6 +29,9 @@ export function deleteRosterStudentLevelEdit(
     const params = new URLSearchParams({ sessionId, code, studentNameHash });
     return request<void>(`/api/roster-edits/student?${params.toString()}`, {
         method: "DELETE",
+    }).then((response) => {
+        notifyNotesDataWritten("roster-edits");
+        return response;
     });
 }
 // Saves the class level (an empty level clears the class edit) and removes
@@ -31,5 +41,8 @@ export function setRosterClassLevel(body: {
     code: string;
     level: string;
 }) {
-    return request<void>("/api/roster-edits/class", { method: "POST", body });
+    return request<void>("/api/roster-edits/class", { method: "POST", body }).then((response) => {
+        notifyNotesDataWritten("roster-edits");
+        return response;
+    });
 }

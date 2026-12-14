@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { showAppNotice } from "../../../../lib/browser/appNotice";
-import { createSessionReport, deleteSessionReport, updateSessionReport, } from "../../../../lib/serverApi";
+import type { StaffEntriesTransport } from "../staffEntriesTransport";
 import type { ReportItem, SessionReportData, TabKey } from "../types";
 import { createEmptyReportData, defaultReportTitle, normalizeReportData, } from "../utils/reportData";
 import { buildReportExportPayload } from "../utils/reportExport";
-import { buildStorageKey, saveJson } from "../utils/storage";
 import { useReportInstructorOptions } from "./useReportInstructorOptions";
-
-const createId = () =>
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 type UseSessionReportsArgs = {
     activeTab: TabKey;
@@ -22,6 +16,8 @@ type UseSessionReportsArgs = {
     userId: string | null;
     accessMode: string | null | undefined;
     instructorNames: string[];
+    generation: number;
+    transport: StaffEntriesTransport | null;
 };
 
 export function useSessionReports({
@@ -34,7 +30,11 @@ export function useSessionReports({
     userId,
     accessMode,
     instructorNames,
+    generation,
+    transport,
 }: UseSessionReportsArgs) {
+    const generationRef = useRef(generation);
+    generationRef.current = generation;
     const [reports, setReports] = useState<ReportItem[]>([]);
     const [activeReportId, setActiveReportId] = useState("");
     const [reportTitle, setReportTitle] = useState("");
@@ -128,7 +128,7 @@ export function useSessionReports({
             if (activeTab !== "report") {
                 return true;
             }
-            if (!sessionId || !selectedReport || !canEditSelectedReport) {
+            if (!sessionId || !selectedReport || !canEditSelectedReport || !transport) {
                 return true;
             }
             if (revisionToSave <= lastSavedReportRevision) {
@@ -136,43 +136,20 @@ export function useSessionReports({
             }
 
             const nextTitle = reportTitle.trim() || "Untitled report";
-            const nowIso = new Date().toISOString();
+            const startedGeneration = generationRef.current;
 
-            if (isGuest) {
-                const nextReports = reports
-                    .map((item) =>
-                        item.id === selectedReport.id
-                            ? {
-                                ...item,
-                                title: nextTitle,
-                                reportData: reportDraft,
-                                updatedAt: nowIso,
-                            }
-                            : item
-                    )
-                    .sort((a, b) =>
-                        new Date(b.updatedAt).getTime() -
-                        new Date(a.updatedAt).getTime()
-                    );
-                setReports(nextReports);
-                saveJson(buildStorageKey(sessionId, "report"), nextReports);
-                setLastSavedReportRevision((previous) =>
-                    Math.max(previous, revisionToSave)
-                );
-                setReportStatus(
-                    `Saved locally at ${new Date(nowIso).toLocaleTimeString()}`,
-                );
-                return true;
-            }
-
-            let data;
+            let outcome;
             try {
-                const result = await updateSessionReport(selectedReport.id, {
+                outcome = await transport.saveReport({
+                    id: selectedReport.id,
                     title: nextTitle,
-                    report_data: reportDraft,
+                    reportData: reportDraft,
+                    currentReports: reports,
                 });
-                data = result.report;
             } catch (error) {
+                if (startedGeneration !== generationRef.current) {
+                    return false;
+                }
                 setReportStatus(
                     `Autosave failed: ${error instanceof Error ? error.message : "Unknown error"
                     }`,
@@ -180,16 +157,19 @@ export function useSessionReports({
                 return false;
             }
 
-            const updatedAt = data?.updated_at ?? nowIso;
+            if (startedGeneration !== generationRef.current) {
+                return false;
+            }
+
             setReports((current) =>
                 current
                     .map((item) =>
                         item.id === selectedReport.id
                             ? {
                                 ...item,
-                                title: data?.title ?? nextTitle,
+                                title: outcome.title,
                                 reportData: reportDraft,
-                                updatedAt,
+                                updatedAt: outcome.updatedAt,
                             }
                             : item
                     )
@@ -198,25 +178,23 @@ export function useSessionReports({
                         new Date(a.updatedAt).getTime()
                     )
             );
-            setReportTitle(data?.title ?? nextTitle);
+            setReportTitle(outcome.title);
             setLastSavedReportRevision((previous) =>
                 Math.max(previous, revisionToSave)
             );
-            setReportStatus(
-                `Saved at ${new Date(updatedAt).toLocaleTimeString()}`,
-            );
+            setReportStatus(outcome.status);
             return true;
         },
         [
             activeTab,
             canEditSelectedReport,
-            isGuest,
             lastSavedReportRevision,
             reportDraft,
             reportTitle,
             reports,
             selectedReport,
             sessionId,
+            transport,
         ],
     );
 
@@ -235,7 +213,7 @@ export function useSessionReports({
     );
 
     const handleCreateReport = useCallback(async () => {
-        if (!sessionId || !canCreateReports) {
+        if (!sessionId || !canCreateReports || !transport) {
             return;
         }
 
@@ -244,40 +222,24 @@ export function useSessionReports({
         }
         if (!(await persistReport(reportRevision))) return;
 
-        const nowIso = new Date().toISOString();
+        if (!isGuest && !userId) {
+            return;
+        }
         const title = defaultReportTitle();
         const nextReportData = createEmptyReportData(instructorNames);
+        const startedGeneration = generationRef.current;
 
-        if (isGuest) {
-            const entry: ReportItem = {
-                id: createId(),
-                createdAt: nowIso,
-                updatedAt: nowIso,
+        let outcome;
+        try {
+            outcome = await transport.createReport({
                 title,
                 reportData: nextReportData,
-                authorName: "Guest",
-                sessionContext: currentSessionContext || undefined,
-            };
-            const next = [entry, ...reports];
-            setReports(next);
-            saveJson(buildStorageKey(sessionId, "report"), next);
-            hydrateReportSelection(entry);
-            setReportStatus("Saved locally");
-            return;
-        }
-
-        if (!userId) {
-            return;
-        }
-        let data;
-        try {
-            const result = await createSessionReport({
-                session_id: sessionId,
-                title,
-                report_data: nextReportData,
+                currentReports: reports,
             });
-            data = result.report;
         } catch (error) {
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             showAppNotice(
                 `Failed to create report: ${error instanceof Error ? error.message : "Unknown error"
                 }`,
@@ -285,39 +247,31 @@ export function useSessionReports({
             );
             return;
         }
-
-        const entry: ReportItem = {
-            id: data.id,
-            createdAt: data.created_at,
-            updatedAt: data.updated_at ?? data.created_at,
-            title: data.title ?? "Untitled report",
-            reportData: normalizeReportData(data.report_data, instructorNames),
-            createdBy: data.created_by,
-            authorName: "You",
-            sessionContext: currentSessionContext || undefined,
-        };
+        if (!outcome || startedGeneration !== generationRef.current) {
+            return;
+        }
 
         setReports((current) => [
-            entry,
-            ...current.filter((item) => item.id !== entry.id),
+            outcome.entry,
+            ...current.filter((item) => item.id !== outcome.entry.id),
         ]);
-        hydrateReportSelection(entry);
-        setReportStatus("Saved");
+        hydrateReportSelection(outcome.entry);
+        setReportStatus(outcome.status);
     }, [
         canCreateReports,
         hydrateReportSelection,
         instructorNames,
         isGuest,
         persistReport,
-        currentSessionContext,
         reportRevision,
         reports,
         sessionId,
+        transport,
         userId,
     ]);
 
     const handleDeleteReport = useCallback(async () => {
-        if (!sessionId || !selectedReport || !canEditSelectedReport) {
+        if (!sessionId || !selectedReport || !canEditSelectedReport || !transport) {
             return;
         }
         if (reportSaveTimerRef.current !== null) {
@@ -328,24 +282,21 @@ export function useSessionReports({
             return;
         }
 
-        if (isGuest) {
-            const next = reports.filter((item) =>
-                item.id !== selectedReport.id
-            );
-            setReports(next);
-            saveJson(buildStorageKey(sessionId, "report"), next);
-            hydrateReportSelection(next[0] ?? null);
-            return;
-        }
-
+        const startedGeneration = generationRef.current;
         try {
-            await deleteSessionReport(selectedReport.id);
+            await transport.deleteReport(selectedReport.id, reports);
         } catch (error) {
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             showAppNotice(
                 `Failed to delete report: ${error instanceof Error ? error.message : "Unknown error"
                 }`,
                 "error",
             );
+            return;
+        }
+        if (startedGeneration !== generationRef.current) {
             return;
         }
 
@@ -355,12 +306,12 @@ export function useSessionReports({
     }, [
         canEditSelectedReport,
         hydrateReportSelection,
-        isGuest,
         persistReport,
         reportRevision,
         reports,
         selectedReport,
         sessionId,
+        transport,
     ]);
 
     const handleExportReport = useCallback(async () => {

@@ -11,12 +11,13 @@ import { useCurrentTerm } from "../../../app/useCurrentTerm";
 import { applySchematicAssignments, getSessionTermLabel, type SavedSchematicAssignments, syncReportCardsForDay, } from "../../../lib/api/reportCardSync";
 
 
-import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../lib/api/rosterEdits";
+import { applyPersistedLevelEdits, hashStudentNames, } from "../../../lib/api/rosterEdits";
 
-import { fetchReportCardTotals } from "../../../lib/serverApi";
+import { loadRosterEdits } from "../../../state/api/rosterEdits";
 import { isSupersededRead } from "../../../state/api/sessionsLoader";
 import { loadSchematic } from "../../../state/api/schematicsLoader";
 import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
+import { invalidateTotals, loadReportCardTotals } from "../../../state/api/totals";
 
 import { useDay } from "../../../app/DayContext";
 
@@ -65,6 +66,10 @@ export function useReportCardsLogic() {
     }, [accountType, selectedDay, sessionId]);
 
     useEffect(() => {
+        appliedEditsKey.current = "";
+    }, [generation]);
+
+    useEffect(() => {
         if (
             accountType === "full_time" || !sessionId || isGuest ||
             students.length === 0
@@ -74,15 +79,16 @@ export function useReportCardsLogic() {
 
         let active = true;
         const applyEdits = async () => {
-            const [rosterEdits, studentEdits] = await Promise.all([
-                fetchRosterLevelEdits(sessionId),
-                fetchRosterStudentEdits(sessionId),
-            ]);
+            const { rosterEdits = [], studentEdits = [] } = await loadRosterEdits(
+                scopeOf(),
+                sessionId,
+            );
             if (!active) {
                 return;
             }
 
             const editsKey = JSON.stringify({
+                generation,
                 sessionId,
                 rosterEdits,
                 studentEdits,
@@ -115,6 +121,9 @@ export function useReportCardsLogic() {
         };
 
         void applyEdits().catch((error) => {
+            if (isSupersededRead(error)) {
+                return;
+            }
             console.error(
                 "Failed to apply roster level edits to report cards",
                 error,
@@ -124,7 +133,7 @@ export function useReportCardsLogic() {
         return () => {
             active = false;
         };
-    }, [accountType, isGuest, selectedDay, sessionId, students]);
+    }, [accountType, generation, isGuest, scopeOf, selectedDay, sessionId, students]);
 
     useEffect(() => {
         if (accountType !== "full_time") {
@@ -139,10 +148,12 @@ export function useReportCardsLogic() {
         }
 
         let active = true;
+        setEmployeeTotals([]);
         const loadEmployeeTotals = async () => {
             setEmployeeTotalsLoading(true);
             try {
-                const response = await fetchReportCardTotals(
+                const response = await loadReportCardTotals(
+                    scopeOf(),
                     currentTeamId,
                     currentTerm.label,
                 );
@@ -153,20 +164,31 @@ export function useReportCardsLogic() {
                     buildEmployeeReportCardSummaries(response.totals ?? []),
                 );
             } catch (error) {
+                if (isSupersededRead(error)) {
+                    if (active) {
+                        setEmployeeTotals([]);
+                    }
+                    return;
+                }
                 console.error(
                     "Failed to load full-time report card totals",
                     error,
                 );
-                setEmployeeTotals([]);
+                if (active) {
+                    setEmployeeTotals([]);
+                }
+            } finally {
+                if (active) {
+                    setEmployeeTotalsLoading(false);
+                }
             }
-            setEmployeeTotalsLoading(false);
         };
 
         void loadEmployeeTotals();
         return () => {
             active = false;
         };
-    }, [accountType, currentTeamId, currentTerm?.label]);
+    }, [accountType, currentTeamId, currentTerm?.label, generation, scopeOf]);
 
     // A roster upload carries no instructors, so read them from the saved Schematic
     // instead of relying on this browser having visited Schematic or Rosters.
@@ -253,6 +275,7 @@ export function useReportCardsLogic() {
             return;
         }
 
+        let active = true;
         const sync = async () => {
             const result = await syncReportCardsForDay({
                 day: selectedDay,
@@ -260,6 +283,12 @@ export function useReportCardsLogic() {
                 sessionLabel,
                 teamId: currentSession?.team_id ?? null,
             });
+            if (result.status !== "blocked_unassigned") {
+                invalidateTotals();
+            }
+            if (!active) {
+                return;
+            }
             if (result.status === "blocked_unassigned") {
                 setSyncWarning(
                     "Report card totals were not saved because some students are missing instructor assignments. Assign instructors in Schematic and save, then return to Report Cards.",
@@ -270,11 +299,17 @@ export function useReportCardsLogic() {
         };
 
         void sync().catch((error) => {
+            if (!active) {
+                return;
+            }
             console.error("Failed to sync report card totals", error);
             setSyncWarning(
                 "Failed to sync report card totals. Please try again.",
             );
         });
+        return () => {
+            active = false;
+        };
     }, [
         accountType,
         access.mode,
