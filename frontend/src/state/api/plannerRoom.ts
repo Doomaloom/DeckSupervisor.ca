@@ -17,17 +17,38 @@ export const ROOM_POLL_INTERVAL_MS = 4000;
 
 export type RoomPollHandlers<T> = {
     read: () => Promise<T>;
+    /**
+     * Version of an answer. Polls overlap (no in-flight guard): an answer at the SAME version as one already
+     * applied that belongs to an OLDER request is dropped, because the newer request has already shown
+     * fresher participants, last-seen times and host rights at that version.
+     */
+    versionOf?: (result: T) => number | undefined;
     onResult: (result: T) => void;
     onFailure: (error: unknown) => void;
 };
 
-export function startRoomPoll<T>({ read, onResult, onFailure }: RoomPollHandlers<T>): () => void {
+export function startRoomPoll<T>({ read, versionOf, onResult, onFailure }: RoomPollHandlers<T>): () => void {
     let active = true;
+    let requestSequence = 0;
+    let appliedSequence = 0;
+    let appliedVersion: number | null = null;
     const sync = async () => {
+        requestSequence += 1;
+        const sequence = requestSequence;
         try {
             const result = await read();
             if (!active) {
                 return;
+            }
+            if (versionOf) {
+                const version = versionOf(result);
+                if (typeof version === "number") {
+                    if (appliedVersion === version && sequence < appliedSequence) {
+                        return;
+                    }
+                    appliedVersion = version;
+                    appliedSequence = Math.max(appliedSequence, sequence);
+                }
             }
             onResult(result);
         } catch (error) {

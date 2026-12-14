@@ -196,6 +196,7 @@ export function usePlannerShareSession({
         }
         return startRoomPoll({
             read: () => fetchPlannerShare(shareCode, shareParticipantId),
+            versionOf: (response) => (response as { session?: { version: number } }).session?.version,
             onResult: (response) => {
                 applySharedSession(response.session);
                 setError("");

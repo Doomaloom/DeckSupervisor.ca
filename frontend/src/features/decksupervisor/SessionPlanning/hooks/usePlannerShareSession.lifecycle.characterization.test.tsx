@@ -375,8 +375,7 @@ describe("account switch (row 1: the identity registry ends the room view)", () 
 });
 
 describe("version and ordering of poll answers", () => {
-    // KNOWN DEFECT (plan: Planner fixes)
-    it("KNOWN DEFECT (plan: Planner fixes): two overlapping polls at the SAME version: the older request answering last puts the older participant list back", async () => {
+    it("two overlapping polls at the SAME version: the older request answering last does not put the older participant list back", async () => {
         member();
         const { result } = mount();
         await flush();
@@ -386,7 +385,62 @@ describe("version and ordering of poll answers", () => {
         await respond(1, json({ session: newer }));
         expect(result.current.shareSession?.participants).toHaveLength(3);
         await respond(0, json({ session: older }));
+        expect(result.current.shareSession?.participants).toHaveLength(3);
+    });
+
+    it("in order, same version: each fresh answer updates participants, last-seen and the host", async () => {
+        member();
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession({ version: 5, participants: [person("host-1", "Fake Host", true), person("guest-1", "Fake Guest")] }) }));
+        expect(result.current.isShareHost).toBe(false);
+        await tick(4000);
+        const withJoin = shareSession({ version: 5, participants: [person("host-1", "Fake Host", true), person("guest-1", "Fake Guest"), person("guest-2", "Joined Later")] });
+        withJoin.participants[1] = { ...withJoin.participants[1], lastSeenAt: "later" };
+        await respond(1, json({ session: withJoin }));
+        expect(result.current.shareSession?.participants.map((p) => p.id)).toEqual(["host-1", "guest-1", "guest-2"]);
+        expect(result.current.shareSession?.participants[1].lastSeenAt).toBe("later");
+        await tick(4000);
+        // host transfer without a version change
+        const transferred = shareSession({ version: 5, hostParticipantId: "guest-1", participants: [person("host-1", "Fake Host"), { ...person("guest-1", "Fake Guest"), isHost: true, isGuest: false }] });
+        await respond(2, json({ session: transferred }));
+        expect(result.current.isShareHost).toBe(true);
+        expect(result.current.shareNotice).toBe("You are hosting this shared planner.");
+    });
+
+    it("an older same-version answer is dropped only against a NEWER request: a later request at the same version is applied", async () => {
+        member();
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession({ version: 5, participants: [person("host-1", "Fake Host", true)] }) }));
+        await tick(4000);
+        await respond(1, json({ session: shareSession({ version: 5 }) }));
         expect(result.current.shareSession?.participants).toHaveLength(2);
+    });
+
+    it("a host keeps unsaved local edits of overrides, phone and cc email when a same-version answer arrives", async () => {
+        store.set("plannerShareParticipant:ABC123", "host-1");
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession({ version: 5 }) }));
+        act(() => { result.current.setSharePhoneNumber("555-0199"); result.current.setShareLocationOverrides({ "Pool A": "Unsaved" }); });
+        await tick(4000);
+        await respond(1, json({ session: shareSession({ version: 5 }) }));
+        expect(result.current.sharePhoneNumber).toBe("555-0199");
+        expect(result.current.shareLocationOverrides).toEqual({ "Pool A": "Unsaved" });
+    });
+
+    it("a request sequence belongs to one room view: after a code change the first answer of the new room is applied even at the old version", async () => {
+        member("ABC123", "guest-1");
+        member("XYZ789", "guest-7");
+        const { result, rerender } = mount("?share=abc123");
+        await flush();
+        await respond(0, json({ session: shareSession({ version: 5 }) }));
+        rerender({ s: "?share=xyz789" });
+        await flush();
+        await respond(1, json({ session: shareSession({ code: "XYZ789", marker: "other", version: 5 }) }));
+        expect(markers().at(-1)).toBe("other");
+        expect(result.current.shareSession?.code).toBe("XYZ789");
     });
 
     it("a new room starting at version 1 is applied after a room that reached 9 (the version belongs to the room view)", async () => {
