@@ -4,15 +4,12 @@ import { useCurrentTerm } from "../../../../app/useCurrentTerm";
 import { getExtractedClassesForScope, onExtractedClassesUpdated, } from "../../../../lib/extractedClassesStorage";
 import { fetchSchematics, fetchTeamSessions } from "../../../../lib/serverApi";
 import { getStudentsForDay, onStudentsUpdated } from "../../../../lib/storage";
-import { extractStartTime } from "../../../../lib/time";
 import { dayNames, SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../../shared/schedule/constants";
 import { buildTimeLabels, timeToMinutes } from "../../../../shared/schedule/time";
-import { compareSessionDays, sortSessionDays, } from "../../../../shared/session/sessionDays";
+import { sortSessionDays, } from "../../../../shared/session/sessionDays";
 import { formatMiniSessionTitle, getYearFromDate, } from "../../../../shared/session/sessionLabels";
 import { getEffectiveSourceLocations, normalizeSessionLocationKey, } from "../../../../shared/session/sourceLocations";
 import type { ExtractedClass, Student } from "../../../../types/app";
-import type { RosterListItem } from "../../Rosters/types";
-import { buildRosterGroups, filterRosterItems } from "../../Rosters/utils";
 import type { Course } from "../types";
 import { normalizeCourseCodeForCompare } from "../utils/courseCode";
 
@@ -38,10 +35,6 @@ type SchematicPayload = {
 type SchematicRow = {
     session_id: string;
     data: { codes?: string[]; instructors?: string[] } | null;
-};
-
-type FullTimeRosterItem = RosterListItem & {
-    day: string;
 };
 
 function normalizeLocation(value: string | null | undefined) {
@@ -621,77 +614,6 @@ export function useFullTimeSchematicView(enabled: boolean) {
         selectedSession?.start_date,
     ]);
 
-    const fullTimeRosterItems = useMemo<FullTimeRosterItem[]>(() => {
-        const allowedDays = new Set(
-            termSessions.map((session) => session.session_day).filter(Boolean),
-        );
-        const next: FullTimeRosterItem[] = [];
-
-        Object.entries(studentsByDay).forEach(([day, students]) => {
-            if (!allowedDays.has(day) || students.length === 0) {
-                return;
-            }
-            const groups = buildRosterGroups(students);
-            groups.forEach((roster) => {
-                next.push({
-                    day,
-                    roster,
-                    isCustom: false,
-                });
-            });
-        });
-
-        return next.sort((left, right) => {
-            if (left.day !== right.day) {
-                return compareSessionDays(left.day, right.day);
-            }
-            const leftTime = extractStartTime(left.roster.time);
-            const rightTime = extractStartTime(right.roster.time);
-            if (leftTime !== rightTime) {
-                return leftTime.localeCompare(rightTime);
-            }
-            return left.roster.serviceName.localeCompare(
-                right.roster.serviceName,
-                "en",
-                { sensitivity: "base" },
-            );
-        });
-    }, [studentsByDay, termSessions]);
-
-    const fullTimeRosterDayOptions = useMemo(() => {
-        return sortSessionDays(
-            Array.from(new Set(fullTimeRosterItems.map((item) => item.day))),
-        );
-    }, [fullTimeRosterItems]);
-
-    const fullTimeRosterLevelOptions = useMemo(() => {
-        const levels = new Set<string>();
-        fullTimeRosterItems.forEach((item) => {
-            if (item.roster.serviceName) {
-                levels.add(item.roster.serviceName);
-            }
-        });
-        return Array.from(levels).sort((left, right) =>
-            left.localeCompare(right, "en", { sensitivity: "base" })
-        );
-    }, [fullTimeRosterItems]);
-
-    const filterFullTimeRosters = (
-        dayFilter: string,
-        levelFilter: string,
-        searchQuery: string,
-    ) => {
-        const dayFiltered = dayFilter
-            ? fullTimeRosterItems.filter((item) => item.day === dayFilter)
-            : fullTimeRosterItems;
-        return filterRosterItems(
-            dayFiltered,
-            "",
-            levelFilter,
-            searchQuery,
-        ) as FullTimeRosterItem[];
-    };
-
     return {
         loadingSessions,
         loadingSchematics,
@@ -702,7 +624,6 @@ export function useFullTimeSchematicView(enabled: boolean) {
         selectedLocationKey,
         setSelectedLocationKey,
         selectedSession,
-        selectedSessionSchematic,
         hasDbSchematic,
         hasExtractedClassesForLocation,
         hasMappedSchematicColumns,
@@ -714,9 +635,5 @@ export function useFullTimeSchematicView(enabled: boolean) {
         scheduleHeightRem,
         scheduleStartMinutes,
         schematicSessionLabel,
-        fullTimeRosterItems,
-        fullTimeRosterDayOptions,
-        fullTimeRosterLevelOptions,
-        filterFullTimeRosters,
     };
 }
