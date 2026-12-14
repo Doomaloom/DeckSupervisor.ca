@@ -57,10 +57,9 @@ function Layout({ children }: LayoutProps) {
         user,
     } = useAuth();
     const { requestCsvFile } = useCsvImportFlow();
-    const { access, loading: currentSessionLoading, session: currentSession } =
+    const { loading: currentSessionLoading, session: currentSession } =
         useCurrentSession();
-    const { currentTeam, currentTeamId, loading: teamLoading } =
-        useCurrentTeam();
+    const { currentTeam, loading: teamLoading } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
