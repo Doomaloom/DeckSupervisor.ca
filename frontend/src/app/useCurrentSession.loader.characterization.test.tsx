@@ -5,7 +5,7 @@
 import React from "react";
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { signOut as clientSignOut } from "../lib/auth/authClient";
+import { refreshSession, signOut as clientSignOut } from "../lib/auth/authClient";
 import { setCurrentSessionId } from "../lib/storage/sessionStorage";
 import { type Account, createAccountBackend } from "../test/accountHarness";
 import { gate, jsonResponse, textResponse } from "../test/fakeBackend";
@@ -135,6 +135,19 @@ describe("navigation and reselection", () => {
         await settle();
         const before = reads().length;
         await act(async () => { setCurrentSessionId(A.sessionId); });
+        await settle();
+        expect(reads().length - before).toBe(2);
+    });
+});
+
+describe("same-user token refresh", () => {
+    it("a refresh that returns the same user is read again per consumer (the effect depends on the user object)", async () => {
+        backend.setServerUser(A);
+        await mount(["layout", "page"]);
+        await waitFor(() => expect(shown.page?.location).toBe("POOL-A"));
+        await settle();
+        const before = reads().length;
+        await act(async () => { await refreshSession(); });
         await settle();
         expect(reads().length - before).toBe(2);
     });
