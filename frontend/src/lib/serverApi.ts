@@ -225,17 +225,6 @@ export function fetchTeamSessions(teamId: string, select?: string) {
     );
 }
 
-export async function fetchCsvSessionCandidates(
-    file: File,
-    scope?: { teamId?: string; termSeason?: string; termYear?: number },
-) {
-    const analyzed = await fetchCsvAnalyze(file, scope);
-    return {
-        sessions: analyzed.candidates,
-        classesBySession: analyzed.extracted.classesBySession,
-    };
-}
-
 type AnalyzeCsvApiRosterStudent = {
     name: string;
     phone: string;
@@ -679,19 +668,6 @@ export function fetchPlannerShare(code: string, participantId: string) {
     );
 }
 
-export function heartbeatPlannerShare(
-    code: string,
-    body: { participantId: string },
-) {
-    return request<{ session: PlannerShareSession }>(
-        `/api/planner-shares/${encodeURIComponent(code)}/heartbeat`,
-        {
-            method: "POST",
-            body,
-        },
-    );
-}
-
 export function leavePlannerShare(
     code: string,
     body: { participantId: string },
@@ -995,29 +971,6 @@ export function searchLinkableProfiles(sessionId: string, query: string) {
         `/api/sessions/${
             encodeURIComponent(sessionId)
         }/linkable-profiles?${params}`,
-    );
-}
-export type InstructorAssignment = {
-    id: string;
-    name: string;
-    account_id: string | null;
-    account: AccountProfile | null;
-};
-export function fetchInstructorAssignments(sessionId: string) {
-    return request<{ assignments: InstructorAssignment[] }>(
-        `/api/sessions/${encodeURIComponent(sessionId)}/instructor-assignments`,
-    );
-}
-export function linkInstructorAssignment(
-    sessionId: string,
-    id: string,
-    account_id: string | null,
-) {
-    return request<{ assignments: InstructorAssignment[] }>(
-        `/api/sessions/${
-            encodeURIComponent(sessionId)
-        }/instructor-assignments/${encodeURIComponent(id)}`,
-        { method: "PATCH", body: { account_id } },
     );
 }
 
