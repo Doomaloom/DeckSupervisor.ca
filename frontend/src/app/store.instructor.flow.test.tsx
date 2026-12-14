@@ -5,18 +5,18 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAppStore } from "../../app/store";
-import { InstructorSessionProvider, useInstructorSession } from "../../features/instructor/session/InstructorSessionContext";
-import { fetchInstructorClasses, fetchInstructorSessions } from "../../lib/serverApi";
-import { authResolved, identityChanged } from "../actions";
-import { scopeSelectionsLoaded } from "../slices/selectionSlice";
-import { selectInstructorSessionsArg, projectInstructorSessions, instructorSessionsFailureText } from "./instructorSessions";
-import { pendingInstructorClassReads } from "./instructorClasses";
-import { gate, installFakeBackend, jsonResponse, textResponse } from "../../test/fakeBackend";
-import { createStoreRecorder, MARKERS } from "../../test/storeRecorder";
+import { createAppStore } from "./store";
+import { InstructorSessionProvider, useInstructorSession } from "../features/instructor/session/InstructorSessionContext";
+import { fetchInstructorClasses, fetchInstructorSessions } from "../lib/serverApi";
+import { authResolved, identityChanged } from "../state/actions";
+import { scopeSelectionsLoaded } from "../state/slices/selectionSlice";
+import { selectInstructorSessionsArg, projectInstructorSessions, instructorSessionsFailureText } from "../state/api/instructorSessions";
+import { pendingInstructorClassReads } from "../state/api/instructorClasses";
+import { gate, installFakeBackend, jsonResponse, textResponse } from "../test/fakeBackend";
+import { createStoreRecorder, MARKERS } from "../test/storeRecorder";
 
 const auth = vi.hoisted(() => ({ userId: "00000000-0000-4000-8000-00000000aaa1" }));
-vi.mock("../../app/AuthContext", () => ({ useAuth: () => ({ user: { id: auth.userId } }) }));
+vi.mock("./AuthContext", () => ({ useAuth: () => ({ user: { id: auth.userId } }) }));
 
 const USER_A = "00000000-0000-4000-8000-00000000aaa1";
 const USER_B = "00000000-0000-4000-8000-00000000bbb1";

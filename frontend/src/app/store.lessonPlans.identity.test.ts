@@ -4,13 +4,13 @@
 // empties it, that a plan of one account is never served to another (markers), that nothing of a plan reaches the store,
 // and that a same-user refresh keeps it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAppStore } from "../../app/store";
-import { fetchLessonPlan, saveLessonPlan, type LessonPlan } from "../../lib/serverApi";
-import { setStorageScope } from "../../lib/storage/storageScope";
-import { authResolved, identityChanged } from "../actions";
-import { scopeSelectionsLoaded } from "../slices/selectionSlice";
-import { gate, installFakeBackend, jsonResponse } from "../../test/fakeBackend";
-import { createStoreRecorder, MARKERS } from "../../test/storeRecorder";
+import { createAppStore } from "./store";
+import { fetchLessonPlan, saveLessonPlan, type LessonPlan } from "../lib/serverApi";
+import { setStorageScope } from "../lib/storage/storageScope";
+import { authResolved, identityChanged } from "../state/actions";
+import { scopeSelectionsLoaded } from "../state/slices/selectionSlice";
+import { gate, installFakeBackend, jsonResponse } from "../test/fakeBackend";
+import { createStoreRecorder, MARKERS } from "../test/storeRecorder";
 
 const SESSION = "00000000-0000-4000-8000-0000000000a1";
 const CLASS = "00000000-0000-4000-8000-0000000000c1";
