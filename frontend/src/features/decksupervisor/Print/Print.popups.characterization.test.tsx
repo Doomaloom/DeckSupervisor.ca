@@ -2,7 +2,7 @@
 // popup open order, Day 1 three windows, partial blocking, retry closures, payloads and error texts.
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { rosterToStudents } from "../../../lib/api";
+import { rosterToStudents } from "../../../shared/rosters/rosterProcessing";
 import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import { setStudentsForDay } from "../../../lib/storage/storage";
 import { usePrintLogic } from "./Print.logic";

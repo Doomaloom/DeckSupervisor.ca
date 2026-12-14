@@ -1,4 +1,4 @@
-import { rosterToStudents } from "../../../../lib/api";
+import { rosterToStudents } from "../../../../shared/rosters/rosterProcessing";
 import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosterPrintUpdates";
 import { getStudentsForDay } from "../../../../lib/storage/storage";
 import { buildAttendancePrintItems, buildRosterGroups } from "../../Rosters/utils";

@@ -1,9 +1,9 @@
-import type { ClassRoster, ExtractedClass } from "../types/app";
+import type { ClassRoster, ExtractedClass } from "../../types/app";
 import {
     normalizeSessionLocationKey,
     normalizeSessionLocations,
-} from "../shared/session/sourceLocations";
-import type { CsvImportDataset } from "./storage/csvImportDatasetStorage";
+} from "../session/sourceLocations";
+import type { CsvImportDataset } from "../../lib/storage/csvImportDatasetStorage";
 
 export type CsvReconcileTarget = {
     sessionDay: string;

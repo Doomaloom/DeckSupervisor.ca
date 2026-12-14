@@ -1,6 +1,6 @@
 import type { SessionRecord } from "../../../../app/useCurrentSession";
 import { getCsvImportDatasetForSession } from "../../../../lib/storage/csvImportDatasetStorage";
-import { deriveCsvDataForSession } from "../../../../lib/csvImportReconcile";
+import { deriveCsvDataForSession } from "../../../../shared/rosters/csvImportReconcile";
 import { getExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
 import { getLoadedRosterSession } from "../../../../lib/storage/loadedRosterSession";
 import { applyPersistedLevelEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";

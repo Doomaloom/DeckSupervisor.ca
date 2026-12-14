@@ -7,7 +7,7 @@ import { useCurrentTerm } from "./useCurrentTerm";
 import {
     applyLocalInstructorsToRosters,
     storeProcessedRosters,
-} from "../lib/api";
+} from "../shared/rosters/rosterProcessing";
 import { setCsvImportDatasetForSession } from "../lib/storage/csvImportDatasetStorage";
 import {
     setExtractedClassesForScope,

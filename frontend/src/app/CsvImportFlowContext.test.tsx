@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { applyLocalInstructorsToRosters } from "../lib/api";
+import { applyLocalInstructorsToRosters } from "../shared/rosters/rosterProcessing";
 import { loadSessions } from "../lib/storage/sessionStorage";
 import { getStudentsForDay, setInstructorsForDay } from "../lib/storage/storage";
 import { setStorageScope } from "../lib/storage/storageScope";
