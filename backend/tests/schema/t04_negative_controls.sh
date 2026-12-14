@@ -536,10 +536,6 @@ control "a manager cannot delete" t04_60_review_fixes.sql \
 select t_nc.weaken('public.delete_report_submission(uuid,integer)', 'v_manager := app_private.can_manage_session(v_uid, v_sub.session_id, app_private.clock());', 'v_manager := false;');
 SQL
 
-control "a manager cannot delete in an archived session" t04_60_review_fixes.sql \
-  "t04_delete but the manager may remove it (privacy removal)" <<'SQL'
-select t_nc.weaken('public.delete_report_submission(uuid,integer)', 'if v_s.archived_at is not null and not v_manager then', 'if v_s.archived_at is not null then');
-SQL
 
 control "the delete trigger allows any delete" t04_60_review_fixes.sql \
   "t04_delete a plain delete is still refused, even for the owner" <<'SQL'
@@ -583,7 +579,7 @@ SQL
 
 control "a class of another session accepted" t04_65_print_notes.sql \
   "t04_print a class of another session is the uniform denial" <<'SQL'
-select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'if not exists (select 1 from public.classes c where c.id = v_class and c.session_id = p_session and c.active) then', 'if false then');
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'select * into v_cls from public.classes c where c.id = v_class and c.session_id = p_session and c.active;', 'select * into v_cls from public.classes c where c.id = v_class and c.active;');
 SQL
 
 control "an archived session accepts an upload" t04_65_print_notes.sql \
@@ -647,19 +643,56 @@ control "anyone edits another author's note" t04_65_print_notes.sql \
 select t_nc.weaken('public.update_session_note(uuid,text,boolean)', E'v_n.author_account_id <> v_uid\n     or not', E'false\n     or not');
 SQL
 
-control "anyone deletes another author's note" t04_65_print_notes.sql \
-  "t04_note nor deletes it" <<'SQL'
-select t_nc.weaken('public.delete_session_note(uuid)', E'v_n.author_account_id <> v_uid\n     or not', E'false\n     or not');
-SQL
 
 control "an author without access edits" t04_65_print_notes.sql \
   "t04_note and cannot edit them while he holds no access" <<'SQL'
 select t_nc.weaken('public.update_session_note(uuid,text,boolean)', '     or not app_private.can_write_note(v_uid, v_n.session_id, app_private.clock()) then', '     then');
 SQL
 
-control "an author without access deletes" t04_65_print_notes.sql \
+
+control "a manager cannot remove a report from an archived session" t04_60_review_fixes.sql \
+  "t04_delete but the manager may remove it (privacy removal)" <<'SQL'
+select t_nc.weaken('public.delete_report_submission(uuid,integer)', '  if v_sub.revision is distinct from p_revision then', E'  if v_s.archived_at is not null then\n    raise exception ''the session is archived'' using errcode = ''55000'';\n  end if;\n  if v_sub.revision is distinct from p_revision then');
+SQL
+control "any account deletes a note" t04_65_print_notes.sql \
+  "t04_note nor deletes it" <<'SQL'
+select t_nc.weaken('public.delete_session_note(uuid)', 'if not (v_manager or v_author) then', 'if false then');
+SQL
+control "a manager cannot delete a note" t04_65_print_notes.sql \
+  "t04_note the responsible supervisor deletes a note of another author (manager removal)" <<'SQL'
+select t_nc.weaken('public.delete_session_note(uuid)', 'v_manager := app_private.can_manage_session(v_uid, v_n.session_id, app_private.clock());', 'v_manager := false;');
+SQL
+control "an author without access deletes a note" t04_65_print_notes.sql \
   "t04_note nor delete them" <<'SQL'
-select t_nc.weaken('public.delete_session_note(uuid)', '     or not app_private.can_write_note(v_uid, v_n.session_id, app_private.clock()) then', '     then');
+select t_nc.weaken('public.delete_session_note(uuid)', '    and app_private.can_write_note(v_uid, v_n.session_id, app_private.clock());', ';');
+SQL
+control "a note is refused to the manager in an archived session" t04_65_print_notes.sql \
+  "t04_note a manager removes a note from an archived session (privacy removal)" <<'SQL'
+select t_nc.weaken('public.delete_session_note(uuid)', '  delete from public.session_notes where id = p_note;', E'  if v_s.archived_at is not null then\n    raise exception ''the session is archived'' using errcode = ''55000'';\n  end if;\n  delete from public.session_notes where id = p_note;');
+SQL
+control "an author deletes in an archived session" t04_65_print_notes.sql \
+  "t04_note nor delete them" <<'SQL'
+select t_nc.weaken('public.delete_session_note(uuid)', 'and app_private.can_write_note(v_uid, v_n.session_id, app_private.clock());', 'and true;');
+SQL
+control "class_details code is trusted from the caller" t04_65_print_notes.sql \
+  "t04_details a class code that differs from the class row is refused (a name is not a code)" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', '(v_det ? ''code'' and v_det ->> ''code'' is distinct from v_cls.code)', 'false');
+SQL
+control "class_details level is trusted from the caller" t04_65_print_notes.sql \
+  "t04_details a level that differs from the class row is refused" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'or (v_det ? ''level'' and v_det ->> ''level'' is distinct from v_cls.level)', '');
+SQL
+control "class_details pool is trusted from the caller" t04_65_print_notes.sql \
+  "t04_details a pool that differs from the class row is refused" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'or (v_det ? ''pool'' and v_det ->> ''pool'' is distinct from (select p.name from public.centre_pools p where p.id = v_cls.pool_id))', '');
+SQL
+control "class_details start time is trusted from the caller" t04_65_print_notes.sql \
+  "t04_details a start time that differs from the class row is refused" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'or (v_det ? ''start_time'' and v_det ->> ''start_time'' is distinct from pg_catalog.to_char(v_cls.start_time, ''HH24:MI''))', '');
+SQL
+control "class_details weekday is trusted from the caller" t04_65_print_notes.sql \
+  "t04_details a weekday that differs from the session is refused" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'or (v_det ? ''weekday'' and (v_det ->> ''weekday'')::integer is distinct from v_s.weekday)', '');
 SQL
 
 race_control "submit_report counts reports under a shared lock" "report bound: one submit wins the 20th place, the other is refused" <<'SQL'

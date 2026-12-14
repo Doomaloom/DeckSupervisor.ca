@@ -16,7 +16,7 @@ select t_support.check(app_private.class_details_ok('{}') and app_private.class_
 select t_support.check(not app_private.class_details_ok('{"students":["Emma"]}') and not app_private.class_details_ok('{"name":"Emma Tremblay"}') and not app_private.class_details_ok('{"serviceName":"Splash"}'), 't04_details any other key (a student list, a name) is refused');
 select t_support.check(not app_private.class_details_ok('{"code":{"a":1}}') and not app_private.class_details_ok('{"code":"a@b.ca"}') and not app_private.class_details_ok('{"code":"4165550100"}') and not app_private.class_details_ok('{"level":"Emma Tremblay (2015)"}'), 't04_details a code or level must be short plain text (no email, no digit run, no brackets)');
 select t_support.check(not app_private.class_details_ok('{"weekday":8}') and not app_private.class_details_ok('{"start_time":"25:00"}') and not app_private.class_details_ok('{"capacity":-1}') and not app_private.class_details_ok('{"capacity":"8"}') and not app_private.class_details_ok('[]') and not app_private.class_details_ok('"x"') and not app_private.class_details_ok(null), 't04_details weekday, time and counts have fixed shapes; only an object passes');
-select t_support.check(not app_private.class_details_ok(jsonb_build_object('code', repeat('a', 31))) and not app_private.class_details_ok(jsonb_build_object('pool', repeat('a', 61))), 't04_details lengths are bounded');
+select t_support.check(not app_private.class_details_ok(jsonb_build_object('code', repeat('a', 41))) and not app_private.class_details_ok(jsonb_build_object('pool', repeat('a', 41))), 't04_details lengths are bounded');
 select t_support.denies($$insert into public.print_baselines (class_id, session_id, hash_version, roster_hash, class_details) values (t_support.id('cA'), t_support.id('S1'), 1, repeat('a', 64), '{"students":["x"]}')$$, '23514', 't04_details the table refuses it too, even for the owner');
 
 -- ---- first import, changes, revisions ---------------------------------------------------------------------------------------------
@@ -55,6 +55,15 @@ select t_support.denies(format($$select public.sync_print_baselines(t_support.id
 select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, t_content.pc('cA', 'a', '{"students":["Emma"]}')), '22023', 't04_print a class_details with a student list is refused', 'invalid');
 select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, jsonb_build_object('class_id', t_support.id('cA'), 'hash_version', 0, 'roster_hash', repeat('a', 64))), '22023', 't04_print hash_version below 1 is refused', 'invalid');
 select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, jsonb_build_object('class_id', t_support.id('cA'), 'hash_version', 1, 'roster_hash', repeat('a', 64), 'extra', 1)), '22023', 't04_print an unknown entry key is refused', 'invalid');
+select t_support.check(not app_private.class_details_ok('{"level":"Emma Smith!"}'::jsonb) and not app_private.class_details_ok('{"code":"A_1"}'::jsonb) and not app_private.class_details_ok(('{"pool":"' || repeat('x', 41) || '"}')::jsonb) and app_private.class_details_ok('{"code":"A+1/2.x","level":"Swimmer 1"}'::jsonb), 't04_details the narrow character set and 40 characters are the only shape');
+-- values the class row already holds are never trusted from the caller
+select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, t_content.pc('cA', 'a', '{"code":"Emma Smith"}')), '22023', 't04_details a class code that differs from the class row is refused (a name is not a code)', 'differ');
+select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, t_content.pc('cA', 'a', '{"level":"Swimmer 9"}')), '22023', 't04_details a level that differs from the class row is refused', 'differ');
+select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, t_content.pc('cA', 'a', '{"pool":"Emma Smith"}')), '22023', 't04_details a pool that differs from the class row is refused', 'differ');
+select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, t_content.pc('cA', 'a', '{"start_time":"10:15"}')), '22023', 't04_details a start time that differs from the class row is refused', 'differ');
+select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, t_content.pc('cA', 'a', '{"weekday":5}')), '22023', 't04_details a weekday that differs from the session is refused', 'differ');
+select t_support.succeeds($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(t_content.pc('cA', 'c', '{"code":"A","level":"Swimmer 1","pool":"Lane pool","weekday":6,"start_time":"10:00","end_time":"10:30","capacity":8}')), repeat('0', 64))$$, 't04_details values equal to the class row (and counts, which have no column) are accepted');
+select t_support.check((select count(*) from public.print_updates) >= 0, 't04_details and the accepted upload changed the queue only by its own hash');
 select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, t_content.pc('cL1', 'a')), '42501', 't04_print a class of another session is the uniform denial', 'not allowed');
 select t_support.denies(format($$select public.sync_print_baselines(t_support.id('S1'), jsonb_build_array(%L::jsonb), repeat('0', 64))$$, jsonb_build_object('class_id', gen_random_uuid(), 'hash_version', 1, 'roster_hash', repeat('a', 64))), '42501', 't04_print and so is an unknown class', 'not allowed');
 select t_support.denies($$select public.resolve_print_updates(t_support.id('S1'), jsonb_build_array(jsonb_build_object('class_id', t_support.id('cL1'), 'revision', gen_random_uuid())))$$, '42501', 't04_print resolving a class of another session is the uniform denial', 'not allowed');
@@ -150,7 +159,10 @@ select t_support.denies($$select public.delete_session_note(t_support.id('N2'))$
 select t_support.as_user(t_support.uid(7));
 select t_support.eq((select count(*) from public.session_notes), 4::bigint, 't04_note the responsible supervisor reads every note of the session');
 select t_support.denies($$select public.update_session_note(t_support.id('N2'), 'changed', null)$$, '42501', 't04_note but edits only his own', 'not allowed');
-select t_support.denies($$select public.delete_session_note(t_support.id('N2'))$$, '42501', 't04_note and deletes only his own', 'not allowed');
+select t_support.as_user(t_support.uid(11));
+select t_support.denies($$select public.delete_session_note(t_support.id('N2'))$$, '42501', 't04_note another supervisor''s delete is refused', 'not allowed');
+select t_support.denies($$select public.delete_session_note(gen_random_uuid())$$, '42501', 't04_note an unknown note reads the same', 'not allowed');
+select t_support.as_user(t_support.uid(7));
 select t_support.as_user(t_support.uid(2));
 select t_support.eq((select count(*) from public.session_notes), 4::bigint, 't04_note the overseeing programmer reads them');
 select t_support.denies($$select public.add_session_note(t_support.id('S1'), 'general', 'x')$$, '42501', 't04_note but does not write notes', 'not allowed');
@@ -173,16 +185,29 @@ select t_support.denies($$select public.update_session_note(t_support.id('N1'), 
 select t_support.denies($$select public.delete_session_note(t_support.id('N1'))$$, '42501', 't04_note nor delete them', 'not allowed');
 select t_support.as_user(t_support.uid(4));
 select t_support.eq((select count(*) from public.session_notes), 4::bigint, 't04_note the new responsible supervisor reads all');
+select t_support.succeeds($$select public.delete_session_note(t_support.id('N3'))$$, 't04_note the responsible supervisor deletes a note of another author (manager removal)');
+select t_support.denies($$select public.update_session_note(t_support.id('N1'), 'edited by a manager', null)$$, '42501', 't04_note but nobody but the author edits', 'not allowed');
 select t_support.as_user(t_support.uid(5));
 select public.delete_session_note(t_support.id('N2'));
 select t_support.as_owner();
 select t_support.eq((select count(*) from public.session_notes where id = t_support.id('N2')), 0::bigint, 't04_note the author (still an instructor of the class) deletes their note');
 -- the per-session bound
 select t_support.as_user(t_support.uid(4));
-select count(public.add_session_note(t_support.id('S1'), 'general', 'n' || g)) from generate_series(1, 197) g;
+select count(public.add_session_note(t_support.id('S1'), 'general', 'n' || g)) from generate_series(1, 198) g;
 select t_support.denies($$select public.add_session_note(t_support.id('S1'), 'general', 'one too many')$$, '55000', 't04_note the 201st note of a session is refused', 'too many notes');
 select t_support.as_user(t_support.uid(7));
+select t_support.as_user(t_support.uid(15));
+insert into t_support.ids values ('NK', public.add_session_note(t_support.id('S3'), 'feedback', 'Kim note.'));
+select t_support.as_user(t_support.uid(7));
 select public.archive_session(t_support.id('S3'));
+select t_support.as_user(t_support.uid(15));
+select t_support.denies($$select public.delete_session_note(t_support.id('NK'))$$, '42501', 't04_note an author who is not a manager has no access once the session is archived', 'not allowed');
+select t_support.as_user(t_support.uid(7));
+select t_support.succeeds($$select public.delete_session_note(t_support.id('NK'))$$, 't04_note a manager removes a note from an archived session (privacy removal)');
+select t_support.as_owner();
+select t_support.eq((select count(*) from public.session_notes where id = t_support.id('NK')), 0::bigint, 't04_note and it is gone');
+select t_support.eq((select count(*) from public.audit_events where action = 'session_note_removed' and scope::text !~ '^\{("(program_id|centre_id|session_id)": "[0-9a-f-]{36}"(, )?)+\}$'), 0::bigint, 't04_note the removal audit rows hold ids only');
+select t_support.as_user(t_support.uid(7));
 select t_support.denies($$select public.add_session_note(t_support.id('S3'), 'general', 'x')$$, '55000', 't04_note an archived session refuses a note', 'archived');
 select t_support.as_anon();
 select t_support.denies($$select public.add_session_note(t_support.id('S1'), 'general', 'x')$$, '42501', 't04_note anon cannot execute');

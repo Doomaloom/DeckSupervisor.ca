@@ -22,9 +22,9 @@ begin
   end if;
   for v_k, v_v in select e.key, e.value from pg_catalog.jsonb_each(p_details) e loop
     if v_k = 'code' then
-      if pg_catalog.jsonb_typeof(v_v) <> 'string' or (v_v #>> '{}') !~ '^[A-Za-z0-9 ._/+-]{1,30}$' or (v_v #>> '{}') ~ '[0-9]{7,}' then return false; end if;
+      if pg_catalog.jsonb_typeof(v_v) <> 'string' or (v_v #>> '{}') !~ '^[A-Za-z0-9 +/.-]{1,40}$' or (v_v #>> '{}') ~ '[0-9]{7,}' then return false; end if;
     elsif v_k in ('level', 'pool') then
-      if pg_catalog.jsonb_typeof(v_v) <> 'string' or (v_v #>> '{}') !~ '^[A-Za-z0-9 ._/+-]{1,60}$' or (v_v #>> '{}') ~ '[0-9]{7,}' then return false; end if;
+      if pg_catalog.jsonb_typeof(v_v) <> 'string' or (v_v #>> '{}') !~ '^[A-Za-z0-9 +/.-]{1,40}$' or (v_v #>> '{}') ~ '[0-9]{7,}' then return false; end if;
     elsif v_k = 'weekday' then
       if pg_catalog.jsonb_typeof(v_v) <> 'number' or (v_v #>> '{}') !~ '^[1-7]$' then return false; end if;
     elsif v_k in ('start_time', 'end_time') then

@@ -26,6 +26,8 @@ declare
   v_hash text;
   v_version smallint;
   v_abs record;
+  v_cls public.classes;
+  v_det jsonb;
 begin
   select * into v_s from public.sessions s where s.id = p_session for update;
   if v_uid is null or not found or not app_private.can_open_supervisor(v_uid, p_session, app_private.clock()) then
@@ -57,8 +59,19 @@ begin
     end if;
     v_seen := v_seen || v_class;
     -- a class of another session, or an unknown or inactive one: the uniform denial
-    if not exists (select 1 from public.classes c where c.id = v_class and c.session_id = p_session and c.active) then
+    select * into v_cls from public.classes c where c.id = v_class and c.session_id = p_session and c.active;
+    if not found then
       raise exception 'not allowed' using errcode = '42501';
+    end if;
+    -- values that the class row already holds are never trusted from the caller: a differing value is refused
+    v_det := coalesce(v_el -> 'class_details', '{}'::jsonb);
+    if (v_det ? 'code' and v_det ->> 'code' is distinct from v_cls.code)
+       or (v_det ? 'level' and v_det ->> 'level' is distinct from v_cls.level)
+       or (v_det ? 'start_time' and v_det ->> 'start_time' is distinct from pg_catalog.to_char(v_cls.start_time, 'HH24:MI'))
+       or (v_det ? 'end_time' and v_det ->> 'end_time' is distinct from pg_catalog.to_char(v_cls.end_time, 'HH24:MI'))
+       or (v_det ? 'weekday' and (v_det ->> 'weekday')::integer is distinct from v_s.weekday)
+       or (v_det ? 'pool' and v_det ->> 'pool' is distinct from (select p.name from public.centre_pools p where p.id = v_cls.pool_id)) then
+      raise exception 'class details differ from the class' using errcode = '22023';
     end if;
   end loop;
   if p_empty_hash is null and exists (
@@ -228,6 +241,10 @@ begin
 end
 $$;
 
+-- Delete: the author while still holding the writing access, or whoever passes can_manage_session for the
+-- note's session at any time, including an archived session (privacy removal: a substitute's note could
+-- otherwise never be removed once their window ended). Nobody but the author edits. An author who is not a
+-- manager has no access once the session is archived, so that case is the uniform denial.
 create function public.delete_session_note(p_note uuid) returns void
   language plpgsql security definer set search_path = ''
 as $$
@@ -236,18 +253,22 @@ declare
   v_session uuid;
   v_s public.sessions;
   v_n public.session_notes;
+  v_manager boolean;
+  v_author boolean;
 begin
   select n.session_id into v_session from public.session_notes n where n.id = p_note;
   if found then
     select * into v_s from public.sessions s where s.id = v_session for update;
     select * into v_n from public.session_notes n where n.id = p_note for update;
   end if;
-  if v_uid is null or not found or v_n.author_account_id <> v_uid
-     or not app_private.can_write_note(v_uid, v_n.session_id, app_private.clock()) then
+  if v_uid is null or not found then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if v_s.archived_at is not null then
-    raise exception 'the session is archived' using errcode = '55000';
+  v_manager := app_private.can_manage_session(v_uid, v_n.session_id, app_private.clock());
+  v_author := v_n.author_account_id = v_uid
+    and app_private.can_write_note(v_uid, v_n.session_id, app_private.clock());
+  if not (v_manager or v_author) then
+    raise exception 'not allowed' using errcode = '42501';
   end if;
   delete from public.session_notes where id = p_note;
   perform app_private.write_audit(v_uid, 'session_note_removed', 'session_note', p_note,
