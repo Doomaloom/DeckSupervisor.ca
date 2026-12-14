@@ -56,20 +56,30 @@ interface HandleEntry {
 interface Tracked {
     readonly purpose: Purpose;
     readonly accountId: string;
+    readonly createdAtWall: number;
     readonly expiresAtWall: number;
     readonly life: Countdown;
+    /** True once the timestamps were proven by a successful authenticated decrypt (or written by this page). */
+    authenticated: boolean;
 }
 
 const SWEEP_LOCK = "cob-private-workspace:sweep";
 const SIGN_OUT_MARKER = "signOutPurge";
-const OPAQUE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const presenceName = (accountId: string) => `cob-private-workspace:live:${accountId}`;
+const PERSIST_GAP_MS = 60_000;
+// Strict machine formats only: a UUID, or hex / base64url of at least 128 bits at a fixed length.
+const OPAQUE_ID =
+    /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{32}|[0-9a-f]{48}|[0-9a-f]{64}|[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/i;
 const GUEST_ACCOUNT = "guest";
 
 function fail(code: ErrorCode): never {
     throw new WorkspaceError(code);
 }
 
-/** Identifiers must be opaque tokens. The character set refuses spaces, "@" and punctuation of names. */
+/**
+ * Format check only, not proof of opacity: the caller must generate identifiers randomly. The strict
+ * formats refuse ordinary names, e-mail addresses and short or punctuated text.
+ */
 function assertOpaque(id: string): void {
     if (typeof id !== "string" || !OPAQUE_ID.test(id)) fail("invalid-argument");
 }
@@ -107,6 +117,10 @@ export class PrivateWorkspace {
     private readonly inflight = new Set<Promise<unknown>>();
     private disposed = false;
     private lastPurgeFailed = false;
+    private scopeVersion = 0;
+    private presenceToken = 0;
+    private presenceRelease: (() => void) | null = null;
+    private lastPersist = Number.NEGATIVE_INFINITY;
     private unsubscribePage: (() => void) | null = null;
 
     constructor(options: WorkspaceOptions) {
@@ -203,6 +217,7 @@ export class PrivateWorkspace {
                 return this.state;
             }
             this.locker.attach();
+            this.holdPresence();
             this.unsubscribePage ??= this.env.page.subscribe(() => this.enforce());
             await this.openStorage();
             await this.withSweepLock(() => this.sweep());
@@ -235,10 +250,50 @@ export class PrivateWorkspace {
             return;
         }
         try {
-            this.primary = await IndexedDbStore.open(this.env.indexedDB);
+            const store = await IndexedDbStore.open(this.env.indexedDB);
+            store.onLost = () => {
+                // Another tab upgraded the database, or the browser closed the connection: memory only from now on.
+                if (this.primary === store) this.primary = null;
+                this.warn("storage-unavailable", "io");
+            };
+            this.primary = store;
         } catch (error) {
             this.primary = null;
             this.warn("storage-unavailable", error instanceof StoreError ? error.reason : "open-error");
+        }
+    }
+
+    /** A shared Web Lock held for the life of an account-scope workspace: other tabs can tell a live account from an abandoned one. */
+    private holdPresence(): void {
+        this.releasePresence();
+        const locks = this.env.locks;
+        if (!locks || this.scope?.kind !== "account") return;
+        const token = ++this.presenceToken;
+        void locks
+            .request(presenceName(this.scope.accountId), { mode: "shared" }, () =>
+                token !== this.presenceToken
+                    ? Promise.resolve()
+                    : new Promise<void>((resolve) => {
+                          this.presenceRelease = resolve;
+                      }),
+            )
+            .catch(() => undefined);
+    }
+
+    private releasePresence(): void {
+        this.presenceToken++;
+        this.presenceRelease?.();
+        this.presenceRelease = null;
+    }
+
+    /** True only when Web Locks prove that no tab of that account is alive. Unknown means "not abandoned". */
+    private async isAbandoned(accountId: string): Promise<boolean> {
+        const locks = this.env.locks;
+        if (!locks) return false;
+        try {
+            return await locks.request(presenceName(accountId), { mode: "exclusive", ifAvailable: true }, (lock) => lock !== null);
+        } catch {
+            return false;
         }
     }
 
@@ -279,6 +334,11 @@ export class PrivateWorkspace {
         const account = this.scope?.kind === "account" ? this.scope.accountId : null;
         const afterFailedSignOut = (await store.getMeta(SIGN_OUT_MARKER).catch(() => undefined)) === 1;
         const doomed: Array<{ key: string; reason: PurgeReason; purpose: Purpose | "unknown" }> = [];
+        const abandoned = new Map<string, boolean>();
+        const abandonedCached = async (accountId: string): Promise<boolean> => {
+            if (!abandoned.has(accountId)) abandoned.set(accountId, await this.isAbandoned(accountId));
+            return abandoned.get(accountId)!;
+        };
         for (const { key, result } of parsed) {
             if (rolledBack) {
                 doomed.push({ key, reason: "clock-rollback", purpose: result.kind === "ok" ? result.record.purpose : "unknown" });
@@ -300,14 +360,18 @@ export class PrivateWorkspace {
                 doomed.push({ key, reason: "foreign-epoch", purpose });
             } else if (record.expiresAtWall - this.guard.wall() <= 0) {
                 doomed.push({ key, reason: "expired", purpose });
+            } else if (purpose !== "pending_edits" && record.accountId !== account) {
+                // Another account's roster or handoff is never readable here (no key, wrong AAD). It is removed
+                // only when it is provably abandoned (no tab of that account holds the presence lock); while that
+                // account may still be using it, a different scope leaves it alone. Its own sign-out and expiry
+                // remove it otherwise. Another account's pending edits stay isolated until their own expiry (D30).
+                if (await abandonedCached(record.accountId)) {
+                    doomed.push({ key, reason: afterFailedSignOut ? "sign-out" : "foreign-scope", purpose });
+                }
             } else if (purpose !== "pending_edits" && afterFailedSignOut) {
                 doomed.push({ key, reason: "sign-out", purpose });
-            } else if (purpose !== "pending_edits" && record.accountId !== account) {
-                // Roster and handoff bytes never outlive their own account's session context. Another
-                // account's encrypted pending edits stay isolated until their own expiry (D30).
-                doomed.push({ key, reason: "foreign-scope", purpose });
             } else {
-                this.track(key, record);
+                this.track(key, record, false);
             }
         }
         await this.deleteFromStores(doomed);
@@ -332,8 +396,6 @@ export class PrivateWorkspace {
         this.plain.clear();
         this.handles.clear();
         this.handleByKey.clear();
-        this.permission = null;
-        this.permissionAtWall = null;
         this.locker.stop();
         if (this.scope?.kind === "guest") {
             // A guest has no recovery: the sealed bytes go with the keys.
@@ -413,6 +475,7 @@ export class PrivateWorkspace {
     /** Real user input only (keyboard, pointer, touch). Never call from refresh, polling or reconnect. */
     noteActivity(): void {
         this.locker.noteActivity();
+        this.maybePersistHighWater();
     }
 
     /** Earliest known end of the person's permission (e.g. coverage end). Shortens roster, handoff and the offline lock. */
@@ -427,6 +490,7 @@ export class PrivateWorkspace {
     enforce(): void {
         if (this.disposed || this.state === "preparing") return;
         this.guard.observe();
+        this.maybePersistHighWater();
         this.locker.check();
         this.keyring?.prune();
         this.expireDue();
@@ -476,6 +540,8 @@ export class PrivateWorkspace {
         this.assertAlive(entry.key);
         const key = await this.ensureKey(entry.purpose, entry.workId, false);
         this.sameGeneration(generation);
+        await this.authenticate(entry.key, stored, key);
+        this.sameGeneration(generation);
         return this.commitNew(
             entry.purpose,
             entry.workId,
@@ -514,6 +580,8 @@ export class PrivateWorkspace {
             this.sameGeneration(generation);
             this.assertAlive(entry.key);
             entry.revision = stored.revision;
+            const tracked = this.tracked.get(entry.key);
+            if (tracked) tracked.authenticated = true;
             this.plain.set(handle.id, value);
             return value as T;
         } catch (error) {
@@ -562,6 +630,8 @@ export class PrivateWorkspace {
         let expires: number;
         if (existing) {
             this.assertAlive(slot);
+            await this.authenticate(slot, existing, key);
+            this.sameGeneration(generation);
             created = existing.createdAtWall;
             expires = existing.expiresAtWall;
         } else {
@@ -642,7 +712,15 @@ export class PrivateWorkspace {
         };
         let value: unknown;
         try {
-            value = await this.sealer!.open(key.key, slot, fromBase64(sealed.iv), fromBase64(sealed.ciphertext));
+            let iv: Uint8Array<ArrayBuffer>;
+            let ciphertext: Uint8Array<ArrayBuffer>;
+            try {
+                iv = fromBase64(sealed.iv);
+                ciphertext = fromBase64(sealed.ciphertext);
+            } catch {
+                fail("integrity-failure");
+            }
+            value = await this.sealer!.open(key.key, slot, iv, ciphertext);
         } finally {
             this.keyring?.drop("handoff", sealed.handoffId);
         }
@@ -685,26 +763,41 @@ export class PrivateWorkspace {
     async signOut(): Promise<SignOutResult> {
         await this.preparePromise?.catch(() => undefined);
         const summary = this.summarizeSignOut();
+        this.scopeVersion++;
         this.lock("sign-out");
         this.locker.announceSignOut();
-        const doomed: Array<{ key: string; purpose: Purpose }> = [];
+        this.releasePresence();
+        this.permission = null;
+        this.permissionAtWall = null;
+        const account = this.accountId();
+        const doomed = new Map<string, Purpose>();
         for (const [key, t] of this.tracked) {
-            if (t.purpose !== "pending_edits") doomed.push({ key, purpose: t.purpose });
+            if (t.purpose !== "pending_edits") doomed.set(key, t.purpose);
         }
+        let swept = { roster: 0, handoff: 0 };
         await this.withSweepLock(async () => {
-            // If a deletion fails, this marker makes the next start purge every roster and handoff record.
-            await this.primary?.setMeta(SIGN_OUT_MARKER, 1).catch(() => undefined);
-            await this.deleteFromStores(doomed.map((d) => ({ ...d, reason: "sign-out" as const })));
-            if (!this.warningCodes.includes("purge-failed") || !this.lastPurgeFailed) {
-                await this.primary?.setMeta(SIGN_OUT_MARKER, null).catch(() => undefined);
+            // Everything this account has on disk, including records another tab wrote.
+            for (const [key, raw] of await this.allEntries()) {
+                const result = validateRecord(raw);
+                if (result.kind === "ok" && result.record.accountId === account && result.record.purpose !== "pending_edits") {
+                    doomed.set(key, result.record.purpose);
+                }
             }
+            // If a deletion fails, this marker makes the next start purge every roster and handoff record.
+            await this.setMarker(1);
+            await this.deleteFromStores([...doomed].map(([key, purpose]) => ({ key, purpose, reason: "sign-out" as const })));
+            if (!this.lastPurgeFailed) await this.setMarker(null);
+            swept = {
+                roster: [...doomed.values()].filter((p) => p === "roster").length,
+                handoff: [...doomed.values()].filter((p) => p === "handoff").length,
+            };
         });
         this.scope = null;
         this.preparePromise = null;
         await this.persistHighWater();
         return {
-            rosterDiscarded: summary.rosterRecords,
-            handoffsDiscarded: summary.handoffDrafts,
+            rosterDiscarded: Math.max(summary.rosterRecords, swept.roster),
+            handoffsDiscarded: Math.max(summary.handoffDrafts, swept.handoff),
             pendingEditsRetained: summary.pendingEditsRetained,
         };
     }
@@ -717,14 +810,25 @@ export class PrivateWorkspace {
         }
         if (this.scope !== null) await this.signOut();
         this.scope = next;
+        this.scopeVersion++;
         this.tracked.clear();
         this.preparePromise = null;
         this.state = "preparing";
         return this.prepare();
     }
 
+    private async setMarker(value: number | null): Promise<void> {
+        if (!this.primary) return;
+        try {
+            await this.primary.setMeta(SIGN_OUT_MARKER, value);
+        } catch {
+            this.warn("purge-failed");
+        }
+    }
+
     dispose(): void {
         if (this.disposed) return;
+        this.releasePresence();
         this.lock("dispose");
         this.disposed = true;
         this.locker.detach();
@@ -830,12 +934,17 @@ export class PrivateWorkspace {
         recordId: string,
         revision: number,
         value: unknown,
-        key: { key: CryptoKey; keyRef: string },
-        createdAtWall: number,
-        expiresAtWall: number,
+        key: { key: CryptoKey; keyRef: string; expiresAtWall: number },
+        requestedCreatedAtWall: number,
+        requestedExpiresAtWall: number,
         generation: number,
         reuseHandleId?: string,
     ): Promise<RecordHandle> {
+        const scopeVersion = this.scopeVersion;
+        // Whatever the caller asked for, a record never outlives its purpose limit or its key, and never
+        // starts in the future of this page's clock.
+        const createdAtWall = Math.min(requestedCreatedAtWall, this.guard.wall());
+        const expiresAtWall = Math.min(requestedExpiresAtWall, createdAtWall + LIMITS[purpose], key.expiresAtWall);
         const slot: SlotBinding = {
             accountId: this.accountId(),
             schemaEpoch: this.epoch,
@@ -857,8 +966,13 @@ export class PrivateWorkspace {
             fail("expired");
         }
         await this.writeRecord(storageKey, record);
+        if (scopeVersion !== this.scopeVersion && purpose !== "pending_edits") {
+            // Signed out while this write was in flight: the roster must not survive the sign-out.
+            await this.deleteFromStores([{ key: storageKey, reason: "sign-out", purpose }]);
+            fail("locked");
+        }
         this.sameGeneration(generation);
-        this.track(storageKey, record);
+        this.track(storageKey, record, true);
         this.scheduleExpiry();
         const handle = this.adoptHandle(storageKey, record, reuseHandleId);
         this.plain.set(handle.id, value);
@@ -880,13 +994,49 @@ export class PrivateWorkspace {
         await this.memory.put(key, record);
     }
 
-    private track(key: string, record: StoredRecord): void {
+    private track(key: string, record: StoredRecord, authenticated: boolean): void {
+        const previous = this.tracked.get(key);
+        if (previous && previous.expiresAtWall === record.expiresAtWall) {
+            // Keep the original countdown: it already includes the monotonic reading.
+            previous.authenticated ||= authenticated;
+            return;
+        }
         this.tracked.set(key, {
             purpose: record.purpose,
             accountId: record.accountId,
+            createdAtWall: record.createdAtWall,
             expiresAtWall: record.expiresAtWall,
             life: new Countdown(this.guard, record.expiresAtWall - this.guard.wall()),
+            authenticated,
         });
+    }
+
+    /**
+     * Stored timestamps are plaintext metadata. Before they are reused for a re-seal they must be proven
+     * by an authenticated decrypt (they are part of the associated data). A failure purges the record.
+     */
+    private async authenticate(key: string, record: StoredRecord, keyEntry: { key: CryptoKey }): Promise<void> {
+        const tracked = this.tracked.get(key);
+        if (tracked?.authenticated) {
+            // Proven earlier in this page: the stored plaintext copy must still agree with it.
+            if (tracked.createdAtWall === record.createdAtWall && tracked.expiresAtWall === record.expiresAtWall) return;
+            await this.retire([{ key, purpose: record.purpose }], "integrity-failure");
+            fail("integrity-failure");
+        }
+        try {
+            await this.sealer!.open(keyEntry.key, this.slotOf(record), record.iv, record.ciphertext);
+        } catch (error) {
+            if (error instanceof WorkspaceError && error.code === "integrity-failure") {
+                await this.retire([{ key, purpose: record.purpose }], "integrity-failure");
+            }
+            throw error;
+        }
+        if (tracked && tracked.createdAtWall === record.createdAtWall && tracked.expiresAtWall === record.expiresAtWall) {
+            tracked.authenticated = true;
+        } else {
+            this.tracked.delete(key);
+            this.track(key, record, true);
+        }
     }
 
     private remaining(key: string): number {
@@ -941,7 +1091,20 @@ export class PrivateWorkspace {
             this.forgetKey(key);
             return null;
         }
-        return result.record;
+        const record = result.record;
+        if (record.expiresAtWall - record.createdAtWall > LIMITS[record.purpose]) {
+            await this.retire([{ key, purpose: record.purpose }], "corrupt");
+            fail("integrity-failure"); // a stretched expiry is tampering: never silently start a fresh record
+        }
+        if (!this.tracked.has(key)) {
+            // Written by another tab: a valid record we have not seen yet is tracked, never treated as expired.
+            if (record.expiresAtWall - this.guard.wall() <= 0) {
+                await this.retire([{ key, purpose: record.purpose }], "expired");
+                fail("expired");
+            }
+            this.track(key, record, false);
+        }
+        return record;
     }
 
     private async allEntries(): Promise<Array<[string, unknown]>> {
@@ -972,7 +1135,7 @@ export class PrivateWorkspace {
             if (this.tracked.has(key) && this.remaining(key) <= 0) continue;
             if (!this.tracked.has(key)) {
                 if (r.expiresAtWall - this.guard.wall() <= 0) continue;
-                this.track(key, r);
+                this.track(key, r, false);
             }
             out.push({ key, record: r });
         }
@@ -1046,6 +1209,14 @@ export class PrivateWorkspace {
     private cancelExpiryTimer(): void {
         if (this.expiryTimer !== null) this.env.clock.clearTimeout(this.expiryTimer);
         this.expiryTimer = null;
+    }
+
+    /** Keep the persisted wall-clock mark within about a minute of now, so a reload can detect a rollback. */
+    private maybePersistHighWater(): void {
+        const now = this.guard.mono();
+        if (now - this.lastPersist < PERSIST_GAP_MS) return;
+        this.lastPersist = now;
+        void this.persistHighWater();
     }
 
     private async persistHighWater(): Promise<void> {

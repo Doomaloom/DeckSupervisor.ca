@@ -3,55 +3,18 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { Sealer, type SlotBinding } from "./sealing";
-import { type Tab, FakeBrowser, MARKERS, WORK_1, expectNoMarkers, nodeCrypto, sampleRoster } from "./testing/harness";
+import { type Tab, FakeBrowser, MARKERS, WORK_1, expectNoMarkers, reachableMarkers, nodeCrypto, sampleRoster } from "./testing/harness";
 import { flush } from "./testing/controlledClock";
 import { MINUTE } from "./types";
 import type { RecordHandle } from "./types";
-
-/** Walk every reachable own property (Maps, Sets, typed arrays too) looking for marker text. */
-function reachableMarkers(root: unknown): string[] {
-    const found = new Set<string>();
-    const seen = new WeakSet<object>();
-    const check = (text: string) => expectNoMarkers(text).forEach((m) => found.add(m));
-    const visit = (value: unknown, depth: number): void => {
-        if (depth > 12 || value === null || value === undefined) return;
-        if (typeof value === "string") return check(value);
-        if (typeof value !== "object") return;
-        if (seen.has(value)) return;
-        seen.add(value);
-        if (typeof CryptoKey !== "undefined" && value instanceof CryptoKey) return;
-        if (ArrayBuffer.isView(value)) {
-            const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-            return check(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
-        }
-        if (value instanceof Map) {
-            for (const [k, v] of value) {
-                visit(k, depth + 1);
-                visit(v, depth + 1);
-            }
-            return;
-        }
-        if (value instanceof Set) {
-            for (const v of value) visit(v, depth + 1);
-            return;
-        }
-        for (const key of Object.getOwnPropertyNames(value)) {
-            check(key);
-            const descriptor = Object.getOwnPropertyDescriptor(value, key);
-            if (descriptor && "value" in descriptor) visit(descriptor.value, depth + 1);
-        }
-    };
-    visit(root, 0);
-    return [...found];
-}
 
 const secrets = () => ({ ...sampleRoster(), extra: { note: MARKERS.note, email: MARKERS.email } });
 
 async function filled(b: FakeBrowser) {
     const t = await b.openUnlocked();
     const roster = await t.workspace.putRoster(WORK_1, secrets());
-    const edit = await t.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 2, value: secrets() });
-    const { handle: handoff, transport } = await t.workspace.sealHandoff("handoff-0001", secrets());
+    const edit = await t.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 2, value: secrets() });
+    const { handle: handoff, transport } = await t.workspace.sealHandoff("a0000000-0000-4000-8000-000000000001", secrets());
     return { t, roster, edit, handoff, transport };
 }
 
@@ -253,12 +216,12 @@ describe("tampering is detected", () => {
         const b = new FakeBrowser();
         const t = await b.openUnlocked();
         await t.workspace.putRoster(WORK_1, secrets());
-        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 1, value: secrets() });
+        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 1, value: secrets() });
         const rows = b.idb.rows() as Array<[string, Record<string, unknown>]>;
         const roster = rows.find(([, r]) => r.purpose === "roster")![1];
         const pendingKey = rows.find(([, r]) => r.purpose === "pending_edits")![0];
         // the roster ciphertext, relabelled and placed in the pending-edit slot
-        b.idb.setRaw(pendingKey, { ...roster, purpose: "pending_edits", recordId: "edit-0001" });
+        b.idb.setRaw(pendingKey, { ...roster, purpose: "pending_edits", recordId: "e0000000-0000-4000-8000-000000000001" });
         t.workspace.lock();
         await t.workspace.unlock();
         const [info] = await t.workspace.listPendingEdits();

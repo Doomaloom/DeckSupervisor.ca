@@ -96,8 +96,8 @@ describe("purge on start", () => {
         const a = await b.openUnlocked();
         await a.workspace.putRoster(WORK_1, sampleRoster());
         await a.workspace.putRoster(WORK_2, sampleRoster());
-        await a.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 2, value: { mark: true } });
-        await a.workspace.putPendingEdit({ workId: WORK_2, editId: "edit-0002", revision: 2, value: { mark: true } });
+        await a.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 2, value: { mark: true } });
+        await a.workspace.putPendingEdit({ workId: WORK_2, editId: "e0000000-0000-4000-8000-000000000002", revision: 2, value: { mark: true } });
         a.workspace.dispose();
         return { b, rows: b.idb.rows() as Array<[string, Row]> };
     }
@@ -297,7 +297,7 @@ describe("guest mode", () => {
         const b = new FakeBrowser();
         const a = await b.openUnlocked();
         await a.workspace.putRoster(WORK_1, sampleRoster());
-        await a.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 1, value: { a: 1 } });
+        await a.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 1, value: { a: 1 } });
         a.workspace.dispose();
         const g = b.tab({ scope: { kind: "guest" } });
         await g.workspace.prepare();
@@ -309,8 +309,8 @@ describe("guest mode", () => {
         const b = new FakeBrowser();
         const g = b.tab({ scope: { kind: "guest" } });
         await g.workspace.prepare();
-        await expect(g.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 1, value: 1 })).rejects.toMatchObject({ code: "guest-not-allowed" });
-        await expect(g.workspace.sealHandoff("handoff-0001", 1)).rejects.toMatchObject({ code: "guest-not-allowed" });
+        await expect(g.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 1, value: 1 })).rejects.toMatchObject({ code: "guest-not-allowed" });
+        await expect(g.workspace.sealHandoff("a0000000-0000-4000-8000-000000000001", 1)).rejects.toMatchObject({ code: "guest-not-allowed" });
         await expect(g.workspace.listPendingEdits()).rejects.toMatchObject({ code: "guest-not-allowed" });
     });
 
@@ -329,7 +329,7 @@ describe("guest mode", () => {
         const b = new FakeBrowser();
         const t = await b.openUnlocked();
         await t.workspace.putRoster(WORK_1, sampleRoster());
-        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 1, value: { a: 1 } });
+        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 1, value: { a: 1 } });
         t.workspace.lock();
         await t.workspace.signOut();
         expect(web.local.writes + web.session.writes + web.cookieWrites()).toBe(0);

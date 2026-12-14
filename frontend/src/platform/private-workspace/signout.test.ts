@@ -10,9 +10,9 @@ const acct = (accountId: string) => ({ kind: "account" as const, accountId });
 async function populate(b: FakeBrowser) {
     const t = await b.openUnlocked();
     await t.workspace.putRoster(WORK_1, sampleRoster());
-    await t.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 4, value: { present: [1, 2] } });
-    await t.workspace.putPendingEdit({ workId: WORK_2, editId: "edit-0002", revision: 9, value: { skill: "ok" } });
-    await t.workspace.sealHandoff("handoff-0001", sampleRoster());
+    await t.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 4, value: { present: [1, 2] } });
+    await t.workspace.putPendingEdit({ workId: WORK_2, editId: "e0000000-0000-4000-8000-000000000002", revision: 9, value: { skill: "ok" } });
+    await t.workspace.sealHandoff("a0000000-0000-4000-8000-000000000001", sampleRoster());
     return t;
 }
 
@@ -64,11 +64,11 @@ describe("sign-out", () => {
             const metadata = JSON.stringify([key, row.accountId, row.workId, row.recordId, row.keyRef, row.revision, row.schemaEpoch, row.purpose]);
             expect(expectNoMarkers(metadata)).toEqual([]);
             expect(`${key}${JSON.stringify(row.workId)}${row.recordId}`).toMatch(/^[\w\-"[\],]*$/); // ids are UUID/token characters only
-            expect(row.recordId).toMatch(/^edit-000[12]$/);
+            expect(row.recordId).toMatch(/^e0000000-0000-4000-8000-00000000000[12]$/);
             expect([WORK_1, WORK_2]).toContain(row.workId);
         }
         expect(expectNoMarkers(b.idb.dumpText())).toEqual([]);
-        expect(b.idb.dumpText()).not.toContain("handoff-0001");
+        expect(b.idb.dumpText()).not.toContain("a0000000-0000-4000-8000-000000000001");
     });
 
     it("a sign-out in progress still leaves nothing readable if the process dies right after the lock", async () => {
@@ -94,7 +94,7 @@ describe("account switch", () => {
         // A's pending edits are still there, isolated, for A.
         expect(b.idb.rows()).toHaveLength(2);
         // B writing the same work ID gets a separate record and cannot overwrite A's
-        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 1, value: { b: true } });
+        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 1, value: { b: true } });
         expect(b.idb.rows()).toHaveLength(3);
     });
 
@@ -117,11 +117,11 @@ describe("account switch", () => {
         };
         const b = new FakeBrowser();
         const a = await b.openUnlocked({ provider: shared as unknown as MemoryKeyProvider });
-        await a.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 1, value: { present: true } });
+        await a.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 1, value: { present: true } });
         await a.workspace.signOut();
         const [[key, row]] = b.idb.rows() as Array<[string, Row]>;
         // the attacker rewrites the plaintext owner and the slot key to B's
-        const forgedKey = JSON.stringify([ACCOUNT_B, "pending_edits", WORK_1, "edit-0001"]);
+        const forgedKey = JSON.stringify([ACCOUNT_B, "pending_edits", WORK_1, "e0000000-0000-4000-8000-000000000001"]);
         b.idb.setRaw(forgedKey, { ...row, accountId: ACCOUNT_B });
         expect(key).not.toBe(forgedKey);
         const other = b.tab({ scope: acct(ACCOUNT_B), provider: shared as unknown as MemoryKeyProvider });
@@ -138,14 +138,14 @@ describe("account switch", () => {
     it("a value moved to another slot (swapped records) is detected and purged", async () => {
         const b = new FakeBrowser();
         const t = await b.openUnlocked();
-        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 1, value: { n: 1 } });
-        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0002", revision: 1, value: { n: 2 } });
+        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 1, value: { n: 1 } });
+        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000002", revision: 1, value: { n: 2 } });
         const rows = b.idb.rows() as Array<[string, Row]>;
         b.idb.setRaw(rows[0][0], rows[1][1]);
         t.workspace.lock();
         await t.workspace.unlock();
         const infos = await t.workspace.listPendingEdits();
-        expect(infos.map((i) => i.editId)).toEqual(["edit-0002"]);
+        expect(infos.map((i) => i.editId)).toEqual(["e0000000-0000-4000-8000-000000000002"]);
         await t.workspace.settled();
         expect(b.idb.rows()).toHaveLength(1);
         expect(t.events.some((e: WorkspaceEvent) => e.type === "purged" && e.reason === "integrity-failure")).toBe(true);
@@ -162,8 +162,8 @@ describe("returning after sign-out", () => {
         await t.workspace.unlock();
         const infos = await t.workspace.listPendingEdits();
         expect(infos.map((i) => [i.workId, i.editId, i.revision])).toEqual([
-            [WORK_1, "edit-0001", 4],
-            [WORK_2, "edit-0002", 9],
+            [WORK_1, "e0000000-0000-4000-8000-000000000001", 4],
+            [WORK_2, "e0000000-0000-4000-8000-000000000002", 9],
         ]);
         expect(await t.workspace.load(infos[0].handle)).toEqual({ present: [1, 2] });
         expect(await t.workspace.listHandles("roster")).toEqual([]);

@@ -53,12 +53,17 @@ export class FakeLocks implements WebLocksLike {
     maxConcurrentExclusive = 0;
     requests: string[] = [];
 
-    async request<T>(name: string, options: { mode?: "exclusive" | "shared" }, callback: () => Promise<T> | T): Promise<T> {
+    async request<T>(
+        name: string,
+        options: { mode?: "exclusive" | "shared"; ifAvailable?: boolean },
+        callback: (lock: unknown) => Promise<T> | T,
+    ): Promise<T> {
         const exclusive = (options.mode ?? "exclusive") === "exclusive";
         this.requests.push(name);
         for (;;) {
             const state = this.held.get(name);
             if (!state || (!exclusive && !state.exclusive)) break;
+            if (options.ifAvailable) return await callback(null);
             await new Promise<void>((resolve) => {
                 const list = this.waiters.get(name) ?? [];
                 list.push(resolve);
@@ -70,7 +75,7 @@ export class FakeLocks implements WebLocksLike {
         this.held.set(name, state);
         if (exclusive) this.maxConcurrentExclusive = Math.max(this.maxConcurrentExclusive, state.count);
         try {
-            return await callback();
+            return await callback({ name });
         } finally {
             state.count--;
             if (state.count === 0) this.held.delete(name);

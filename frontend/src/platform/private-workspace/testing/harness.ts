@@ -107,3 +107,41 @@ export async function advanceActive(browser: FakeBrowser, tabs: Tab[], totalMs: 
     }
     await flush();
 }
+
+/** Walk every reachable own property (Maps, Sets, typed arrays too) looking for marker text. */
+export function reachableMarkers(root: unknown): string[] {
+    const found = new Set<string>();
+    const seen = new WeakSet<object>();
+    const check = (text: string) => expectNoMarkers(text).forEach((m) => found.add(m));
+    const visit = (value: unknown, depth: number): void => {
+        if (depth > 12 || value === null || value === undefined) return;
+        if (typeof value === "string") return check(value);
+        if (typeof value !== "object") return;
+        if (seen.has(value)) return;
+        seen.add(value);
+        if (typeof CryptoKey !== "undefined" && value instanceof CryptoKey) return;
+        if (ArrayBuffer.isView(value)) {
+            const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+            return check(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+        }
+        if (value instanceof Map) {
+            for (const [k, v] of value) {
+                visit(k, depth + 1);
+                visit(v, depth + 1);
+            }
+            return;
+        }
+        if (value instanceof Set) {
+            for (const v of value) visit(v, depth + 1);
+            return;
+        }
+        for (const key of Object.getOwnPropertyNames(value)) {
+            check(key);
+            const descriptor = Object.getOwnPropertyDescriptor(value, key);
+            if (descriptor && "value" in descriptor) visit(descriptor.value, depth + 1);
+        }
+    };
+    visit(root, 0);
+    return [...found];
+}
+

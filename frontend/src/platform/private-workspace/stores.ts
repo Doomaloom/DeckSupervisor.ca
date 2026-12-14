@@ -144,10 +144,20 @@ function done(tx: IDBTransaction): Promise<void> {
 export class IndexedDbStore implements RecordStore {
     readonly kind = "indexeddb" as const;
 
-    private constructor(private readonly db: IDBDatabase) {}
+    /** Called when the connection is lost (version change by another tab, or closed by the browser). */
+    onLost: (() => void) | null = null;
+
+    private constructor(private readonly db: IDBDatabase) {
+        db.onversionchange = () => {
+            this.close();
+            this.onLost?.();
+        };
+        db.onclose = () => this.onLost?.();
+    }
 
     static open(factory: IDBFactory): Promise<IndexedDbStore> {
         return new Promise((resolve, reject) => {
+            let settled = false;
             let request: IDBOpenDBRequest;
             try {
                 request = factory.open(DATABASE_NAME, 1);
@@ -160,9 +170,23 @@ export class IndexedDbStore implements RecordStore {
                 if (!db.objectStoreNames.contains(RECORDS)) db.createObjectStore(RECORDS);
                 if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
             };
-            request.onblocked = () => reject(new StoreError("blocked"));
-            request.onerror = () => reject(classify(request.error, "open-error"));
-            request.onsuccess = () => resolve(new IndexedDbStore(request.result));
+            request.onblocked = () => {
+                settled = true;
+                reject(new StoreError("blocked"));
+            };
+            request.onerror = () => {
+                settled = true;
+                reject(classify(request.error, "open-error"));
+            };
+            request.onsuccess = () => {
+                if (settled) {
+                    // The open was reported as blocked but completed later: do not leak the connection.
+                    request.result.close();
+                    return;
+                }
+                settled = true;
+                resolve(new IndexedDbStore(request.result));
+            };
         });
     }
 

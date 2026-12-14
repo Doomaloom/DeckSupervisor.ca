@@ -18,8 +18,8 @@ export type ChannelFactory = (name: string) => ChannelLike;
 export interface WebLocksLike {
     request<T>(
         name: string,
-        options: { mode?: "exclusive" | "shared" },
-        callback: () => Promise<T> | T,
+        options: { mode?: "exclusive" | "shared"; ifAvailable?: boolean },
+        callback: (lock: unknown) => Promise<T> | T,
     ): Promise<T>;
 }
 

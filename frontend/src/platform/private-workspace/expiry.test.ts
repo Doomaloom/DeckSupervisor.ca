@@ -125,7 +125,7 @@ describe("coverage window", () => {
         const b = new FakeBrowser();
         const t = await b.openUnlocked();
         const h = await t.workspace.putRoster(WORK_1, sampleRoster());
-        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 3, value: { mark: 1 } });
+        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 3, value: { mark: 1 } });
         t.workspace.setPermissionDeadline(b.clock.wall + 10 * MINUTE);
         expect(t.workspace.remainingMs(h)).toBe(10 * MINUTE);
         await advanceActive(b, [t], 10 * MINUTE);
@@ -143,7 +143,7 @@ describe("coverage window", () => {
 });
 
 describe("pending edit limit (24 hours)", () => {
-    const edit = { workId: WORK_1, editId: "edit-0001", revision: 7, value: { present: true } };
+    const edit = { workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 7, value: { present: true } };
 
     it("is present at 23:59:59.999 and gone at 24:00:00, and expiry never writes", async () => {
         const b = new FakeBrowser();
@@ -193,8 +193,8 @@ describe("handoff limit (15 minutes)", () => {
         const b = new FakeBrowser();
         const sender = await b.openUnlocked();
         const recipient = await b.openUnlocked({ scope: { kind: "account", accountId: ACCOUNT_B } });
-        const { handle, transport } = await sender.workspace.sealHandoff("handoff-0001", sampleRoster());
-        b.provider.allowHandoffRecipient("handoff-0001", ACCOUNT_B);
+        const { handle, transport } = await sender.workspace.sealHandoff("a0000000-0000-4000-8000-000000000001", sampleRoster());
+        b.provider.allowHandoffRecipient("a0000000-0000-4000-8000-000000000001", ACCOUNT_B);
         expect(transport.expiresAtWall - transport.createdAtWall).toBe(15 * MINUTE);
         await advanceActive(b, [sender, recipient], 15 * MINUTE - 1);
         expect(sender.workspace.peek(handle)).toBeTruthy();
@@ -210,8 +210,8 @@ describe("handoff limit (15 minutes)", () => {
         const b = new FakeBrowser();
         const sender = await b.openUnlocked();
         const recipient = await b.openUnlocked({ scope: { kind: "account", accountId: ACCOUNT_B } });
-        const { transport } = await sender.workspace.sealHandoff("handoff-0002", sampleRoster());
-        b.provider.allowHandoffRecipient("handoff-0002", ACCOUNT_B);
+        const { transport } = await sender.workspace.sealHandoff("a0000000-0000-4000-8000-000000000002", sampleRoster());
+        b.provider.allowHandoffRecipient("a0000000-0000-4000-8000-000000000002", ACCOUNT_B);
         await advanceActive(b, [sender, recipient], 14 * MINUTE);
         await recipient.workspace.acceptHandoff(transport, WORK_1);
         await expect(recipient.workspace.acceptHandoff(transport, WORK_2)).rejects.toMatchObject({ code: "key-denied" });
@@ -223,7 +223,7 @@ describe("handoff limit (15 minutes)", () => {
         const b = new FakeBrowser();
         const sender = await b.openUnlocked();
         const stranger = await b.openUnlocked({ scope: { kind: "account", accountId: ACCOUNT_B } });
-        const { transport } = await sender.workspace.sealHandoff("handoff-0003", sampleRoster());
+        const { transport } = await sender.workspace.sealHandoff("a0000000-0000-4000-8000-000000000003", sampleRoster());
         await expect(stranger.workspace.acceptHandoff(transport, WORK_1)).rejects.toMatchObject({ code: "key-denied" });
         await expect(stranger.workspace.acceptHandoff({ ...transport, schemaEpoch: "old" }, WORK_1)).rejects.toMatchObject({ code: "wrong-scope" });
     });
@@ -232,8 +232,8 @@ describe("handoff limit (15 minutes)", () => {
         const b = new FakeBrowser();
         const sender = await b.openUnlocked();
         const recipient = await b.openUnlocked({ scope: { kind: "account", accountId: ACCOUNT_B } });
-        const { transport } = await sender.workspace.sealHandoff("handoff-0004", sampleRoster());
-        b.provider.allowHandoffRecipient("handoff-0004", ACCOUNT_B);
+        const { transport } = await sender.workspace.sealHandoff("a0000000-0000-4000-8000-000000000004", sampleRoster());
+        b.provider.allowHandoffRecipient("a0000000-0000-4000-8000-000000000004", ACCOUNT_B);
         const longer = { ...transport, expiresAtWall: transport.expiresAtWall + HOUR };
         await expect(recipient.workspace.acceptHandoff(longer, WORK_1)).rejects.toMatchObject({ code: "invalid-argument" });
         const swapped = { ...transport, senderAccountId: ACCOUNT_B };
@@ -275,7 +275,7 @@ describe("clock handling", () => {
         const b = new FakeBrowser();
         const t = await b.openUnlocked();
         await t.workspace.putRoster(WORK_1, sampleRoster());
-        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "edit-0001", revision: 1, value: { a: 1 } });
+        await t.workspace.putPendingEdit({ workId: WORK_1, editId: "e0000000-0000-4000-8000-000000000001", revision: 1, value: { a: 1 } });
         await advanceActive(b, [t], 1 * HOUR);
         b.clock.jumpWall(-2 * HOUR); // the user winds the clock back to extend the data
         t.workspace.enforce();

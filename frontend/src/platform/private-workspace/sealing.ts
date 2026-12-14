@@ -10,6 +10,8 @@ import type { Purpose } from "./types";
  */
 export const FORMAT_VERSION = 1;
 const IV_BYTES = 12;
+const SEEN_IV_LIMIT = 4096;
+export const KEY_BYTES = 32;
 export type Bytes = Uint8Array<ArrayBuffer>;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -55,6 +57,8 @@ export class Sealer {
             const iv = this.crypto.getRandomValues(new Uint8Array(IV_BYTES));
             const tag = toBase64(iv);
             if (!this.seenIvs.has(tag)) {
+                // A guard against a broken random source within this page only; bounded, oldest first.
+                if (this.seenIvs.size >= SEEN_IV_LIMIT) this.seenIvs.delete(this.seenIvs.values().next().value as string);
                 this.seenIvs.add(tag);
                 return iv;
             }
@@ -64,7 +68,14 @@ export class Sealer {
 
     async seal(key: CryptoKey, slot: SlotBinding, value: unknown): Promise<{ iv: Bytes; ciphertext: Bytes }> {
         const iv = this.freshIv();
-        const plaintext = encoder.encode(JSON.stringify(value));
+        let text: string | undefined;
+        try {
+            text = JSON.stringify(value);
+        } catch {
+            throw new WorkspaceError("invalid-argument"); // never forward the native message: it names properties
+        }
+        if (typeof text !== "string") throw new WorkspaceError("invalid-argument"); // undefined, functions, symbols
+        const plaintext = encoder.encode(text);
         const encrypted = await this.crypto.subtle.encrypt(
             { name: "AES-GCM", iv, additionalData: associatedData(slot) },
             key,
@@ -99,6 +110,7 @@ export class Sealer {
 /** Non-extractable, single-purpose AES-GCM key from released raw material. The material is zeroed. */
 export async function importNonExtractable(crypto: CryptoLike, material: Bytes): Promise<CryptoKey> {
     try {
+        if (material.byteLength !== KEY_BYTES) throw new WorkspaceError("invalid-argument");
         return await crypto.subtle.importKey("raw", material, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
     } finally {
         material.fill(0);

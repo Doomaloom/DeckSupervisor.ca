@@ -2,7 +2,7 @@
  * Small in-memory IndexedDB. Several "tabs" share one `FakeIndexedDbBackend`, as tabs of one browser
  * share one database. Values are structured-cloned on the way in and out. Faults can be injected.
  */
-type Fault = "open-error" | "blocked" | "quota" | "private-mode" | null;
+type Fault = "open-error" | "blocked" | "blocked-then-open" | "quota" | "private-mode" | null;
 
 class FakeRequest<T> {
     result!: T;
@@ -18,6 +18,29 @@ export class FakeIndexedDbBackend {
     openFault: Fault = null;
     putFault: Fault = null;
     deleteFault: boolean = false;
+    metaPutFault = false;
+    /** Connections opened and not closed: a leak shows up here. */
+    liveConnections = 0;
+    private readonly handles: Array<{ onversionchange?: (() => void) | null; onclose?: (() => void) | null }> = [];
+
+    /** Another tab upgrading the database: every open connection receives versionchange. */
+    fireVersionChange(): void {
+        for (const h of [...this.handles]) h.onversionchange?.();
+    }
+    fireClose(): void {
+        for (const h of [...this.handles]) h.onclose?.();
+    }
+    track(handle: { onversionchange?: (() => void) | null; onclose?: (() => void) | null }): void {
+        this.handles.push(handle);
+        this.liveConnections++;
+    }
+    untrack(handle: object): void {
+        const i = this.handles.indexOf(handle);
+        if (i >= 0) {
+            this.handles.splice(i, 1);
+            this.liveConnections--;
+        }
+    }
     openCount = 0;
     puts = 0;
     deletes = 0;
@@ -84,7 +107,8 @@ class FakeFactory {
                 request.onblocked?.();
                 return;
             }
-            if (fault) {
+            if (fault === "blocked-then-open") request.onblocked?.();
+            else if (fault) {
                 request.error = { name: fault === "private-mode" ? "SecurityError" : "UnknownError" };
                 request.onerror?.();
                 return;
@@ -96,14 +120,18 @@ class FakeFactory {
                 this.backend.databases.set(name, db);
             }
             const state = db;
-            const handle = {
+            const backend = this.backend;
+            const handle: { onversionchange: (() => void) | null; onclose: (() => void) | null; [k: string]: unknown } = {
+                onversionchange: null,
+                onclose: null,
                 objectStoreNames: { contains: (n: string) => state.stores.has(n) },
                 createObjectStore: (n: string) => {
                     state.stores.set(n, new Map());
                 },
                 transaction: (names: string[], mode: string) => new FakeTransaction(this.backend, state, names, mode),
-                close: () => {},
+                close: () => backend.untrack(handle),
             };
+            backend.track(handle);
             request.result = handle;
             if (created) request.onupgradeneeded?.();
             request.onsuccess?.();
@@ -139,7 +167,12 @@ class FakeTransaction {
                     this.fail(request.error, request);
                     return;
                 }
-                if (write && this.backend.putFault) {
+                if (write && this.backend.metaPutFault && (name === "meta")) {
+                    request.error = { name: "UnknownError" };
+                    this.fail(request.error, request);
+                    return;
+                }
+                if (write && this.backend.putFault && !(name === "meta")) {
                     const fault = this.backend.putFault;
                     request.error = { name: fault === "quota" ? "QuotaExceededError" : "UnknownError" };
                     this.fail(request.error, request);
