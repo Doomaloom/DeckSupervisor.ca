@@ -87,4 +87,10 @@ describe("instructor classes loader", () => {
         api.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions: "x" });
         await expect(loadInstructorSessions(1)).rejects.toThrow("Unable to load sessions");
     });
+
+    it("the sessions of another generation are another read", async () => {
+        api.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions: [] });
+        await Promise.all([loadInstructorSessions(0), loadInstructorSessions(1), loadInstructorSessions(0)]);
+        expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(2);
+    });
 });
