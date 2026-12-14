@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {ActionButton,ModalShell,Select,TextInput} from '../../general-components';
 import type * as api from '../../lib/resultsApi';
-import {criterionNameFor,skillNameFor} from './translate';
+import {criterionNameFor,skillNameFor} from '../../workflows/swimming/curriculum/results/translate';
 import {describeOutcome} from './outcomes';
 
 /** Labels come from the curriculum version the record was saved in (the current one when no version is given). */

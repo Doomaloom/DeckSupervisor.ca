@@ -7,7 +7,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const dir=resolve(root,'../rec-tablet/src/workflows/swimming/curriculum');
 const catalogPath=process.argv[2]||resolve(dir,'catalog.json');
 const migrationPath=process.argv[3]||resolve(dir,'catalog-migration.json');
-const out=name=>resolve(root,'frontend/src/features/results',name);
+const out=name=>resolve(root,'frontend/src/workflows/swimming/curriculum/results',name);
 const read=path=>JSON.parse(readFileSync(path,'utf8'));
 function labels(catalog){
  const skills={},criteria={};

@@ -14,7 +14,7 @@ import {newRegistry,type ExportCourse} from '../decksupervisor/DeviceExport/serv
 import {recoverRegistry,courseSourceId} from '../decksupervisor/DeviceExport/services/resultRegistry';
 import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,type LocalIdentity} from './identity';
 import {openAttendancePrintWindow} from '../../shared/attendance-print/openAttendancePrintWindow';
-import {CURRENT_CURRICULUM_VERSION} from './translate';
+import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {AttendancePrintItem,CompletedPrintOptions} from '../../shared/attendance-print/types';
 import {compareStudentNames} from '../decksupervisor/Rosters/utils';
 import {inputClass,selectClass} from '../decksupervisor/Rosters/constants';
@@ -30,7 +30,7 @@ import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './MarkReport
 import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
 import {buildSessionTitle} from '../decksupervisor/Print/utils/printPayloads';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
-import {findCurriculumLevel} from '../instructor/LessonPlans/lessonSkills';
+import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
 import {describeOutcome,hasOutcome,outcomeOf} from './outcomes';
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:String(e);
 /** The server refused only the completion override (until backend/supabase_results_outcomes.sql is applied it refuses every one); the rest saved. */

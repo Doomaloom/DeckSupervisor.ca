@@ -1,10 +1,10 @@
 import manifest from './completedPrintMap.json';
 import type { AttendancePrintRoster } from './types';
 import { handMarkSvg, handTextSvg } from './handMarks';
-import { levelCode, levelResult } from './levelProgression';
-import { currentFromColumns } from '../../features/results/translate';
+import { levelCode, levelResult } from '../../workflows/swimming/curriculum/progression/levelProgression';
+import { currentFromColumns } from '../../workflows/swimming/curriculum/results/translate';
 
-/** The curriculum the blank sheets' columns were generated from (the previous catalog). It is not the version results are computed in: see features/results/translate.ts. */
+/** The curriculum the blank sheets' columns were generated from (the previous catalog). It is not the version results are computed in: see workflows/swimming/curriculum/results/translate.ts. */
 export const COMPLETED_PRINT_CURRICULUM_VERSION = manifest.curriculumVersion;
 export type CompletedPrintColumn = {cellIndex: number; heading: string; skillIds: string[]; aggregation: 'all' | 'any'};
 const mappings = manifest.levels as Record<string, CompletedPrintColumn[]>;

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { curriculumLevels } from "../../features/instructor/LessonPlans/lessonSkills";
+import { curriculumLevels } from "../../workflows/swimming/curriculum/planning/lessonSkills";
 import type { InstructorClass, InstructorSession, LessonPlan } from "../../lib/serverApi";
 import { buildCombinedSkillMarkingDocument, buildSkillMarkingDocument, markingColumns } from "./buildSkillMarkingDocument";
 

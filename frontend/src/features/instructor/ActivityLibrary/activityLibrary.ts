@@ -1,5 +1,5 @@
-import { curriculumLevels, planningSkillIds } from "../LessonPlans/lessonSkills";
-import catalog from "./activities.json";
+import { curriculumLevels, planningSkillIds } from "../../../workflows/swimming/curriculum/planning/lessonSkills";
+import catalog from "../../../workflows/swimming/curriculum/activities.json";
 
 export const activityCategories = [
     "Songs",

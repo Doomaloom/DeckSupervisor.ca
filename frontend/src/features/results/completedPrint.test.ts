@@ -1,9 +1,9 @@
 import {describe,expect,it} from 'vitest';
-import current from './curriculum.json';
-import previous from './curriculum-previous.json';
-import migration from './curriculum-migration.json';
+import current from '../../workflows/swimming/curriculum/results/curriculum.json';
+import previous from '../../workflows/swimming/curriculum/results/curriculum-previous.json';
+import migration from '../../workflows/swimming/curriculum/results/curriculum-migration.json';
 import {buildBatch,buildCompletedClass,buildReportCardClass,buildReportCards} from './completedPrint';
-import {CURRENT_CURRICULUM_VERSION as NEW,PREVIOUS_CURRICULUM_VERSION as OLD} from './translate';
+import {CURRENT_CURRICULUM_VERSION as NEW,PREVIOUS_CURRICULUM_VERSION as OLD} from '../../workflows/swimming/curriculum/results/translate';
 import type {ResultRecord,Results} from '../../lib/resultsApi';
 
 const LEVEL='Splash1',DATE='2026-09-04';

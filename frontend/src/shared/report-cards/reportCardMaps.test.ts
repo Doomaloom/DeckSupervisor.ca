@@ -3,7 +3,7 @@ import {describe,expect,it} from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {reportCardMap,type ReportCardMap} from './reportCards';
-import curriculum from '../../features/results/curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 
 type Catalog={levels:{id:string;skills:{id:string;subskills:{id:string}[]}[]}[]};
 const dir=path.resolve(__dirname,'maps'),publicDir=path.resolve(__dirname,'../../../public/report-cards');

@@ -1,5 +1,5 @@
 import type { InstructorClass, InstructorSession, LessonPlan } from "../../lib/serverApi";
-import { plannedSkillSubskills } from "../../features/instructor/LessonPlans/lessonSkills";
+import { plannedSkillSubskills } from "../../workflows/swimming/curriculum/planning/lessonSkills";
 import { lessonPlanHeading, printedPlanRows, textSegments } from "../pdf/lessonPlan/lessonPlanContent";
 import { sessionLabel } from "../session/instructorSessionLabels";
 import { buildSkillMarkingDocument } from "./buildSkillMarkingDocument";

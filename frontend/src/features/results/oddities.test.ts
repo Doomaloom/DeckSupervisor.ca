@@ -1,8 +1,8 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {installLocalStorage} from '../../test/storage';
-import curriculum from './curriculum.json';
-import previous from './curriculum-previous.json';
-import {PREVIOUS_CURRICULUM_VERSION as OLD} from './translate';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
+import previous from '../../workflows/swimming/curriculum/results/curriculum-previous.json';
+import {PREVIOUS_CURRICULUM_VERSION as OLD} from '../../workflows/swimming/curriculum/results/translate';
 import {reportCardMarks} from '../../shared/report-cards/reportCards';
 import type {ResultRecord} from '../../lib/resultsApi';
 import {attemptSucceeds,equivalentCriteriaGroups,findOddities,normalizeCriterion,loadIgnoredOddities,planOddityFix,saveIgnoredOddities,TIMED_SKILLS,type FixContext} from './oddities';

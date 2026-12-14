@@ -2,7 +2,7 @@ import template from "./templates/SkillMarking.html?raw";
 import compatibilityCss from "./attendanceCompatibility.css?inline";
 import { attendanceFontCss } from "./buildAttendancePrintDocument";
 import { fillAttendanceRoster } from "./templateDom";
-import { plannedSkillSubskills } from "../../features/instructor/LessonPlans/lessonSkills";
+import { plannedSkillSubskills } from "../../workflows/swimming/curriculum/planning/lessonSkills";
 import { sessionLabel } from "../session/instructorSessionLabels";
 import type { AttendancePrintStudent } from "./types";
 import type { InstructorClass, InstructorSession, LessonPlan } from "../../lib/serverApi";

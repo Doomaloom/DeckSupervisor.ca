@@ -13,7 +13,7 @@ try {
         "/src/shared/pdf/lessonPlan/generateLessonPlanPdf.tsx",
     );
     const { curriculumLevels } = await server.ssrLoadModule(
-        "/src/features/instructor/LessonPlans/lessonSkills.ts",
+        "/src/workflows/swimming/curriculum/planning/lessonSkills.ts",
     );
     const { activities, activityText } = await server.ssrLoadModule(
         "/src/features/instructor/ActivityLibrary/activityLibrary.ts",

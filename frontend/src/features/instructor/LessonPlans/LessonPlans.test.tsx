@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { LessonEditor } from "./LessonPlans.component";
-import { curriculumLevels, defaultWorkoutText } from "./lessonSkills";
+import { curriculumLevels, defaultWorkoutText } from "../../../workflows/swimming/curriculum/planning/lessonSkills";
 const api = vi.hoisted(() => ({
     fetchLessonPlan: vi.fn(),
     saveLessonPlan: vi.fn(),

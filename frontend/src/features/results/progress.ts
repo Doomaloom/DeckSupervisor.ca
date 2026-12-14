@@ -1,5 +1,5 @@
 import type {ResultRecord} from '../../lib/resultsApi';
-import {toCurrentRecords} from './translate';
+import {toCurrentRecords} from '../../workflows/swimming/curriculum/results/translate';
 /**
  * Successful attempts per enrollment and current skill, capped at three. Current records are authoritative: corrections
  * replace, and tombstones remove, an attempt. Old-version attempts count through translation.

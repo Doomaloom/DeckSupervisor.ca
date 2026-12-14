@@ -13,6 +13,7 @@
         "test:run": "vitest run",
         "test:attendance-html-visual": "node scripts/run-attendance-html-visual.mjs",
         "test:pdf-visual": "npm run test:attendance-html-visual",
+        "check:deps": "node scripts/check-dependency-direction.mjs --baseline scripts/dependency-direction-baseline.json",
         "test:print-reference": "bash ../scripts/pdf-parity/compare-print-reference.sh"
     },
     "dependencies": {

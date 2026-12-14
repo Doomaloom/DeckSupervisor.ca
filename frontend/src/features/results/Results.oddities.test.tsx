@@ -6,7 +6,7 @@ import {ResultsView} from './Results.component';
 import {session} from '../decksupervisor/DeviceExport/fixtures';
 import {installLocalStorage} from '../../test/storage';
 import {setStorageScope} from '../../lib/storageScope';
-import {CURRENT_CURRICULUM_VERSION} from './translate';
+import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {Oddity,FixPlan} from './oddities';
 const mocks=vi.hoisted(()=>({registry:vi.fn(),results:vi.fn(),grants:vi.fn(),submit:vi.fn(),roster:vi.fn(),find:vi.fn(),plan:vi.fn(),load:vi.fn(),save:vi.fn()}));
 vi.mock('../../lib/resultsApi',async original=>({...await original<typeof import('../../lib/resultsApi')>(),fetchResultRegistry:mocks.registry,fetchResults:mocks.results,fetchResultGrants:mocks.grants,submitResult:mocks.submit}));

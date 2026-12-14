@@ -1,8 +1,8 @@
-import curriculum from './curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {CRITERION_TICK_THRESHOLD,reportCardMarks} from '../../shared/report-cards/reportCards';
 import type {ResultOperation,ResultPayload,ResultRecord} from '../../lib/resultsApi';
-import previous from './curriculum-previous.json';
-import {PREVIOUS_CURRICULUM_VERSION,TIMED_SKILLS,curriculumMigration,isTranslated,skillNameFor,toCurrentRecords,type CurrentRecord} from './translate';
+import previous from '../../workflows/swimming/curriculum/results/curriculum-previous.json';
+import {PREVIOUS_CURRICULUM_VERSION,TIMED_SKILLS,curriculumMigration,isTranslated,skillNameFor,toCurrentRecords,type CurrentRecord} from '../../workflows/swimming/curriculum/results/translate';
 export {TIMED_SKILLS};
 
 /**

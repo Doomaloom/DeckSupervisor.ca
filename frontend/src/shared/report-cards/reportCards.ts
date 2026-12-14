@@ -1,6 +1,6 @@
-import curriculum from '../../features/results/curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import type {ResultRecord} from '../../lib/resultsApi';
-import {toCurrentRecords} from '../../features/results/translate';
+import {toCurrentRecords} from '../../workflows/swimming/curriculum/results/translate';
 import {levelName,levelPassed,type Outcome} from '../../features/results/outcomes';
 
 export type CardPage='outside'|'inside';

@@ -1,7 +1,7 @@
 import {render,screen} from '@testing-library/react';
 import {expect,it} from 'vitest';
 import {RecordValue,skillName} from './StudentProgressModal';
-import {CURRENT_CURRICULUM_VERSION as NEW,PREVIOUS_CURRICULUM_VERSION as OLD} from './translate';
+import {CURRENT_CURRICULUM_VERSION as NEW,PREVIOUS_CURRICULUM_VERSION as OLD} from '../../workflows/swimming/curriculum/results/translate';
 import type {ResultOperation} from '../../lib/resultsApi';
 
 const op=(curriculumVersion:string):ResultOperation=>({operationId:'o',sessionId:'s',datasetId:'d',classId:'c',enrollmentId:'e',recordId:'r',kind:'attempt',action:'upsert',baseRevision:0,lessonDate:'2026-09-04',curriculumVersion,

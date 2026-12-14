@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {webcrypto} from 'node:crypto';
 import {ResultsView} from './Results.component';
-import curriculum from './curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {session,classes,students} from '../decksupervisor/DeviceExport/fixtures';
 import {buildCourses,type ExportCourse} from '../decksupervisor/DeviceExport/services/exportPackage';
 import {loadRegistry} from '../decksupervisor/DeviceExport/services/exportStorage';
@@ -13,7 +13,7 @@ import {courseSourceId,studentMatchKey} from '../decksupervisor/DeviceExport/ser
 import {installLocalStorage} from '../../test/storage';
 import {setStorageScope} from '../../lib/storageScope';
 import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../shared/attendance-print/completedAttendance';
-import {CURRENT_CURRICULUM_VERSION} from './translate';
+import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {ResultRecord,ResultRegistry,Results,ResultGrant} from '../../lib/resultsApi';
 
 const mocks=vi.hoisted(()=>({roster:vi.fn(),popup:vi.fn(),print:vi.fn(),cards:vi.fn()}));
