@@ -449,6 +449,23 @@ describe("attendance taps in the marking popup", () => {
         expect(sent("POST", "/results")[2].body.operations[0].baseRevision).toBe(8);
     });
 
+    it("a first tap sends exactly this operation (reviewed literal; the curriculum version is the current catalog version)", async () => {
+        const user = userEvent.setup();
+        show(false);
+        const dialog = await openMark(user);
+        await user.click(dayBtn(dialog, 2, "Fri Sep 11", "absent"));
+        await waitFor(() => expect(sent("POST", "/results")).toHaveLength(1));
+        expect(sent("POST", "/results")[0].body).toEqual({
+            schemaVersion: 1,
+            operations: [{
+                operationId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+                sessionId: "export-test-session", datasetId: "synthetic-dataset", classId: "class-one", enrollmentId: "enrollment-h",
+                recordId: "attendance:enrollment-h:2026-09-11", kind: "attendance", action: "upsert", baseRevision: 0,
+                lessonDate: "2026-09-11", curriculumVersion: "reportcards-1235f5a7e24f", payload: { status: "absent" },
+            }],
+        });
+    });
+
     it("tapping away and back while the first write is in flight sends both, in order, each based on the revision before it", async () => {
         const user = userEvent.setup();
         server.results = results([record({ recordId: `attendance:enrollment-h:${DATE}`, kind: "attendance", payload: { status: "present" }, revision: 2 })]);
