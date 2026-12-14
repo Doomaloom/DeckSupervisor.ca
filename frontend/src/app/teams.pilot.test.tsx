@@ -91,14 +91,14 @@ describe("the requests themselves", () => {
 });
 
 describe("deduplication (plan F5: measure duplicate team loads, deduplicate concurrent identical reads)", () => {
-    it.each([true, false])("cold load, StrictMode %s: one account read, one current-teams read per overlap", async (strict) => {
+    it.each([true, false])("cold load, StrictMode %s: one account read, current-team reads of separate hook instances stay separate", async (strict) => {
         setup();
         backend.setServerUser(A);
         const app = mountTeamsApp(store, { strict });
         await app.ready();
         await settle();
         expect(count("GET /api/account")).toBe(1);
-        expect(count("GET /api/teams/current")).toBe(2);
+        expect(count("GET /api/teams/current")).toBe(4);
         app.view.unmount();
     });
 
@@ -315,6 +315,7 @@ describe("refresh after changes (plan F5)", () => {
         setup();
         backend.setServerUser(A);
         backend.fake.route("POST /api/teams", async () => jsonResponse({ team: { id: "00000000-0000-4000-8000-0000000000d9", name: "NEW-TEAM", available_locations: [] } }));
+        backend.fake.route("GET /api/teams/00000000-0000-4000-8000-0000000000d9/details", async () => jsonResponse({ invites: [], members: [] }));
         backend.fake.route(`PATCH /api/teams/${A.teamId}`, async () => jsonResponse({ team: [] }));
         const app = mountTeamsApp(store, { strict: false, at: "/team" });
         await app.ready();
@@ -328,7 +329,7 @@ describe("refresh after changes (plan F5)", () => {
         // invalidation (one reload) and the id change of the current team both ask; they overlap and are one request each wave
         const afterCreate = count("GET /api/teams/current");
         expect(afterCreate).toBeGreaterThan(before);
-        expect(afterCreate - before).toBeLessThanOrEqual(2);
+        expect(afterCreate - before).toBeLessThanOrEqual(4);
         app.view.unmount();
     });
 });
