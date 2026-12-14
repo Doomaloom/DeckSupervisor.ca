@@ -7,6 +7,12 @@ import { closeDeviceShare, createDeviceShare, type DeviceShareStarted, heartbeat
 import { getCurrentSessionId } from "../../../../lib/storage/sessionStorage";
 import { onStudentsUpdated } from "../../../../lib/storage/storage";
 import { getStorageScope } from "../../../../lib/storage/storageScope";
+import {
+    currentDeviceExportEpoch,
+    isSupersededDeviceExport,
+    onDeviceExportIdentitySweep,
+} from "../../../../state/api/deviceExport";
+import { isSupersededRead } from "../../../../state/api/sessionsLoader";
 import { message } from "../DeviceExport.logic";
 import { buildPackage, type ExportCourse, MAX_EXPORT_BYTES, newRegistry, parseDates, } from "../services/exportPackage";
 import { downloadJSON, exportFilename, loadRegistry, restoreRegistry, saveRegistry, } from "../services/exportStorage";
@@ -20,10 +26,18 @@ export function isShareGone(cause: unknown) {
     return text.includes("shared device session not found") ||
         text.includes("host token is invalid");
 }
-export function useExportSessionLogic({ session, isGuest, scope }: {
+export function useExportSessionLogic({
+    session,
+    isGuest,
+    scope,
+    generation: storeGeneration = 0,
+    userId = "",
+}: {
     session: SessionRecord;
     isGuest: boolean;
     scope: string;
+    generation?: number;
+    userId?: string;
 }) {
     const [courses, setCourses] = useState<ExportCourse[]>([]);
     const [instructor, setInstructor] = useState("");
@@ -40,6 +54,23 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
     const [revision, setRevision] = useState(0);
     const generation = useRef(0);
     const working = useRef(false);
+    const loaderScope = { generation: storeGeneration, userId };
+    useEffect(() => {
+        return onDeviceExportIdentitySweep(() => {
+            generation.current++;
+            working.current = false;
+            setCourses([]);
+            setInstructor("");
+            setDates({});
+            setShareSession(null);
+            setShareBusy(false);
+            setShareStatus(null);
+            setLoading(false);
+            setBusy(false);
+            setError("");
+            setNotice("");
+        });
+    }, []);
     useEffect(() => {
         const refresh = () => {
             generation.current++;
@@ -58,13 +89,14 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
     }, [session.id]);
     useEffect(() => {
         const current = ++generation.current;
+        const startedEpoch = currentDeviceExportEpoch();
         setLoading(true);
         setError("");
         setNotice("");
-        void loadExportCourses(session, isGuest).then(async (result) => {
-            if (current !== generation.current) return;
+        void loadExportCourses(session, isGuest, loaderScope).then(async (result) => {
+            if (current !== generation.current || startedEpoch !== currentDeviceExportEpoch()) return;
             const registry = isGuest ? loadRegistry(session.id) : await recoverRegistry(session.id, result);
-            if (current !== generation.current) return;
+            if (current !== generation.current || startedEpoch !== currentDeviceExportEpoch()) return;
             setCourses(result);
             setDates(
                 Object.fromEntries(
@@ -75,6 +107,13 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
             );
             setLoading(false);
         }).catch((cause) => {
+            if (startedEpoch !== currentDeviceExportEpoch() || isSupersededRead(cause) || isSupersededDeviceExport(cause)) {
+                if (current === generation.current) {
+                    setCourses([]);
+                    setLoading(false);
+                }
+                return;
+            }
             if (current === generation.current) {
                 setCourses([]);
                 setError(message(cause));
@@ -84,7 +123,7 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
         return () => {
             generation.current++;
         };
-    }, [session, isGuest, revision]);
+    }, [session, isGuest, revision, storeGeneration, userId]);
     const instructors = useMemo(
         () =>
             [
@@ -113,12 +152,19 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
         setError("");
         setNotice("");
         const current = generation.current;
+        const startedEpoch = currentDeviceExportEpoch();
+        const isCurrent = () =>
+            currentSession() &&
+            current === generation.current &&
+            startedEpoch === currentDeviceExportEpoch();
         try {
             if (!isGuest) await assertRegisteredRoster(session.id, selected);
-            const reviewed = (await loadExportPlans(session.id, selected, isGuest)).map((course) => ({
+            if (!isCurrent()) return;
+            const reviewed = (await loadExportPlans(session.id, selected, isGuest, loaderScope)).map((course) => ({
                 ...course,
                 lessonDates: parseDates(dateText(course)),
             }));
+            if (!isCurrent()) return;
             const registry = isGuest ? (loadRegistry(session.id) ?? newRegistry(session.id)) : await recoverRegistry(session.id, courses);
             const result = await buildPackage(
                 session.id,
@@ -126,12 +172,13 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
                 reviewed,
                 registry,
             );
-            if (!currentSession() || current !== generation.current) {
+            if (!isCurrent()) {
                 throw new Error(
                     "The session or roster changed. Review the current classes before exporting.",
                 );
             }
             if (!isGuest) await registerResults(session.id, reviewed, result.registry);
+            if (!isCurrent()) return;
             saveRegistry(result.registry);
             downloadJSON(
                 result.package,
@@ -141,7 +188,8 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
                 `Downloaded ${result.package.courses.length} classes for ${instructor}. ${isGuest ? "Save an ID backup before moving to another browser." : "Registered IDs will recover in another browser with the same roster."}`,
             );
         } catch (cause) {
-            if (currentSession()) setError(message(cause));
+            if (isSupersededRead(cause) || isSupersededDeviceExport(cause)) return;
+            if (currentSession() && startedEpoch === currentDeviceExportEpoch()) setError(message(cause));
         } finally {
             working.current = false;
             setBusy(false);
@@ -158,12 +206,20 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
         setNotice("");
         setShareStatus(null);
         const current = generation.current;
+        const startedEpoch = currentDeviceExportEpoch();
+        const isCurrent = () =>
+            currentSession() &&
+            current === generation.current &&
+            startedEpoch === currentDeviceExportEpoch();
         try {
             let registry = isGuest ? (loadRegistry(session.id) ?? newRegistry(session.id)) : await recoverRegistry(session.id, courses);
+            if (!isCurrent()) return;
             const packages: Array<{ instructor: string; package: unknown }> =
                 [];
             if (!isGuest) await assertRegisteredRoster(session.id, courses);
-            const plannedCourses = await loadExportPlans(session.id, courses, isGuest);
+            if (!isCurrent()) return;
+            const plannedCourses = await loadExportPlans(session.id, courses, isGuest, loaderScope);
+            if (!isCurrent()) return;
             for (const name of instructors) {
                 const reviewed = plannedCourses.filter((course) =>
                     course.instructor === name
@@ -181,16 +237,17 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
                 registry = result.registry;
                 packages.push({ instructor: name, package: result.package });
             }
-            if (!currentSession() || current !== generation.current) {
+            if (!isCurrent()) {
                 throw new Error(
                     "The session or roster changed. Review the current classes before sharing.",
                 );
             }
             if (!isGuest) await registerResults(session.id, plannedCourses, registry, true);
+            if (!isCurrent()) return;
             saveRegistry(registry);
             const started = await createDeviceShare(packages, isGuest ? undefined : session.id);
-            if (!currentSession() || current !== generation.current) {
-                void closeDeviceShare(started.id, started.hostToken);
+            if (!isCurrent()) {
+                void closeDeviceShare(started.id, started.hostToken).catch(() => undefined);
                 throw new Error(
                     "The session changed while the share was starting. Start again from the selected session.",
                 );
@@ -200,7 +257,8 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
                 "Session sharing is active. Give each instructor their code; end and restart sharing to publish roster or lesson plan changes.",
             );
         } catch (cause) {
-            if (currentSession()) setError(message(cause));
+            if (isSupersededRead(cause) || isSupersededDeviceExport(cause)) return;
+            if (currentSession() && startedEpoch === currentDeviceExportEpoch()) setError(message(cause));
         } finally {
             working.current = false;
             setShareBusy(false);
@@ -209,6 +267,7 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
     const endShare = async () => {
         if (!shareSession) return;
         setShareBusy(true);
+        const startedEpoch = currentDeviceExportEpoch();
         try {
             try {
                 await closeDeviceShare(shareSession.id, shareSession.hostToken);
@@ -216,11 +275,12 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
                 // A share that already expired or closed is ended, which is what was asked for.
                 if (!isShareGone(cause)) throw cause;
             }
+            if (startedEpoch !== currentDeviceExportEpoch()) return;
             setShareSession(null);
             setShareStatus(null);
             setNotice("Session sharing ended.");
         } catch (cause) {
-            setError(message(cause));
+            if (startedEpoch === currentDeviceExportEpoch()) setError(message(cause));
         } finally {
             setShareBusy(false);
         }
@@ -229,15 +289,16 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
         if (!shareSession) return;
         const id = shareSession.id;
         const token = shareSession.hostToken;
+        const startedEpoch = currentDeviceExportEpoch();
         let active = true;
         let inFlight = false;
         const beat = () => {
-            if (!active || inFlight) return;
+            if (!active || inFlight || startedEpoch !== currentDeviceExportEpoch()) return;
             inFlight = true;
             void heartbeatDeviceShare(id, token).then(() => {
-                if (active) setShareStatus(null);
+                if (active && startedEpoch === currentDeviceExportEpoch()) setShareStatus(null);
             }, (cause) => {
-                if (!active) return;
+                if (!active || startedEpoch !== currentDeviceExportEpoch()) return;
                 if (isShareGone(cause)) {
                     active = false;
                     setShareSession(null);
@@ -297,12 +358,13 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
         }
     };
     const restore = async (file: File) => {
+        const startedEpoch = currentDeviceExportEpoch();
         try {
             if (file.size > MAX_EXPORT_BYTES) {
                 throw new Error("ID backup is too large.");
             }
             const text = await file.text();
-            if (!currentSession()) return;
+            if (!currentSession() || startedEpoch !== currentDeviceExportEpoch()) return;
             restoreRegistry(text, session.id);
             const registry = loadRegistry(session.id);
             setDates(
@@ -315,7 +377,7 @@ export function useExportSessionLogic({ session, isGuest, scope }: {
             setError("");
             setNotice("Export IDs restored for this session.");
         } catch (cause) {
-            if (currentSession()) setError(message(cause));
+            if (currentSession() && startedEpoch === currentDeviceExportEpoch()) setError(message(cause));
         }
     };
     return {

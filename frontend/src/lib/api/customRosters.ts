@@ -8,6 +8,7 @@ export async function resolveCustomRosters(
     day: string,
     sessionId: string,
     students: Student[],
+    signal?: AbortSignal,
 ): Promise<CustomRoster[]> {
     const response = await fetch("/api/custom-rosters/resolve", {
         method: "POST",
@@ -23,6 +24,7 @@ export async function resolveCustomRosters(
                 name: student.name,
             })),
         }),
+        ...(signal ? { signal } : {}),
     });
     if (!response.ok) {
         const message = await response.text();

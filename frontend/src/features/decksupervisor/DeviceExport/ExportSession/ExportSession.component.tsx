@@ -7,6 +7,8 @@ export function ExportSession(props: {
     session: SessionRecord;
     isGuest: boolean;
     scope: string;
+    generation?: number;
+    userId?: string;
 }) {
     const viewModel = useExportSessionLogic(props);
     const {

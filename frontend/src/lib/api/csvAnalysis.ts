@@ -122,6 +122,7 @@ export async function fetchCsvAnalyze(
         termYear?: number;
         day?: string;
     },
+    signal?: AbortSignal,
 ) {
     const formData = new FormData();
     formData.append("csv_file", file);
@@ -142,6 +143,7 @@ export async function fetchCsvAnalyze(
         method: "POST",
         credentials: "include",
         body: formData,
+        ...(signal ? { signal } : {}),
     });
 
     if (!response.ok) {
@@ -200,6 +202,7 @@ export type SessionPlannerAnalyzeResponse = {
 export async function fetchSessionPlannerAnalyze(
     activitySummaryFile: File,
     rosterFile: File,
+    signal?: AbortSignal,
 ) {
     const formData = new FormData();
     formData.append("activity_summary_file", activitySummaryFile);
@@ -209,6 +212,7 @@ export async function fetchSessionPlannerAnalyze(
         method: "POST",
         credentials: "include",
         body: formData,
+        ...(signal ? { signal } : {}),
     });
 
     if (!response.ok) {

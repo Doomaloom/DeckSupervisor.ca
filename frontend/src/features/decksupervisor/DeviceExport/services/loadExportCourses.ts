@@ -4,13 +4,16 @@ import { deriveCsvDataForSession } from "../../../../shared/rosters/csvImportRec
 import { getExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
 import { getLoadedRosterSession } from "../../../../lib/storage/loadedRosterSession";
 import { applyPersistedLevelEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";
-import { fetchRosterEdits, fetchSchematic } from "../../../../lib/serverApi";
+import { fetchRosterEdits } from "../../../../lib/serverApi";
+import { loadSchematic } from "../../../../state/api/schematicsLoader";
+import type { LoaderScope } from "../../../../state/api/sessionsLoader";
 import { getInstructorsForDay, getStudentsForDay } from "../../../../lib/storage/storage";
 import { buildCourses } from "./exportPackage";
 
 export async function loadExportCourses(
     session: SessionRecord,
     isGuest: boolean,
+    scope: LoaderScope = { generation: 0, userId: "" },
 ) {
     let metadata = getExtractedClassesForSession(session.id);
     if (!metadata.length) {
@@ -41,7 +44,7 @@ export async function loadExportCourses(
         // Await the current saved assignments and edits before enabling download.
         // A failed refresh is surfaced; exporting an old snapshot is not a fallback.
         const [schematic, edits] = await Promise.all([
-            fetchSchematic(session.id),
+            loadSchematic(scope, session.id),
             fetchRosterEdits(session.id),
         ]);
         names = schematic.schematic?.data?.instructors ?? names;

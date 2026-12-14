@@ -27,13 +27,15 @@ export default function DeviceExportPage() {
             </PageShell>
         );
     }
-    const { scope, sessionId, session, isGuest } = viewModel;
+    const { scope, sessionId, session, isGuest, generation, userId } = viewModel;
     return (
         <ExportSession
-            key={`${scope}:${sessionId}`}
+            key={`${generation}:${scope}:${sessionId}`}
             session={session}
             isGuest={isGuest}
             scope={scope}
+            generation={generation}
+            userId={userId}
         />
     );
 }

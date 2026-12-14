@@ -175,7 +175,7 @@ describe("CsvImportFlowContext characterization", () => {
         fireEvent.click(await screen.findByRole("button", { name: "import thu" }));
 
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/manage-sessions"));
-        expect(mocks.fetchCsvAnalyze).toHaveBeenCalledWith(expect.any(File), undefined);
+        expect(mocks.fetchCsvAnalyze).toHaveBeenCalledWith(expect.any(File), undefined, expect.any(AbortSignal));
         expect(mocks.createSession).toHaveBeenCalledTimes(1);
         expect(mocks.trackUploadedRosters).toHaveBeenCalledWith("remote-sess-1", [roster]);
         expect(getCurrentSessionId()).toBe("remote-sess-1");
@@ -225,15 +225,15 @@ describe("CsvImportFlowContext characterization", () => {
             teamId: "team-1",
             termSeason: "fall",
             termYear: 2026,
-        });
+        }, expect.any(AbortSignal));
         expect(getExtractedClassesForScope("team-1", "fall-2026")).toHaveLength(1);
         expect(mocks.fetchSchematic).not.toHaveBeenCalled();
         expect(mocks.syncReportCardsForDay).not.toHaveBeenCalled();
         expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
-    // characterization: without a store/identity guard, a late fetchCsvAnalyze response after an account switch currently populates the modal for the new user
-    it("late fetchCsvAnalyze resolving after user switch without a store still updates modal state", async () => {
+    // F5: was populated modal for new user; now resets modal and drops late fetchCsvAnalyze response on identity switch
+    it("late fetchCsvAnalyze resolving after user switch resets modal and ignores the old answer", async () => {
         let resolveAnalyze!: (value: ReturnType<typeof analyzePayload>) => void;
         mocks.fetchCsvAnalyze.mockImplementation(
             () => new Promise((resolve) => { resolveAnalyze = resolve; }),
@@ -259,6 +259,7 @@ describe("CsvImportFlowContext characterization", () => {
         await act(async () => {
             resolveAnalyze(analyzePayload(null));
         });
-        expect(screen.getByRole("button", { name: "import thu" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "import thu" })).not.toBeInTheDocument();
+        expect(screen.queryByText("loading")).not.toBeInTheDocument();
     });
 });
