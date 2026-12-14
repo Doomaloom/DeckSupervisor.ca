@@ -118,20 +118,27 @@ select t_support.check((select count(*) = 12 and bool_and(g.creator_coverage_req
 -- Alex covers Casey's supervisor duty (cov_a) AND Dana's instructor duty. The instructor request is made to have the LOWER id, so that a
 -- selection that ignores the duty role would deterministically pick it.
 select t_res.act('postgres');
+-- The unfixed selection orders by (access_end desc, id) and takes the first, so it picks the instructor request only when its id sorts
+-- lower. Random ids make that a coin flip (and hopeless when the supervisor request happens to have a very low id), so the fixture
+-- builds the order explicitly: the instructor request is renamed to a fixed low id (triggers and foreign keys are switched off
+-- for the rename only, children are moved with it). The test then asserts the order and the equal access windows, so a wrong pick
+-- is guaranteed to be observable.
 create function t_res.alex_instr_lower(p_sup uuid) returns uuid language plpgsql as $$
-declare r uuid; i int; begin
-  for i in 1..60 loop
-    perform t_res.act('postgres'); perform t_sched.at('2040-01-06 21:00');
-    perform t_res.act('8'); select o.id into r from public.offer_coverage(t_support.id('d_dana'), t_support.uid(4)) o;
-    perform t_res.act('4'); perform public.accept_coverage(r, 1);
-    perform t_res.act('postgres'); perform t_sched.at('2040-01-07 09:30');
-    if r < p_sup then return r; end if;
-    perform t_res.act('2'); perform public.revoke_coverage(r, 2); perform t_res.act('postgres');
-  end loop;
-  raise exception 'FAIL: no instructor request with a lower id in 60 tries';
+declare r uuid; v_new constant uuid := '00000000-0000-0000-0000-00000000a1ee'; begin
+  perform t_res.act('postgres'); perform t_sched.at('2040-01-06 21:00');
+  perform t_res.act('8'); select o.id into r from public.offer_coverage(t_support.id('d_dana'), t_support.uid(4)) o;
+  perform t_res.act('4'); perform public.accept_coverage(r, 1);
+  perform t_res.act('postgres'); perform t_sched.at('2040-01-07 09:30');
+  set local session_replication_role = replica;
+  update public.coverage_meetings set request_id = v_new where request_id = r;
+  update public.coverage_events set request_id = v_new where request_id = r;
+  update public.coverage_requests set id = v_new where id = r;
+  set local session_replication_role = origin;
+  return v_new;
 end $$;
 savepoint s_overlap;
 insert into t_support.ids select 'cov_ai', t_res.alex_instr_lower(t_support.id('cov_a'));
+select t_support.check((select i.access_end = c.access_end and i.id < c.id and i.status = 'accepted' and c.status = 'accepted' from public.coverage_requests i, public.coverage_requests c where i.id = t_support.id('cov_ai') and c.id = t_support.id('cov_a')),'t05_overlap the instructor request sorts FIRST for the creator selection (same window, lower id): the unfixed query would pick it');
 select t_res.act('service');
 select t_res.works($q$select t_res.mint(2,'AI1',jsonb_build_array(t_res.course(2,2,jsonb_build_array(t_res.sw(3,3,'3')))),jsonb_build_object('holderId',t_support.uid(4)),'4')$q$,'t05_overlap Alex, holding a supervisor AND an instructor request, can mint for himself as the holder of the instructor duty');
 select t_res.works($q$select t_res.mint(2,'AI2',jsonb_build_array(t_res.course(2,2,jsonb_build_array(t_res.sw(3,3,'3')))),jsonb_build_object('holderId',t_support.uid(4)),'2')$q$,'t05_overlap and the responsible supervisor can name him as the holder');
