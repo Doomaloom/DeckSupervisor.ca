@@ -33,7 +33,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 
-const NEUTRAL = new Set(["shared", "lib", "types", "state"]);
+const NEUTRAL = new Set(["shared", "lib", "types", "state", "platform"]);
 const NEUTRAL_UI = new Set(["components", "general-components"]);
 const FEATURE_AREAS = new Set(["features", "workflows"]);
 const WORKSPACES = new Set(["decksupervisor", "instructor", "results"]);
