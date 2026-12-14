@@ -289,7 +289,7 @@ select t_support.eq((select count(*) from public.result_conflicts where operatio
 select t_support.eq((select revision from public.result_records where record_id = t_res.arec(1)), 4, 't05_receipt the record is untouched by the stale operation');
 -- the same operation id in another session is a different receipt
 select t_res.act('2');
-select public.result_registry(t_res.sibling_sid(), jsonb_build_object('schemaVersion',1,'sessionId',t_res.sibling_sid(),'datasetId','decksupervisor:80000000-0000-0000-0000-0000000000b3','courses',jsonb_build_array(jsonb_build_object('sourceId','s3-course','classId',t_support.id('cX'),'instructorId',t_support.id('si_kim'),'lessonDates',jsonb_build_array('2026-10-05'),'swimmers',jsonb_build_array(jsonb_build_object('sourceId','s3-sw','enrollmentId',t_res.enr(9),'matchKey',repeat('9',64)))))));
+select public.result_registry(t_res.sibling_sid(), jsonb_build_object('schemaVersion',1,'sessionId',t_res.sibling_sid(),'datasetId','decksupervisor:80000000-0000-0000-0000-0000000000b3','courses',jsonb_build_array(jsonb_build_object('sourceId',t_res.csid(93),'classId',t_support.id('cX'),'instructorId',t_support.id('si_kim'),'lessonDates',jsonb_build_array('2026-10-05'),'swimmers',jsonb_build_array(jsonb_build_object('sourceId',t_res.ssid(93),'enrollmentId',t_res.enr(9),'matchKey',repeat('9',64)))))));
 select t_support.check(public.result_apply(t_res.sibling_sid(), t_res.op(500,0,1,1)||jsonb_build_object('sessionId',t_res.sibling_sid(),'datasetId','decksupervisor:80000000-0000-0000-0000-0000000000b3','classId',t_support.id('cX'),'enrollmentId',t_res.enr(9),'recordId',t_res.arec(9)),null)->>'status'='accepted','t05_receipt the same operation id in another session is its own operation');
 select t_res.act('postgres');
 

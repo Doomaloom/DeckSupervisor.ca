@@ -72,17 +72,20 @@ create function t_res.rev(record_id text) returns int language sql as $$select c
 create function t_res.conflict(n int) returns jsonb language sql as $$select c from jsonb_array_elements(t_res.snap()->'conflicts') c where c->'operation'->>'operationId'='7a000000-0000-0000-0000-'||lpad(n::text,12,'0')$$;
 create function t_res.resolve(n int,choice text,expected int default null) returns jsonb language sql as $$
  select public.result_admin(t_res.sid(),'resolve',jsonb_strip_nulls(jsonb_build_object('id',t_res.conflict(n)->>'id','choice',choice,'expectedRevision',expected)))$$;
+-- Source ids in the shapes the real producers send: a course id session:<uuid>:course:<6-digit code>, a swimmer uuid.
+create function t_res.csid(n int) returns text language sql stable as $$ select 'session:' || t_res.sid() || ':course:' || lpad(n::text, 6, '0') $$;
+create function t_res.ssid(n int) returns text language sql immutable as $$ select '73000000-0000-4000-8000-' || lpad(n::text, 12, '0') $$;
 create function t_res.sw(n int,e int,k text,active boolean default null) returns jsonb language sql stable as $$
- select jsonb_strip_nulls(jsonb_build_object('sourceId','audit-swimmer-'||n,'enrollmentId',t_res.enr(e),'matchKey',repeat(k,64),'active',active))$$;
+ select jsonb_strip_nulls(jsonb_build_object('sourceId',t_res.ssid(n),'enrollmentId',t_res.enr(e),'matchKey',repeat(k,64),'active',active))$$;
 create function t_res.course(n int,instr int,swimmers jsonb) returns jsonb language sql stable as $$
- select jsonb_build_object('sourceId','audit:course:'||n,'classId',t_res.cls(n),'instructorId',t_res.ins(instr),'lessonDates',jsonb_build_array('2026-10-05','2026-10-12'),'swimmers',swimmers)$$;
+ select jsonb_build_object('sourceId',t_res.csid(n),'classId',t_res.cls(n),'instructorId',t_res.ins(instr),'lessonDates',jsonb_build_array('2026-10-05','2026-10-12'),'swimmers',swimmers)$$;
 create function t_res.put(courses jsonb,extra jsonb default '{}') returns jsonb language sql as $$
  select public.result_registry(t_res.sid(),jsonb_build_object('schemaVersion',1,'sessionId',t_res.sid(),'datasetId',t_res.ds(),'courses',courses)||extra)$$;
 create function t_res.reg() returns jsonb language sql as $$select public.result_registry(t_res.sid())$$;
 create function t_res.swimmer(n int,e int) returns jsonb language sql as $$
- select s from jsonb_array_elements(t_res.reg()->'courses') c,jsonb_array_elements(c->'swimmers') s where c->>'sourceId'='audit:course:'||n and s->>'enrollmentId'=t_res.enr(e)::text$$;
+ select s from jsonb_array_elements(t_res.reg()->'courses') c,jsonb_array_elements(c->'swimmers') s where c->>'sourceId'=t_res.csid(n) and s->>'enrollmentId'=t_res.enr(e)::text$$;
 create function t_res.reconcile(n int,s int,e int,k text,extra jsonb default '{}') returns jsonb language sql as $$
- select public.result_registry(t_res.sid(),jsonb_build_object('courseId','audit:course:'||n,'swimmerId','audit-swimmer-'||s,'enrollmentId',t_res.enr(e),'matchKey',k)||extra,true)$$;
+ select public.result_registry(t_res.sid(),jsonb_build_object('courseId',t_res.csid(n),'swimmerId',t_res.ssid(s),'enrollmentId',t_res.enr(e),'matchKey',k)||extra,true)$$;
 create function t_res.mint(instr int,token text,courses jsonb,extra jsonb default '{}',creator text default '2') returns jsonb language sql as $$
  select public.result_mint(t_res.sid(),t_res.acct(creator),jsonb_build_object('datasetId',t_res.ds(),'instructorId',t_res.ins(instr),'uploadHash',encode(sha256(convert_to('audit-upload-'||token,'UTF8')),'hex'),'readHash',encode(sha256(convert_to('audit-read-'||token,'UTF8')),'hex'),'courses',courses)||extra)$$;
 create function t_res.read(token text) returns jsonb language sql as $$select public.result_snapshot(null,null,'audit-read-'||token)::jsonb$$;

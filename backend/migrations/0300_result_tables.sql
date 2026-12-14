@@ -4,19 +4,21 @@
 -- names or contacts: opaque ids, opaque lowercase SHA-256 match keys, enumerated payloads only.
 -- Grants and tokens: only SHA-256 hashes are stored. Access: none directly (RPCs only).
 
--- Source ids are opaque tokens: no whitespace, only [A-Za-z0-9_.:-], and nothing that reads as an email
--- address or a phone number (the same rule as lesson plans; uuids are cut out first because a random
--- uuid can contain ten decimal digits in a row). The website sends `session:<uuid>:course:<code>` for a
--- course (6-digit codes in practice) and crypto.randomUUID() for a swimmer; the tablet only echoes them.
-create function app_private.result_source_id_ok(p text, p_max integer) returns boolean
+-- Source ids accept only the shapes the real producers send (a filter would let names through).
+-- Swimmer: a uuid (the website sends crypto.randomUUID()). Course: `session:<uuid>:course:<code>` with
+-- a code of [A-Za-z0-9-], at most 48 characters, and no phone-like code: digits only up to 8 digits
+-- (six-digit codes such as 004201 are the real ones), otherwise fewer than 7 digits once separators
+-- are removed (416-555-0100 and A1234567 are refused).
+create function app_private.result_source_id_ok(p text, p_course boolean) returns boolean
   language sql immutable set search_path = ''
 as $$
-  select p is not null and pg_catalog.char_length(p) <= p_max
-    and p ~ '^[A-Za-z0-9_.:-]+$'
-    and not app_private.text_has_contact(pg_catalog.regexp_replace(p,
-      '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', '', 'g'))
+  select p is not null and case when p_course then
+      p ~ '^session:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}:course:[A-Za-z0-9-]{1,48}$'
+      and (pg_catalog.substring(p, ':course:(.*)$') ~ '^[0-9]{1,8}$'
+           or pg_catalog.length(pg_catalog.regexp_replace(pg_catalog.substring(p, ':course:(.*)$'), '[^0-9]', '', 'g')) < 7)
+    else p ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' end
 $$;
-revoke all on function app_private.result_source_id_ok(text, integer) from public, anon;
+revoke all on function app_private.result_source_id_ok(text, boolean) from public, anon;
 
 create table public.result_datasets (
   session_id uuid not null primary key references public.sessions(id) on delete restrict,
@@ -26,7 +28,7 @@ create table public.result_datasets (
 
 create table public.result_courses (
   session_id uuid not null references public.result_datasets(session_id) on delete restrict,
-  source_id text not null check (app_private.result_source_id_ok(source_id, 100)),
+  source_id text not null check (app_private.result_source_id_ok(source_id, true)),
   class_id uuid not null,
   instructor_id uuid not null,
   lesson_dates jsonb not null check (jsonb_typeof(lesson_dates) = 'array' and jsonb_array_length(lesson_dates) between 1 and 366),
@@ -38,8 +40,8 @@ create table public.result_courses (
 
 create table public.result_enrollments (
   session_id uuid not null,
-  course_id text not null check (app_private.result_source_id_ok(course_id, 100)),
-  source_id text not null check (app_private.result_source_id_ok(source_id, 64)),
+  course_id text not null check (app_private.result_source_id_ok(course_id, true)),
+  source_id text not null check (app_private.result_source_id_ok(source_id, false)),
   enrollment_id uuid not null,
   active boolean not null default true,
   primary key (session_id, course_id, source_id),
@@ -104,6 +106,7 @@ create table public.result_history (
   record_id text not null,
   revision integer not null check (revision >= 1),
   record jsonb not null,
+  grant_id uuid references public.result_grants(id) on delete restrict,   -- the device grant that wrote it (per-grant revision limit)
   primary key (session_id, record_id, revision)
 );
 
@@ -116,11 +119,13 @@ create table public.result_operations (
   receipt jsonb not null,
   class_id uuid not null,                       -- the class the caller proved authority over
   grant_id uuid references public.result_grants(id) on delete restrict,   -- the device grant, null for the website
-  rejected boolean not null default false,      -- a stored invalid-operation receipt (capped per grant and session)
+  rejected boolean not null default false,      -- a stored invalid-operation receipt (capped per grant, per website account and per session)
+  account_id uuid,                              -- the website caller, null for a device
   primary key (session_id, operation_id)
 );
 create index result_operations_rejected_grant_idx on public.result_operations (grant_id) where rejected;
 create index result_operations_rejected_session_idx on public.result_operations (session_id) where rejected;
+create index result_operations_rejected_account_idx on public.result_operations (session_id, account_id) where rejected;
 
 create table public.result_conflicts (
   id uuid not null default gen_random_uuid() primary key,
@@ -132,8 +137,13 @@ create table public.result_conflicts (
   resolved boolean not null default false,
   resolution text check (resolution in ('current','incoming')),
   resolved_by uuid,
-  resolved_at timestamptz
+  resolved_at timestamptz,
+  grant_id uuid references public.result_grants(id) on delete restrict,   -- the device grant that created it (per-grant cap)
+  created_by uuid                                                        -- the website account that created it (per-account cap)
 );
+create index result_conflicts_open_idx on public.result_conflicts (session_id) where not resolved;
+create index result_conflicts_open_grant_idx on public.result_conflicts (grant_id) where grant_id is not null and not resolved;
+create index result_conflicts_open_account_idx on public.result_conflicts (session_id, created_by) where created_by is not null and not resolved;
 create index result_conflicts_session_idx on public.result_conflicts (session_id);
 
 -- Frozen curriculum criteria (generated from the tablet catalogs); insert-only reference data.

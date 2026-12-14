@@ -437,15 +437,17 @@ Every refusal of authority is `42501 'not allowed'`, whatever was unknown or for
 
 ### Creator authority through coverage
 
-A grant minted by a supervisor who holds that authority through accepted supervisor coverage (and who is neither the holder nor the session's responsible supervisor) records that request in `creator_coverage_request_id`. It is honoured only while THAT request keeps the creator a supervisor of the session (the live check calls `coverage_in_force` for exactly that request), so a later coverage of his never revives it. The end, cancellation or revocation of the request revokes the grant by trigger. A designation that merely expires fires nothing: the live check refuses, and a designation renewed after the window does not revive the grant. For a grant minted by a regular supervisor, the live check is `can_open_supervisor` and replacement of the session's supervisor revokes it by trigger; an expired and later renewed designation of such a creator would let it work again (open point, owner decision).
+A grant minted by a supervisor who holds that authority through accepted supervisor coverage (and who is neither the holder nor the session's responsible supervisor) records that request in `creator_coverage_request_id`. It is honoured only while THAT request keeps the creator a supervisor of the session (the live check calls `coverage_in_force` for exactly that request), so a later coverage of his never revives it. The end, cancellation or revocation of the request revokes the grant by trigger. A designation that merely expires fires nothing: the live check refuses. A renewal is a NEW designation row, and replacing the session's supervisor revokes the grants by trigger, so a renewed designation does not revive a grant. For a grant minted by the responsible supervisor, the live check is `can_open_supervisor`; if that person's staff record is deactivated and later reactivated, the grant is refused meanwhile and works again afterwards, unless the replacement or an archive revoked it in between (OPEN point, owner decision: whether a deactivation should revoke such grants for good).
 
 ### Bounds and stored growth
 
 | What | Bound | Over the bound |
 | --- | --- | --- |
-| stored invalid-operation receipts | 200 per grant, 2000 per session | uniform `42501`, nothing stored (valid operations are unaffected) |
-| revisions of one record | 1000 | uniform `42501` |
-| conflicts of one session | 5000 | uniform `42501` |
+| stored invalid-operation receipts | 200 per grant, 200 per website account and session, 2000 per session | uniform `42501`, nothing stored (valid operations are unaffected) |
+| revisions of one record | 1000 for devices and instructors; the session's supervisor (correction, resolve, tombstone) may go to a hard 1200; one grant adds at most 300 revisions to one record | uniform `42501` |
+| UNRESOLVED conflicts | 5000 per session, 500 per grant, 500 per website account and session (resolving frees room) | uniform `42501` for the caller at its own cap only; other callers still work |
+
+A `42501` on an apply therefore does not mean the grant is dead: it can also be the caller's own cap (conflicts, rejections, revisions of one record). A client should check the grant with a snapshot read before it discards the token. A supervisor resolves conflicts to free room.
 | active grants of one session | 1000 | `22023 too many active grants` |
 | one operation | 16 KiB of JSON; `recordId` 80, `curriculumVersion` 64, `skillId` 64 characters; `createdAt` and `submittedAt` match an anchored ISO-8601 pattern | stored as a rejected receipt (hash only, counts toward the cap above) |
 | one registry call | 16 MiB of JSON text; 200 courses, 500 swimmers per course; at most 100000 enrollments per session over all calls | `Registry too large` / `Registry grew too large` / `Invalid registry` |
@@ -456,7 +458,7 @@ Retention is an OPEN owner decision: nothing is ever deleted (history, receipts,
 
 ### Source ids and the tablet match key
 
-`source_id` of a course and of a swimmer is a token: `[A-Za-z0-9_.:-]`, at most 100 characters (course) or 64 (swimmer), and nothing that reads as an email or a phone number (the `lesson_plans` rule, `text_has_contact`; uuids are cut out before the phone test because a random uuid can hold ten digits in a row). What the real producers send: the website builds a course id as `session:<session id>:course:<course code>` (`resultRegistry.ts`, `exportPackage.ts`; codes in the tests are 6 digits such as `004201`, the website's own check only requires 1-1000 characters, so a very long code would be refused here) and a swimmer id as `crypto.randomUUID()`; the tablet (read only checkout, `transfer.go`) only echoes both. Both fit. Names cannot be detected by a database; only the shape is enforced.
+`source_id` accepts only the real shapes (CHECK constraints on `result_courses`, `result_enrollments`, and the same function in `result_registry`: `app_private.result_source_id_ok`). A swimmer id is a uuid (either case). A course id is `session:<uuid>:course:<code>` with a code of `[A-Za-z0-9-]`, 1 to 48 characters; a code with 7 or more digits (separators removed) is refused unless it is digits only and at most 8 long (so `004201` passes, `416-555-0100` and `A1234567` do not). Names, emails and phone numbers cannot get in by shape. What the real producers send: the website builds a course id as `session:<session id>:course:<code>` with a database session uuid (`resultRegistry.ts`, `exportPackage.ts`; codes such as `004201`) and a swimmer id as `crypto.randomUUID()`; the tablet only echoes both. Both fit. Only TEST fixtures use a non-uuid session part (`session:s1:course:004201` in the website's `deviceIdentity.characterization.test.ts`, `session:export-test-session:course:004201` in the website's `deviceExportFixtures.ts` and the tablet's `testdata/decksupervisor/*.json`): such ids would be refused by this schema, but no production path produces them.
 
 `result_aliases.match_key` is a carried-over tablet-contract field: the client builds it as an unsalted SHA-256 of course source id, name and phone. It is a dictionary-reversible pseudonym of a name and a phone number, which conflicts with the privacy rule; it is left as the contract has it and awaits an owner decision.
 
@@ -473,7 +475,7 @@ Retention is an OPEN owner decision: nothing is ever deleted (history, receipts,
 - Denials are the uniform `42501 'not allowed'` instead of the bare insufficient_privilege text.
 - `result_mint` accepts an optional `holderId` (a covering account); unknown mint keys are refused.
 - Writes to an archived session fail with `55000`.
-- Source ids are tokens (see above); an instructor sending another class's enrollment gets the uniform denial instead of a stored rejection.
+- Source ids must have the real shapes (see above); an instructor sending another class's enrollment gets the uniform denial instead of a stored rejection.
 - Stored `updatedAt` comes from `app_private.clock()`.
 - Apply re-raises transient errors (above).
 - A grant is bound to a holder; reinstating the old binding never revives a grant.

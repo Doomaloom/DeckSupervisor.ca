@@ -88,6 +88,7 @@ as $$
                          join public.classes cc on cc.id = m.class_id
                          join public.coverage_meetings cm on cm.meeting_id = m.id
                          join public.coverage_requests rq on rq.id = cm.request_id
+                         join public.duties dd on dd.id = rq.duty_id and dd.role_code = 'supervisor'
                          where cc.session_id = g.session_id and cm.request_id = g.creator_coverage_request_id and cm.holds
                            and rq.substitute_account_id = g.creator_id and rq.status = 'accepted' and rq.ended_at is null
                            and rq.access_start <= p_at and p_at < rq.access_end
@@ -108,6 +109,7 @@ as $$
                 and exists (select 1 from public.meetings m
                             join public.coverage_meetings cm on cm.meeting_id = m.id
                             join public.coverage_requests rq on rq.id = cm.request_id
+                            join public.duties dd on dd.id = rq.duty_id and dd.role_code = 'instructor'
                             where m.class_id = cl.id and cm.request_id = g.coverage_request_id and cm.holds
                               and rq.substitute_account_id = g.holder_account_id and rq.status = 'accepted' and rq.ended_at is null
                               and rq.access_start <= p_at and p_at < rq.access_end

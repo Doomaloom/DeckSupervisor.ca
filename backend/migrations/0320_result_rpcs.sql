@@ -72,7 +72,7 @@ begin
       update public.result_enrollments set active = false where session_id = p_session;
       for c in select value from jsonb_array_elements(p_body->'courses') loop
         if c - array['sourceId','classId','instructorId','lessonDates','swimmers'] <> '{}'::jsonb
-           or not app_private.result_source_id_ok(c->>'sourceId', 100)
+           or not app_private.result_source_id_ok(c->>'sourceId', true)
            or not exists (select 1 from public.classes cl
                           join public.session_instructors si on si.session_id = cl.session_id and si.id = cl.session_instructor_id
                           where cl.session_id = p_session and cl.id = (c->>'classId')::uuid and cl.active and si.active
@@ -94,7 +94,7 @@ begin
         end if;
         for e in select value from jsonb_array_elements(c->'swimmers') loop
           if e - array['sourceId','enrollmentId','matchKey','matchKeys','active'] <> '{}'::jsonb
-             or not app_private.result_source_id_ok(e->>'sourceId', 64)
+             or not app_private.result_source_id_ok(e->>'sourceId', false)
              or (e ? 'matchKeys' and (jsonb_typeof(e->'matchKeys') is distinct from 'array' or jsonb_array_length(e->'matchKeys') > 20)) then
             raise exception 'Invalid swimmer identity';
           end if;
@@ -154,7 +154,7 @@ declare
   v_enr uuid := app_private.uuid_or_null(op->>'enrollmentId');
   g public.result_grants;
   prior public.result_operations; cur public.result_records;
-  rev integer; rec jsonb; receipt jsonb; success boolean; original jsonb;
+  rev integer; rec jsonb; receipt jsonb; success boolean; original jsonb; v_rev_cap integer;
 begin
   if p_token is not null then
     if not app_private.result_is_service() or p_session is null then perform app_private.result_denied(); end if;
@@ -202,8 +202,12 @@ begin
     return prior.receipt || case when prior.receipt->>'status' = 'accepted' then '{"status":"already_accepted"}'::jsonb else '{}'::jsonb end;
   end if;
   begin
-    -- one record keeps at most 1000 revisions
-    if coalesce((select r.revision from public.result_records r where r.session_id = p_session and r.record_id = op->>'recordId'), 0) >= 1000 then
+    -- one record keeps at most 1000 revisions for devices and instructors; the session's supervisor may go to a
+    -- hard 1200 so that a frozen record can always be corrected or tombstoned. One grant adds at most 300 revisions to one record.
+    v_rev_cap := case when v_super then 1200 else 1000 end;
+    if coalesce((select r.revision from public.result_records r where r.session_id = p_session and r.record_id = op->>'recordId'), 0) >= v_rev_cap
+       or (g.id is not null and (select count(*) from public.result_history h
+             where h.session_id = p_session and h.record_id = op->>'recordId' and h.grant_id = g.id) >= 300) then
       raise exception 'cap' using errcode = '53400';
     end if;
     success := app_private.result_validate(op, p_session);
@@ -223,19 +227,22 @@ begin
     end if;
     rev := coalesce(cur.revision, 0);
     if rev <> (op->>'baseRevision')::integer then
-      -- one session keeps at most 5000 conflicts
-      if (select count(*) from public.result_conflicts x where x.session_id = p_session) >= 5000 then
+      -- unresolved conflicts: 5000 per session, 500 per grant, 500 per website account and session (resolving frees room)
+      if (select count(*) from public.result_conflicts x where x.session_id = p_session and not x.resolved) >= 5000
+         or (g.id is not null and (select count(*) from public.result_conflicts x where x.grant_id = g.id and not x.resolved) >= 500)
+         or (g.id is null and v_uid is not null and (select count(*) from public.result_conflicts x
+               where x.session_id = p_session and x.created_by = v_uid and not x.resolved) >= 500) then
         raise exception 'cap' using errcode = '53400';
       end if;
-      insert into public.result_conflicts (session_id, class_id, operation, current_record, success)
-        values (p_session, (op->>'classId')::uuid, op, cur.record, success);
+      insert into public.result_conflicts (session_id, class_id, operation, current_record, success, grant_id, created_by)
+        values (p_session, (op->>'classId')::uuid, op, cur.record, success, g.id, case when g.id is null then v_uid end);
       receipt := jsonb_build_object('operationId', op->>'operationId', 'status', 'pending_review', 'revision', rev, 'reason', 'revision_conflict');
     else
       rev := rev + 1;
       rec := op || jsonb_build_object('revision', rev, 'deleted', op->>'action' = 'delete', 'success', success, 'updatedAt', v_at);
       insert into public.result_records values (p_session, op->>'recordId', (op->>'classId')::uuid, (op->>'enrollmentId')::uuid, rev, rec)
         on conflict (session_id, record_id) do update set revision = excluded.revision, record = excluded.record;
-      insert into public.result_history values (p_session, op->>'recordId', rev, rec);
+      insert into public.result_history (session_id, record_id, revision, record, grant_id) values (p_session, op->>'recordId', rev, rec, g.id);
       receipt := jsonb_build_object('operationId', op->>'operationId', 'status', 'accepted', 'revision', rev);
     end if;
   exception when others then
@@ -252,13 +259,15 @@ begin
     -- stored invalid-operation receipts are capped, per grant (200) and per session (2000): after that, a uniform refusal, nothing stored
     if receipt->>'status' = 'rejected'
        and ((g.id is not null and (select count(*) from public.result_operations x where x.grant_id = g.id and x.rejected) >= 200)
+            or (g.id is null and v_uid is not null and (select count(*) from public.result_operations x
+                  where x.session_id = p_session and x.account_id = v_uid and x.rejected) >= 200)
             or (select count(*) from public.result_operations x where x.session_id = p_session and x.rejected) >= 2000) then
       perform app_private.result_denied();
     end if;
-    insert into public.result_operations (session_id, operation_id, operation_hash, operation, receipt, class_id, grant_id, rejected)
+    insert into public.result_operations (session_id, operation_id, operation_hash, operation, receipt, class_id, grant_id, rejected, account_id)
       values (p_session, (op->>'operationId')::uuid,
         encode(sha256(convert_to(op::text, 'UTF8')), 'hex'), case when receipt->>'status' = 'rejected' then null else op end, receipt,
-        v_class, g.id, receipt->>'status' = 'rejected');
+        v_class, g.id, receipt->>'status' = 'rejected', case when g.id is null then v_uid end);
   end if;
   return receipt;
 end
@@ -367,12 +376,12 @@ begin
                    or original->'payload'->>'createdAt' is distinct from c.operation->'payload'->>'createdAt'))) then
         raise exception 'Attempt identity immutable';
       end if;
-      if coalesce(rev, 0) >= 1000 then perform app_private.result_denied(); end if;
+      if coalesce(rev, 0) >= 1200 then perform app_private.result_denied(); end if;   -- the supervisor's hard limit
       rev := coalesce(rev, 0) + 1;
       rec := c.operation || jsonb_build_object('revision', rev, 'deleted', c.operation->>'action' = 'delete', 'success', success, 'updatedAt', v_at);
       insert into public.result_records values (p_session, c.operation->>'recordId', c.class_id, (c.operation->>'enrollmentId')::uuid, rev, rec)
         on conflict (session_id, record_id) do update set revision = excluded.revision, record = excluded.record;
-      insert into public.result_history values (p_session, c.operation->>'recordId', rev, rec);
+      insert into public.result_history (session_id, record_id, revision, record) values (p_session, c.operation->>'recordId', rev, rec);
     end if;
     update public.result_conflicts set resolved = true, resolution = p_body->>'choice', resolved_by = v_uid, resolved_at = v_at where id = c.id;
     perform app_private.write_audit(v_uid, 'result_conflict_resolved', 'result_conflict', c.id, jsonb_build_object('session_id', p_session), 'allowed');
@@ -463,6 +472,7 @@ begin
       select coalesce(array_agg(distinct cm.request_id), array[]::uuid[]) into v_reqs
         from public.meetings m join public.coverage_meetings cm on cm.meeting_id = m.id
         join public.coverage_requests rq on rq.id = cm.request_id and rq.substitute_account_id = v_holder
+        join public.duties dd on dd.id = rq.duty_id and dd.role_code = 'instructor'
         where m.class_id = v_cls and cm.holds and app_private.coverage_in_force(v_holder, m.id, 'instructor', v_at);
       if cardinality(v_reqs) <> 1 or (v_req is not null and v_req <> v_reqs[1]) then raise exception 'Invalid class binding'; end if;
       v_req := v_reqs[1];

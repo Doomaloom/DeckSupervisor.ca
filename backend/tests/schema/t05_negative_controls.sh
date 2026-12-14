@@ -307,12 +307,12 @@ SQL
 
 control "history per record not capped" t05_60_review_fixes.sql \
   "t05_cap a record that already has 1000 revisions takes no more (uniform refusal)" <<'SQL'
-select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$r.record_id = op->>'recordId'), 0) >= 1000$w$, $w$r.record_id = op->>'recordId'), 0) >= 100000000$w$);
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$r.record_id = op->>'recordId'), 0) >= v_rev_cap$w$, $w$r.record_id = op->>'recordId'), 0) >= 100000000$w$);
 SQL
 
 control "conflicts per session not capped" t05_60_review_fixes.sql \
   "t05_cap a stale revision that would be conflict number 5001 is refused (uniform)" <<'SQL'
-select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$x.session_id = p_session) >= 5000$w$, $w$x.session_id = p_session) >= 500000000$w$);
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$x.session_id = p_session and not x.resolved) >= 5000$w$, $w$x.session_id = p_session and not x.resolved) >= 500000000$w$);
 SQL
 
 control "createdAt pattern not anchored" t05_60_review_fixes.sql \
@@ -345,20 +345,20 @@ control "registry growth not capped" t05_60_review_fixes.sql \
 select t_nc.weaken('public.result_registry(uuid,jsonb,boolean)', $w$> 100000 then$w$, $w$> 100000000 then$w$);
 SQL
 
-control "source id charset not enforced" t05_60_review_fixes.sql \
-  "t05_source a course id with spaces and a name is refused" <<'SQL'
-select t_nc.weaken('app_private.result_source_id_ok(text,integer)', $w$and p ~ '^[A-Za-z0-9_.:-]+$'$w$, $w$$w$);
-alter table public.result_courses drop constraint result_courses_source_id_check; alter table public.result_enrollments drop constraint result_enrollments_source_id_check; alter table public.result_enrollments drop constraint result_enrollments_course_id_check;
+control "source ids not restricted to the real shapes" t05_60_review_fixes.sql \
+  "t05_source a swimmer id that is not a uuid is refused: Jane Doe" <<'SQL'
+create or replace function app_private.result_source_id_ok(p text, p_course boolean) returns boolean language sql immutable set search_path = '' as $w$ select p is not null and p !~ '[[:space:]@]' $w$;
 SQL
 
-control "source id phone rule not enforced" t05_60_review_fixes.sql \
-  "t05_source a course id that carries a phone number is refused" <<'SQL'
-create or replace function app_private.result_source_id_ok(p text, p_max integer) returns boolean language sql immutable set search_path = '' as $w$ select p is not null and pg_catalog.char_length(p) <= p_max and p ~ '^[A-Za-z0-9_.:-]+$' $w$;
+control "course codes may look like phone numbers" t05_60_review_fixes.sql \
+  "t05_source a course id of another shape is refused: session:f47ac10b-58cc-4372-a716-446655440000:course:4165550100" <<'SQL'
+select t_nc.weaken('app_private.result_source_id_ok(text,boolean)', $w$and (pg_catalog.substring(p, ':course:(.*)$') ~ '^[0-9]{1,8}$'
+           or pg_catalog.length(pg_catalog.regexp_replace(pg_catalog.substring(p, ':course:(.*)$'), '[^0-9]', '', 'g')) < 7)$w$, $w$$w$);
 SQL
 
 control "table does not check source ids" t05_60_review_fixes.sql \
-  "t05_source the table itself refuses a course id with a name and phone" <<'SQL'
-alter table public.result_courses drop constraint result_courses_source_id_check; alter table public.result_enrollments drop constraint result_enrollments_source_id_check;
+  "t05_source the table itself refuses a course id: Jane Doe 416-555-0100" <<'SQL'
+alter table public.result_courses drop constraint result_courses_source_id_check; alter table public.result_enrollments drop constraint result_enrollments_source_id_check; alter table public.result_enrollments drop constraint result_enrollments_course_id_check;
 SQL
 
 control "instructor's enrollment not tied to the class" t05_60_review_fixes.sql \
@@ -383,15 +383,66 @@ SQL
 
 control "substitute's request not tied to the holder" t05_60_review_fixes.sql \
   "t05_cover a substitute instructor can be minted a grant while another account covers the same meetings" <<'SQL'
-select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$join public.coverage_requests rq on rq.id = cm.request_id and rq.substitute_account_id = v_holder
-        where$w$, $w$join public.coverage_requests rq on rq.id = cm.request_id
-        where$w$);
+select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$rq.id = cm.request_id and rq.substitute_account_id = v_holder
+        join$w$, $w$rq.id = cm.request_id
+        join$w$);
+select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$cm.holds and app_private.coverage_in_force(v_holder, m.id, 'instructor', v_at);$w$, $w$cm.holds;$w$);
 SQL
 
 control "creator binding may pick another account's request" t05_60_review_fixes.sql \
   "t05_creatorcov the grant binds the creator's OWN supervisor request even when another account's request covers the same meetings" <<'SQL'
 select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$join public.coverage_requests rq on rq.id = cm.request_id and rq.substitute_account_id = p_creator
       join public.duties dd on dd.id = rq.duty_id and dd.role_code = 'supervisor'$w$, $w$join public.coverage_requests rq on rq.id = cm.request_id$w$);
+SQL
+
+control "conflicts per grant not capped" t05_60_review_fixes.sql \
+  "t05_callercap a device with 500 unresolved conflicts of its own is refused a 501st (uniform 42501)" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$x.grant_id = g.id and not x.resolved) >= 500$w$, $w$x.grant_id = g.id and not x.resolved) >= 500000$w$);
+SQL
+
+control "conflicts per website account not capped" t05_60_review_fixes.sql \
+  "t05_callercap a web instructor with 500 unresolved conflicts of his own is refused (uniform)" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$x.created_by = v_uid and not x.resolved) >= 500$w$, $w$x.created_by = v_uid and not x.resolved) >= 500000$w$);
+SQL
+
+control "resolved conflicts count against the session" t05_60_review_fixes.sql \
+  "t05_callercap 5000 RESOLVED conflicts in the session do not count: only unresolved ones do" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$x.session_id = p_session and not x.resolved) >= 5000$w$, $w$x.session_id = p_session and not x.resolved) >= 5000 or (select count(*) from public.result_conflicts y where y.session_id = p_session) >= 5000$w$);
+SQL
+
+control "supervisor has no extra revisions" t05_60_review_fixes.sql \
+  "t05_revcap but the session's supervisor can still correct it (revision 1001)" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$v_rev_cap := case when v_super then 1200 else 1000 end;$w$, $w$v_rev_cap := 1000;$w$);
+SQL
+
+control "supervisor has no hard limit" t05_60_review_fixes.sql \
+  "t05_revcap the supervisor's own hard limit is 1200" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$case when v_super then 1200 else 1000 end$w$, $w$case when v_super then 1200000 else 1000 end$w$);
+SQL
+
+control "revisions per grant and record not limited" t05_60_review_fixes.sql \
+  "t05_revcap a grant that already added 300 revisions to one record adds no more to it" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$h.grant_id = g.id) >= 300$w$, $w$h.grant_id = g.id) >= 300000$w$);
+SQL
+
+control "admin resolve has no hard limit" t05_60_review_fixes.sql \
+  "t05_revcap but not past the hard limit of 1200 through the admin path either" <<'SQL'
+select t_nc.weaken('public.result_admin(uuid,text,jsonb)', $w$if coalesce(rev, 0) >= 1200 then$w$, $w$if coalesce(rev, 0) >= 1200000 then$w$);
+SQL
+
+control "stored rejections per website account not capped" t05_60_review_fixes.sql \
+  "t05_callercap a web instructor with 200 stored rejections of his own is refused another invalid operation" <<'SQL'
+select t_nc.weaken('public.result_apply(uuid,jsonb,text)', $w$x.account_id = v_uid and x.rejected) >= 200$w$, $w$x.account_id = v_uid and x.rejected) >= 200000$w$);
+SQL
+
+control "holder request not limited to instructor duties" t05_60_review_fixes.sql \
+  "t05_overlap Alex, holding a supervisor AND an instructor request, can mint for himself as the holder of the instructor duty" <<'SQL'
+select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$join public.duties dd on dd.id = rq.duty_id and dd.role_code = 'instructor'$w$, $w$$w$);
+SQL
+
+control "creator request not limited to supervisor duties (N22)" t05_60_review_fixes.sql \
+  "t05_overlap the creator binding names the SUPERVISOR request, never his instructor request on the same meetings" <<'SQL'
+select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$join public.duties dd on dd.id = rq.duty_id and dd.role_code = 'supervisor'$w$, $w$$w$);
 SQL
 
 printf 'negative controls: %d run, %d failed\n' "$count" "$failed"

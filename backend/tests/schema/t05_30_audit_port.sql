@@ -21,7 +21,7 @@ select t_res.refused($q$select result_admin(t_res.sid(),'classes')$q$,'result-cl
 select t_res.act('2');
 select t_res.put(jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1'),t_res.sw(2,2,'2'))),t_res.course(2,2,jsonb_build_array(t_res.sw(3,3,'3')))));
 select t_support.check(t_res.reg()->>'datasetId'=t_res.ds() and jsonb_array_length(t_res.reg()->'courses')=2 and (t_res.reg()->>'schemaVersion')::int=1 and t_res.reg()->>'sessionId'=t_res.sid()::text,'supervisor reads the whole registered dataset');
-select t_support.check(t_res.swimmer(1,1)=jsonb_build_object('sourceId','audit-swimmer-1','enrollmentId',t_res.enr(1),'active',true,'matchKey',repeat('1',64),'matchKeys',jsonb_build_array(repeat('1',64))),'swimmer source ID, enrollment ID and opaque key preserved exactly, nothing else stored');
+select t_support.check(t_res.swimmer(1,1)=jsonb_build_object('sourceId',t_res.ssid(1),'enrollmentId',t_res.enr(1),'active',true,'matchKey',repeat('1',64),'matchKeys',jsonb_build_array(repeat('1',64))),'swimmer source ID, enrollment ID and opaque key preserved exactly, nothing else stored');
 select t_res.act('7');
 select t_support.check(jsonb_array_length(t_res.reg()->'courses')=1 and t_res.reg()->'courses'->0->>'classId'=t_res.cls(1)::text,'instructor A reads only the actively assigned course');
 select t_res.refused($q$select t_res.reconcile(1,1,1,repeat('b',64))$q$,'reconcile is supervisor-only');
@@ -371,9 +371,9 @@ select t_support.check(t_res.st(t_res.op(1),'audit-upload-A1')='already_accepted
 select t_res.act('2');
 select t_res.fails($q$select t_res.put(jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1'))),t_res.course(2,2,jsonb_build_array(t_res.sw(3,3,'3'),t_res.sw(2,2,'4'))),t_res.course(3,1,jsonb_build_array(t_res.sw(6,6,'6')))))$q$,'a transfer cannot reuse the old enrollment ID','23505');
 select t_res.put(jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1'),t_res.sw(5,5,'5',false))),t_res.course(2,2,jsonb_build_array(t_res.sw(3,3,'3'),t_res.sw(2,4,'4'))),t_res.course(3,1,jsonb_build_array(t_res.sw(6,6,'6')))));
-select t_support.check(not (t_res.swimmer(1,2)->>'active')::boolean and t_res.swimmer(1,2)->>'sourceId'='audit-swimmer-2' and t_res.swimmer(1,2)->>'matchKey'=repeat('2',64),'omitted enrollment becomes inactive and is still returned with its identity');
+select t_support.check(not (t_res.swimmer(1,2)->>'active')::boolean and t_res.swimmer(1,2)->>'sourceId'=t_res.ssid(2) and t_res.swimmer(1,2)->>'matchKey'=repeat('2',64),'omitted enrollment becomes inactive and is still returned with its identity');
 select t_support.check(not (t_res.swimmer(1,5)->>'active')::boolean,'PUT active:false is stored inactive');
-select t_support.check((t_res.swimmer(2,4)->>'active')::boolean and t_res.swimmer(2,4)->>'sourceId'='audit-swimmer-2' and (t_res.swimmer(1,1)->>'active')::boolean,'transfer creates a new active enrollment in the destination class');
+select t_support.check((t_res.swimmer(2,4)->>'active')::boolean and t_res.swimmer(2,4)->>'sourceId'=t_res.ssid(2) and (t_res.swimmer(1,1)->>'active')::boolean,'transfer creates a new active enrollment in the destination class');
 select t_res.put(jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1'),t_res.sw(5,5,'5',false))),t_res.course(2,2,jsonb_build_array(t_res.sw(3,3,'3'),t_res.sw(2,4,'4'))),t_res.course(3,1,jsonb_build_array(t_res.sw(6,6,'6')))));
 select t_support.check(not (t_res.swimmer(1,2)->>'active')::boolean and not (t_res.swimmer(1,5)->>'active')::boolean and jsonb_array_length(t_res.reg()->'courses'->0->'swimmers')+jsonb_array_length(t_res.reg()->'courses'->1->'swimmers')+jsonb_array_length(t_res.reg()->'courses'->2->'swimmers')=6,'repeating the PUT keeps inactive enrollments inactive and keeps every historical enrollment');
 select t_support.check(t_res.one(t_res.arec(2)) is not null and (select count(*)>0 from jsonb_array_elements(t_res.snap(1)->'history') h where h->'record'->>'enrollmentId'=t_res.enr(2)::text),'results recorded before the transfer are retained under the old enrollment');

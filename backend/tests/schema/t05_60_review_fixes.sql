@@ -114,6 +114,38 @@ select t_res.act('postgres');
 select t_support.check((select count(*) = 12 and bool_and(g.creator_coverage_request_id = t_support.id('cov_a')) from public.result_grants g
    where g.creator_id = t_support.uid(4) and g.upload_hash in (select encode(sha256(convert_to('audit-upload-KX'||i,'UTF8')),'hex') from generate_series(1,12) i)),'t05_creatorcov the grant binds the creator''s OWN supervisor request even when another account''s request covers the same meetings');
 
+-- ---- an account with BOTH a supervisor and an instructor request on the same meetings (reviewer S2.2, S2.4, mutant N22) ----------
+-- Alex covers Casey's supervisor duty (cov_a) AND Dana's instructor duty. The instructor request is made to have the LOWER id, so that a
+-- selection that ignores the duty role would deterministically pick it.
+select t_res.act('postgres');
+create function t_res.alex_instr_lower(p_sup uuid) returns uuid language plpgsql as $$
+declare r uuid; i int; begin
+  for i in 1..60 loop
+    perform t_res.act('postgres'); perform t_sched.at('2040-01-06 21:00');
+    perform t_res.act('8'); select o.id into r from public.offer_coverage(t_support.id('d_dana'), t_support.uid(4)) o;
+    perform t_res.act('4'); perform public.accept_coverage(r, 1);
+    perform t_res.act('postgres'); perform t_sched.at('2040-01-07 09:30');
+    if r < p_sup then return r; end if;
+    perform t_res.act('2'); perform public.revoke_coverage(r, 2); perform t_res.act('postgres');
+  end loop;
+  raise exception 'FAIL: no instructor request with a lower id in 60 tries';
+end $$;
+savepoint s_overlap;
+insert into t_support.ids select 'cov_ai', t_res.alex_instr_lower(t_support.id('cov_a'));
+select t_res.act('service');
+select t_res.works($q$select t_res.mint(2,'AI1',jsonb_build_array(t_res.course(2,2,jsonb_build_array(t_res.sw(3,3,'3')))),jsonb_build_object('holderId',t_support.uid(4)),'4')$q$,'t05_overlap Alex, holding a supervisor AND an instructor request, can mint for himself as the holder of the instructor duty');
+select t_res.works($q$select t_res.mint(2,'AI2',jsonb_build_array(t_res.course(2,2,jsonb_build_array(t_res.sw(3,3,'3')))),jsonb_build_object('holderId',t_support.uid(4)),'2')$q$,'t05_overlap and the responsible supervisor can name him as the holder');
+select t_res.act('postgres');
+select t_support.check((select count(*) = 2 and bool_and(coverage_request_id = t_support.id('cov_ai') and holder_account_id = t_support.uid(4)) from public.result_grants where upload_hash in (select encode(sha256(convert_to('audit-upload-AI'||i,'UTF8')),'hex') from generate_series(1,2) i)),'t05_overlap the holder grants rest on the INSTRUCTOR request, never on the supervisor request');
+select t_support.check((select creator_coverage_request_id is null from public.result_grants where id = t_res.grant_of('AI1')),'t05_overlap (a creator who is the holder needs no creator binding)');
+select t_res.act('service');
+select t_res.fails($q$select t_res.mint(1,'AI3',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')))),jsonb_build_object('holderId',t_support.uid(4)),'4')$q$,'t05_overlap his supervisor coverage gives him no instructor grant for a class he does not cover as an instructor','Invalid class binding');
+select t_res.mint(1,'KY'||i,jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')))),'{}','4') from generate_series(1,12) i;
+select t_res.act('postgres');
+select t_support.check((select count(*) = 12 and bool_and(g.creator_coverage_request_id = t_support.id('cov_a')) from public.result_grants g
+   where g.creator_id = t_support.uid(4) and g.upload_hash in (select encode(sha256(convert_to('audit-upload-KY'||i,'UTF8')),'hex') from generate_series(1,12) i)),'t05_overlap the creator binding names the SUPERVISOR request, never his instructor request on the same meetings');
+rollback to savepoint s_overlap;
+
 -- ---- automatic revocations are audited (ids only, the reason in the action word, no token or digest) ---------------
 select t_res.act('service');
 select t_res.mint(1,'A1',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1'),t_res.sw(2,2,'2')))));
@@ -207,6 +239,110 @@ select t_res.refused($q$select t_res.ap(t_res.op(9530,5))$q$,'t05_cap a stale re
 select t_support.check(t_res.st(t_res.op(9531,1))='accepted','t05_cap a fresh, valid operation still works with 5000 conflicts');
 rollback to savepoint s_cap_conf;
 
+-- ---- one caller at its own cap never blocks the others (the reviewer's hammer, per caller) --------------------------------
+-- unresolved conflicts: 500 per grant, 500 per website account and session, 5000 per session; resolving frees room
+select t_res.act('service');
+select t_res.mint(1,'A2',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1'),t_res.sw(2,2,'2')))));
+select t_res.act('postgres');
+savepoint s_conf_grant;
+insert into public.result_conflicts (session_id, class_id, operation, current_record, success, grant_id)
+  select t_res.sid(), t_res.cls(1), '{}', null, true, t_res.grant_of('A1') from generate_series(1,500);
+select t_res.act('service');
+select t_res.refused($q$select t_res.ap(t_res.op(9700,9),'audit-upload-A1')$q$,'t05_callercap a device with 500 unresolved conflicts of its own is refused a 501st (uniform 42501)');
+select t_support.check(t_res.st(t_res.op(9701,9),'audit-upload-A2')='pending_review','t05_callercap another device of the same class still gets its stale edit recorded');
+select t_support.check(t_res.st(t_res.op(9702,9,2,3),'audit-upload-B1')='pending_review','t05_callercap and so does a device of another class');
+select t_res.act('7');
+select t_support.check(t_res.st(t_res.op(9703,9))='pending_review','t05_callercap and the web instructor');
+select t_res.act('2');
+select t_support.check(t_res.st(t_res.op(9704,9))='pending_review','t05_callercap and the supervisor');
+select t_res.act('postgres');
+insert into t_support.ids select 'cf1', id from public.result_conflicts where grant_id = t_res.grant_of('A1') limit 1;
+select t_res.act('2');
+select public.result_admin(t_res.sid(),'resolve',jsonb_build_object('id',t_support.id('cf1'),'choice','current'));
+select t_res.act('service');
+select t_support.check(t_res.st(t_res.op(9706,9),'audit-upload-A1')='pending_review','t05_callercap resolving one conflict (admin path) frees room for that device');
+select t_res.refused($q$select t_res.ap(t_res.op(9707,9),'audit-upload-A1')$q$,'t05_callercap and it is full again at 500');
+rollback to savepoint s_conf_grant;
+savepoint s_conf_account;
+insert into public.result_conflicts (session_id, class_id, operation, current_record, success, created_by)
+  select t_res.sid(), t_res.cls(1), '{}', null, true, t_support.uid(5) from generate_series(1,500);
+select t_res.act('7');
+select t_res.refused($q$select t_res.ap(t_res.op(9710,9))$q$,'t05_callercap a web instructor with 500 unresolved conflicts of his own is refused (uniform)');
+select t_res.act('8');
+select t_support.check(t_res.st(t_res.op(9711,9,2,3))='pending_review','t05_callercap another instructor is not');
+select t_res.act('2');
+select t_support.check(t_res.st(t_res.op(9712,9))='pending_review','t05_callercap nor the supervisor');
+select t_res.act('service');
+select t_support.check(t_res.st(t_res.op(9713,9),'audit-upload-A2')='pending_review','t05_callercap nor a device');
+select t_res.act('postgres');
+update public.result_conflicts set resolved = true, resolution = 'current' where created_by = t_support.uid(5);
+select t_res.act('7');
+select t_support.check(t_res.st(t_res.op(9714,9))='pending_review','t05_callercap resolved conflicts do not count against him');
+rollback to savepoint s_conf_account;
+savepoint s_conf_session;
+select t_res.act('postgres');
+insert into public.result_conflicts (session_id, class_id, operation, current_record, success, resolved, resolution)
+  select t_res.sid(), t_res.cls(2), '{}', null, true, true, 'current' from generate_series(1,5000);
+select t_res.act('7');
+select t_res.works($q$select t_res.ap(t_res.op(9720,9))$q$,'t05_callercap 5000 RESOLVED conflicts in the session do not count: only unresolved ones do');
+rollback to savepoint s_conf_session;
+
+-- revisions: 1000 for devices and instructors, the supervisor may go to 1200; one grant adds at most 300 to one record
+savepoint s_rev_super;
+select t_res.act('postgres');
+update public.result_records set revision = 1000 where record_id = t_res.arec(1);
+select t_res.act('7');
+select t_res.refused($q$select t_res.ap(t_res.op(9730,1000))$q$,'t05_revcap a record at 1000 revisions takes no more from the web instructor');
+select t_res.act('service');
+select t_res.refused($q$select t_res.ap(t_res.op(9731,1000),'audit-upload-A1')$q$,'t05_revcap nor from a device');
+select t_res.act('2');
+select t_res.works($q$select t_res.ap(t_res.op(9732,1000)||'{"payload":{"status":"absent"}}')$q$,'t05_revcap but the session''s supervisor can still correct it (revision 1001)');
+select t_res.works($q$select t_res.ap(t_res.op(9733,1001)||'{"action":"delete","payload":{}}')$q$,'t05_revcap and tombstone it (revision 1002)');
+select t_res.act('postgres');
+select t_support.eq((select revision from public.result_records where record_id = t_res.arec(1)), 1002, 't05_revcap and the record is at revision 1002');
+select t_res.act('postgres');
+update public.result_records set revision = 1200 where record_id = t_res.arec(1);
+select t_res.act('2');
+select t_res.refused($q$select t_res.ap(t_res.op(9734,1200))$q$,'t05_revcap the supervisor''s own hard limit is 1200');
+rollback to savepoint s_rev_super;
+savepoint s_rev_resolve;
+select t_res.act('7');
+select t_support.check(t_res.st(t_res.op(9740,9))='pending_review' and t_res.st(t_res.op(9742,9))='pending_review','t05_revcap (two stale edits by Jo, to be resolved later)');
+select t_res.act('postgres');
+update public.result_records set revision = 1000 where record_id = t_res.arec(1);
+select t_res.act('2');
+select t_support.check((public.result_admin(t_res.sid(),'resolve',jsonb_build_object('id',(select c->>'id' from jsonb_array_elements(t_res.snap()->'conflicts') c where c->'operation'->>'operationId'='7a000000-0000-0000-0000-000000009740'),'choice','incoming','expectedRevision',1000))->>'resolved')::boolean,'t05_revcap the supervisor can resolve a conflict in favour of the incoming edit at 1000 (revision 1001)');
+select t_res.act('postgres');
+update public.result_records set revision = 1200 where record_id = t_res.arec(1);
+select t_res.act('2');
+select t_res.refused(format($q$select public.result_admin(t_res.sid(),'resolve',jsonb_build_object('id',%L,'choice','incoming','expectedRevision',1200))$q$,(select c->>'id' from jsonb_array_elements(t_res.snap()->'conflicts') c where c->'operation'->>'operationId'='7a000000-0000-0000-0000-000000009742')),'t05_revcap but not past the hard limit of 1200 through the admin path either');
+rollback to savepoint s_rev_resolve;
+savepoint s_rev_grant;
+select t_res.act('postgres');
+insert into public.result_history (session_id, record_id, revision, record, grant_id)
+  select t_res.sid(), t_res.arec(1), 5000 + i, '{}', t_res.grant_of('A1') from generate_series(1,300) i;
+select t_res.act('service');
+select t_res.refused($q$select t_res.ap(t_res.op(9750,1),'audit-upload-A1')$q$,'t05_revcap a grant that already added 300 revisions to one record adds no more to it');
+select t_support.check(t_res.st(t_res.op(9751,1),'audit-upload-A2')='accepted','t05_revcap another device of the same class still can');
+select t_support.check(t_res.st(t_res.op(9752,0,1,2),'audit-upload-A1')='accepted','t05_revcap and the same grant can still write other records');
+select t_res.act('7');
+select t_support.check(t_res.st(t_res.op(9753,2))='accepted','t05_revcap and so can the web instructor');
+rollback to savepoint s_rev_grant;
+
+-- stored invalid-operation receipts: 200 per website account as well
+savepoint s_rej_account;
+select t_res.act('postgres');
+insert into public.result_operations (session_id, operation_id, operation_hash, operation, receipt, class_id, rejected, account_id)
+  select t_res.sid(), gen_random_uuid(), repeat('c',64), null, '{"status":"rejected"}', t_res.cls(1), true, t_support.uid(5) from generate_series(1,200);
+select t_res.act('7');
+select t_res.refused($q$select t_res.ap(t_res.bad(9760))$q$,'t05_callercap a web instructor with 200 stored rejections of his own is refused another invalid operation');
+select t_support.check(t_res.st(t_res.op(9761,1))='accepted','t05_callercap but his valid operations work');
+select t_res.act('8');
+select t_support.check(t_res.st(t_res.bad(9762,2,3))='rejected','t05_callercap another instructor can still be told his operation is invalid');
+select t_res.act('service');
+select t_support.check(t_res.st(t_res.bad(9763),'audit-upload-A2')='rejected','t05_callercap and so can a device');
+rollback to savepoint s_rej_account;
+
 -- ---- bounds: field lengths and sizes -------------------------------------------------------------------------------------
 select t_res.act('postgres');
 select t_res.fails(format($q$select app_private.result_validate(%L::jsonb, t_res.sid())$q$, t_res.att(9540,0,9,t_res.ls('successful','successful','2026-10-05T09:00:00Z'||repeat(' ',20000)))),'t05_size a createdAt padded with 20000 trailing spaces is refused (whole operation over 16 KiB)','Operation too large');
@@ -220,7 +356,7 @@ select t_res.fails(format($q$select app_private.result_validate(%L::jsonb, t_res
 select t_res.act('2');
 select t_res.fails(format($q$select public.result_registry(t_res.sid(), %L::jsonb)$q$, jsonb_build_object('schemaVersion',1,'sessionId',t_res.sid(),'datasetId',t_res.ds(),'courses',
    jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')||jsonb_build_object('matchKeys',jsonb_build_array(repeat('x',17000000)))))))),'t05_size a registry body over 16 MiB is refused','Registry too large');
-select t_res.fails(format($q$select public.result_registry(t_res.sid(), %L::jsonb, true)$q$, jsonb_build_object('courseId','audit:course:1','swimmerId','audit-swimmer-1','enrollmentId',t_res.enr(1),'matchKey',repeat('1',64),'x',repeat('x',2000))),'t05_size an alias reconciliation over 1 KiB is refused','Registry too large');
+select t_res.fails(format($q$select public.result_registry(t_res.sid(), %L::jsonb, true)$q$, jsonb_build_object('courseId',t_res.csid(1),'swimmerId',t_res.ssid(1),'enrollmentId',t_res.enr(1),'matchKey',repeat('1',64),'x',repeat('x',2000))),'t05_size an alias reconciliation over 1 KiB is refused','Registry too large');
 select t_res.fails(format($q$select public.result_registry(t_res.sid(), %L::jsonb)$q$, jsonb_build_object('schemaVersion',1,'sessionId',t_res.sid(),'datasetId',t_res.ds(),'courses',
    jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')||jsonb_build_object('matchKeys',(select jsonb_agg(repeat('a',64)) from generate_series(1,21)))))))),'t05_size more than 20 matchKeys of a swimmer are refused','Invalid swimmer identity');
 select t_res.act('service');
@@ -228,34 +364,42 @@ select t_res.fails(format($q$select public.result_mint(t_res.sid(), t_support.ui
 select t_res.act('postgres');
 savepoint s_grow;
 insert into public.result_enrollments (session_id, course_id, source_id, enrollment_id, active)
-  select t_res.sid(), 'audit:course:1', 'bulk-' || i, gen_random_uuid(), false from generate_series(1,100001) i;
+  select t_res.sid(), t_res.csid(1), gen_random_uuid()::text, gen_random_uuid(), false from generate_series(1,100001) i;
 select t_res.act('2');
 select t_res.fails(format($q$select public.result_registry(t_res.sid(), %L::jsonb)$q$, jsonb_build_object('schemaVersion',1,'sessionId',t_res.sid(),'datasetId',t_res.ds(),'courses',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')))))),'t05_size a session registry that grew past 100000 enrollments takes no more','Registry grew too large');
 rollback to savepoint s_grow;
 
--- ---- source ids are tokens: no names, no phone numbers, no email addresses ------------------------------------------------
+-- ---- source ids: only the real shapes ---------------------------------------------------------------------------------------
+-- swimmer: a uuid; course: session:<uuid>:course:<code>, code [A-Za-z0-9-]{1,48}, digits only up to 8 or fewer than 7 digits.
 create function t_res.course_with(p_source text, p_swimmer text) returns jsonb language sql stable as $$
   select jsonb_build_array(jsonb_set(t_res.course(1,1,jsonb_build_array(jsonb_set(t_res.sw(1,1,'1'),'{sourceId}',to_jsonb(p_swimmer)))), '{sourceId}', to_jsonb(p_source))) $$;
 select t_res.act('2');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with('Learn to Swim Jane Doe','audit-swimmer-1')),'t05_source a course id with spaces and a name is refused','Invalid class binding');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with('course-416-555-0100','audit-swimmer-1')),'t05_source a course id that carries a phone number is refused','Invalid class binding');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with('course-4165550100','audit-swimmer-1')),'t05_source a course id with ten digits in a row is refused','Invalid class binding');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with('jane@example.com','audit-swimmer-1')),'t05_source an email-like course id is refused','Invalid class binding');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with(repeat('c',101),'audit-swimmer-1')),'t05_source a course id over 100 characters is refused','Invalid class binding');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with('','audit-swimmer-1')),'t05_source an empty course id is refused','Invalid class binding');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with(E'audit:course:1\n','audit-swimmer-1')),'t05_source a course id with a line break is refused','Invalid class binding');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with('audit:course:1','Jane Doe 416-555-0100 DOB 2016-03-02')),'t05_source a swimmer id with a name, phone and birth date is refused','Invalid swimmer identity');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with('audit:course:1','416-555-0100')),'t05_source a swimmer id that is a phone number is refused','Invalid swimmer identity');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with('audit:course:1','jane.doe@example.com')),'t05_source an email-like swimmer id is refused','Invalid swimmer identity');
-select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with('audit:course:1',repeat('s',65))),'t05_source a swimmer id over 64 characters is refused','Invalid swimmer identity');
--- what the real producers send fits: session:<uuid>:course:<6-digit code>, and a random uuid for a swimmer
-select t_support.check(t_res.put(jsonb_build_array(jsonb_set(t_res.course(3,1,jsonb_build_array(jsonb_set(t_res.sw(7,7,'7'),'{sourceId}','"12345678-9012-4567-8901-234567890123"'))),'{sourceId}','"session:12345678-9012-3456-7890-123456789012:course:004201"'))) is not null,'t05_source the website''s own shapes are accepted (a uuid may hold ten digits in a row)');
+select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with(t_res.csid(1), v)), 't05_source a swimmer id that is not a uuid is refused: '||v, 'Invalid swimmer identity')
+from unnest(array['Jane Doe','Jane_Doe','JaneDoe','jane.doe','Jane-Doe-2016-03-02','jane@example.com','4165550100','416-555-0100','416.555.0100','(416)555-0100',
+ '416_555_0100','416:555:0100','416-555-01-00','41-65-55-50-10-0','416a555b0100','+14165550100','1_416_555_0100','4165550100-0000-0000-0000-000000000000',
+ '41655501-0000-0000-0000-000000000000-x','f47ac10b-58cc-4372-a716-446655440000416','4165550100f47ac10b-58cc-4372-a716-446655440000',
+ '416555f47ac10b-58cc-4372-a716-4466554400000100','41655501f47ac10b-58cc-4372-a716-44665544000000',repeat('a',65),'','Jane Doe 416-555-0100 DOB 2016-03-02',
+ E'f47ac10b-58cc-4372-a716-446655440000\n',' f47ac10b-58cc-4372-a716-446655440000','audit-swimmer-1']) v;
+select t_res.fails(format($q$select t_res.put(%L::jsonb)$q$, t_res.course_with(v, t_res.ssid(1))), 't05_source a course id of another shape is refused: '||left(v,70), 'Invalid class binding')
+from unnest(array['Learn to Swim Jane Doe','course-416-555-0100','course-4165550100','jane@example.com',repeat('c',101),'',E'session:f47ac10b-58cc-4372-a716-446655440000:course:004201\n',
+ 'session:f47ac10b-58cc-4372-a716-446655440000:course:4165550100','session:f47ac10b-58cc-4372-a716-446655440000:course:9999999999',
+ 'session:f47ac10b-58cc-4372-a716-446655440000:course:416-555-0100','session:f47ac10b-58cc-4372-a716-446655440000:course:A1234567',
+ 'session:f47ac10b-58cc-4372-a716-446655440000:course:416_555_0100','session:f47ac10b-58cc-4372-a716-446655440000:course:Jane_Doe_Swim',
+ 'session:f47ac10b-58cc-4372-a716-446655440000:course:','session:f47ac10b-58cc-4372-a716-446655440000:course:'||repeat('a',49),
+ 'session:f47ac10b-58cc-4372-a716-446655440000:course:123456789','session:f47ac10b-58cc-4372-a716-446655440000:course:Jane Doe',
+ 'course:004201','session:export-test-session:course:004201','session:f47ac10b-58cc-4372-a716-446655440000:004201','audit:course:1']) v;
+-- what the real producers send fits: session:<uuid>:course:<6-digit code> and a random uuid (which may hold ten digits in a row)
+select t_support.check(t_res.put(jsonb_build_array(jsonb_set(t_res.course(3,1,jsonb_build_array(jsonb_set(t_res.sw(7,7,'7'),'{sourceId}','"12345678-9012-4567-8901-234567890123"'))),'{sourceId}','"session:12345678-9012-3456-7890-123456789012:course:004201"'))) is not null,'t05_source the website''s own shapes are accepted (six-digit code, a uuid with ten digits in a row)');
 select t_res.act('postgres');
 select t_support.check((select source_id from public.result_enrollments where enrollment_id = t_res.enr(7)) = '12345678-9012-4567-8901-234567890123' and (select course_id from public.result_enrollments where enrollment_id = t_res.enr(7)) like 'session:%:course:004201','t05_source and stored as sent');
+select t_support.check(app_private.result_source_id_ok('session:F47AC10B-58CC-4372-A716-446655440000:course:'||v, true),'t05_source accepted course code: '||v) from unnest(array['004201','12345678','Splash-7B','A-1-2-3','a1b2c3','Level-12',repeat('a',48)]) v;
+select t_support.check(app_private.result_source_id_ok('F47AC10B-58CC-4372-A716-446655440000', false),'t05_source an upper-case swimmer uuid is accepted');
 select t_res.act('postgres');
-select t_support.denies($q$insert into public.result_courses values (t_res.sid(),'Jane Doe 416-555-0100',t_res.cls(3),t_res.ins(1),'["2026-10-05"]')$q$,'23514','t05_source the table itself refuses a course id with a name and phone','result_courses_source_id_check');
-select t_support.denies($q$insert into public.result_enrollments values (t_res.sid(),'audit:course:1','Jane Doe 416-555-0100',gen_random_uuid(),true)$q$,'23514','t05_source and a swimmer id with a name and phone','result_enrollments_source_id_check');
-
+select t_support.denies(format($q$insert into public.result_courses values (t_res.sid(),%L,t_res.cls(3),t_res.ins(1),'["2026-10-05"]')$q$, v),'23514','t05_source the table itself refuses a course id: '||left(v,50),'result_courses_source_id_check')
+from unnest(array['Jane Doe 416-555-0100','session:f47ac10b-58cc-4372-a716-446655440000:course:416-555-0100','audit:course:1']) v;
+select t_support.denies(format($q$insert into public.result_enrollments values (t_res.sid(),t_res.csid(1),%L,gen_random_uuid(),true)$q$, v),'23514','t05_source and a swimmer id: '||left(v,50),'result_enrollments_source_id_check')
+from unnest(array['Jane Doe 416-555-0100','416-555-0100','audit-swimmer-1']) v;
+select t_support.denies($q$insert into public.result_enrollments values (t_res.sid(),'Jane Doe 416-555-0100',t_res.ssid(5),gen_random_uuid(),true)$q$,'23514','t05_source and the course id column of an enrollment','result_enrollments_course_id_check');
 
 -- ---- the last oracles are uniform ------------------------------------------------------------------------------------------------
 select t_res.act('2');
