@@ -129,6 +129,94 @@ func TestComparerReportsNamedHeaderDifferences(t *testing.T) {
 	expectDiff(t, Compare(controlGolden(), Ctx{}, got), "header Cache-Control: want 0")
 }
 
+// Header rule: every response header is compared except the documented ignore
+// set. A candidate cannot add, drop, change or reorder one unseen.
+func TestComparerReportsAnyUnexpectedHeader(t *testing.T) {
+	for _, name := range []string{
+		"Strict-Transport-Security", "X-Frame-Options", "Content-Encoding", "ETag", "Last-Modified",
+		"WWW-Authenticate", "X-Request-Id", "Server", "X-Powered-By", "Accept-Ranges", "Content-Security-Policy",
+		"Referrer-Policy", "X-Anything-At-All", "Transfer-Encoding", "Content-Language",
+	} {
+		got := controlObserved()
+		got.Header.Set(name, "x")
+		expectDiff(t, Compare(controlGolden(), Ctx{}, got), "header "+http.CanonicalHeaderKey(name)+": want 0")
+	}
+}
+
+func TestComparerReportsMissingHeader(t *testing.T) {
+	got := controlObserved()
+	got.Header.Del("Content-Type")
+	expectDiff(t, Compare(controlGolden(), Ctx{}, got), "header Content-Type: want 1 value(s)")
+
+	want := controlGolden()
+	want.Headers["X-Frame-Options"] = []string{"DENY"}
+	expectDiff(t, Compare(want, Ctx{}, controlObserved()), "header X-Frame-Options: want 1 value(s)")
+}
+
+func TestComparerReportsChangedHeaderValue(t *testing.T) {
+	want := controlGolden()
+	want.Headers["X-Frame-Options"] = []string{"DENY"}
+	got := controlObserved()
+	got.Header.Set("X-Frame-Options", "SAMEORIGIN")
+	expectDiff(t, Compare(want, Ctx{}, got), "header X-Frame-Options[0]")
+	got.Header.Set("X-Frame-Options", "DENY")
+	if diffs := Compare(want, Ctx{}, got); len(diffs) != 0 {
+		t.Fatalf("equal header reported: %q", diffs)
+	}
+}
+
+func TestComparerReportsReorderedMultiValuedHeader(t *testing.T) {
+	want := controlGolden()
+	want.Headers["Vary"] = []string{"Origin", "Accept-Encoding"}
+	got := controlObserved()
+	got.Header.Add("Vary", "Accept-Encoding")
+	got.Header.Add("Vary", "Origin")
+	diffs := Compare(want, Ctx{}, got)
+	expectDiff(t, diffs, "header Vary[0]")
+	expectDiff(t, diffs, "header Vary[1]")
+	got.Header.Del("Vary")
+	got.Header.Add("Vary", "Origin")
+	got.Header.Add("Vary", "Accept-Encoding")
+	if diffs := Compare(want, Ctx{}, got); len(diffs) != 0 {
+		t.Fatalf("same order reported: %q", diffs)
+	}
+}
+
+func TestComparerIgnoresOnlyTheIgnoreSet(t *testing.T) {
+	got := controlObserved()
+	got.Header.Set("Date", "Mon, 14 Dec 2026 04:30:40 GMT")
+	got.Header.Set("Content-Length", "15")
+	got.Header.Set("Connection", "keep-alive")
+	got.Header.Set("Keep-Alive", "timeout=5")
+	if diffs := Compare(controlGolden(), Ctx{}, got); len(diffs) != 0 {
+		t.Fatalf("ignored headers reported: %q", diffs)
+	}
+	// Ignoring Content-Length is safe only because the body is compared byte for byte.
+	got.Body = append(got.Body, ' ')
+	expectDiff(t, Compare(controlGolden(), Ctx{}, got), "1 extra byte")
+	// A golden may not record an ignored header (it would never be checked).
+	want := controlGolden()
+	want.Headers["Date"] = []string{"x"}
+	expectDiff(t, Compare(want, Ctx{}, controlObserved()), `golden holds header "Date"`)
+}
+
+// An inherently variable header value is allowlisted by shape, not ignored.
+// (Go canonicalizes header names, so ETag is "Etag" in a golden.)
+func TestComparerChecksVariableHeaderByShape(t *testing.T) {
+	want := controlGolden()
+	want.Headers["Etag"] = []string{`"{{GEN:tag}}"`}
+	rules := map[string]GenRule{"tag": HexString(8)}
+	got := controlObserved()
+	got.Header.Set("Etag", `"0123abcd"`)
+	if diffs := Compare(want, Ctx{Rules: rules}, got); len(diffs) != 0 {
+		t.Fatalf("well-shaped variable header rejected: %q", diffs)
+	}
+	got.Header.Set("Etag", `"xyz"`)
+	expectDiff(t, Compare(want, Ctx{Rules: rules}, got), "header Etag[0]")
+	got.Header.Del("Etag")
+	expectDiff(t, Compare(want, Ctx{Rules: rules}, got), "header Etag: want 1 value(s)")
+}
+
 // Generated-field allowlist: shape and window are enforced, not skipped.
 func TestComparerChecksGeneratedFieldsByShape(t *testing.T) {
 	rules := map[string]GenRule{"tok": HexString(8), "exp": ExpiresBetween(time.Hour, time.Hour)}

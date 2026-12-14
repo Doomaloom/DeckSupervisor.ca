@@ -3,7 +3,6 @@ package contract
 import (
 	"regexp"
 	"strings"
-	"testing"
 )
 
 func regexpOne(expr string) *regexp.Regexp { return regexp.MustCompile(expr) }
@@ -21,12 +20,6 @@ func plannerScenarios() []Scenario {
 	all = append(all, plCallRecordScenarios()...)
 	all = append(all, plWrongVerbScenarios()...)
 	return all
-}
-
-func TestPlannerScriptedStreamMatchesProductionDraws(t *testing.T) {
-	if err := plCharsSanity(); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // ---- fixtures ----
@@ -76,27 +69,59 @@ func by(id, rest string) string { return `{"participantId":"{{VAR:` + id + `}}"`
 
 func plStep(req Request, want int) Step { return Step{Request: req, WantStatus: want} }
 
-func plCreateStep() Step { return plStep(plPost("/api/planner-shares", plCreateBody), 200) }
-func plJoinStep(name string) Step {
-	return plStep(plRoute("join", `{"displayName":"`+name+`"}`), 200)
+// The code and ids are never predicted: the create step captures the room code
+// (CODE) and the host's id (HOST) from its response, a join step captures the
+// guest's id (P2, then P3). CODE_LC is derived from CODE.
+var (
+	plCodeCapture  = BodyCapture{Pointer: "/session/code", Shape: "share-code"}
+	plIDCapture    = BodyCapture{Pointer: "/participantId", Shape: "participant-id"}
+	plCreateTarget = "/api/planner-shares"
+)
+
+func plCreateStep() Step {
+	st := plStep(plPost(plCreateTarget, plCreateBody), 200)
+	st.CaptureBody = map[string]BodyCapture{"CODE": plCodeCapture, "HOST": plIDCapture}
+	return st
+}
+
+// plJoinStep joins as a guest and captures the new id as the run value id.
+func plJoinStep(id, name string) Step {
+	st := plStep(plRoute("join", `{"displayName":"`+name+`"}`), 200)
+	st.CaptureBody = map[string]BodyCapture{id: plIDCapture}
+	return st
 }
 
 func plRoom() []Step { return []Step{plCreateStep()} }
 func plRoomWithGuest() []Step {
-	return []Step{plCreateStep(), plJoinStep("Guest Two")}
+	return []Step{plCreateStep(), plJoinStep("P2", "Guest Two")}
 }
 func plRoomWithTwoGuests() []Step {
-	return []Step{plCreateStep(), plJoinStep("Guest Two"), plJoinStep("Guest Three")}
+	return []Step{plCreateStep(), plJoinStep("P2", "Guest Two"), plJoinStep("P3", "Guest Three")}
 }
 
-// plSc builds a scenario whose codes and ids come from the scripted stream.
+// plSc builds a planner scenario. When the compared request itself creates a
+// room or joins one, its response is captured too (CODE and HOST, or the next
+// free guest id), because the golden names those values.
 func plSc(name string, before []Step, req Request) Scenario {
-	vars := map[string]string{}
-	return Scenario{
-		Name: name, Vars: vars, Upstream: plScript(vars, nil),
+	s := Scenario{
+		Name: name, Vars: map[string]string{},
 		Before: before, Request: req, UpstreamFields: true,
 		Gen: plTimeGens(), Rules: plTimeRules(),
+		Derive: map[string]Derive{"CODE_LC": {From: "CODE", Op: "lower"}},
 	}
+	switch {
+	case req.Method == "POST" && req.Path == plCreateTarget:
+		s.CaptureFinal = map[string]BodyCapture{"CODE": plCodeCapture, "HOST": plIDCapture}
+	case req.Method == "POST" && strings.HasSuffix(req.Path, "/join"):
+		next := "P2"
+		for _, st := range before {
+			if _, ok := st.CaptureBody["P2"]; ok {
+				next = "P3"
+			}
+		}
+		s.CaptureFinal = map[string]BodyCapture{next: plIDCapture}
+	}
+	return s
 }
 
 func plWithGens(s Scenario, gens ...Gen) Scenario {
@@ -142,7 +167,7 @@ func plCreateScenarios() []Scenario {
 		return s
 	}
 	withUp := func(s Scenario, up func(*Fake)) Scenario {
-		s.Upstream = plScript(s.Vars, up)
+		s.Upstream = up
 		return s
 	}
 	const emptyOK = `{"displayName":"Host Tester","dataset":{"classes":[]}}`

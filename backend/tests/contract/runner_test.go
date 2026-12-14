@@ -33,6 +33,9 @@ type Step struct {
 	WantStatus int
 	// Capture maps a run value name to the cookie name whose value to keep.
 	Capture map[string]string
+	// CaptureBody maps a run value name to a capture from the JSON response
+	// body (see capture_test.go). A missing or malformed value fails the scenario.
+	CaptureBody map[string]BodyCapture
 }
 
 // Scenario is one named case. Its expectation lives in testdata/golden/<Family>/<Name>.json.
@@ -67,6 +70,15 @@ type Scenario struct {
 	// Gen and Rules form the per-scenario allowlist of generated values.
 	Gen   []Gen
 	Rules map[string]GenRule
+	// CaptureFinal captures run values from the response to Request itself
+	// (for example the code and ids a create call generates), validated by
+	// shape, so the golden can name them as {{VAR:name}}. A value the response
+	// does not hold is simply not captured and the golden then fails on the
+	// unsubstituted placeholder; a value of the wrong shape is reported.
+	CaptureFinal map[string]BodyCapture
+	// Derive computes run values from captured ones (for example a lower-case
+	// copy of a code), after every capture.
+	Derive map[string]Derive
 }
 
 // newClient never follows redirects, keeps no cookies and does not
@@ -126,6 +138,21 @@ func cookieValue(h http.Header, name string) (string, bool) {
 // (scenario Vars, captured cookies, values the fake recorded) in force.
 func runScenario(t *testing.T, factory TargetFactory, s Scenario) (Observed, Window, map[string]string) {
 	t.Helper()
+	return runScenarioSoft(t, factory, s, nil)
+}
+
+// softErrors collects failures instead of failing the test, so a test can run a
+// scenario against a deliberately wrong target and inspect what was reported.
+type softErrors struct{ list []string }
+
+func (e *softErrors) Errorf(format string, args ...any) {
+	e.list = append(e.list, fmt.Sprintf(format, args...))
+}
+
+// runScenarioSoft is runScenario; with soft set, an unexpected upstream call
+// and a failed before step are recorded in soft instead of failing t.
+func runScenarioSoft(t *testing.T, factory TargetFactory, s Scenario, soft *softErrors) (Observed, Window, map[string]string) {
+	t.Helper()
 	n := runCounter.Add(1)
 	run := fmt.Sprintf("%06d", n)
 	var localIP net.IP
@@ -136,6 +163,9 @@ func runScenario(t *testing.T, factory TargetFactory, s Scenario) (Observed, Win
 	c := newClient(localIP)
 
 	fake := NewFake(t)
+	if soft != nil {
+		fake.t = soft
+	}
 	fake.Overrides = s.Env
 	fake.RecordFields = s.UpstreamFields
 	if s.Upstream != nil {
@@ -149,8 +179,12 @@ func runScenario(t *testing.T, factory TargetFactory, s Scenario) (Observed, Win
 	}
 	for i, step := range s.Before {
 		resp := send(t, c, target.BaseURL(), step.Request, run, vars)
-		_, _ = io.Copy(io.Discard, resp.Body)
+		raw, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if resp.StatusCode != step.WantStatus && soft != nil {
+			soft.Errorf("before step %d (%s %s): status %d, want %d", i+1, step.Method, step.Path, resp.StatusCode, step.WantStatus)
+			return Observed{}, Window{}, vars
+		}
 		if resp.StatusCode != step.WantStatus {
 			t.Fatalf("before step %d (%s %s): status %d, want %d", i+1, step.Method, step.Path, resp.StatusCode, step.WantStatus)
 		}
@@ -161,6 +195,10 @@ func runScenario(t *testing.T, factory TargetFactory, s Scenario) (Observed, Win
 			}
 			vars[name] = value
 		}
+		for _, problem := range applyCaptures(step.CaptureBody, raw, vars, false) {
+			t.Fatalf("before step %d (%s %s): %s", i+1, step.Method, step.Path, problem)
+		}
+		applyDerived(s.Derive, vars)
 	}
 	window := Window{Start: time.Now()}
 	resp := send(t, c, target.BaseURL(), s.Request, run, vars)
@@ -173,7 +211,9 @@ func runScenario(t *testing.T, factory TargetFactory, s Scenario) (Observed, Win
 	for k, v := range fake.Vars() {
 		vars[k] = v
 	}
-	return Observed{Status: resp.StatusCode, Header: resp.Header, Body: body, Upstream: fake.Ops()}, window, vars
+	problems := applyCaptures(s.CaptureFinal, body, vars, true)
+	applyDerived(s.Derive, vars)
+	return Observed{Status: resp.StatusCode, Header: resp.Header, Body: body, Upstream: fake.Ops(), Problems: problems}, window, vars
 }
 
 func TestScenarios(t *testing.T) {
@@ -193,4 +233,23 @@ func TestScenarios(t *testing.T) {
 			})
 		}
 	}
+}
+
+// scenarioDiffs runs one scenario against a target and returns every difference
+// from its golden, without failing t. An empty result means the target matches.
+// TestScenarios reports the same differences; this form lets a test prove that
+// a deliberately different target is caught.
+func scenarioDiffs(t *testing.T, factory TargetFactory, s Scenario) []string {
+	t.Helper()
+	want, err := loadGolden(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	soft := &softErrors{}
+	got, window, vars := runScenarioSoft(t, factory, s, soft)
+	if len(soft.list) > 0 && got.Status == 0 {
+		return soft.list
+	}
+	diffs := Compare(want, Ctx{Vars: vars, Rules: s.Rules, Window: window}, got)
+	return append(soft.list, diffs...)
 }
