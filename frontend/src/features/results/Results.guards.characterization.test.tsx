@@ -15,7 +15,7 @@ import { courseSourceId, studentMatchKey } from "../decksupervisor/DeviceExport/
 import { installLocalStorage } from "../../test/storage";
 import { setStorageScope } from "../../lib/storage/storageScope";
 import { sweepOnIdentityChange } from "../../state/identityCleanup";
-import type { ResultConflict, ResultRecord, ResultRegistry, Results } from "../../lib/api/results";
+import type { ResultConflict, ResultRegistry, Results } from "../../lib/api/results";
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn() }));
 vi.mock("../decksupervisor/DeviceExport/services/loadExportCourses", () => ({ loadExportCourses: mocks.roster }));
@@ -112,12 +112,13 @@ describe("account", () => {
 
     it("GAP: an identity change that does NOT remount the view (the F3 sweep ran) still lets the old identity's slower answer be applied", async () => {
         const g = gate();
+        resultsFor = (id) => ({ ...empty(), conflicts: [conflictOf(id)] });
         gates.push({ match: (c) => /classId=class-one/.test(c.url), open: g.promise });
         render(view());
         await waitFor(() => expect(classGets()).toHaveLength(1));
         act(() => sweepOnIdentityChange());
         await act(async () => { g.open(); });
-        await waitFor(() => expect(cardIds()).toEqual(["class-one"]));
+        expect(await screen.findByText("Current accepted")).toBeVisible();
     });
 });
 
