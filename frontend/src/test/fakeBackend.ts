@@ -39,6 +39,7 @@ export function gate<T>(): Gate<T> {
 export function installFakeBackend() {
     const calls: FakeRequest[] = [];
     const routes = new Map<string, Handler[]>();
+    let fallback: ((request: FakeRequest) => Response | undefined | Promise<Response | undefined>) | null = null;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const method = (init?.method ?? "GET").toUpperCase();
         const path = typeof input === "string" ? input : input.toString();
@@ -53,7 +54,7 @@ export function installFakeBackend() {
         const request = { method, path, body };
         calls.push(request);
         const queue = routes.get(`${method} ${path}`);
-        if (!queue) return textResponse("not found", 404);
+        if (!queue) return (await fallback?.(request)) ?? textResponse("not found", 404);
         const handler = queue.length > 1 ? queue.shift()! : queue[0];
         return handler(request);
     });
@@ -64,6 +65,10 @@ export function installFakeBackend() {
         /** Adds handlers for "METHOD /path"; several arguments make a queue. */
         route(key: string, ...handlers: Handler[]) {
             routes.set(key, handlers);
+        },
+        /** Answers requests no exact route matches. Return undefined to fall through to 404. */
+        setFallback(handler: NonNullable<typeof fallback>) {
+            fallback = handler;
         },
         callsTo: (key: string) =>
             calls.filter((c) => `${c.method} ${c.path}` === key),

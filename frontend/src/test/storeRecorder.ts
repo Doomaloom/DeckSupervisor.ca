@@ -97,6 +97,7 @@ export function createStoreRecorder() {
         },
         actions,
         consoleLines,
+        snapshots,
         snapshotCount: () => snapshots.length,
         cacheKeys,
         scan(): Record<string, string[]> {

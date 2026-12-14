@@ -97,6 +97,9 @@ const active = new WeakMap<object, Entry>();
  * - The identity (user id) is held in a closure, never in the store. A change of that id,
  *   including guest to account and back, dispatches `identityChanged` once. The first answer
  *   dispatches `authResolved`. A refresh for the same user dispatches nothing.
+ * - Starting on a store an earlier run already filled (StrictMode remount) dispatches only what
+ *   differs from what the store holds. A user change while the bridge was stopped is not detectable
+ *   beyond guest versus account.
  * - Selections are re-read from storage on every scope event. The mirrored events carry their
  *   value in the event detail, which is mirrored as is.
  */
@@ -161,10 +164,29 @@ export function startStoreBridge(
         ),
     ];
 
-    // Catch up with what already happened before the bridge started.
+    // Catch up with what already happened before the bridge started. A restart on a store that an
+    // earlier run already filled (React StrictMode, remount) must not repeat what the store knows.
     const initialUser = sources.currentAuthUserId();
-    if (initialUser) applyAuth(initialUser);
-    loadSelections();
+    const known = store.getState().auth.status;
+    if (known === "unresolved") {
+        if (initialUser) applyAuth(initialUser);
+    } else {
+        identity = initialUser;
+        if ((known === "authenticated") !== Boolean(initialUser)) {
+            emit(identityChanged(initialUser ? "authenticated" : "guest"));
+        }
+    }
+    const current = sources.readSelections();
+    const mirrored = store.getState().selection;
+    if (
+        mirrored.status !== "loaded" ||
+        mirrored.sessionId !== current.sessionId ||
+        mirrored.teamId !== current.teamId ||
+        mirrored.termKey !== current.termKey ||
+        mirrored.day !== current.day
+    ) {
+        emit(scopeSelectionsLoaded(current));
+    }
 
     const entry: Entry = {
         owners: 1,

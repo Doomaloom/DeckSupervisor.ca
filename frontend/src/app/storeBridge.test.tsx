@@ -139,6 +139,26 @@ describe("storeBridge: one owner, one set of listeners", () => {
         expect(fake.counts().session).toBe(0);
     });
 
+    it("a restart on a store that an earlier run filled dispatches nothing new (StrictMode remount)", () => {
+        const fake = fakeSources();
+        fake.selections.sessionId = "s-1";
+        const recorder = createStoreRecorder();
+        const store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
+        recorder.attach(store);
+        const first = startStoreBridge(store, fake.sources);
+        fake.emit("auth", null);
+        first.stop();
+        const before = bridgeTypes(recorder).length;
+        startStoreBridge(store, fake.sources).stop();
+        expect(bridgeTypes(recorder)).toHaveLength(before);
+        // a guest-versus-account change that happened while stopped is still reported
+        fake.setUser("user-a");
+        const handle = startStoreBridge(store, fake.sources);
+        expect(store.getState().auth).toMatchObject({ status: "authenticated", generation: 1 });
+        handle.stop();
+        recorder.restoreConsole();
+    });
+
     it("keeps separate stores independent", () => {
         const fake = fakeSources();
         const a = createAppStore();
