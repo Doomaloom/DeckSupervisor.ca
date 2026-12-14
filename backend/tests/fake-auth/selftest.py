@@ -8,6 +8,7 @@ import base64
 import http.client
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -48,9 +49,11 @@ class Instance:
         self.port = None
         if wait:
             line = self.proc.stdout.readline()
-            if "listening on http://127.0.0.1:" not in line:
+            m = re.search(r"listening on http://[0-9.]+:(\d+)", line)
+            if not m:
+                self.proc.kill()
                 raise RuntimeError("provider did not start: " + line + self.proc.stderr.read())
-            self.port = int(line.split("127.0.0.1:")[1].split()[0])
+            self.port = int(m.group(1))
 
     def call(self, method, path, body=None, key=ANON, bearer=None, control=False, headers=None):
         h = dict(headers or {})
@@ -596,24 +599,26 @@ def test_mirror():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def guarded(fn, *args):
+    """A crash inside a test group is a failure, and the remaining groups still run."""
+    try:
+        fn(*args)
+    except Exception as exc:
+        check("%s ran to completion" % fn.__name__, False, "%s: %s" % (type(exc).__name__, exc))
+
+
 def main():
     p = Instance()
     try:
-        test_basics(p)
+        guarded(test_basics, p)
         p.ctl("POST", "/reset", {})
-        test_signup_signin(p)
-        test_refresh(p)
-        test_logout(p)
-        test_confirmation(p)
-        test_recovery(p)
-        test_grants(p)
-        test_faults_log(p)
+        for group in (test_signup_signin, test_refresh, test_logout, test_confirmation, test_recovery, test_grants, test_faults_log):
+            guarded(group, p)
     finally:
         code = p.stop()
     check("provider exits 0 on SIGTERM", code == 0, code)
-    test_running_clock()
-    test_startup_refusals()
-    test_mirror()
+    for group in (test_running_clock, test_startup_refusals, test_mirror):
+        guarded(group)
     total = results["pass"] + results["fail"]
     print("\nfake-auth selftest: %d checks, %d passed, %d failed, %d skipped" % (total, results["pass"], results["fail"], results["skip"]))
     return 0 if results["fail"] == 0 else 1
