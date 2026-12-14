@@ -143,7 +143,10 @@ describe("refreshImportedSessionDataForSession", () => {
         importedAt: "2026-01-01T00:00:00.000Z",
         candidates: [],
         classesBySession: { k: [extracted] },
-        rostersByCandidate: withRosters ? { k: [roster("1001")] } : {},
+        rostersByCandidate: (withRosters ? { k: [roster("1001")] } : {}) as Record<
+            string,
+            ClassRoster[]
+        >,
     });
 
     it("returns false without a session id, a day, or a stored dataset", () => {
