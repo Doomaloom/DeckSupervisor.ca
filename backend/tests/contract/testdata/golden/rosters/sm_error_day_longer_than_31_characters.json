@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_error_day_longer_than_31_characters",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "unable to build workbook: the sheet name length exceeds the 31 characters limit\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

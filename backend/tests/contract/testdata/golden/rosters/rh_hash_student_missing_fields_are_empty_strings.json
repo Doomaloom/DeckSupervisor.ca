@@ -1,0 +1,32 @@
+{
+  "scenario": "rh_hash_student_missing_fields_are_empty_strings",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"classes\":[{\"code\":\"C100\",\"roster_hash\":\"cda786a978dae44ff90d7f2ddfdffd0ebae87529ca1428f88a63c0b22442911f\",\"class_details\":{\"code\":\"C100\",\"serviceName\":\"\",\"day\":\"\",\"time\":\"\",\"location\":\"\",\"schedule\":\"\",\"instructor\":\"\"}}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/sync_roster_class_hashes",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_classes,p_empty_hash,p_session"
+    }
+  ]
+}

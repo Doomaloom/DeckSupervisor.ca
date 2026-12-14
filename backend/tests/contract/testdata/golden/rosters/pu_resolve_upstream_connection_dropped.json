@@ -1,0 +1,35 @@
+{
+  "scenario": "pu_resolve_upstream_connection_dropped",
+  "status": 500,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Unable to update roster print tracking: Post \"http://127.0.0.1:{{GEN:port}}/rest/v1/rpc/resolve_roster_print_updates\": EOF\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/resolve_roster_print_updates",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session,p_updates"
+    }
+  ]
+}

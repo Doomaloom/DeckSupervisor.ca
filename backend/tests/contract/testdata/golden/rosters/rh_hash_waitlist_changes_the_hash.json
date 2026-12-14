@@ -1,0 +1,32 @@
+{
+  "scenario": "rh_hash_waitlist_changes_the_hash",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"classes\":[{\"code\":\"C100\",\"roster_hash\":\"9ba4aef953e3f7226e3e776707c2dc059e13360972ea2cbe2006541cec0af0b3\",\"class_details\":{\"code\":\"C100\",\"serviceName\":\"\",\"day\":\"\",\"time\":\"\",\"location\":\"\",\"schedule\":\"\",\"instructor\":\"\"}}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/sync_roster_class_hashes",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_classes,p_empty_hash,p_session"
+    }
+  ]
+}

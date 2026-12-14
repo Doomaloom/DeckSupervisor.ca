@@ -1,0 +1,49 @@
+{
+  "scenario": "re_class_level_missing_clears",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "code=eq.C200\u0026select=code\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "DELETE",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "code=eq.C200\u0026select=code\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_student_level_edits",
+      "query": "code=eq.C200\u0026select=code\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "DELETE",
+      "path": "/rest/v1/roster_student_level_edits",
+      "query": "code=eq.C200\u0026select=code\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

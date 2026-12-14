@@ -1,0 +1,42 @@
+{
+  "scenario": "re_class_set_swimmer_check_upstream_json_error",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "service temporarily unavailable\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "on_conflict=session_id%2Ccode",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "code,created_by,level,session_id,updated_at"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_student_level_edits",
+      "query": "code=eq.C100\u0026select=code\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

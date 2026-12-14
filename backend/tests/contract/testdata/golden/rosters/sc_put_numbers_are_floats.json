@@ -1,0 +1,32 @@
+{
+  "scenario": "sc_put_numbers_are_floats",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"schematic\":{\"session_id\":\"00000000-0000-4000-8000-000000003001\",\"data\":{\"big\":12345678901234567000,\"exp\":1e+21,\"int\":42,\"neg\":-0.5,\"small\":1e-7}}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/save_instructor_schematic",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_data,p_session"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "scenario": "pu_get_updates_ordered_by_change_time_then_code",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"updates\":[{\"changed_at\":\"2026-03-05T10:04:00+00:00\",\"code\":\"C300\",\"revision\":\"00000000-0000-4000-8000-000000900004\",\"roster_hash\":\"51cea28ab4e187944a9d3f25be24e319d1fda1ab738a20cdfd5990e6fd8e0dc3\"},{\"changed_at\":\"2026-03-05T10:05:00+00:00\",\"code\":\"C100\",\"revision\":\"00000000-0000-4000-8000-000000900005\",\"roster_hash\":\"ce841ac5a9700fba25eb3561d0079881a5f766e34f9f50a653ce61efad588c7f\"},{\"changed_at\":\"2026-03-05T10:06:00+00:00\",\"code\":\"C200\",\"revision\":\"00000000-0000-4000-8000-000000900006\",\"roster_hash\":\"083e9d4dc81f45c8108fd1db4e9a18b1a3d087730f10c6324aa86378cb08b7d5\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_read_session",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_print_updates",
+      "query": "order=changed_at%2Ccode\u0026select=code%2Croster_hash%2Crevision%2Cchanged_at\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

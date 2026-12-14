@@ -1,0 +1,41 @@
+{
+  "scenario": "re_class_team_member_clear_is_403_not_removed",
+  "status": 403,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Level edit was not removed; you may not be allowed to change this session\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "code=eq.C100\u0026select=code\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "DELETE",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "code=eq.C100\u0026select=code\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

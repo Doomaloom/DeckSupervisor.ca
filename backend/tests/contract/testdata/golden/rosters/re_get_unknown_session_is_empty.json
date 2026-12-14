@@ -1,0 +1,38 @@
+{
+  "scenario": "re_get_unknown_session_is_empty",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"rosterEdits\":[],\"studentEdits\":[]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "select=code%2Clevel\u0026session_id=eq.00000000-0000-4000-8000-0000000030ff",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_student_level_edits",
+      "query": "select=code%2Cstudent_name_hash%2Clevel\u0026session_id=eq.00000000-0000-4000-8000-0000000030ff",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

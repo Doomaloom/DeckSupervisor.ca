@@ -1,0 +1,35 @@
+{
+  "scenario": "re_level_assigned_instructor_is_400",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "new row violates row-level security policy for table \"roster_level_edits\"\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "on_conflict=session_id%2Ccode",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "code,created_by,level,session_id,updated_at"
+    }
+  ]
+}

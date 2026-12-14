@@ -1,0 +1,35 @@
+{
+  "scenario": "sc_put_removed_instructor_message_wins_over_status",
+  "status": 409,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Instructor was removed. Reload the session.\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/save_instructor_schematic",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_data,p_session"
+    }
+  ]
+}

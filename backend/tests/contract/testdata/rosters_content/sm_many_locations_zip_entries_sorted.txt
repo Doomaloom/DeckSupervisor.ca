@@ -1,0 +1,265 @@
+zip
+entry schematic-Pool-01.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 1"
+  B9="80001"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-02.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 2"
+  B9="80002"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-03.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 3"
+  B9="80003"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-04.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 4"
+  B9="80004"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-05.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 5"
+  B9="80005"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-06.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 6"
+  B9="80006"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-07.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 7"
+  B9="80007"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-08.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 8"
+  B9="80008"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-09.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 9"
+  B9="80009"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-10.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 10"
+  B9="80010"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-11.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 11"
+  B9="80011"
+  B10="2 of 6" fill=FF0000
+entry schematic-Pool-12.xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Class 12"
+  B9="80012"
+  B10="2 of 6" fill=FF0000

@@ -1,0 +1,19 @@
+{
+  "scenario": "pu_get_config_missing",
+  "status": 401,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Unauthorized\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

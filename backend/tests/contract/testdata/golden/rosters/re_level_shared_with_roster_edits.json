@@ -1,0 +1,29 @@
+{
+  "scenario": "re_level_shared_with_roster_edits",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "on_conflict=session_id%2Ccode",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "code,created_by,level,session_id,updated_at"
+    }
+  ]
+}

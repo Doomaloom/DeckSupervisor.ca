@@ -1,0 +1,22 @@
+xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="4:00 PM" fill=FFFFFF
+  C7="4:00 PM" fill=FFFFFF
+  B8="Fine"
+  B9="2"
+  B10="2 of 6" fill=FF0000

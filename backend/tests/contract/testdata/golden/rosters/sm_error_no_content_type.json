@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_error_no_content_type",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Unable to parse form\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

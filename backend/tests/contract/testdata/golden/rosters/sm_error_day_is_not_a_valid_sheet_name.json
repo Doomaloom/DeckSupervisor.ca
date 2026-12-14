@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_error_day_is_not_a_valid_sheet_name",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "unable to build workbook: the sheet can not contain any of the characters :\\/?*[or]\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,32 @@
+{
+  "scenario": "sc_put_body_4mib_accepted",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{{GEN:echo}}",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/save_instructor_schematic",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_data,p_session"
+    }
+  ]
+}
