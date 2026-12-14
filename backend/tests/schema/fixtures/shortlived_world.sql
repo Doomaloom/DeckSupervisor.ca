@@ -41,3 +41,9 @@ declare v bigint; begin execute 'select count(*) from (' || p_sql || ') q' into 
 -- reached by advance(900) exactly.
 create function t_sl.advance(p_seconds bigint) returns void language plpgsql security definer set search_path = pg_catalog as $$
 begin update app_private.clock_offset set offset_seconds = offset_seconds + p_seconds; end $$;
+
+-- Freezes (or releases) app_private.clock_now(): while frozen it returns clock(), a fixed instant for the
+-- whole transaction, so boundary assertions in a long test do not drift with the seconds the test has
+-- run. Every t06 SQL test calls t_sl.freeze(true); the real-session concurrency checks never do.
+create function t_sl.freeze(p_on boolean) returns void language plpgsql security definer set search_path = pg_catalog as $$
+begin update app_private.clock_freeze set frozen = p_on where id = 1; end $$;

@@ -8,6 +8,7 @@
 begin;
 \ir fixtures/schedule_world.sql
 \ir fixtures/shortlived_world.sql
+select t_sl.freeze(true);   -- clock_now() = clock(): boundary assertions cannot drift while the test runs
 select t_sched.world();
 select t_sched.at('2040-01-07 10:00');
 -- the invalidation triggers are deferred to commit; this file runs in one transaction (t06_40 tests
@@ -220,6 +221,13 @@ alter table public.workspace_keys rename to wk_renamed;   -- every revalidation 
 select t_support.succeeds($$update auth.users set banned_until = '2041-01-01' where id = t_support.uid(10)$$, 't06_authusers a failure inside the trigger does not fail the auth update');
 alter table public.wk_renamed rename to workspace_keys;
 update auth.users set banned_until = null where id = t_support.uid(10);
+select t_support.eq((select count(*) from public.audit_events where action = 'handoff_invalidation_failed' and outcome = 'failed'
+  and subject_kind = 'account' and subject_id = t_support.uid(10) and scope = '{}'::jsonb and actor_account_id is null), 1::bigint,
+  't06_authusers the swallowed failure is recorded: one audit row, fixed action, outcome failed, the account id only (no error text)');
+alter table public.workspace_keys rename to wk_renamed; alter table public.audit_events rename to ae_renamed;
+select t_support.succeeds($$update auth.users set banned_until = '2042-01-01' where id = t_support.uid(10)$$, 't06_authusers if the audit row cannot be written either, the auth update still succeeds');
+alter table public.wk_renamed rename to workspace_keys; alter table public.ae_renamed rename to audit_events;
+update auth.users set banned_until = null where id = t_support.uid(10);
 
 -- ---- S5: designation expiry by time: nothing fires; the live check refuses; the scheduled run revokes ---------------------------
 select t_sl.wipe_keys();
@@ -359,6 +367,17 @@ select t_support.check((select expires_at < created_at + interval '15 minutes' f
 -- ---- S3, unit side: clock_now moves inside a transaction, clock() does not --------------------------------------------------------
 select t_sched.at('2040-01-07 10:00');
 select t_support.as_owner();
+-- frozen: clock_now() is clock(), a fixed instant; the freeze is owner-only
+create temp table t_f as select app_private.clock() as c0;
+select pg_sleep(0.05);
+select t_support.check(app_private.clock_now() = (select c0 from t_f), 't06_freeze while frozen clock_now() is a fixed instant equal to clock()');
+select t_support.as_user(t_support.uid(5));
+select t_support.denies($$update app_private.clock_freeze set frozen = false$$, '42501', 't06_freeze a signed-in account cannot lift the freeze', 'permission denied');
+select t_support.as_service();
+select t_support.denies($$update app_private.clock_freeze set frozen = false$$, '42501', 't06_freeze nor the service role', 'permission denied');
+select t_support.as_owner();
+select t_support.eq((select count(*) from pg_class c where c.oid = 'app_private.clock_freeze'::regclass and c.relrowsecurity and c.relforcerowsecurity and not exists (select 1 from aclexplode(coalesce(c.relacl, '{}')) a where a.grantee <> c.relowner)), 1::bigint, 't06_freeze the freeze table has forced RLS and no grant to anyone');
+select t_sl.freeze(false);
 create temp table t_c as select app_private.clock() as c0, app_private.clock_now() as n0;
 select pg_sleep(0.05);
 select t_support.check(app_private.clock() = (select c0 from t_c) and app_private.clock_now() > (select n0 from t_c) + interval '40 milliseconds',
@@ -367,6 +386,7 @@ select t_sl.advance(1000);
 select t_support.check(app_private.clock_now() > clock_timestamp() + interval '1 year' and app_private.clock_now() - app_private.clock() < interval '5 seconds',
   't06_clock_now clock_now() carries the same test offset as clock() (it differs from it only by the time the transaction has run)');
 select t_sl.advance(-1000);
+select t_sl.freeze(true);
 select t_support.as_user(t_support.uid(5));
 select t_support.denies($$select app_private.clock_now()$$, '42501', 't06_clock_now a signed-in account cannot call it', 'permission denied');
 select t_support.as_owner();

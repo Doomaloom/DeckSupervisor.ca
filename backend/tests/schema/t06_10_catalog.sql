@@ -6,6 +6,7 @@
 begin;
 \ir fixtures/schedule_world.sql
 \ir fixtures/shortlived_world.sql
+select t_sl.freeze(true);   -- clock_now() = clock(): boundary assertions cannot drift while the test runs
 select t_sched.world();
 
 select t_support.eq((select string_agg(relname, ',' order by relname) from pg_class

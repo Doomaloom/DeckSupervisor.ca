@@ -305,5 +305,42 @@ check "stale clock: a key release that began before the 8 hours and got the row 
 
 fi
 
+if want 6; then
+# ---- 6. first issue of a roster key from two sessions; stamps taken after the lock -------------------------------------------------
+# X issues Jo's first roster key for class A and holds its transaction open; C issues the same key and waits on the unique index.
+# When X commits, C must get X's key (the unique-violation fallback), not an error and not a second key.
+hold "$(as 5) select key_ref from public.issue_workspace_key('roster', t_support.id('S1'), t_support.id('cA'));"
+psqlx C -c "begin; $(as 5) select key_ref from public.issue_workspace_key('roster', t_support.id('S1'), t_support.id('cA')); commit;" >"$tmp/c.out" 2>"$tmp/c.err" & pc=$!
+waiting C || true
+release
+wait "$pc" || true
+xref=$(grep -E '^[0-9a-f-]{36}$' "$tmp/x.out" | head -1 || true); cref=$(grep -E '^[0-9a-f-]{36}$' "$tmp/c.out" | head -1 || true)
+check "first issue from two sessions: the second one did not fail" "0" "$(grep -c -E 'ERROR|duplicate' "$tmp/c.err" || true)"
+check "first issue from two sessions: both got the same key and only one row exists" "1 true" "$(q "select count(*) || ' ' || bool_and(id::text = '$xref' and id::text = '$cref') from public.workspace_keys where account_id = t_support.uid(5) and kind = 'roster' and work_id = t_support.id('cA')::text and revoked_at is null")"
+# a cancel that waited stamps its revocation when it got the lock, not when it began
+send cl1 5 7 cA
+hid=$(q "select t_support.id('h_cl1')")
+hold "select 1 from public.handoffs where id = '$hid' for update;"
+psqlx B -c "begin; $(as 7) select public.cancel_handoff(t_support.id('h_cl1')); commit;" >"$tmp/b.out" 2>"$tmp/b.err" & pb=$!
+waiting B || true
+t0=$(q "select app_private.clock_now()")
+sleep 1
+release
+wait "$pb" || true
+check "stamps after the lock: a cancel that waited stamps its revocation after the wait began" "t" "$(q "select revoked_at >= '$t0'::timestamptz from public.handoffs where id = '$hid'")"
+# the same for the revalidation a trigger runs at commit
+send rl1 5 7 cA
+hid=$(q "select t_support.id('h_rl1')")
+hold "select 1 from public.handoffs where id = '$hid' for update;"
+psqlx B -c "begin; $(as 7) select public.unlink_session_instructor(t_support.id('S1'), t_support.id('si_jo')); commit;" >"$tmp/b.out" 2>"$tmp/b.err" & pb=$!
+waiting B || true
+t0=$(q "select app_private.clock_now()")
+sleep 1
+release
+wait "$pb" || true
+check "stamps after the lock: a revalidation that waited stamps its revocation after the wait began" "sender_authority_ended true" "$(q "select revoke_reason || ' ' || (revoked_at >= '$t0'::timestamptz) from public.handoffs where id = '$hid'")"
+psql_db "$db" >/dev/null <<<"begin; $(as 7) select public.link_session_instructor(t_support.id('S1'), t_support.id('si_jo'), t_support.uid(5)); commit;"
+fi
+
 printf 'concurrency: %d failed\n' "$failed"
 [ "$failed" -eq 0 ]

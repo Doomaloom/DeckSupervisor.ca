@@ -7,6 +7,7 @@
 begin;
 \ir fixtures/schedule_world.sql
 \ir fixtures/shortlived_world.sql
+select t_sl.freeze(true);   -- clock_now() = clock(): boundary assertions cannot drift while the test runs
 select t_sched.world();
 -- the triggers are deferred to commit; these tests run in one transaction, so ask for them at once
 -- (the deferred behaviour itself is tested at the end of this file and in t06_concurrency.sh)

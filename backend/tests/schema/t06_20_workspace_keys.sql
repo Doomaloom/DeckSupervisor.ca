@@ -7,6 +7,7 @@
 begin;
 \ir fixtures/schedule_world.sql
 \ir fixtures/shortlived_world.sql
+select t_sl.freeze(true);   -- clock_now() = clock(): boundary assertions cannot drift while the test runs
 select t_sched.world();
 select t_sched.at('2040-01-07 10:00');
 
