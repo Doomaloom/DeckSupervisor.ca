@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // (ResultsView): SupervisorResults (/results) and InstructorResults (rendered by the /instructor/attendance page).
 // ResultsView lives in the same module as both entry points, so it cannot be replaced by a mock; its props are
 // observed through the module boundaries it calls (resultsApi, loadExportCourses, the CSV import flow).
-import { InstructorResults, SupervisorResults } from "../features/results/Results.component";
+import { SupervisorResults } from "../features/results/Results.component";
+import { InstructorResults } from "../features/instructor/Attendance/InstructorResults.component";
 import Attendance from "../features/instructor/Attendance/Attendance.component";
 
 const mocks = vi.hoisted(() => ({
