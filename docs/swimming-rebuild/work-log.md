@@ -210,6 +210,22 @@ Verdict: ready with fixes. No blocker. Notes: `<worktrees>/evidence/m2-review/no
 | Routes test walks the element tree and will break on lazy routes; 137 path-based mocks | Passed to the frontend refactor workers |
 | All commits carry one author name, so preserved authorship cannot be verified beyond the co-author trailers | Noted for the final report |
 
+### Milestone 2 closed at `b8da141`
+
+Run on the review branch in the coordinator checkout with a quiet machine. Logs: `<worktrees>/evidence/m2-close/`.
+
+| Check | Result |
+| --- | --- |
+| Instructor browser QA | Exit 0. |
+| Instructor links QA | Exit 0. |
+| Results round trip, including the tablet test and restart | Exit 0. |
+| `scripts/test-rls.sh` | Passed, including the injected rollback failure. |
+| Skips | None reported in any of the four logs. |
+| Contract suite | 100 of 100 pairs, mutant controls pass, at `c5251bf`. |
+| Print reference | All seven targets match (worker runs at `10eec66` and `fa5b15b`). |
+
+Rollback point for Milestone 2: `b8da141`. This revision already contains the first frontend moves of Milestone 3 (curriculum, shell). The last revision with no Milestone 3 or 4 code is `33f0ef1`. The external-binary mode of the contract suite is still in progress and is tracked under Milestone 4, where it is needed.
+
 ### Composition findings from the baseline record (current behaviour, not yet changed)
 
 Recorded at `d6bdd7e` against the built server binary with a fake upstream. Each is a decision or fix for a later step, not a regression.
