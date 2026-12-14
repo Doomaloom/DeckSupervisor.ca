@@ -1,7 +1,7 @@
 import manifest from './completedPrintMap.json';
 import type { AttendancePrintRoster } from './types';
 import { handMarkSvg, handTextSvg } from './handMarks';
-import { levelCode, levelResult } from './levelProgression';
+import { levelCode, levelResult } from '../../workflows/swimming/curriculum/progression/levelProgression';
 import { currentFromColumns } from '../../workflows/swimming/curriculum/results/translate';
 
 /** The curriculum the blank sheets' columns were generated from (the previous catalog). It is not the version results are computed in: see workflows/swimming/curriculum/results/translate.ts. */

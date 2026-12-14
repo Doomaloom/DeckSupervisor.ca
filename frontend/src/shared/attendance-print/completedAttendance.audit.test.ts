@@ -8,7 +8,7 @@ import resultsCurriculum from '../../workflows/swimming/curriculum/results/curri
 import planningLevels from '../../workflows/swimming/curriculum/planning/lessonSkills.json';
 import { buildAttendancePrintDocument } from './buildAttendancePrintDocument';
 import { earnedChecks, type CompletedPrintColumn } from './completedAttendance';
-import { levelCode } from './levelProgression';
+import { levelCode } from '../../workflows/swimming/curriculum/progression/levelProgression';
 import manifest from './completedPrintMap.json';
 import { LEGACY_ATTENDANCE_TEMPLATE_KEYS } from './templateRegistry';
 import type { AttendancePrintRoster } from './types';

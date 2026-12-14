@@ -1,4 +1,4 @@
-import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
+import curriculum from '../results/curriculum.json';
 
 /**
  * The level a swimmer registers in after completing a level, following the "Recommended Next Level" boxes on the
