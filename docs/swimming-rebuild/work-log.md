@@ -83,6 +83,7 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | Coverage folder fix | coordinator | `backend/tests/contract/` | `afe2ed3` | direct | The coverage files sat in `testdata/coverage`, which `.gitignore` excludes, so they were never committed and the checks passed with nothing to check. Moved to `testdata/covered`; an empty folder now fails. |
 | F0 routing and composition | `sr/m2-f0-routing` | Six new test files in `frontend/src/app/` | `a3ec052` `d226503` `00e651b` | `c52e7bc` | 250 tests. tsc 0, Vitest 1423 in 169 files after merge. |
 | F0 planner | `sr/m2-f0-planner` | Four new test files and one fixture | `67b2a90` `be4f565` `e4e25c3` `20ef839` | `819bdce` | 113 tests covering import, merge, lanes, save-state v1 text and share polling. tsc 0, Vitest 1536 in 173 files after merge. |
+| B1 planner shares | `sr/m2-contract-planner` | planner family files | `8d352e4` `7c3a45c` | `c3e1222` | 13 pairs, 273 goldens; 22 of 100 in total. Clock-dependent expiry (45 s, 30 min, 24 h) is not testable black-box. |
 | B1 remaining families | `sr/m2-contract-{teams,sessions,planner,results}` running; staff, rosters and imports queued | family files only | | | Split: teams 16, sessions 11, planner 13, results 16, staff 14, rosters 12, imports 9. |
 
 ### Follow-up from the logging fix
@@ -110,6 +111,9 @@ These are pinned as they are today. Each needs a deliberate change, with its tes
 - Planner share polling applies responses with no version or order check, so a stale poll overwrites a newer change. Any poll failure, including 429, 5xx and a network blip, removes the participant. Polls can overlap. (Milestones 3 and 6)
 - Planner participant IDs are built from class key, lowercased name and phone number. They appear in the dataset, share payload, call record keys and the saved state file. (Milestone 5 privacy work)
 - Planner merge does not recalculate booked counts and never removes withdrawn participants. (Milestone 6)
+- Planner shares need no account on any route. Anyone with the six-character code can join and receive the full dataset, including names, phones and emails. There is no rate limit on guesses and no creation limit. `shareUrl` echoes an unvalidated `Origin`. (Milestones 5 and 6; D-numbered privacy rules for handoff apply)
+- A planner participant ID sent with surrounding spaces makes eight planner routes panic after the write is applied; the client sees a dropped connection. (Fix in milestone 4 with a test; the port must not reproduce a panic)
+- Planner mutations have no version check; missing fields clear stored values. (Milestone 6)
 
 ### Splash Private template content
 
