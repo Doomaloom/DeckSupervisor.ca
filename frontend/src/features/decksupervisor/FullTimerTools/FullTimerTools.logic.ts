@@ -6,7 +6,9 @@ import { createTermKey, formatTermLabel, useCurrentTerm, } from "../../../app/us
 
 import { getYearFromDate } from "../../../shared/session/sessionLabels";
 
-import { fetchTeamSessions } from "../../../lib/serverApi";
+import { isSupersededRead, loadTeamSessions } from "../../../state/api/sessionsLoader";
+
+import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
@@ -53,6 +55,8 @@ export function useFullTimerToolsLogic() {
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const [lastFilename, setLastFilename] = useState<string | null>(null);
+    const scopeOf = useSessionLoaderScope();
+    const generation = useSessionGeneration();
     const [teamSessions, setTeamSessions] = useState<TeamSessionRow[]>([]);
     const [sessionsLoading, setSessionsLoading] = useState(false);
 
@@ -65,7 +69,8 @@ export function useFullTimerToolsLogic() {
         const load = async () => {
             setSessionsLoading(true);
             try {
-                const response = await fetchTeamSessions(
+                const response = await loadTeamSessions(
+                    scopeOf(),
                     currentTeamId,
                     "id,session_season,session_year,start_date",
                 );
@@ -74,6 +79,14 @@ export function useFullTimerToolsLogic() {
                 }
                 setTeamSessions((response.sessions ?? []) as TeamSessionRow[]);
             } catch (error) {
+                if (isSupersededRead(error)) {
+                    // An identity change ran while this read was in flight: nothing of the old account stays, no log.
+                    if (active) {
+                        setTeamSessions([]);
+                        setSessionsLoading(false);
+                    }
+                    return;
+                }
                 console.error("Failed to load team sessions", error);
                 setTeamSessions([]);
             }
@@ -83,7 +96,7 @@ export function useFullTimerToolsLogic() {
         return () => {
             active = false;
         };
-    }, [currentTeamId]);
+    }, [currentTeamId, generation]);
 
     const sessionTerms = useMemo(() => {
         const grouped = new Map<string, SessionTermOption>();

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { fetchMySessions, fetchSharedSessionsToday, } from "../../../../lib/serverApi";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { isSupersededRead, loadMySessions, loadSharedSessionsToday } from "../../../../state/api/sessionsLoader";
+import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { loadSessions } from "../../../../lib/storage/sessionStorage";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import type { DbSessionEntry, SharedSessionEntry } from "../types";
@@ -18,6 +19,7 @@ export function useSessionSelectionData({
     scopeVersion,
     activePanel,
 }: UseSessionSelectionDataParams) {
+    const scopeOf = useSessionLoaderScope(user?.id);
     const [dbSessions, setDbSessions] = useState<DbSessionEntry[]>([]);
     const [sharedSessions, setSharedSessions] = useState<SharedSessionEntry[]>(
         [],
@@ -30,31 +32,65 @@ export function useSessionSelectionData({
         return sortDbSessionsByStartDateDesc(dbSessions);
     }, [activePanel, dbSessions, isGuest, scopeVersion]);
 
+    // The user the lists in state belong to: a list of another account is dropped when the next read starts.
+    const listsFor = useRef<string | null>(null);
     useEffect(() => {
         if (isGuest || !user) {
             return;
         }
+        const owner = user.id.toLowerCase();
+        if (listsFor.current !== null && listsFor.current !== owner) {
+            setDbSessions([]);
+            setSharedSessions([]);
+        }
+        listsFor.current = owner;
+        let active = true;
         const loadSessionsFromDb = async () => {
-            const data = await fetchMySessions();
-            setDbSessions((data.sessions ?? []) as DbSessionEntry[]);
+            try {
+                const data = await loadMySessions(scopeOf());
+                if (!active) return;
+                setDbSessions((data.sessions ?? []) as DbSessionEntry[]);
+            } catch (error) {
+                if (isSupersededRead(error)) {
+                    if (active) setDbSessions([]);
+                    return;
+                }
+                throw error;
+            }
         };
         void loadSessionsFromDb();
+        return () => {
+            active = false;
+        };
     }, [isGuest, scopeVersion, user]);
 
     useEffect(() => {
         if (isGuest || !user) {
             return;
         }
+        let active = true;
         const loadShared = async () => {
             const today = getTorontoDate();
-            const data = await fetchSharedSessionsToday();
-            setSharedSessions(
-                (data.sharedSessions ?? []).filter(
-                    (item: SharedSessionEntry) => item.share_date === today,
-                ) as SharedSessionEntry[],
-            );
+            try {
+                const data = await loadSharedSessionsToday(scopeOf());
+                if (!active) return;
+                setSharedSessions(
+                    (data.sharedSessions ?? []).filter(
+                        (item: SharedSessionEntry) => item.share_date === today,
+                    ) as SharedSessionEntry[],
+                );
+            } catch (error) {
+                if (isSupersededRead(error)) {
+                    if (active) setSharedSessions([]);
+                    return;
+                }
+                throw error;
+            }
         };
         void loadShared();
+        return () => {
+            active = false;
+        };
     }, [isGuest, user]);
 
     return {

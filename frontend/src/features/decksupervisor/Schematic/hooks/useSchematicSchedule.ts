@@ -3,7 +3,10 @@ import { useCurrentSession } from "../../../../app/useCurrentSession";
 import { showAppNotice } from "../../../../lib/browser/appNotice";
 import { getExtractedClassesForSession, onExtractedClassesBySessionUpdated, } from "../../../../lib/storage/extractedClassesStorage";
 import { invalidateCachedSchematicPdfs } from "../../../../lib/cache/printPdfCache";
-import { fetchSchematic, upsertSchematic } from "../../../../lib/serverApi";
+import { upsertSchematic } from "../../../../lib/serverApi";
+import { isSupersededRead } from "../../../../state/api/sessionsLoader";
+import { loadSchematic } from "../../../../state/api/schematicsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { getScheduleForDay, getStudentsForDay, onStudentsUpdated, setInstructorCoursesForDay, setInstructorsForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import { SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../../shared/schedule/constants";
 import { buildTimeLabels } from "../../../../shared/schedule/time";
@@ -17,6 +20,8 @@ import { useSchematicBoard } from "./useSchematicBoard";
 export function useSchematicSchedule(selectedDay: string | null) {
     const { access, session: currentSession, sessionId, loading } =
         useCurrentSession();
+    const scopeOf = useSessionLoaderScope();
+    const generation = useSessionGeneration();
     const [students, setStudents] = useState<Student[]>([]);
     const [extractedClasses, setExtractedClasses] = useState<ExtractedClass[]>(
         [],
@@ -143,7 +148,17 @@ export function useSchematicSchedule(selectedDay: string | null) {
         }
         let active = true;
         const loadRemote = async () => {
-            const response = await fetchSchematic(sessionId);
+            let response: Awaited<ReturnType<typeof loadSchematic>>;
+            try {
+                response = await loadSchematic(scopeOf(), sessionId);
+            } catch (error) {
+                // An identity change ran while the read was in flight: nothing of the old account stays.
+                if (isSupersededRead(error)) {
+                    if (active) setRemoteSchedule(null);
+                    return;
+                }
+                throw error;
+            }
             if (!active) {
                 return;
             }
@@ -166,7 +181,7 @@ export function useSchematicSchedule(selectedDay: string | null) {
         return () => {
             active = false;
         };
-    }, [access.mode, currentSession, sessionId]);
+    }, [access.mode, currentSession, generation, sessionId]);
 
     const storedLayout = access.mode === "guest"
         ? getScheduleForDay(selectedDay ?? "")

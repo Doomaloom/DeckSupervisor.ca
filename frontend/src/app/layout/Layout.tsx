@@ -26,7 +26,9 @@ import { useCurrentTerm } from "../useCurrentTerm";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 import { resolveCustomRosters } from "../../lib/api/customRosters";
 import { cleanupLegacyInstructorPdfCache } from "../../lib/cache/migrations/legacyInstructorPdfCacheCleanup";
-import { fetchSchematic } from "../../lib/serverApi";
+import { isSupersededRead } from "../../state/api/sessionsLoader";
+import { loadSchematic } from "../../state/api/schematicsLoader";
+import { useSessionLoaderScope } from "../../state/api/sessionsScope";
 import { onStorageScopeChanged } from "../../lib/storage/storageScope";
 import {
     getCustomRosterDayKey,
@@ -56,6 +58,7 @@ function Layout({ children }: LayoutProps) {
         signOut,
         user,
     } = useAuth();
+    const scopeOf = useSessionLoaderScope(user?.id);
     const { requestCsvFile } = useCsvImportFlow();
     const { loading: currentSessionLoading, session: currentSession } =
         useCurrentSession();
@@ -222,7 +225,7 @@ function Layout({ children }: LayoutProps) {
             let storedLayout: StoredCourseLayout | null = null;
             if (user) {
                 try {
-                    const response = await fetchSchematic(sessionId);
+                    const response = await loadSchematic(scopeOf(), sessionId);
                     if (!active) {
                         return;
                     }
@@ -234,6 +237,11 @@ function Layout({ children }: LayoutProps) {
                         };
                     }
                 } catch (error) {
+                    if (isSupersededRead(error)) {
+                        // An identity change ran while the read was in flight: no log, and the next attempt may run.
+                        attemptedPrintPrefetches.delete(prefetchKey);
+                        return;
+                    }
                     console.error(
                         "Failed to load schematic for print prefetch",
                         error,

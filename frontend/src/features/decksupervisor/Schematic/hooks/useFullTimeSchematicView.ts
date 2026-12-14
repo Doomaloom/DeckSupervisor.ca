@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useCurrentTeam } from "../../../../app/useCurrentTeam";
 import { useCurrentTerm } from "../../../../app/useCurrentTerm";
 import { getExtractedClassesForScope, onExtractedClassesUpdated, } from "../../../../lib/storage/extractedClassesStorage";
-import { fetchSchematics, fetchTeamSessions } from "../../../../lib/serverApi";
+import { loadSchematics as readSchematics } from "../../../../state/api/schematicsLoader";
+import { isSupersededRead, loadTeamSessions as readTeamSessions } from "../../../../state/api/sessionsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { getStudentsForDay, onStudentsUpdated } from "../../../../lib/storage/storage";
 import { dayNames, SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../../shared/schedule/constants";
 import { buildTimeLabels, timeToMinutes } from "../../../../shared/schedule/time";
@@ -22,6 +24,8 @@ export function useFullTimeSchematicView(enabled: boolean) {
     const [schematicsBySession, setSchematicsBySession] = useState<
         Map<string, SchematicPayload>
     >(new Map());
+    const scopeOf = useSessionLoaderScope();
+    const generation = useSessionGeneration();
     const [loadingSessions, setLoadingSessions] = useState(false);
     const [loadingSchematics, setLoadingSchematics] = useState(false);
     const [selectedDay, setSelectedDay] = useState("");
@@ -51,7 +55,8 @@ export function useFullTimeSchematicView(enabled: boolean) {
         const loadSessions = async () => {
             setLoadingSessions(true);
             try {
-                const response = await fetchTeamSessions(
+                const response = await readTeamSessions(
+                    scopeOf(),
                     currentTeamId,
                     "id,created_by,session_day,session_season,session_year,start_date,location,source_locations,updated_at",
                 );
@@ -60,6 +65,13 @@ export function useFullTimeSchematicView(enabled: boolean) {
                 }
                 setTeamSessions((response.sessions ?? []) as TeamSessionRow[]);
             } catch (error) {
+                if (isSupersededRead(error)) {
+                    if (active) {
+                        setTeamSessions([]);
+                        setLoadingSessions(false);
+                    }
+                    return;
+                }
                 console.error(
                     "Failed to load team sessions for full-time schematic view",
                     error,
@@ -73,7 +85,7 @@ export function useFullTimeSchematicView(enabled: boolean) {
         return () => {
             active = false;
         };
-    }, [currentTeamId, enabled]);
+    }, [currentTeamId, enabled, generation]);
 
     const termSessions = useMemo(() => {
         if (!currentTerm) {
@@ -240,7 +252,7 @@ export function useFullTimeSchematicView(enabled: boolean) {
         const loadSchematics = async () => {
             setLoadingSchematics(true);
             try {
-                const response = await fetchSchematics(sessionIds);
+                const response = await readSchematics(scopeOf(), sessionIds);
                 if (!active) {
                     return;
                 }
@@ -260,6 +272,13 @@ export function useFullTimeSchematicView(enabled: boolean) {
                 });
                 setSchematicsBySession(next);
             } catch (error) {
+                if (isSupersededRead(error)) {
+                    if (active) {
+                        setSchematicsBySession(new Map());
+                        setLoadingSchematics(false);
+                    }
+                    return;
+                }
                 console.error(
                     "Failed to load schematics for full-time view",
                     error,
@@ -273,7 +292,7 @@ export function useFullTimeSchematicView(enabled: boolean) {
         return () => {
             active = false;
         };
-    }, [enabled, termSessions]);
+    }, [enabled, generation, termSessions]);
 
     useEffect(() => {
         if (!enabled || !currentTeamId || !currentTerm?.key) {

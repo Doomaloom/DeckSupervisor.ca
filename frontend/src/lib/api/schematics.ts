@@ -1,4 +1,5 @@
 import { request } from "../http/request";
+import { notifySessionDataWritten } from "../sessionDataEvents";
 
 export function fetchSchematic(sessionId: string) {
     return request<
@@ -43,5 +44,8 @@ export function upsertSchematic(
             method: "PUT",
             body: { data },
         },
-    );
+    ).then((response) => {
+        notifySessionDataWritten("schematic");
+        return response;
+    });
 }

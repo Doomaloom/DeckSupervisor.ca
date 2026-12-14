@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "./AuthContext";
-import { fetchCurrentSession } from "../lib/serverApi";
+import { isSupersededRead, loadCurrentSession } from "../state/api/sessionsLoader";
+import { useSessionStoreView } from "../state/api/sessionsScope";
 import {
     getCurrentSessionId,
     loadSessions,
@@ -30,6 +31,8 @@ export type SessionAccess = {
     shareDate?: string;
 };
 
+const identityOf = (generation: number, userId: string) => `${generation}:${userId.toLowerCase()}`;
+
 export function useCurrentSession() {
     const { isGuest, user } = useAuth();
     const [session, setSession] = useState<SessionRecord | null>(null);
@@ -38,8 +41,20 @@ export function useCurrentSession() {
         allowRosterEdits: false,
     });
     const [loading, setLoading] = useState(true);
-    const [sessionId, setSessionId] = useState(() => getCurrentSessionId());
+    const [facadeSessionId, setSessionId] = useState(() => getCurrentSessionId());
     const [refreshKey, setRefreshKey] = useState(0);
+    // Readers of the session channel go through the store selection once it is ready (identity resolved and the
+    // storage scope's selections read). Until then, and whenever the store cannot represent the selection
+    // (none, unrepresentable), the facade's own value serves, as before. The store follows the same two events
+    // the facade listens to, so the values agree; the refresh trigger stays the facade's counter, bumped by the
+    // same events (a same-id reselection included). A trigger taken from the store's revision would also fire
+    // at the unloaded to loaded steps of a sign-in, which never started a read.
+    const store = useSessionStoreView();
+    const sessionId = store.ready && store.session.kind === "selected" ? store.session.id : facadeSessionId;
+    // The identity (generation and user) the record in state was read under; null while it did not come from the server.
+    const [recordIdentity, setRecordIdentity] = useState<string | null>(null);
+    const generationRef = useRef(store.generation);
+    generationRef.current = store.generation;
 
     useEffect(() => {
         const unsubscribe = onCurrentSessionChanged((id) => {
@@ -62,6 +77,7 @@ export function useCurrentSession() {
             setLoading(true);
             if (!sessionId) {
                 if (active) {
+                    setRecordIdentity(null);
                     setSession(null);
                     setAccess({
                         mode: isGuest ? "guest" : "none",
@@ -78,6 +94,7 @@ export function useCurrentSession() {
                     item.id === sessionId
                 );
                 if (active) {
+                    setRecordIdentity(null);
                     setSession(
                         local
                             ? {
@@ -110,8 +127,12 @@ export function useCurrentSession() {
                 return;
             }
 
+            // A record that was read under another identity (an earlier generation or user) is never shown for this
+            // one: it is dropped when the read for the new identity starts, not when its answer arrives.
+            const scope = { generation: generationRef.current, userId: user.id };
+            const identity = identityOf(scope.generation, scope.userId);
             try {
-                const data = await fetchCurrentSession(sessionId);
+                const data = await loadCurrentSession(scope, sessionId);
                 if (!active) {
                     return;
                 }
@@ -121,11 +142,16 @@ export function useCurrentSession() {
                     setLoading(false);
                     return;
                 }
+                setRecordIdentity(identity);
                 setSession(data.session as SessionRecord);
                 setAccess(data.access);
                 setLoading(false);
                 return;
-            } catch {
+            } catch (error) {
+                // Superseded by an identity change: the effect re-runs for the new identity; nothing is shown meanwhile (masked).
+                if (isSupersededRead(error)) {
+                    return;
+                }
                 setSession(null);
                 setAccess({ mode: "none", allowRosterEdits: false });
                 setLoading(false);
@@ -139,10 +165,14 @@ export function useCurrentSession() {
         };
     }, [isGuest, refreshKey, sessionId, user]);
 
+    // A record read under another identity is never shown for this one, not even for the render between the identity
+    // change and the effect that starts the new read.
+    const identityNow = user ? identityOf(store.generation, user.id) : null;
+    const stale = recordIdentity !== null && recordIdentity !== identityNow;
     return {
         sessionId,
-        session,
-        access,
-        loading,
+        session: stale ? null : session,
+        access: stale ? { mode: "none" as const, allowRosterEdits: false } : access,
+        loading: stale || loading,
     };
 }
