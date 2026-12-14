@@ -8,23 +8,26 @@ create function app_private.result_revoke_grants(p_where text, p_id uuid, p_reas
   returns void
   language plpgsql security definer set search_path = ''
 as $$
+declare
+  r record;
 begin
-  if p_where = 'entry' then
-    update public.result_grants set revoked = true, revoked_at = app_private.clock(), revoke_reason = p_reason
-      where instructor_id = p_id and not revoked;
-  elsif p_where = 'class' then
-    update public.result_grants set revoked = true, revoked_at = app_private.clock(), revoke_reason = p_reason
-      where p_id = any (class_ids) and not revoked;
-  elsif p_where = 'request' then
-    update public.result_grants set revoked = true, revoked_at = app_private.clock(), revoke_reason = p_reason
-      where coverage_request_id = p_id and not revoked;
-  elsif p_where = 'session' then
-    update public.result_grants set revoked = true, revoked_at = app_private.clock(), revoke_reason = p_reason
-      where session_id = p_id and not revoked;
-  elsif p_where = 'supervised' then
-    update public.result_grants set revoked = true, revoked_at = app_private.clock(), revoke_reason = p_reason
-      where session_id = p_id and creator_id <> holder_account_id and not revoked;
-  end if;
+  -- Every automatic revocation leaves an audit row: ids only, the reason code in the action word.
+  for r in
+    with u as (
+      update public.result_grants set revoked = true, revoked_at = app_private.clock(), revoke_reason = p_reason
+        where not revoked and case p_where
+          when 'entry' then instructor_id = p_id
+          when 'class' then p_id = any (class_ids)
+          when 'request' then coverage_request_id = p_id or creator_coverage_request_id = p_id
+          when 'session' then session_id = p_id
+          when 'supervised' then session_id = p_id and creator_id <> holder_account_id
+          else false end
+        returning id, session_id)
+    select id, session_id from u order by id
+  loop
+    perform app_private.write_audit(auth.uid(), 'result_grant_revoked_' || p_reason, 'result_grant', r.id,
+      jsonb_build_object('session_id', r.session_id), 'allowed');
+  end loop;
 end
 $$;
 

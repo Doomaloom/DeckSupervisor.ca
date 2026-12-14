@@ -39,6 +39,11 @@ begin
     if exists (select 1 from public.sessions s where s.id = p_session and s.archived_at is not null) then
       raise exception 'the session is archived' using errcode = '55000';
     end if;
+    -- Total size caps of one call: a registry 16 MiB of JSON text, an alias reconciliation 1 KiB.
+    if (p_reconcile and pg_catalog.octet_length(p_body::text) > 1024)
+       or pg_catalog.octet_length(p_body::text) > 16777216 then
+      raise exception 'Registry too large';
+    end if;
     if p_reconcile then
       if jsonb_typeof(p_body) is distinct from 'object'
          or p_body - array['courseId','swimmerId','enrollmentId','matchKey'] <> '{}'::jsonb
@@ -67,7 +72,7 @@ begin
       update public.result_enrollments set active = false where session_id = p_session;
       for c in select value from jsonb_array_elements(p_body->'courses') loop
         if c - array['sourceId','classId','instructorId','lessonDates','swimmers'] <> '{}'::jsonb
-           or length(c->>'sourceId') not between 1 and 200 or c->>'sourceId' is null
+           or not app_private.result_source_id_ok(c->>'sourceId', 100)
            or not exists (select 1 from public.classes cl
                           join public.session_instructors si on si.session_id = cl.session_id and si.id = cl.session_instructor_id
                           where cl.session_id = p_session and cl.id = (c->>'classId')::uuid and cl.active and si.active
@@ -89,7 +94,8 @@ begin
         end if;
         for e in select value from jsonb_array_elements(c->'swimmers') loop
           if e - array['sourceId','enrollmentId','matchKey','matchKeys','active'] <> '{}'::jsonb
-             or length(e->>'sourceId') not between 1 and 200 or e->>'sourceId' is null then
+             or not app_private.result_source_id_ok(e->>'sourceId', 64)
+             or (e ? 'matchKeys' and (jsonb_typeof(e->'matchKeys') is distinct from 'array' or jsonb_array_length(e->'matchKeys') > 20)) then
             raise exception 'Invalid swimmer identity';
           end if;
           if exists (select 1 from public.result_enrollments where session_id = p_session and course_id = c->>'sourceId'
@@ -107,6 +113,10 @@ begin
             on conflict (session_id, enrollment_id, match_key) do nothing;
         end loop;
       end loop;
+      -- growth over many calls: the registry of one session is bounded as a whole
+      if (select count(*) from public.result_enrollments where session_id = p_session) > 100000 then
+        raise exception 'Registry grew too large';
+      end if;
       perform app_private.write_audit(v_uid, 'result_registry_saved', 'session', p_session,
         jsonb_build_object('session_id', p_session), 'allowed');
     end if;
@@ -170,7 +180,10 @@ begin
     if exists (select 1 from public.sessions s where s.id = p_session and s.archived_at is not null) then
       raise exception 'the session is archived' using errcode = '55000';
     end if;
-    if not v_super and not exists (select 1 from public.result_enrollments where session_id = p_session and enrollment_id = v_enr and active) then
+    -- an instructor's enrollment must belong to THAT class (an enrollment of another class is a uniform denial)
+    if not v_super and not exists (select 1 from public.result_enrollments re
+                                   join public.result_courses rc on rc.session_id = re.session_id and rc.source_id = re.course_id
+                                   where re.session_id = p_session and re.enrollment_id = v_enr and re.active and rc.class_id = v_class) then
       perform app_private.result_denied();
     end if;
   end if;
@@ -178,12 +191,21 @@ begin
   -- Authority is re-checked above before even an old receipt is returned.
   select * into prior from public.result_operations where session_id = p_session and operation_id = app_private.uuid_or_null(op->>'operationId');
   if found then
+    -- a receipt of a class the caller cannot open is not confirmed: the same uniform denial
+    if not (case when g.id is not null then prior.class_id = any (g.class_ids)
+                 else v_super or app_private.result_class_access(p_session, prior.class_id, v_uid, v_at) end) then
+      perform app_private.result_denied();
+    end if;
     if prior.operation_hash <> encode(sha256(convert_to(op::text, 'UTF8')), 'hex') then
       return jsonb_build_object('operationId', op->>'operationId', 'status', 'rejected', 'revision', 0, 'reason', 'operation_id_reused');
     end if;
     return prior.receipt || case when prior.receipt->>'status' = 'accepted' then '{"status":"already_accepted"}'::jsonb else '{}'::jsonb end;
   end if;
   begin
+    -- one record keeps at most 1000 revisions
+    if coalesce((select r.revision from public.result_records r where r.session_id = p_session and r.record_id = op->>'recordId'), 0) >= 1000 then
+      raise exception 'cap' using errcode = '53400';
+    end if;
     success := app_private.result_validate(op, p_session);
     select * into cur from public.result_records where session_id = p_session and record_id = op->>'recordId' for update;
     if cur.record_id is not null and (cur.class_id <> (op->>'classId')::uuid or cur.enrollment_id <> (op->>'enrollmentId')::uuid
@@ -201,6 +223,10 @@ begin
     end if;
     rev := coalesce(cur.revision, 0);
     if rev <> (op->>'baseRevision')::integer then
+      -- one session keeps at most 5000 conflicts
+      if (select count(*) from public.result_conflicts x where x.session_id = p_session) >= 5000 then
+        raise exception 'cap' using errcode = '53400';
+      end if;
       insert into public.result_conflicts (session_id, class_id, operation, current_record, success)
         values (p_session, (op->>'classId')::uuid, op, cur.record, success);
       receipt := jsonb_build_object('operationId', op->>'operationId', 'status', 'pending_review', 'revision', rev, 'reason', 'revision_conflict');
@@ -214,6 +240,7 @@ begin
     end if;
   exception when others then
     -- A transient failure (lock, serialization, resource, shutdown) must never become a durable rejection.
+    if sqlstate = '53400' and sqlerrm = 'cap' then perform app_private.result_denied(); end if;
     if sqlstate in ('40001','40P01','55P03','57014') or sqlstate like '53%' or sqlstate like '57P%' or sqlstate like 'XX%' then
       raise;
     end if;
@@ -222,8 +249,16 @@ begin
   end;
   -- Only validated operations retain payload; rejected inputs retain a canonical hash plus receipt.
   if coalesce(op->>'operationId', '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
-    insert into public.result_operations values (p_session, (op->>'operationId')::uuid,
-      encode(sha256(convert_to(op::text, 'UTF8')), 'hex'), case when receipt->>'status' = 'rejected' then null else op end, receipt);
+    -- stored invalid-operation receipts are capped, per grant (200) and per session (2000): after that, a uniform refusal, nothing stored
+    if receipt->>'status' = 'rejected'
+       and ((g.id is not null and (select count(*) from public.result_operations x where x.grant_id = g.id and x.rejected) >= 200)
+            or (select count(*) from public.result_operations x where x.session_id = p_session and x.rejected) >= 2000) then
+      perform app_private.result_denied();
+    end if;
+    insert into public.result_operations (session_id, operation_id, operation_hash, operation, receipt, class_id, grant_id, rejected)
+      values (p_session, (op->>'operationId')::uuid,
+        encode(sha256(convert_to(op::text, 'UTF8')), 'hex'), case when receipt->>'status' = 'rejected' then null else op end, receipt,
+        v_class, g.id, receipt->>'status' = 'rejected');
   end if;
   return receipt;
 end
@@ -332,6 +367,7 @@ begin
                    or original->'payload'->>'createdAt' is distinct from c.operation->'payload'->>'createdAt'))) then
         raise exception 'Attempt identity immutable';
       end if;
+      if coalesce(rev, 0) >= 1000 then perform app_private.result_denied(); end if;
       rev := coalesce(rev, 0) + 1;
       rec := c.operation || jsonb_build_object('revision', rev, 'deleted', c.operation->>'action' = 'delete', 'success', success, 'updatedAt', v_at);
       insert into public.result_records values (p_session, c.operation->>'recordId', c.class_id, (c.operation->>'enrollmentId')::uuid, rev, rec)
@@ -358,11 +394,12 @@ declare
   v_at timestamptz;
   v_entry uuid; si public.session_instructors; v_holder uuid; v_super boolean;
   classes uuid[] := array[]::uuid[]; enrollments uuid[] := array[]::uuid[];
-  c jsonb; e jsonb; g public.result_grants; v_cls uuid; v_reqs uuid[] := array[]::uuid[]; v_req uuid; v_cover boolean;
+  c jsonb; e jsonb; g public.result_grants; v_cls uuid; v_reqs uuid[] := array[]::uuid[]; v_req uuid; v_cover boolean; v_creq uuid;
 begin
   if not app_private.result_is_service() or p_session is null or p_creator is null then
     perform app_private.result_denied();
   end if;
+  if pg_catalog.octet_length(p_body::text) > 2097152 then raise exception 'Mint body too large'; end if;   -- a mint call is at most 2 MiB
   v_entry := app_private.uuid_or_null(case when jsonb_typeof(p_body) = 'object' then p_body->>'instructorId' end);
   v_super := app_private.result_supervisor(p_creator, p_session, app_private.clock());
   -- a creator that is no supervisor must be the holder (own link on that very entry, or named holder)
@@ -400,6 +437,15 @@ begin
   if exists (select 1 from public.sessions s where s.id = p_session and s.archived_at is not null) then
     raise exception 'the session is archived' using errcode = '55000';
   end if;
+  -- When the creator is neither the holder nor the session's responsible supervisor, his authority is
+  -- accepted supervisor coverage: the grant is bound to that request and honoured only under it.
+  if p_creator <> v_holder and not app_private.session_responsible(p_creator, p_session, v_at) then
+    select cm.request_id into v_creq
+      from public.meetings m join public.classes cc on cc.id = m.class_id
+      join public.coverage_meetings cm on cm.meeting_id = m.id join public.coverage_requests rq on rq.id = cm.request_id
+      where cc.session_id = p_session and cm.holds and app_private.coverage_in_force(p_creator, m.id, 'supervisor', v_at)
+      order by rq.access_end desc, rq.id limit 1;
+  end if;
   v_cover := si.account_id is distinct from v_holder;
   if si.id is null or not si.active or not app_private.account_confirmed(v_holder) then raise exception 'Invalid class binding'; end if;
   for c in select value from jsonb_array_elements(p_body->'courses') loop
@@ -431,9 +477,9 @@ begin
   if (select count(*) from public.result_grants x where x.session_id = p_session and not x.revoked and x.expires_at > v_at) >= 1000 then
     raise exception 'too many active grants' using errcode = '22023';
   end if;
-  insert into public.result_grants (session_id, creator_id, holder_account_id, instructor_id, link_stamp, coverage_request_id, class_ids, enrollment_ids,
+  insert into public.result_grants (session_id, creator_id, holder_account_id, instructor_id, link_stamp, coverage_request_id, creator_coverage_request_id, class_ids, enrollment_ids,
       upload_hash, read_hash, created_at, expires_at, read_expires_at)
-    values (p_session, p_creator, v_holder, v_entry, case when v_cover then null else si.linked_at end, case when v_cover then v_req end,
+    values (p_session, p_creator, v_holder, v_entry, case when v_cover then null else si.linked_at end, case when v_cover then v_req end, v_creq,
       classes, enrollments, p_body->>'uploadHash', p_body->>'readHash', v_at, v_at + interval '30 days', v_at + interval '12 hours')
     returning * into g;
   perform app_private.write_audit(p_creator, 'result_grant_minted', 'result_grant', g.id, jsonb_build_object('session_id', p_session), 'allowed');

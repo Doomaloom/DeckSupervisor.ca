@@ -281,7 +281,7 @@ select t_support.check(t_res.st(t_res.op(500,3),'audit-upload-A2')='accepted' an
 select t_res.act('postgres');
 select t_support.eq((select count(*) from public.result_history where record_id = t_res.arec(1) and revision = 4), 1::bigint, 't05_receipt one history row for that operation');
 select t_support.eq((select count(*) from public.result_operations where operation_id = '7a000000-0000-0000-0000-000000000500'), 1::bigint, 't05_receipt one receipt row');
-select t_support.denies($q$insert into public.result_operations values (t_res.sid(),'7a000000-0000-0000-0000-000000000500',repeat('a',64),null,'{}')$q$,'23505','t05_receipt the table itself refuses a second receipt for the session and operation id');
+select t_support.denies($q$insert into public.result_operations (session_id, operation_id, operation_hash, operation, receipt, class_id) values (t_res.sid(),'7a000000-0000-0000-0000-000000000500',repeat('a',64),null,'{}',t_res.cls(1))$q$,'23505','t05_receipt the table itself refuses a second receipt for the session and operation id');
 select t_res.act('service');
 select t_support.check(t_res.st(t_res.op(501,1),'audit-upload-A2')='pending_review' and t_res.st(t_res.op(501,1),'audit-upload-A2')='pending_review','t05_receipt a stale revision from a device records one conflict and stays pending_review');
 select t_res.act('postgres');

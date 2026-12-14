@@ -79,7 +79,16 @@ create function app_private.result_grant_live(g public.result_grants, p_at times
 as $$
   select not g.revoked and p_at < g.expires_at
     and exists (select 1 from public.sessions s where s.id = g.session_id and s.archived_at is null)
-    and (g.creator_id = g.holder_account_id or app_private.can_open_supervisor(g.creator_id, g.session_id, p_at))
+    and (g.creator_id = g.holder_account_id
+         or (g.creator_coverage_request_id is null
+             and app_private.can_open_supervisor(g.creator_id, g.session_id, p_at))
+         -- a creator whose authority was accepted supervisor coverage keeps it only under THAT request
+         or (g.creator_coverage_request_id is not null
+             and exists (select 1 from public.meetings m
+                         join public.classes cc on cc.id = m.class_id
+                         join public.coverage_meetings cm on cm.meeting_id = m.id
+                         where cc.session_id = g.session_id and cm.request_id = g.creator_coverage_request_id and cm.holds
+                           and app_private.coverage_in_force(g.creator_id, m.id, 'supervisor', p_at))))
     and app_private.account_confirmed(g.holder_account_id)
     and not exists (
       select 1 from unnest(g.class_ids) k(class_id)
@@ -137,6 +146,9 @@ $$;
 create function app_private.result_validate(op jsonb,p_session uuid) returns boolean language plpgsql security definer set search_path='' as $$
 declare rc public.result_courses; en public.result_enrollments; criteria jsonb; item jsonb; payload jsonb:=op->'payload'; success boolean:=false; limit_ms bigint;
 begin
+ -- total size of one operation: 16 KiB of JSON text; every free-text field of an operation is bounded
+ if jsonb_typeof(op) = 'object' and pg_catalog.octet_length(op::text) > 16384 then raise exception 'Operation too large'; end if;
+ if pg_catalog.length(op->>'recordId') > 80 or pg_catalog.length(op->>'curriculumVersion') > 64 or pg_catalog.length(payload->>'skillId') > 64 then raise exception 'Field too long'; end if;
  if jsonb_typeof(op) is distinct from 'object' or op-array['operationId','sessionId','datasetId','classId','enrollmentId','recordId','kind','action','baseRevision','lessonDate','curriculumVersion','payload']<>'{}'::jsonb or op->>'kind' is null or op->>'kind' not in ('attendance','attempt','outcome') or op->>'action' is null or op->>'action' not in ('upsert','delete') or (op->>'sessionId')::uuid is distinct from p_session or coalesce(op->>'baseRevision','') !~ '^\d{1,9}$' or op->>'recordId' is null or jsonb_typeof(payload) is distinct from 'object' then raise exception 'Invalid operation'; end if;
  perform (op->>'operationId')::uuid;
  if op->>'operationId' is null or op->>'lessonDate' is null or op->>'lessonDate' !~ '^\d{4}-\d{2}-\d{2}$' or (op->>'lessonDate')::date::text<>op->>'lessonDate' then raise exception 'Invalid identity'; end if;
@@ -159,7 +171,7 @@ begin
  if op->>'action'='upsert' then
  select cr.criteria into criteria from public.result_curriculum cr join public.classes ic on ic.id=rc.class_id where cr.version=op->>'curriculumVersion' and cr.skill_id=payload->>'skillId';
  if criteria is null or jsonb_typeof(payload->'results') is distinct from 'array' or jsonb_array_length(payload->'results')<>jsonb_array_length(criteria) or payload-array['skillId','createdAt','submittedAt','results','timed']<>'{}'::jsonb then raise exception 'Invalid curriculum'; end if;
- if payload->>'createdAt' is null or payload->>'submittedAt' is null or payload->>'createdAt' !~ '^\d{4}-\d{2}-\d{2}T' or payload->>'submittedAt' !~ '^\d{4}-\d{2}-\d{2}T' or (payload->>'createdAt')::timestamptz>(payload->>'submittedAt')::timestamptz then raise exception 'Invalid assessment times'; end if;
+ if payload->>'createdAt' is null or payload->>'submittedAt' is null or payload->>'createdAt' !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$' or payload->>'submittedAt' !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$' or (payload->>'createdAt')::timestamptz>(payload->>'submittedAt')::timestamptz then raise exception 'Invalid assessment times'; end if;
  if exists(select 1 from jsonb_array_elements_text(criteria) c where (select count(*) from jsonb_array_elements(payload->'results') r where r->>'subskillId'=c)<>1) then raise exception 'Incomplete criteria'; end if;
  for item in select value from jsonb_array_elements(payload->'results') loop
  if item->>'status' is null or item->>'status' not in ('successful','not_yet') or item-array['subskillId','status']<>'{}'::jsonb then raise exception 'Invalid criterion'; end if; end loop;

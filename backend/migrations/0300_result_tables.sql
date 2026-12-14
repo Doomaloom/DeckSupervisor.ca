@@ -4,6 +4,20 @@
 -- names or contacts: opaque ids, opaque lowercase SHA-256 match keys, enumerated payloads only.
 -- Grants and tokens: only SHA-256 hashes are stored. Access: none directly (RPCs only).
 
+-- Source ids are opaque tokens: no whitespace, only [A-Za-z0-9_.:-], and nothing that reads as an email
+-- address or a phone number (the same rule as lesson plans; uuids are cut out first because a random
+-- uuid can contain ten decimal digits in a row). The website sends `session:<uuid>:course:<code>` for a
+-- course (6-digit codes in practice) and crypto.randomUUID() for a swimmer; the tablet only echoes them.
+create function app_private.result_source_id_ok(p text, p_max integer) returns boolean
+  language sql immutable set search_path = ''
+as $$
+  select p is not null and pg_catalog.char_length(p) <= p_max
+    and p ~ '^[A-Za-z0-9_.:-]+$'
+    and not app_private.text_has_contact(pg_catalog.regexp_replace(p,
+      '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', '', 'g'))
+$$;
+revoke all on function app_private.result_source_id_ok(text, integer) from public, anon;
+
 create table public.result_datasets (
   session_id uuid not null primary key references public.sessions(id) on delete restrict,
   dataset_id text not null check (dataset_id ~ '^decksupervisor:[a-fA-F0-9-]{36}$'),
@@ -12,7 +26,7 @@ create table public.result_datasets (
 
 create table public.result_courses (
   session_id uuid not null references public.result_datasets(session_id) on delete restrict,
-  source_id text not null check (char_length(source_id) between 1 and 200),
+  source_id text not null check (app_private.result_source_id_ok(source_id, 100)),
   class_id uuid not null,
   instructor_id uuid not null,
   lesson_dates jsonb not null check (jsonb_typeof(lesson_dates) = 'array' and jsonb_array_length(lesson_dates) between 1 and 366),
@@ -24,8 +38,8 @@ create table public.result_courses (
 
 create table public.result_enrollments (
   session_id uuid not null,
-  course_id text not null,
-  source_id text not null check (char_length(source_id) between 1 and 200),
+  course_id text not null check (app_private.result_source_id_ok(course_id, 100)),
+  source_id text not null check (app_private.result_source_id_ok(source_id, 64)),
   enrollment_id uuid not null,
   active boolean not null default true,
   primary key (session_id, course_id, source_id),
@@ -53,6 +67,8 @@ create table public.result_grants (
   instructor_id uuid not null,
   link_stamp timestamptz,
   coverage_request_id uuid references public.coverage_requests(id) on delete restrict,
+  -- when the creator's supervisor authority is accepted coverage: the request it rests on (never honoured under another)
+  creator_coverage_request_id uuid references public.coverage_requests(id) on delete restrict,
   class_ids uuid[] not null check (cardinality(class_ids) between 1 and 50),
   enrollment_ids uuid[] not null check (cardinality(enrollment_ids) <= 1000),
   upload_hash public.sha256_hex not null unique,
@@ -70,6 +86,7 @@ create table public.result_grants (
 );
 create index result_grants_session_idx on public.result_grants (session_id) where not revoked;
 create index result_grants_coverage_idx on public.result_grants (coverage_request_id) where coverage_request_id is not null and not revoked;
+create index result_grants_creator_coverage_idx on public.result_grants (creator_coverage_request_id) where creator_coverage_request_id is not null and not revoked;
 
 create table public.result_records (
   session_id uuid not null references public.sessions(id) on delete restrict,
@@ -97,8 +114,13 @@ create table public.result_operations (
   operation_hash public.sha256_hex not null,
   operation jsonb,
   receipt jsonb not null,
+  class_id uuid not null,                       -- the class the caller proved authority over
+  grant_id uuid references public.result_grants(id) on delete restrict,   -- the device grant, null for the website
+  rejected boolean not null default false,      -- a stored invalid-operation receipt (capped per grant and session)
   primary key (session_id, operation_id)
 );
+create index result_operations_rejected_grant_idx on public.result_operations (grant_id) where rejected;
+create index result_operations_rejected_session_idx on public.result_operations (session_id) where rejected;
 
 create table public.result_conflicts (
   id uuid not null default gen_random_uuid() primary key,
@@ -162,11 +184,11 @@ create function app_private.result_grants_guard() returns trigger
 as $$
 begin
   if (new.id, new.session_id, new.creator_id, new.holder_account_id, new.instructor_id, new.link_stamp,
-      new.coverage_request_id, new.class_ids, new.enrollment_ids, new.upload_hash, new.read_hash,
+      new.coverage_request_id, new.creator_coverage_request_id, new.class_ids, new.enrollment_ids, new.upload_hash, new.read_hash,
       new.created_at, new.expires_at, new.read_expires_at)
      is distinct from
      (old.id, old.session_id, old.creator_id, old.holder_account_id, old.instructor_id, old.link_stamp,
-      old.coverage_request_id, old.class_ids, old.enrollment_ids, old.upload_hash, old.read_hash,
+      old.coverage_request_id, old.creator_coverage_request_id, old.class_ids, old.enrollment_ids, old.upload_hash, old.read_hash,
       old.created_at, old.expires_at, old.read_expires_at) then
     raise exception 'a grant never changes' using errcode = '42501';
   end if;
