@@ -6,7 +6,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { SessionReportData } from "../../types";
 import { serializeStrengthWeakness } from "../../utils/reportData";
-import type { UpdateReportDraft } from "../types";
+import type { ReportSectionProps } from "../types";
 import SafetyFacilitySection from "./SafetyFacilitySection/SafetyFacilitySection.component";
 import StaffSection from "./StaffSection/StaffSection.component";
 
@@ -52,7 +52,7 @@ function Harness(
 ) {
     const [value, setValue] = useState(draft);
     onDraft(value);
-    const update: UpdateReportDraft = (updater) => setValue((current) => updater(current));
+    const update: ReportSectionProps["updateReportDraft"] = (updater) => setValue((current) => updater(current));
     const common = {
         reportDraft: value,
         updateReportDraft: update,

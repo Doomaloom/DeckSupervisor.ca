@@ -11,7 +11,7 @@ import { message } from "../DeviceExport.logic";
 import { buildPackage, type ExportCourse, MAX_EXPORT_BYTES, newRegistry, parseDates, } from "../services/exportPackage";
 import { downloadJSON, exportFilename, loadRegistry, restoreRegistry, saveRegistry, } from "../services/exportStorage";
 import { loadExportCourses } from "../services/loadExportCourses";
-export type ShareStatus = { tone: "info" | "warning"; text: string };
+type ShareStatus = { tone: "info" | "warning"; text: string };
 // The device-share API answers 404 "shared device session not found" once a share expired, was closed or the
 // backend restarted, and 403 "host token is invalid" when this page's token no longer matches. Neither can recover.
 // The API client only exposes the response text, so match the backend's messages.

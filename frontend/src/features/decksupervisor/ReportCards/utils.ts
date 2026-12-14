@@ -1,18 +1,18 @@
 import type { Student } from "../../../types/app";
 import { sanitizeLevel } from "../Rosters/utils";
 
-export type LevelCount = {
+type LevelCount = {
     level: string;
     count: number;
 };
 
-export type InstructorSummary = {
+type InstructorSummary = {
     name: string;
     total: number;
     levels: LevelCount[];
 };
 
-export type EmployeeReportCardRow = {
+type EmployeeReportCardRow = {
     instructor?: string | null;
     number_of_report_cards?: number | null;
 };

@@ -1,6 +1,6 @@
 import type { ReportItem, SessionReportData } from "../types";
 
-export type UpdateReportDraft = (
+type UpdateReportDraft = (
     updater: (current: SessionReportData) => SessionReportData,
 ) => void;
 
