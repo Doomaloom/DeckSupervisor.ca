@@ -1,5 +1,6 @@
 import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Link } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin the CURRENT chrome behaviour of the real Layout: desktop sidebar collapse/expand,
 // the mobile menu (open/close/Escape/focus/closing on navigation), the popout shell contents, the profile-completion
@@ -258,20 +259,7 @@ describe("mobile menu", () => {
 
     it("a search-string-only change does not close the menu (only pathname is watched)", async () => {
         // same pathname, new query, reached through a child link inside the same mounted shell
-        const { MemoryRouter, Link } = await import("react-router-dom");
-        const { render } = await import("@testing-library/react");
-        const { DayProvider } = await import("../DayContext");
-        const { CsvImportFlowProvider } = await import("../CsvImportFlowContext");
-        const { default: Layout } = await import("./Layout");
-        render(
-            <MemoryRouter initialEntries={["/rosters"]}>
-                <DayProvider>
-                    <CsvImportFlowProvider>
-                        <Layout><Link to="/rosters?x=1">query only</Link></Layout>
-                    </CsvImportFlowProvider>
-                </DayProvider>
-            </MemoryRouter>,
-        );
+        renderShell("/rosters", auth.partTime(), { children: <Link to="/rosters?x=1">query only</Link> });
         await user().click(openButton());
         await user().click(screen.getByRole("link", { name: "query only" }));
         expect(screen.getByRole("button", { name: "Close menu" })).toBeInTheDocument();
