@@ -41,12 +41,6 @@ function instrument(name: "sessionStorage" | "localStorage") {
     };
 }
 
-const securityError = () => {
-    throw new DOMException("blocked", "SecurityError");
-};
-const quotaError = () => {
-    throw new DOMException("full", "QuotaExceededError");
-};
 let session: ReturnType<typeof instrument>;
 let day: ReturnType<typeof useDay>;
 function Probe() {
