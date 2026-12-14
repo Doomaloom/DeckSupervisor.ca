@@ -170,9 +170,17 @@ def check_new(a):
               "interruption: the kill -9 really landed mid-run (state file: %s of %s rows, run left open)" % (state.get("done"), state.get("total")),
               "state %s" % state)
         runs = dict(B.q("select status, count(*) from public.identity_import_runs group by 1"))
-        check(runs.get("running") is None and int(runs.get("interrupted", 0)) >= 2,
-              "interruption: stale runs left by the stop and the kill were closed as interrupted by the rerun (no run left 'running')",
+        check(runs.get("running") is None and runs.get("abandoned") is None and int(runs.get("complete", 0)) >= 5,
+              "interruption: the rerun resumed the killed run instead of leaving it open or opening a second one (no run 'running', none abandoned)",
               "run statuses %s" % runs)
+        killed_run = state.get("run")
+        check(B.scalar("select status from public.identity_import_runs where id = '%s'" % killed_run) == "complete"
+              and B.scalar("select count(*) from public.identity_import_runs where input_digest = %s" % sqllit(a.main_digest)) == "3",
+              "stale run: the state file was deleted after the kill; the rerun still found the open run by the input digest and completed that same run (main file: 1 resumed run + 2 replays)")
+        refuse_rc = read(os.path.join(work, "B.refuse.rc")).strip()
+        refuse_err = read(os.path.join(work, "B.refuse.err"))
+        check(refuse_rc == "3" and "still open" in refuse_err,
+              "stale run: a different input is refused while the killed run is open (exit 3, message names the open run)", "rc %s: %s" % (refuse_rc, refuse_err[:200]))
     check(B.scalar("select count(distinct input_digest) from public.identity_import_runs") == "2"
           and B.scalar("select count(*) from public.identity_import_runs where input_digest = %s" % sqllit(a.main_digest)) != "0",
           "resume: every run carries the SHA-256 digest of its input file (two input files, two digests)")
@@ -246,8 +254,9 @@ def check_new(a):
     # ---- nothing inherited -------------------------------------------------------------------------------------------------
     db = B
     roles = db.q("select role_code, source, count(*) from public.account_roles group by 1, 2 order by 1, 2")
-    check(roles == [["instructor", "import", "6"]],
-          "roles: account_roles holds only Instructor rows (source import), one per linked account", "found %s" % roles)
+    n_accounts = db.scalar("select count(*) from auth.users")
+    check(roles == [["instructor", "import", n_accounts]] and n_accounts == "12",
+          "roles: account_roles holds only Instructor rows (source import), exactly one per account in Auth (%s accounts)" % n_accounts, "found %s" % roles)
     check(db.scalar("select count(*) from (select account_id from public.account_roles group by 1 having count(*) <> 1) x") == "0",
           "roles: exactly one role row per account (no duplicates after interruption and replays)")
     check(db.scalar("select count(*) from public.account_roles ar where ar.revoked_at is not null") == "0",
@@ -268,14 +277,20 @@ def check_new(a):
         n = db.scalar("select count(*) from public.%s" % t)
         check(n == "0", "zero rows inherited: public.%s (table outside the foundation set)" % t, "%s rows" % n)
 
-    # ---- accounts that the importer never touches: a finding, not a pass ---------------------------------------------------------
+    # ---- the baseline step: every account in Auth, linked or not ---------------------------------------------------------------------
     untouched = db.scalar("select count(*) from auth.users u where not exists (select 1 from public.profiles p where p.id = u.id)")
-    if untouched == "0":
-        emit("PASS", "baseline: every pre-existing account has a profile and an Instructor role")
-    else:
-        emit("FINDING", "baseline: %s of %s pre-existing accounts (every held, unlisted or missing-link account) have no profile and no Instructor role; "
-             "the signup trigger only fires for new auth.users rows and the importer's baseline call runs only for linked accounts" % (untouched, db.scalar("select count(*) from auth.users")),
-             "a backfill (migration or importer step over all existing auth.users) is needed for 'unlisted accounts get Instructor only'")
+    one_role = db.scalar("select count(*) from auth.users u where (select count(*) from public.account_roles r where r.account_id = u.id and r.role_code = 'instructor' and r.revoked_at is null) = 1")
+    others = db.scalar("select count(*) from public.account_roles where role_code <> 'instructor'")
+    check(untouched == "0" and one_role == n_accounts and others == "0" and db.scalar("select count(*) from public.profiles") == n_accounts,
+          "baseline: all %s synthetic accounts (linked, held, unlisted, banned, unconfirmed) have a profile and exactly one Instructor role; none has anything else" % n_accounts,
+          "without profile %s, with one instructor role %s, other roles %s" % (untouched, one_role, others))
+    check(db.scalar("select count(*) from public.staff_roles") == "0" and db.scalar("select count(*) from public.management_scopes") == "0",
+          "baseline: the baseline step grants no appointment and no scope")
+    bl = db.q("select baseline_done, (baseline_counts ->> 'accounts')::int from public.identity_import_runs where status = 'complete'")
+    check(bl and all(r[0] == "t" for r in bl) and summ[(D, "main0")]["baseline_accounts"] == int(n_accounts)
+          and summ[(D, "main0")]["baseline_profiles_created"] + 6 == int(n_accounts) and summ[(D, "main_r1")]["baseline_profiles_created"] == 0,
+          "baseline: every completed run finished the step; the first run created the 6 profiles the import did not link, a replay created none",
+          "%s %s" % (bl, summ[(D, "main0")]))
     check(link_of(db, 8) is None and db.scalar("select count(*) from public.account_roles where account_id = '%s'" % ACC(8)) in ("0", "1")
           and db.scalar("select count(*) from public.account_roles where account_id = '%s' and role_code <> 'instructor'" % ACC(8)) == "0",
           "unlisted account (in old auth, absent from the links file): no link, no role beyond Instructor")
@@ -290,10 +305,11 @@ def check_new(a):
           "audit: import rows carry no scope payload and no actor (ids and a vocabulary word only)")
     acts = dict(db.q("select action, count(*) from public.audit_events group by 1"))
     opened_holds = db.scalar("select count(*) from public.staff_identity_link_holds")
-    check(set(acts) <= {"staff_created", "staff_linked", "staff_link_held"}
+    check(set(acts) <= {"staff_created", "staff_linked", "staff_link_held", "account_baselines_applied"}
+          and acts.get("account_baselines_applied") == "1"
           and acts.get("staff_created") == acts.get("staff_linked") == str(summ[("A", "main0")]["applied"])
           and acts.get("staff_link_held") == opened_holds,
-          "audit: exactly one staff_created and one staff_linked per applied row and one staff_link_held per hold; replays added none (B)", "actions %s holds %s" % (acts, opened_holds))
+          "audit: exactly one staff_created and one staff_linked per applied row and one staff_link_held per hold, one account_baselines_applied row; replays added none (B)", "actions %s holds %s" % (acts, opened_holds))
 
     # ---- no name or e-mail stored outside the designed places --------------------------------------------------------------------
     tables = db.q("select table_schema, table_name from information_schema.tables where table_type = 'BASE TABLE' and table_schema in ('public','app_private','auth') order by 1, 2")

@@ -159,20 +159,28 @@ setsid python3 "$reh/identity_import.py" --host "$new_sock" --port "$new_port" -
   --state-file "$work/B.main.state.json" --summary-json "$work/B.killed.json" --row-delay 0.4 >/dev/null 2>>"$log" &
 victim=$!
 for _ in $(seq 1 400); do
-  # wait for THIS process's run (a new run id, not the one the --stop-after run left behind) to be 3 rows in
-  cur_run=$(sed -n 's/.*"run": "\([^"]*\)".*/\1/p' "$work/B.main.state.json" 2>/dev/null || true)
+  # the victim RESUMES the run the --stop-after run left open (same run id; the state file restarts at 0 rows),
+  # so wait until the state file says exactly 3 rows (the --stop-after run had left it at 4)
   done_rows=$(sed -n 's/.*"done": \([0-9]*\).*/\1/p' "$work/B.main.state.json" 2>/dev/null || true)
-  [ "$cur_run" != "$prev_run" ] && [ "${done_rows:-0}" -ge 3 ] && break
+  [ "${done_rows:-0}" = 3 ] && break
   sleep 0.05
 done
-[ "$cur_run" != "$prev_run" ] || { echo "the victim run never started" >&2; exit 1; }
+[ "${done_rows:-0}" = 3 ] || { echo "the victim run never reached 3 rows" >&2; exit 1; }
 kill -9 "$victim" 2>/dev/null || true
 pkill -9 -f "state-file $work/B.main.state.json" 2>/dev/null || true
 pkill -9 -f "psql -X -q -At -v ON_ERROR_STOP=1 -h $new_sock" 2>/dev/null || true
 wait "$victim" 2>/dev/null || true
 cp "$work/B.main.state.json" "$work/B.kill.state.json"
 printf 'kill -9 sent after the driver had processed %s of 10 rows; state file: %s\n' "${done_rows:-?}" "$(tr -d '\n' <"$work/B.kill.state.json")"
-say "3b. database B: rerun to completion, follow-up file, two full replays"
+# the run is still open and the state file is about to be lost: a different input must be refused, and the
+# rerun must find the open run by the input digest alone
+set +e
+drive swimtest_new_b B.refuse "$follow" B.follow.state.json 2>"$work/B.refuse.err" >/dev/null
+printf '%s\n' "$?" >"$work/B.refuse.rc"
+set -e
+printf 'a different input while the killed run is open: exit %s, "%s"\n' "$(cat "$work/B.refuse.rc")" "$(tr -d '\n' <"$work/B.refuse.err" | cut -c1-110)"
+rm -f "$work/B.main.state.json"
+say "3b. database B: state file deleted; rerun to completion (resumes the killed run), follow-up file, two full replays"
 drive swimtest_new_b B.main0 "$links" B.main.state.json 2>>"$log" | tee -a "$log"
 drive swimtest_new_b B.follow0 "$follow" B.follow.state.json 2>>"$log" | tee -a "$log"
 canon swimtest_new_b B.canon.after0
@@ -191,19 +199,25 @@ for d in A B; do for s in main0 follow0 main_r1 follow_r1 main_r2 follow_r2; do 
 rc_new=0
 python3 "$reh/checks.py" "${check_new_args[@]}" 2>&1 | tee -a "$log" || rc_new=$?
 
-say "4b. probe: duplicate rows inside one file (informational)"
-new_db swimtest_new_p
-drive swimtest_new_p P.d0 "$dupes" P.state.json 2>>"$log" >/dev/null
-holds0=$(newpsql -d swimtest_new_p -At -c 'select count(*) from public.staff_identity_link_holds')
-drive swimtest_new_p P.d1 "$dupes" P.state.json 2>>"$log" >/dev/null
-holds1=$(newpsql -d swimtest_new_p -At -c 'select count(*) from public.staff_identity_link_holds')
-drive swimtest_new_p P.d2 "$dupes" P.state.json 2>>"$log" >/dev/null
-holds2=$(newpsql -d swimtest_new_p -At -c 'select count(*) from public.staff_identity_link_holds')
-if [ "$holds0" = "$holds1" ] && [ "$holds1" = "$holds2" ]; then
-  echo "PASS     duplicate rows inside one file: holds stable across replays ($holds0 -> $holds1 -> $holds2)" | tee -a "$log"
-else
-  echo "FINDING  duplicate rows inside one file: open holds go $holds0 -> $holds1 -> $holds2 over first run, replay 1, replay 2 (reason flips duplicate_input -> subject_conflict, so the first replay adds a hold and an audit row): a replay of such a file is not a no-op until the reason is run-independent" | tee -a "$log"
-fi
+say "4b. duplicate rows inside one file: replays are idempotent"
+dupes_probe() { # db  -- first run, replay 1, replay 2 of the file with two rows for one account; prints PASS or FAIL
+  local db=$1 tag=P.$1
+  new_db "$db" "${2:-}"
+  drive "$db" "$tag.d0" "$dupes" "$tag.state.json" 2>>"$log" >/dev/null || true
+  local h0 h1 h2 au
+  h0=$(newpsql -d "$db" -At -c 'select count(*) from public.staff_identity_link_holds')
+  drive "$db" "$tag.d1" "$dupes" "$tag.state.json" 2>>"$log" >/dev/null || true
+  h1=$(newpsql -d "$db" -At -c 'select count(*) from public.staff_identity_link_holds')
+  drive "$db" "$tag.d2" "$dupes" "$tag.state.json" 2>>"$log" >/dev/null || true
+  h2=$(newpsql -d "$db" -At -c 'select count(*) from public.staff_identity_link_holds')
+  au=$(newpsql -d "$db" -At -c "select count(*) from public.audit_events where action = 'staff_link_held'")
+  if [ "$h0" = 1 ] && [ "$h1" = 1 ] && [ "$h2" = 1 ] && [ "$au" = 1 ]; then
+    echo "PASS     duplicate rows inside one file: one hold and one audit row across the first run and two replays ($h0 -> $h1 -> $h2)"
+  else
+    echo "FAIL     duplicate rows inside one file: open holds go $h0 -> $h1 -> $h2, hold audit rows $au (want 1, 1, 1 and 1)"
+  fi
+}
+dupes_probe swimtest_new_p | tee -a "$log"
 
 # ---- 5. legacy side: pause writes, switch back, new work present --------------------------------------------------------------
 say "5. old database: pause writes, new work in the new system, switch back"
@@ -239,6 +253,12 @@ elif key == "reinsert":
     old = "        return 'unchanged';\n"
     new = ("        insert into public.staff_identity_links (staff_id, provider, subject, account_id, verified_at, verified_via, import_run_id)\n"
            "          values (v_staff.id, p_provider, p_subject, p_account_id, p_verified_at, 'import', p_run);\n        return 'applied';\n")
+elif key == "no-baseline":
+    old = "    perform app_private.ensure_account_baseline(v_id, 'import');\n  end loop;"
+    new = "    null;\n  end loop;"
+elif key == "run-dependent-reason":
+    old = "    if v_reason in ('subject_conflict', 'staff_conflict', 'duplicate_input') then\n      select h.reason"
+    new = "    if false then\n      select h.reason"
 else:
     sys.exit("unknown patch")
 if s.count(old) != 1:
@@ -283,6 +303,15 @@ if [ "$run_controls" = 1 ]; then
   new_db swimtest_ctl_idem "$work/mig-c3"
   control_cycle swimtest_ctl_idem idem
   expect_fail "C3 importer is not idempotent" "$work/ctl-idem/checks.txt" "replay: "
+  # C5: a baseline step that creates nothing (unlisted, held, banned and unconfirmed accounts stay without a role)
+  patch_migration "$work/mig-c5" no-baseline
+  new_db swimtest_ctl_base "$work/mig-c5"
+  control_cycle swimtest_ctl_base base
+  expect_fail "C5 baseline step creates nothing" "$work/ctl-base/checks.txt" "baseline: all 12 synthetic accounts"
+  # C6: a conflict reason that depends on the run (the replay flips it and adds holds)
+  patch_migration "$work/mig-c6" run-dependent-reason
+  dupes_probe swimtest_ctl_flip "$work/mig-c6" >"$work/ctl-flip.txt" 2>&1 || true
+  expect_fail "C6 conflict reason flips on replay" "$work/ctl-flip.txt" "duplicate rows inside one file"
   # C4: no pause on the old database
   python3 "$reh/checks.py" legacy --skip-pause --old-host "$old_sock" --old-port "$old_port" --old-db swimtest_old \
     --dump-before "$work/old.before.sql" --sql-dir "$reh/sql" >"$work/ctl-pause.txt" 2>&1 || true
