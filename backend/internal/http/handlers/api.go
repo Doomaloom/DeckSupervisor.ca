@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"time"
 
 	"cob-aquatics/internal/config"
 	"cob-aquatics/internal/services/deviceshare"
@@ -24,6 +25,8 @@ type Deps struct {
 	// owned by this API.
 	Planner *plannershare.Service
 	Devices *deviceshare.Service
+	// Now is the clock of the new-schema mode's session limits. Nil means time.Now.
+	Now func() time.Time
 }
 
 // API holds the handlers' dependencies. Every handler is a method on it.
@@ -37,6 +40,7 @@ type API struct {
 	planner    *plannershare.Service
 	devices    *deviceshare.Service
 	recovery   *recoveryLimiter
+	now        func() time.Time
 }
 
 // NewAPI wires an API. A nil Config reads the process environment and a nil HTTPClient builds one with the
@@ -61,6 +65,7 @@ func NewAPI(d Deps) *API {
 		planner:    d.Planner,
 		devices:    d.Devices,
 		recovery:   newRecoveryLimiter(),
+		now:        d.Now,
 	}
 }
 

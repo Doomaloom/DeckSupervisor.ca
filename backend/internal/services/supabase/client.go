@@ -26,6 +26,9 @@ type Client struct {
 type APIError struct {
 	StatusCode int
 	Message    string
+	// Code is the PostgreSQL SQLSTATE (or PostgREST code) of the error body,
+	// empty when the body had none. It is never shown to a caller.
+	Code string
 }
 
 func (e *APIError) Error() string { return e.Message }
@@ -177,7 +180,8 @@ func (c *Client) request(
 		var apiErr map[string]any
 		if err := json.NewDecoder(resp.Body).Decode(&apiErr); err == nil {
 			if message, ok := apiErr["message"].(string); ok && strings.TrimSpace(message) != "" {
-				return &APIError{StatusCode: resp.StatusCode, Message: message}
+				code, _ := apiErr["code"].(string)
+				return &APIError{StatusCode: resp.StatusCode, Message: message, Code: code}
 			}
 			if message, ok := apiErr["msg"].(string); ok && strings.TrimSpace(message) != "" {
 				return &APIError{StatusCode: resp.StatusCode, Message: message}
