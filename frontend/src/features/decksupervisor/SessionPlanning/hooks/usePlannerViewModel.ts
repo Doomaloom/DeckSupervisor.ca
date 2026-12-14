@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getPlannerAlternativeClasses, type PlannerAlternativeGroups, } from "../../../../lib/sessionPlanner";
+import { getPlannerAlternativeClasses, type PlannerAlternativeGroups, } from "../planner";
 import { COLUMN_MIN_WIDTH_PX, SLOT_MINUTES, } from "../../../../shared/schedule/constants";
 import { buildTimeLabels, timeToMinutes } from "../../../../shared/schedule/time";
 import type { PlannerDataset, PlannerParticipant } from "../../../../types/planner";

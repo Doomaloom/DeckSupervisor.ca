@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT planner dataset storage (sessionPlannerDataset). Parsing is not covered here.
-import { loadPlannerDataset, savePlannerDataset } from "./sessionPlanner";
-import { setStorageScope } from "./storage/storageScope";
+import { loadPlannerDataset, savePlannerDataset } from "./index";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 
 type Call = { op: "get" | "set" | "remove"; key: string; value?: string };
 

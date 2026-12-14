@@ -1,6 +1,6 @@
 import type { PlannerCallRecordUpdate, PlannerClass, PlannerParticipant, PlannerParticipantCallRecord } from "../../../../types/planner";
 
-import type { PlannerAlternativeGroups } from "../../../../lib/sessionPlanner";
+import type { PlannerAlternativeGroups } from "../planner";
 
 export type PlannerCallModalProps = {
     activeCallParticipant: PlannerParticipant | null;

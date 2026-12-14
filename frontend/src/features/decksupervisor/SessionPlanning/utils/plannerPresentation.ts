@@ -1,4 +1,4 @@
-import { getPlannerClassCapacityBand } from "../../../../lib/sessionPlanner";
+import { getPlannerClassCapacityBand } from "../planner";
 import { extractEndTime, extractStartTime, getRunningMinutes, } from "../../../../lib/time";
 import { timeToMinutes } from "../../../../shared/schedule/time";
 import { SESSION_DAY_LABELS, SESSION_DAY_ORDER, } from "../../../../shared/session/sessionDays";

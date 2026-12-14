@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { PlannerCallStatus, PlannerClass } from "../../../../types/planner";
 
-import { plannerCallStatusOptions } from "../../../../lib/sessionPlanner";
+import { plannerCallStatusOptions } from "../planner";
 
 import { dayNames } from "../utils/plannerPresentation";
 import { PlannerDetailsPanelProps, formatAlternativeLabel, usePlannerDetailsPanelLogic, userenderAlternativeSectionLogic } from "./PlannerDetailsPanel.logic";

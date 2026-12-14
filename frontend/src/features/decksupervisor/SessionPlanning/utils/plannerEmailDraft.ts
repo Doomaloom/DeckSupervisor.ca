@@ -1,4 +1,4 @@
-import { getPlannerMoveTargetLabel } from "../../../../lib/sessionPlanner";
+import { getPlannerMoveTargetLabel } from "../planner";
 import type { PlannerClass, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord } from "../../../../types/planner";
 import { dayNames } from "./plannerPresentation";
 
