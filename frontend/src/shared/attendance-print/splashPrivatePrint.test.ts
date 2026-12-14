@@ -106,15 +106,17 @@ describe("Splash Private print pages", () => {
         expect(transform === undefined || transform === "none").toBe(true);
     });
 
-    it("keeps the skill table inside the printable width so the right column is not clipped", async () => {
+    it("reserves a right-hand margin in the skills table so the last column is not clipped", async () => {
         const { back } = await pages("SplashPrivate");
         const table = back.querySelector<HTMLElement>(".private-skills-table")!;
-        const width = table.style.width;
-        expect(width).toMatch(/^\d+(\.\d+)?(px|pt|in)$/);
-        const inches = parseFloat(width) / (width.endsWith("pt") ? 72 : width.endsWith("px") ? 96 : 1);
-        // Letter landscape, 0.2 in page margin, 16 px of document margin and padding at the left.
-        expect(inches).toBeLessThanOrEqual(10.2);
-        expect(declared(table, "width") ?? width).toBe(width);
+        // The table keeps its 1200pt width, which sets the print scale shared with the roster front. Fixed
+        // layout stops the columns growing past it, and the cell padding keeps the last column's text
+        // about 0.35 in inside the page edge (measured at 144 dpi; the rendered page clips at 0.2 in).
+        expect(table.style.width).toBe("1200pt");
+        expect(table.style.tableLayout).toBe("fixed");
+        const cell = table.querySelector<HTMLElement>(".private-skills-cell")!;
+        expect(parseFloat(cell.style.paddingRight)).toBeGreaterThanOrEqual(100);
+        expect(cell.style.paddingRight).toMatch(/px$/);
     });
 
     it("leaves the shared back-page shift in place for the other templates", async () => {

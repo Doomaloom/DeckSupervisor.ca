@@ -53,6 +53,12 @@
             page-break-inside: avoid;
         }
 
+        /* The skills page is the back of the sheet. The shared back-page shift (translateY(-24px)) would
+           paint the first skill lines on the front, so this sheet is not shifted. */
+        .print-page[data-page-kind="attendance-back"] > .templatePage.private-skills-page {
+            transform: none;
+        }
+
         .private-skills-table {
             width: 1200pt;
             border-collapse: collapse;
@@ -95,7 +101,7 @@
         <div class="relative">
             <div id="document"
                 class="mx-auto w-fit bg-white p-6 shadow-sm print:p-0 print:shadow-none">
-                <div class="templatePage space-y-6"
+                <div class="templatePage private-skills-page space-y-6"
                     style="--sheet-width: 1400px; --rotate-height: 320px; --rotate-translate: 190px; --rotate-top: 120px;">
                     <table border="1"
                         class="attendance-table border-collapse border border-black text-[10px] leading-tight text-black">
@@ -255,11 +261,11 @@
                         style="font-size: 0.9em; background-color: rgb(255, 255, 255);"></span></p>
                     <div class="h-0"></div>
                     <table border="0" class="private-skills-table"
-                        style="width: 1200pt; border-collapse: collapse; font-size: 11.5px; line-height: 1.05; color: #000;">
+                        style="width: 1200pt; table-layout: fixed; border-collapse: collapse; font-size: 11.5px; line-height: 1.05; color: #000;">
                         <tbody>
                             <tr>
                                 <td class="private-skills-cell"
-                                    style="padding: 3pt; font-family: Arial, sans-serif;">
+                                    style="padding: 12px 110px 3pt 3pt; font-family: Arial, sans-serif;">
                                     <div class="private-skills-list"
                                         style="column-count: 3; column-gap: 10pt;">
                                         <div class="private-skill-block"
