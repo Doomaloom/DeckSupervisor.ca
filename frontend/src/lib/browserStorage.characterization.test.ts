@@ -74,14 +74,6 @@ describe("browserStorage adapter", () => {
         expect(local.calls).toEqual([]);
     });
 
-    it("the Supabase session adapter delegates to the same session-storage functions", () => {
-        mod.supabaseSessionStorage.setItem("sb-fake-auth-token", "{}");
-        expect(mod.supabaseSessionStorage.getItem("sb-fake-auth-token")).toBe("{}");
-        mod.supabaseSessionStorage.removeItem("sb-fake-auth-token");
-        expect(session.calls.map((c) => c.op)).toEqual(["set", "get", "remove"]);
-        expect(session.values.size).toBe(0);
-    });
-
     it("falls back to an in-memory map when reading window.sessionStorage throws, and logs once per access", () => {
         session.restore();
         Object.defineProperty(window, "sessionStorage", {

@@ -39,15 +39,3 @@ export function removeStoredItem(key: string) {
     }
     memoryStorage.delete(key);
 }
-
-export const supabaseSessionStorage = {
-    getItem(key: string) {
-        return getStoredItem(key);
-    },
-    setItem(key: string, value: string) {
-        setStoredItem(key, value);
-    },
-    removeItem(key: string) {
-        removeStoredItem(key);
-    },
-};
