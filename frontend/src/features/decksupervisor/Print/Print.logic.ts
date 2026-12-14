@@ -50,21 +50,6 @@ export const SCHEMATIC_SCALE_MAX = 120;
 
 export const SCHEMATIC_SCALE_STEP = 5;
 
-export const toFileToken = (value: string) =>
-    value
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "");
-
-export const buildPdfFilename = (...parts: Array<string | null | undefined>) => {
-    const filtered = parts.map((part) => (part ? toFileToken(part) : ""))
-        .filter(
-            Boolean,
-        );
-    return `${filtered.join("-") || "print"}.pdf`;
-};
-
 export const clampMasterlistFontSize = (value: number) =>
     Math.min(
         MASTERLIST_FONT_SIZE_MAX,
