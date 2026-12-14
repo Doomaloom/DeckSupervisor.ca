@@ -4,11 +4,21 @@
 #   scripts/db-build.sh --host /path/to/socket-dir --port 55441 --dbname swimtest_x [--with-auth-stub]
 #
 # Guards (see backend/migrations/README.md):
+#   * an explicit host is always required and passed on; the port must be plain digits and, taken
+#     numerically, not 5432 ("05432" is refused too);
+#   * a --db-prefix shorter than 6 characters is refused;
+#   * one run at a time per database (a session advisory lock held for the whole run);
 #   * the database name must start with the disposable prefix (default "swimtest_");
 #     --allow-non-disposable is the explicit, documented override for a hosted database;
 #   * port 5432 and any TCP host are refused unless --allow-port-5432 / --allow-tcp is given;
 #   * no password is read, stored or printed; connection settings come from flags or PG* variables.
 set -euo pipefail
+
+# libpq variables that redirect or reconfigure a connection (to another host, another server by
+# service name, another config tree, extra session options) are cleared: what the flags and the
+# validated PGHOST/PGPORT/PGUSER/PGDATABASE say is the only target. Passwords and the PGSSL*
+# settings are not touched (a hosted target needs them).
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGTARGETSESSIONATTRS PGLOADBALANCEHOSTS
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 migrations_dir="$repo_root/backend/migrations"
@@ -73,31 +83,52 @@ command -v sha256sum >/dev/null || die "sha256sum not found"
 [[ "$dbname" =~ ^[A-Za-z0-9_]+$ ]] || die "database name must match [A-Za-z0-9_]+"
 if [ "$allow_non_disposable" -ne 1 ]; then
   [ -n "$prefix" ] || die "empty --db-prefix needs --allow-non-disposable"
+  [ "${#prefix}" -ge 6 ] || die "--db-prefix must be at least 6 characters (got '${prefix}')"
   case "$dbname" in
     "$prefix"*) ;;
     *) die "database '$dbname' does not start with the disposable prefix '$prefix' (override: --allow-non-disposable)" ;;
   esac
 fi
 [ -n "$port" ] || die "no port given (--port or PGPORT); the default 5432 is never used implicitly"
-[[ "$port" =~ ^[0-9]+$ ]] || die "port must be a number"
-if [ "$port" = "5432" ] && [ "$allow_port_5432" -ne 1 ]; then
+[[ "$port" =~ ^[0-9]+$ ]] || die "port must be plain digits"
+[ "${#port}" -le 5 ] || die "port must be at most five digits"
+port=$((10#$port))
+{ [ "$port" -ge 1 ] && [ "$port" -le 65535 ]; } || die "port out of range"
+if [ "$port" -eq 5432 ] && [ "$allow_port_5432" -ne 1 ]; then
   die "port 5432 refused (override: --allow-port-5432)"
 fi
-if [ -n "$host" ] && [ "${host:0:1}" != "/" ] && [ "$allow_tcp" -ne 1 ]; then
+[ -n "$host" ] || die "no host given (--host or PGHOST): a unix socket directory is always passed explicitly"
+if [ "${host:0:1}" != "/" ] && [ "$allow_tcp" -ne 1 ]; then
   die "TCP host '$host' refused; use a unix socket directory (override: --allow-tcp)"
-fi
-if [ -z "$host" ] && [ "$allow_tcp" -ne 1 ] && [ "$port" = "5432" ]; then
-  die "no host given; refusing the default socket on 5432"
 fi
 if [ -n "$to_version" ]; then
   [[ "$to_version" =~ ^[0-9]{4}$ ]] || die "--to takes a four digit version"
 fi
 
-psql_args=(-X -q -v ON_ERROR_STOP=1 -p "$port" -d "$dbname")
-[ -n "$host" ] && psql_args+=(-h "$host")
+psql_args=(-X -q -v ON_ERROR_STOP=1 -h "$host" -p "$port" -d "$dbname")
 [ -n "$user" ] && psql_args+=(-U "$user")
 # Explicit flags win over PGHOST/PGPORT/PGUSER/PGDATABASE, so what was validated is what is used.
 run_psql() { psql "${psql_args[@]}" "$@"; }
+
+# ---- one run at a time: a session advisory lock held until this script exits ---------------------
+# (a second run waits here, then sees the first run's ledger and applies nothing twice).
+cleanup_build() {
+  [ -z "${tmp_ledger:-}" ] || rm -f "$tmp_ledger"
+  if [ -n "${lock_pid:-}" ]; then
+    exec {lock_in}>&- 2>/dev/null || true
+    kill "$lock_pid" 2>/dev/null || true
+  fi
+}
+trap cleanup_build EXIT
+if [ "$dry_run" -ne 1 ]; then
+  lock_line=""
+  coproc LOCKER { psql "${psql_args[@]}" -At 2>&1; }
+  lock_pid=$LOCKER_PID
+  lock_in=${LOCKER[1]}
+  printf "select 'locked' from (select pg_advisory_lock(hashtext('swimming-rebuild:db-build'))) l;\n" >&"$lock_in"
+  IFS= read -r lock_line <&"${LOCKER[0]}" || true
+  [ "$lock_line" = "locked" ] || die "could not take the build lock on database '$dbname' (is the server reachable?): $lock_line"
+fi
 
 # ---- the ordered file list -------------------------------------------------------------------
 [ -d "$migrations_dir" ] || die "no migrations directory: $migrations_dir"
@@ -158,7 +189,7 @@ if [ "$ledger_exists" != "t" ]; then
     [ -f "$auth_stub" ] || die "auth stub not found: $auth_stub"
     has_auth=$(run_psql -At -c "select to_regnamespace('auth') is not null")
     [ "$has_auth" = "f" ] || die "schema auth already exists; --with-auth-stub is for empty local databases only"
-    run_psql -f "$auth_stub"
+    run_psql -1 -f "$auth_stub"
     printf 'applied auth stub\n'
   fi
   # The ledger lives where the contract puts it; migration 0001 completes its constraints.
@@ -175,7 +206,6 @@ elif [ "$with_auth_stub" -eq 1 ]; then
 fi
 
 tmp_ledger=$(mktemp "${TMPDIR:-/tmp}/db-build-ledger.XXXXXX")
-trap 'rm -f "$tmp_ledger"' EXIT
 count=0
 for i in "${plan[@]+"${plan[@]}"}"; do
   printf "insert into app_private.schema_migrations (version, name, checksum) values ('%s', '%s', '%s');\n" \

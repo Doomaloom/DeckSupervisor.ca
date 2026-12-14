@@ -124,6 +124,16 @@ expect_refused "port 5432 is refused" "5432 refused" \
   bash "$build" --host "$root" --port 5432 --user postgres --dbname swimtest_main
 expect_refused "a missing port is refused (no implicit 5432)" "no port given" \
   env -u PGPORT bash "$build" --host "$root" --user postgres --dbname swimtest_main
+expect_refused "a port written 05432 is refused like 5432" "5432 refused" \
+  bash "$build" --host "$root" --port 05432 --user postgres --dbname swimtest_main
+expect_refused "a port that is not plain digits is refused" "plain digits" \
+  bash "$build" --host "$root" --port "55441 " --user postgres --dbname swimtest_main
+expect_refused "a port with a sign is refused" "plain digits" \
+  bash "$build" --host "$root" --port +55441 --user postgres --dbname swimtest_main
+expect_refused "a missing host is refused (no default socket)" "no host given" \
+  env -u PGHOST bash "$build" --port "$port" --user postgres --dbname swimtest_main
+expect_refused "a --db-prefix shorter than 6 characters is refused" "at least 6 characters" \
+  bash "$build" --host "$root" --port "$port" --user postgres --dbname postgres --db-prefix post
 expect_refused "a TCP host is refused" "TCP host" \
   bash "$build" --host 127.0.0.1 --port "$port" --user postgres --dbname swimtest_main
 expect_refused "a bad --to is refused" "four digit" \
@@ -135,6 +145,57 @@ psql_db postgres -c "create database scratch_override" >/dev/null
 if bash "$build" --host "$root" --port "$port" --user postgres --dbname scratch_override --allow-non-disposable --dry-run >"$root/override.log" 2>&1; then
   passes=$((passes + 1)); summary PASS "runner: --allow-non-disposable is the explicit override"
 else fail "runner: override" "$root/override.log"; fi
+
+# libpq redirect variables in the environment are cleared: with PGHOSTADDR pointing at a dead
+# address, a bogus PGSERVICE and a read-only PGOPTIONS, the build still goes to the flagged socket.
+new_db swimtest_env
+mkdir -p "$root/env_mig"; printf 'create table public.env_one (id int);\n' >"$root/env_mig/0001_one.sql"
+if PGHOSTADDR=192.0.2.1 PGSERVICE=nonexistent_service PGSERVICEFILE=/nonexistent/pg_service.conf \
+   PGSYSCONFDIR=/nonexistent PGOPTIONS='-c default_transaction_read_only=on' \
+   build_db swimtest_env --migrations-dir "$root/env_mig" >"$root/env.log" 2>&1 \
+   && [ "$(psql_db swimtest_env -At -c "select count(*) from app_private.schema_migrations")" = "1" ]; then
+  passes=$((passes + 1)); summary PASS "runner: PGHOSTADDR, PGSERVICE, PGSERVICEFILE, PGSYSCONFDIR and PGOPTIONS are ignored"
+else fail "runner: libpq redirect variables were honoured" "$root/env.log"; fi
+
+# The auth stub is applied in a transaction: a stub that fails half way leaves no auth schema.
+mkdir -p "$root/stub_repo/backend/tests/schema" "$root/stub_repo/scripts"
+cp "$build" "$root/stub_repo/scripts/db-build.sh"
+printf 'create schema auth;\nselect 1/0;\n' >"$root/stub_repo/backend/tests/schema/bootstrap_auth.sql"
+new_db swimtest_stub
+if bash "$root/stub_repo/scripts/db-build.sh" --host "$root" --port "$port" --user postgres --dbname swimtest_stub \
+     --with-auth-stub --migrations-dir "$root/env_mig" >"$root/stub.log" 2>&1; then
+  fail "runner: a failing auth stub must stop the build" "$root/stub.log"
+elif [ "$(psql_db swimtest_stub -At -c "select to_regnamespace('auth') is null")" = "t" ]; then
+  passes=$((passes + 1)); summary PASS "runner: a failing auth stub is rolled back as a whole"
+else fail "runner: auth stub left a half-applied schema" "$root/stub.log"; fi
+
+# One run at a time: while another session holds the build lock, a build waits and changes nothing;
+# once the lock is released it runs.
+new_db swimtest_lock
+psql_db swimtest_lock -At -c "select pg_advisory_lock(hashtext('swimming-rebuild:db-build')), pg_sleep(4)" >/dev/null 2>&1 &
+holder=$!
+sleep 1
+build_db swimtest_lock --migrations-dir "$root/env_mig" >"$root/lock.log" 2>&1 &
+builder=$!
+sleep 1
+blocked_ok=0
+if kill -0 "$builder" 2>/dev/null && [ "$(psql_db swimtest_lock -At -c "select to_regnamespace('app_private') is null")" = "t" ]; then blocked_ok=1; fi
+wait "$holder" || true
+if wait "$builder" && [ "$blocked_ok" -eq 1 ] \
+   && [ "$(psql_db swimtest_lock -At -c "select count(*) from app_private.schema_migrations")" = "1" ]; then
+  passes=$((passes + 1)); summary PASS "runner: a build waits while another holds the lock, then runs once"
+else fail "runner: the build lock is not honoured (blocked=$blocked_ok)" "$root/lock.log"; fi
+# Two builds started together: exactly one applies, the other finds nothing to do.
+new_db swimtest_race
+build_db swimtest_race --migrations-dir "$root/env_mig" >"$root/race1.log" 2>&1 &
+r1=$!
+build_db swimtest_race --migrations-dir "$root/env_mig" >"$root/race2.log" 2>&1 &
+r2=$!
+if wait "$r1" && wait "$r2" \
+   && [ "$(psql_db swimtest_race -At -c "select count(*) from app_private.schema_migrations")" = "1" ] \
+   && [ "$(cat "$root/race1.log" "$root/race2.log" | grep -c '^applied 0001')" = "1" ]; then
+  passes=$((passes + 1)); summary PASS "runner: two concurrent builds apply the file exactly once"
+else fail "runner: concurrent builds interleaved" "$root/race2.log"; fi
 
 # Dry run changes nothing.
 new_db swimtest_dry
