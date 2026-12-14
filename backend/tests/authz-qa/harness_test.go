@@ -334,5 +334,7 @@ func (w *world) teardown() {
 }
 
 func b64key() string {
-	return base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	return base64.StdEncoding.EncodeToString([]byte(rawKey))
 }
+
+const rawKey = "q7Zr1!mPx9Lw3#Tn5Vb8&Kc2Hd4Fg6Js"

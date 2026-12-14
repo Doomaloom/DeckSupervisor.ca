@@ -104,7 +104,7 @@ func TestAbsoluteLimitEndsSessionDespiteActivity(t *testing.T) {
 			b := signedIn(t, srv.URL, "plain")
 			for i := 0; i < 79; i++ { // 11 h 51 min of activity every 9 minutes
 				clk.Advance(9 * time.Minute)
-				if r := b.do("GET", "/api/health", nil); r.Status != 200 {
+				if r := b.do("GET", "/api/staff/link", nil); r.Status != 200 {
 					t.Fatalf("step %d: %d", i, r.Status)
 				}
 			}
@@ -162,9 +162,13 @@ func TestTamperedOrForeignEnvelopeRejected(t *testing.T) {
 		return base64.RawURLEncoding.EncodeToString(j) + "." + sig
 	}
 	flip := sig[:len(sig)-2] + map[bool]string{true: "AA", false: "BB"}[!strings.HasSuffix(sig, "AA")]
-	other := startApp(t, "legacy", serverOpts{clock: clk, env: map[string]string{"SESSION_ENVELOPE_KEY": base64.StdEncoding.EncodeToString([]byte("fedcba9876543210fedcba9876543210"))}})
+	other := startApp(t, "legacy", serverOpts{clock: clk, env: map[string]string{"SESSION_ENVELOPE_KEY": base64.StdEncoding.EncodeToString([]byte("Vb8&Kc2Hd4Fg6Jsq7Zr1!mPx9Lw3#Tn5"))}})
 	otherEnv := signedIn(t, other.URL, "plain").cookie("decksupervisor_session")
 
+	c := newBrowser(t, srv.URL)
+	if r := c.raw("GET", "/api/auth/session", nil, map[string]string{"Cookie": "decksupervisor_access_token=" + access + "; decksupervisor_refresh_token=" + refresh + "; decksupervisor_session=" + env}); r.Status != 200 {
+		t.Fatalf("genuine envelope: %d", r.Status)
+	}
 	cases := map[string]string{
 		"activity moved to now":   edit(func(m map[string]any) { m["act"] = clk.Now().UnixMilli() }),
 		"start moved to now":      edit(func(m map[string]any) { m["iat"] = clk.Now().UnixMilli(); m["act"] = clk.Now().UnixMilli() }),
@@ -183,11 +187,8 @@ func TestTamperedOrForeignEnvelopeRejected(t *testing.T) {
 			t.Errorf("%s: %d %q", name, r.Status, r.Body)
 		}
 	}
-	// The untouched envelope still works, and without any envelope the tokens alone are refused.
-	c := newBrowser(t, srv.URL)
-	if r := c.raw("GET", "/api/staff/link", nil, map[string]string{"Cookie": "decksupervisor_access_token=" + access + "; decksupervisor_refresh_token=" + refresh + "; decksupervisor_session=" + env}); r.Status != 200 {
-		t.Fatalf("genuine envelope: %d", r.Status)
-	}
+	// Without any envelope the tokens alone are refused. (Each refusal also ends the
+	// provider session, so the genuine-envelope check above comes first.)
 	if r := newBrowser(t, srv.URL).raw("GET", "/api/staff/link", nil, map[string]string{"Cookie": "decksupervisor_access_token=" + access + "; decksupervisor_refresh_token=" + refresh}); r.Status != 401 || r.Body != "Unauthorized\n" {
 		t.Fatalf("tokens without envelope: %d %q", r.Status, r.Body)
 	}
@@ -199,7 +200,7 @@ func TestOldEnvelopeCannotExtendSession(t *testing.T) {
 	b := signedIn(t, srv.URL, "plain")
 	access, refresh, old := b.cookie("decksupervisor_access_token"), b.cookie("decksupervisor_refresh_token"), b.cookie("decksupervisor_session")
 	clk.Advance(9 * time.Minute)
-	b.do("GET", "/api/health", nil) // activity: a newer envelope is issued
+	b.do("GET", "/api/staff/link", nil) // activity: a newer envelope is issued
 	fresh := b.cookie("decksupervisor_session")
 	if fresh == old {
 		t.Fatal("activity did not renew the envelope")
@@ -208,11 +209,11 @@ func TestOldEnvelopeCannotExtendSession(t *testing.T) {
 	use := func(env string) reply {
 		return newBrowser(t, srv.URL).raw("GET", "/api/staff/link", nil, map[string]string{"Cookie": "decksupervisor_access_token=" + access + "; decksupervisor_refresh_token=" + refresh + "; decksupervisor_session=" + env})
 	}
-	if r := use(old); r.Status != 401 {
-		t.Fatalf("replayed envelope: %d", r.Status)
-	}
 	if r := use(fresh); r.Status != 200 {
 		t.Fatalf("current envelope: %d", r.Status)
+	}
+	if r := use(old); r.Status != 401 {
+		t.Fatalf("replayed envelope: %d", r.Status)
 	}
 }
 

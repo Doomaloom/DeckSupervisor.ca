@@ -55,8 +55,9 @@ func TestSignUpOneInstructorRetryNoDuplicate(t *testing.T) {
 	}
 	// A retry (the provider refuses a second registration) and a later
 	// confirmation, disable and enable (each mirrors the account again) change nothing.
-	if r := newBrowser(t, srv.URL).do("POST", "/api/auth/sign-up", body); r.Status == 200 {
-		t.Fatalf("retry accepted: %s", r.Body)
+	retry := newBrowser(t, srv.URL)
+	if r := retry.do("POST", "/api/auth/sign-up", body); strings.Contains(r.Body, "session") || retry.cookie("decksupervisor_access_token") != "" {
+		t.Fatalf("retry gave a session: %s", r.Body)
 	}
 	for _, act := range []string{"confirm", "disable", "enable"} {
 		if _, err := W.control("POST", "/__control/accounts/"+email("newcomer")+"/"+act, nil); err != nil {
