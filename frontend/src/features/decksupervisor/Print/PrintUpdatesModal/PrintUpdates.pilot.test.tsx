@@ -7,7 +7,7 @@ import { Provider } from "react-redux";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppStore } from "../../../../app/store";
 import { printUpdateFailureText, projectPrintUpdates, retainPrintUpdateFailureText } from "../../../../state/api/printUpdates";
-import { fetchRosterPrintUpdates } from "../../../../lib/api/printUpdates";
+import { fetchRosterPrintUpdates } from "../../../../lib/serverApi";
 import { loadUploadedPrintRosters, trackUploadedRosters } from "../../../../lib/api/rosterPrintUpdates";
 import { authResolved, identityChanged } from "../../../../state/actions";
 import { scopeSelectionsLoaded, sessionSelected } from "../../../../state/slices/selectionSlice";
