@@ -2,7 +2,6 @@ package candidate
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -49,7 +48,7 @@ func TestProbeBootLegacyEnv(t *testing.T) {
 		cmd := exec.Command(bin)
 		cmd.Dir = work
 		cmd.Env = []string{"PORT=0", "HOME=" + work, "TMPDIR=" + work, "CANDIDATE_LEGACY=" + prefix}
-		var stderr bytes.Buffer
+		var stderr syncBuffer
 		cmd.Stderr = &stderr
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
@@ -135,7 +134,7 @@ func TestProbeBootLegacyEnv(t *testing.T) {
 			cmd := exec.Command(bin)
 			cmd.Dir = work
 			cmd.Env = []string{"PORT=0", "HOME=" + work, "TMPDIR=" + work, "CANDIDATE_LEGACY=" + tc.value}
-			var stdout, stderr bytes.Buffer
+			var stdout, stderr syncBuffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
@@ -156,7 +155,7 @@ func TestProbeBootLegacyEnv(t *testing.T) {
 			if !strings.Contains(stderr.String(), tc.want) || !strings.Contains(stderr.String(), "CANDIDATE_LEGACY") && !strings.Contains(stderr.String(), "legacy prefix") {
 				t.Errorf("stderr %q does not explain the refusal (%q)", stderr.String(), tc.want)
 			}
-			if stdout.Len() != 0 {
+			if stdout.String() != "" {
 				t.Errorf("stdout %q: the server announced itself", stdout.String())
 			}
 		})
