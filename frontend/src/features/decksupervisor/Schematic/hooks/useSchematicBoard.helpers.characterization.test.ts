@@ -75,7 +75,8 @@ describe("schematic board helpers", () => {
 
         it("refuses when an overlapped course is locked to its instructor", () => {
             const target = [
-                makeCourse("T1", 540, 570, { isLockedToInstructor: true }),
+                makeCourse("T1", 540, 570),
+                makeCourse("T2", 570, 600, { isLockedToInstructor: true }),
             ];
             expect(findSwapCandidatesForBlock([], target, moving)).toEqual([]);
         });
