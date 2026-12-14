@@ -493,8 +493,12 @@ function normalizePlannerClassMove(input: {
     plannedMoveType?: PlannerClassMoveType | string;
     plannedMoveTime?: string;
     plannedMoveTargetClassKey?: string;
-}) {
-    const plannedMoveType = input.plannedMoveType === "new_time" ||
+}): {
+    plannedMoveType: PlannerClassMoveType;
+    plannedMoveTime: string;
+    plannedMoveTargetClassKey: string;
+} {
+    const plannedMoveType: PlannerClassMoveType = input.plannedMoveType === "new_time" ||
             input.plannedMoveType === "target_class"
         ? input.plannedMoveType
         : "";
@@ -517,7 +521,7 @@ function normalizePlannerClassMove(input: {
     }
 
     return {
-        plannedMoveType: "" as PlannerClassMoveType,
+        plannedMoveType: "",
         plannedMoveTime: "",
         plannedMoveTargetClassKey: "",
     };
