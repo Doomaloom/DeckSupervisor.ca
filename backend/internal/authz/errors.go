@@ -30,6 +30,7 @@ var (
 	ErrStale        = &Error{http.StatusConflict, "stale"}
 	ErrUnavailable  = &Error{http.StatusServiceUnavailable, "unavailable"}
 	ErrUpstream     = &Error{http.StatusBadGateway, "upstream_error"}
+	ErrRateLimited  = &Error{http.StatusTooManyRequests, "rate_limited"}
 )
 
 // Map converts any error of a Caller into one of the uniform errors.

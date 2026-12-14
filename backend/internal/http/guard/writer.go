@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"net/http"
 	"time"
 )
@@ -17,6 +18,7 @@ type writer struct {
 	haveEnv bool
 	sent    bool
 	discard bool
+	counts  bool
 }
 
 func (w *writer) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -69,10 +71,27 @@ func (w *writer) forbiddenOrigin() {
 }
 
 func (w *writer) expire() {
+	if w.g.onExpire != nil {
+		a, _ := w.r.Cookie(AccessCookie)
+		rf, _ := w.r.Cookie(RefreshCookie)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(w.r.Context()), 3*time.Second)
+		func() {
+			defer func() { _ = recover() }() // best effort: never changes the answer
+			w.g.onExpire(ctx, cookieValue(a), cookieValue(rf))
+		}()
+		cancel()
+	}
 	w.ResponseWriter.Header().Set("Cache-Control", "no-store")
 	w.clearAll()
 	w.sent = true
 	http.Error(w.ResponseWriter, "Unauthorized", http.StatusUnauthorized)
+}
+
+func cookieValue(c *http.Cookie) string {
+	if c == nil {
+		return ""
+	}
+	return c.Value
 }
 
 // setCookies returns the auth cookies the handler is setting.
@@ -101,6 +120,9 @@ func (w *writer) prepare(code int) {
 		h.Set("Cache-Control", "no-store")
 	}
 	now := w.g.now()
+	// Activity: a foreground route, answered as an authenticated request that
+	// neither failed authentication or authorisation nor was a stub or crashed.
+	extend := w.counts && w.haveEnv && code != 401 && code != 403 && code != 501 && code < 500
 	switch {
 	case cleared:
 		http.SetCookie(w.ResponseWriter, w.cookie(SessionCookie, "", -1))
@@ -123,12 +145,12 @@ func (w *writer) prepare(code int) {
 			_, _ = w.ResponseWriter.Write([]byte("Unauthorized\n"))
 			return
 		}
-		if w.cl != classBackground {
+		if extend {
 			e := w.env
 			e.ACT = ms(now)
 			w.issue(e, now)
 		}
-	case w.haveEnv && w.cl != classBackground:
+	case extend:
 		e := w.env
 		e.ACT = ms(now)
 		w.issue(e, now)

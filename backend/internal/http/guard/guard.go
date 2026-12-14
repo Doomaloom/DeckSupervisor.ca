@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +13,10 @@ type Options struct {
 	Key            []byte   // HMAC key of the session envelope
 	Idle, Absolute time.Duration
 	Now            func() time.Time // nil means time.Now
+	// OnExpire, when set, is called (bounded to a few seconds, result ignored)
+	// when a session ends by the guard, with the tokens of the request, so the
+	// provider session can be ended too.
+	OnExpire func(ctx context.Context, accessToken, refreshToken string)
 }
 
 // Guard wraps handlers with the origin rule, the session limits and the
@@ -21,11 +26,12 @@ type Guard struct {
 	key            []byte
 	idle, absolute time.Duration
 	now            func() time.Time
+	onExpire       func(ctx context.Context, accessToken, refreshToken string)
 }
 
 // New builds a Guard.
 func New(o Options) *Guard {
-	g := &Guard{origins: map[string]bool{}, key: o.Key, idle: o.Idle, absolute: o.Absolute, now: o.Now}
+	g := &Guard{origins: map[string]bool{}, key: o.Key, idle: o.Idle, absolute: o.Absolute, now: o.Now, onExpire: o.OnExpire}
 	for _, s := range o.AllowedOrigins {
 		g.origins[s] = true
 	}
@@ -71,14 +77,21 @@ func hasBearer(r *http.Request) bool {
 	return len(a) > len("Bearer ") && strings.EqualFold(a[:len("Bearer ")], "Bearer ")
 }
 
-// Wrap returns next behind the guard.
-func (g *Guard) Wrap(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { g.serve(next, w, r) })
+// Wrap returns next behind the guard. Requests to it are checked against the
+// session limits but never count as activity.
+func (g *Guard) Wrap(next http.Handler) http.Handler { return g.wrap(next, false) }
+
+// WrapActivity is Wrap for a foreground route: a request that ran as an
+// authenticated one, and was not answered 401, 403, 501 or 5xx, extends the idle limit.
+func (g *Guard) WrapActivity(next http.Handler) http.Handler { return g.wrap(next, true) }
+
+func (g *Guard) wrap(next http.Handler, counts bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { g.serve(next, w, r, counts) })
 }
 
-func (g *Guard) serve(next http.Handler, w http.ResponseWriter, r *http.Request) {
+func (g *Guard) serve(next http.Handler, w http.ResponseWriter, r *http.Request, counts bool) {
 	cl := classify(r)
-	gw := &writer{ResponseWriter: w, g: g, r: r, cl: cl}
+	gw := &writer{ResponseWriter: w, g: g, r: r, cl: cl, counts: counts}
 
 	if cl == classTablet {
 		// Bearer-only: no origin rule (nothing ambient to forge) but only when the

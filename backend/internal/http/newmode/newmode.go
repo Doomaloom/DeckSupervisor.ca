@@ -8,6 +8,8 @@
 package newmode
 
 import (
+	"context"
+	"fmt"
 	"log"
 	"net/http"
 
@@ -32,26 +34,27 @@ func Check(cfg config.Source) (config.NewMode, error) {
 	return m, nil
 }
 
-// retained are the routes whose existing handlers are kept in the new mode:
-// they use the sign-in provider, the new recovery functions, or no database.
-// Every other legacy route reads old tables and answers 501 until its feature
-// batch ports it (and calls Replace).
-var retained = map[string]bool{
-	"/api/auth/sign-in": true, "/api/auth/sign-up": true, "/api/auth/session": true, "/api/auth/sign-out": true,
-	"/api/auth/recovery/request": true, "/api/auth/recovery/verify": true,
-	"/api/auth/recovery/status": true, "/api/auth/recovery/reset": true,
-	"/api/health": true, "/api/session-planner/analyze": true, "/api/schematic-maker": true,
-}
-
-func isRetained(template string) bool {
-	return retained[template] || len(template) > len("/api/planner-shares") && template[:len("/api/planner-shares")] == "/api/planner-shares"
-}
-
 // NotPortedBody is the fixed answer of a legacy route in the new mode.
 const NotPortedBody = `{"error":"not_available_in_new_schema_mode"}` + "\n"
 
+// testHandlers lets a test mount a handler in place of a route's handler (a
+// probe on an exempt route). Empty in production.
+var testHandlers = map[string]http.Handler{}
+
+// SetTestHandler is a test seam: the handler replaces the route template's
+// handler (still behind the guard) in routers installed afterwards.
+func SetTestHandler(template string, h http.Handler) {
+	if h == nil {
+		delete(testHandlers, template)
+		return
+	}
+	testHandlers[template] = h
+}
+
 // Install applies the new mode to r. api's configuration decides; a mode that
-// is invalid answers 503 for the whole API (Check reports it at start-up).
+// is invalid answers 500 for the whole API (Check reports it at start-up). A
+// route the guard cannot classify makes Install panic: it is a start-up
+// error, never a route left unguarded.
 func Install(r *mux.Router, api *handlers.API) {
 	m, err := api.ConfigSource().Load().NewMode()
 	if !m.Enabled && err == nil {
@@ -66,22 +69,54 @@ func Install(r *mux.Router, api *handlers.API) {
 		})
 		return
 	}
-	g := guard.New(guard.Options{AllowedOrigins: m.AllowedOrigins, Key: m.SessionKey, Idle: m.Idle, Absolute: m.Absolute, Now: api.Now})
-	s := &server{api: api}
+	g := guard.New(guard.Options{AllowedOrigins: m.AllowedOrigins, Key: m.SessionKey, Idle: m.Idle, Absolute: m.Absolute, Now: api.Now, OnExpire: providerLogout(api)})
+	s := &server{api: api, lookups: newLimiter(api.Now, m.LookupPerMinute, m.LookupPerHour)}
 	s.register(r)
 
-	_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
+	err = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
 		tpl, err := route.GetPathTemplate()
 		if err != nil {
-			return nil
+			return fmt.Errorf("newmode: a route without a path template cannot be classified: %w", err)
 		}
+		info := Routes[tpl] // missing: a Stub, not activity
 		h := route.GetHandler()
-		if !s.own[tpl] && !isRetained(tpl) {
+		if t, ok := testHandlers[tpl]; ok {
+			h = t
+		} else if info.Mode == Stub {
 			h = http.HandlerFunc(notPorted)
 		}
-		route.Handler(g.Wrap(h))
+		if info.Activity {
+			route.Handler(g.WrapActivity(h))
+		} else {
+			route.Handler(g.Wrap(h))
+		}
 		return nil
 	})
+	if err != nil {
+		panic(err)
+	}
+}
+
+// providerLogout ends the provider session of an expired browser session, best
+// effort: a failure changes nothing for the caller and logs only a fixed text.
+func providerLogout(api *handlers.API) func(ctx context.Context, access, refresh string) {
+	return func(ctx context.Context, access, refresh string) {
+		svc, err := api.Clients().AuthService()
+		if err != nil || (access == "" && refresh == "") {
+			return
+		}
+		if access != "" && svc.SignOutLocal(ctx, access) == nil {
+			return
+		}
+		// The access token may have lapsed: trade the refresh token for a live
+		// one only to end that session.
+		if refresh != "" {
+			if sess, _, err := svc.SessionFromCookies(ctx, "", refresh); err == nil && svc.SignOutLocal(ctx, sess.AccessToken) == nil {
+				return
+			}
+		}
+		log.Printf("guard: provider logout after expiry failed")
+	}
 }
 
 func notPorted(w http.ResponseWriter, _ *http.Request) {

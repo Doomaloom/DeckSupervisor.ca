@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -19,28 +20,24 @@ import (
 )
 
 type server struct {
-	api *handlers.API
-	// own holds the templates this package serves in the new mode: the guarded
-	// legacy handlers are replaced, never merged.
-	own map[string]bool
+	api     *handlers.API
+	lookups *limiter
 }
 
 func (s *server) register(r *mux.Router) {
-	s.own = map[string]bool{}
 	// Replacing a legacy route keeps its path and method: the handler is swapped in Install via own.
-	replace := map[string]http.HandlerFunc{"/api/account": s.account, "/api/profile": s.updateProfile}
+	replace := map[string]http.HandlerFunc{"/api/account": s.account, "/api/profile": s.updateProfile,
+		"/api/auth/sign-in": s.signIn, "/api/auth/sign-up": s.signUp}
 	_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
 		if tpl, err := route.GetPathTemplate(); err == nil {
 			if h, ok := replace[tpl]; ok {
 				route.HandlerFunc(h)
-				s.own[tpl] = true
 			}
 		}
 		return nil
 	})
 	add := func(path, method string, h http.HandlerFunc) {
 		r.HandleFunc(path, h).Methods(method)
-		s.own[path] = true
 	}
 	add("/api/staff/link", "GET", s.staffLink)
 	add("/api/accounts/lookup", "GET", s.lookup)
@@ -177,6 +174,11 @@ func (s *server) staffLink(w http.ResponseWriter, r *http.Request) {
 func (s *server) lookup(w http.ResponseWriter, r *http.Request) {
 	c, good := s.caller(w, r)
 	if !good {
+		return
+	}
+	if ok, wait := s.lookups.allow(c.User.ID); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(wait))
+		fail(w, authz.ErrRateLimited)
 		return
 	}
 	q := r.URL.Query()
