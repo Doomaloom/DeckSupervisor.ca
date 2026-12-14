@@ -345,7 +345,7 @@ grant execute on function
 grant execute on function public.expire_coverage_offers() to service_role;
 revoke all on public.session_public_fields, public.coverage_history from public, anon, authenticated, service_role;
 
--- A supervisor's designation ends (revoked, or given an end date): the supervisor duties of that
+-- A supervisor's designation is revoked: the supervisor duties of that
 -- designation lose their holder, so coverage arranged for them ends at once (D22), with history and
 -- audit rows. The trigger lives on the foundation table but belongs to this block.
 create function app_private.designation_ended_coverage() returns trigger
@@ -355,8 +355,7 @@ declare
   v_duty record;
 begin
   if new.role_code = 'supervisor'
-     and ((new.revoked_at is not null and old.revoked_at is null)
-          or (new.effective_to is not null and new.effective_to is distinct from old.effective_to)) then
+     and new.revoked_at is not null and old.revoked_at is null then
     for v_duty in select d.id from public.duties d
                   where d.role_code = 'supervisor' and d.designation_id = new.id and d.cancelled_at is null
                   order by d.id loop
@@ -367,5 +366,9 @@ begin
 end
 $$;
 revoke all on function app_private.designation_ended_coverage() from public, anon;
-create trigger designation_ended_coverage after update of revoked_at, effective_to on public.staff_roles
+-- Only revocation is hooked: the foundation's immutability guard refuses any later change of
+-- effective_to, so an end date can never be moved by an UPDATE (it is set when the role is created).
+-- A designation that simply runs out leaves the duty without a live holder, which coverage_in_force
+-- checks on every read (duty_holder at p_at); no write is needed at that moment.
+create trigger designation_ended_coverage after update of revoked_at on public.staff_roles
   for each row execute function app_private.designation_ended_coverage();

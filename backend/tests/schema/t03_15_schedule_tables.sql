@@ -120,7 +120,7 @@ select t_support.denies($$insert into public.coverage_events (request_id, versio
 
 -- ---- t03_schematics: an allow-list of keys and value shapes ----------------------------------------------
 insert into public.schematics (session_id, data, updated_by_account_id) values
-  ('00000000-0000-0000-0003-0000000000a1', '{"version":1,"cover":true,"assignments":[{"instructorId":"00000000-0000-0000-0005-0000000000a1","lane":1,"order":0}],"spaces":[{"id":"lane-1","kind":"lane","x":0,"y":10.5,"w":25,"h":2,"instructorId":"00000000-0000-0000-0005-0000000000a1"}]}', t_support.uid(2));
+  ('00000000-0000-0000-0003-0000000000a1', '{"version":1,"cover":true,"assignments":[{"instructorId":"00000000-0000-0000-0005-0000000000a1","lane":1,"order":0}],"spaces":[{"id":"7b0d3c1e-4f5a-4a6b-8c7d-9e0f1a2b3c4d","kind":"lane","x":0,"y":10.5,"w":25,"h":2,"instructorId":"00000000-0000-0000-0005-0000000000a1"}]}', t_support.uid(2));
 select t_support.eq((select count(*) from public.schematics), 1::bigint, 't03_schematics a layout of fixed keys, ids and numbers is accepted');
 select t_support.denies($$update public.schematics set data = '{"lanes":[]}'$$, '23514', 't03_schematics an unknown root key is refused', 'never names');
 select t_support.denies($$update public.schematics set data = '{"assignments":[{"instructorName":"Jo"}]}'$$, '23514', 't03_schematics a name key is refused', 'never names');

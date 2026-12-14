@@ -272,11 +272,19 @@ begin
     end loop;
   end if;
   if p_designation is not null and p_designation is distinct from v_old then
-    insert into public.duties (shift_id, role_code, designation_id, created_by_account_id)
-      select distinct m.shift_id, 'supervisor', p_designation, v_uid
-      from public.meetings m join public.classes c on c.id = m.class_id join public.shifts sh on sh.id = m.shift_id
-      where c.session_id = p_session and sh.cancelled_at is null and sh.ends_at > app_private.clock()
-      on conflict (shift_id, designation_id) where designation_id is not null and cancelled_at is null do nothing;
+    for v_duty in
+      insert into public.duties (shift_id, role_code, designation_id, created_by_account_id)
+        select distinct m.shift_id, 'supervisor', p_designation, v_uid
+        from public.meetings m join public.classes c on c.id = m.class_id join public.shifts sh on sh.id = m.shift_id
+        where c.session_id = p_session and sh.cancelled_at is null and sh.ends_at > app_private.clock()
+        on conflict (shift_id, designation_id) where designation_id is not null and cancelled_at is null do nothing
+        returning id, shift_id, (select sh2.program_id from public.shifts sh2 where sh2.id = shift_id) as program_id,
+                  (select sh2.centre_id from public.shifts sh2 where sh2.id = shift_id) as centre_id
+    loop
+      perform app_private.write_audit(v_uid, 'duty_created', 'duty', v_duty.id,
+        jsonb_build_object('program_id', v_duty.program_id, 'centre_id', v_duty.centre_id,
+          'shift_id', v_duty.shift_id, 'duty_id', v_duty.id, 'session_id', p_session), 'allowed');
+    end loop;
   end if;
   perform app_private.write_audit(v_uid, 'session_supervisor_assigned', 'session', p_session,
     jsonb_build_object('program_id', v_row.program_id, 'centre_id', v_row.centre_id, 'session_id', p_session), 'allowed');

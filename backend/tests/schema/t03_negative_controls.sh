@@ -283,9 +283,49 @@ control "9: update_session moves the centre of a session with classes" t03_56_ac
 select t_nc.weaken('public.update_session(uuid,jsonb,integer)', 'if exists (select 1 from public.classes c where c.session_id = p_session)', 'if false and exists (select 1 from public.classes c where c.session_id = p_session)');
 SQL
 
-control "plan text may carry contact data" t03_56_accept_guards.sql \
+control "plan text may carry a dotted or dashed phone number" t03_56_accept_guards.sql \
   "t03_plan_contact a phone number" <<'SQL'
-select t_nc.weaken('app_private.text_has_contact(text)', 'p ~ ''[^@[:space:]]+@[^@[:space:]]+'' or p ~ ''[0-9]{3}[[:space:].-]?[0-9]{3}[[:space:].-]?[0-9]{4}''', 'false');
+select t_nc.weaken('app_private.text_has_contact(text)', 'or p ~ ''[0-9]{3}[-.][0-9]{3}[-.][0-9]{4}''', 'or false');
+SQL
+
+control "plan text flags ordinary drill numbers as a phone" t03_57_live_holder.sql \
+  "t03_plan_text drill numbers" <<'SQL'
+select t_nc.weaken('app_private.text_has_contact(text)', 'or p ~ ''[0-9]{10}''', 'or p ~ ''[0-9]{3}[[:space:].-]?[0-9]{3}[[:space:].-]?[0-9]{4}''');
+SQL
+
+control "coverage survives the loss of the live holder" t03_57_live_holder.sql \
+  "t03_live_holder at the expiry instant" <<'SQL'
+select t_nc.weaken('app_private.coverage_in_force(uuid,uuid,text,timestamptz)', 'app_private.duty_holder(d.id, p_at) is not null', 'true');
+SQL
+
+control "manager-offered coverage of a vacant duty needs a holder" t03_57_live_holder.sql \
+  "t03_live_holder a manager-offered coverage" <<'SQL'
+select t_nc.weaken('app_private.coverage_in_force(uuid,uuid,text,timestamptz)', 'ev.actor_capacity = ''manager''', 'ev.actor_capacity = ''none''');
+SQL
+
+control "relinking an entry leaves the first account's coverage in force" t03_57_live_holder.sql \
+  "t03_relink_ends_coverage relinking" <<'SQL'
+select t_nc.weaken('public.link_session_instructor(uuid,uuid,uuid)', 'perform app_private.end_duty_coverage(d.id, v_uid, ''manager'')', 'perform 1');
+SQL
+
+control "a schematic space id may be any token" t03_57_live_holder.sql \
+  "t03_space_ids a name-like token is refused" <<'SQL'
+select t_nc.weaken('app_private.schematics_no_names()', '(sp ? ''id'' and not app_private.schematic_uuid_ok(sp -> ''id''))', 'false');
+SQL
+
+control "layouts can be deleted" t03_57_live_holder.sql \
+  "t03_no_delete a layout is never deleted" <<'SQL'
+drop trigger schematics_no_delete on public.schematics;
+SQL
+
+control "plans can be deleted" t03_57_live_holder.sql \
+  "t03_no_delete a plan is never deleted" <<'SQL'
+drop trigger lesson_plans_no_delete on public.lesson_plans;
+SQL
+
+control "duties created for a new supervisor are not audited" t03_57_live_holder.sql \
+  "t03_duty_audit the duty created" <<'SQL'
+select t_nc.weaken('public.assign_session_supervisor(uuid,uuid,integer)', '''duty_created''', '''duty_made''');
 SQL
 
 printf '%d controls, %d failed\n' "$count" "$failed"

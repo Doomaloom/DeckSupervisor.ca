@@ -378,6 +378,20 @@ supervisors can share one. The rule for every place where "same shift" could sta
 * Duties and coverage requests: visible to the holder, the named arranger or substitute, the overseeing
   programmer, and managers of the sessions the duty works for, never to managers of other sessions on the shift.
 
+Last review round: `coverage_in_force` requires a LIVE holder (`duty_holder(duty, p_at)` is not null),
+except for coverage a manager offered (the way a vacant duty is covered). A designation that runs out by
+`effective_to`, or an arranger who is banned or unconfirmed after acceptance, therefore ends the
+substitute's access at that instant; **a request row can still read `accepted` while no access exists, and
+only the predicates are authoritative**. `designation_ended_coverage` hooks revocation only (the
+foundation refuses an UPDATE of `effective_to`, so that branch could never fire and was removed).
+Schematic space ids are lower-case uuids (the frontend makes ids with `crypto.randomUUID()`, so no
+mapping is needed). Layouts and plans are never deleted (no retention path exists in this block).
+Plan text refuses 10-digit phone forms (`4165550100`, `(416) 555-0100`, `416-555-0100`, `416.555.0100`,
+`+1 ...`) but passes space-separated drill numbers such as `100 200 1000` (a phone typed as plain
+space-separated groups is not detected; names are never detected, an application rule and an owner
+decision). Relinking an entry to another account ends the first account's coverage; duties created by
+`assign_session_supervisor` are audited (`duty_created`).
+
 Other fixes: the supervisor's replacement ends the old work in the same transaction; `session_public_fields`
 is `security_barrier`; coverage requires an active class and an unarchived session; a replacement needs
 the replaced request still in force; offers are bounded (one pending per duty and substitute, 10 per duty);

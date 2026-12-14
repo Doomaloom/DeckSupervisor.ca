@@ -34,7 +34,7 @@ revoke all on function app_private.jsonb_members(jsonb) from public, anon;
 --                spaces (list, at most 200)
 --   assignment:  instructorId (a schedule entry of THIS session), classIds (list of at most 50 class
 --                ids of this session), lane (integer 0..999), order (integer 0..999)
---   space:       id (machine token), kind (lane|area|deck|bench|board), x, y, w, h (numbers within
+--   space:       id (a lower-case uuid; the frontend makes ids with crypto.randomUUID()), kind (lane|area|deck|bench|board), x, y, w, h (numbers within
 --                +-10000), classId (a class of this session), instructorId (an entry of this session)
 -- A machine token is 1..40 characters of A-Z a-z 0-9 _ . : - (no spaces). No other key, no free text
 -- label and no other value shape is accepted at any depth, so a name, email, phone or note cannot be
@@ -95,7 +95,7 @@ begin
   for sp in select e.value from pg_catalog.jsonb_array_elements(coalesce(d -> 'spaces', '[]'::jsonb)) e loop
     if pg_catalog.jsonb_typeof(sp) <> 'object'
        or (sp - array['id', 'kind', 'x', 'y', 'w', 'h', 'classId', 'instructorId']) <> '{}'::jsonb
-       or (sp ? 'id' and not (pg_catalog.jsonb_typeof(sp -> 'id') = 'string' and (sp ->> 'id') ~ '^[A-Za-z0-9_.:-]{1,40}$'))
+       or (sp ? 'id' and not app_private.schematic_uuid_ok(sp -> 'id'))
        or (sp ? 'kind' and not (pg_catalog.jsonb_typeof(sp -> 'kind') = 'string' and (sp ->> 'kind') in ('lane', 'area', 'deck', 'bench', 'board')))
        or (sp ? 'x' and not app_private.schematic_num_ok(sp -> 'x', -10000, 10000, false))
        or (sp ? 'y' and not app_private.schematic_num_ok(sp -> 'y', -10000, 10000, false))
@@ -231,7 +231,11 @@ revoke all on function app_private.valid_lesson_workout(jsonb) from public, anon
 create function app_private.text_has_contact(p text) returns boolean
   language sql immutable set search_path = ''
 as $$
-  select p ~ '[^@[:space:]]+@[^@[:space:]]+' or p ~ '[0-9]{3}[[:space:].-]?[0-9]{3}[[:space:].-]?[0-9]{4}'
+  select p ~ '[^@[:space:]]+@[^@[:space:]]+'
+    or p ~ '[0-9]{10}'                                        -- 4165550100
+    or p ~ '\([0-9]{3}\)[[:space:]]?[0-9]{3}[-. ]?[0-9]{4}'    -- (416) 555-0100
+    or p ~ '[0-9]{3}[-.][0-9]{3}[-.][0-9]{4}'                 -- 416-555-0100, 416.555.0100
+    or p ~ '\+[0-9][0-9 .()-]{8,}'                           -- +1 416 555 0100
 $$;
 revoke all on function app_private.text_has_contact(text) from public, anon;
 
@@ -290,3 +294,10 @@ create trigger lesson_plans_no_truncate before truncate on public.lesson_plans
   for each statement execute function app_private.schedule_no_truncate();
 create trigger request_assignments_no_truncate before truncate on public.request_assignments
   for each statement execute function app_private.schedule_no_truncate();
+
+-- Layouts and plans are never deleted by anyone (no retention path exists in this block; they go
+-- with their session, which is itself never deleted).
+create trigger schematics_no_delete before delete on public.schematics
+  for each row execute function app_private.schedule_no_delete();
+create trigger lesson_plans_no_delete before delete on public.lesson_plans
+  for each row execute function app_private.schedule_no_delete();

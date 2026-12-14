@@ -77,6 +77,14 @@ as $$
     join public.sessions se on se.id = cl.session_id
     where cm.meeting_id = p_meeting and cm.holds
       and cl.active and se.archived_at is null
+      -- a LIVE holder: when the duty has no holder at p_at (designation ended, arranger banned or
+      -- unconfirmed, entry unlinked) the substitute's access ends too, unless a manager offered the
+      -- coverage (the way a vacant duty is covered). The request row may still read 'accepted'; only
+      -- this predicate is authoritative.
+      and (app_private.duty_holder(d.id, p_at) is not null
+           or exists (select 1 from public.coverage_events ev
+                      where ev.request_id = r.id and ev.actor_capacity = 'manager'
+                        and ev.action in ('offered', 'replacement_offered')))
       and (d.role_code <> 'supervisor' or se.supervisor_designation_id = d.designation_id)
       and r.substitute_account_id = p_account and r.status = 'accepted' and r.ended_at is null
       and r.access_start <= coalesce(p_at, app_private.clock())
