@@ -16,7 +16,7 @@ import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,type LocalId
 import {openAttendancePrintWindow} from '../../workflows/swimming/print/attendance/openAttendancePrintWindow';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {AttendancePrintItem,CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
-import {compareStudentNames} from '../decksupervisor/Rosters/utils';
+import {compareStudentNames} from '../../shared/students/compareStudentNames';
 import {inputClass,selectClass} from '../../shared/components/formStyles';
 import {buildBatch,buildCompletedBatch,buildCompletedClass,buildReportCards,type CompletedClassInput,type PrintBatch} from './completedPrint';
 import {buildReportCardHtml,printReportCards,reportCardMap} from '../../workflows/swimming/report-cards/reportCards';
@@ -28,7 +28,7 @@ import {PrintOptionsModal,defaultPrintChoices,type PrintChoices,type PrintTarget
 import {loadCardAlign} from './cardAlign';
 import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './MarkReportCardModal';
 import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
-import {buildSessionTitle} from '../decksupervisor/Print/utils/printPayloads';
+import {buildSessionTitle} from '../../shared/session/sessionTitle';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
 import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
 import {describeOutcome,hasOutcome,outcomeOf} from './outcomes';
