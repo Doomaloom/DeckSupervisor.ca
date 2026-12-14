@@ -147,6 +147,7 @@ describe("storeBridge: one owner, one set of listeners", () => {
         recorder.attach(store);
         const first = startStoreBridge(store, fake.sources);
         fake.emit("auth", null);
+        fake.emit("scope");
         first.stop();
         const before = bridgeTypes(recorder).length;
         startStoreBridge(store, fake.sources).stop();
