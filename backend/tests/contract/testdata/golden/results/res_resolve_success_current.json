@@ -1,0 +1,35 @@
+{
+  "scenario": "res_resolve_success_current",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"resolved\":true}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_admin",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_action,p_body,p_session"
+    }
+  ]
+}

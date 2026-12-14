@@ -19,6 +19,12 @@ func resultsScenarios() []Scenario {
 	all = append(all, resShareHostScenarios()...)
 	all = append(all, resDeviceResultsScenarios()...)
 	all = append(all, resDeviceUploadScenarios()...)
+	all = append(all, resBrowserResultsScenarios()...)
+	all = append(all, resBrowserUploadScenarios()...)
+	all = append(all, resAdminScenarios()...)
+	all = append(all, resRegistryScenarios()...)
+	all = append(all, resLessonPlanScenarios()...)
+	all = append(all, resWrongVerbScenarios()...)
 	return all
 }
 

@@ -1,0 +1,53 @@
+{
+  "scenario": "res_lesson_plans_path_session_is_passed_through",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"plans\":[{\"class_id\":\"cls-1\",\"code\":\"S4A\",\"curriculum_level\":\"v1\",\"instructor\":\"Alex Example\",\"level\":\"Splash 4\",\"rows\":[{\"note\":\"Synthetic lesson note\",\"skill\":\"Float on back\"}],\"session_id\":\"20000000-0000-4000-8000-0000000000a1\",\"updated_at\":\"2026-10-01T12:00:00Z\",\"week\":1},{\"class_id\":\"cls-1\",\"code\":\"S4A\",\"curriculum_level\":\"v1\",\"instructor\":\"Alex Example\",\"level\":\"Splash 4\",\"rows\":[{\"note\":\"Synthetic lesson note\",\"skill\":\"Float on back\"}],\"session_id\":\"20000000-0000-4000-8000-0000000000a1\",\"updated_at\":\"2026-10-02T12:00:00Z\",\"week\":2},{\"class_id\":\"cls-2\",\"code\":\"S5B\",\"curriculum_level\":\"v1\",\"instructor\":\"Sam Example\",\"level\":\"Splash 5\",\"rows\":[{\"note\":\"Synthetic lesson note\",\"skill\":\"Float on back\"}],\"session_id\":\"20000000-0000-4000-8000-0000000000a1\",\"updated_at\":\"2026-10-01T12:00:00Z\",\"week\":1}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/instructor_assignments",
+      "query": "active=eq.true\u0026select=id%2Cname\u0026session_id=eq.not-a-uuid+x",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/instructor_classes",
+      "query": "active=eq.true\u0026select=id%2Ccode%2Clevel%2Cassignment_id\u0026session_id=eq.not-a-uuid+x",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/instructor_plans",
+      "query": "limit=1000\u0026offset=0\u0026order=class_id%2Cweek\u0026select=session_id%2Cclass_id%2Cweek%2Crows%2Ccurriculum_level%2Cupdated_at\u0026session_id=eq.not-a-uuid+x",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

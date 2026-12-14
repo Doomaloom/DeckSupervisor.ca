@@ -1,0 +1,43 @@
+{
+  "scenario": "res_results_post_all_operations_upstream_503",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"receipts\":[{\"operationId\":\"op-0001\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-0002\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"}],\"schemaVersion\":1}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "scenario": "res_results_post_body_at_2MiB",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"receipts\":[{\"operationId\":\"op-size\",\"status\":\"accepted\",\"revision\":1}],\"schemaVersion\":1}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    }
+  ]
+}

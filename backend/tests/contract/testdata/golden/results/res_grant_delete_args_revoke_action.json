@@ -1,0 +1,29 @@
+{
+  "scenario": "res_grant_delete_args_revoke_action",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_admin",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_action,p_body,p_session"
+    }
+  ]
+}

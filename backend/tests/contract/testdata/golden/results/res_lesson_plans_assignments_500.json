@@ -1,0 +1,42 @@
+{
+  "scenario": "res_lesson_plans_assignments_500",
+  "status": 500,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Unable to load assignments\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/instructor_assignments",
+      "query": "active=eq.true\u0026select=id%2Cname\u0026session_id=eq.20000000-0000-4000-8000-0000000000a1",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

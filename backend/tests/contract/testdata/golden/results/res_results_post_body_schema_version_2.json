@@ -1,0 +1,19 @@
+{
+  "scenario": "res_results_post_body_schema_version_2",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Invalid operations\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

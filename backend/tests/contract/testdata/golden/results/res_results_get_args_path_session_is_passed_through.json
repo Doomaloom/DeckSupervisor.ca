@@ -1,0 +1,35 @@
+{
+  "scenario": "res_results_get_args_path_session_is_passed_through",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"p_session\":\"not-a-uuid x\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_snapshot",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    }
+  ]
+}

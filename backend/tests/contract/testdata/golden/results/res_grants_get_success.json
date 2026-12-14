@@ -1,0 +1,35 @@
+{
+  "scenario": "res_grants_get_success",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"grants\":[{\"id\":\"50000000-0000-4000-8000-0000000000e1\",\"instructorId\":\"instructor-a\",\"expiresAt\":\"2026-12-20T00:00:00Z\",\"revoked\":false},{\"id\":\"50000000-0000-4000-8000-0000000000e2\",\"instructorId\":\"instructor-b\",\"expiresAt\":\"2026-12-10T00:00:00Z\",\"revoked\":true}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_admin",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_action,p_body,p_session"
+    }
+  ]
+}

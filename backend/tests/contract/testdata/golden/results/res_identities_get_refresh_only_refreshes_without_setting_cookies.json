@@ -1,0 +1,36 @@
+{
+  "scenario": "res_identities_get_refresh_only_refreshes_without_setting_cookies",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"schemaVersion\":1,\"sessionId\":\"20000000-0000-4000-8000-0000000000a1\",\"datasetId\":\"decksupervisor:80000000-0000-4000-8000-000000000001\",\"courses\":[{\"sourceId\":\"course-a\",\"classId\":\"30000000-0000-4000-8000-0000000000c1\",\"instructorId\":\"instructor-a\",\"lessonDates\":[\"2026-10-05\",\"2026-10-12\"],\"swimmers\":[{\"sourceId\":\"swimmer-a\",\"enrollmentId\":\"enrollment-a\",\"matchKey\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"active\":true}]},{\"sourceId\":\"course-b\",\"classId\":\"30000000-0000-4000-8000-0000000000c2\",\"instructorId\":\"instructor-b\",\"lessonDates\":[\"2026-10-05\"],\"swimmers\":[{\"sourceId\":\"swimmer-b\",\"enrollmentId\":\"enrollment-b\",\"matchKey\":\"0000000000000000000000000000000000000000000000000000000000000002\",\"active\":true}]}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=refresh_token",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "refresh_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_registry",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    }
+  ]
+}
