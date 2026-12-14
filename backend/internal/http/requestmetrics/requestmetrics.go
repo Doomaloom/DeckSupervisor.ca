@@ -21,7 +21,6 @@
 package requestmetrics
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"sort"
@@ -101,14 +100,6 @@ func New(opts Options) *Registry {
 	}
 }
 
-type callKey struct{}
-
-// call is the per-request state shared between the outer middleware and the
-// route middleware of the same goroutine.
-type call struct {
-	key routeKey
-}
-
 func normalizeMethod(m string) string {
 	switch m {
 	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
@@ -122,13 +113,12 @@ func normalizeMethod(m string) string {
 // answered before routing (CORS preflight) are counted too.
 func (m *Registry) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c := &call{key: routeKey{method: normalizeMethod(r.Method), template: Unmatched}}
+		sw := &statusWriter{ResponseWriter: w, key: routeKey{method: normalizeMethod(r.Method), template: Unmatched}}
 		start := m.now()
 		m.mu.Lock()
-		m.inflight[c.key]++
+		m.inflight[sw.key]++
 		m.mu.Unlock()
 
-		sw := &statusWriter{ResponseWriter: w}
 		finished := false
 		defer func() {
 			status := sw.statusOrDefault()
@@ -137,9 +127,12 @@ func (m *Registry) Middleware(next http.Handler) http.Handler {
 			}
 			elapsed := m.now().Sub(start)
 			abort := r.Context().Err() != nil
-			m.finish(c.key, status, elapsed, abort)
+			m.finish(sw.key, status, elapsed, abort)
 		}()
-		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), callKey{}, c)))
+		// The request is passed on as it is: not copied, not given a new
+		// context, so handlers that replace r.Body keep affecting the server
+		// exactly as before.
+		next.ServeHTTP(sw, r)
 		finished = true
 	})
 }
@@ -149,16 +142,16 @@ func (m *Registry) Middleware(next http.Handler) http.Handler {
 // nothing about the request or response.
 func (m *Registry) RouteMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if c, _ := r.Context().Value(callKey{}).(*call); c != nil {
+		if sw := findStatusWriter(w); sw != nil {
 			if template, ok := routetemplate.Of(r); ok {
-				m.route(c, template)
+				m.route(sw, template)
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func (m *Registry) route(c *call, template string) {
+func (m *Registry) route(c *statusWriter, template string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, known := m.templates[template]; !known {
@@ -214,6 +207,26 @@ type statusWriter struct {
 	http.ResponseWriter
 	status int
 	wrote  bool
+	// key is the series this request is currently counted under (in flight).
+	key routeKey
+}
+
+// findStatusWriter returns the metrics writer of the request being served, by
+// walking the Unwrap chain of w. The route middleware runs on the same
+// goroutine as the outer middleware, below it, so no request context or request
+// copy is needed to connect them.
+func findStatusWriter(w http.ResponseWriter) *statusWriter {
+	for w != nil {
+		if sw, ok := w.(*statusWriter); ok {
+			return sw
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return nil
+		}
+		w = u.Unwrap()
+	}
+	return nil
 }
 
 func (s *statusWriter) statusOrDefault() int {

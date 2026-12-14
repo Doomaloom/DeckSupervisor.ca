@@ -386,3 +386,16 @@ func TestConcurrentRequestsCountExactly(t *testing.T) {
 		t.Fatalf("count %d inflight %+v", got, snap.InFlight)
 	}
 }
+
+func TestTheRequestIsPassedOnUntouched(t *testing.T) {
+	// Handlers replace r.Body on the request net/http gave them; that must stay
+	// the same request, so the layer must not copy it or swap its context.
+	reg := requestmetrics.New(requestmetrics.Options{})
+	var seen *http.Request
+	h := reg.Middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = r }))
+	req := httptest.NewRequest("GET", "/x", nil)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if seen != req {
+		t.Fatal("the middleware replaced the *http.Request")
+	}
+}
