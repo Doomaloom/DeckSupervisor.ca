@@ -151,6 +151,18 @@ describe("late answers and writes", () => {
         expect(m.current).toHaveBeenCalledTimes(2);
     });
 
+    it("a failure that arrives after an identity change is delivered to nobody either", async () => {
+        const d = deferred<unknown>();
+        m.current.mockReturnValueOnce(d.promise);
+        const delivered = vi.fn();
+        void loadCurrentSession(scope, S1).then(delivered, delivered);
+        sweepOnIdentityChange();
+        d.reject(new Error("Forbidden for the old account"));
+        await vi.advanceTimersByTimeAsync(10);
+        await Promise.resolve();
+        expect(delivered).not.toHaveBeenCalled();
+    });
+
     it("a successful write ends joining: a read started after it is a new request, readers already waiting still get their answer", async () => {
         const d = deferred<unknown>();
         m.current.mockReturnValueOnce(d.promise).mockResolvedValueOnce(answer("AFTER-WRITE"));
