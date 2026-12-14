@@ -276,7 +276,7 @@ The website's own round trip does not run those tablet tests. No copy or link is
 | 13 Dec 2026 | Accepted that the curriculum move breaks two path references in the read-only tablet repository's tests. | The plan requires the move and forbids recreating deleted paths. Logged as a cross-repository follow-up. |
 ## Paused at the usage limit, 14 Dec 2026
 
-Review branch tip before this note: `97438f7`. Milestones 1 and 2 closed. Milestone 3: F1 complete (all five items merged, enforced dependency rules at zero apart from one test-only entry). Milestone 4: B2 steps 1 to 4 merged; contract hardening parts A and B merged (`2fbf33c`, `97438f7`); after the part B merge build, vet and 19 Go test packages passed, and the external-binary run was started but its result was not read.
+Review branch tip before this note: `97438f7`. Milestones 1 and 2 closed. Milestone 3: F1 complete (all five items merged, enforced dependency rules at zero apart from one test-only entry). Milestone 4: B2 steps 1 to 4 merged; contract hardening parts A and B merged (`2fbf33c`, `97438f7`); after the part B merge build, vet and 19 Go test packages passed, and the full contract suite passed against the current server built as an external binary (138 s).
 
 Three agents were stopped by the coordinator to stay inside the limit. Nothing of theirs is merged. To resume:
 
@@ -289,3 +289,22 @@ Three agents were stopped by the coordinator to stay inside the limit. Nothing o
 Milestones 5 to 7: a task breakdown is at `<worktrees>/briefs/m5-m7-breakdown.md` (outside the repository). Tasks M5-0 (schema contract), M5-1 (foundation migrations), M5-2 (fake Auth v2), the M5-10 library and the M5-8 fixtures can start now with no file overlap. Its proposed defaults for open questions have not been accepted or logged as decisions yet; re-authentication on sensitive actions is outside the owner's auth scope and should be logged as unmet unless the owner says otherwise.
 
 Still to run after the B2 step 5 merge: `CONTRACT_TARGET=external-current go test ./tests/contract/` and the three QA commands on the review branch.
+
+## Resumed 14 Dec 2026
+
+Relaunched: the independent review of B2 step 5 (`sr/m4-b2-lifecycle-clean`), the framework qualification on its existing worktree, and F2 dead code and `lib/`. Started Milestone 5: M5-0 schema contract and interface disposition (`sr/m5-schema-contract`, two documents) and M5-2 fake Auth provider v2 (`sr/m5-fake-auth`, new directory `backend/tests/fake-auth/`).
+
+### Coordinator decisions for Milestone 5, taken without the owner
+
+The breakdown at `<worktrees>/briefs/m5-m7-breakdown.md` lists twenty open questions (Q1 to Q20) with a conservative default for each. All defaults are accepted except Q6. The ones with the widest effect:
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| Where the new schema lives | A separate local database, `public` schema, with an `auth` stub. Migrations in a new `backend/migrations/` directory in numbered blocks per task. No expand and contract against old tables and no dual write. Hosted placement is a rollout decision and is unverified. | The handoff says to rebuild beside the old schema and never point an old binary at the new database. |
+| Source of verified staff identity links | The identity importer takes an explicit synthetic input file. Links are never derived from names, emails or old tables. | The current schema has no staff table and no verified link. This is a real gap for any rollout and needs the owner. |
+| Server session limit values | Idle 10 minutes of non-background activity, absolute 12 hours, both configurable, tested with an injected clock. | The documents give no server values; 10 minutes matches the client lock in D29. |
+| Re-authentication on sensitive actions (Q6) | Not built. Recorded as an unmet delivery item. | The owner limited auth hardening to origin and anti-forgery checks and server idle and absolute limits. A token-age check would widen that scope. |
+| Frozen defects outside the owner's auth scope | Fix those the new data model removes (name hash, planner identifiers, unauthenticated device redeem, public schematic maker). Leave sign-up enumeration, outage mapped to 401 and recovery counters as documented risks. | Same scope decision. |
+| Capabilities with no inventory number | Rows X1 to X5 added to the inventory: privacy lifecycle, names handoff, workspace switching, RTK pilot, second-program proof. | The handoff asks for every capability to be tracked. |
+| Golden changes from intended behaviour changes | Each lands with an entry in `docs/swimming-rebuild/interface-disposition.md` and the golden update in the same reviewed commit. | Keeps the frozen contract honest once behaviour changes on purpose. |
+| First administrator setup | Built and tested against a synthetic account only. The script refuses any database without the disposable prefix. | The handoff forbids a real appointment but requires the path. |
