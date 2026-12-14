@@ -1,0 +1,138 @@
+package guard
+
+import (
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Options configures a Guard.
+type Options struct {
+	AllowedOrigins []string // exact, normalised (config.ParseOrigins)
+	Key            []byte   // HMAC key of the session envelope
+	Idle, Absolute time.Duration
+	Now            func() time.Time // nil means time.Now
+}
+
+// Guard wraps handlers with the origin rule, the session limits and the
+// response hygiene (no-store, envelope cookie).
+type Guard struct {
+	origins        map[string]bool
+	key            []byte
+	idle, absolute time.Duration
+	now            func() time.Time
+}
+
+// New builds a Guard.
+func New(o Options) *Guard {
+	g := &Guard{origins: map[string]bool{}, key: o.Key, idle: o.Idle, absolute: o.Absolute, now: o.Now}
+	for _, s := range o.AllowedOrigins {
+		g.origins[s] = true
+	}
+	if g.now == nil {
+		g.now = time.Now
+	}
+	return g
+}
+
+type class int
+
+const (
+	classDefault class = iota
+	classSignIn        // sign-in and sign-up: establish a session
+	classSignOut
+	classRecovery   // pre-authentication recovery steps
+	classBackground // the background refresh: checked, never counted as activity
+	classTablet     // bearer-only tablet routes
+)
+
+// classify is by exact path and method. The two tablet routes are the only
+// bearer-only routes of the API (they authenticate with the tablet's grant
+// token and the server's service key, never with a browser session).
+func classify(r *http.Request) class {
+	p := r.URL.Path
+	switch {
+	case r.Method == http.MethodPost && (p == "/api/auth/sign-in" || p == "/api/auth/sign-up"):
+		return classSignIn
+	case r.Method == http.MethodPost && p == "/api/auth/sign-out":
+		return classSignOut
+	case strings.HasPrefix(p, "/api/auth/recovery/"):
+		return classRecovery
+	case r.Method == http.MethodGet && p == "/api/auth/session":
+		return classBackground
+	case (r.Method == http.MethodGet && p == "/api/device-results") || (r.Method == http.MethodPost && p == "/api/device-results/upload"):
+		return classTablet
+	}
+	return classDefault
+}
+
+func hasBearer(r *http.Request) bool {
+	a := r.Header.Get("Authorization")
+	return len(a) > len("Bearer ") && strings.EqualFold(a[:len("Bearer ")], "Bearer ")
+}
+
+// Wrap returns next behind the guard.
+func (g *Guard) Wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { g.serve(next, w, r) })
+}
+
+func (g *Guard) serve(next http.Handler, w http.ResponseWriter, r *http.Request) {
+	cl := classify(r)
+	gw := &writer{ResponseWriter: w, g: g, r: r, cl: cl}
+
+	if cl == classTablet {
+		// Bearer-only: no origin rule (nothing ambient to forge) but only when the
+		// bearer is present, and never any cookie: the Cookie header is removed so
+		// a browser session cannot be the authority of these routes.
+		if !hasBearer(r) && unsafeMethod(r.Method) && hasCookie(r, AccessCookie, RefreshCookie, RecoveryCookie, SessionCookie) && !originAllowed(r, g.origins) {
+			gw.forbiddenOrigin()
+			return
+		}
+		r2 := r.Clone(r.Context())
+		r2.Header.Del("Cookie")
+		next.ServeHTTP(gw, r2)
+		return
+	}
+
+	// Origin: every unsafe request that carries a cookie (ambient authority), and
+	// sign-in, sign-up, sign-out and recovery even without one (login CSRF).
+	if unsafeMethod(r.Method) &&
+		(cl == classSignIn || cl == classSignOut || cl == classRecovery || hasCookie(r, AccessCookie, RefreshCookie, RecoveryCookie, SessionCookie)) &&
+		!originAllowed(r, g.origins) {
+		gw.forbiddenOrigin()
+		return
+	}
+
+	switch cl {
+	case classSignIn, classRecovery, classSignOut:
+		// These replace or end a session; stale cookies must not block them.
+	default:
+		if hasCookie(r, AccessCookie, RefreshCookie) {
+			c, err := r.Cookie(SessionCookie)
+			var env envelope
+			if err == nil {
+				env, err = g.open(c.Value)
+			}
+			if err == nil {
+				err = g.check(env, g.now())
+			}
+			if err == nil {
+				if at, e := r.Cookie(AccessCookie); e == nil && env.PS != "" {
+					if sid := providerSessionID(at.Value); sid != env.PS {
+						err = errEnvelope
+					}
+				}
+			}
+			if err != nil {
+				gw.expire()
+				return
+			}
+			gw.env, gw.haveEnv = env, true
+		}
+	}
+	next.ServeHTTP(gw, r)
+}
+
+func secure(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
