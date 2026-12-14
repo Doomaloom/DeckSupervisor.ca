@@ -1,6 +1,6 @@
 import type { WorkoutSection, WorkoutSet } from "../../../../../shared/workouts/workout";
 import activityCatalog from "../../../../../workflows/swimming/curriculum/activities.json";
-export type WorkoutPreset = {
+type WorkoutPreset = {
     id: string;
     title: string;
     section: WorkoutSection;
