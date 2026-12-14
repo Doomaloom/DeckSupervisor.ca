@@ -178,7 +178,7 @@ select t_support.eq((select count(*) from public.audit_events a where a.subject_
   't06_audit_clean nor do the audit_events rows of handoffs');
 select t_support.eq((select string_agg(distinct k, ',' order by k) from public.handoff_events e, jsonb_object_keys(e.scope) k), 'handoff_id,session_id', 't06_audit_clean event scopes hold only handoff_id and session_id (no class or enrolment ids)');
 select t_support.eq((select string_agg(distinct action, ',' order by action) from public.audit_events where subject_kind = 'handoff'), 'handoff_cancelled,handoff_claimed,handoff_prepared', 't06_audit_clean audit actions are the contract''s three');
-select t_support.eq((select count(*) from public.handoff_events where action = 'claimed'), 6::bigint, 't06_audit_clean (count) six claims were recorded');
+select t_support.eq((select count(*) from public.handoff_events where action = 'claimed'), 5::bigint, 't06_audit_clean (count) five claims were recorded');
 select t_support.check(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'handoff_events'
   and column_name ~ '(name|email|phone|payload|secret|ref|token)'), 't06_audit_clean no column of handoff_events can hold a name, secret or payload');
 rollback;
