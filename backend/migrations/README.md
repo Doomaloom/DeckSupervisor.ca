@@ -34,7 +34,13 @@ bash scripts/db-build.sh --host /path/to/socket-dir --port 55441 --user postgres
 | --- | --- | --- |
 | Database name must start with the disposable prefix | `swimtest_` | `--db-prefix PREFIX` for another prefix; `--allow-non-disposable` for any name (hosted use; deliberate, never in CI) |
 | Port 5432 refused; a missing port is an error, never an implicit 5432 | on | `--allow-port-5432` |
-| Only unix sockets (a host that is not a path starting with `/` is refused) | on | `--allow-tcp` |
+| Only unix sockets (a host that is not a path starting with `/` is refused); a host is always required and always passed to psql | on | `--allow-tcp` |
+| Port must be plain digits (at most five) and, read as a number, not 5432 (`05432` is refused too) | on | `--allow-port-5432` |
+| `--db-prefix` of fewer than 6 characters is refused | on | none |
+| libpq variables that redirect a connection (`PGHOSTADDR`, `PGSERVICE`, `PGSERVICEFILE`, `PGSYSCONFDIR`, `PGOPTIONS`, `PGTARGETSESSIONATTRS`, `PGLOADBALANCEHOSTS`) are cleared at the top | on | none |
+| One run at a time per database: a session advisory lock (`hashtext('swimming-rebuild:db-build')`) is held for the whole run; a second run waits, then finds nothing to do | on | none (not taken by `--dry-run`) |
+
+The auth stub is applied in one transaction (a stub that fails half way leaves no `auth` schema).
 
 The first-admin step (`public.provision_central_admin`, owner only) has a matching rule that is NOT
 implemented in SQL: the setup script that calls it must refuse to run unless the database name
@@ -58,12 +64,14 @@ the temp dir, port 55441). The temp dir and server are removed on every exit pat
 5. upgrade test: first K files (default K = 4, `--upgrade-k`), synthetic rows
    (`upgrade_before.sql`), the remaining files, assertions (`upgrade_after.sql`);
 6. replay test: second build is a no-op; a tampered ledger checksum and an edited file are refused;
-7. negative controls (`backend/tests/schema/t01_negative_controls.sh`): 21 deliberately weakened
+7. negative controls (`backend/tests/schema/t01_negative_controls.sh`): 41 deliberately weakened
    guards, each must make a named assertion fail.
 
 A `t*.sql` file that prints no `PASS:` line counts as a failure (assertions must be seen to run).
 Test helpers: `t_support.world()` builds admin, programmers, staff and links through the real RPCs;
-`as_user/as_anon/as_service/as_owner` switch persona; `check`, `eq`, `denies(sql, sqlstate, label)`.
+`as_user/as_anon/as_service/as_owner` switch persona; `check`, `eq`,
+`denies(sql, sqlstate, label [, message_fragment])`. Guard-specific cases pass the fragment too, so a
+different 42501 (a missing grant, a row-level refusal) cannot satisfy them.
 
 ## Number blocks and owners
 
@@ -104,6 +112,119 @@ without edits and the `final_*` audits apply to their objects too.
 * The migration owner must be a superuser or hold `BYPASSRLS` (as `postgres` does on Supabase): the
   definer functions and the runner write tables that have `FORCE ROW LEVEL SECURITY` and no policy
   for the owner. `service_role` is `BYPASSRLS` and is granted `SELECT` only where the contract says.
+
+## Access rules in one place
+
+### Helper predicates and who may call them
+
+Policies and invoker code never take an account id or a timestamp from the caller. Two kinds of
+function exist in `app_private`:
+
+* parameterised predicates (`is_central_admin(account)`, `staff_for_account`, `has_staff_role`,
+  `manages`, `manages_family`, `manages_place`, `has_scope_in_program`, `can_see_staff_role`, ...,
+  and the `p_at` forms): executable by the owner and `service_role` only. An authenticated caller
+  who could call them could ask about other people's roles, bans or scopes, or about other moments;
+* zero-argument or object-only wrappers bound to `auth.uid()` and `clock()` (`me_usable`,
+  `me_confirmed`, `me_is_admin`, `me_staff`, `me_programmer_role(program)`,
+  `me_has_scope_in_program(program)`, `me_manages_place(centre, family)`, `me_owns_scope`,
+  `me_can_see_staff_role`, `me_covers_staff`, `me_manages_team_centre`) plus `is_team_owner`,
+  `is_team_member` and `can_read_audit`, which already bind `auth.uid()`.
+
+`t01_60_review_fixes.sql` carries the catalog rule: no function executable by `authenticated` takes
+an account-id or timestamp parameter unless it is on an explicit allow-list with a reason
+(`admin_link_staff_account`, `add_management_scope`, `add_regular_list_member`,
+`create_team_invite`, `remove_team_member`, `register_recovery_grant`, `can_read_audit`; each checks
+its caller inside or only binds a future expiry).
+
+### SELECT policies (every policy that reads another person's data)
+
+| Table | Who sees which rows |
+| --- | --- |
+| `profiles`, `account_roles` | own row, while the account is usable |
+| `staff` | own row (through the active link), and the row of ACTIVE PART-TIME staff who are on a regular list covered by an active scope of the caller (`covers_staff`). Columns are limited to `id, display_name, employment_status, active, created_at, updated_at`: `staff_ref` and `source` are never readable through the table; the caller's own full record is `my_staff_record()` |
+| `staff_identity_links` | own ACTIVE link only. The admin lists all links of a record with `admin_list_staff_links` (ids, state, timestamps; no email) |
+| `staff_identity_link_holds` | central admin only; resolved through the audited `resolve_identity_hold` (no direct update) |
+| `staff_regular_lists` | the listed staff member's own entries, and entries whose place an active scope of the caller covers. Written only by `add_regular_list_member` / `remove_regular_list_member` |
+| `staff_roles`, `supervisor_designations` | central admin; the holder (through the link); for a supervisor row, the programmer whose own scope made the designation. A regular list never makes an appointment visible |
+| `management_scopes` | central admin; the holder of the scope's appointment |
+| `audit_events` | own actions; central admin; a programmer whose active scope matches the row's program and centre or family |
+| `teams`, `team_centres`, `team_members` | owner (still a programmer) and members |
+| `team_invites` | the invitee, and the Team's owner |
+| `password_recovery_grants` | own rows |
+
+`covers_staff` is used in exactly one policy (`staff_select`) and only exposes the basic identity
+columns above. Role, scope and designation visibility derives only from the reader's own scope over
+the place where the appointment applies, or from being the subject.
+
+### Regular lists
+
+`add_regular_list_member(staff, centre, family, effective_to)` accepts only ACTIVE PART-TIME staff, requires an
+active scope of the caller over the centre or family, and answers every refusal (unknown staff,
+full-time staff, inactive staff, a place outside the caller's scopes, an unknown centre) with the
+same `42501 not allowed`, so it is no existence probe. Additions and removals are audited
+(`regular_list_added`, `regular_list_removed`, scope = program and place).
+
+### Offboarding is never deletion
+
+`staff_identity_links.account_id` is `ON DELETE RESTRICT` and the profile and auth rows cannot be
+deleted once an account was ever linked (pinned by `t01_account_deletion_restricted`). To offboard
+someone: ban the account (`banned_until`) and retire the link with `employment_ended` or
+`account_closed`. Retiring with either reason ends that staff record's appointments, scopes and
+designations in the same transaction, with audit rows. A staff record that was linked before and
+still holds an appointment is never relinked: `admin_link_staff_account` raises 55000 and the
+importer records a hold with reason `staff_has_appointments`.
+
+### Rate limiting and lookups
+
+* `search_part_time_staff` needs an active programmer appointment AND an active scope in the program,
+  matches the whole display name or one whole word of it (case-insensitive, at least 3 characters)
+  and returns at most 25 rows. `create_team` and `lookup_account('team_invite')` need the same.
+  Rate limiting of these calls is the Go layer's job; nothing in SQL counts calls.
+* `lookup_account('session_link')` calls `app_private.session_responsible(uuid, uuid, timestamptz)`
+  with three arguments, the third being `app_private.clock()`, to match the signature the schedule
+  block registers. Until that function and `public.sessions` exist it denies.
+* Recovery grants: at most 5 pending per account; registering an id that already exists (for any
+  account) returns exactly like a fresh registration and writes nothing; `claim` and `finish` need a
+  usable account.
+
+## Deviations from the contract (kept complete)
+
+Everything below differs from or goes beyond `docs/swimming-rebuild/schema-contract.md`. The
+coordinator amends the contract; nothing here edits it.
+
+1. `admin_setup` and its closing trigger live in 0003 (the account-role guard must find it at first insert).
+2. Helper functions beyond the contract's list: `manages_place`, `owns_scope`, `covers_staff`,
+   `can_see_staff_role`, `can_read_audit`, `program_managing_place`, `has_scope_in_program`,
+   `staff_has_active_appointment` and the `me_*` wrappers (see above).
+3. `can_read_profile` (contract D21 list) was removed: nothing used it and Team owners read members
+   only through the Team RPCs.
+4. New RPCs not in the contract: `my_staff_record`, `add_regular_list_member`,
+   `remove_regular_list_member`, `resolve_identity_hold`, `admin_list_staff_links`.
+5. `staff`: authenticated has column-level SELECT only (no `staff_ref`, no `source`); the contract
+   allows reading the staff row of anyone in the caller's scopes and the own row.
+6. `staff_regular_lists`: no direct insert, update or delete grant for authenticated; two audited RPCs.
+7. `staff_identity_link_holds`: no direct update grant; `resolve_identity_hold` is audited. A hold
+   cannot have `resolved_by_account_id` without `resolved_at`.
+8. `is_central_admin` also requires a confirmed email (like every shared-access predicate), and
+   `my_capabilities` lists `central_admin` only for such an account.
+9. `search_part_time_staff`, `create_team` and `lookup_account('team_invite')` need an active scope
+   in the program, not just the programmer appointment; search is exact-term.
+10. Team centres (`create_team` and direct inserts into `team_centres`) must lie inside the owner's
+    active scopes of the Team's program.
+11. Hold reason `staff_has_appointments` was added; retiring a link with `employment_ended` or
+    `account_closed` ends the staff record's appointments.
+12. `staff_roles` and `management_scopes`: update guards (identity columns immutable, a revoked row is
+    final) and delete guards (never deleted), equal in strictness to the insert guards.
+13. `end_management_scope` validates its reason but does not store it (no column);
+    `revoke_designation` validates and always stores `citywide_revocation`.
+14. `lookup_account('session_link')` uses the three-argument `session_responsible`.
+15. `register_recovery_grant` caps pending grants at 5 and treats a duplicate id as a no-op;
+    `claim`/`finish` require a usable account.
+16. Parameterised helper predicates are not executable by `authenticated`.
+17. The runner takes a build lock, clears libpq redirect variables and refuses a short prefix, a
+    zero-padded 5432 and a missing host (all guards beyond the contract's runner description).
+18. `my_capabilities`, `update_my_profile` and `my_staff_record` read through the caller's own policies
+    or their own checks; `my_capabilities` is an invoker function.
 
 ## Known behaviour worth knowing
 

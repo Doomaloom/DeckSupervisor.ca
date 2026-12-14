@@ -7,13 +7,13 @@ select t_support.world();
 
 -- ---- admin tools are central-admin only -----------------------------------------------------------
 select t_support.as_user(t_support.uid(2));   -- programmer
-select t_support.denies($$select public.admin_upsert_staff('S-900', 'Nobody', 'part_time')$$, '42501', 't01_link_requires_confirmed_account a programmer cannot create staff');
-select t_support.denies($$select public.admin_link_staff_account(t_support.id('staff8'), t_support.uid(5))$$, '42501', 't01_link_requires_confirmed_account a programmer cannot link accounts');
-select t_support.denies($$select public.admin_retire_staff_link(t_support.id('link8'), 'error')$$, '42501', 't01_link_requires_confirmed_account a programmer cannot retire links');
+select t_support.denies($$select public.admin_upsert_staff('S-900', 'Nobody', 'part_time')$$, '42501', 't01_link_requires_confirmed_account a programmer cannot create staff', 'central admin only');
+select t_support.denies($$select public.admin_link_staff_account(t_support.id('staff8'), t_support.uid(5))$$, '42501', 't01_link_requires_confirmed_account a programmer cannot link accounts', 'central admin only');
+select t_support.denies($$select public.admin_retire_staff_link(t_support.id('link8'), 'error')$$, '42501', 't01_link_requires_confirmed_account a programmer cannot retire links', 'central admin only');
 select t_support.as_user(t_support.uid(5));   -- plain instructor
-select t_support.denies($$select public.admin_upsert_staff('S-900', 'Nobody', 'part_time')$$, '42501', 't01_link_requires_confirmed_account an instructor cannot create staff');
+select t_support.denies($$select public.admin_upsert_staff('S-900', 'Nobody', 'part_time')$$, '42501', 't01_link_requires_confirmed_account an instructor cannot create staff', 'central admin only');
 select t_support.as_anon();
-select t_support.denies($$select public.admin_upsert_staff('S-900', 'Nobody', 'part_time')$$, '42501', 't01_link_requires_confirmed_account anon cannot create staff');
+select t_support.denies($$select public.admin_upsert_staff('S-900', 'Nobody', 'part_time')$$, '42501', 't01_link_requires_confirmed_account anon cannot create staff', 'permission denied');
 select t_support.as_owner();
 
 -- ---- links: confirmed, enabled, one active per staff and per account --------------------------------------
@@ -52,18 +52,18 @@ select t_support.eq((select verified_via from public.staff_identity_links where 
 select t_support.eq((select count(*) from public.audit_events where action = 'staff_linked'), 5::bigint, 't01 every link wrote one audit row (5 world links)');
 
 -- ---- staff guard ---------------------------------------------------------------------------------------
-select t_support.denies($$update public.staff set staff_ref = 'X' where id = t_support.id('staff4')$$, '42501', 't01 staff_ref is immutable');
-select t_support.denies($$update public.staff set source = 'import' where id = t_support.id('staff4')$$, '42501', 't01 staff source is immutable');
+select t_support.denies($$update public.staff set staff_ref = 'X' where id = t_support.id('staff4')$$, '42501', 't01 staff_ref is immutable', 'immutable');
+select t_support.denies($$update public.staff set source = 'import' where id = t_support.id('staff4')$$, '42501', 't01 staff source is immutable', 'immutable');
 select t_support.denies($$update public.staff set employment_status = 'full_time' where id = t_support.id('staff4')$$, '42501',
-  't01 employment_status cannot be updated directly, not even by the owner');
+  't01 employment_status cannot be updated directly, not even by the owner', 'only through admin_upsert_staff');
 select t_support.as_user(t_support.uid(4));
 select t_support.denies($$update public.staff set employment_status = 'full_time' where id = t_support.id('staff4')$$, '42501',
-  't01 a profile owner cannot change employment through the table');
+  't01 a profile owner cannot change employment through the table', 'permission denied');
 select t_support.denies($$update public.staff_identity_links set retired_at = now(), retired_reason = 'error' where account_id = t_support.uid(4)$$, '42501',
   't01 a profile owner cannot change the staff link through the table');
 select t_support.denies($$insert into public.staff (staff_ref, display_name, employment_status, source) values ('Z', 'Z', 'full_time', 'admin_tool')$$, '42501',
   't01 a client cannot insert staff');
-select t_support.denies($$select public.admin_upsert_staff('S-004', 'Staff 4', 'full_time')$$, '42501', 't01 a profile owner cannot change employment through an RPC');
+select t_support.denies($$select public.admin_upsert_staff('S-004', 'Staff 4', 'full_time')$$, '42501', 't01 a profile owner cannot change employment through an RPC', 'central admin only');
 select t_support.as_user(t_support.uid(1));
 select t_support.eq(public.admin_upsert_staff('S-004', 'Staff 4', 'part_time'), t_support.id('staff4'), 't01 admin_upsert_staff is idempotent for unchanged data');
 select t_support.eq((select count(*) from public.audit_events where action in ('staff_updated')), 0::bigint, 't01 an unchanged upsert writes no audit row');
@@ -154,10 +154,10 @@ select t_support.eq((select count(*) from public.staff_identity_links where impo
 select t_support.eq((select count(*) from public.audit_events where action = 'staff_link_held'), 7::bigint, 't01 each hold audited once, replay adds none');
 -- Importer is service_role only.
 select t_support.as_user(t_support.uid(1));
-select t_support.denies($$select public.begin_identity_import(repeat('b', 64))$$, '42501', 't01 even the central admin cannot run the importer');
-select t_support.denies($$select public.import_staff_link(t_support.id('run'), 'x', 'x', 'part_time', 'supabase_auth', 'x', null, now())$$, '42501', 't01 authenticated cannot call import_staff_link');
+select t_support.denies($$select public.begin_identity_import(repeat('b', 64))$$, '42501', 't01 even the central admin cannot run the importer', 'permission denied');
+select t_support.denies($$select public.import_staff_link(t_support.id('run'), 'x', 'x', 'part_time', 'supabase_auth', 'x', null, now())$$, '42501', 't01 authenticated cannot call import_staff_link', 'permission denied');
 select t_support.as_anon();
-select t_support.denies($$select public.begin_identity_import(repeat('b', 64))$$, '42501', 't01 anon cannot run the importer');
+select t_support.denies($$select public.begin_identity_import(repeat('b', 64))$$, '42501', 't01 anon cannot run the importer', 'permission denied');
 select t_support.as_service();
 select t_support.denies($$select * from public.identity_import_runs$$, '42501', 't01 service_role has no direct table access to import runs');
 select t_support.denies($$select * from public.staff_identity_link_holds$$, '42501', 't01 service_role has no direct access to holds');

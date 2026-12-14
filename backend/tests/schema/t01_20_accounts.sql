@@ -45,14 +45,14 @@ select t_support.eq((select count(*) from public.account_roles where account_id 
 -- ---- no client write path to roles and profiles ----------------------------------------------
 select t_support.as_user(t_support.uid(11));
 select t_support.denies($$insert into public.account_roles (account_id, role_code, source) values (t_support.uid(11), 'central_admin', 'setup')$$,
-  '42501', 't01_first_public_signup_never_admin a client cannot insert account_roles');
+  '42501', 't01_first_public_signup_never_admin a client cannot insert account_roles', 'permission denied');
 select t_support.denies($$update public.account_roles set role_code = 'central_admin' where account_id = t_support.uid(11)$$,
-  '42501', 't01_first_public_signup_never_admin a client cannot update account_roles');
+  '42501', 't01_first_public_signup_never_admin a client cannot update account_roles', 'permission denied');
 select t_support.denies($$insert into public.profiles (id, email) values (gen_random_uuid(), 'x@example.test')$$,
-  '42501', 't01 a client cannot insert profiles');
-select t_support.denies($$delete from public.profiles where id = t_support.uid(11)$$, '42501', 't01 a client cannot delete profiles');
+  '42501', 't01 a client cannot insert profiles', 'permission denied');
+select t_support.denies($$delete from public.profiles where id = t_support.uid(11)$$, '42501', 't01 a client cannot delete profiles', 'permission denied');
 select t_support.denies($$select public.provision_central_admin(t_support.uid(11), now() + interval '1 day')$$,
-  '42501', 't01_first_public_signup_never_admin an ordinary account cannot call provision_central_admin');
+  '42501', 't01_first_public_signup_never_admin an ordinary account cannot call provision_central_admin', 'permission denied');
 select t_support.denies($$select app_private.ensure_account_baseline(t_support.uid(11), 'signup')$$, '42501', 't01 ensure_account_baseline is not callable by clients');
 select t_support.as_anon();
 select t_support.denies($$select public.provision_central_admin(t_support.uid(11), now() + interval '1 day')$$,
