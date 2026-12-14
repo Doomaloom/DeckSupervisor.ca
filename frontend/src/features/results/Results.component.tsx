@@ -17,7 +17,7 @@ import {openAttendancePrintWindow} from '../../workflows/swimming/print/attendan
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {AttendancePrintItem,CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
 import {compareStudentNames} from '../decksupervisor/Rosters/utils';
-import {inputClass,selectClass} from '../decksupervisor/Rosters/constants';
+import {inputClass,selectClass} from '../../shared/components/formStyles';
 import {buildBatch,buildCompletedBatch,buildCompletedClass,buildReportCards,type CompletedClassInput,type PrintBatch} from './completedPrint';
 import {buildReportCardHtml,printReportCards,reportCardMap} from '../../workflows/swimming/report-cards/reportCards';
 import {RecordValue,StudentProgressModal} from './StudentProgressModal';

@@ -2,7 +2,6 @@
   "note": "Initial dependency-direction violations. Entries may only be removed, never added. Regenerate with --write-baseline after fixing.",
   "rules": {
     "neutral-to-feature": [
-      "shared/levels/formatLevelName.ts → features/decksupervisor/Rosters/constants.ts (static)",
       "shared/session-management/hooks/restoreClassLevel.test.ts → features/decksupervisor/Rosters/utils.ts (static)"
     ],
     "neutral-ui-to-feature": [
@@ -12,8 +11,6 @@
     "cross-workspace": [
       "features/instructor/Attendance/Attendance.component.tsx → features/results/Results.component.tsx (static)",
       "features/instructor/Attendance/Attendance.test.tsx → features/results/Results.component.tsx (mock)",
-      "features/results/MarkReportCardModal.tsx → features/decksupervisor/Rosters/constants.ts (static)",
-      "features/results/PrintOptionsModal.tsx → features/decksupervisor/Rosters/constants.ts (static)",
       "features/results/Results.audit.test.tsx → features/decksupervisor/DeviceExport/fixtures.ts (static)",
       "features/results/Results.audit.test.tsx → features/decksupervisor/DeviceExport/services/exportPackage.ts (static)",
       "features/results/Results.audit.test.tsx → features/decksupervisor/DeviceExport/services/exportStorage.ts (static)",
@@ -26,7 +23,6 @@
       "features/results/Results.component.tsx → features/decksupervisor/DeviceExport/services/loadExportCourses.ts (static)",
       "features/results/Results.component.tsx → features/decksupervisor/DeviceExport/services/resultRegistry.ts (static)",
       "features/results/Results.component.tsx → features/decksupervisor/Print/utils/printPayloads.ts (static)",
-      "features/results/Results.component.tsx → features/decksupervisor/Rosters/constants.ts (static)",
       "features/results/Results.component.tsx → features/decksupervisor/Rosters/utils.ts (static)",
       "features/results/Results.component.tsx → features/instructor/session/InstructorSessionContext.tsx (static)",
       "features/results/Results.guest.test.tsx → features/decksupervisor/DeviceExport/fixtures.ts (static)",
@@ -43,7 +39,6 @@
       "features/results/Results.sync.characterization.test.tsx → features/decksupervisor/DeviceExport/services/resultRegistry.ts (static)",
       "features/results/Results.test.tsx → features/decksupervisor/DeviceExport/fixtures.ts (static)",
       "features/results/Results.test.tsx → features/decksupervisor/DeviceExport/services/loadExportCourses.ts (mock)",
-      "features/results/ResultsClassCard.tsx → features/decksupervisor/Rosters/constants.ts (static)",
       "features/results/deviceIdentity.characterization.test.ts → features/decksupervisor/DeviceExport/services/exportPackage.ts (static)",
       "features/results/deviceIdentity.characterization.test.ts → features/decksupervisor/DeviceExport/services/exportStorage.ts (static)",
       "features/results/deviceIdentity.characterization.test.ts → features/decksupervisor/DeviceExport/services/resultRegistry.ts (static)",

@@ -1,4 +1,4 @@
-import { touchInputClass } from "../constants";
+import { touchInputClass } from "../../../../shared/components/formStyles";
 
 import { dayNames } from "../../../../shared/schedule/constants";
 

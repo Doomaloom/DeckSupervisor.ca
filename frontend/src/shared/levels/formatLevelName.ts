@@ -1,4 +1,4 @@
-import { levelOptionGroups } from "../../features/decksupervisor/Rosters/constants";
+import { levelOptionGroups } from "./levelOptions";
 
 const labelByCompactValue = new Map(
     levelOptionGroups.flatMap((group) =>

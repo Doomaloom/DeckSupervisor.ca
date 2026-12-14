@@ -1,5 +1,5 @@
 import { dayNames } from "../../../../shared/schedule/constants";
-import { inputClass, selectClass } from "../../Rosters/constants";
+import { inputClass, selectClass } from "../../../../shared/components/formStyles";
 import type { RosterGroup } from "../../Rosters/types";
 
 type FullTimeRosterItem = {

@@ -8,7 +8,7 @@ import type {FixContext} from './oddities';
 import {currentCardTicks,levelCriteria,planCardMarks,type CardMarkPlan} from './cardMarking';
 import {AttendanceDays,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
 import {levelName,outcomeLevels,outcomeOf,planOutcome,recommendedLevel,sameOutcome,type Outcome} from './outcomes';
-import {selectClass} from '../decksupervisor/Rosters/constants';
+import {selectClass} from '../../shared/components/formStyles';
 
 const boxClass='h-5 w-5 shrink-0';
 const rowClass='flex min-h-11 items-start gap-2 rounded-lg px-2 py-1 text-sm';
