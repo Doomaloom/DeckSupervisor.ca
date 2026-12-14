@@ -2,7 +2,7 @@ import React from "react";
 
 import type { BooleanFormatOptionKey, FormatOptions, MasterlistAlphabeticalNameBasis, MasterlistLayout, } from "../../../../types/app";
 
-export type Day1Options = {
+type Day1Options = {
     schematicCoverPage: boolean;
     highlightInstructorName: boolean;
     customMasterlistFormat: boolean;

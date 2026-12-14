@@ -40,9 +40,9 @@ import { fetchBlankPdf, fetchMasterlistPdf, fetchMasterlistPreviewPdf, fetchSche
 
 import { buildDateRangeLabel, buildMasterlistRequestBody, buildSessionTitle, buildWeeksLabel, } from "./utils/printPayloads";
 
-export const MASTERLIST_FONT_SIZE_MIN = 8;
+const MASTERLIST_FONT_SIZE_MIN = 8;
 
-export const MASTERLIST_FONT_SIZE_MAX = 18;
+const MASTERLIST_FONT_SIZE_MAX = 18;
 
 export const SCHEMATIC_SCALE_MIN = 60;
 
@@ -50,13 +50,13 @@ export const SCHEMATIC_SCALE_MAX = 120;
 
 export const SCHEMATIC_SCALE_STEP = 5;
 
-export const clampMasterlistFontSize = (value: number) =>
+const clampMasterlistFontSize = (value: number) =>
     Math.min(
         MASTERLIST_FONT_SIZE_MAX,
         Math.max(MASTERLIST_FONT_SIZE_MIN, Math.round(value)),
     );
 
-export const clampSchematicScalePercent = (value: number) => {
+const clampSchematicScalePercent = (value: number) => {
     if (!Number.isFinite(value)) {
         return 100;
     }
@@ -68,7 +68,7 @@ export const clampSchematicScalePercent = (value: number) => {
     );
 };
 
-export type BlockedPrintJob = {
+type BlockedPrintJob = {
     jobLabel: string;
     filename?: string;
     pdfBlob?: Blob;

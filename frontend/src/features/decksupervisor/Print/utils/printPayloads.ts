@@ -40,7 +40,7 @@ type MasterlistRosterPayload = {
     students: MasterlistStudentPayload[];
 };
 
-export type SchematicPdfPayload = {
+type SchematicPdfPayload = {
     orientation: "portrait" | "landscape";
     scalePercent?: number;
     title: string;
@@ -63,7 +63,7 @@ export type SchematicPdfPayload = {
     rotateCounterClockwise90?: boolean;
 };
 
-export type MasterlistPdfPayload = {
+type MasterlistPdfPayload = {
     rosters: MasterlistRosterPayload[];
     options: FormatOptions;
     sessionName: string;
@@ -72,7 +72,7 @@ export type MasterlistPdfPayload = {
     sessionProgressLabel?: string;
 };
 
-export type SchematicPrefetchPayload = {
+type SchematicPrefetchPayload = {
     requestKey: string;
     payload: SchematicPdfPayload;
 };
@@ -133,14 +133,14 @@ function applyExtractedStudentCounts(sessionId: string, day: string) {
     });
 }
 
-export const formatGeneratedDate = (date: Date) =>
+const formatGeneratedDate = (date: Date) =>
     date.toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
     });
 
-export const getSessionWeek = (startDate: string, now = new Date()) => {
+const getSessionWeek = (startDate: string, now = new Date()) => {
     if (!startDate) {
         return null;
     }
@@ -153,7 +153,7 @@ export const getSessionWeek = (startDate: string, now = new Date()) => {
     return week < 1 ? 1 : week;
 };
 
-export const formatMonthDay = (value: string) => {
+const formatMonthDay = (value: string) => {
     if (!value) {
         return "";
     }
@@ -314,7 +314,7 @@ export function buildMasterlistProgressLabel(
     return `Lesson Day ${lessonDay}`;
 }
 
-export function buildRosterGroupsForPrint(
+function buildRosterGroupsForPrint(
     day: string,
     sessionId?: string,
     customRostersOverride?: CustomRoster[],

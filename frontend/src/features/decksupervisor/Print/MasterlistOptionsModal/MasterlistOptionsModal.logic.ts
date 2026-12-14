@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 
 import type { BooleanFormatOptionKey, FormatOptions, MasterlistAlphabeticalNameBasis, MasterlistLayout, } from "../../../../types/app";
 
-export type MasterlistExtras = {
+type MasterlistExtras = {
     schematicCoverPage: boolean;
 };
 
@@ -33,7 +33,7 @@ export type MasterlistOptionsModalProps = {
     onPrint: () => void;
 };
 
-export type OptionsGroupKey = "cover" | "format" | "time" | "course";
+type OptionsGroupKey = "cover" | "format" | "time" | "course";
 
 export function useMasterlistOptionsModalLogic({
     open,

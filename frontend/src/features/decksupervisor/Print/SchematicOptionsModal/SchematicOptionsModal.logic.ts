@@ -1,6 +1,6 @@
 import React from "react";
 
-export type SchematicOptions = {
+type SchematicOptions = {
     highlightInstructor: boolean;
     selectedInstructor: string;
     orientation: "portrait" | "landscape";
