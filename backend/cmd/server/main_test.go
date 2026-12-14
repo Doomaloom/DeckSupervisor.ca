@@ -16,6 +16,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -64,16 +67,112 @@ func serverBinary(t *testing.T) string {
 	return binPath
 }
 
-// freePort returns a currently unused port on every interface.
-func freePort(t *testing.T) string {
-	t.Helper()
+// ---- port choice and listener ownership (Linux; degrades elsewhere) ----
+
+// reservedPorts are never chosen: they belong to other tools on the machines
+// this suite runs on.
+func reservedPort(p int) bool {
+	switch {
+	case p == 8080 || p == 5432 || p == 5193 || p == 3000:
+		return true
+	case p >= 18080 && p <= 18084, p >= 55439 && p <= 55444:
+		return true
+	}
+	return false
+}
+
+// ephemeralFloor is the first port the kernel hands out for port 0 (32768 on
+// a default Linux). Fake upstreams (httptest, ListenAndServe on :0) live at or
+// above it, so a server port chosen below it can never be one of them.
+func ephemeralFloor() int {
+	if raw, err := os.ReadFile("/proc/sys/net/ipv4/ip_local_port_range"); err == nil {
+		if f := strings.Fields(string(raw)); len(f) == 2 {
+			if lo, err := strconv.Atoi(f[0]); err == nil && lo > 0 {
+				return lo
+			}
+		}
+	}
+	return 0
+}
+
+// pickServerPort chooses a bindable port for a child server: random, below the
+// ephemeral range when that leaves room (otherwise anywhere the kernel offers).
+// It is only a candidate: another process may pick the same one, which the
+// ownership proof of the caller turns into a retry, never into a request.
+func pickServerPort() (string, error) {
+	const low = 10000
+	if floor := ephemeralFloor(); floor > low+1000 {
+		for i := 0; i < 200; i++ {
+			p := low + rand.IntN(floor-low)
+			if reservedPort(p) {
+				continue
+			}
+			l, err := net.Listen("tcp", ":"+strconv.Itoa(p))
+			if err != nil {
+				continue
+			}
+			l.Close()
+			return strconv.Itoa(p), nil
+		}
+	}
 	l, err := net.Listen("tcp", ":0")
 	if err != nil {
-		t.Fatal(err)
+		return "", err
 	}
 	defer l.Close()
-	_, port, _ := net.SplitHostPort(l.Addr().String())
-	return port
+	_, port, err := net.SplitHostPort(l.Addr().String())
+	return port, err
+}
+
+// ownsListener reports whether process pid holds a LISTENing TCP socket on
+// port. available is false when the question cannot be answered on this
+// system (no /proc, or the descriptors are not readable); callers then fall
+// back to "the child is alive" alone.
+func ownsListener(pid int, port string) (owned, available bool) {
+	want, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return false, false
+	}
+	inodes := map[string]bool{}
+	seen := false
+	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		raw, err := os.ReadFile(table)
+		if err != nil {
+			continue
+		}
+		seen = true
+		for _, line := range strings.Split(string(raw), "\n")[1:] {
+			f := strings.Fields(line)
+			if len(f) < 10 || f[3] != "0A" { // 0A = LISTEN
+				continue
+			}
+			i := strings.LastIndexByte(f[1], ':')
+			if i < 0 {
+				continue
+			}
+			if p, err := strconv.ParseUint(f[1][i+1:], 16, 16); err == nil && p == want {
+				inodes[f[9]] = true
+			}
+		}
+	}
+	if !seen {
+		return false, false
+	}
+	dir := "/proc/" + strconv.Itoa(pid) + "/fd"
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, errors.Is(err, fs.ErrNotExist) // exited: not owned, and that is an answer
+	}
+	for _, e := range entries {
+		link, err := os.Readlink(dir + "/" + e.Name())
+		if err != nil || !strings.HasPrefix(link, "socket:[") {
+			continue
+		}
+		if inodes[strings.TrimSuffix(strings.TrimPrefix(link, "socket:["), "]")] {
+			return true, true
+		}
+	}
+	return false, true
 }
 
 // syncBuffer is a bytes.Buffer safe to read while the process still writes.
@@ -141,20 +240,73 @@ func (p *proc) waitExit(t *testing.T, d time.Duration) {
 	}
 }
 
-func waitListening(t *testing.T, p *proc, port string) {
+// waitStdoutPrefix waits (up to 10 seconds) until the child's stdout starts
+// with want and fails with the last content otherwise. os/exec copies the pipe
+// in a goroutine, so the text can arrive after the port is already listening
+// or after a signal; for a live child the buffer must be polled, never read once.
+func (p *proc) waitStdoutPrefix(t *testing.T, want string) {
+	t.Helper()
+	var got string
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		got = p.stdout.String()
+		if strings.HasPrefix(got, want) {
+			return
+		}
+		if len(got) >= len(want) {
+			break // enough output to decide: it is different
+		}
+	}
+	t.Fatalf("stdout %q does not start with %q", got, want)
+}
+
+// waitListening waits until the child itself holds a LISTENing socket on port
+// (where the system can prove it) and then until the port accepts a
+// connection. A port is only a candidate: another test process may hold it (a
+// fake upstream, another copy of this test), and a request to it would reach
+// that process. It returns false when the child exited without ever listening
+// (its bind failed), so the caller can retry on another port.
+func waitListening(t *testing.T, p *proc, port string) bool {
 	t.Helper()
 	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		select {
 		case <-p.done:
-			t.Fatalf("server exited early: %v\nstdout: %s\nstderr: %s", p.err, p.stdout.String(), p.stderr.String())
+			return false
 		default:
+		}
+		if owned, proof := ownsListener(p.cmd.Process.Pid, port); proof && !owned {
+			continue
 		}
 		if c, err := net.DialTimeout("tcp", "127.0.0.1:"+port, time.Second); err == nil {
 			c.Close()
-			return
+			select {
+			case <-p.done:
+				return false
+			default:
+				return true
+			}
 		}
 	}
 	t.Fatal("server never listened")
+	return false
+}
+
+// startServing starts the binary on a freshly chosen port and returns it once
+// it listens, retrying with another port when the child lost the port to
+// another process (the server exits 0 in silence when its bind fails).
+func startServing(t *testing.T, upstream string) (*proc, string) {
+	t.Helper()
+	for attempt := 0; attempt < 10; attempt++ {
+		port, err := pickServerPort()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := start(t, port, upstream)
+		if waitListening(t, p, port) {
+			return p, port
+		}
+	}
+	t.Fatal("the server never kept a port it was given")
+	return nil, ""
 }
 
 func fakeUpstream(t *testing.T) *httptest.Server {
@@ -176,9 +328,7 @@ func fakeUpstream(t *testing.T) *httptest.Server {
 
 func TestBinaryServesHealthAndStaticFallback(t *testing.T) {
 	up := fakeUpstream(t)
-	port := freePort(t)
-	p := start(t, port, up.URL)
-	waitListening(t, p, port)
+	p, port := startServing(t, up.URL)
 	resp, err := http.Get("http://127.0.0.1:" + port + "/api/health")
 	if err != nil {
 		t.Fatal(err)
@@ -197,9 +347,7 @@ func TestBinaryServesHealthAndStaticFallback(t *testing.T) {
 	if resp.StatusCode != 404 {
 		t.Fatalf("static fallback without a build: %d", resp.StatusCode)
 	}
-	if !strings.HasPrefix(p.stdout.String(), "Server running on port "+port+"\n") {
-		t.Fatalf("stdout %q", p.stdout.String())
-	}
+	p.waitStdoutPrefix(t, "Server running on port "+port+"\n")
 }
 
 // current behaviour, operational change pending owner decision
@@ -208,9 +356,7 @@ func TestCurrentBehaviourListensOnEveryInterface(t *testing.T) {
 		return // 127.0.0.2 is a distinct loopback address only on Linux
 	}
 	up := fakeUpstream(t)
-	port := freePort(t)
-	p := start(t, port, up.URL)
-	waitListening(t, p, port)
+	_, port := startServing(t, up.URL)
 	// A socket bound to 127.0.0.1 only would refuse this other local address.
 	c, err := net.DialTimeout("tcp", "127.0.0.2:"+port, 2*time.Second)
 	if err != nil {
@@ -235,10 +381,9 @@ func TestCurrentBehaviourBindFailureExitsZeroInSilence(t *testing.T) {
 	if p.stderr.Len() != 0 {
 		t.Fatalf("stderr is expected to be empty today: %q", p.stderr.String())
 	}
-	// It still announced that it was running.
-	if !strings.HasPrefix(p.stdout.String(), "Server running on port "+port+"\n") {
-		t.Fatalf("stdout %q", p.stdout.String())
-	}
+	// It still announced that it was running. The process has ended and been
+	// waited for, so os/exec has finished copying its pipes: no polling needed.
+	p.waitStdoutPrefix(t, "Server running on port "+port+"\n")
 }
 
 // current behaviour, operational change pending owner decision
@@ -253,9 +398,7 @@ func TestCurrentBehaviourInvalidPortExitsZeroInSilence(t *testing.T) {
 // current behaviour, operational change pending owner decision
 func TestCurrentBehaviourSIGTERMKillsImmediately(t *testing.T) {
 	up := fakeUpstream(t)
-	port := freePort(t)
-	p := start(t, port, up.URL)
-	waitListening(t, p, port)
+	p, _ := startServing(t, up.URL)
 	if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -284,9 +427,7 @@ func TestCurrentBehaviourSIGTERMCutsRequestsInFlight(t *testing.T) {
 	}))
 	defer slow.Close()
 	defer close(release)
-	port := freePort(t)
-	p := start(t, port, slow.URL)
-	waitListening(t, p, port)
+	p, port := startServing(t, slow.URL)
 
 	errc := make(chan error, 1)
 	go func() {
@@ -326,9 +467,7 @@ func TestCurrentBehaviourNoReadHeaderTimeout(t *testing.T) {
 		return
 	}
 	up := fakeUpstream(t)
-	port := freePort(t)
-	p := start(t, port, up.URL)
-	waitListening(t, p, port)
+	_, port := startServing(t, up.URL)
 	c, err := net.Dial("tcp", "127.0.0.1:"+port)
 	if err != nil {
 		t.Fatal(err)
