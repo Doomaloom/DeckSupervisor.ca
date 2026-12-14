@@ -131,7 +131,7 @@ select t_support.check(app_private.me_programmer_role(t_support.id('swimming')) 
 select t_support.denies($$select * from public.search_part_time_staff(t_support.id('swimming'), 'Staff', 25)$$, '42501',
   't01_ended_scope_tools search needs an active scope', 'active scope');
 select t_support.denies($$select public.create_team('Late', t_support.id('swimming'), array[t_support.id('cedar')])$$, '42501',
-  't01_ended_scope_tools create_team needs an active scope', 'active scope');
+  't01_ended_scope_tools create_team needs an active scope', 'in the program is required');
 select t_support.denies($$insert into public.teams (owner_account_id, program_id, name) values (t_support.uid(2), t_support.id('swimming'), 'Direct')$$, '42501',
   't01_ended_scope_tools a direct Team insert is refused too', 'row-level security');
 select t_support.denies($$select * from public.lookup_account('user05@example.test', 'team_invite', t_support.id('team2'))$$, '42501',
@@ -211,5 +211,82 @@ select t_support.check(not app_private.manages(t_support.uid(9), t_support.id('s
 -- A retire with another reason leaves appointments, and retiring twice stays quiet.
 select t_support.as_user(t_support.uid(1));
 select t_support.succeeds($$select public.admin_retire_staff_link(t_support.id('link7'), 'account_closed')$$, 't01_retire_ends_appointments retiring twice is a no-op');
+
+
+-- ---- SF5 recovery grants (t01_recovery_grant_flooding) --------------------------------------------------------------
+select t_support.as_user(t_support.uid(5));
+select public.register_recovery_grant(repeat('1', 64), now() + interval '10 minutes');
+select public.register_recovery_grant(repeat('2', 64), now() + interval '10 minutes');
+select public.register_recovery_grant(repeat('3', 64), now() + interval '10 minutes');
+select public.register_recovery_grant(repeat('4', 64), now() + interval '10 minutes');
+select public.register_recovery_grant(repeat('5', 64), now() + interval '10 minutes');
+select t_support.denies($$select public.register_recovery_grant(repeat('6', 64), now() + interval '10 minutes')$$, '42501',
+  't01_recovery_grant_flooding a sixth pending grant is refused', 'not allowed');
+select t_support.eq((select count(*) from public.password_recovery_grants), 5::bigint, 't01_recovery_grant_flooding five stay');
+select t_support.eq(public.claim_recovery_grant(repeat('1', 64)), true, 't01_recovery_grant_flooding a claimed grant is no longer pending');
+select public.register_recovery_grant(repeat('6', 64), now() + interval '10 minutes');
+select t_support.eq((select count(*) from public.password_recovery_grants), 6::bigint, 't01_recovery_grant_flooding the cap counts pending grants only');
+-- no existence oracle: the same id from another account is silently ignored, exactly like a new one
+select t_support.as_user(t_support.uid(8));
+select t_support.succeeds($$select public.register_recovery_grant(repeat('2', 64), now() + interval '10 minutes')$$,
+  't01_recovery_grant_no_oracle registering an id that exists elsewhere answers like a fresh one');
+select t_support.eq((select count(*) from public.password_recovery_grants), 0::bigint, 't01_recovery_grant_no_oracle and wrote nothing for the caller');
+select t_support.as_owner();
+select t_support.eq((select user_id from public.password_recovery_grants where id = repeat('2', 64)), t_support.uid(5), 't01_recovery_grant_no_oracle the original grant is untouched');
+-- claim and finish check the account is usable
+select t_support.as_user(t_support.uid(5));
+select t_support.eq(public.claim_recovery_grant(repeat('2', 64)), true, 't01_recovery_grant_usable a usable account claims');
+select t_support.as_owner();
+update auth.users set banned_until = now() + interval '1 day' where id = t_support.uid(5);
+select t_support.as_user(t_support.uid(5));
+select t_support.eq(public.claim_recovery_grant(repeat('3', 64)), false, 't01_recovery_grant_usable a banned account cannot claim');
+select public.finish_recovery_grant(repeat('2', 64), true);
+select t_support.as_owner();
+select t_support.eq((select state from public.password_recovery_grants where id = repeat('2', 64)), 'claimed', 't01_recovery_grant_usable a banned account cannot finish');
+
+-- ---- SF6 offboarding is never deletion (t01_account_deletion_restricted) -------------------------------------------
+select t_support.denies($$delete from auth.users where id = t_support.uid(4)$$, '23001',
+  't01_account_deletion_restricted an account that was ever linked cannot be deleted');
+select t_support.denies($$delete from public.profiles where id = t_support.uid(4)$$, '23001',
+  't01_account_deletion_restricted nor its profile');
+
+-- ---- SF7 hold resolution (t01_hold_resolution) ---------------------------------------------------------------------
+select t_support.denies($$insert into public.staff_identity_link_holds (staff_ref, provider, subject, reason, resolved_by_account_id) values ('x', 'p', 's', 'duplicate_input', t_support.uid(1))$$, '23514',
+  't01_hold_resolution a hold cannot have resolved_by without resolved_at');
+
+-- ---- SF8 list links (t01_admin_list_links) -------------------------------------------------------------------------
+select t_support.as_user(t_support.uid(1));
+select public.admin_retire_staff_link(t_support.id('link4'), 'relinked');
+select t_support.eq((select count(*) from public.admin_list_staff_links(t_support.id('staff4'))), 1::bigint, 't01_admin_list_links the admin lists the links of a staff record, retired included');
+select t_support.eq((select retired_reason from public.admin_list_staff_links(t_support.id('staff4'))), 'relinked', 't01_admin_list_links with state and reason');
+select t_support.as_user(t_support.uid(2));
+select t_support.denies($$select * from public.admin_list_staff_links(t_support.id('staff4'))$$, '42501', 't01_admin_list_links a programmer cannot list links', 'central admin only');
+
+-- ---- SF10 appointment rows are guarded on update and delete (t01_appointment_row_guards) --------------------------
+select t_support.as_owner();
+select t_support.denies($$update public.staff_roles set staff_id = t_support.id('staff8') where id = t_support.id('prog2')$$, '42501',
+  't01_appointment_row_guards staff_roles identity columns are immutable', 'only the revocation columns');
+select t_support.denies($$update public.staff_roles set program_id = gen_random_uuid() where id = t_support.id('prog2')$$, 'any',
+  't01_appointment_row_guards staff_roles program is immutable');
+select t_support.denies($$delete from public.staff_roles where id = t_support.id('prog2')$$, '42501',
+  't01_appointment_row_guards staff_roles are never deleted', 'never deleted');
+select t_support.denies($$update public.management_scopes set centre_id = t_support.id('maple') where id = t_support.id('scope2')$$, '42501',
+  't01_appointment_row_guards management_scopes place is immutable', 'only the revocation columns');
+select t_support.denies($$delete from public.management_scopes where id = t_support.id('scope2')$$, '42501',
+  't01_appointment_row_guards management_scopes are never deleted', 'never deleted');
+select t_support.succeeds($$update public.management_scopes set revoked_at = now(), revoked_by_account_id = t_support.uid(1) where id = t_support.id('scope2')$$,
+  't01_appointment_row_guards a scope can still be revoked');
+select t_support.denies($$update public.management_scopes set revoked_at = null, revoked_by_account_id = null where id = t_support.id('scope2')$$, '42501',
+  't01_appointment_row_guards a revoked scope cannot be revived', 'final');
+
+-- ---- SF10 Team centres inside the owner's scopes (t01_team_centres_in_scope) ---------------------------------------
+select t_support.as_user(t_support.uid(1));
+insert into t_support.ids values ('prog9', public.appoint_programmer(t_support.id('staff3'), t_support.id('swimming')));
+select public.add_management_scope(t_support.id('prog9'), t_support.id('maple'), null);
+select t_support.as_user(t_support.uid(9));
+select t_support.denies($$select public.create_team('Wide', t_support.id('swimming'), array[t_support.id('maple'), t_support.id('cedar')])$$, '42501',
+  't01_team_centres_in_scope create_team refuses a centre outside the owner''s scopes', 'active scopes');
+select t_support.check(public.create_team('Narrow', t_support.id('swimming'), array[t_support.id('maple')]) is not null,
+  't01_team_centres_in_scope a centre inside the scope is accepted');
 
 rollback;

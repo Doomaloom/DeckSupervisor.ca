@@ -251,5 +251,45 @@ control "retire: employment_ended leaves the appointments standing" t01_60_revie
 select t_nc.weaken('public.admin_retire_staff_link(uuid,text)', 'if p_reason in (''employment_ended'', ''account_closed'') then', 'if false then');
 SQL
 
+control "recovery grants: no cap on pending grants" t01_60_review_fixes.sql \
+  "a sixth pending grant is refused" <<'SQL'
+select t_nc.weaken('public.register_recovery_grant(text,timestamptz)', ') >= 5 then', ') >= 500 then');
+SQL
+
+control "recovery grants: a duplicate id raises (existence oracle)" t01_60_review_fixes.sql \
+  "registering an id that exists elsewhere answers like a fresh one" <<'SQL'
+select t_nc.weaken('public.register_recovery_grant(text,timestamptz)', 'on conflict (id) do nothing', '');
+SQL
+
+control "recovery grants: claim ignores a banned account" t01_60_review_fixes.sql \
+  "a banned account cannot claim" <<'SQL'
+select t_nc.weaken('public.claim_recovery_grant(text)', 'if auth.uid() is null or not app_private.me_usable() then', 'if auth.uid() is null then');
+SQL
+
+control "holds: direct update restored" t01_30_staff_links.sql \
+  "there is no direct update on holds" <<'SQL'
+grant update (resolved_at, resolved_by_account_id) on public.staff_identity_link_holds to authenticated;
+SQL
+
+control "holds: resolved_by without resolved_at allowed" t01_60_review_fixes.sql \
+  "a hold cannot have resolved_by without resolved_at" <<'SQL'
+alter table public.staff_identity_link_holds drop constraint staff_identity_link_holds_check;
+SQL
+
+control "appointments: staff_roles update guard dropped" t01_60_review_fixes.sql \
+  "staff_roles identity columns are immutable" <<'SQL'
+drop trigger staff_roles_immutable_guard on public.staff_roles;
+SQL
+
+control "appointments: management_scopes update guard dropped" t01_60_review_fixes.sql \
+  "management_scopes place is immutable" <<'SQL'
+drop trigger management_scopes_immutable_guard on public.management_scopes;
+SQL
+
+control "teams: centres outside the owner's scopes accepted" t01_60_review_fixes.sql \
+  "create_team refuses a centre outside" <<'SQL'
+select t_nc.weaken('public.create_team(text,uuid,uuid[])', 'not app_private.manages(v_uid, p_program, c.id)', 'false');
+SQL
+
 printf '%d controls, %d failed\n' "$count" "$failed"
 [ "$failed" -eq 0 ]

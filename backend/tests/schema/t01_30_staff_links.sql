@@ -167,12 +167,14 @@ select t_support.as_owner();
 -- Holds are readable and resolvable by the central admin only.
 select t_support.as_user(t_support.uid(1));
 select t_support.eq((select count(*) from public.staff_identity_link_holds), 7::bigint, 't01 the central admin reads holds');
-select t_support.eq(t_support.changed($$update public.staff_identity_link_holds set resolved_at = now(), resolved_by_account_id = t_support.uid(1)
-  where reason = 'account_missing'$$), 1::bigint, 't01 the central admin resolves a hold');
+select t_support.denies($$update public.staff_identity_link_holds set resolved_at = now(), resolved_by_account_id = t_support.uid(1)$$, '42501', 't01_hold_resolution there is no direct update on holds', 'permission denied');
+select public.resolve_identity_hold((select id from public.staff_identity_link_holds where reason = 'account_missing'));
+select t_support.eq((select count(*) from public.staff_identity_link_holds where resolved_at is not null and resolved_by_account_id = t_support.uid(1)), 1::bigint, 't01_hold_resolution the central admin resolves a hold through the RPC');
+select t_support.eq((select count(*) from public.audit_events where action = 'staff_link_hold_resolved'), 1::bigint, 't01_hold_resolution the resolution is audited');
 select t_support.denies($$update public.staff_identity_link_holds set reason = 'duplicate_input'$$, '42501', 't01 hold reasons are not writable');
 select t_support.as_user(t_support.uid(2));
 select t_support.eq((select count(*) from public.staff_identity_link_holds), 0::bigint, 't01 a programmer reads no holds');
-select t_support.eq(t_support.changed($$update public.staff_identity_link_holds set resolved_at = now(), resolved_by_account_id = t_support.uid(2)$$), 0::bigint, 't01 a programmer resolves no hold');
+select t_support.denies($$select public.resolve_identity_hold((select id from public.staff_identity_link_holds limit 1))$$, '42501', 't01_hold_resolution a programmer resolves no hold', 'central admin only');
 select t_support.as_owner();
 
 -- ---- directory and regular lists (t01_regular_list_grants_no_shift_access) ---------------------------------------------

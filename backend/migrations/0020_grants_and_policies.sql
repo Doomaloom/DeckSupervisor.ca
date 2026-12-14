@@ -49,14 +49,9 @@ create policy staff_identity_links_select_own on public.staff_identity_links for
   using (account_id = (select auth.uid()) and retired_at is null and app_private.me_usable());
 
 grant select on public.staff_identity_link_holds to authenticated;
-grant update (resolved_at, resolved_by_account_id) on public.staff_identity_link_holds to authenticated;
 create policy staff_identity_link_holds_select on public.staff_identity_link_holds for select to authenticated
   using (app_private.me_is_admin());
-create policy staff_identity_link_holds_resolve on public.staff_identity_link_holds for update to authenticated
-  using (app_private.me_is_admin())
-  with check (app_private.me_is_admin()
-              and ((resolved_at is null and resolved_by_account_id is null)
-                   or resolved_by_account_id = (select auth.uid())));
+-- Holds are resolved through resolve_identity_hold (audited); there is no direct update.
 
 -- A regular list is soft affinity: it never feeds can_open or any shift access. There is no direct
 -- write path: add_regular_list_member / remove_regular_list_member are the only writers.
@@ -97,7 +92,7 @@ grant select, insert, delete on public.team_centres to authenticated;
 create policy team_centres_select on public.team_centres for select to authenticated
   using (app_private.is_team_owner(team_id) or app_private.is_team_member(team_id));
 create policy team_centres_insert on public.team_centres for insert to authenticated
-  with check (app_private.is_team_owner(team_id));
+  with check (app_private.is_team_owner(team_id) and app_private.me_manages_team_centre(team_id, centre_id));
 create policy team_centres_delete on public.team_centres for delete to authenticated
   using (app_private.is_team_owner(team_id));
 

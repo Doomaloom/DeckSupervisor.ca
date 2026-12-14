@@ -81,7 +81,8 @@ create table public.staff_identity_link_holds (
   import_run_id uuid references public.identity_import_runs(id) on delete set null,
   created_at timestamptz not null default now(),
   resolved_at timestamptz,
-  resolved_by_account_id uuid references public.profiles(id) on delete set null
+  resolved_by_account_id uuid references public.profiles(id) on delete set null,
+  check (resolved_by_account_id is null or resolved_at is not null)
 );
 create unique index staff_identity_link_holds_open
   on public.staff_identity_link_holds (provider, subject, reason) where resolved_at is null;

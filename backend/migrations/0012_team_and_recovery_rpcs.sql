@@ -19,6 +19,11 @@ begin
              where c.id is null or not exists (select 1 from public.centres x where x.id = c.id and x.active)) then
     raise exception 'every centre must exist and be active' using errcode = '22023';
   end if;
+  -- the Team's centres lie inside the owner's active scopes of the program
+  if exists (select 1 from unnest(coalesce(p_centres, '{}'::uuid[])) c(id)
+             where not app_private.manages(v_uid, p_program, c.id)) then
+    raise exception 'every centre must lie inside one of your active scopes' using errcode = '42501';
+  end if;
   insert into public.teams (owner_account_id, program_id, name) values (v_uid, p_program, v_name)
     returning id into v_id;
   insert into public.team_centres (team_id, centre_id)
@@ -170,16 +175,23 @@ grant execute on function public.remove_team_member(uuid, uuid) to authenticated
 -- One-use recovery grants (shape and behaviour of backend/supabase_recovery.sql; times come
 -- from app_private.clock()). The Go server calls finish_recovery_grant; use_recovery_grant is
 -- the contract's name for the success case and is kept as a thin alias.
+-- Up to 5 pending grants per account; a duplicate id answers exactly like a fresh one (nothing is
+-- written, nothing is said), so the call is no oracle for ids in use by other accounts.
 create function public.register_recovery_grant(p_id text, p_expires timestamptz) returns void
   language plpgsql security definer set search_path = ''
 as $$
 begin
-  if auth.uid() is null or not app_private.account_usable(auth.uid())
+  if auth.uid() is null or not app_private.me_usable()
      or p_expires <= app_private.clock() or p_expires > app_private.clock() + interval '15 minutes' then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   delete from public.password_recovery_grants where expires_at < app_private.clock();
-  insert into public.password_recovery_grants (id, user_id, expires_at) values (p_id, auth.uid(), p_expires);
+  if (select count(*) from public.password_recovery_grants g
+      where g.user_id = auth.uid() and g.state = 'pending') >= 5 then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  insert into public.password_recovery_grants (id, user_id, expires_at) values (p_id, auth.uid(), p_expires)
+    on conflict (id) do nothing;
 end
 $$;
 revoke all on function public.register_recovery_grant(text, timestamptz) from public, anon;
@@ -191,6 +203,9 @@ as $$
 declare
   v_changed bigint;
 begin
+  if auth.uid() is null or not app_private.me_usable() then
+    return false;
+  end if;
   update public.password_recovery_grants set state = 'claimed'
     where id = p_id and user_id = auth.uid() and expires_at > app_private.clock() and state = 'pending';
   get diagnostics v_changed = row_count;
@@ -206,6 +221,7 @@ as $$
   update public.password_recovery_grants
     set state = case when p_success then 'used' else 'pending' end
     where id = p_id and user_id = auth.uid() and state = 'claimed' and expires_at > app_private.clock()
+      and app_private.me_usable()
 $$;
 revoke all on function public.finish_recovery_grant(text, boolean) from public, anon;
 grant execute on function public.finish_recovery_grant(text, boolean) to authenticated;

@@ -441,3 +441,50 @@ revoke all on function public.import_staff_link(uuid, text, text, text, text, te
   from public, anon, authenticated;
 grant execute on function public.import_staff_link(uuid, text, text, text, text, text, uuid, timestamptz)
   to service_role;
+
+-- Hold resolution is audited and goes through here only (no direct update on the table).
+create function public.resolve_identity_hold(p_hold uuid) returns void
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_hold public.staff_identity_link_holds;
+begin
+  if v_actor is null or not app_private.is_central_admin(v_actor) then
+    raise exception 'central admin only' using errcode = '42501';
+  end if;
+  select * into v_hold from public.staff_identity_link_holds where id = p_hold for update;
+  if not found then
+    raise exception 'hold not found' using errcode = 'P0002';
+  end if;
+  if v_hold.resolved_at is not null then
+    return;
+  end if;
+  update public.staff_identity_link_holds
+    set resolved_at = app_private.clock(), resolved_by_account_id = v_actor where id = p_hold;
+  perform app_private.write_audit(v_actor, 'staff_link_hold_resolved', 'staff_link', p_hold, '{}'::jsonb, 'allowed');
+end
+$$;
+revoke all on function public.resolve_identity_hold(uuid) from public, anon;
+grant execute on function public.resolve_identity_hold(uuid) to authenticated;
+
+-- Every identity link of a staff record, retired ones included, for the central admin (the table
+-- has no admin policy). Ids, state and timestamps only: no email, no name.
+create function public.admin_list_staff_links(p_staff uuid)
+  returns table (link_id uuid, staff_id uuid, account_id uuid, verified_via text, verified_at timestamptz,
+                 created_at timestamptz, retired_at timestamptz, retired_reason text)
+  language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  if auth.uid() is null or not app_private.is_central_admin(auth.uid()) then
+    raise exception 'central admin only' using errcode = '42501';
+  end if;
+  return query
+    select l.id, l.staff_id, l.account_id, l.verified_via, l.verified_at, l.created_at, l.retired_at, l.retired_reason
+    from public.staff_identity_links l
+    where l.staff_id = p_staff
+    order by l.created_at, l.id;
+end
+$$;
+revoke all on function public.admin_list_staff_links(uuid) from public, anon;
+grant execute on function public.admin_list_staff_links(uuid) to authenticated;

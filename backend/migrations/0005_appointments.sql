@@ -51,6 +51,34 @@ revoke all on function app_private.staff_roles_guard() from public;
 create trigger staff_roles_guard before insert on public.staff_roles
   for each row execute function app_private.staff_roles_guard();
 
+-- Update and delete guards equal to the insert guards in strictness: an appointment's identity
+-- columns never change after insert (only the revocation columns may), and appointments are never
+-- deleted (they are duty and audit history).
+create function app_private.staff_roles_immutable_guard() returns trigger
+  language plpgsql set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'appointments are never deleted' using errcode = '42501';
+  end if;
+  if (new.id, new.staff_id, new.role_code, new.program_id, new.grantor_account_id, new.grantor_staff_id,
+      new.effective_from, new.effective_to, new.created_at)
+     is distinct from
+     (old.id, old.staff_id, old.role_code, old.program_id, old.grantor_account_id, old.grantor_staff_id,
+      old.effective_from, old.effective_to, old.created_at) then
+    raise exception 'only the revocation columns of an appointment may change' using errcode = '42501';
+  end if;
+  if old.revoked_at is not null and (new.revoked_at, new.revoked_by_account_id, new.revoke_reason)
+     is distinct from (old.revoked_at, old.revoked_by_account_id, old.revoke_reason) then
+    raise exception 'a revoked appointment is final' using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+revoke all on function app_private.staff_roles_immutable_guard() from public;
+create trigger staff_roles_immutable_guard before update or delete on public.staff_roles
+  for each row execute function app_private.staff_roles_immutable_guard();
+
 create table public.management_scopes (
   id uuid not null default gen_random_uuid() primary key,
   staff_role_id uuid not null,
@@ -100,6 +128,31 @@ create table public.supervisor_designations (
   foreign key (staff_role_id, role_code) references public.staff_roles(id, role_code) on delete restrict
 );
 create index supervisor_designations_scope_idx on public.supervisor_designations (appointing_scope_id);
+
+create function app_private.management_scopes_immutable_guard() returns trigger
+  language plpgsql set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'scopes are never deleted' using errcode = '42501';
+  end if;
+  if (new.id, new.staff_role_id, new.program_id, new.centre_id, new.family_id, new.effective_from,
+      new.effective_to, new.created_by_account_id, new.created_at)
+     is distinct from
+     (old.id, old.staff_role_id, old.program_id, old.centre_id, old.family_id, old.effective_from,
+      old.effective_to, old.created_by_account_id, old.created_at) then
+    raise exception 'only the revocation columns of a scope may change' using errcode = '42501';
+  end if;
+  if old.revoked_at is not null and (new.revoked_at, new.revoked_by_account_id)
+     is distinct from (old.revoked_at, old.revoked_by_account_id) then
+    raise exception 'a revoked scope is final' using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+revoke all on function app_private.management_scopes_immutable_guard() from public;
+create trigger management_scopes_immutable_guard before update or delete on public.management_scopes
+  for each row execute function app_private.management_scopes_immutable_guard();
 
 alter table public.staff_roles enable row level security;
 alter table public.staff_roles force row level security;

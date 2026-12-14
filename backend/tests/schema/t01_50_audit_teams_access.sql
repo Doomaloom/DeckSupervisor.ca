@@ -78,8 +78,9 @@ select t_support.eq(t_support.changed($$update public.teams set name = 'Renamed'
 select t_support.denies($$update public.teams set owner_account_id = t_support.uid(3) where id = t_support.id('team2')$$, '42501', 't01 the owner cannot hand the Team to someone else');
 select t_support.denies($$update public.teams set program_id = t_support.id('swimming') where id = t_support.id('team2')$$, '42501', 't01 only the name is writable');
 select t_support.denies($$delete from public.teams$$, '42501', 't01 Teams are never deleted (U8)');
-select t_support.eq(t_support.changed($$insert into public.team_centres values (t_support.id('team2'), t_support.id('maple'))$$), 1::bigint, 't01 the owner adds a Team centre');
-select t_support.eq(t_support.changed($$delete from public.team_centres where team_id = t_support.id('team2') and centre_id = t_support.id('maple')$$), 1::bigint, 't01 the owner removes a Team centre');
+select t_support.denies($$insert into public.team_centres values (t_support.id('team2'), t_support.id('maple'))$$, '42501', 't01 the owner cannot add a Team centre outside their scopes', 'row-level security');
+select t_support.eq(t_support.changed($$delete from public.team_centres where team_id = t_support.id('team2') and centre_id = t_support.id('cedar')$$), 1::bigint, 't01 the owner removes a Team centre');
+select t_support.eq(t_support.changed($$insert into public.team_centres values (t_support.id('team2'), t_support.id('cedar'))$$), 1::bigint, 't01 the owner adds a Team centre inside their scopes');
 select t_support.as_user(t_support.uid(3));
 select t_support.eq((select count(*) from public.teams), 0::bigint, 't01 another programmer sees none of these Teams');
 select t_support.eq(t_support.changed($$update public.teams set name = 'Taken' where id = t_support.id('team2')$$), 0::bigint, 't01 another programmer cannot rename the Team');

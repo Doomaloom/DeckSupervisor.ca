@@ -361,6 +361,16 @@ create function app_private.me_has_scope_in_program(p_program uuid) returns bool
   language sql stable security definer set search_path = ''
 as $$ select coalesce(app_private.has_scope_in_program(auth.uid(), p_program), false) $$;
 
+-- A Team's centres lie inside the owner's active scopes of the Team's program.
+create function app_private.me_manages_team_centre(p_team uuid, p_centre uuid) returns boolean
+  language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.teams t
+    where t.id = p_team and t.owner_account_id = auth.uid()
+      and app_private.manages(auth.uid(), t.program_id, p_centre))
+$$;
+
 create function app_private.me_manages_place(p_centre uuid, p_family uuid) returns boolean
   language sql stable security definer set search_path = ''
 as $$ select coalesce(app_private.manages_place(auth.uid(), p_centre, p_family), false) $$;
@@ -379,11 +389,11 @@ as $$ select coalesce(app_private.covers_staff(auth.uid(), p_staff), false) $$;
 
 revoke all on function
   app_private.me_usable(), app_private.me_confirmed(), app_private.me_is_admin(), app_private.me_staff(),
-  app_private.me_programmer_role(uuid), app_private.me_has_scope_in_program(uuid), app_private.me_manages_place(uuid, uuid),
+  app_private.me_programmer_role(uuid), app_private.me_has_scope_in_program(uuid), app_private.me_manages_team_centre(uuid, uuid), app_private.me_manages_place(uuid, uuid),
   app_private.me_owns_scope(uuid), app_private.me_can_see_staff_role(uuid), app_private.me_covers_staff(uuid)
   from public;
 grant execute on function
   app_private.me_usable(), app_private.me_confirmed(), app_private.me_is_admin(), app_private.me_staff(),
-  app_private.me_programmer_role(uuid), app_private.me_has_scope_in_program(uuid), app_private.me_manages_place(uuid, uuid),
+  app_private.me_programmer_role(uuid), app_private.me_has_scope_in_program(uuid), app_private.me_manages_team_centre(uuid, uuid), app_private.me_manages_place(uuid, uuid),
   app_private.me_owns_scope(uuid), app_private.me_can_see_staff_role(uuid), app_private.me_covers_staff(uuid)
   to authenticated, service_role;
