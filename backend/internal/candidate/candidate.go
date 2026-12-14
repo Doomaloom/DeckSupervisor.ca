@@ -130,6 +130,10 @@ func NewStandalone(cfg appconfig.Source, deps app.Deps, opts Options) (*App, fun
 // New builds the candidate over api, the same *handlers.API the legacy stack
 // uses, so process-scoped stores are shared when both are built from one API.
 func New(api *handlers.API, opts Options) (*App, error) {
+	// A bad new-mode configuration must not serve anything, static files included.
+	if _, err := api.ConfigSource().Load().NewMode(); err != nil {
+		return nil, err
+	}
 	if opts.StaticDir == "" {
 		opts.StaticDir = app.DefaultStaticDir
 	}
