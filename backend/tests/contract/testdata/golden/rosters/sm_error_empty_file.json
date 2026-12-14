@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_error_empty_file",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "unable to read csv: load records: empty DataFrame\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

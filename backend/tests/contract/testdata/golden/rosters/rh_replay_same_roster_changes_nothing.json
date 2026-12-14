@@ -1,0 +1,47 @@
+{
+  "scenario": "rh_replay_same_roster_changes_nothing",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"classes\":[{\"code\":\"C100\",\"roster_hash\":\"1b1d326936948e00e10ab3fb1dec78125c8e437aa91d8961c5a5237a065666fc\",\"class_details\":{\"code\":\"C100\",\"serviceName\":\"Swim Kids\",\"day\":\"Monday\",\"time\":\"6:00 PM\",\"location\":\"Lakeview Pool\",\"schedule\":\"Jan 5 - Mar 30\",\"instructor\":\"Inez Instructor\"}},{\"code\":\"C200\",\"roster_hash\":\"8fdb6c23be61de93e851c206e7757804985d1d7be76f32f35b7490cae454b0f7\",\"class_details\":{\"code\":\"C200\",\"serviceName\":\"Swim Kids\",\"day\":\"Monday\",\"time\":\"6:00 PM\",\"location\":\"Lakeview Pool\",\"schedule\":\"Jan 5 - Mar 30\",\"instructor\":\"Inez Instructor\"}},{\"code\":\"C300\",\"roster_hash\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"class_details\":{\"code\":\"C300\",\"serviceName\":\"Swim Kids\",\"day\":\"Wednesday\",\"time\":\"6:00 PM\",\"location\":\"Lakeview Pool\",\"schedule\":\"Jan 5 - Mar 30\",\"instructor\":\"Inez Instructor\"}}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/sync_roster_class_hashes",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_classes,p_empty_hash,p_session"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/sync_roster_class_hashes",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_classes,p_empty_hash,p_session"
+    }
+  ]
+}

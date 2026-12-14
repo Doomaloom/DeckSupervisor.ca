@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_filename_is_sanitised_from_location",
+  "status": 200,
+  "headers": {
+    "Content-Disposition": [
+      "attachment; filename=\"schematic-Pool--AB-North.xlsx\""
+    ],
+    "Content-Type": [
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{{GEN:content}}",
+  "bodyEncoding": "text",
+  "upstream": []
+}

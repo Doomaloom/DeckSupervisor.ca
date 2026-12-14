@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_many_locations_zip_entries_sorted",
+  "status": 200,
+  "headers": {
+    "Content-Disposition": [
+      "attachment; filename=\"schematic-maker-{{GEN:zip_date}}.zip\""
+    ],
+    "Content-Type": [
+      "application/zip"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{{GEN:content}}",
+  "bodyEncoding": "text",
+  "upstream": []
+}

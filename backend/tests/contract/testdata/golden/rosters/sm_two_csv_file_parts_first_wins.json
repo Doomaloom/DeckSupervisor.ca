@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_two_csv_file_parts_first_wins",
+  "status": 200,
+  "headers": {
+    "Content-Disposition": [
+      "attachment; filename=\"schematic-QA-Pool-A.xlsx\""
+    ],
+    "Content-Type": [
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{{GEN:content}}",
+  "bodyEncoding": "text",
+  "upstream": []
+}

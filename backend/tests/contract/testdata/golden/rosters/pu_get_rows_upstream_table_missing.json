@@ -1,0 +1,42 @@
+{
+  "scenario": "pu_get_rows_upstream_table_missing",
+  "status": 500,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Unable to update roster print tracking: Could not find the table 'public.roster_print_updates' in the schema cache\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_read_session",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_print_updates",
+      "query": "order=changed_at%2Ccode\u0026select=code%2Croster_hash%2Crevision%2Cchanged_at\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

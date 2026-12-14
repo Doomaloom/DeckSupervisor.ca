@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_extra_columns_ignored",
+  "status": 200,
+  "headers": {
+    "Content-Disposition": [
+      "attachment; filename=\"schematic-QA-Pool-A.xlsx\""
+    ],
+    "Content-Type": [
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{{GEN:content}}",
+  "bodyEncoding": "text",
+  "upstream": []
+}

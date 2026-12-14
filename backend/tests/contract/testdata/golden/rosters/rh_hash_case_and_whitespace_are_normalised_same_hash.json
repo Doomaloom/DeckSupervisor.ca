@@ -1,0 +1,32 @@
+{
+  "scenario": "rh_hash_case_and_whitespace_are_normalised_same_hash",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"classes\":[{\"code\":\"C100\",\"roster_hash\":\"1b1d326936948e00e10ab3fb1dec78125c8e437aa91d8961c5a5237a065666fc\",\"class_details\":{\"code\":\"C100\",\"serviceName\":\"Swim Kids\",\"day\":\"Monday\",\"time\":\"6:00 PM\",\"location\":\"Lakeview Pool\",\"schedule\":\"Jan 5 - Mar 30\",\"instructor\":\"Inez Instructor\"}}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/sync_roster_class_hashes",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_classes,p_empty_hash,p_session"
+    }
+  ]
+}

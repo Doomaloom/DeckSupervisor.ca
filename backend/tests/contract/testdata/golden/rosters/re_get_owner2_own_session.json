@@ -1,0 +1,38 @@
+{
+  "scenario": "re_get_owner2_own_session",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"rosterEdits\":[{\"code\":\"C900\",\"level\":\"Level 1\"}],\"studentEdits\":[{\"code\":\"C900\",\"student_name_hash\":\"cc2757ef2c9dac2d1864a9d364e29eddf8f40c186bf6c4e54dc75308f73bef89\",\"level\":\"Level 2\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "select=code%2Clevel\u0026session_id=eq.00000000-0000-4000-8000-000000003002",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_student_level_edits",
+      "query": "select=code%2Cstudent_name_hash%2Clevel\u0026session_id=eq.00000000-0000-4000-8000-000000003002",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

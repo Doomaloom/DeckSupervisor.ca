@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_error_missing_every_required_column",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "missing required columns: GroupName, MainFacility, Day, Starts, Ends\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

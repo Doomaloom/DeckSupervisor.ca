@@ -1,0 +1,46 @@
+{
+  "scenario": "re_get_expired_access_refreshes_without_cookies",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"rosterEdits\":[{\"code\":\"C100\",\"level\":\"Level 3\"},{\"code\":\"C200\",\"level\":\"Level 5\"}],\"studentEdits\":[{\"code\":\"C100\",\"student_name_hash\":\"f2d7daf693862716ae4b5e3e0d0e7aacdf3e1f503510f359ce301e8655bf6518\",\"level\":\"Level 4\"},{\"code\":\"C100\",\"student_name_hash\":\"b0e3e92c67da2c5e12257a54377716396bb6eb1ef4b49023d24018e73e5ec027\",\"level\":\"Level 2\"},{\"code\":\"C200\",\"student_name_hash\":\"3bc2ece2e299203bd25f2f11ca35b43b75e863029de19536c0b9753a4de02740\",\"level\":\"Level 6\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=refresh_token",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "refresh_token"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_level_edits",
+      "query": "select=code%2Clevel\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_student_level_edits",
+      "query": "select=code%2Cstudent_name_hash%2Clevel\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

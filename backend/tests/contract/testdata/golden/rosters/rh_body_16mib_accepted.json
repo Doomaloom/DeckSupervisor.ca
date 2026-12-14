@@ -1,0 +1,32 @@
+{
+  "scenario": "rh_body_16mib_accepted",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"classes\":[{\"code\":\"C100\",\"roster_hash\":\"585e1bd1eb0fe8837c51993d7409e427225e1763e9dff3709dd8b0992f381903\",\"class_details\":{\"code\":\"C100\",\"serviceName\":\"\",\"day\":\"\",\"time\":\"\",\"location\":\"\",\"schedule\":\"\",\"instructor\":\"\"}},{\"code\":\"C200\",\"roster_hash\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"class_details\":{\"code\":\"C200\",\"serviceName\":\"Swim Kids\",\"day\":\"Tuesday\",\"time\":\"6:00 PM\",\"location\":\"Lakeview Pool\",\"schedule\":\"Jan 5 - Mar 30\",\"instructor\":\"Inez Instructor\"}},{\"code\":\"C300\",\"roster_hash\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\",\"class_details\":{\"code\":\"C300\",\"serviceName\":\"Swim Kids\",\"day\":\"Wednesday\",\"time\":\"6:00 PM\",\"location\":\"Lakeview Pool\",\"schedule\":\"Jan 5 - Mar 30\",\"instructor\":\"Inez Instructor\"}}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/sync_roster_class_hashes",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_classes,p_empty_hash,p_session"
+    }
+  ]
+}

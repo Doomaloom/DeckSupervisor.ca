@@ -1,0 +1,46 @@
+{
+  "scenario": "sc_get_after_put_shows_saved_data",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"schematic\":{\"session_id\":\"00000000-0000-4000-8000-000000003001\",\"data\":{\"saved\":true}}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/save_instructor_schematic",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_data,p_session"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/schematics",
+      "query": "limit=1\u0026select=session_id%2Cdata\u0026session_id=eq.00000000-0000-4000-8000-000000003001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

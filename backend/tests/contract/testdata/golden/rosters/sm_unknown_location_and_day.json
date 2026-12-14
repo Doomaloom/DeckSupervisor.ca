@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_unknown_location_and_day",
+  "status": 200,
+  "headers": {
+    "Content-Disposition": [
+      "attachment; filename=\"schematic-Unknown.xlsx\""
+    ],
+    "Content-Type": [
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{{GEN:content}}",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,116 @@
+xlsx
+sheet "Mo"
+  merged A1:C1
+  merged A3:C3
+  merged A4:B4
+  merged A5:A6
+  merged B5:B5
+  merged C4:C4
+  merged C5:C6
+  A1="Monday Fall 2026" fill=000000
+  A3="Sep 14 - Dec 7" fill=000000
+  A4="Deck Supervisor: "
+  C4="Cancelled Dates: \n# of weeks 13 classes"
+  A5="TIME"
+  B5="Instructors / Level"
+  C5="TIME"
+  B6="Instructor 1"
+  A7="9:00 AM" fill=FFFFFF
+  C7="9:00 AM" fill=FFFFFF
+  B8="Early"
+  B9="1"
+  B10="2 of 6" fill=FF0000
+  A11="9:30 AM" fill=FFFFFF
+  B11="" fill=D9D9D9
+  C11="9:30 AM" fill=FFFFFF
+  A15="10:00 AM" fill=FFFFFF
+  B15="" fill=D9D9D9
+  C15="10:00 AM" fill=FFFFFF
+  A19="10:30 AM" fill=FFFFFF
+  B19="" fill=D9D9D9
+  C19="10:30 AM" fill=FFFFFF
+  A23="11:00 AM" fill=FFFFFF
+  B23="" fill=D9D9D9
+  C23="11:00 AM" fill=FFFFFF
+  A27="11:30 AM" fill=FFFFFF
+  B27="" fill=D9D9D9
+  C27="11:30 AM" fill=FFFFFF
+  A31="12:00 PM" fill=FFFFFF
+  C31="12:00 PM" fill=FFFFFF
+  B32="Noon"
+  B33="2"
+  A35="12:30 PM" fill=FFFFFF
+  B35="2 of 6" fill=FF0000
+  C35="12:30 PM" fill=FFFFFF
+  A39="1:00 PM" fill=FFFFFF
+  B39="" fill=D9D9D9
+  C39="1:00 PM" fill=FFFFFF
+  A43="1:30 PM" fill=FFFFFF
+  B43="" fill=D9D9D9
+  C43="1:30 PM" fill=FFFFFF
+  A47="2:00 PM" fill=FFFFFF
+  B47="" fill=D9D9D9
+  C47="2:00 PM" fill=FFFFFF
+  A51="2:30 PM" fill=FFFFFF
+  B51="" fill=D9D9D9
+  C51="2:30 PM" fill=FFFFFF
+  A55="3:00 PM" fill=FFFFFF
+  B55="" fill=D9D9D9
+  C55="3:00 PM" fill=FFFFFF
+  A59="3:30 PM" fill=FFFFFF
+  B59="" fill=D9D9D9
+  C59="3:30 PM" fill=FFFFFF
+  A63="4:00 PM" fill=FFFFFF
+  B63="" fill=D9D9D9
+  C63="4:00 PM" fill=FFFFFF
+  A67="4:30 PM" fill=FFFFFF
+  B67="" fill=D9D9D9
+  C67="4:30 PM" fill=FFFFFF
+  A71="5:00 PM" fill=FFFFFF
+  B71="" fill=D9D9D9
+  C71="5:00 PM" fill=FFFFFF
+  A75="5:30 PM" fill=FFFFFF
+  B75="" fill=D9D9D9
+  C75="5:30 PM" fill=FFFFFF
+  A79="6:00 PM" fill=FFFFFF
+  C79="6:00 PM" fill=FFFFFF
+  B80="Bare24h"
+  B81="5"
+  B82="2 of 6" fill=FF0000
+  A83="6:30 PM" fill=FFFFFF
+  B83="" fill=D9D9D9
+  C83="6:30 PM" fill=FFFFFF
+  A87="7:00 PM" fill=FFFFFF
+  B87="" fill=D9D9D9
+  C87="7:00 PM" fill=FFFFFF
+  A91="7:30 PM" fill=FFFFFF
+  B91="" fill=D9D9D9
+  C91="7:30 PM" fill=FFFFFF
+  A95="8:00 PM" fill=FFFFFF
+  B95="" fill=D9D9D9
+  C95="8:00 PM" fill=FFFFFF
+  A99="8:30 PM" fill=FFFFFF
+  B99="" fill=D9D9D9
+  C99="8:30 PM" fill=FFFFFF
+  A103="9:00 PM" fill=FFFFFF
+  B103="" fill=D9D9D9
+  C103="9:00 PM" fill=FFFFFF
+  A107="9:30 PM" fill=FFFFFF
+  B107="" fill=D9D9D9
+  C107="9:30 PM" fill=FFFFFF
+  A111="10:00 PM" fill=FFFFFF
+  B111="" fill=D9D9D9
+  C111="10:00 PM" fill=FFFFFF
+  A115="10:30 PM" fill=FFFFFF
+  B115="" fill=D9D9D9
+  C115="10:30 PM" fill=FFFFFF
+  A119="11:00 PM" fill=FFFFFF
+  B119="" fill=D9D9D9
+  C119="11:00 PM" fill=FFFFFF
+  A123="11:30 PM" fill=FFFFFF
+  C123="11:30 PM" fill=FFFFFF
+  B124="Late"
+  B125="3"
+  A127="12:00 AM" fill=FFFFFF
+  C127="12:00 AM" fill=FFFFFF
+  B128="2 of 6" fill=FF0000

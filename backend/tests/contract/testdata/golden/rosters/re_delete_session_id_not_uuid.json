@@ -1,0 +1,34 @@
+{
+  "scenario": "re_delete_session_id_not_uuid",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "invalid input syntax for type uuid: \"not-a-uuid\"\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/roster_student_level_edits",
+      "query": "code=eq.C100\u0026select=code\u0026session_id=eq.not-a-uuid\u0026student_name_hash=eq.f2d7daf693862716ae4b5e3e0d0e7aacdf3e1f503510f359ce301e8655bf6518",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

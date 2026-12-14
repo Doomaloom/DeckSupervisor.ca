@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_text_field_over_the_effective_cap_refused",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Unable to parse form\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

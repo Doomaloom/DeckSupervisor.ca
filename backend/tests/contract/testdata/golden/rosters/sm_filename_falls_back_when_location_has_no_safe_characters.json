@@ -1,0 +1,19 @@
+{
+  "scenario": "sm_filename_falls_back_when_location_has_no_safe_characters",
+  "status": 200,
+  "headers": {
+    "Content-Disposition": [
+      "attachment; filename=\"schematic-sheet.xlsx\""
+    ],
+    "Content-Type": [
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{{GEN:content}}",
+  "bodyEncoding": "text",
+  "upstream": []
+}

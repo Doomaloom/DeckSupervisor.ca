@@ -1,0 +1,32 @@
+{
+  "scenario": "pu_resolve_unknown_code_removes_nothing",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"removed\":[]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/resolve_roster_print_updates",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session,p_updates"
+    }
+  ]
+}
