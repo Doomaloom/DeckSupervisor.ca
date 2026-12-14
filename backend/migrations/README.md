@@ -413,3 +413,45 @@ Unverified here: tzdata beyond the local copy (the DST tests pin 2040 transition
 Postgres older than 18 treats a nonexistent local time in `at time zone` (here a time inside the
 spring-forward gap resolves forward), and whether the hosted owner role bypasses forced RLS the way
 the local owner does.
+
+## Results and tablet block (0300–0399)
+
+Owner: M5-5. Re-creates the old `result_*` model on the new sessions, classes, coverage and predicates. The wire shapes of the five RPCs are kept; the authority behind them is stricter.
+
+| File | Contents |
+| --- | --- |
+| 0300_result_tables | ten tables (`result_datasets`, `_courses`, `_enrollments`, `_aliases`, `_grants`, `_records`, `_history`, `_operations`, `_conflicts`, `_curriculum`), RLS enabled and forced, every privilege revoked, no policy, no delete or truncate, append-only history, receipts and curriculum, a grant guard (never changes, a revoked grant is final) |
+| 0301_result_curriculum | the two frozen catalog versions (716 rows) |
+| 0310_result_helpers | `app_private` helpers: live grant check, token lookup, lock chain, supervisor and class access, validation |
+| 0320_result_rpcs | `result_registry`, `result_apply`, `result_snapshot`, `result_admin`, `result_mint` |
+| 0330_result_invalidation | triggers on `session_instructors`, `classes`, `coverage_requests`, `sessions` that revoke the grants that rested on the changed work |
+| 0350_result_grants | EXECUTE: registry and admin to authenticated; apply and snapshot to authenticated and service_role; mint to service_role only |
+
+### How the Go API calls it
+
+A tablet authenticates with a grant token, not with a login. The Go API, as service_role, calls `public.result_apply(session, op, upload_token)`, `public.result_snapshot(session, class, read_token)` and, for a signed-in minter, `public.result_mint(session, creator_account, body)`. Signed-in website users call registry, admin, apply and snapshot as themselves, with no token. A token never opens anything alone. At every use the grant must be unexpired, unrevoked, and its holder must still hold the work through `class_assigned`, `coverage_in_force` or `can_open` (link stamp, coverage request, archive, ban and confirmation included), and its creator must still be a supervisor of the session or the holder. Tokens are stored as SHA-256 hex and never appear in plain text or audit rows. A presented token from a signed-in caller is refused.
+
+Every refusal is `42501 'not allowed'`, whatever was unknown or forbidden. Stale revision is `40001`, archived writes `55000`. Transient errors (40001, 40P01, 55P03, 57014, 53xx, 57Pxx, XXxxx) inside an apply are re-raised so the client can retry; they are never stored as a rejection.
+
+### Concurrency
+
+Lock order: advisory session lock, share locks on session, entry, class and coverage rows (`result_lock_chain`), then the grant row, then result rows. An apply racing a revocation, the end of coverage or an unlink therefore serialises and either commits before the end or is refused, never both. `t05_concurrency.sh` proves it with two real sessions.
+
+### Wire shapes that changed
+
+- Denials are the uniform `42501 'not allowed'` instead of the bare insufficient_privilege text.
+- `result_mint` accepts an optional `holderId` (a covering account); unknown mint keys are refused.
+- Writes to an archived session fail with `55000`.
+- Stored `updatedAt` comes from `app_private.clock()`.
+- Apply re-raises transient errors (above).
+- A grant is bound to a holder; reinstating the old binding never revives a grant.
+
+### Decisions a product owner might disagree with
+
+- A grant is final once revoked, including by an automatic revocation: relinking the same instructor needs a new grant.
+- A banned or unconfirmed creator or holder suspends the grant; lifting the ban makes it work again.
+- Programmer oversight alone gives no results access (supervisor tools only).
+
+### Tests
+
+`t05_10_catalog`, `t05_20_basic_port`, `t05_30_audit_port`, `t05_40_outcomes_port`, `t05_50_live_authority`, plus `t05_negative_controls.sh`, `t05_concurrency.sh` and `t05_upgrade.sh`. The old file's assertions are mapped one by one in the M5-5 assertion map.
