@@ -19,6 +19,13 @@ begin
   if (p_centre is null) = (p_family is null) then
     raise exception 'a template belongs to exactly one centre or family' using errcode = '22023';
   end if;
+  -- the centre (or family) row is locked first: two creations in one scope serialise on it, so the
+  -- 100-per-scope bound cannot be passed by a race (a no-key-update lock; nothing else is blocked)
+  if p_centre is not null then
+    perform 1 from public.centres c where c.id = p_centre for no key update;
+  else
+    perform 1 from public.families f where f.id = p_family for no key update;
+  end if;
   if v_uid is null or not (case when p_centre is not null
         then app_private.manages(v_uid, p_program, p_centre, app_private.clock())
         else app_private.manages_family(v_uid, p_program, p_family, app_private.clock()) end) then
@@ -37,7 +44,7 @@ begin
     values (p_program, p_centre, p_family, p_title, v_uid, app_private.clock()) returning id into v_id;
   insert into public.report_template_drafts (template_id, revision, fields, updated_by_account_id, updated_at)
     values (v_id, 1, '[]', v_uid, app_private.clock());
-  perform app_private.write_audit(v_uid, 'report_template_created', 'report_template', v_id,
+  perform app_private.write_audit(v_uid, 'template_created', 'report_template', v_id,
     pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('program_id', p_program, 'centre_id', p_centre, 'family_id', p_family)),
     'allowed');
   return v_id;
@@ -102,7 +109,7 @@ begin
   insert into public.report_template_versions (template_id, version_no, title, fields, published_by_account_id, published_at)
     values (p_template, v_no, v_t.title, v_draft.fields, v_uid, app_private.clock());
   update public.report_templates set latest_version_no = v_no where id = p_template;
-  perform app_private.write_audit(v_uid, 'report_template_published', 'report_template', p_template,
+  perform app_private.write_audit(v_uid, 'template_published', 'report_template', p_template,
     pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('program_id', v_t.program_id, 'centre_id', v_t.centre_id, 'family_id', v_t.family_id)),
     'allowed');
   return v_no;
@@ -123,7 +130,8 @@ declare
   v_fields jsonb;
   v_id uuid;
 begin
-  select * into v_s from public.sessions s where s.id = p_session for share;
+  -- for update: the 20-reports bound is counted under this lock, so two submits cannot both pass it
+  select * into v_s from public.sessions s where s.id = p_session for update;
   if v_uid is null or not found or not app_private.can_open_supervisor(v_uid, p_session, app_private.clock()) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
@@ -138,8 +146,9 @@ begin
     if not found or not app_private.template_matches_session(p_template, p_session, app_private.clock()) then
       raise exception 'not allowed' using errcode = '42501';
     end if;
+    -- an unpublished template is not visible to a supervisor: the answer is the uniform denial
     if v_t.latest_version_no < 1 then
-      raise exception 'the template has no published version' using errcode = '55000';
+      raise exception 'not allowed' using errcode = '42501';
     end if;
     if (select pg_catalog.count(*) from public.report_submissions r where r.session_id = p_session) >= 20 then
       raise exception 'too many reports for this session' using errcode = '55000';
@@ -171,6 +180,8 @@ begin
   end if;
   update public.report_submissions set answers = p_answers, revision = v_sub.revision + 1, updated_at = app_private.clock()
     where id = p_submission;
+  perform app_private.write_audit(v_uid, 'report_edited', 'report_submission', p_submission,
+    pg_catalog.jsonb_build_object('program_id', v_s.program_id, 'centre_id', v_s.centre_id, 'session_id', p_session), 'allowed');
   return p_submission;
 end
 $$;
@@ -252,7 +263,7 @@ begin
             revision = excluded.revision, updated_at = excluded.updated_at;
   end loop;
   v_n := pg_catalog.jsonb_array_length(p_counts);
-  perform app_private.write_audit(v_uid, case when v_n = 0 then 'report_counts_cleared' else 'report_counts_replaced' end,
+  perform app_private.write_audit(v_uid, 'report_counts_replaced',
     'session', p_session,
     pg_catalog.jsonb_build_object('program_id', v_s.program_id, 'centre_id', v_s.centre_id, 'session_id', p_session), 'allowed');
   return v_rev;
@@ -275,15 +286,16 @@ begin
   if v_uid is null or not found or not app_private.can_set_count(v_uid, p_session, p_session_instructor, app_private.clock()) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  -- an entry of another session (or an inactive one) is the uniform denial, before any foreign key
+  if not exists (select 1 from public.session_instructors si
+                 where si.id = p_session_instructor and si.session_id = p_session and si.active) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
   if v_s.archived_at is not null then
     raise exception 'the session is archived' using errcode = '55000';
   end if;
   if p_count is null or p_count not between 0 and 1000 then
     raise exception 'invalid count' using errcode = '22023';
-  end if;
-  if not exists (select 1 from public.session_instructors si
-                 where si.id = p_session_instructor and si.session_id = p_session and si.active) then
-    raise exception 'not allowed' using errcode = '42501';
   end if;
   select * into v_set from public.report_card_count_sets cs where cs.session_id = p_session for update;
   if not found then
@@ -312,31 +324,86 @@ begin
 end
 $$;
 
--- ---- enrolments -----------------------------------------------------------------------------------------------
--- Creates or resolves enrolments of ONE class by session-scoped match key. A key seen twice in the
--- input, or already resolving to an enrolment of another class of the session, is returned with a null
--- id for review (never merged, never leaked across classes). Re-sending the keys in any order returns
--- the same ids. The keys are echoed to their own caller only and are never readable afterwards.
-create function public.register_enrolments(p_class uuid, p_match_keys text[])
-  returns table (match_key text, enrolment_id uuid)
+-- ---- report deletion -----------------------------------------------------------------------------------------
+-- Hard delete of one report. Allowed to (a) the author within 24 hours of creation while the author
+-- still holds the supervisor tools of the session, and (b) at any time whoever passes can_manage_session
+-- for the report's session (responsible supervisor, overseeing programmer in scope), even when the
+-- session is archived (privacy removal). An author may not delete in an archived session. Nobody but the
+-- author edits. A report whose author has lost the tools can be read and deleted, never edited, by the
+-- session's manager. The session row is locked before the report row; the audit row holds ids only.
+create function public.delete_report_submission(p_report uuid, p_revision integer) returns void
   language plpgsql security definer set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
+  v_session uuid;
+  v_s public.sessions;
+  v_sub public.report_submissions;
+  v_manager boolean;
+  v_author boolean;
+begin
+  select r.session_id into v_session from public.report_submissions r where r.id = p_report;
+  if found then
+    select * into v_s from public.sessions s where s.id = v_session for update;
+    select * into v_sub from public.report_submissions r where r.id = p_report for update;
+  end if;
+  if v_uid is null or not found then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  v_manager := app_private.can_manage_session(v_uid, v_sub.session_id, app_private.clock());
+  v_author := v_sub.author_account_id = v_uid
+    and app_private.clock() < v_sub.created_at + interval '24 hours'
+    and app_private.can_open_supervisor(v_uid, v_sub.session_id, app_private.clock());
+  if not (v_manager or v_author) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if v_s.archived_at is not null and not v_manager then
+    raise exception 'the session is archived' using errcode = '55000';
+  end if;
+  if v_sub.revision is distinct from p_revision then
+    raise exception 'the report changed; reload it (revision % is stale)', p_revision using errcode = '40001';
+  end if;
+  perform pg_catalog.set_config('app_private.deleting_report', v_sub.id::text, true);
+  delete from public.report_submissions where id = p_report;
+  perform pg_catalog.set_config('app_private.deleting_report', '', true);
+  perform app_private.write_audit(v_uid, 'report_deleted', 'report_submission', p_report,
+    pg_catalog.jsonb_build_object('program_id', v_s.program_id, 'centre_id', v_s.centre_id, 'session_id', v_sub.session_id), 'allowed');
+end
+$$;
+
+-- ---- enrolments -----------------------------------------------------------------------------------------------
+-- SERVICE ROLE ONLY (the Go API), with the acting account passed in and its LIVE authority checked here
+-- through the parameterised predicate. The Go API MUST send, as each key, HMAC-SHA256 (secret held
+-- outside the database and its backups) over (session id, class id, client key), hex encoded; it must
+-- never pass a raw client key, a name or an unkeyed hash of one. The database stores keyed values only and
+-- cannot reverse or correlate them. One key is one enrolment per CLASS: the same key in another class
+-- (even of the same session) is a different, independent enrolment. A key repeated inside ONE call is
+-- returned with a null id for review (nothing is created for it). A key already registered in this class
+-- returns its existing id, so repeating a call is idempotent. At most 200 keys per call and 300
+-- enrolments per class.
+create function public.register_enrolments(p_actor uuid, p_class uuid, p_match_keys text[])
+  returns table (match_key text, enrolment_id uuid)
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_session uuid;
   v_c public.classes;
   v_s public.sessions;
   v_key text;
   v_id uuid;
-  v_alias public.enrolment_aliases;
   v_ids uuid[] := '{}';
   v_out_keys text[] := '{}';
+  v_base integer;
   v_new integer := 0;
 begin
-  select * into v_c from public.classes c where c.id = p_class;
+  -- the class names its session; the session is locked, then the class is read AGAIN under the lock
+  -- (a concurrent replace_classes may have deactivated it)
+  select c.session_id into v_session from public.classes c where c.id = p_class;
   if found then
-    select * into v_s from public.sessions s where s.id = v_c.session_id for update;
+    select * into v_s from public.sessions s where s.id = v_session for update;
+    select * into v_c from public.classes c where c.id = p_class;
   end if;
-  if v_uid is null or not found or not app_private.can_supervise_class(v_uid, p_class, app_private.clock()) then
+  if p_actor is null or not found or not app_private.can_supervise_class(p_actor, p_class, app_private.clock()) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   if v_s.archived_at is not null then
@@ -353,32 +420,35 @@ begin
       raise exception 'invalid key' using errcode = '22023';
     end if;
   end loop;
+  v_base := (select pg_catalog.count(*) from public.enrolments e where e.class_id = p_class);
   foreach v_key in array p_match_keys loop
     v_id := null;
-    if (select pg_catalog.count(*) from pg_catalog.unnest(p_match_keys) k where k = v_key) > 1 then
-      v_id := null;
-    else
-      select a.* into v_alias from public.enrolment_aliases a where a.session_id = v_c.session_id and a.match_key = v_key;
-      if found then
-        select e.id into v_id from public.enrolments e where e.id = v_alias.enrolment_id and e.class_id = p_class;
-      else
-        if (select pg_catalog.count(*) from public.enrolments e where e.class_id = p_class) + v_new >= 300 then
+    if (select pg_catalog.count(*) from pg_catalog.unnest(p_match_keys) k where k = v_key) = 1 then
+      select a.enrolment_id into v_id from public.enrolment_aliases a where a.class_id = p_class and a.match_key = v_key;
+      if not found then
+        if v_base + v_new >= 300 then
           raise exception 'too many enrolments in this class' using errcode = '55000';
         end if;
         insert into public.enrolments (session_id, class_id, created_by_account_id, created_at)
-          values (v_c.session_id, p_class, v_uid, app_private.clock()) returning id into v_id;
-        insert into public.enrolment_aliases (session_id, enrolment_id, match_key) values (v_c.session_id, v_id, v_key);
+          values (v_c.session_id, p_class, p_actor, app_private.clock()) returning id into v_id;
+        insert into public.enrolment_aliases (session_id, class_id, enrolment_id, match_key)
+          values (v_c.session_id, p_class, v_id, v_key);
         v_new := v_new + 1;
       end if;
     end if;
     v_ids := v_ids || v_id;
     v_out_keys := v_out_keys || v_key;
   end loop;
+  perform app_private.write_audit(p_actor, 'enrolments_registered', 'account', p_actor,
+    pg_catalog.jsonb_build_object('program_id', v_c.program_id, 'centre_id', v_c.centre_id, 'session_id', v_c.session_id), 'allowed');
   return query select t.k, t.i from rows from (pg_catalog.unnest(v_out_keys), pg_catalog.unnest(v_ids)) with ordinality as t(k, i, o) order by t.o;
 end
 $$;
 
 -- ---- custom roster groups --------------------------------------------------------------------------------------
+-- Order of refusals: session authority (uniform), archived (55000), argument shape (22023: the same
+-- answer whether or not the group id exists, so a bad payload reveals nothing about an id), then the
+-- group's owner and the ids it lists (uniform 42501 for an id of another session, class or owner).
 create function public.save_custom_roster_group(
   p_group uuid, p_session uuid, p_label text, p_weekday smallint, p_class_ids uuid[], p_enrolment_ids uuid[],
   p_expected_revision integer, p_session_instructor uuid default null
@@ -398,15 +468,10 @@ begin
      or not app_private.can_open_supervisor(v_uid, p_session, app_private.clock()) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  select * into v_g from public.custom_roster_groups g where g.id = p_group for update;
-  v_existing := found;
-  if v_existing and (v_g.session_id <> p_session or v_g.owner_account_id <> v_uid) then
-    raise exception 'not allowed' using errcode = '42501';
-  end if;
   if v_s.archived_at is not null then
     raise exception 'the session is archived' using errcode = '55000';
   end if;
-  if p_label is null or pg_catalog.btrim(p_label) = '' or pg_catalog.char_length(p_label) > 200
+  if p_label is null or pg_catalog.btrim(p_label) = '' or pg_catalog.char_length(p_label) > 60
      or app_private.text_has_contact(p_label) or (p_weekday is not null and p_weekday not between 1 and 7) then
     raise exception 'invalid group' using errcode = '22023';
   end if;
@@ -418,7 +483,13 @@ begin
      or exists (select 1 from pg_catalog.unnest(p_enrolment_ids) x where x is null) then
     raise exception 'invalid group' using errcode = '22023';
   end if;
-  -- ids of another session or another class are indistinguishable from unknown ones
+  select * into v_g from public.custom_roster_groups g where g.id = p_group for update;
+  v_existing := found;
+  if v_existing and (v_g.session_id <> p_session or v_g.owner_account_id <> v_uid) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  -- ids of another session or another class are indistinguishable from unknown ones; EVERY listed class
+  -- needs supervisor authority (a substitute who covers one class cannot group in a neighbour)
   foreach v_cls in array p_class_ids loop
     if not exists (select 1 from public.classes c where c.id = v_cls and c.session_id = p_session and c.active)
        or not app_private.can_supervise_class(v_uid, v_cls, app_private.clock()) then
@@ -464,6 +535,9 @@ begin
 end
 $$;
 
+-- Deleting a group is allowed in an ARCHIVED session (decision: removing roster-derived data is cleanup
+-- and a privacy improvement, never a new write), for the owner while they still hold the supervisor
+-- tools; an unknown id and another owner's id are the same denial.
 create function public.delete_custom_roster_group(p_group uuid, p_expected_revision integer) returns void
   language plpgsql security definer set search_path = ''
 as $$
@@ -486,18 +560,22 @@ $$;
 -- ---- level edits ---------------------------------------------------------------------------------------------
 -- Class level: the session's manager, or supervisor-capacity coverage in force on a meeting of this
 -- class (and only this class). A null level clears the edit. Instructors, including an
--- instructor-capacity substitute, are refused.
+-- instructor-capacity substitute, are refused. The session is locked, then the class is read again under
+-- the lock (a concurrent replace_classes may have deactivated it). The level is short plain text
+-- (app_private.level_text_ok); validation against curriculum levels arrives with the curriculum seed.
 create function public.set_class_level(p_class uuid, p_level text) returns void
   language plpgsql security definer set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
+  v_session uuid;
   v_c public.classes;
   v_s public.sessions;
 begin
-  select * into v_c from public.classes c where c.id = p_class;
+  select c.session_id into v_session from public.classes c where c.id = p_class;
   if found then
-    select * into v_s from public.sessions s where s.id = v_c.session_id for share;
+    select * into v_s from public.sessions s where s.id = v_session for share;
+    select * into v_c from public.classes c where c.id = p_class;
   end if;
   if v_uid is null or not found or not app_private.can_supervise_class(v_uid, p_class, app_private.clock()) then
     raise exception 'not allowed' using errcode = '42501';
@@ -505,8 +583,7 @@ begin
   if v_s.archived_at is not null or not v_c.active then
     raise exception 'the session is archived or the class is not active' using errcode = '55000';
   end if;
-  if p_level is not null and (pg_catalog.btrim(p_level) = '' or pg_catalog.char_length(p_level) > 200
-                              or app_private.text_has_contact(p_level)) then
+  if p_level is not null and not app_private.level_text_ok(p_level) then
     raise exception 'invalid level' using errcode = '22023';
   end if;
   if p_level is null then
@@ -527,12 +604,14 @@ create function public.set_enrolment_level(p_class uuid, p_enrolment uuid, p_lev
 as $$
 declare
   v_uid uuid := auth.uid();
+  v_session uuid;
   v_c public.classes;
   v_s public.sessions;
 begin
-  select * into v_c from public.classes c where c.id = p_class;
+  select c.session_id into v_session from public.classes c where c.id = p_class;
   if found then
-    select * into v_s from public.sessions s where s.id = v_c.session_id for share;
+    select * into v_s from public.sessions s where s.id = v_session for share;
+    select * into v_c from public.classes c where c.id = p_class;
   end if;
   if v_uid is null or not found or not app_private.can_supervise_class(v_uid, p_class, app_private.clock())
      or not exists (select 1 from public.enrolments e where e.id = p_enrolment and e.class_id = p_class) then
@@ -541,8 +620,7 @@ begin
   if v_s.archived_at is not null or not v_c.active then
     raise exception 'the session is archived or the class is not active' using errcode = '55000';
   end if;
-  if p_level is not null and (pg_catalog.btrim(p_level) = '' or pg_catalog.char_length(p_level) > 200
-                              or app_private.text_has_contact(p_level)) then
+  if p_level is not null and not app_private.level_text_ok(p_level) then
     raise exception 'invalid level' using errcode = '22023';
   end if;
   if p_level is null then
@@ -563,24 +641,27 @@ revoke all on function
   public.save_report_template_draft(uuid, integer, jsonb),
   public.publish_report_template(uuid, integer),
   public.submit_report(uuid, uuid, jsonb, uuid, integer),
+  public.delete_report_submission(uuid, integer),
   public.replace_report_card_counts(uuid, integer, jsonb),
   public.set_report_card_count(uuid, uuid, integer, integer),
-  public.register_enrolments(uuid, text[]),
+  public.register_enrolments(uuid, uuid, text[]),
   public.save_custom_roster_group(uuid, uuid, text, smallint, uuid[], uuid[], integer, uuid),
   public.delete_custom_roster_group(uuid, integer),
   public.set_class_level(uuid, text),
   public.set_enrolment_level(uuid, uuid, text)
-  from public, anon;
+  from public, anon, authenticated;
 grant execute on function
   public.create_report_template(uuid, uuid, uuid, text),
   public.save_report_template_draft(uuid, integer, jsonb),
   public.publish_report_template(uuid, integer),
   public.submit_report(uuid, uuid, jsonb, uuid, integer),
+  public.delete_report_submission(uuid, integer),
   public.replace_report_card_counts(uuid, integer, jsonb),
   public.set_report_card_count(uuid, uuid, integer, integer),
-  public.register_enrolments(uuid, text[]),
   public.save_custom_roster_group(uuid, uuid, text, smallint, uuid[], uuid[], integer, uuid),
   public.delete_custom_roster_group(uuid, integer),
   public.set_class_level(uuid, text),
   public.set_enrolment_level(uuid, uuid, text)
   to authenticated;
+-- register_enrolments is for the Go API only: it takes the acting account explicitly
+grant execute on function public.register_enrolments(uuid, uuid, text[]) to service_role;

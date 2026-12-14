@@ -114,6 +114,18 @@ as $$
     and app_private.linked_in_session(p_account, p_session)
 $$;
 
+-- Write a session note: the supervisor tools of the session, or a class of the session the account can
+-- open (an instructor writes their own notes). A programmer who only oversees the session does not
+-- write notes (they read them).
+create function app_private.can_write_note(p_account uuid, p_session uuid, p_at timestamptz default null)
+  returns boolean
+  language sql stable security definer set search_path = ''
+as $$
+  select app_private.can_open_supervisor(p_account, p_session, p_at)
+    or exists (select 1 from public.classes c
+               where c.session_id = p_session and app_private.can_open_class(p_account, c.id, p_at))
+$$;
+
 -- ---- "me" wrappers --------------------------------------------------------------------------------------------
 create function app_private.me_can_manage_template(p_template uuid) returns boolean
   language sql stable security definer set search_path = ''
@@ -147,6 +159,7 @@ revoke all on function
   app_private.can_supervise_class(uuid, uuid, timestamptz),
   app_private.can_set_count(uuid, uuid, uuid, timestamptz),
   app_private.can_read_reports(uuid, uuid, timestamptz),
+  app_private.can_write_note(uuid, uuid, timestamptz),
   app_private.entry_linked_to(uuid, uuid, uuid),
   app_private.me_can_manage_template(uuid), app_private.me_can_read_template(uuid),
   app_private.me_can_supervise_class(uuid), app_private.me_can_read_reports(uuid),
@@ -160,6 +173,7 @@ grant execute on function
   app_private.can_supervise_class(uuid, uuid, timestamptz),
   app_private.can_set_count(uuid, uuid, uuid, timestamptz),
   app_private.can_read_reports(uuid, uuid, timestamptz),
+  app_private.can_write_note(uuid, uuid, timestamptz),
   app_private.entry_linked_to(uuid, uuid, uuid)
   to service_role;
 grant execute on function

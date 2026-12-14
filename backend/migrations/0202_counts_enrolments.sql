@@ -84,13 +84,19 @@ revoke all on function app_private.enrolments_guard() from public, anon;
 create trigger enrolments_guard before update or delete on public.enrolments
   for each row execute function app_private.enrolments_guard();
 
+-- The stored match key is a KEYED value: the Go API computes HMAC-SHA256 (secret held outside the
+-- database) over (session id, class id, client key); the database never sees a client key or a name hash
+-- it could reverse. One key identifies one enrolment per CLASS: the same key in two classes of a session
+-- gives two independent enrolments, so nothing reveals what another class holds.
 create table public.enrolment_aliases (
   session_id uuid not null,
+  class_id uuid not null,
   enrolment_id uuid not null,
   match_key public.sha256_hex not null,
-  primary key (session_id, enrolment_id, match_key),
-  unique (session_id, match_key),
-  foreign key (session_id, enrolment_id) references public.enrolments(session_id, id) on delete restrict
+  primary key (enrolment_id),
+  unique (class_id, match_key),
+  foreign key (session_id, enrolment_id) references public.enrolments(session_id, id) on delete restrict,
+  foreign key (class_id, enrolment_id) references public.enrolments(class_id, id) on delete restrict
 );
 
 create trigger enrolment_aliases_immutable before update or delete on public.enrolment_aliases
@@ -101,7 +107,7 @@ create table public.custom_roster_groups (
   id uuid primary key,
   session_id uuid not null references public.sessions(id) on delete restrict,
   owner_account_id uuid not null references public.profiles(id) on delete restrict,
-  label public.label_text not null check (pg_catalog.btrim(label) <> ''),
+  label public.label_text not null check (pg_catalog.btrim(label) <> '' and pg_catalog.char_length(label) <= 60),
   weekday smallint check (weekday between 1 and 7),
   session_instructor_id uuid,
   revision integer not null default 1 check (revision >= 1),
@@ -164,11 +170,26 @@ revoke all on function app_private.group_members_guard() from public, anon;
 create trigger custom_roster_members_guard before insert or update on public.custom_roster_members
   for each row execute function app_private.group_members_guard();
 
+-- Level text of a roster edit: short, letters digits spaces and + - / . only, no date-like text, no long
+-- digit runs, at most six digits in all, no email or phone-like text. Validation against the curriculum's level names arrives when the curriculum is seeded.
+-- (A database cannot detect a participant name; this only keeps the field from holding sentences.)
+create function app_private.level_text_ok(p_level text) returns boolean
+  language sql immutable set search_path = ''
+as $$
+  select p_level is not null and pg_catalog.char_length(p_level) between 1 and 40
+    and p_level ~ '^[A-Za-z0-9 +/.-]+$' and pg_catalog.btrim(p_level) <> ''
+    and p_level !~ '[0-9]{4}[-/.][0-9]{1,2}[-/.][0-9]{1,2}' and p_level !~ '[0-9]{1,2}[-/.][0-9]{1,2}[-/.][0-9]{2,4}'
+    and p_level !~ '[0-9]{5,}'
+    and pg_catalog.char_length(pg_catalog.regexp_replace(p_level, '[^0-9]', '', 'g')) <= 6
+    and not app_private.text_has_contact(p_level)
+$$;
+revoke all on function app_private.level_text_ok(text) from public, anon;
+
 -- ---- level edits ---------------------------------------------------------------------------------------------
 create table public.roster_class_level_edits (
   class_id uuid primary key,
   session_id uuid not null,
-  level public.label_text not null check (pg_catalog.btrim(level) <> ''),
+  level text not null check (app_private.level_text_ok(level)),
   updated_by_account_id uuid not null references public.profiles(id) on delete restrict,
   updated_at timestamptz not null default now(),
   foreign key (session_id, class_id) references public.classes(session_id, id) on delete restrict
@@ -178,7 +199,7 @@ create table public.roster_enrolment_level_edits (
   class_id uuid not null,
   enrolment_id uuid not null,
   session_id uuid not null,
-  level public.label_text not null check (pg_catalog.btrim(level) <> ''),
+  level text not null check (app_private.level_text_ok(level)),
   updated_by_account_id uuid not null references public.profiles(id) on delete restrict,
   updated_at timestamptz not null default now(),
   primary key (class_id, enrolment_id),

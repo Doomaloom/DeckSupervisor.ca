@@ -72,7 +72,7 @@ select t_support.denies($$select public.publish_report_template(t_support.id('T'
 select t_support.eq(public.publish_report_template(t_support.id('T'), 2), 1, 't04_publish the first publication is version 1');
 select t_support.as_owner();
 select t_support.eq((select latest_version_no from public.report_templates where id = t_support.id('T')), 1, 't04_publish the template counts its versions');
-select t_support.eq((select count(*) from public.audit_events where action = 'report_template_published' and subject_id = t_support.id('T')), 1::bigint, 't04_publish an audit row with the template id exists');
+select t_support.eq((select count(*) from public.audit_events where action = 'template_published' and subject_id = t_support.id('T')), 1::bigint, 't04_publish an audit row with the template id exists');
 select t_support.eq((select count(*) from public.audit_events where action like 'report_template%' and (scope::text ~* '(mail|phone|label|title|@)')), 0::bigint, 't04_publish audit rows carry ids only');
 
 -- ---- versions are immutable ---------------------------------------------------------------------------------------------
@@ -112,7 +112,7 @@ select t_support.eq((select jsonb_array_length(fields) from public.report_templa
 select t_support.as_user(t_support.uid(7));
 select t_support.eq((select count(*) from public.report_template_versions where template_id = t_support.id('T')), 2::bigint, 't04_read Casey (a session at Cedar) reads the published versions');
 select t_support.eq((select count(*) from public.report_templates where id = t_support.id('T')), 1::bigint, 't04_read and the template row');
-select t_support.eq((select count(*) from public.report_templates where id = t_support.id('TF')), 1::bigint, 't04_read and the North family template (Cedar is in North)');
+select t_support.eq((select count(*) from public.report_templates where id = t_support.id('TF')), 0::bigint, 't04_read but not the unpublished North family template (a supervisor sees a template once it has a published version)');
 select t_support.as_user(t_support.uid(11));
 select t_support.eq((select count(*) from public.report_templates), 0::bigint, 't04_read Priya (Lake only) reads no Cedar or North template');
 select t_support.as_user(t_support.uid(4));

@@ -64,8 +64,8 @@ begin
     return false;
   end if;
   if v_type = 'number' then
-    if f ? 'min' and (pg_catalog.jsonb_typeof(f -> 'min') is distinct from 'number' or abs((f ->> 'min')::numeric) > 1000000000) then return false; end if;
-    if f ? 'max' and (pg_catalog.jsonb_typeof(f -> 'max') is distinct from 'number' or abs((f ->> 'max')::numeric) > 1000000000) then return false; end if;
+    if f ? 'min' and (pg_catalog.jsonb_typeof(f -> 'min') is distinct from 'number' or pg_catalog.char_length(f ->> 'min') > 20 or abs((f ->> 'min')::numeric) > 1000000000) then return false; end if;
+    if f ? 'max' and (pg_catalog.jsonb_typeof(f -> 'max') is distinct from 'number' or pg_catalog.char_length(f ->> 'max') > 20 or abs((f ->> 'max')::numeric) > 1000000000) then return false; end if;
     if f ? 'min' and f ? 'max' and (f ->> 'min')::numeric > (f ->> 'max')::numeric then return false; end if;
   end if;
   if v_type in ('choice','multi_choice') and not (f ? 'choices' and app_private.report_choices_ok(f -> 'choices')) then
@@ -323,11 +323,17 @@ end
 $$;
 revoke all on function app_private.report_submissions_scope() from public, anon;
 
+-- A report is deleted only by delete_report_submission (0220), which names the row it is deleting in a
+-- transaction-local setting just before the delete; any other delete (owner, truncate-like cleanups,
+-- a stray statement) is refused. authenticated has no DELETE privilege in any case.
 create function app_private.report_submissions_no_delete() returns trigger
   language plpgsql set search_path = ''
 as $$
 begin
-  raise exception 'reports are never deleted' using errcode = '42501';
+  if pg_catalog.current_setting('app_private.deleting_report', true) is distinct from old.id::text then
+    raise exception 'reports are deleted only through delete_report_submission' using errcode = '42501';
+  end if;
+  return old;
 end
 $$;
 revoke all on function app_private.report_submissions_no_delete() from public, anon;

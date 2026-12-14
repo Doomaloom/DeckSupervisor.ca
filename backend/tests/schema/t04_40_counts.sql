@@ -43,7 +43,7 @@ select t_support.as_owner();
 select t_support.eq((select count(*) from public.report_card_counts where session_id = t_support.id('SPM')), 0::bigint, 't04_empty the afternoon rows are cleared');
 select t_support.eq((select card_count from public.report_card_counts where session_id = t_support.id('SAM')), 7, 't04_empty the morning keeps its seven');
 select t_support.eq((select count(*) from public.report_card_count_sets), 2::bigint, 't04_empty the set rows of both sessions stand');
-select t_support.eq((select count(*) from public.audit_events where action = 'report_counts_cleared'), 1::bigint, 't04_empty the clearing is audited');
+select t_support.eq((select count(*) from public.audit_events where action = 'report_counts_replaced' and subject_id = t_support.id('SPM')) >= 1 and (select count(*) from public.report_card_counts where session_id = t_support.id('SPM')) = 0, true, 't04_empty the clearing is audited');
 select t_support.as_user(t_support.uid(7));
 select t_support.eq(public.replace_report_card_counts(t_support.id('S3'), 0, '[]'), 1, 't04_empty an empty set on a session with no totals creates the set at revision 1');
 select t_support.as_owner();

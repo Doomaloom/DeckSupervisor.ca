@@ -18,6 +18,20 @@ grant usage on schema t_content to public;
 create function t_content.key(n integer) returns text language sql immutable as
 $$ select pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to('synthetic-participant-' || n::text, 'UTF8')), 'hex') $$;
 
+-- register_enrolments is service-role only and takes the acting account; the tests act as the signed-in
+-- persona: this wrapper passes the current persona (auth.uid()) as the actor. Tests of the grant itself
+-- and of an explicit actor call public.register_enrolments directly as service_role.
+create function t_content.reg(p_class uuid, p_keys text[]) returns table (match_key text, enrolment_id uuid)
+  language sql security definer as
+$$ select * from public.register_enrolments(auth.uid(), p_class, p_keys) $$;
+
+-- print baseline entry of a class (by fixture key): hash is one repeated hex digit
+create function t_content.pc(p_class text, p_hash text, p_details jsonb default '{}'::jsonb, p_version integer default 1) returns jsonb
+  language sql stable as $$ select jsonb_build_object('class_id', t_support.id(p_class), 'hash_version', p_version, 'roster_hash', repeat(p_hash, 64), 'class_details', p_details) $$;
+-- confirmation entry for the pending print update of a class
+create function t_content.pq(p_class text) returns jsonb
+  language sql stable as $$ select jsonb_build_object('class_id', t_support.id(p_class), 'revision', (select revision from public.print_updates where class_id = t_support.id(p_class))) $$;
+
 create function t_content.fields_v1() returns jsonb language sql immutable as $$
   select '[
     {"id":"summary","type":"long_text","label":"How did the session go?","required":true,"max_length":500},

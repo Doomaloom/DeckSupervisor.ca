@@ -50,7 +50,7 @@ select t_support.as_user(t_support.uid(7));
 select t_support.denies($$select public.submit_report(t_support.id('S1'), t_support.id('TL'), '{"a":"x"}')$$, '42501', 't04_mismatch a Lake template cannot be used for a Cedar session', 'not allowed');
 select t_support.denies($$select public.submit_report(t_support.id('S1'), t_support.id('TC'), '{"a":"x"}')$$, '42501', 't04_mismatch a Camps template cannot be used for a Swimming session', 'not allowed');
 select t_support.denies($$select public.submit_report(t_support.id('S1'), gen_random_uuid(), '{"a":"x"}')$$, '42501', 't04_mismatch an unknown template reads the same', 'not allowed');
-select t_support.denies($$select public.submit_report(t_support.id('S1'), t_support.id('TU'), '{"a":"x"}')$$, '55000', 't04_mismatch a template with no published version is refused', 'no published version');
+select t_support.denies($$select public.submit_report(t_support.id('S1'), t_support.id('TU'), '{"a":"x"}')$$, '42501', 't04_mismatch a template with no published version answers the uniform denial (a supervisor cannot see it)', 'not allowed');
 select t_support.check(public.submit_report(t_support.id('S1'), t_support.id('TN'), '{"a":"x"}') is not null, 't04_mismatch a family template covers a session at a centre of the family');
 select t_support.as_user(t_support.uid(11));
 select t_support.denies($$select public.submit_report(t_support.id('S2'), t_support.id('TN'), '{"a":"x"}')$$, '42501', 't04_mismatch but not a session at a centre outside the family (Lake)', 'not allowed');
@@ -165,7 +165,7 @@ select t_support.eq((select count(*) from public.report_submissions where sessio
 select public.submit_report(t_support.id('S3'), t_support.id('T'), '{"other":"x"}');
 select t_support.denies($$select public.submit_report(t_support.id('S3'), t_support.id('T'), '{"other":"x"}')$$, '55000', 't04_bound the twenty-first report of a session is refused', 'too many');
 select t_support.as_owner();
-select t_support.denies($$delete from public.report_submissions where id = t_support.id('R1')$$, '42501', 't04_bound a report is never deleted', 'never deleted');
+select t_support.denies($$delete from public.report_submissions where id = t_support.id('R1')$$, '42501', 't04_bound a report is never deleted by a plain statement, even by the owner', 'only through delete_report_submission');
 select t_support.as_user(t_support.uid(4));
 select t_support.denies($$delete from public.report_submissions where session_id = t_support.id('S1')$$, '42501', 't04_bound authenticated has no DELETE grant');
 select t_support.denies($$update public.report_submissions set answers = '{}'$$, '42501', 't04_bound nor UPDATE');

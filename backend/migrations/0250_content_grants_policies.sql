@@ -17,8 +17,11 @@ create policy report_card_form_maps_select on public.report_card_form_maps for s
 
 grant select on public.report_templates, public.report_template_drafts, public.report_template_versions,
   public.report_submissions to authenticated;
+-- the template row (title) of an UNPUBLISHED template is visible to its managers only; a supervisor sees a
+-- template once it has a published version
 create policy report_templates_select on public.report_templates for select to authenticated
-  using (app_private.me_can_read_template(id));
+  using (app_private.me_can_manage_template(id)
+         or (latest_version_no >= 1 and app_private.me_can_read_template(id)));
 -- drafts: programmers who manage the template NOW; a supervisor never sees a draft
 create policy report_template_drafts_select on public.report_template_drafts for select to authenticated
   using (app_private.me_can_manage_template(template_id));
@@ -52,3 +55,14 @@ create policy roster_class_level_edits_select on public.roster_class_level_edits
   using (app_private.me_can_open_class(class_id) or app_private.me_can_supervise_class(class_id));
 create policy roster_enrolment_level_edits_select on public.roster_enrolment_level_edits for select to authenticated
   using (app_private.me_can_open_class(class_id) or app_private.me_can_supervise_class(class_id));
+
+-- Print baselines and pending print updates: whoever opens the class, and whoever has supervisor
+-- authority over it (they are the ones who sync and resolve). Session notes: the author, and the
+-- session's manager (responsible supervisor or overseeing programmer); instructors never read others'.
+grant select on public.print_baselines, public.print_updates, public.session_notes to authenticated;
+create policy print_baselines_select on public.print_baselines for select to authenticated
+  using (app_private.me_can_open_class(class_id) or app_private.me_can_supervise_class(class_id));
+create policy print_updates_select on public.print_updates for select to authenticated
+  using (exists (select 1 from public.print_baselines b where b.class_id = print_updates.class_id));
+create policy session_notes_select on public.session_notes for select to authenticated
+  using (author_account_id = (select auth.uid()) or app_private.me_can_manage_session(session_id));
