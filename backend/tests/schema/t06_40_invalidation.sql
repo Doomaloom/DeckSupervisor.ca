@@ -126,6 +126,9 @@ select t_support.as_user(t_support.uid(7));
 select t_support.eq((select count(*) from public.claim_handoff(t_sl.ref('lv'))), 1::bigint, 't06_live_shift (control) with the shift open again the same handoff claims');
 
 -- ---- t06_shift_cancelled -----------------------------------------------------------------------------------------------------------------------------
+-- (the substitute's coverage is ended first so that cancelling the shift touches no coverage row: only the shift and duty triggers can revoke)
+select t_support.as_user(t_support.uid(7));
+select public.revoke_coverage(t_support.id('rq2'), t_sched.ver('rq2'));
 select t_sl.send('sh', 5, 7, array['cA']);
 select t_sl.send('sh2', 15, 7, array['cX']);
 select t_support.as_user(t_support.uid(12));
