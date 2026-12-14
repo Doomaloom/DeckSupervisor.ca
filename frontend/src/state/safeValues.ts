@@ -1,10 +1,33 @@
-// Guards for values that are allowed into the store. Selection values are identifiers or
-// keys only (session id, team id, term key such as "fall-2026", weekday name). Anything that
-// could carry free text, a name, an email, a phone number or a token is turned into "".
-const SAFE_KEY = /^[A-Za-z0-9_.:-]{0,200}$/;
+// Guards for values that are allowed into the store. A selection value is accepted only when it has
+// the shape of the identifier or key it claims to be. Anything else (a name, an email, a phone
+// number, a token, free text) becomes "". The guards run in the action creators (`prepare`), so a
+// rejected value never appears in a dispatched action either.
+//
+// A shape check cannot tell a real id from a lookalike, so these are a last line of defence: the
+// callers already pass ids and keys only.
 
-export function safeKey(value: unknown): string {
-    return typeof value === "string" && SAFE_KEY.test(value) ? value : "";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Ids made in the browser when randomUUID is unavailable: `<epoch ms>-<hex>`.
+const LOCAL_ID = /^\d{10,14}-[0-9a-f]{1,16}$/i;
+const TERM_KEY = /^[a-z]{3,12}-\d{4}$/;
+const WEEKDAYS = new Set([
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    "mon", "tue", "wed", "thu", "fri", "sat", "sun",
+]);
+
+/** Session or team id (UUID, or the browser-made `<epoch ms>-<hex>` form). */
+export function safeId(value: unknown): string {
+    return typeof value === "string" && (UUID.test(value) || LOCAL_ID.test(value)) ? value : "";
+}
+
+/** Term key such as "fall-2026". */
+export function safeTermKey(value: unknown): string {
+    return typeof value === "string" && TERM_KEY.test(value) ? value : "";
+}
+
+/** Weekday name or its three-letter form, any case. */
+export function safeDay(value: unknown): string {
+    return typeof value === "string" && WEEKDAYS.has(value.toLowerCase()) ? value : "";
 }
 
 export function safeFlag(value: unknown): boolean {

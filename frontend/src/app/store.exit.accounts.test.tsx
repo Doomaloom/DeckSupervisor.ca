@@ -20,11 +20,11 @@ import { createAppStore } from "./store";
 
 const A: Account = {
     id: "user-a", email: "alice.a@example.invalid", first: "AliceA", last: "PrivateA",
-    sessionId: "sess-a", location: "POOL-A-PRIVATE", teamId: "team-a", teamName: "TEAM-A-PRIVATE",
+    sessionId: "00000000-0000-4000-8000-0000000000b1", location: "POOL-A-PRIVATE", teamId: "00000000-0000-4000-8000-0000000000c1", teamName: "TEAM-A-PRIVATE",
 };
 const B: Account = {
     id: "user-b", email: "bob.b@example.invalid", first: "BobB", last: "PrivateB",
-    sessionId: "sess-b", location: "POOL-B-PRIVATE", teamId: "team-b", teamName: "TEAM-B-PRIVATE",
+    sessionId: "00000000-0000-4000-8000-0000000000b2", location: "POOL-B-PRIVATE", teamId: "00000000-0000-4000-8000-0000000000c2", teamName: "TEAM-B-PRIVATE",
 };
 
 type Writes = { scopeAtWrite: string; key: string }[];
@@ -122,7 +122,7 @@ describe("guest -> A -> B -> A with delayed reads and writes", () => {
         const aSession = backend.hold("GET /api/sessions/current/:id");
         const aTeams = backend.hold("GET /api/teams/current");
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
-        await waitFor(() => expect(store.getState().selection.sessionId).toBe("sess-a"));
+        await waitFor(() => expect(store.getState().selection.sessionId).toBe("00000000-0000-4000-8000-0000000000b1"));
         expect(store.getState().auth).toMatchObject({ status: "authenticated", generation: 1 });
 
         // a write for A is also in flight when B arrives
@@ -139,7 +139,7 @@ describe("guest -> A -> B -> A with delayed reads and writes", () => {
         await act(async () => handles.auth!.signIn(B.email, PASSWORD));
         await waitFor(() => expect(log.some((l) => l.includes('"user":"user-b"') && l.includes("POOL-B-PRIVATE"))).toBe(true));
         expect(store.getState().auth).toMatchObject({ status: "authenticated", generation: 2 });
-        expect(store.getState().selection).toMatchObject({ sessionId: "sess-b", status: "loaded" });
+        expect(store.getState().selection).toMatchObject({ sessionId: "00000000-0000-4000-8000-0000000000b2", status: "loaded" });
 
         // A's late answers arrive now
         await act(async () => {
@@ -155,11 +155,11 @@ describe("guest -> A -> B -> A with delayed reads and writes", () => {
         const afterB = log.slice(log.findIndex((l) => l.includes('"user":"user-b"')));
         expect(afterB.length).toBeGreaterThan(0);
         for (const line of afterB) {
-            expect(line).not.toMatch(/PrivateA|AliceA|POOL-A|TEAM-A|team-a|sess-a/);
+            expect(line).not.toMatch(/PrivateA|AliceA|POOL-A|TEAM-A|00000000-0000-4000-8000-0000000000c1|00000000-0000-4000-8000-0000000000b1/);
         }
         // zero stale store state: nothing of A in any snapshot since B signed in
         for (const snapshot of recorder.snapshots.slice(mark)) {
-            expect(snapshot).not.toMatch(/sess-a|team-a/);
+            expect(snapshot).not.toMatch(/00000000-0000-4000-8000-0000000000b1|00000000-0000-4000-8000-0000000000c1/);
         }
         // zero cross-scope writes
         const sinceB = storage.writes.filter((w) => w.key.startsWith("cob:"));
@@ -176,7 +176,7 @@ describe("guest -> A -> B -> A with delayed reads and writes", () => {
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
         await waitFor(() => expect(log.at(-1)).toContain("POOL-A-PRIVATE"));
         expect(store.getState().auth).toMatchObject({ status: "authenticated", generation: 3 });
-        expect(store.getState().selection.sessionId).toBe("sess-a");
+        expect(store.getState().selection.sessionId).toBe("00000000-0000-4000-8000-0000000000b1");
 
         // sign out -> guest is the fourth real change
         await act(async () => handles.auth!.signOut());
@@ -219,7 +219,7 @@ describe("same-user refresh", () => {
         expect(ofType("auth/identityChanged")).toBe(1);
         expect(ofType("api/resetApiState")).toBe(resetsBefore);
         expect(store.getState().selection).toMatchObject({
-            status: "loaded", sessionId: "sess-a", termKey: "fall-2026", teamId: "team-a",
+            status: "loaded", sessionId: "00000000-0000-4000-8000-0000000000b1", termKey: "fall-2026", teamId: "00000000-0000-4000-8000-0000000000c1",
         });
         expect(store.getState().selection.revisions.scope).toBeGreaterThanOrEqual(before.selection.revisions.scope);
         expect(store.getState().dirty).toEqual(before.dirty);
@@ -269,13 +269,13 @@ describe("selection channels", () => {
     it("same-session reselection counts as a new revision and keeps everything else", async () => {
         await mount(false);
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
-        await waitFor(() => expect(store.getState().selection.sessionId).toBe("sess-a"));
+        await waitFor(() => expect(store.getState().selection.sessionId).toBe("00000000-0000-4000-8000-0000000000b1"));
         const sessionEvents = windowEventCounter("cob:current-session-changed");
         const revision = store.getState().selection.revisions.session;
-        act(() => setCurrentSessionId("sess-a"));
-        act(() => setCurrentSessionId("sess-a"));
+        act(() => setCurrentSessionId("00000000-0000-4000-8000-0000000000b1"));
+        act(() => setCurrentSessionId("00000000-0000-4000-8000-0000000000b1"));
         expect(sessionEvents.count()).toBe(2);
-        expect(store.getState().selection.sessionId).toBe("sess-a");
+        expect(store.getState().selection.sessionId).toBe("00000000-0000-4000-8000-0000000000b1");
         expect(store.getState().selection.revisions.session).toBe(revision + 2);
         expect(store.getState().auth.generation).toBe(1);
         expect(ofType("api/resetApiState")).toBe(1);
@@ -285,10 +285,10 @@ describe("selection channels", () => {
     it("team and term changes are mirrored once each, without touching identity or the API slice", async () => {
         await mount(false);
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
-        await waitFor(() => expect(store.getState().selection.teamId).toBe("team-a"));
+        await waitFor(() => expect(store.getState().selection.teamId).toBe("00000000-0000-4000-8000-0000000000c1"));
         const resets = ofType("api/resetApiState");
         const before = store.getState().selection.revisions;
-        act(() => setCurrentTeamId("team-x"));
+        act(() => setCurrentTeamId("00000000-0000-4000-8000-0000000000c4"));
         act(() => setCurrentTermKey("winter-2027"));
         await waitFor(() => expect(log.at(-1)).toContain("winter-2027"));
         const after = store.getState();
@@ -303,10 +303,10 @@ describe("selection channels", () => {
         await mount(false);
         window.sessionStorage.setItem("cob:user-b:currentTermKey", "spring-2027");
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
-        await waitFor(() => expect(store.getState().selection.sessionId).toBe("sess-a"));
+        await waitFor(() => expect(store.getState().selection.sessionId).toBe("00000000-0000-4000-8000-0000000000b1"));
         act(() => setCurrentTermKey("fall-2026"));
         await act(async () => handles.auth!.signIn(B.email, PASSWORD));
-        await waitFor(() => expect(store.getState().selection.sessionId).toBe("sess-b"));
+        await waitFor(() => expect(store.getState().selection.sessionId).toBe("00000000-0000-4000-8000-0000000000b2"));
         expect(store.getState().selection.termKey).toBe("spring-2027");
         expect(window.sessionStorage.getItem("cob:user-a:currentTermKey")).toBe("fall-2026");
     });

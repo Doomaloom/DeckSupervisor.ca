@@ -18,7 +18,7 @@ describe("createAppStore", () => {
         const b = createAppStore();
         expect(a).not.toBe(b);
         a.dispatch(authResolved("authenticated"));
-        a.dispatch(sessionSelected("s-1"));
+        a.dispatch(sessionSelected("00000000-0000-4000-8000-0000000000a1"));
         expect(a.getState().auth.status).toBe("authenticated");
         expect(b.getState().auth.status).toBe("unresolved");
         expect(b.getState().selection.sessionId).toBe("");
@@ -132,13 +132,13 @@ describe("selection and dirty slices", () => {
     });
 
     it("mirrors ids and keys and counts every event, including a same-id reselection", () => {
-        store.dispatch(sessionSelected("s-1"));
-        store.dispatch(sessionSelected("s-1"));
-        store.dispatch(teamSelected("team-1"));
+        store.dispatch(sessionSelected("00000000-0000-4000-8000-0000000000a1"));
+        store.dispatch(sessionSelected("00000000-0000-4000-8000-0000000000a1"));
+        store.dispatch(teamSelected("00000000-0000-4000-8000-0000000000c3"));
         store.dispatch(termSelected("fall-2026"));
         expect(store.getState().selection).toMatchObject({
-            sessionId: "s-1",
-            teamId: "team-1",
+            sessionId: "00000000-0000-4000-8000-0000000000a1",
+            teamId: "00000000-0000-4000-8000-0000000000c3",
             termKey: "fall-2026",
             revisions: { scope: 0, session: 2, team: 1, term: 1 },
         });
@@ -148,23 +148,23 @@ describe("selection and dirty slices", () => {
         store.dispatch(sessionSelected("Zelda Quillfeather"));
         store.dispatch(teamSelected("a@example.invalid"));
         store.dispatch(termSelected({ key: "x" } as unknown as string));
-        store.dispatch(scopeSelectionsLoaded({ sessionId: "555 0142", teamId: "ok-1", termKey: "", day: "Monday" }));
+        store.dispatch(scopeSelectionsLoaded({ sessionId: "555 0142", teamId: "00000000-0000-4000-8000-0000000000c6", termKey: "", day: "Monday" }));
         expect(store.getState().selection).toMatchObject({
             sessionId: "",
-            teamId: "ok-1",
+            teamId: "00000000-0000-4000-8000-0000000000c6",
             termKey: "",
             day: "Monday",
         });
     });
 
     it("blanks selections and dirty flags on identity change and on the first auth answer, keeping revisions", () => {
-        store.dispatch(scopeSelectionsLoaded({ sessionId: "s-1", teamId: "t-1", termKey: "fall-2026", day: "Monday" }));
+        store.dispatch(scopeSelectionsLoaded({ sessionId: "00000000-0000-4000-8000-0000000000a1", teamId: "t-1", termKey: "fall-2026", day: "Monday" }));
         store.dispatch(instructorDraftDirtyChanged(true));
         store.dispatch(authResolved("guest"));
         expect(store.getState().selection).toMatchObject({ status: "unloaded", sessionId: "", day: "" });
         expect(store.getState().selection.revisions.scope).toBe(1);
         expect(selectIdentityAndSelectionReady(store.getState())).toBe(false);
-        store.dispatch(scopeSelectionsLoaded({ sessionId: "s-2", teamId: "", termKey: "", day: "" }));
+        store.dispatch(scopeSelectionsLoaded({ sessionId: "00000000-0000-4000-8000-0000000000a2", teamId: "", termKey: "", day: "" }));
         expect(selectIdentityAndSelectionReady(store.getState())).toBe(true);
         store.dispatch(instructorDraftDirtyChanged(true));
         store.dispatch(identityChanged("authenticated"));

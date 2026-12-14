@@ -141,7 +141,7 @@ describe("storeBridge: one owner, one set of listeners", () => {
 
     it("a restart on a store that an earlier run filled dispatches nothing new (StrictMode remount)", () => {
         const fake = fakeSources();
-        fake.selections.sessionId = "s-1";
+        fake.selections.sessionId = "00000000-0000-4000-8000-0000000000a1";
         const recorder = createStoreRecorder();
         const store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
         recorder.attach(store);
@@ -167,7 +167,7 @@ describe("storeBridge: one owner, one set of listeners", () => {
         const ha = startStoreBridge(a, fake.sources);
         const hb = startStoreBridge(b, fake.sources);
         expect(fake.counts().session).toBe(2);
-        fake.emit("session", "s-1");
+        fake.emit("session", "00000000-0000-4000-8000-0000000000a1");
         expect(a.getState().selection.revisions.session).toBe(1);
         expect(b.getState().selection.revisions.session).toBe(1);
         ha.stop();
@@ -209,10 +209,10 @@ describe("storeBridge: one owner, one set of listeners", () => {
             </React.StrictMode>,
         );
         recorder.actions.length = 0;
-        setCurrentSessionId("s-1");
+        setCurrentSessionId("00000000-0000-4000-8000-0000000000a1");
         expect(bridgeTypes(recorder)).toEqual(["selection/sessionSelected"]);
         view.unmount();
-        setCurrentSessionId("s-2");
+        setCurrentSessionId("00000000-0000-4000-8000-0000000000a2");
         expect(bridgeTypes(recorder)).toHaveLength(1);
         recorder.restoreConsole();
     });
@@ -255,14 +255,14 @@ describe("storeBridge: mirroring the existing setters", () => {
         const storage = instrumentSessionStorage();
         recorder.actions.length = 0;
 
-        setCurrentSessionId("s-1");
-        setCurrentTeamId("team-1");
+        setCurrentSessionId("00000000-0000-4000-8000-0000000000a1");
+        setCurrentTeamId("00000000-0000-4000-8000-0000000000c3");
         setCurrentTermKey("fall-2026");
         clearCurrentTermKey();
         clearCurrentSessionId();
 
-        expect(sessionEvents.seen).toEqual([{ id: "s-1" }, { id: "" }]);
-        expect(teamEvents.seen).toEqual([{ id: "team-1" }]);
+        expect(sessionEvents.seen).toEqual([{ id: "00000000-0000-4000-8000-0000000000a1" }, { id: "" }]);
+        expect(teamEvents.seen).toEqual([{ id: "00000000-0000-4000-8000-0000000000c3" }]);
         expect(termEvents.seen).toEqual([{ key: "fall-2026" }, { key: "" }]);
         expect(storage.calls).toEqual([
             { op: "set", key: "cob:guest:currentSessionId" },
@@ -281,7 +281,7 @@ describe("storeBridge: mirroring the existing setters", () => {
         ]);
         expect(store.getState().selection).toMatchObject({
             sessionId: "",
-            teamId: "team-1",
+            teamId: "00000000-0000-4000-8000-0000000000c3",
             termKey: "",
             revisions: { session: 2, team: 1, term: 2 },
         });
@@ -289,20 +289,20 @@ describe("storeBridge: mirroring the existing setters", () => {
     });
 
     it("counts a same-id reselection as a new revision", () => {
-        setCurrentSessionId("s-1");
-        setCurrentSessionId("s-1");
+        setCurrentSessionId("00000000-0000-4000-8000-0000000000a1");
+        setCurrentSessionId("00000000-0000-4000-8000-0000000000a1");
         expect(store.getState().selection.revisions.session).toBe(2);
     });
 
     it("re-reads the new scope's selections on a scope change and leaves the other scope's data alone", () => {
         setStorageScope("user-a");
-        setCurrentSessionId("a-session");
+        setCurrentSessionId("00000000-0000-4000-8000-0000000000d1");
         setSelectedDay("Monday");
         setStorageScope("user-b");
         expect(store.getState().selection).toMatchObject({ status: "loaded", sessionId: "", day: "" });
         setCurrentTermKey("winter-2027");
         setStorageScope("user-a");
-        expect(store.getState().selection).toMatchObject({ sessionId: "a-session", termKey: "", day: "Monday" });
+        expect(store.getState().selection).toMatchObject({ sessionId: "00000000-0000-4000-8000-0000000000d1", termKey: "", day: "Monday" });
         expect(sessionStorage.getItem("cob:user-b:currentTermKey")).toBe("winter-2027");
     });
 
@@ -318,9 +318,9 @@ describe("storeBridge: mirroring the existing setters", () => {
         const writer = vi.fn();
         const unsubscribe = store.subscribe(() => {
             writer();
-            if (store.getState().selection.sessionId === "s-1") setCurrentTeamId("echo");
+            if (store.getState().selection.sessionId === "00000000-0000-4000-8000-0000000000a1") setCurrentTeamId("echo");
         });
-        setCurrentSessionId("s-1");
+        setCurrentSessionId("00000000-0000-4000-8000-0000000000a1");
         expect(writer.mock.calls.length).toBeGreaterThan(0);
         expect(handle.suppressedReentrantEvents()).toBe(1);
         expect(store.getState().selection.teamId).toBe("");
@@ -377,16 +377,16 @@ describe("storeBridge: identity rules", () => {
 
     it("blanks the old identity's selections at once and marks them unloaded until the new scope is read", () => {
         const fake = fakeSources();
-        fake.selections.sessionId = "a-session";
+        fake.selections.sessionId = "00000000-0000-4000-8000-0000000000d1";
         const store = createAppStore();
         const handle = startStoreBridge(store, fake.sources);
-        expect(store.getState().selection.sessionId).toBe("a-session");
+        expect(store.getState().selection.sessionId).toBe("00000000-0000-4000-8000-0000000000d1");
         fake.emit("auth", "user-a");
         fake.emit("auth", "user-b");
         expect(store.getState().selection).toMatchObject({ status: "unloaded", sessionId: "" });
-        fake.selections.sessionId = "b-session";
+        fake.selections.sessionId = "00000000-0000-4000-8000-0000000000d2";
         fake.emit("scope");
-        expect(store.getState().selection).toMatchObject({ status: "loaded", sessionId: "b-session" });
+        expect(store.getState().selection).toMatchObject({ status: "loaded", sessionId: "00000000-0000-4000-8000-0000000000d2" });
         handle.stop();
     });
 });

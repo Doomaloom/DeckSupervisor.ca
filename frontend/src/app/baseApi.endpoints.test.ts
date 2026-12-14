@@ -21,15 +21,15 @@ describe("baseApi with injected endpoints", () => {
 
     it("accepts injected endpoints and keeps results in memory only", async () => {
         const store = createAppStore();
-        await store.dispatch(probe.endpoints.probe.initiate({ id: "s-1" }));
-        expect(Object.keys(store.getState().api.queries)).toEqual(['probe({"id":"s-1"})']);
-        expect(store.getState().api.queries['probe({"id":"s-1"})']?.data).toEqual({ ok: true });
+        await store.dispatch(probe.endpoints.probe.initiate({ id: "00000000-0000-4000-8000-0000000000a1" }));
+        expect(Object.keys(store.getState().api.queries)).toEqual(['probe({"id":"00000000-0000-4000-8000-0000000000a1"})']);
+        expect(store.getState().api.queries['probe({"id":"00000000-0000-4000-8000-0000000000a1"})']?.data).toEqual({ ok: true });
     });
 
     it("resets the API slice on a real identity change and aborts in-flight reads", async () => {
         const store = createAppStore();
         store.dispatch(authResolved("authenticated"));
-        await store.dispatch(probe.endpoints.probe.initiate({ id: "s-1" }));
+        await store.dispatch(probe.endpoints.probe.initiate({ id: "00000000-0000-4000-8000-0000000000a1" }));
         const pending = store.dispatch(probe.endpoints.slow.initiate());
         expect(Object.keys(store.getState().api.queries)).toHaveLength(2);
         store.dispatch(identityChanged("guest"));
@@ -40,9 +40,9 @@ describe("baseApi with injected endpoints", () => {
 
     it("does not reset the API slice for the first answer or for other actions", async () => {
         const store = createAppStore();
-        await store.dispatch(probe.endpoints.probe.initiate({ id: "s-1" }));
+        await store.dispatch(probe.endpoints.probe.initiate({ id: "00000000-0000-4000-8000-0000000000a1" }));
         store.dispatch(authResolved("guest"));
-        store.dispatch(sessionSelected("s-2"));
+        store.dispatch(sessionSelected("00000000-0000-4000-8000-0000000000a2"));
         expect(Object.keys(store.getState().api.queries)).toHaveLength(1);
     });
 });

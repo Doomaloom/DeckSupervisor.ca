@@ -11,8 +11,11 @@ const dirtySlice = createSlice({
     name: "dirty",
     initialState: initialDirtyState,
     reducers: {
-        instructorDraftDirtyChanged(state, action: PayloadAction<boolean>) {
-            state.instructorDraft = safeFlag(action.payload);
+        instructorDraftDirtyChanged: {
+            reducer(state, action: PayloadAction<boolean>) {
+                state.instructorDraft = action.payload;
+            },
+            prepare: (value: boolean) => ({ payload: safeFlag(value) }),
         },
     },
     extraReducers: (builder) => {

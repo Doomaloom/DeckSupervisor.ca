@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { authResolved, identityChanged } from "../actions";
-import { safeKey } from "../safeValues";
+import { safeDay, safeId, safeTermKey } from "../safeValues";
 
 export type SelectionState = {
     /** "loaded" once the selections of the current storage scope were read. */
@@ -29,29 +29,52 @@ export type ScopeSelections = {
     day: string;
 };
 
+// Payloads are sanitised when the action is created (`prepare`), not only in the reducer: an
+// action is visible to middleware, developer tools and logs before any reducer runs.
+
+
 const selectionSlice = createSlice({
     name: "selection",
     initialState: initialSelectionState,
     reducers: {
-        scopeSelectionsLoaded(state, action: PayloadAction<ScopeSelections>) {
-            state.status = "loaded";
-            state.sessionId = safeKey(action.payload.sessionId);
-            state.teamId = safeKey(action.payload.teamId);
-            state.termKey = safeKey(action.payload.termKey);
-            state.day = safeKey(action.payload.day);
-            state.revisions.scope += 1;
+        scopeSelectionsLoaded: {
+            reducer(state, action: PayloadAction<ScopeSelections>) {
+                state.status = "loaded";
+                state.sessionId = action.payload.sessionId;
+                state.teamId = action.payload.teamId;
+                state.termKey = action.payload.termKey;
+                state.day = action.payload.day;
+                state.revisions.scope += 1;
+            },
+            prepare: (selections: ScopeSelections) => ({
+                payload: {
+                    sessionId: safeId(selections.sessionId),
+                    teamId: safeId(selections.teamId),
+                    termKey: safeTermKey(selections.termKey),
+                    day: safeDay(selections.day),
+                },
+            }),
         },
-        sessionSelected(state, action: PayloadAction<string>) {
-            state.sessionId = safeKey(action.payload);
-            state.revisions.session += 1;
+        sessionSelected: {
+            reducer(state, action: PayloadAction<string>) {
+                state.sessionId = action.payload;
+                state.revisions.session += 1;
+            },
+            prepare: (value: string) => ({ payload: safeId(value) }),
         },
-        teamSelected(state, action: PayloadAction<string>) {
-            state.teamId = safeKey(action.payload);
-            state.revisions.team += 1;
+        teamSelected: {
+            reducer(state, action: PayloadAction<string>) {
+                state.teamId = action.payload;
+                state.revisions.team += 1;
+            },
+            prepare: (value: string) => ({ payload: safeId(value) }),
         },
-        termSelected(state, action: PayloadAction<string>) {
-            state.termKey = safeKey(action.payload);
-            state.revisions.term += 1;
+        termSelected: {
+            reducer(state, action: PayloadAction<string>) {
+                state.termKey = action.payload;
+                state.revisions.term += 1;
+            },
+            prepare: (value: string) => ({ payload: safeTermKey(value) }),
         },
     },
     extraReducers: (builder) => {

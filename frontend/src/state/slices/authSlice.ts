@@ -21,15 +21,23 @@ const authSlice = createSlice({
     name: "auth",
     initialState: initialAuthState,
     reducers: {
-        capabilitiesChanged(
-            state,
-            action: PayloadAction<{ instructor: boolean; supervisor: boolean }>,
-        ) {
-            const allowed = state.status === "authenticated";
-            state.capabilities = {
-                instructor: allowed && safeFlag(action.payload.instructor),
-                supervisor: allowed && safeFlag(action.payload.supervisor),
-            };
+        capabilitiesChanged: {
+            reducer(
+                state,
+                action: PayloadAction<{ instructor: boolean; supervisor: boolean }>,
+            ) {
+                const allowed = state.status === "authenticated";
+                state.capabilities = {
+                    instructor: allowed && action.payload.instructor,
+                    supervisor: allowed && action.payload.supervisor,
+                };
+            },
+            prepare: (flags: { instructor: boolean; supervisor: boolean }) => ({
+                payload: {
+                    instructor: safeFlag(flags.instructor),
+                    supervisor: safeFlag(flags.supervisor),
+                },
+            }),
         },
     },
     extraReducers: (builder) => {

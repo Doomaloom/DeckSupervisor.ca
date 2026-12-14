@@ -24,7 +24,7 @@ export const PASSWORD = "correct-horse";
  * arrives (for whoever is signed in at that moment) and may be held back and delivered later, so
  * a test can make a read or write of account A settle after account B signed in.
  */
-export function createAccountBackend(accounts: Account[]) {
+export function createAccountBackend(accounts: Account[], options: { sessionExtras?: Record<string, unknown> } = {}) {
     const fake = installFakeBackend();
     let current: Account | null = null;
     let outage = false;
@@ -36,6 +36,7 @@ export function createAccountBackend(accounts: Account[]) {
         expires_in: 3600,
         expires_at: Math.floor(Date.now() / 1000) + 3600,
         user: { id: a.id, email: a.email },
+        ...options.sessionExtras,
     });
     const held = async (key: string, response: Response) => {
         const next = holds.get(key)?.shift();
