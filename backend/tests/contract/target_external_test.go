@@ -2,13 +2,17 @@ package contract
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -81,7 +85,7 @@ func (k externalKind) start(t *testing.T, env map[string]string) (Target, error)
 
 	var attempts []string
 	for attempt := 1; attempt <= startAttempts; attempt++ {
-		port, err := freeLoopbackPort()
+		port, err := pickServerPort()
 		if err != nil {
 			return nil, fmt.Errorf("no free loopback port: %v", err)
 		}
@@ -108,14 +112,112 @@ func (k externalKind) start(t *testing.T, env map[string]string) (Target, error)
 	return nil, fmt.Errorf("server did not become ready:\n%s", strings.Join(attempts, "\n"))
 }
 
-func freeLoopbackPort() (string, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+// ---- port choice and listener ownership (Linux; degrades elsewhere) ----
+
+// reservedPorts are never chosen: they belong to other tools on the machines
+// this suite runs on.
+func reservedPort(p int) bool {
+	switch {
+	case p == 8080 || p == 5432 || p == 5193 || p == 3000:
+		return true
+	case p >= 18080 && p <= 18084, p >= 55439 && p <= 55444:
+		return true
+	}
+	return false
+}
+
+// ephemeralFloor is the first port the kernel hands out for port 0 (32768 on
+// a default Linux). Fake upstreams (httptest, ListenAndServe on :0) live at or
+// above it, so a server port chosen below it can never be one of them.
+func ephemeralFloor() int {
+	if raw, err := os.ReadFile("/proc/sys/net/ipv4/ip_local_port_range"); err == nil {
+		if f := strings.Fields(string(raw)); len(f) == 2 {
+			if lo, err := strconv.Atoi(f[0]); err == nil && lo > 0 {
+				return lo
+			}
+		}
+	}
+	return 0
+}
+
+// pickServerPort chooses a bindable port for a child server: random, below the
+// ephemeral range when that leaves room (otherwise anywhere the kernel offers).
+// It is only a candidate: another process may pick the same one, which the
+// ownership proof of the caller turns into a retry, never into a request.
+func pickServerPort() (string, error) {
+	const low = 10000
+	if floor := ephemeralFloor(); floor > low+1000 {
+		for i := 0; i < 200; i++ {
+			p := low + rand.IntN(floor-low)
+			if reservedPort(p) {
+				continue
+			}
+			l, err := net.Listen("tcp", ":"+strconv.Itoa(p))
+			if err != nil {
+				continue
+			}
+			l.Close()
+			return strconv.Itoa(p), nil
+		}
+	}
+	l, err := net.Listen("tcp", ":0")
 	if err != nil {
 		return "", err
 	}
 	defer l.Close()
 	_, port, err := net.SplitHostPort(l.Addr().String())
 	return port, err
+}
+
+// ownsListener reports whether process pid holds a LISTENing TCP socket on
+// port. available is false when the question cannot be answered on this
+// system (no /proc, or the descriptors are not readable); callers then fall
+// back to "the child is alive" alone.
+func ownsListener(pid int, port string) (owned, available bool) {
+	want, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return false, false
+	}
+	inodes := map[string]bool{}
+	seen := false
+	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		raw, err := os.ReadFile(table)
+		if err != nil {
+			continue
+		}
+		seen = true
+		for _, line := range strings.Split(string(raw), "\n")[1:] {
+			f := strings.Fields(line)
+			if len(f) < 10 || f[3] != "0A" { // 0A = LISTEN
+				continue
+			}
+			i := strings.LastIndexByte(f[1], ':')
+			if i < 0 {
+				continue
+			}
+			if p, err := strconv.ParseUint(f[1][i+1:], 16, 16); err == nil && p == want {
+				inodes[f[9]] = true
+			}
+		}
+	}
+	if !seen {
+		return false, false
+	}
+	dir := "/proc/" + strconv.Itoa(pid) + "/fd"
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, errors.Is(err, fs.ErrNotExist) // exited: not owned, and that is an answer
+	}
+	for _, e := range entries {
+		link, err := os.Readlink(dir + "/" + e.Name())
+		if err != nil || !strings.HasPrefix(link, "socket:[") {
+			continue
+		}
+		if inodes[strings.TrimSuffix(strings.TrimPrefix(link, "socket:["), "]")] {
+			return true, true
+		}
+	}
+	return false, true
 }
 
 type serverProcess struct {
@@ -163,21 +265,53 @@ func startProcess(name, bin, dir, tmp, port string, env map[string]string) *serv
 
 // waitReady polls /api/health until it answers 200 and returns "" when the
 // process is serving; otherwise why not ("exited ..." or "timeout ...").
+//
+// The port was only a candidate: another test process on this machine may hold
+// it (its fake upstream, or its own child server), and a request to it would be
+// an unexpected call in THAT process. So no request is sent before the child is
+// alive and proven to hold a LISTENing socket on the port (see ownsListener;
+// without /proc only "alive" can be checked), and a 200 counts only if the
+// child is still alive and still the owner afterwards.
 func (p *serverProcess) waitReady(limit time.Duration) string {
 	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
-	deadline := time.Now().Add(limit)
-	for time.Now().Before(deadline) {
+	pid := 0
+	if p.cmd.Process != nil {
+		pid = p.cmd.Process.Pid
+	}
+	exited := func() bool {
 		select {
 		case <-p.exited:
-			return "exited before answering /api/health"
+			return true
 		default:
+			return false
+		}
+	}
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		if exited() {
+			return "exited before answering /api/health"
+		}
+		owned, proof := ownsListener(pid, p.port)
+		if proof && !owned {
+			time.Sleep(2 * time.Millisecond)
+			continue
 		}
 		resp, err := client.Get("http://127.0.0.1:" + p.port + "/api/health")
 		if err == nil {
 			resp.Body.Close()
 			if resp.StatusCode == 200 {
-				// A foreign process holding the port would answer too, but then
-				// our child's bind failed and it exits.
+				if exited() {
+					return "exited right after /api/health answered (port taken?)"
+				}
+				if proof {
+					if again, _ := ownsListener(pid, p.port); !again {
+						return "exited right after /api/health answered (listener lost)"
+					}
+					return ""
+				}
+				// No ownership proof on this system: a foreign process holding
+				// the port would answer too, but then our child's bind failed
+				// and it exits.
 				select {
 				case <-p.exited:
 					return "exited right after /api/health answered (port taken?)"

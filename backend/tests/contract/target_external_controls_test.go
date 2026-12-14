@@ -1,10 +1,13 @@
 package contract
 
 import (
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Controls for the external target itself: it fails clearly when the binary is
@@ -74,5 +77,67 @@ exec "$REAL"`)
 	}
 	if target.TempDir() == "" || !strings.Contains(string(raw), "TMPDIR="+target.TempDir()) {
 		t.Fatalf("TempDir %q is not the server's TMPDIR:\n%s", target.TempDir(), raw)
+	}
+}
+
+// A port that another process holds must never receive a request from the
+// target: the child here never listens (it only sleeps), a foreign listener
+// holds the port, and waitReady must neither succeed nor connect to it.
+func TestExternalTargetNeverProbesAPortItDoesNotOwn(t *testing.T) {
+	port, err := pickServerPort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := net.Listen("tcp", ":"+port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer foreign.Close()
+	accepted := make(chan struct{}, 100)
+	go func() {
+		for {
+			c, err := foreign.Accept()
+			if err != nil {
+				return
+			}
+			accepted <- struct{}{}
+			c.Close()
+		}
+	}()
+	if _, avail := ownsListener(os.Getpid(), port); !avail {
+		t.Skip("no listener ownership proof on this system")
+	}
+	if owned, _ := ownsListener(os.Getpid(), port); !owned {
+		t.Fatal("this process holds the listener but is not reported as its owner")
+	}
+	p := startProcess("control", writeScript(t, "exec sleep 30"), t.TempDir(), t.TempDir(), port, nil)
+	defer p.stop()
+	if owned, _ := ownsListener(p.cmd.Process.Pid, port); owned {
+		t.Fatal("a child that holds no socket is reported as the owner")
+	}
+	if got := p.waitReady(500 * time.Millisecond); !strings.HasPrefix(got, "timeout") {
+		t.Fatalf("waitReady = %q, want a timeout", got)
+	}
+	if len(accepted) != 0 {
+		t.Fatalf("the foreign listener received %d connection(s) from the target", len(accepted))
+	}
+}
+
+// Server ports are chosen below the range the kernel uses for ephemeral ports
+// (where every fake upstream lives), skipping reserved ports.
+func TestPickServerPortStaysBelowTheEphemeralRange(t *testing.T) {
+	floor := ephemeralFloor()
+	if floor < 11000 {
+		t.Skip("no usable ephemeral range to stay below")
+	}
+	for i := 0; i < 300; i++ {
+		port, err := pickServerPort()
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := strconv.Atoi(port)
+		if n >= floor || n < 10000 || reservedPort(n) {
+			t.Fatalf("port %d outside [10000,%d) or reserved", n, floor)
+		}
 	}
 }
