@@ -98,7 +98,9 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | B2 step 2, constructor and configuration | `sr/m4-b2-constructor` | `backend/cmd/server`, `backend/internal`, `backend/tests/contract/target_test.go`, `docs/swimming-rebuild/b2-constructor.md` | `881c117` `c948709` `b8d49f5` `f134f3f` `2191fbe` | `c2f879f` | Independent review: merge, no must-fix. All 89 handlers compared old against new with no change in order, error path or status. No token, user ID or client is kept on a process-scoped object; reviewer's own leak experiment made the concurrency test fail as it should. Every golden unchanged. Worker ran the three QA commands and the RLS script: all exit 0. Build, vet and 15 test packages pass after merge on Go 1.27. Review notes: `<worktrees>/evidence/m4-b2-constructor-review/notes.md`. |
 | B2 steps 3 and 4 | `sr/m4-b2-params` running | `backend/internal`, `backend/cmd/server` | | | Route parameter seam, response writer inventory, mechanical split of `app_data.go`, secret redaction on configuration types, wider identity concurrency test. |
 | Contract hardening, part A | `sr/m2-contract-hardening` running | `backend/tests/contract/` except `target_test.go` | | | |
-| F1 dependency check and curriculum move | `sr/m3-f1-curriculum` running | | | | |
+| F1 items 1 and 2, dependency check and curriculum | `sr/m3-f1-curriculum` | `frontend/scripts/check-dependency-direction.mjs` and baseline, `frontend/src/workflows/swimming/curriculum/`, about 45 consumers, four scripts | `bbe8eb1` `c59a9a4` `dd677ea` `112e665` `fbe34ef` `10eec66` | `676743b` | Generated files byte-identical, same 88 build chunks, print reference matches, tablet catalog version unchanged. tsc 0 and `check:deps` 0 new after merge. Enforced violations unchanged at 22 plus 2: the shared print stack is Swimming-specific and still imports the curriculum. |
+| F1 item 3, Swimming print stack and levels | `sr/m3-f1-print-stack` running | `shared/attendance-print`, `shared/pdf/lessonPlan`, `shared/report-cards`, `shared/levels` to `workflows/swimming/` | | | |
+| F1 item 5, shell, tutorials, session management | `sr/m3-f1-shell` running | `features/tutorials`, `components/Layout`, CSV coordination, supervisor-only shared modules | | | |
 | Baseline record | `sr/m2-baseline-record` running | | | | |
 
 ### Follow-up from the logging fix
@@ -205,6 +207,15 @@ Verdict: ready with fixes. No blocker. Notes: `<worktrees>/evidence/m2-review/no
 | Routes test walks the element tree and will break on lazy routes; 137 path-based mocks | Passed to the frontend refactor workers |
 | All commits carry one author name, so preserved authorship cannot be verified beyond the co-author trailers | Noted for the final report |
 
+### Cross-repository follow-up for the tablet repository
+
+The tablet checkout is read-only in this work. Its tests read files in this repository by path. After the moves they need one-line path updates in the tablet repository before its own test suite is run against this branch:
+
+- `src/workflows/swimming/curriculum/planned_skills_test.go` line 35 reads `frontend/src/features/instructor/LessonPlans/lessonSkills.json`; new path `frontend/src/workflows/swimming/curriculum/planning/lessonSkills.json`.
+- `src/workflows/swimming/curriculum/curriculum_catalog_test.go` reads `frontend/src/shared/attendance-print/templates`; this moves with the print stack (new path to be recorded when that merges).
+
+The website's own round trip does not run those tablet tests. No copy or link is left at the old paths.
+
 ## Coordinator decisions made without the owner
 
 | Date | Decision | Reason |
@@ -219,3 +230,6 @@ Verdict: ready with fixes. No blocker. Notes: `<worktrees>/evidence/m2-review/no
 
 | 13 Dec 2026 | Added a suite-wide temporary directory to the contract tests and deleted this run's leaked upload files from the system temporary directory. | The files were created by this run's tests today and were filling memory-backed storage. |
 | 13 Dec 2026 | Started B2 step 1 (Go toolchain) before milestone 2 closed. | It touches only module and Docker files, which no running worker owns. |
+| 13 Dec 2026 | Moved the Swimming print stack (attendance, lesson plan PDF, report cards, levels) into `workflows/swimming/` as whole units, not kept in `shared/` with injected data. | These modules depend on the Swimming curriculum throughout, so they are not neutral. Injection would change signatures and test inputs; a whole move is mechanical and the print reference guards it. |
+| 13 Dec 2026 | Ran two F1 workers in parallel on disjoint folders, against the plan's advice to serialise import changes. | Their folders do not overlap and each brief names the other's area. Conflicts, if any, are resolved by merging the review branch into the later branch, never by rebasing. |
+| 13 Dec 2026 | Accepted that the curriculum move breaks two path references in the read-only tablet repository's tests. | The plan requires the move and forbids recreating deleted paths. Logged as a cross-repository follow-up. |
