@@ -10,15 +10,15 @@ import { useCurrentTeam } from "../../../app/useCurrentTeam";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
-import { useCurrentSessionScopeSync } from "../../../shared/session-management/hooks/useCurrentSessionScopeSync";
+import { useCurrentSessionScopeSync } from "../session-management/hooks/useCurrentSessionScopeSync";
 
-import { useDashboardScope } from "../../../shared/session-management/hooks/useDashboardScope";
+import { useDashboardScope } from "../session-management/hooks/useDashboardScope";
 
-import { useNewSessionForm } from "../../../shared/session-management/hooks/useNewSessionForm";
+import { useNewSessionForm } from "../session-management/hooks/useNewSessionForm";
 
-import { useSessionSelectionData } from "../../../shared/session-management/hooks/useSessionSelectionData";
+import { useSessionSelectionData } from "../session-management/hooks/useSessionSelectionData";
 
-import type { DbSessionEntry, LocalSessionEntry, SharedSessionEntry, } from "../../../shared/session-management/types";
+import type { DbSessionEntry, LocalSessionEntry, SharedSessionEntry, } from "../session-management/types";
 
 export function useDashboardLogic() {
     const navigate = useNavigate();

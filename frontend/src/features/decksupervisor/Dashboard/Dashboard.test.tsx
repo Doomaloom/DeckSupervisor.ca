@@ -36,19 +36,19 @@ vi.mock("../../../app/useCurrentTerm", () => ({
     formatTermLabel: (season: string, year: number) => `${season} ${year}`,
 }));
 
-vi.mock("../../../shared/session-management/hooks/useCurrentSessionScopeSync", () => ({
+vi.mock("../session-management/hooks/useCurrentSessionScopeSync", () => ({
     useCurrentSessionScopeSync: mocks.useCurrentSessionScopeSync,
 }));
 
-vi.mock("../../../shared/session-management/hooks/useDashboardScope", () => ({
+vi.mock("../session-management/hooks/useDashboardScope", () => ({
     useDashboardScope: mocks.useDashboardScope,
 }));
 
-vi.mock("../../../shared/session-management/hooks/useNewSessionForm", () => ({
+vi.mock("../session-management/hooks/useNewSessionForm", () => ({
     useNewSessionForm: mocks.useNewSessionForm,
 }));
 
-vi.mock("../../../shared/session-management/hooks/useSessionSelectionData", () => ({
+vi.mock("../session-management/hooks/useSessionSelectionData", () => ({
     useSessionSelectionData: mocks.useSessionSelectionData,
 }));
 

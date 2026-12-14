@@ -34,7 +34,7 @@ vi.mock("./AuthContext", async () => {
     return { useAuth: () => useSyncExternalStore(store.subscribe, store.get) as AuthValue };
 });
 vi.mock("../lib/serverApi", () => api);
-vi.mock("../components/Layout/Layout", () => ({
+vi.mock("./layout/Layout", () => ({
     default: ({ children }: { children: React.ReactNode }) => <div data-testid="layout">{children}</div>,
 }));
 vi.mock("./CsvImportFlowContext", () => ({

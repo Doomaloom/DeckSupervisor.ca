@@ -2,7 +2,7 @@ import { ActionButton, EmptyState, Notice, PageShell, } from "../../../general-c
 
 import { sessionLabel } from "../session/useInstructorClasses";
 
-import { TutorialLibraryButton } from "../../tutorials/TutorialLibraryButton.component";
+import { TutorialLibraryButton } from "../../../shared/tutorials/TutorialLibraryButton.component";
 
 import { groupInstructorSessions, useInstructorHomeLogic } from "./InstructorHome.logic";
 export default function InstructorHome() {

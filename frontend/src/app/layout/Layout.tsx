@@ -1,0 +1,871 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+    AdjustmentsHorizontalIcon,
+    ArrowDownTrayIcon,
+    ArrowsRightLeftIcon,
+    Bars3Icon,
+    CalendarDaysIcon,
+    ClipboardDocumentListIcon,
+    ClockIcon,
+    DocumentTextIcon,
+    HomeIcon,
+    PrinterIcon,
+    UserCircleIcon,
+    UserGroupIcon,
+    UserPlusIcon,
+    UsersIcon,
+    XMarkIcon,
+} from "@heroicons/react/24/outline";
+import { useDay } from "../DayContext";
+import { useAuth } from "../AuthContext";
+import { useCsvImportFlow } from "../CsvImportFlowContext";
+import { useCurrentSession } from "../useCurrentSession";
+import { useCurrentTeam } from "../useCurrentTeam";
+import { useCurrentTerm } from "../useCurrentTerm";
+import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
+import { resolveCustomRosters } from "../../lib/customRostersApi";
+import { cleanupLegacyInstructorPdfCache } from "../../lib/legacyInstructorPdfCacheCleanup";
+import { fetchSchematic } from "../../lib/serverApi";
+import { onStorageScopeChanged } from "../../lib/storageScope";
+import {
+    getCustomRosterDayKey,
+    getCustomRostersForDay,
+    getStudentsForDay,
+    setCustomRostersForDay,
+} from "../../lib/storage";
+import { prefetchSchematicPdfs } from "../../features/decksupervisor/Print/services/printCachePrefetch";
+import type { StoredCourseLayout } from "../../features/decksupervisor/Schematic/utils/layout";
+import AppNoticeBanner from "./AppNoticeBanner";
+
+type LayoutProps = {
+    children: React.ReactNode;
+};
+
+const attemptedPrintPrefetches = new Set<string>();
+
+function Layout({ children }: LayoutProps) {
+    const location = useLocation();
+    const { selectedDay } = useDay();
+    const {
+        accountType,
+        completeProfile,
+        isGuest,
+        needsProfile,
+        profile,
+        signOut,
+        user,
+    } = useAuth();
+    const { requestCsvFile } = useCsvImportFlow();
+    const { loading: currentSessionLoading, session: currentSession } =
+        useCurrentSession();
+    const { currentTeam, loading: teamLoading } = useCurrentTeam();
+    const { currentTerm } = useCurrentTerm();
+    const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+    const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+    const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+    const sidebarRef = useRef<HTMLElement>(null);
+    useEffect(() => {
+        setIsMobileNavOpen(false);
+    }, [location.pathname]);
+    useEffect(() => {
+        if (!isMobileNavOpen) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                setIsMobileNavOpen(false);
+                mobileMenuButtonRef.current?.focus();
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [isMobileNavOpen]);
+    useEffect(() => {
+        if (!isMobileNavOpen) return;
+        const first = sidebarRef.current?.querySelector<HTMLElement>(
+            "a[href], button:not([disabled])",
+        );
+        first?.focus();
+    }, [isMobileNavOpen]);
+    const [scopeVersion, setScopeVersion] = useState(0);
+    const [profileFirstName, setProfileFirstName] = useState("");
+    const [profileLastName, setProfileLastName] = useState("");
+    const [profileError, setProfileError] = useState("");
+    const isPlannerPopout = location.pathname === "/session-planning" &&
+        new URLSearchParams(location.search).get("popout") === "1";
+    const navigate = useNavigate();
+    const isCurrentPage = (path: string) => location.pathname === path;
+    const pageTitle = getPageTitle(location.pathname);
+    const currentSessionName = useMemo(() => {
+        if (accountType === "full_time") {
+            return currentTerm?.label ?? "";
+        }
+        if (!currentSession) {
+            return "";
+        }
+        const sessionDay = currentSession.session_day || "";
+        const sessionSeason = currentSession.session_season ?? "";
+        const startDate = currentSession.start_date ?? "";
+        const sessionYear = currentSession.session_year ?? null;
+        return formatSessionDisplayName({
+            sessionDay,
+            sessionSeason,
+            sessionYear,
+            startDate,
+            sessionStartTime24: currentSession.session_start_time24 ?? null,
+            sessionEndTime24: currentSession.session_end_time24 ?? null,
+        });
+    }, [accountType, currentSession, currentTerm, scopeVersion]);
+    useEffect(() => {
+        if (!needsProfile) {
+            return;
+        }
+        setProfileFirstName(profile?.first_name ?? "");
+        setProfileLastName(profile?.last_name ?? "");
+    }, [needsProfile, profile]);
+
+    useEffect(() => {
+        document.title = pageTitle === "DeckSupervisor.ca"
+            ? pageTitle
+            : `${pageTitle} | DeckSupervisor.ca`;
+    }, [pageTitle]);
+
+    useEffect(() => {
+        cleanupLegacyInstructorPdfCache();
+    }, []);
+
+    useEffect(() => {
+        return onStorageScopeChanged(() => {
+            setScopeVersion((version) => version + 1);
+        });
+    }, []);
+
+    useEffect(() => {
+        const sessionId = currentSession?.id;
+        if (!selectedDay || !user || !sessionId) {
+            return;
+        }
+        const students = getStudentsForDay(selectedDay, sessionId);
+        if (students.length === 0) {
+            return;
+        }
+        const localKey = getCustomRosterDayKey(selectedDay, sessionId, false);
+        let active = true;
+        const sync = async () => {
+            try {
+                const resolved = await resolveCustomRosters(
+                    selectedDay,
+                    sessionId,
+                    students,
+                );
+                if (!active) {
+                    return;
+                }
+                if (
+                    resolved.length > 0 ||
+                    getCustomRostersForDay(localKey).length > 0
+                ) {
+                    setCustomRostersForDay(localKey, resolved);
+                }
+            } catch (error) {
+                console.error("Failed to sync custom rosters", error);
+            }
+        };
+        void sync();
+        return () => {
+            active = false;
+        };
+    }, [currentSession?.id, selectedDay, user, scopeVersion]);
+
+    useEffect(() => {
+        const sessionId = currentSession?.id?.trim() ?? "";
+        const targetDay = (selectedDay || currentSession?.session_day || "")
+            .trim();
+        if (
+            currentSessionLoading || !currentSession || !sessionId || !targetDay
+        ) {
+            return;
+        }
+        const prefetchKey = `${sessionId}::${targetDay}`;
+        if (attemptedPrintPrefetches.has(prefetchKey)) {
+            return;
+        }
+
+        const students = getStudentsForDay(targetDay, sessionId);
+        if (students.length === 0) {
+            return;
+        }
+        attemptedPrintPrefetches.add(prefetchKey);
+
+        let active = true;
+        const prefetch = async () => {
+            let customRosters = getCustomRostersForDay(
+                getCustomRosterDayKey(targetDay, sessionId, !user),
+            );
+            if (user) {
+                try {
+                    customRosters = await resolveCustomRosters(
+                        targetDay,
+                        sessionId,
+                        students,
+                    );
+                    if (!active) {
+                        return;
+                    }
+                } catch (error) {
+                    console.error(
+                        "Failed to resolve custom rosters for schematic prefetch",
+                        error,
+                    );
+                }
+            }
+
+            let storedLayout: StoredCourseLayout | null = null;
+            if (user) {
+                try {
+                    const response = await fetchSchematic(sessionId);
+                    if (!active) {
+                        return;
+                    }
+                    const remote = response.schematic?.data;
+                    if (remote?.codes?.length || remote?.instructors?.length) {
+                        storedLayout = {
+                            codes: remote.codes ?? [],
+                            instructors: remote.instructors ?? [],
+                        };
+                    }
+                } catch (error) {
+                    console.error(
+                        "Failed to load schematic for print prefetch",
+                        error,
+                    );
+                }
+            }
+
+            await prefetchSchematicPdfs({
+                day: targetDay,
+                sessionId,
+                session: currentSession,
+                storedLayout,
+                customRostersOverride: customRosters,
+            });
+        };
+
+        void prefetch().catch((error) => {
+            attemptedPrintPrefetches.delete(prefetchKey);
+            console.error("Failed to prefetch print PDFs", error);
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [
+        currentSession,
+        currentSessionLoading,
+        selectedDay,
+        user,
+        scopeVersion,
+    ]);
+
+    const navBaseClasses =
+        "flex items-center justify-start rounded-[10px] bg-white/10 px-3 py-2 text-accent transition hover:-translate-y-0.5 max-md:min-h-11";
+    const navCollapsedClasses = isSidebarCollapsed
+        ? "justify-center px-0 py-2 text-[0.85rem]"
+        : "";
+    const navCurrentClasses = "bg-accent text-secondary";
+    const navHoverClasses = "hover:bg-hover hover:text-secondary";
+    const displayName = profile?.first_name
+        ? `${profile.first_name} ${profile.last_name}`.trim()
+        : profile?.email ?? user?.email ?? "Guest";
+    const accountLabel = accountType === "full_time"
+        ? "Full-time"
+        : user
+        ? "Part-time"
+        : "Guest";
+    const standardNavItems = [
+        {
+            to: "/",
+            label: "Home",
+            icon: <HomeIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/manage-sessions",
+            label: "Manage Session",
+            icon: <AdjustmentsHorizontalIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/schematic",
+            label: "Schematic",
+            icon: <CalendarDaysIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/device-exports",
+            label: "Device Exports",
+            icon: <ArrowDownTrayIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/results",
+            label: "Attendance and Results",
+            icon: <CalendarDaysIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/rosters",
+            label: "Rosters",
+            icon: <UsersIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/print",
+            label: "Print",
+            icon: <PrinterIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/session-planning",
+            label: "Session Planning",
+            icon: <ArrowsRightLeftIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/report-cards",
+            label: "Report Cards",
+            icon: <ClipboardDocumentListIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/staff-notes",
+            label: "Notes",
+            icon: <DocumentTextIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/account",
+            label: "Account",
+            icon: <UserCircleIcon className="h-5 w-5" />,
+        },
+    ];
+
+    const fullTimeNavItems = [
+        {
+            to: "/",
+            label: "Home",
+            icon: <HomeIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/requests",
+            label: "Requests",
+            icon: <UserPlusIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/schematic",
+            label: "Schematic",
+            icon: <CalendarDaysIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/device-exports",
+            label: "Device Exports",
+            icon: <ArrowDownTrayIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/results",
+            label: "Attendance and Results",
+            icon: <CalendarDaysIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/rosters",
+            label: "Rosters",
+            icon: <UsersIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/session-planning",
+            label: "Session Planning",
+            icon: <ArrowsRightLeftIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/report-cards",
+            label: "Report Cards",
+            icon: <ClipboardDocumentListIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/staff-notes",
+            label: "Notes",
+            icon: <DocumentTextIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/full-timer-tools",
+            label: "Full Timer Tools",
+            icon: <ClockIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/team",
+            label: "Team",
+            icon: <UserGroupIcon className="h-5 w-5" />,
+        },
+        {
+            to: "/account",
+            label: "Account",
+            icon: <UserCircleIcon className="h-5 w-5" />,
+        },
+    ];
+
+    const navItems = accountType === "full_time"
+        ? fullTimeNavItems
+        : standardNavItems;
+
+    const mobilePageName = navItems.find((item) =>
+        isCurrentPage(item.to)
+    )?.label ?? getMobileFallbackName(location.pathname);
+
+    if (isPlannerPopout) {
+        return (
+            <div
+                id="layout-popout-shell"
+                data-component="layout-popout-shell"
+                className="flex h-screen overflow-hidden bg-bg"
+            >
+                <main
+                    id="layout-popout-main"
+                    data-component="layout-popout-main"
+                    className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6"
+                >
+                    <AppNoticeBanner />
+                    <div className="flex min-h-0 flex-1">{children}</div>
+                </main>
+
+                {needsProfile
+                    ? (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+                            <div className="w-full max-w-md rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-lg">
+                                <h2 className="text-lg font-semibold">
+                                    Complete your profile
+                                </h2>
+                                <p className="mt-2 text-sm text-secondary/70">
+                                    Add your first and last name so full-time
+                                    users can invite you to teams.
+                                </p>
+                                <div className="mt-4 flex flex-col gap-3">
+                                    <input
+                                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                        placeholder="First name"
+                                        value={profileFirstName}
+                                        onChange={(event) =>
+                                            setProfileFirstName(
+                                                event.target.value,
+                                            )}
+                                    />
+                                    <input
+                                        className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary"
+                                        placeholder="Last name"
+                                        value={profileLastName}
+                                        onChange={(event) =>
+                                            setProfileLastName(
+                                                event.target.value,
+                                            )}
+                                    />
+                                    {profileError
+                                        ? (
+                                            <p className="text-sm font-semibold text-danger">
+                                                {profileError}
+                                            </p>
+                                        )
+                                        : null}
+                                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                        <button
+                                            type="button"
+                                            className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary"
+                                            onClick={async () => {
+                                                const trimmedFirst =
+                                                    profileFirstName.trim();
+                                                const trimmedLast =
+                                                    profileLastName.trim();
+                                                if (
+                                                    !trimmedFirst ||
+                                                    !trimmedLast
+                                                ) {
+                                                    setProfileError(
+                                                        "Please enter your first and last name.",
+                                                    );
+                                                    return;
+                                                }
+                                                setProfileError("");
+                                                await completeProfile(
+                                                    trimmedFirst,
+                                                    trimmedLast,
+                                                );
+                                            }}
+                                        >
+                                            Save Profile
+                                        </button>
+                                        <Link
+                                            className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg"
+                                            to="/instructor"
+                                        >
+                                            Instructor View
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
+                                            onClick={async () => {
+                                                await signOut();
+                                                navigate("/sign-in");
+                                            }}
+                                        >
+                                            Sign Out
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )
+                    : null}
+            </div>
+        );
+    }
+
+    return (
+        <div
+            id="layout-shell"
+            data-component="layout-shell"
+            className="flex h-screen overflow-hidden max-md:h-dvh max-md:flex-col"
+        >
+            <aside
+                ref={sidebarRef}
+                id="layout-sidebar"
+                data-component="layout-sidebar"
+                className={`flex h-screen shrink-0 flex-col gap-6 overflow-y-auto bg-primary px-6 pt-6 pb-6 text-accent transition-[width] duration-300 ${
+                    isSidebarCollapsed ? "w-[84px]" : "w-72"
+                } max-md:fixed max-md:inset-x-2 max-md:top-[52px] max-md:z-40 max-md:h-auto max-md:max-h-[calc(100dvh-52px-0.5rem)] max-md:w-auto max-md:gap-4 max-md:rounded-b-2xl max-md:bg-[#1f86cc] max-md:p-4 max-md:shadow-2xl${
+                    isMobileNavOpen ? "" : " max-md:hidden"
+                }`}
+            >
+                <div className="flex flex-col gap-1.5 max-md:hidden">
+                    <span className="flex items-center justify-between gap-3">
+                        <Link to="/" className="text-accent no-underline">
+                            {!isSidebarCollapsed && (
+                                <h1 className="text-[1.2rem] font-semibold leading-tight">
+                                    DeckSupervisor.ca
+                                </h1>
+                            )}
+                        </Link>
+                        <button
+                            type="button"
+                            className="mt-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-accent max-md:hidden"
+                            onClick={() =>
+                                setIsSidebarCollapsed((value) => !value)}
+                            aria-label={isSidebarCollapsed
+                                ? "Expand sidebar"
+                                : "Collapse sidebar"}
+                        >
+                            {isSidebarCollapsed ? "›" : "‹"}
+                        </button>
+                    </span>
+                    {!isSidebarCollapsed && (
+                        <p className="text-[0.95rem] opacity-80">{pageTitle}</p>
+                    )}
+                </div>
+
+                {!isSidebarCollapsed && (
+                    <div className="flex flex-col gap-2">
+                        <h3 className="text-[0.95rem] font-semibold">
+                            {accountType === "full_time"
+                                ? "Current Session Term"
+                                : "Current Session"}
+                        </h3>
+                        <div className="w-full rounded-2xl border border-secondary/30 bg-accent px-4 py-2 text-sm text-secondary">
+                            {currentSessionName || (accountType === "full_time"
+                                ? "No term selected"
+                                : "No session selected")}
+                        </div>
+                    </div>
+                )}
+
+                {!isSidebarCollapsed && accountType === "full_time" && (
+                    <div className="flex flex-col gap-2">
+                        <h3 className="text-[0.95rem] font-semibold">
+                            Current Team
+                        </h3>
+                        <div className="w-full rounded-2xl border border-secondary/30 bg-accent px-4 py-2 text-sm text-secondary">
+                            {currentTeam?.name ||
+                                (teamLoading
+                                    ? "Loading teams..."
+                                    : "No team selected")}
+                        </div>
+                    </div>
+                )}
+
+                {!isSidebarCollapsed && (
+                    <div className="flex flex-col gap-2">
+                        <button
+                            type="button"
+                            className="flex h-12 items-center justify-center rounded-[10px] border border-dashed border-white/50 bg-white/10 px-2 text-center text-sm font-medium text-accent transition hover:-translate-y-0.5 hover:bg-hover"
+                            onClick={() => {
+                                setIsMobileNavOpen(false);
+                                requestCsvFile();
+                            }}
+                        >
+                            Upload Roster
+                        </button>
+                    </div>
+                )}
+
+                <nav
+                    id="layout-nav"
+                    data-component="layout-nav"
+                    className="flex flex-col gap-3"
+                >
+                    {navItems.map((item) => (
+                        <Link
+                            key={item.to}
+                            to={item.to}
+                            className={`${navBaseClasses} ${navCollapsedClasses} ${
+                                isCurrentPage(item.to)
+                                    ? navCurrentClasses
+                                    : navHoverClasses
+                            }`}
+                            aria-label={item.label}
+                            onClick={() => setIsMobileNavOpen(false)}
+                        >
+                            {isSidebarCollapsed
+                                ? (
+                                    <>
+                                        {item.icon}
+                                        <span className="sr-only">
+                                            {item.label}
+                                        </span>
+                                    </>
+                                )
+                                : (
+                                    <span className="flex items-center gap-2">
+                                        {item.icon}
+                                        {item.label}
+                                    </span>
+                                )}
+                        </Link>
+                    ))}
+                </nav>
+
+                {!isSidebarCollapsed && (
+                    <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-primary px-3 py-3 max-md:static max-md:bg-transparent max-md:p-0">
+                        <h3 className="text-[0.95rem] font-semibold">
+                            Account
+                        </h3>
+                        <div className="rounded-2xl border border-secondary/30 bg-accent px-4 py-2 text-sm text-secondary">
+                            <p className="font-semibold">{displayName}</p>
+                            <p className="text-xs uppercase tracking-wide text-secondary/70">
+                                {accountLabel}
+                            </p>
+                        </div>
+                        {isGuest
+                            ? (
+                                <Link
+                                    to="/sign-in"
+                                    className="rounded-2xl bg-secondary px-3 py-2 text-center text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                                    onClick={() => setIsMobileNavOpen(false)}
+                                >
+                                    Sign In
+                                </Link>
+                            )
+                            : (
+                                <>
+                                    <Link
+                                        to="/instructor"
+                                        className="rounded-2xl bg-white/10 px-3 py-2 text-center text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                                        onClick={() => setIsMobileNavOpen(false)}
+                                    >
+                                        Instructor View
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                                        onClick={async () => {
+                                            await signOut();
+                                            navigate("/sign-in");
+                                        }}
+                                    >
+                                        Logout
+                                    </button>
+                                </>
+                            )}
+                    </div>
+                )}
+            </aside>
+
+            {isMobileNavOpen
+                ? (
+                    <div
+                        className="fixed inset-x-0 bottom-0 top-[52px] z-30 md:hidden"
+                        aria-hidden="true"
+                        onClick={() => setIsMobileNavOpen(false)}
+                    />
+                )
+                : null}
+            <header
+                data-component="layout-mobile-header"
+                className="relative z-40 flex h-[52px] shrink-0 items-center justify-between gap-3 bg-primary px-4 text-accent md:hidden"
+            >
+                <div className="min-w-0">
+                    <Link
+                        to="/"
+                        className="block truncate text-sm font-semibold leading-tight text-accent no-underline"
+                    >
+                        DeckSupervisor.ca
+                    </Link>
+                    <p className="truncate text-xs opacity-90">
+                        Supervisor • {mobilePageName}
+                    </p>
+                </div>
+                <button
+                    ref={mobileMenuButtonRef}
+                    type="button"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-accent"
+                    aria-label={isMobileNavOpen ? "Close menu" : "Open menu"}
+                    aria-expanded={isMobileNavOpen}
+                    aria-controls="layout-sidebar"
+                    onClick={() => {
+                        if (isMobileNavOpen) {
+                            setIsMobileNavOpen(false);
+                            return;
+                        }
+                        setIsSidebarCollapsed(false);
+                        setIsMobileNavOpen(true);
+                    }}
+                >
+                    {isMobileNavOpen
+                        ? <XMarkIcon className="h-6 w-6" aria-hidden="true" />
+                        : <Bars3Icon className="h-6 w-6" aria-hidden="true" />}
+                </button>
+            </header>
+
+            <main
+                id="layout-main"
+                data-component="layout-main"
+                className="flex min-h-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
+            >
+                <AppNoticeBanner />
+                <div className="flex min-h-0 flex-1">{children}</div>
+            </main>
+
+            {needsProfile
+                ? (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+                        <div className="w-full max-w-md rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-lg">
+                            <h2 className="text-lg font-semibold">
+                                Complete your profile
+                            </h2>
+                            <p className="mt-2 text-sm text-secondary/70">
+                                Add your first and last name so full-time users
+                                can invite you to teams.
+                            </p>
+                            <div className="mt-4 flex flex-col gap-3">
+                                <input
+                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-md:min-h-11 max-md:text-base"
+                                    placeholder="First name"
+                                    value={profileFirstName}
+                                    onChange={(event) =>
+                                        setProfileFirstName(event.target.value)}
+                                />
+                                <input
+                                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-md:min-h-11 max-md:text-base"
+                                    placeholder="Last name"
+                                    value={profileLastName}
+                                    onChange={(event) =>
+                                        setProfileLastName(event.target.value)}
+                                />
+                                {profileError
+                                    ? (
+                                        <p className="text-sm font-semibold text-danger">
+                                            {profileError}
+                                        </p>
+                                    )
+                                    : null}
+                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                    <button
+                                        type="button"
+                                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary max-md:inline-flex max-md:min-h-11 max-md:items-center"
+                                        onClick={async () => {
+                                            const trimmedFirst =
+                                                profileFirstName.trim();
+                                            const trimmedLast = profileLastName
+                                                .trim();
+                                            if (!trimmedFirst || !trimmedLast) {
+                                                setProfileError(
+                                                    "Please enter your first and last name.",
+                                                );
+                                                return;
+                                            }
+                                            setProfileError("");
+                                            await completeProfile(
+                                                trimmedFirst,
+                                                trimmedLast,
+                                            );
+                                        }}
+                                    >
+                                        Save Profile
+                                    </button>
+                                    <Link
+                                        className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg max-md:inline-flex max-md:min-h-11 max-md:items-center"
+                                        to="/instructor"
+                                    >
+                                        Instructor View
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg max-md:inline-flex max-md:min-h-11 max-md:items-center"
+                                        onClick={async () => {
+                                            await signOut();
+                                            navigate("/sign-in");
+                                        }}
+                                    >
+                                        Sign Out
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )
+                : null}
+        </div>
+    );
+}
+
+function getMobileFallbackName(pathname: string) {
+    switch (pathname) {
+        case "/account":
+            return "Account";
+        case "/team":
+            return "Team";
+        case "/sign-in":
+            return "Sign in";
+        default: {
+            const title = getPageTitle(pathname);
+            return title === "DeckSupervisor.ca" ? "Page" : title;
+        }
+    }
+}
+
+function getPageTitle(pathname: string) {
+    switch (pathname) {
+        case "/":
+            return "Home";
+        case "/requests":
+            return "Requests";
+        case "/manage-sessions":
+            return "Manage Sessions";
+        case "/results":
+            return "Attendance and Results";
+        case "/device-exports":
+            return "Device Exports";
+        case "/rosters":
+            return "Class Rosters";
+        case "/schematic":
+            return "Class Schedule";
+        case "/print":
+            return "Print";
+        case "/session-planning":
+            return "Session Planning";
+        case "/report-cards":
+            return "Report Cards";
+        case "/staff-notes":
+            return "Notes";
+        case "/full-timer-tools":
+            return "Full Timer Tools";
+        default:
+            return "DeckSupervisor.ca";
+    }
+}
+
+export default Layout;

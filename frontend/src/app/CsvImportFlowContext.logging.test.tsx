@@ -40,7 +40,7 @@ vi.mock("../lib/reportCardSync", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../lib/reportCardSync")>()),
     syncReportCardsForDay: mocks.syncReportCardsForDay,
 }));
-vi.mock("../components/CsvSessionImportModal", () => ({
+vi.mock("./csv-import/CsvSessionImportModal", () => ({
     default: (props: {
         candidates: CsvSessionCandidate[];
         error: string;
