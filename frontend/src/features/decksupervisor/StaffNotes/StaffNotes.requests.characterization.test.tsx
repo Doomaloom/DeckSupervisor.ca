@@ -164,7 +164,7 @@ describe("the requests of a signed-in user", () => {
     it("StrictMode: the mount reads the notes twice", async () => {
         render(<StrictMode><StaffNotesPage /></StrictMode>);
         await screen.findByText("Keep this note");
-        expect(gets(`/api/session-notes?sessionId=${SESSION}`)).toBe(2);
+        expect(gets(`/api/session-notes?sessionId=${SESSION}`)).toBe(1); // F5: was 2 (StrictMode deduplicated)
     });
 });
 

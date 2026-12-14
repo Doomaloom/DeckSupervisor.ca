@@ -41,8 +41,7 @@ describe("Rosters page (useRosterData)", () => {
     it("a signed-in load reads the saved edits with two identical GETs and shows the saved class level", async () => {
         const { result } = renderHook(() => useRosterData("Th", SESSION, false));
         await waitFor(() => expect(result.current.students[0].level).toBe("Splash 5"));
-        // F5 note: two requests to one URL before the migration (class edits, then swimmer edits)
-        expect(gets()).toBe(2);
+        expect(gets()).toBe(1); // F5: was 2 (class + swimmer edits deduplicated)
         expect(backend.fetchMock.mock.calls.find((c) => c[0] === EDITS)?.[1]).toEqual({ credentials: "include", headers: { "Content-Type": "application/json" }, body: undefined });
         expect(getStudentsForDay("Th", SESSION)[0].level).toBe("Splash 5");
     });
@@ -56,7 +55,7 @@ describe("Rosters page (useRosterData)", () => {
     it("StrictMode: the roster-edits load runs once after the roster loads from storage (2 identical GETs)", async () => {
         const { result } = renderHook(() => useRosterData("Th", SESSION, false), { wrapper: StrictMode });
         await waitFor(() => expect(result.current.students[0].level).toBe("Splash 5"));
-        expect(gets()).toBe(2);
+        expect(gets()).toBe(1); // F5: was 2 (class + swimmer edits deduplicated)
     });
 
     it("a failed read leaves the roster as it is (unhandled, nothing applied)", async () => {

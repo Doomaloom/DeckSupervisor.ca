@@ -1,4 +1,5 @@
 import { request } from "../http/request";
+import { notifyNotesDataWritten } from "../notesDataEvents";
 import type { RequestAssignment } from "../../types/app";
 
 export function fetchRequestAssignments(
@@ -28,7 +29,10 @@ export function createRequestAssignment(body: {
             method: "POST",
             body,
         },
-    );
+    ).then((response) => {
+        notifyNotesDataWritten("assignments");
+        return response;
+    });
 }
 export function updateRequestAssignment(
     id: string,
@@ -45,10 +49,16 @@ export function updateRequestAssignment(
             method: "PATCH",
             body,
         },
-    );
+    ).then((response) => {
+        notifyNotesDataWritten("assignments");
+        return response;
+    });
 }
 export function deleteRequestAssignment(id: string) {
     return request<void>(`/api/request-assignments/${encodeURIComponent(id)}`, {
         method: "DELETE",
+    }).then((response) => {
+        notifyNotesDataWritten("assignments");
+        return response;
     });
 }

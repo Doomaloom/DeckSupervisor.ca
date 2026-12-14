@@ -7,6 +7,9 @@ import {
 } from "../../../../lib/api/rosterEdits";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { formatLevelName } from "../../../../shared/levels/formatLevelName";
+import { invalidateRosterEdits, withRosterEditsLoaderScope } from "../../../../state/api/rosterEdits";
+import { isSupersededRead } from "../../../../state/api/sessionsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import type { Student } from "../../../../types/app";
 
 type UseRosterEditsParams = {
@@ -64,6 +67,10 @@ export function useRosterEdits({
     canEdit,
     onInstructorPdfDirty,
 }: UseRosterEditsParams) {
+    const scopeOf = useSessionLoaderScope(currentUserId);
+    const generation = useSessionGeneration();
+    const generationRef = useRef(generation);
+    generationRef.current = generation;
     const [saveStates, setSaveStates] = useState<Record<string, CardSaveState>>(
         {},
     );
@@ -173,29 +180,40 @@ export function useRosterEdits({
     // After a failed whole class save the server may hold only part of it, so
     // the cache is rebuilt from what the server really has. The screen keeps
     // the change.
-    const reloadCacheFromServer = async () => {
+    const reloadCacheFromServer = async (startedGeneration: number) => {
         if (!sessionId) {
             return;
         }
         try {
-            await applySavedLevelEditsToStoredRoster(
-                selectedDay,
-                sessionId,
-                () => mounted.current,
-                { silent: true },
+            await withRosterEditsLoaderScope(scopeOf(), () =>
+                applySavedLevelEditsToStoredRoster(
+                    selectedDay,
+                    sessionId,
+                    () => mounted.current && startedGeneration === generationRef.current,
+                    { silent: true },
+                )
             );
         } catch (error) {
+            if (isSupersededRead(error)) {
+                return;
+            }
             console.error("Failed to reload saved levels", error);
         }
     };
 
     const saveNow = async (plan: EditPlan) => {
         const key = keyOf(plan.code, plan.target);
+        const startedGeneration = generationRef.current;
+        invalidateRosterEdits();
         try {
             // The server call is awaited inside the try, so a failure always
             // reaches the catch and the cache is not written.
             await plan.persist?.();
         } catch (error) {
+            invalidateRosterEdits();
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             console.error("Failed to save roster level edit", error);
             retries.current.set(key, () => {
                 void save(plan);
@@ -209,8 +227,12 @@ export function useRosterEdits({
                 message: plan.failureMessage,
             });
             if (plan.target === "class") {
-                await reloadCacheFromServer();
+                await reloadCacheFromServer(startedGeneration);
             }
+            return;
+        }
+        invalidateRosterEdits();
+        if (startedGeneration !== generationRef.current) {
             return;
         }
         retries.current.delete(key);

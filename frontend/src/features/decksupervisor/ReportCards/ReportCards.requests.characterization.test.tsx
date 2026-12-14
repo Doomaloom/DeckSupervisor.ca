@@ -81,7 +81,7 @@ describe("full-time totals", () => {
         backend.route(`GET ${TOTALS_PATH}`, () => jsonResponse({ totals: [] }));
         render(<StrictMode><ReportCards /></StrictMode>);
         await screen.findByText(/No report card totals found/);
-        expect(gets(TOTALS_PATH)).toBe(2);
+        expect(gets(TOTALS_PATH)).toBe(1); // F5: was 2 (StrictMode deduplicated)
     });
 
     it("a late answer after the team changed is not shown", async () => {
@@ -110,7 +110,7 @@ describe("part-time owner", () => {
         render(<ReportCards />);
         await waitFor(() => expect(backend.calls.some((c) => c.method === "POST")).toBe(true));
         // F5 note: the two reads (class edits, swimmer edits) are two requests to one URL before the migration
-        expect(gets(`/api/roster-edits?sessionId=${SESSION}`)).toBe(2);
+        expect(gets(`/api/roster-edits?sessionId=${SESSION}`)).toBe(1); // F5: was 2 (class + swimmer edits deduplicated)
         expect(gets(`/api/schematics/${SESSION}`)).toBe(1);
         const posts = backend.calls.filter((c) => c.method === "POST");
         expect(posts).toHaveLength(1);

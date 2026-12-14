@@ -40,7 +40,7 @@ it("StrictMode: the mount reads twice", async () => {
     render(<StrictMode><Requests /></StrictMode>);
     await waitFor(() => expect(gets()).toBeGreaterThanOrEqual(1));
     await new Promise((r) => setTimeout(r, 30));
-    expect(gets()).toBe(2);
+    expect(gets()).toBe(1); // F5: was 2 (StrictMode deduplicated)
 });
 
 it("a null list is the empty state; a failed read shows the server text", async () => {

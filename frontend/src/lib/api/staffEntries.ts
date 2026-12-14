@@ -1,4 +1,5 @@
 import { request } from "../http/request";
+import { notifyNotesDataWritten } from "../notesDataEvents";
 
 export type StaffEntryScope = { sessionId: string } | {
     teamId: string;
@@ -45,13 +46,19 @@ export function createSessionNote(body: Record<string, unknown>) {
     return request<{ note: SessionNote }>("/api/session-notes", {
         method: "POST",
         body,
+    }).then((response) => {
+        notifyNotesDataWritten("notes");
+        return response;
     });
 }
 export function updateSessionNote(id: string, body: Record<string, unknown>) {
     return request<{ note: SessionNote }>(
         `/api/session-notes/${encodeURIComponent(id)}`,
         { method: "PATCH", body },
-    );
+    ).then((response) => {
+        notifyNotesDataWritten("notes");
+        return response;
+    });
 }
 export function fetchSessionReports(scope: StaffEntryScope) {
     return request<{ reports: SessionReport[] }>(
@@ -64,6 +71,9 @@ export function createSessionReport(
     return request<{ report: SessionReport }>("/api/session-reports", {
         method: "POST",
         body,
+    }).then((response) => {
+        notifyNotesDataWritten("reports");
+        return response;
     });
 }
 export function updateSessionReport(
@@ -73,15 +83,24 @@ export function updateSessionReport(
     return request<{ report: SessionReport }>(
         `/api/session-reports/${encodeURIComponent(id)}`,
         { method: "PATCH", body },
-    );
+    ).then((response) => {
+        notifyNotesDataWritten("reports");
+        return response;
+    });
 }
 export function deleteSessionReport(id: string) {
     return request<void>(`/api/session-reports/${encodeURIComponent(id)}`, {
         method: "DELETE",
+    }).then((response) => {
+        notifyNotesDataWritten("reports");
+        return response;
     });
 }
 export function deleteSessionNote(id: string) {
     return request<void>(`/api/session-notes/${encodeURIComponent(id)}`, {
         method: "DELETE",
+    }).then((response) => {
+        notifyNotesDataWritten("notes");
+        return response;
     });
 }

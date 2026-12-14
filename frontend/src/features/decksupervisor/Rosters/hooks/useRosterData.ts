@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";
+import { applyPersistedLevelEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";
+import { loadRosterEdits } from "../../../../state/api/rosterEdits";
 import { isSupersededRead } from "../../../../state/api/sessionsLoader";
 import { loadSchematic as readSchematic } from "../../../../state/api/schematicsLoader";
 import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
@@ -149,6 +150,10 @@ export function useRosterData(
         [students],
     );
     useEffect(() => {
+        appliedEditsKey.current = "";
+    }, [generation, isGuest]);
+
+    useEffect(() => {
         if (!sessionId || isGuest || rosterKey === "") {
             return;
         }
@@ -172,14 +177,23 @@ export function useRosterData(
                     : student;
             });
         const applyEdits = async () => {
-            const [rosterEdits, studentEdits] = await Promise.all([
-                fetchRosterLevelEdits(sessionId),
-                fetchRosterStudentEdits(sessionId),
-            ]);
+            let rosterEdits: Awaited<ReturnType<typeof loadRosterEdits>>["rosterEdits"];
+            let studentEdits: Awaited<ReturnType<typeof loadRosterEdits>>["studentEdits"];
+            try {
+                const loaded = await loadRosterEdits(scopeOf(), sessionId);
+                rosterEdits = loaded.rosterEdits ?? [];
+                studentEdits = loaded.studentEdits ?? [];
+            } catch (error) {
+                if (isSupersededRead(error)) {
+                    return;
+                }
+                throw error;
+            }
             if (!active) {
                 return;
             }
             const editsKey = JSON.stringify({
+                generation,
                 sessionId,
                 rosterKey,
                 rosterEdits,
@@ -231,7 +245,7 @@ export function useRosterData(
         return () => {
             active = false;
         };
-    }, [isGuest, rosterKey, selectedDay, sessionId]);
+    }, [generation, isGuest, rosterKey, scopeOf, selectedDay, sessionId]);
 
     const rosters = useMemo(() => buildRosterGroups(students), [students]);
     const instructorOptions = useMemo(() => {

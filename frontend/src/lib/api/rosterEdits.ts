@@ -7,6 +7,7 @@ import {
 } from "../serverApi";
 import { formatLevelName } from "../../shared/levels/formatLevelName";
 import type { Student } from "../../types/app";
+import { getActiveRosterEditsReader } from "../notesDataEvents";
 import { getStudentsForDay, setStudentsForDay } from "../storage/storage";
 
 export type RosterLevelEdit = {
@@ -219,7 +220,8 @@ export async function applySavedLevelEditsToStoredRoster(
     if (!day || !sessionId || getStudentsForDay(day, sessionId).length === 0) {
         return;
     }
-    const data = await fetchRosterEditsRequest(sessionId);
+    const readEdits = getActiveRosterEditsReader() ?? fetchRosterEditsRequest;
+    const data = await readEdits(sessionId);
     if (!isActive()) {
         return;
     }

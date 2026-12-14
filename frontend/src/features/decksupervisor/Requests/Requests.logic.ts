@@ -1,6 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { createRequestAssignment, deleteRequestAssignment, fetchCsvAnalyze, fetchRequestAssignments, updateRequestAssignment, } from "../../../lib/serverApi";
+import { createRequestAssignment, deleteRequestAssignment, fetchCsvAnalyze, updateRequestAssignment, } from "../../../lib/serverApi";
+
+import { invalidateAssignments, loadRequestAssignments } from "../../../state/api/rosterEditsAssignments";
+
+import { isSupersededRead } from "../../../state/api/sessionsLoader";
+
+import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
 
 import type { RequestAssignment } from "../../../types/app";
 
@@ -21,6 +27,10 @@ export function tabButtonClass(active: boolean) {
     ].join(" ");
 }
 export function useRequestsLogic() {
+    const scopeOf = useSessionLoaderScope();
+    const generation = useSessionGeneration();
+    const generationRef = useRef(generation);
+    generationRef.current = generation;
     const [activeTab, setActiveTab] = useState<"summary" | "assignments">(
         "summary",
     );
@@ -43,15 +53,24 @@ export function useRequestsLogic() {
 
     useEffect(() => {
         let active = true;
+        setAssignments([]);
+        setError("");
         const loadAssignments = async () => {
             setAssignmentsLoading(true);
             try {
-                const response = await fetchRequestAssignments();
+                const response = await loadRequestAssignments(scopeOf());
                 if (!active) {
                     return;
                 }
                 setAssignments(sortAssignments(response.assignments ?? []));
             } catch (loadError) {
+                if (isSupersededRead(loadError)) {
+                    if (active) {
+                        setAssignments([]);
+                        setError("");
+                    }
+                    return;
+                }
                 console.error(loadError);
                 if (!active) {
                     return;
@@ -72,7 +91,7 @@ export function useRequestsLogic() {
         return () => {
             active = false;
         };
-    }, []);
+    }, [generation, scopeOf]);
 
     const availableDays = useMemo(
         () => analysis?.days.map((entry) => entry.day) ?? [],
@@ -339,6 +358,7 @@ export function useRequestsLogic() {
 
         setError("");
         setAssignmentSaving(true);
+        const startedGeneration = generationRef.current;
         try {
             const response = assignmentDraft.id
                 ? await updateRequestAssignment(assignmentDraft.id, {
@@ -353,6 +373,10 @@ export function useRequestsLogic() {
                     location,
                     instructor,
                 });
+            invalidateAssignments();
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             const nextAssignment = response.assignment;
             setAssignments((current) => {
                 const filtered = current.filter((assignment) =>
@@ -367,6 +391,9 @@ export function useRequestsLogic() {
                     : "Assignment saved.",
             );
         } catch (saveError) {
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             console.error(saveError);
             setError(
                 saveError instanceof Error
@@ -389,8 +416,13 @@ export function useRequestsLogic() {
 
         setError("");
         setAssignmentSaving(true);
+        const startedGeneration = generationRef.current;
         try {
             await deleteRequestAssignment(assignment.id);
+            invalidateAssignments();
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             setAssignments((current) =>
                 current.filter((entry) => entry.id !== assignment.id)
             );
@@ -399,6 +431,9 @@ export function useRequestsLogic() {
             }
             setStatus("Assignment deleted.");
         } catch (deleteError) {
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             console.error(deleteError);
             setError(
                 deleteError instanceof Error
@@ -421,13 +456,19 @@ export function useRequestsLogic() {
 
         setError("");
         setAssignmentSaving(true);
+        const startedGeneration = generationRef.current;
 
         const created: RequestAssignment[] = [];
         const failures: string[] = [];
 
         for (const candidate of autoAssignmentCandidates) {
+            if (startedGeneration !== generationRef.current) {
+                setAssignmentSaving(false);
+                return;
+            }
             try {
                 const response = await createRequestAssignment(candidate);
+                invalidateAssignments();
                 created.push(response.assignment);
             } catch (saveError) {
                 console.error(saveError);
@@ -435,6 +476,11 @@ export function useRequestsLogic() {
                     `${candidate.eventId} (${candidate.term} • ${candidate.location})`,
                 );
             }
+        }
+
+        if (startedGeneration !== generationRef.current) {
+            setAssignmentSaving(false);
+            return;
         }
 
         if (created.length > 0) {

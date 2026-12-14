@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "../../../app/AuthContext";
 
@@ -12,7 +12,11 @@ import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
-import { createSessionNote, deleteSessionNote, fetchSessionNotes, fetchSessionReports, type StaffEntryScope, updateSessionNote, } from "../../../lib/serverApi";
+import { type StaffEntryScope } from "../../../lib/serverApi";
+
+import { isSupersededRead } from "../../../state/api/sessionsLoader";
+
+import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
 
 import { useSessionInstructors } from "../Print/hooks/useSessionInstructors";
 
@@ -20,14 +24,20 @@ import { formatSessionContext, tabs } from "./constants";
 
 import { useSessionReports } from "./hooks/useSessionReports";
 
-import type { NoteItem, ReportItem, TabKey, TodoItem } from "./types";
+import {
+    createGuestStaffEntriesTransport,
+    createRemoteStaffEntriesTransport,
+} from "./staffEntriesTransport";
 
-import { buildStorageKey, loadJson, saveJson } from "./utils/storage";
-
-import { createId, mapSessionNoteRow, mapSessionReportRow, mapSessionTodoRow, normalizeGuestReports } from "./StaffNotes.entries";
+import type { NoteItem, TabKey, TodoItem } from "./types";
 
 export function useStaffNotesLogic() {
     const { accountType, isGuest, user } = useAuth();
+    const scopeOf = useSessionLoaderScope(user?.id);
+    const generation = useSessionGeneration();
+    const generationRef = useRef(generation);
+    generationRef.current = generation;
+    const notesWriteSeqRef = useRef(0);
     const { sessionId: currentSessionId, session: currentSession, access } =
         useCurrentSession();
     const { currentTeamId } = useCurrentTeam();
@@ -63,6 +73,57 @@ export function useStaffNotesLogic() {
         ],
     );
 
+    const transport = useMemo(() => {
+        if (isGuest) {
+            if (!sessionId) {
+                return null;
+            }
+            return createGuestStaffEntriesTransport({
+                sessionId,
+                currentSessionContext,
+                instructorNames,
+            });
+        }
+        if (isFullTime) {
+            if (!currentTeamId || !currentTerm) {
+                return null;
+            }
+            const entryScope: StaffEntryScope = {
+                teamId: currentTeamId,
+                season: currentTerm.season,
+                year: currentTerm.year,
+            };
+            return createRemoteStaffEntriesTransport({
+                scopeOf,
+                entryScope,
+                sessionId,
+                isFullTime,
+                currentSessionContext,
+                instructorNames,
+            });
+        }
+        if (!sessionId) {
+            return null;
+        }
+        return createRemoteStaffEntriesTransport({
+            scopeOf,
+            entryScope: { sessionId },
+            sessionId,
+            isFullTime,
+            currentSessionContext,
+            instructorNames,
+        });
+    }, [
+        currentSessionContext,
+        currentTeamId,
+        currentTerm,
+        instructorNames,
+        isFullTime,
+        isGuest,
+        scopeOf,
+        sessionId,
+    ]);
+
     const {
         reports,
         activeReportId,
@@ -93,6 +154,8 @@ export function useStaffNotesLogic() {
         userId: user?.id ?? null,
         accessMode: access.mode,
         instructorNames,
+        generation,
+        transport,
     });
 
     const activeConfig = useMemo(
@@ -113,83 +176,38 @@ export function useStaffNotesLogic() {
     }, [activeTab, visibleTabs]);
 
     useEffect(() => {
-        if (!sessionId) {
-            setNotes([]);
-            setTodos([]);
-            clearReports();
-            if (!isFullTime) {
-                return;
-            }
-        }
-        if (isGuest) {
-            const storageKey = buildStorageKey(sessionId, activeTab);
-            if (activeTab === "todo") {
-                setTodos(loadJson<TodoItem[]>(storageKey, []));
-                setNotes([]);
-                clearReports();
-            } else if (activeTab === "report") {
-                const stored = loadJson<ReportItem[]>(storageKey, []);
-                const normalized = normalizeGuestReports(
-                    stored,
-                    instructorNames,
-                    currentSessionContext,
-                );
-                setLoadedReports(normalized);
-                setNotes([]);
-                setTodos([]);
-            } else {
-                setNotes(loadJson<NoteItem[]>(storageKey, []));
-                setTodos([]);
-                clearReports();
-            }
-            return;
-        }
-
-        if (isFullTime && (!currentTeamId || !currentTerm)) {
+        if (!transport) {
             setNotes([]);
             setTodos([]);
             clearReports();
             return;
         }
-        const scope: StaffEntryScope = isFullTime
-            ? {
-                teamId: currentTeamId!,
-                season: currentTerm!.season,
-                year: currentTerm!.year,
-            }
-            : { sessionId: sessionId! };
         let active = true;
+        const startedWriteSeq = notesWriteSeqRef.current;
         setNotes([]);
         setTodos([]);
         clearReports();
-        const loadFromDb = async () => {
+        const load = async () => {
             try {
                 if (activeTab === "report") {
-                    const { reports: rows } = await fetchSessionReports(scope);
-                    if (!active) return;
-                    setLoadedReports(rows.map((row) =>
-                        mapSessionReportRow(
-                            row,
-                            isFullTime,
-                            instructorNames,
-                            currentSessionContext,
-                        )
-                    ));
+                    const loadedReports = await transport.loadReports();
+                    if (!active || startedWriteSeq !== notesWriteSeqRef.current) return;
+                    setLoadedReports(loadedReports);
                     return;
                 }
-                const { notes: rows } = await fetchSessionNotes(scope);
-                if (!active) return;
-                const filtered = rows.filter((row) =>
-                    row.note_type === activeTab
-                );
-                if (activeTab === "todo") {
-                    setTodos(filtered.map(mapSessionTodoRow));
-                } else {
-                    setNotes(filtered.map((row) =>
-                        mapSessionNoteRow(row, isFullTime, currentSessionContext)
-                    ));
-                }
+                const loaded = await transport.loadNotes(activeTab);
+                if (!active || startedWriteSeq !== notesWriteSeqRef.current) return;
+                setNotes(loaded.notes);
+                setTodos(loaded.todos);
             } catch (error) {
+                if (isSupersededRead(error)) {
+                    if (active) {
+                        setNotes([]);
+                        setTodos([]);
+                        clearReports();
+                    }
+                    return;
+                }
                 if (active) {
                     showAppNotice(
                         `Failed to load ${activeTab === "report" ? "reports" : "notes"
@@ -202,21 +220,16 @@ export function useStaffNotesLogic() {
                 }
             }
         };
-        void loadFromDb();
+        void load();
         return () => {
             active = false;
         };
     }, [
         activeTab,
         clearReports,
-        currentTeamId,
-        currentTerm,
-        currentSessionContext,
-        instructorNames,
-        isFullTime,
-        isGuest,
-        sessionId,
+        generation,
         setLoadedReports,
+        transport,
     ]);
 
     useEffect(() => {
@@ -229,7 +242,7 @@ export function useStaffNotesLogic() {
     }, [employeeName, instructorNames]);
 
     const handleAddNote = async () => {
-        if (!sessionId) {
+        if (!sessionId || !transport) {
             return;
         }
         if (activeConfig.type !== "note") {
@@ -239,40 +252,27 @@ export function useStaffNotesLogic() {
         if (!trimmed) {
             return;
         }
-        const entry: NoteItem = {
-            id: createId(),
-            createdAt: new Date().toISOString(),
-            text: trimmed,
-            employeeName: employeeName.trim() || undefined,
-        };
-        if (isGuest) {
-            const next = [entry, ...notes];
-            setNotes(next);
-            saveJson(buildStorageKey(sessionId, activeTab), next);
-        } else if (
-            user?.id && (access.mode === "owner" || access.mode === "shared")
-        ) {
+        const canWriteRemote = Boolean(
+            user?.id && (access.mode === "owner" || access.mode === "shared"),
+        );
+        if (transport.isGuest || canWriteRemote) {
+            const startedGeneration = generationRef.current;
+            notesWriteSeqRef.current += 1;
             try {
-                const { note: data } = await createSessionNote({
-                    session_id: sessionId,
-                    note_type: activeTab,
+                const created = await transport.addNote({
+                    tab: activeTab,
                     text: trimmed,
-                    employee_name: employeeName.trim() || null,
+                    employeeName: employeeName.trim() || undefined,
+                    current: notes,
                 });
-                if (!data) {
+                if (!created || startedGeneration !== generationRef.current) {
                     return;
                 }
-                setNotes((current) => [
-                    {
-                        id: data.id,
-                        createdAt: data.created_at,
-                        createdBy: data.created_by,
-                        text: data.text,
-                        employeeName: data.employee_name ?? undefined,
-                    },
-                    ...current,
-                ]);
+                setNotes((current) => [created, ...current]);
             } catch (error) {
+                if (startedGeneration !== generationRef.current) {
+                    return;
+                }
                 console.error("Failed to add note", error);
                 showAppNotice(
                     `Failed to add note: ${error instanceof Error ? error.message : "Unknown error"
@@ -287,19 +287,21 @@ export function useStaffNotesLogic() {
     };
 
     const handleDeleteNote = async (id: string) => {
-        if (!sessionId) {
+        if (!sessionId || !transport) {
             return;
         }
-        if (isGuest) {
-            const next = notes.filter((item) => item.id !== id);
-            setNotes(next);
-            saveJson(buildStorageKey(sessionId, activeTab), next);
-            return;
-        }
+        const startedGeneration = generationRef.current;
+        notesWriteSeqRef.current += 1;
         try {
-            await deleteSessionNote(id);
+            await transport.deleteNote(id, activeTab, notes);
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             setNotes((current) => current.filter((item) => item.id !== id));
         } catch (error) {
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             showAppNotice(
                 `Failed to delete note: ${error instanceof Error ? error.message : "Unknown error"
                 }`,
@@ -309,47 +311,32 @@ export function useStaffNotesLogic() {
     };
 
     const handleAddTodo = async () => {
-        if (!sessionId) {
+        if (!sessionId || !transport) {
             return;
         }
         const trimmed = todoText.trim();
         if (!trimmed) {
             return;
         }
-        const entry: TodoItem = {
-            id: createId(),
-            createdAt: new Date().toISOString(),
-            text: trimmed,
-            done: false,
-        };
-        if (isGuest) {
-            const next = [entry, ...todos];
-            setTodos(next);
-            saveJson(buildStorageKey(sessionId, activeTab), next);
-        } else if (
-            user?.id && (access.mode === "owner" || access.mode === "shared")
-        ) {
+        const canWriteRemote = Boolean(
+            user?.id && (access.mode === "owner" || access.mode === "shared"),
+        );
+        if (transport.isGuest || canWriteRemote) {
+            const startedGeneration = generationRef.current;
+            notesWriteSeqRef.current += 1;
             try {
-                const { note: data } = await createSessionNote({
-                    session_id: sessionId,
-                    note_type: "todo",
+                const created = await transport.addTodo({
                     text: trimmed,
-                    done: false,
+                    current: todos,
                 });
-                if (!data) {
+                if (!created || startedGeneration !== generationRef.current) {
                     return;
                 }
-                setTodos((current) => [
-                    {
-                        id: data.id,
-                        createdAt: data.created_at,
-                        createdBy: data.created_by,
-                        text: data.text,
-                        done: data.done ?? false,
-                    },
-                    ...current,
-                ]);
+                setTodos((current) => [created, ...current]);
             } catch (error) {
+                if (startedGeneration !== generationRef.current) {
+                    return;
+                }
                 console.error("Failed to add todo", error);
                 showAppNotice(
                     `Failed to add todo: ${error instanceof Error ? error.message : "Unknown error"
@@ -363,31 +350,27 @@ export function useStaffNotesLogic() {
     };
 
     const handleToggleTodo = async (id: string) => {
-        if (!sessionId) {
-            return;
-        }
-        if (isGuest) {
-            const next = todos.map(
-                (
-                    item,
-                ) => (item.id === id ? { ...item, done: !item.done } : item),
-            );
-            setTodos(next);
-            saveJson(buildStorageKey(sessionId, activeTab), next);
+        if (!sessionId || !transport) {
             return;
         }
         const target = todos.find((item) => item.id === id);
         if (!target) return;
+        const startedGeneration = generationRef.current;
+        notesWriteSeqRef.current += 1;
         try {
-            const { note } = await updateSessionNote(id, {
-                done: !target.done,
-            });
+            const done = await transport.toggleTodo(target, todos);
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             setTodos((current) =>
                 current.map((item) =>
-                    item.id === id ? { ...item, done: note.done } : item
+                    item.id === id ? { ...item, done } : item
                 )
             );
         } catch (error) {
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             showAppNotice(
                 `Failed to update todo: ${error instanceof Error ? error.message : "Unknown error"
                 }`,
@@ -397,19 +380,21 @@ export function useStaffNotesLogic() {
     };
 
     const handleDeleteTodo = async (id: string) => {
-        if (!sessionId) {
+        if (!sessionId || !transport) {
             return;
         }
-        if (isGuest) {
-            const next = todos.filter((item) => item.id !== id);
-            setTodos(next);
-            saveJson(buildStorageKey(sessionId, activeTab), next);
-            return;
-        }
+        const startedGeneration = generationRef.current;
+        notesWriteSeqRef.current += 1;
         try {
-            await deleteSessionNote(id);
+            await transport.deleteTodo(id, todos);
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             setTodos((current) => current.filter((item) => item.id !== id));
         } catch (error) {
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
             showAppNotice(
                 `Failed to delete todo: ${error instanceof Error ? error.message : "Unknown error"
                 }`,
