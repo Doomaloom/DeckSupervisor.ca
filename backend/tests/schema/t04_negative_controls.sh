@@ -283,19 +283,19 @@ drop trigger report_card_counts_no_truncate on public.report_card_counts;
 SQL
 
 # ---- enrolments, groups and level edits ----------------------------------------------------------------------------------
-control "a key resolves to an enrolment of another class" t04_50_enrolments.sql \
-  "t04_register a key that belongs to another class of the session is not resolved there" <<'SQL'
-select t_nc.weaken('public.register_enrolments(uuid,text[])', 'where e.id = v_alias.enrolment_id and e.class_id = p_class', 'where e.id = v_alias.enrolment_id');
+control "a key resolves to an enrolment of another class" t04_60_review_fixes.sql \
+  "t04_perclass the same key in two classes of one session gives two independent enrolments" <<'SQL'
+select t_nc.weaken('public.register_enrolments(uuid,uuid,text[])', 'where a.class_id = p_class and a.match_key = v_key', 'where a.match_key = v_key');
 SQL
 
 control "duplicate keys are merged" t04_50_enrolments.sql \
   "t04_register a key sent twice is returned for review (both null), never merged" <<'SQL'
-select t_nc.weaken('public.register_enrolments(uuid,text[])', 'if (select pg_catalog.count(*) from pg_catalog.unnest(p_match_keys) k where k = v_key) > 1 then', 'if false then');
+select t_nc.weaken('public.register_enrolments(uuid,uuid,text[])', 'where k = v_key) = 1 then', 'where k = v_key) >= 1 then');
 SQL
 
 control "enrolment registration is open to instructors" t04_50_enrolments.sql \
   "t04_register an instructor cannot register enrolments" <<'SQL'
-select t_nc.weaken('public.register_enrolments(uuid,text[])', 'not app_private.can_supervise_class(v_uid, p_class, app_private.clock())', 'not (app_private.can_supervise_class(v_uid, p_class, app_private.clock()) or app_private.can_open_class(v_uid, p_class, app_private.clock()))');
+select t_nc.weaken('public.register_enrolments(uuid,uuid,text[])', 'not app_private.can_supervise_class(p_actor, p_class, app_private.clock())', 'not (app_private.can_supervise_class(p_actor, p_class, app_private.clock()) or app_private.can_open_class(p_actor, p_class, app_private.clock()))');
 SQL
 
 control "the match keys are readable" t04_50_enrolments.sql \
@@ -346,7 +346,7 @@ drop trigger custom_roster_members_guard on public.custom_roster_members;
 SQL
 
 control "a group of another owner can be overwritten" t04_50_enrolments.sql \
-  "t04_group but cannot overwrite another owner's group" <<'SQL'
+  "t04_oracle a valid payload on another owner's group is the uniform denial" <<'SQL'
 select t_nc.weaken('public.save_custom_roster_group(uuid,uuid,text,smallint,uuid[],uuid[],integer,uuid)', 'if v_existing and (v_g.session_id <> p_session or v_g.owner_account_id <> v_uid) then', 'if false then');
 SQL
 
@@ -377,6 +377,309 @@ SQL
 
 race_control "draft save without the revision check" "draft saves: the first wins, the second is refused" <<'SQL'
 select t_nc.weaken('public.save_report_template_draft(uuid,integer,jsonb)', 'if v_draft.revision is distinct from p_expected_revision then', 'if false then');
+SQL
+
+# ---- review round: keyed enrolments, deletion, print baselines, notes, bounds under locks ------------------------------------
+control "register_enrolments executable by authenticated" t04_60_review_fixes.sql \
+  "t04_actor an authenticated account cannot execute register_enrolments (service role only)" <<'SQL'
+grant execute on function public.register_enrolments(uuid, uuid, text[]) to authenticated;
+SQL
+
+control "register_enrolments trusts any actor" t04_60_review_fixes.sql \
+  "t04_actor an instructor actor is refused (live authority checked inside)" <<'SQL'
+select t_nc.weaken('public.register_enrolments(uuid,uuid,text[])', 'not app_private.can_supervise_class(p_actor, p_class, app_private.clock())', 'not app_private.account_confirmed(p_actor)');
+SQL
+
+control "register_enrolments is not audited" t04_60_review_fixes.sql \
+  "t04_actor the registration is audited with the actor as subject" <<'SQL'
+select t_nc.weaken('public.register_enrolments(uuid,uuid,text[])', '''enrolments_registered''', '''enrolments_regd''');
+SQL
+
+control "register_enrolments counts the class twice (the 300 bound)" t04_60_review_fixes.sql \
+  "t04_bound 200 keys in one call into an empty class are all registered" <<'SQL'
+select t_nc.weaken('public.register_enrolments(uuid,uuid,text[])', 'if v_base + v_new >= 300 then', 'if (select pg_catalog.count(*) from public.enrolments e where e.class_id = p_class) + v_new >= 300 then');
+SQL
+
+control "register_enrolments without the 300 bound" t04_60_review_fixes.sql \
+  "t04_bound the 301st enrolment of the class is refused" <<'SQL'
+select t_nc.weaken('public.register_enrolments(uuid,uuid,text[])', 'if v_base + v_new >= 300 then', 'if false then');
+SQL
+
+control "a key is unique per class no more" t04_60_review_fixes.sql \
+  "t04_perclass a key is unique within a class" <<'SQL'
+alter table public.enrolment_aliases drop constraint enrolment_aliases_class_id_match_key_key;
+SQL
+
+control "register_enrolments accepts an inactive class" t04_60_review_fixes.sql \
+  "t04_inactive register_enrolments refuses a dropped class" <<'SQL'
+select t_nc.weaken('public.register_enrolments(uuid,uuid,text[])', 'if not v_c.active then', 'if false then');
+SQL
+
+control "set_class_level accepts an inactive class" t04_60_review_fixes.sql \
+  "t04_inactive set_class_level refuses a dropped class" <<'SQL'
+select t_nc.weaken('public.set_class_level(uuid,text)', 'if v_s.archived_at is not null or not v_c.active then', 'if v_s.archived_at is not null then');
+SQL
+
+control "set_enrolment_level accepts an inactive class" t04_60_review_fixes.sql \
+  "t04_inactive set_enrolment_level refuses a dropped class" <<'SQL'
+select t_nc.weaken('public.set_enrolment_level(uuid,uuid,text)', 'if v_s.archived_at is not null or not v_c.active then', 'if v_s.archived_at is not null then');
+SQL
+
+control "the 200 versions bound removed" t04_60_review_fixes.sql \
+  "t04_limit the 201st version is refused" <<'SQL'
+select t_nc.weaken('public.publish_report_template(uuid,integer)', '>= 200 then', '>= 200000 then');
+SQL
+
+control "the 100 templates bound removed" t04_60_review_fixes.sql \
+  "t04_limit the 101st template of the scope is refused" <<'SQL'
+select t_nc.weaken('public.create_report_template(uuid,uuid,uuid,text)', ') >= 100 then', ') >= 100000 then');
+SQL
+
+control "the 50 groups bound removed" t04_60_review_fixes.sql \
+  "t04_limit the 51st group of an owner in a session is refused" <<'SQL'
+select t_nc.weaken('public.save_custom_roster_group(uuid,uuid,text,smallint,uuid[],uuid[],integer,uuid)', ') >= 50 then', ') >= 50000 then');
+SQL
+
+control "supervisors see unpublished template titles" t04_60_review_fixes.sql \
+  "t04_unpub a supervisor of a session at Cedar does not see its title" <<'SQL'
+drop policy report_templates_select on public.report_templates;
+create policy report_templates_select on public.report_templates for select to authenticated using (app_private.me_can_read_template(id));
+SQL
+
+control "submit on an unpublished template answers 55000" t04_60_review_fixes.sql \
+  "t04_unpub submitting on it is the uniform denial, same as an unknown template" <<'SQL'
+select t_nc.weaken('public.submit_report(uuid,uuid,jsonb,uuid,integer)', E'if v_t.latest_version_no < 1 then\n      raise exception ''not allowed'' using errcode = ''42501'';', E'if v_t.latest_version_no < 1 then\n      raise exception ''no published version'' using errcode = ''55000'';');
+SQL
+
+control "set_report_card_count skips the entry-in-session check" t04_60_review_fixes.sql \
+  "t04_entry a manager naming an entry of another session gets the uniform denial, not a foreign key error" <<'SQL'
+select t_nc.weaken('public.set_report_card_count(uuid,uuid,integer,integer)', 'where si.id = p_session_instructor and si.session_id = p_session and si.active) then', 'where si.id = p_session_instructor and si.session_id = p_session and si.active) and false then');
+SQL
+
+control "set_report_card_count skips the first-save revision rule" t04_60_review_fixes.sql \
+  "t04_first the first save of a session must name revision 0 (1 is stale)" <<'SQL'
+select t_nc.weaken('public.set_report_card_count(uuid,uuid,integer,integer)', 'if coalesce(p_expected_revision, -1) <> 0 then', 'if false then');
+SQL
+
+control "a group may list a class the caller does not supervise" t04_50_enrolments.sql \
+  "t04_substitute a substitute who covers only class A cannot group class B with it" <<'SQL'
+select t_nc.weaken('public.save_custom_roster_group(uuid,uuid,text,smallint,uuid[],uuid[],integer,uuid)', 'or not app_private.can_supervise_class(v_uid, v_cls, app_private.clock())', '');
+SQL
+
+control "a bad payload on a foreign group id answers 42501 (oracle)" t04_50_enrolments.sql \
+  "t04_oracle a bad payload on another owner's group id answers 22023" <<'SQL'
+select t_nc.weaken('public.save_custom_roster_group(uuid,uuid,text,smallint,uuid[],uuid[],integer,uuid)', '  if p_label is null or pg_catalog.btrim(p_label) = ''''', E'  if exists (select 1 from public.custom_roster_groups g where g.id = p_group and g.owner_account_id <> v_uid) then\n    raise exception ''not allowed'' using errcode = ''42501'';\n  end if;\n  if p_label is null or pg_catalog.btrim(p_label) = ''''');
+SQL
+
+control "a group label of any length" t04_60_review_fixes.sql \
+  "t04_text a group label beyond 60 characters is refused" <<'SQL'
+select t_nc.weaken('public.save_custom_roster_group(uuid,uuid,text,smallint,uuid[],uuid[],integer,uuid)', 'pg_catalog.char_length(p_label) > 60', 'pg_catalog.char_length(p_label) > 6000');
+SQL
+
+control "group deletion refused in an archived session" t04_60_review_fixes.sql \
+  "t04_archive but the owner may delete a group of an archived session (removing roster-derived data is cleanup)" <<'SQL'
+select t_nc.weaken('public.delete_custom_roster_group(uuid,integer)', '  delete from public.custom_roster_groups where id = p_group;', E'  if (select s.archived_at from public.sessions s where s.id = v_g.session_id) is not null then\n    raise exception ''the session is archived'' using errcode = ''55000'';\n  end if;\n  delete from public.custom_roster_groups where id = p_group;');
+SQL
+
+control "a report edit is not audited" t04_60_review_fixes.sql \
+  "t04_audit an edit of a report writes an audit row" <<'SQL'
+select t_nc.weaken('public.submit_report(uuid,uuid,jsonb,uuid,integer)', '''report_edited''', '''report_edit''');
+SQL
+
+control "template publication audited under the old name" t04_60_review_fixes.sql \
+  "t04_audit template actions use the contract vocabulary (created, published)" <<'SQL'
+select t_nc.weaken('public.publish_report_template(uuid,integer)', '''template_published''', '''report_template_published''');
+SQL
+
+control "number bounds of any number of digits" t04_60_review_fixes.sql \
+  "t04_digits a number minimum with thousands of decimal digits is refused" <<'SQL'
+select t_nc.weaken('app_private.report_field_ok(jsonb,boolean)', 'pg_catalog.char_length(f ->> ''min'') > 20 or ', '');
+SQL
+
+control "level text unrestricted" t04_60_review_fixes.sql \
+  "t04_text a level with a name and a birth date is refused" <<'SQL'
+select t_nc.weaken('app_private.level_text_ok(text)', 'select p_level is not null and', 'select true or p_level is not null and');
+SQL
+
+control "level length unrestricted" t04_60_review_fixes.sql \
+  "t04_text more than 40 characters are refused" <<'SQL'
+select t_nc.weaken('app_private.level_text_ok(text)', 'between 1 and 40', 'between 1 and 4000');
+SQL
+
+control "level characters unrestricted" t04_60_review_fixes.sql \
+  "t04_text characters beyond letters digits space and + - / . are refused" <<'SQL'
+select t_nc.weaken('app_private.level_text_ok(text)', 'p_level ~ ''^[A-Za-z0-9 +/.-]+$''', 'true');
+SQL
+
+control "report deletion open to anyone" t04_60_review_fixes.sql \
+  "t04_delete an instructor cannot delete a report" <<'SQL'
+select t_nc.weaken('public.delete_report_submission(uuid,integer)', 'if not (v_manager or v_author) then', 'if false then');
+SQL
+
+control "report deletion ignores the revision" t04_60_review_fixes.sql \
+  "t04_delete a stale revision is refused" <<'SQL'
+select t_nc.weaken('public.delete_report_submission(uuid,integer)', 'if v_sub.revision is distinct from p_revision then', 'if false then');
+SQL
+
+control "report deletion without the 24 hour limit" t04_60_review_fixes.sql \
+  "t04_delete an author may not delete after 24 hours (not a manager)" <<'SQL'
+select t_nc.weaken('public.delete_report_submission(uuid,integer)', E'    and app_private.clock() < v_sub.created_at + interval ''24 hours''\n', '');
+SQL
+
+control "report deletion without the tools check" t04_60_review_fixes.sql \
+  "t04_delete an author who lost the tools cannot delete" <<'SQL'
+select t_nc.weaken('public.delete_report_submission(uuid,integer)', 'and app_private.can_open_supervisor(v_uid, v_sub.session_id, app_private.clock());', 'and true;');
+SQL
+
+control "a manager cannot delete" t04_60_review_fixes.sql \
+  "t04_delete the overseeing programmer in scope deletes a report" <<'SQL'
+select t_nc.weaken('public.delete_report_submission(uuid,integer)', 'v_manager := app_private.can_manage_session(v_uid, v_sub.session_id, app_private.clock());', 'v_manager := false;');
+SQL
+
+control "a manager cannot delete in an archived session" t04_60_review_fixes.sql \
+  "t04_delete but the manager may remove it (privacy removal)" <<'SQL'
+select t_nc.weaken('public.delete_report_submission(uuid,integer)', 'if v_s.archived_at is not null and not v_manager then', 'if v_s.archived_at is not null then');
+SQL
+
+control "the delete trigger allows any delete" t04_60_review_fixes.sql \
+  "t04_delete a plain delete is still refused, even for the owner" <<'SQL'
+select t_nc.weaken('app_private.report_submissions_no_delete()', 'if pg_catalog.current_setting(''app_private.deleting_report'', true) is distinct from old.id::text then', 'if false then');
+SQL
+
+control "sync_print_baselines open to any confirmed account" t04_65_print_notes.sql \
+  "t04_who but an instructor cannot change baselines (supervisor tools only)" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'not app_private.can_open_supervisor(v_uid, p_session, app_private.clock())', 'not app_private.account_confirmed(v_uid)');
+SQL
+
+control "resolve_print_updates open to any confirmed account" t04_65_print_notes.sql \
+  "t04_who nor confirm updates" <<'SQL'
+select t_nc.weaken('public.resolve_print_updates(uuid,jsonb)', 'not app_private.can_open_supervisor(v_uid, p_session, app_private.clock())', 'not app_private.account_confirmed(v_uid)');
+SQL
+
+control "a confirmation clears a newer revision" t04_65_print_notes.sql \
+  "t04_print confirming revision 2 leaves revision 3 queued (a stale confirm clears nothing newer)" <<'SQL'
+select t_nc.weaken('public.resolve_print_updates(uuid,jsonb)', ' and u.revision = (v_el ->> ''revision'')::uuid;', ';');
+SQL
+
+control "an unchanged upload re-queues the class" t04_65_print_notes.sql \
+  "t04_print an unchanged re-upload preserves the pending revision" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'or (v_prev.hash_version = v_version and v_prev.roster_hash is distinct from v_hash)', 'or true');
+SQL
+
+control "the first import queues updates" t04_65_print_notes.sql \
+  "t04_print and the baseline has no updates" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'if v_initialized and (v_prev.class_id is null', 'if (v_prev.class_id is null');
+SQL
+
+control "absent classes are not queued" t04_65_print_notes.sql \
+  "t04_print a changed hash_version re-baselines cA silently; only the absent cB is queued as empty" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'if v_abs.roster_hash is distinct from p_empty_hash then', 'if false then');
+SQL
+
+control "a class twice in one upload accepted" t04_65_print_notes.sql \
+  "t04_print a class twice in one upload is refused" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'if v_class = any (v_seen) then', 'if false then');
+SQL
+
+control "a class of another session accepted" t04_65_print_notes.sql \
+  "t04_print a class of another session is the uniform denial" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'if not exists (select 1 from public.classes c where c.id = v_class and c.session_id = p_session and c.active) then', 'if false then');
+SQL
+
+control "an archived session accepts an upload" t04_65_print_notes.sql \
+  "t04_archive an archived session refuses an upload" <<'SQL'
+select t_nc.weaken('public.sync_print_baselines(uuid,jsonb,text)', 'if v_s.archived_at is not null then', 'if false then');
+SQL
+
+control "an archived session accepts a confirmation" t04_65_print_notes.sql \
+  "t04_archive and a confirmation" <<'SQL'
+select t_nc.weaken('public.resolve_print_updates(uuid,jsonb)', 'if v_s.archived_at is not null then', 'if false then');
+SQL
+
+control "class_details accepts any key" t04_65_print_notes.sql \
+  "t04_details any other key (a student list, a name) is refused" <<'SQL'
+select t_nc.weaken('app_private.class_details_ok(jsonb)', E'    else\n      return false;\n    end if;\n  end loop;', E'    end if;\n  end loop;');
+SQL
+
+control "class_details accepts any code text" t04_65_print_notes.sql \
+  "t04_details a code or level must be short plain text (no email, no digit run, no brackets)" <<'SQL'
+select t_nc.weaken('app_private.class_details_ok(jsonb)', '''^[A-Za-z0-9 ._/+-]{1,30}$''', '''^.*$''');
+SQL
+
+control "authenticated may write the print queue" t04_10_catalog.sql \
+  "t04_catalog exact table privileges" <<'SQL'
+grant update on public.print_updates to authenticated;
+SQL
+
+control "session notes readable by every account" t04_65_print_notes.sql \
+  "t04_note and reads only their own" <<'SQL'
+drop policy session_notes_select on public.session_notes;
+create policy session_notes_select on public.session_notes for select to authenticated using (app_private.me_confirmed());
+SQL
+
+control "any account writes a note" t04_65_print_notes.sql \
+  "t04_note a supervisor cannot write in another supervisor's session" <<'SQL'
+select t_nc.weaken('public.add_session_note(uuid,text,text,uuid)', 'not app_private.can_write_note(v_uid, p_session, app_private.clock())', 'not app_private.account_confirmed(v_uid)');
+SQL
+
+control "a note about any staff id" t04_65_print_notes.sql \
+  "t04_note a staff member that does not belong to the session is the uniform denial" <<'SQL'
+select t_nc.weaken('public.add_session_note(uuid,text,text,uuid)', 'if p_subject_staff is not null and not (', 'if false and not (');
+SQL
+
+control "the 200 notes bound removed" t04_65_print_notes.sql \
+  "t04_note the 201st note of a session is refused" <<'SQL'
+select t_nc.weaken('public.add_session_note(uuid,text,text,uuid)', '>= 200 then', '>= 200000 then');
+SQL
+
+control "a contact in a note accepted" t04_65_print_notes.sql \
+  "t04_note an email-like body is refused" <<'SQL'
+select t_nc.weaken('public.add_session_note(uuid,text,text,uuid)', '     or app_private.text_has_contact(p_body) then', '     then');
+SQL
+
+control "an archived session accepts a note" t04_65_print_notes.sql \
+  "t04_note an archived session refuses a note" <<'SQL'
+select t_nc.weaken('public.add_session_note(uuid,text,text,uuid)', 'if v_s.archived_at is not null then', 'if false then');
+SQL
+
+control "anyone edits another author's note" t04_65_print_notes.sql \
+  "t04_note nor edits another author's note" <<'SQL'
+select t_nc.weaken('public.update_session_note(uuid,text,boolean)', E'v_n.author_account_id <> v_uid\n     or not', E'false\n     or not');
+SQL
+
+control "anyone deletes another author's note" t04_65_print_notes.sql \
+  "t04_note nor deletes it" <<'SQL'
+select t_nc.weaken('public.delete_session_note(uuid)', E'v_n.author_account_id <> v_uid\n     or not', E'false\n     or not');
+SQL
+
+control "an author without access edits" t04_65_print_notes.sql \
+  "t04_note and cannot edit them while he holds no access" <<'SQL'
+select t_nc.weaken('public.update_session_note(uuid,text,boolean)', '     or not app_private.can_write_note(v_uid, v_n.session_id, app_private.clock()) then', '     then');
+SQL
+
+control "an author without access deletes" t04_65_print_notes.sql \
+  "t04_note nor delete them" <<'SQL'
+select t_nc.weaken('public.delete_session_note(uuid)', '     or not app_private.can_write_note(v_uid, v_n.session_id, app_private.clock()) then', '     then');
+SQL
+
+race_control "submit_report counts reports under a shared lock" "report bound: one submit wins the 20th place, the other is refused" <<'SQL'
+select t_nc.weaken('public.submit_report(uuid,uuid,jsonb,uuid,integer)', E'select * into v_s from public.sessions s where s.id = p_session for update;\n  if v_uid is null or not found or not app_private.can_open_supervisor', E'select * into v_s from public.sessions s where s.id = p_session for share;\n  if v_uid is null or not found or not app_private.can_open_supervisor');
+SQL
+
+race_control "create_report_template without the scope lock" "template bound: one creation takes the 100th place, the other is refused" <<'SQL'
+select t_nc.weaken('public.create_report_template(uuid,uuid,uuid,text)', 'perform 1 from public.centres c where c.id = p_centre for no key update;', 'perform 1;');
+SQL
+
+race_control "register_enrolments reads the class before the lock" "class dropped: and was then refused as inactive" <<'SQL'
+select t_nc.weaken('public.register_enrolments(uuid,uuid,text[])', E'select * into v_s from public.sessions s where s.id = v_session for update;\n    select * into v_c from public.classes c where c.id = p_class;', E'select * into v_c from public.classes c where c.id = p_class;\n    select * into v_s from public.sessions s where s.id = v_session for update;');
+SQL
+
+race_control "set_class_level reads the class before the lock" "class dropped: and was refused" <<'SQL'
+select t_nc.weaken('public.set_class_level(uuid,text)', E'select * into v_s from public.sessions s where s.id = v_session for share;\n    select * into v_c from public.classes c where c.id = p_class;', E'select * into v_c from public.classes c where c.id = p_class;\n    select * into v_s from public.sessions s where s.id = v_session for share;');
+SQL
+
+race_control "set_enrolment_level reads the class before the lock" "class dropped: and was refused" <<'SQL'
+select t_nc.weaken('public.set_enrolment_level(uuid,uuid,text)', E'select * into v_s from public.sessions s where s.id = v_session for share;\n    select * into v_c from public.classes c where c.id = p_class;', E'select * into v_c from public.classes c where c.id = p_class;\n    select * into v_s from public.sessions s where s.id = v_session for share;');
 SQL
 
 printf 'negative controls: %d run, %d failed\n' "$count" "$failed"

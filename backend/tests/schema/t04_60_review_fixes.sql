@@ -37,7 +37,7 @@ select t_support.as_owner();
 select t_support.check((select count(distinct enrolment_id) from t_k) = 2 and (select count(*) from t_k where enrolment_id is null) = 0, 't04_perclass the same key in two classes of one session gives two independent enrolments');
 select t_support.eq((select count(*) from public.enrolment_aliases where match_key = t_content.key(50)), 2::bigint, 't04_perclass and two aliases, one per class');
 select t_support.denies($$insert into public.enrolment_aliases (session_id, class_id, enrolment_id, match_key) values (t_support.id('S1'), t_support.id('cA'), (select id from public.enrolments where class_id = t_support.id('cA') limit 1), repeat('c', 64))$$, '23505', 't04_perclass an enrolment has only one alias');
-select t_support.denies($$insert into public.enrolments (session_id, class_id, created_by_account_id) values (t_support.id('S1'), t_support.id('cA'), t_support.uid(7))$$ || '; ' || $$insert into public.enrolment_aliases (session_id, class_id, enrolment_id, match_key) select session_id, class_id, id, (select match_key from public.enrolment_aliases where match_key = t_content.key(50) and class_id = t_support.id('cA')) from public.enrolments order by created_at desc limit 1$$, '23505', 't04_perclass a key is unique within a class');
+select t_support.denies($$with e as (insert into public.enrolments (session_id, class_id, created_by_account_id) values (t_support.id('S1'), t_support.id('cA'), t_support.uid(7)) returning id) insert into public.enrolment_aliases (session_id, class_id, enrolment_id, match_key) select t_support.id('S1'), t_support.id('cA'), e.id, t_content.key(50) from e$$, '23505', 't04_perclass a key is unique within a class');
 select t_support.as_service();
 select t_support.eq((select enrolment_id from public.register_enrolments(t_support.uid(7), t_support.id('cA'), array[t_content.key(50)])), (select enrolment_id from t_k where w = 'a'), 't04_perclass a key already registered in the same class returns its existing id (idempotent)');
 select t_support.eq((select count(*) from public.register_enrolments(t_support.uid(7), t_support.id('cA'), array[t_content.key(51), t_content.key(51)]) where enrolment_id is null), 2::bigint, 't04_perclass a key repeated inside one call is returned null for review');
@@ -46,7 +46,10 @@ select t_support.eq((select count(*) from public.enrolment_aliases where match_k
 
 -- ---- 200 keys into an empty class, 300 in all, the 301st refused ---------------------------------------------------------------
 select t_support.as_service();
-select t_support.eq((select count(*) from public.register_enrolments(t_support.uid(12), t_support.id('cX'), (select array_agg(t_content.key(g)) from generate_series(1000, 1199) g)) where enrolment_id is not null), 200::bigint, 't04_bound 200 keys in one call into an empty class are all registered');
+select t_support.succeeds($$select count(*) from public.register_enrolments(t_support.uid(12), t_support.id('cX'), (select array_agg(t_content.key(g)) from generate_series(1000, 1199) g))$$, 't04_bound 200 keys in one call into an empty class are all registered');
+select t_support.as_owner();
+select t_support.eq((select count(*) from public.enrolments where class_id = t_support.id('cX')), 200::bigint, 't04_bound and the class holds 200');
+select t_support.as_service();
 select t_support.eq((select count(*) from public.register_enrolments(t_support.uid(12), t_support.id('cX'), (select array_agg(t_content.key(g)) from generate_series(1200, 1299) g)) where enrolment_id is not null), 100::bigint, 't04_bound 100 more reach exactly 300');
 select t_support.denies(format($$select * from public.register_enrolments(%L, t_support.id('cX'), array[t_content.key(1300)])$$, t_support.uid(12)), '55000', 't04_bound the 301st enrolment of the class is refused', 'too many');
 select t_support.eq((select count(*) from public.register_enrolments(t_support.uid(12), t_support.id('cX'), array[t_content.key(1000), t_content.key(1001)]) where enrolment_id is not null), 2::bigint, 't04_bound but keys already in the class are still returned at the bound');
@@ -123,9 +126,20 @@ insert into t_support.ids values ('GA', gen_random_uuid());
 select public.save_custom_roster_group(t_support.id('GA'), t_support.id('SAM'), 'Morning group', 6::smallint, array[t_support.id('cAM')], array[]::uuid[], 0);
 select public.archive_session(t_support.id('SAM'));
 select t_support.denies($$select public.save_custom_roster_group(gen_random_uuid(), t_support.id('SAM'), 'x', 1::smallint, array[t_support.id('cAM')], array[]::uuid[], 0)$$, '55000', 't04_archive an archived session refuses a new group', 'archived');
-select public.delete_custom_roster_group(t_support.id('GA'), 1);
+select t_support.succeeds($$select public.delete_custom_roster_group(t_support.id('GA'), 1)$$, 't04_archive but the owner may delete a group of an archived session (removing roster-derived data is cleanup)');
 select t_support.as_owner();
-select t_support.eq((select count(*) from public.custom_roster_groups where id = t_support.id('GA')), 0::bigint, 't04_archive but the owner may delete a group of an archived session (removing roster-derived data is cleanup)');
+select t_support.eq((select count(*) from public.custom_roster_groups where id = t_support.id('GA')), 0::bigint, 't04_archive and it is gone');
+
+-- ---- a class dropped by replace_classes accepts no write ------------------------------------------------------------------------------------
+select t_support.as_user(t_support.uid(7));
+create temp table t_pm as select * from t_content.reg(t_support.id('cPM'), array[t_content.key(60)]);
+grant all on t_pm to public;
+select public.set_class_level(t_support.id('cPM'), 'Swimmer 1');
+select count(*) from public.replace_classes(t_support.id('SPM'), '[]');
+select t_support.denies($$select * from t_content.reg(t_support.id('cPM'), array[t_content.key(61)])$$, '55000', 't04_inactive register_enrolments refuses a dropped class', 'not active');
+select t_support.denies($$select public.set_class_level(t_support.id('cPM'), 'Swimmer 2')$$, '55000', 't04_inactive set_class_level refuses a dropped class', 'not active');
+select t_support.denies($$select public.set_enrolment_level(t_support.id('cPM'), (select enrolment_id from t_pm), 'Swimmer 2')$$, '55000', 't04_inactive set_enrolment_level refuses a dropped class', 'not active');
+select t_support.as_owner();
 
 -- ---- audit of report edits ------------------------------------------------------------------------------------------------------------------------
 select t_support.as_user(t_support.uid(7));
@@ -159,7 +173,7 @@ select t_support.eq((select count(*) from public.audit_events where action = 're
 select t_support.as_user(t_support.uid(7));
 insert into t_support.ids values ('RP', public.submit_report(t_support.id('S1'), t_support.id('T'), t_content.answers_v1()));
 select t_support.as_user(t_support.uid(2));
-select public.delete_report_submission(t_support.id('RP'), 1);
+select t_support.succeeds($$select public.delete_report_submission(t_support.id('RP'), 1)$$, 't04_delete the overseeing programmer in scope deletes a report');
 select t_support.as_owner();
 select t_support.eq((select count(*) from public.report_submissions where id = t_support.id('RP')), 0::bigint, 't04_delete the overseeing programmer in scope deletes a report');
 
@@ -202,9 +216,9 @@ select public.archive_session(t_support.id('S1'));
 select t_support.as_user(t_support.uid(4));
 select t_support.denies($$select public.delete_report_submission(t_support.id('RA4'), 1)$$, '42501', 't04_delete an author may not delete in an archived session (the covering tools end with the archive)', 'not allowed');
 select t_support.as_user(t_support.uid(7));
-select public.delete_report_submission(t_support.id('RA4'), 1);
+select t_support.succeeds($$select public.delete_report_submission(t_support.id('RA4'), 1)$$, 't04_delete but the manager may remove it (privacy removal)');
 select t_support.as_owner();
-select t_support.eq((select count(*) from public.report_submissions where id = t_support.id('RA4')), 0::bigint, 't04_delete but the manager may remove it (privacy removal)');
+select t_support.eq((select count(*) from public.report_submissions where id = t_support.id('RA4')), 0::bigint, 't04_delete and it is gone');
 select t_support.denies($$delete from public.report_submissions where session_id = t_support.id('S1')$$, '42501', 't04_delete a plain delete is still refused, even for the owner', 'only through');
 select t_support.check(true, 't04_end review fixes complete');
 rollback;

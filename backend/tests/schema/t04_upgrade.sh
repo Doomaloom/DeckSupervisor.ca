@@ -44,7 +44,7 @@ before=$(snap)
 check "the earlier blocks hold rows before the upgrade" "t" "$(psql_db "$db" -At -c "select (select count(*) from public.sessions) >= 3")"
 check "none of the new tables exists yet" "t" "$(psql_db "$db" -At -c "select to_regclass('public.report_templates') is null and to_regclass('public.enrolments') is null")"
 bash "$repo_root/scripts/db-build.sh" --host "$host" --port "$port" --user postgres --dbname "$db" >"$tmp/b2.log" 2>&1 || { cat "$tmp/b2.log" >&2; exit 1; }
-check "0200-0250 applied on top (six files)" "6" "$(psql_db "$db" -At -c "select count(*) from app_private.schema_migrations where version >= '0200'")"
+check "0200-0250 applied on top (eight files)" "8" "$(psql_db "$db" -At -c "select count(*) from app_private.schema_migrations where version >= '0200'")"
 check "every earlier row is preserved" "$before" "$(snap)"
 check "the new tables start empty" "0" "$(psql_db "$db" -At -c "select (select count(*) from public.report_templates) + (select count(*) from public.report_submissions) + (select count(*) from public.report_card_counts) + (select count(*) from public.enrolments) + (select count(*) from public.custom_roster_groups) + (select count(*) from public.curriculum_versions)")"
 out=$(psql_db "$db" -At <<'SQL'
@@ -52,7 +52,8 @@ begin;
 select t_support.as_user(t_support.uid(7));
 select public.replace_report_card_counts(t_support.id('S1'), 0, jsonb_build_array(jsonb_build_object('session_instructor_id', t_support.id('si_jo'), 'count', 7), jsonb_build_object('session_instructor_id', t_support.id('si_dana'), 'count', 5)));
 select sum(card_count) from public.report_card_counts;
-select count(*) from public.register_enrolments(t_support.id('cA'), array[repeat('a', 64)]) where enrolment_id is not null;
+select t_support.as_service();
+select count(*) from public.register_enrolments(t_support.uid(7), t_support.id('cA'), array[repeat('a', 64)]) where enrolment_id is not null;
 rollback;
 SQL
 )
