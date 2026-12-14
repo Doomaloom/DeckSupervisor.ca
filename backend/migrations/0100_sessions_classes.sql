@@ -162,7 +162,7 @@ create function app_private.schedule_no_truncate() returns trigger
   language plpgsql set search_path = ''
 as $$
 begin
-  raise exception 'schedule tables are never truncated' using errcode = '42501';
+  raise exception 'schedule tables cannot be truncated' using errcode = '42501';
 end
 $$;
 revoke all on function app_private.schedule_no_truncate() from public, anon;

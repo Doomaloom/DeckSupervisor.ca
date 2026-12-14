@@ -32,7 +32,7 @@ select t_support.denies($$insert into public.shifts (centre_id, program_id, star
 select t_support.denies($$insert into public.shifts (centre_id, program_id, starts_at, ends_at, created_by_account_id, cancelled_at) values (t_support.id('cedar'), t_support.id('swimming'), '2027-01-09 14:00Z', '2027-01-09 17:00Z', t_support.uid(2), now())$$, '23514', 't03_shifts a cancellation names who cancelled');
 select t_support.denies($$update public.shifts set starts_at = '2027-01-09 13:00Z' where id = '00000000-0000-0000-0007-0000000000a1'$$, '42501', 't03_shifts the times of a shift never change', 'cancellation columns');
 select t_support.denies($$delete from public.shifts where id = '00000000-0000-0000-0007-0000000000a1'$$, '42501', 't03_shifts a shift is never deleted', 'never deleted');
-select t_support.denies($$truncate public.shifts cascade$$, '42501', 't03_shifts a shift table is never truncated', 'never truncated');
+select t_support.denies($$truncate public.shifts cascade$$, '42501', 't03_shifts a shift table is never truncated', 'cannot be truncated');
 
 -- ---- t03_meetings -------------------------------------------------------------------------------------
 insert into public.meetings (id, class_id, program_id, centre_id, shift_id, lesson_date, starts_at, ends_at) values
@@ -66,7 +66,7 @@ update public.duties set cancelled_at = now() where id = '00000000-0000-0000-000
 select t_support.denies($$update public.duties set cancelled_at = null where id = '00000000-0000-0000-0009-0000000000a2'$$, '42501', 't03_duties a cancelled duty stays cancelled', 'stays cancelled');
 select t_support.succeeds($$insert into public.duties (shift_id, role_code, session_instructor_id, created_by_account_id) values ('00000000-0000-0000-0007-0000000000a1', 'instructor', '00000000-0000-0000-0005-0000000000a2', t_support.uid(2))$$, 't03_duties a cancelled duty no longer blocks a new one');
 select t_support.denies($$delete from public.duties where id = '00000000-0000-0000-0009-0000000000a1'$$, '42501', 't03_duties a duty is never deleted', 'never deleted');
-select t_support.denies($$truncate public.duties cascade$$, '42501', 't03_duties duties are never truncated', 'never truncated');
+select t_support.denies($$truncate public.duties cascade$$, '42501', 't03_duties duties are never truncated', 'cannot be truncated');
 
 -- ---- t03_coverage_requests ------------------------------------------------------------------------------
 insert into public.coverage_requests (id, duty_id, arranger_account_id, substitute_account_id, created_by_account_id, time_zone, shift_starts_at, shift_ends_at, expires_at) values
@@ -84,7 +84,7 @@ select t_support.denies($$update public.coverage_requests set status = 'accepted
 select t_support.denies($$update public.coverage_requests set substitute_account_id = t_support.uid(10), version = 2 where id = '00000000-0000-0000-000a-0000000000a1'$$, '42501', 't03_coverage_guard who was asked never changes', 'identity');
 select t_support.denies($$update public.coverage_requests set expires_at = '2027-01-09 16:00Z', version = 2 where id = '00000000-0000-0000-000a-0000000000a1'$$, '42501', 't03_coverage_guard the expiry never changes', 'identity');
 select t_support.denies($$delete from public.coverage_requests where id = '00000000-0000-0000-000a-0000000000a1'$$, '42501', 't03_coverage_guard a request is never deleted', 'never deleted');
-select t_support.denies($$truncate public.coverage_requests cascade$$, '42501', 't03_coverage_guard requests are never truncated', 'never truncated');
+select t_support.denies($$truncate public.coverage_requests cascade$$, '42501', 't03_coverage_guard requests are never truncated', 'cannot be truncated');
 -- coverage_meetings
 select t_support.denies($$insert into public.coverage_meetings (request_id, duty_id, meeting_id, holds) values ('00000000-0000-0000-000a-0000000000a1', '00000000-0000-0000-0009-0000000000a1', '00000000-0000-0000-0008-0000000000a1', true)$$, '23514', 't03_coverage_meetings a covered meeting starts without holding', 'without holding');
 select t_support.denies($$insert into public.coverage_meetings (request_id, duty_id, meeting_id) values ('00000000-0000-0000-000a-0000000000a1', '00000000-0000-0000-0009-0000000000a1', '00000000-0000-0000-0008-0000000000a3')$$, '23514', 't03_coverage_meetings a meeting of another instructor''s class is not part of the duty (neighbouring class)', 'not part of this duty');

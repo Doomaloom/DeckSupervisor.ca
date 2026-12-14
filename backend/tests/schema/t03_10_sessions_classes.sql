@@ -119,9 +119,9 @@ select t_support.succeeds($$insert into public.classes (session_id, program_id, 
   values ('00000000-0000-0000-0003-000000000002', t_support.id('swimming'), t_support.id('maple'), 'A', 'L', '00000000-0000-0000-0005-000000000003', '10:00', '10:30')$$, 't03_classes the same code may exist in another session');
 
 -- ---- history guards -------------------------------------------------------------------------------------
-select t_support.denies($$truncate public.sessions cascade$$, '42501', 't03_schedule_no_truncate sessions are never truncated', 'never truncated');
-select t_support.denies($$truncate public.session_instructors cascade$$, '42501', 't03_schedule_no_truncate session instructors are never truncated', 'never truncated');
-select t_support.denies($$truncate public.classes cascade$$, '42501', 't03_schedule_no_truncate classes are never truncated', 'never truncated');
+select t_support.denies($$truncate public.sessions cascade$$, '42501', 't03_schedule_no_truncate sessions are never truncated', 'cannot be truncated');
+select t_support.denies($$truncate public.session_instructors cascade$$, '42501', 't03_schedule_no_truncate session instructors are never truncated', 'cannot be truncated');
+select t_support.denies($$truncate public.classes cascade$$, '42501', 't03_schedule_no_truncate classes are never truncated', 'cannot be truncated');
 
 -- ---- default deny: anon has no privilege, authenticated writes are closed ----------------------------------------------------
 select t_support.as_user(t_support.uid(2));
