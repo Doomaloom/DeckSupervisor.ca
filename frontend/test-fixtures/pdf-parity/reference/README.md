@@ -18,7 +18,7 @@ Each target was rendered twice into separate folders. Every page was byte-identi
 
 ## Data
 
-The fixtures come from `frontend/src/shared/attendance-print/visualFixture.ts` and the render scripts (names such as Avery Adams, Blair Brown, Casey Chen, Alex Instructor, Alex Synthetic, barcode 00123, "Main Pool"). They contain no real records. The PDF metadata holds no local paths or user names.
+The fixtures come from `frontend/src/workflows/swimming/print/attendance/visualFixture.ts` and the render scripts (names such as Avery Adams, Blair Brown, Casey Chen, Alex Instructor, Alex Synthetic, barcode 00123, "Main Pool"). They contain no real records. The PDF metadata holds no local paths or user names.
 
 ## Tool versions
 
