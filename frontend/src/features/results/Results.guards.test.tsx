@@ -1,8 +1,7 @@
-// Characterization (F5 resource 6): which of the plan's guards on a Results read hold TODAY (account, role, session, dataset,
-// assignment, class) and which do not. Written before any change to the reads. Tests marked "GAP" pin behaviour the F5 change
-// replaces; they are rewritten (never deleted) in Results.guards.test.tsx with the corrected expectation. The two gaps that
-// Results.sync.characterization.test.tsx pins ("session switch without a remount", "stale class slice over a later tap")
-// are NOT touched by this change and are listed in docs/swimming-rebuild/f5-results.md.
+// F5 resource 6: the guards on a Results read (account, role, session, dataset, assignment, class), through the real
+// component and a mocked fetch. This file started as Results.guards.characterization.test.tsx (commit "characterize ..."):
+// the tests named HOLDS pass unchanged; each GAP test was rewritten with the corrected expectation and keeps its scenario.
+// The session guard of a full load is the view's key and is pinned by Results.sync.characterization.test.tsx, which is not changed.
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
@@ -110,7 +109,7 @@ describe("account", () => {
         expect(cardIds()).toEqual(["class-two"]);
     });
 
-    it("GAP: an identity change that does NOT remount the view (the F3 sweep ran) still lets the old identity's slower answer be applied", async () => {
+    it("an identity change that does NOT remount the view (the F3 sweep ran) drops the old identity's slower answer and leaves nothing loading", async () => {
         const g = gate();
         resultsFor = (id) => ({ ...empty(), conflicts: [conflictOf(id)] });
         gates.push({ match: (c) => /classId=class-one/.test(c.url), open: g.promise });
@@ -118,22 +117,28 @@ describe("account", () => {
         await waitFor(() => expect(classGets()).toHaveLength(1));
         act(() => sweepOnIdentityChange());
         await act(async () => { g.open(); });
-        expect(await screen.findByText("Current accepted")).toBeVisible();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
+        expect(screen.queryByText("Current accepted")).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 });
 
 describe("role", () => {
-    it("GAP: switching supervisor to instructor on a mounted view reads nothing again and the supervisor's answer is applied", async () => {
+    it("switching supervisor to instructor on a mounted view reads again as the instructor and never applies the supervisor's answer", async () => {
         registryFor = () => registryOf("class-one", "class-two");
         const g = gate();
         gates.push({ match: (c) => /classId=class-two/.test(c.url), open: g.promise });
         const mounted = render(view());
         await waitFor(() => expect(classGets()).toHaveLength(2));
         mounted.rerender(view({ supervisor: false, ownClassIds: ["class-one"] }));
-        await new Promise((r) => setTimeout(r, 30));
-        expect(registryGets().length).toBe(1);
+        await waitFor(() => expect(cardIds()).toEqual(["class-one"]));
+        expect(registryGets().length).toBe(2);
+        expect(grantGets()).toHaveLength(1); // the supervisor's only; the instructor load asks for none
         await act(async () => { g.open(); });
-        await waitFor(() => expect(cardIds()).toEqual(["class-one", "class-two"]));
+        await new Promise((r) => setTimeout(r, 30));
+        expect(cardIds()).toEqual(["class-one"]);
+        expect(screen.queryByText("Tablet access grants")).toBeNull();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
     });
 
     it("HOLDS: the instructor view asks for no grants, the supervisor view does; views opened one after the other share nothing", async () => {
@@ -153,7 +158,7 @@ describe("role", () => {
 });
 
 describe("dataset", () => {
-    it("GAP: two overlapping loads, the OLDER one finishing last, leave the older dataset's registry on screen", async () => {
+    it("two overlapping loads, the OLDER one finishing last, never replace the newer dataset on screen", async () => {
         let n = 0;
         registryFor = () => { n++; return { ...registryOf(n === 1 ? "class-old" : "class-new"), datasetId: n === 1 ? "dataset-old" : "dataset-new" }; };
         const g = gate();
@@ -161,23 +166,27 @@ describe("dataset", () => {
         render(<StrictMode>{view()}</StrictMode>);
         await waitFor(() => expect(cardIds()).toEqual(["class-new"]));
         await act(async () => { g.open(); });
-        await waitFor(() => expect(cardIds()).toEqual(["class-old"]));
+        await new Promise((r) => setTimeout(r, 30));
+        expect(cardIds()).toEqual(["class-new"]);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
     });
 });
 
 describe("assignment (the instructor's classes change while the view is open)", () => {
-    it("GAP: a class that is no longer assigned stays on screen and nothing is read again", async () => {
+    it("a class that is no longer assigned leaves the screen at once, with its data, and nothing is read", async () => {
         registryFor = () => registryOf("class-one", "class-two");
         const mounted = render(view({ supervisor: false, ownClassIds: ["class-one", "class-two"] }));
         await waitFor(() => expect(cardIds()).toEqual(["class-one", "class-two"]));
         const before = calls.length;
         mounted.rerender(view({ supervisor: false, ownClassIds: ["class-one"] }));
-        await new Promise((r) => setTimeout(r, 30));
-        expect(cardIds()).toEqual(["class-one", "class-two"]);
+        await waitFor(() => expect(cardIds()).toEqual(["class-one"]));
+        expect(calls.length).toBe(before);
+        // the same ids in another order or a new array is not a change
+        mounted.rerender(view({ supervisor: false, ownClassIds: ["class-one"] }));
         expect(calls.length).toBe(before);
     });
 
-    it("GAP: the answer of a load that began before the revocation is applied for the revoked class", async () => {
+    it("the answer of a load that began before the revocation is not applied for the revoked class", async () => {
         registryFor = () => registryOf("class-one", "class-two");
         resultsFor = (id) => ({ ...empty(), conflicts: id === "class-two" ? [conflictOf(id)] : [] });
         const g = gate();
@@ -186,8 +195,9 @@ describe("assignment (the instructor's classes change while the view is open)", 
         await waitFor(() => expect(classGets()).toHaveLength(2));
         mounted.rerender(view({ supervisor: false, ownClassIds: ["class-one"] }));
         await act(async () => { g.open(); });
-        await waitFor(() => expect(screen.getByText(REVIEW_NOTICE)).toBeVisible());
-        expect(cardIds()).toEqual(["class-one", "class-two"]);
+        await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
+        expect(screen.queryByText(REVIEW_NOTICE)).toBeNull();
+        expect(cardIds()).toEqual(["class-one"]);
     });
 });
 
@@ -211,16 +221,18 @@ describe("class (a single-class re-read after a tap that needs review)", () => {
         await waitFor(() => expect(screen.getByText(REVIEW_NOTICE)).toBeVisible());
     });
 
-    it("GAP: the re-read answer of a class that was revoked meanwhile is still merged (its conflict shows)", async () => {
+    it("the re-read answer of a class that was revoked meanwhile is not merged", async () => {
         const { mounted, release } = await tapIntoReread({ supervisor: false, ownClassIds: ["class-one"] });
         mounted.rerender(view({ supervisor: false, ownClassIds: [] }));
         await release();
-        await waitFor(() => expect(screen.getByText(REVIEW_NOTICE)).toBeVisible());
+        await new Promise((r) => setTimeout(r, 30));
+        expect(screen.queryByText(REVIEW_NOTICE)).toBeNull();
+        expect(cardIds()).toEqual([]);
     });
 });
 
 describe("a corrected class and an older full load", () => {
-    it("GAP: an older full load finishing after an accepted tap removes the tap's record from the class", async () => {
+    it("an older full load finishing after an accepted tap does not remove the tap's record from the class", async () => {
         const user = userEvent.setup();
         // StrictMode starts two loads; hold the class read of the first only, so the page is usable while it is still on its way.
         const g = gate();
@@ -230,6 +242,46 @@ describe("a corrected class and an older full load", () => {
         await user.click(dayBtn(dialog, 1, "Fri Sep 4", "present"));
         await waitFor(() => expect(dayBtn(dialog, 1, "Fri Sep 4", "present")).toHaveAttribute("aria-pressed", "true"));
         await act(async () => { g.open(); });
-        await waitFor(() => expect(within(dialog).getByText(/Present 0 · Absent 0 · Unmarked 2/)).toBeVisible());
+        await new Promise((r) => setTimeout(r, 30));
+        expect(within(dialog).getByText(/Present 1 · Absent 0 · Unmarked 1/)).toBeVisible();
+        expect(dayBtn(dialog, 1, "Fri Sep 4", "present")).toHaveAttribute("aria-pressed", "true");
+    });
+});
+
+describe("request counts and order are the same with and without StrictMode semantics (before and after F5)", () => {
+    const urls = () => calls.map((c) => `${c.method} ${c.url.split(`/sessions/${session.id}`)[1]}`);
+
+    it("plain mount of a supervisor with three classes: registry, grants, then one read per class in registry order", async () => {
+        registryFor = () => registryOf("class-one", "class-two", "class-three");
+        render(view());
+        await waitFor(() => expect(classGets()).toHaveLength(3));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
+        expect(urls().slice(0, 2)).toEqual(["GET /result-identities", "GET /result-grants"]);
+        expect(urls().filter((u) => u.includes("classId="))).toEqual(["GET /results?classId=class-one", "GET /results?classId=class-two", "GET /results?classId=class-three"]);
+        const reads = urls().length;
+        // the registry is read once more by the supervisor's recovery of the export identity
+        expect(urls().filter((u) => u === "GET /result-identities").length).toBeGreaterThanOrEqual(1);
+        expect(reads).toBe(calls.length);
+        expect(calls.every((c) => c.method === "GET")).toBe(true);
+    });
+
+    it("StrictMode starts the load twice (two registry reads, two grant reads, two reads of each class), exactly as before", async () => {
+        registryFor = () => registryOf("class-one", "class-two");
+        render(<StrictMode>{view()}</StrictMode>);
+        await waitFor(() => expect(classGets()).toHaveLength(4));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
+        expect(grantGets()).toHaveLength(2);
+        expect(classGetsOf("class-one")).toHaveLength(2);
+        expect(classGetsOf("class-two")).toHaveLength(2);
+        expect(cardIds()).toEqual(["class-one", "class-two"]);
+    });
+
+    it("an instructor with two assigned classes reads only those, never grants", async () => {
+        registryFor = () => registryOf("class-one", "class-two", "class-three");
+        render(view({ supervisor: false, ownClassIds: ["class-one", "class-three"] }));
+        await waitFor(() => expect(classGets()).toHaveLength(2));
+        expect(grantGets()).toHaveLength(0);
+        expect(classGets().map((c) => c.url.split("classId=")[1])).toEqual(["class-one", "class-three"]);
+        await waitFor(() => expect(cardIds()).toEqual(["class-one", "class-three"]));
     });
 });
