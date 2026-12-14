@@ -22,13 +22,9 @@
       "shared/report-cards/reportCards.test.ts → workflows/swimming/curriculum/results/translate.ts (static)",
       "shared/report-cards/reportCards.ts → features/results/outcomes.ts (static)",
       "shared/report-cards/reportCards.ts → workflows/swimming/curriculum/results/curriculum.json (json)",
-      "shared/report-cards/reportCards.ts → workflows/swimming/curriculum/results/translate.ts (static)",
-      "shared/session-management/hooks/restoreClassLevel.test.ts → features/decksupervisor/Rosters/utils.ts (static)"
+      "shared/report-cards/reportCards.ts → workflows/swimming/curriculum/results/translate.ts (static)"
     ],
-    "neutral-ui-to-feature": [
-      "components/Layout/Layout.tsx → features/decksupervisor/Print/services/printCachePrefetch.ts (static)",
-      "components/Layout/Layout.tsx → features/decksupervisor/Schematic/utils/layout.ts (type)"
-    ],
+    "neutral-ui-to-feature": [],
     "cross-workspace": [
       "features/instructor/Attendance/Attendance.component.tsx → features/results/Results.component.tsx (static)",
       "features/instructor/Attendance/Attendance.test.tsx → features/results/Results.component.tsx (mock)",
@@ -74,12 +70,6 @@
       "features/results/identity.ts → features/decksupervisor/DeviceExport/services/resultRegistry.ts (static)"
     ],
     "app-import": [
-      "components/Layout/Layout.tsx → app/AuthContext.tsx (static)",
-      "components/Layout/Layout.tsx → app/CsvImportFlowContext.tsx (static)",
-      "components/Layout/Layout.tsx → app/DayContext.tsx (static)",
-      "components/Layout/Layout.tsx → app/useCurrentSession.ts (static)",
-      "components/Layout/Layout.tsx → app/useCurrentTeam.ts (static)",
-      "components/Layout/Layout.tsx → app/useCurrentTerm.ts (static)",
       "features/decksupervisor/Dashboard/Dashboard.logic.ts → app/AuthContext.tsx (static)",
       "features/decksupervisor/Dashboard/Dashboard.logic.ts → app/CsvImportFlowContext.tsx (static)",
       "features/decksupervisor/Dashboard/Dashboard.logic.ts → app/useCurrentTeam.ts (static)",
@@ -176,6 +166,21 @@
       "features/decksupervisor/StaffNotes/StaffNotes.test.tsx → app/useCurrentTerm.ts (mock)",
       "features/decksupervisor/Team/Team.logic.ts → app/AuthContext.tsx (static)",
       "features/decksupervisor/Team/Team.test.tsx → app/AuthContext.tsx (mock)",
+      "features/decksupervisor/session-management/FullTimeScopePanel/FullTimeScopePanel.component.tsx → app/useCurrentTeam.ts (type)",
+      "features/decksupervisor/session-management/FullTimeScopePanel/FullTimeScopePanel.component.tsx → app/useCurrentTerm.ts (type)",
+      "features/decksupervisor/session-management/NewSessionPanel/NewSessionPanel.component.tsx → app/useCurrentTeam.ts (type)",
+      "features/decksupervisor/session-management/SessionFormFields/SessionFormFields.component.tsx → app/useCurrentTeam.ts (type)",
+      "features/decksupervisor/session-management/hooks/useCurrentSessionScopeSync.ts → app/DayContext.tsx (static)",
+      "features/decksupervisor/session-management/hooks/useDashboardScope.ts → app/useCurrentTeam.ts (type)",
+      "features/decksupervisor/session-management/hooks/useDashboardScope.ts → app/useCurrentTerm.ts (static)",
+      "features/decksupervisor/session-management/hooks/useDashboardScope.ts → app/useCurrentTerm.ts (type)",
+      "features/decksupervisor/session-management/hooks/useManageSessionForm.ts → app/AuthContext.tsx (static)",
+      "features/decksupervisor/session-management/hooks/useManageSessionForm.ts → app/useCurrentSession.ts (static)",
+      "features/decksupervisor/session-management/hooks/useManageSessionForm.ts → app/useCurrentTeam.ts (static)",
+      "features/decksupervisor/session-management/hooks/useManageSessionForm.ts → app/useCurrentTerm.ts (static)",
+      "features/decksupervisor/session-management/hooks/useNewSessionForm.ts → app/useCurrentTeam.ts (type)",
+      "features/decksupervisor/session-management/hooks/useNewSessionForm.ts → app/useCurrentTerm.ts (type)",
+      "features/decksupervisor/session-management/utils/sessionCollections.ts → app/useCurrentTerm.ts (static)",
       "features/instructor/InstructorLayout/InstructorLayout.logic.ts → app/AuthContext.tsx (static)",
       "features/instructor/InstructorLayout/InstructorLayout.test.tsx → app/AuthContext.tsx (mock)",
       "features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.logic.ts → app/AuthContext.tsx (static)",
@@ -191,22 +196,7 @@
       "shared/pages/Account/Account.logic.ts → app/AuthContext.tsx (static)",
       "shared/pages/Account/Account.test.tsx → app/AuthContext.tsx (mock)",
       "shared/pages/SignIn/SignIn.logic.ts → app/AuthContext.tsx (static)",
-      "shared/pages/SignIn/SignIn.test.tsx → app/AuthContext.tsx (mock)",
-      "shared/session-management/FullTimeScopePanel/FullTimeScopePanel.component.tsx → app/useCurrentTeam.ts (type)",
-      "shared/session-management/FullTimeScopePanel/FullTimeScopePanel.component.tsx → app/useCurrentTerm.ts (type)",
-      "shared/session-management/NewSessionPanel/NewSessionPanel.component.tsx → app/useCurrentTeam.ts (type)",
-      "shared/session-management/SessionFormFields/SessionFormFields.component.tsx → app/useCurrentTeam.ts (type)",
-      "shared/session-management/hooks/useCurrentSessionScopeSync.ts → app/DayContext.tsx (static)",
-      "shared/session-management/hooks/useDashboardScope.ts → app/useCurrentTeam.ts (type)",
-      "shared/session-management/hooks/useDashboardScope.ts → app/useCurrentTerm.ts (static)",
-      "shared/session-management/hooks/useDashboardScope.ts → app/useCurrentTerm.ts (type)",
-      "shared/session-management/hooks/useManageSessionForm.ts → app/AuthContext.tsx (static)",
-      "shared/session-management/hooks/useManageSessionForm.ts → app/useCurrentSession.ts (static)",
-      "shared/session-management/hooks/useManageSessionForm.ts → app/useCurrentTeam.ts (static)",
-      "shared/session-management/hooks/useManageSessionForm.ts → app/useCurrentTerm.ts (static)",
-      "shared/session-management/hooks/useNewSessionForm.ts → app/useCurrentTeam.ts (type)",
-      "shared/session-management/hooks/useNewSessionForm.ts → app/useCurrentTerm.ts (type)",
-      "shared/session-management/utils/sessionCollections.ts → app/useCurrentTerm.ts (static)"
+      "shared/pages/SignIn/SignIn.test.tsx → app/AuthContext.tsx (mock)"
     ]
   }
 }

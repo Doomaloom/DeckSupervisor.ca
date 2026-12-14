@@ -1,4 +1,4 @@
-import AccountSearch from "../../../shared/accounts/AccountSearch";
+import AccountSearch from "../accounts/AccountSearch";
 
 import { Link } from "react-router-dom";
 

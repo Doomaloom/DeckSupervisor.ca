@@ -13,11 +13,11 @@ vi.mock("../../../app/AuthContext", () => ({
     useAuth: mocks.useAuth,
 }));
 
-vi.mock("../../../shared/session-management/hooks/useCurrentSessionScopeSync", () => ({
+vi.mock("../session-management/hooks/useCurrentSessionScopeSync", () => ({
     useCurrentSessionScopeSync: mocks.useCurrentSessionScopeSync,
 }));
 
-vi.mock("../../../shared/session-management/hooks/useManageSessionForm", () => ({
+vi.mock("../session-management/hooks/useManageSessionForm", () => ({
     useManageSessionForm: mocks.useManageSessionForm,
 }));
 

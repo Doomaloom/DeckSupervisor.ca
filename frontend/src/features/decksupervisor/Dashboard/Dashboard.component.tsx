@@ -1,8 +1,8 @@
-import FullTimeScopePanel from "../../../shared/session-management/FullTimeScopePanel/FullTimeScopePanel.component";
+import FullTimeScopePanel from "../session-management/FullTimeScopePanel/FullTimeScopePanel.component";
 
-import NewSessionPanel from "../../../shared/session-management/NewSessionPanel/NewSessionPanel.component";
+import NewSessionPanel from "../session-management/NewSessionPanel/NewSessionPanel.component";
 
-import SessionSelectionPanel from "../../../shared/session-management/SessionSelectionPanel/SessionSelectionPanel.component";
+import SessionSelectionPanel from "../session-management/SessionSelectionPanel/SessionSelectionPanel.component";
 
 import { TutorialLibraryButton } from "../../../shared/tutorials/TutorialLibraryButton.component";
 

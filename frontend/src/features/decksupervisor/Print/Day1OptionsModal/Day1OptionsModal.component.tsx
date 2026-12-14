@@ -1,10 +1,10 @@
-import { courseHeaderStyleOptions, formatOptionItems, masterlistFontSizeMax, masterlistFontSizeMin, timeHeaderStyleOptions, } from "../../../../shared/masterlist/constants";
+import { courseHeaderStyleOptions, formatOptionItems, masterlistFontSizeMax, masterlistFontSizeMin, timeHeaderStyleOptions, } from "../../masterlist/constants";
 
 import PrintModalShell from "../PrintModalShell/PrintModalShell.component";
 
 import SchematicScaleControl from "../SchematicScaleControl/SchematicScaleControl.component";
 
-import MasterlistLayoutControls from "../../../../shared/masterlist/MasterlistLayoutControls/MasterlistLayoutControls.component";
+import MasterlistLayoutControls from "../../masterlist/MasterlistLayoutControls/MasterlistLayoutControls.component";
 import { Day1OptionsModalProps, useDay1OptionsModalLogic } from "./Day1OptionsModal.logic";
 function Day1OptionsModal(props: Day1OptionsModalProps) {
     const viewModel = useDay1OptionsModalLogic(props);

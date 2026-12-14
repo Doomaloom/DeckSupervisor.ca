@@ -1,12 +1,12 @@
 import { OptionsGroup } from "./OptionsGroup/OptionsGroup.component";
 
-import { courseHeaderStyleOptions, formatOptionItems, masterlistFontSizeMax, masterlistFontSizeMin, timeHeaderStyleOptions, } from "../../../../shared/masterlist/constants";
+import { courseHeaderStyleOptions, formatOptionItems, masterlistFontSizeMax, masterlistFontSizeMin, timeHeaderStyleOptions, } from "../../masterlist/constants";
 
 import PrintModalShell from "../PrintModalShell/PrintModalShell.component";
 
 import SchematicScaleControl from "../SchematicScaleControl/SchematicScaleControl.component";
 
-import MasterlistLayoutControls from "../../../../shared/masterlist/MasterlistLayoutControls/MasterlistLayoutControls.component";
+import MasterlistLayoutControls from "../../masterlist/MasterlistLayoutControls/MasterlistLayoutControls.component";
 import { MasterlistOptionsModalProps, useMasterlistOptionsModalLogic } from "./MasterlistOptionsModal.logic";
 
 function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {

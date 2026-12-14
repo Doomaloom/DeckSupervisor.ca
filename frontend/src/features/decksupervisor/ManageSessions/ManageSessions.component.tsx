@@ -1,8 +1,8 @@
-import SessionInstructorsEditor from "../../../shared/session-management/SessionInstructorsEditor/SessionInstructorsEditor.component";
+import SessionInstructorsEditor from "../session-management/SessionInstructorsEditor/SessionInstructorsEditor.component";
 
-import SessionFormFields from "../../../shared/session-management/SessionFormFields/SessionFormFields.component";
+import SessionFormFields from "../session-management/SessionFormFields/SessionFormFields.component";
 
-import SessionSummaryCard from "../../../shared/session-management/SessionSummaryCard/SessionSummaryCard.component";
+import SessionSummaryCard from "../session-management/SessionSummaryCard/SessionSummaryCard.component";
 
 import { useManageSessionsLogic } from "./ManageSessions.logic";
 function ManageSessionsPage() {

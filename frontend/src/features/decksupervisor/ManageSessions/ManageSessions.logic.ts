@@ -1,8 +1,8 @@
 import { useAuth } from "../../../app/AuthContext";
 
-import { useCurrentSessionScopeSync } from "../../../shared/session-management/hooks/useCurrentSessionScopeSync";
+import { useCurrentSessionScopeSync } from "../session-management/hooks/useCurrentSessionScopeSync";
 
-import { useManageSessionForm } from "../../../shared/session-management/hooks/useManageSessionForm";
+import { useManageSessionForm } from "../session-management/hooks/useManageSessionForm";
 
 export function useManageSessionsLogic() {
     const { isGuest } = useAuth();
