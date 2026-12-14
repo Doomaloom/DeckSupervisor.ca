@@ -111,7 +111,27 @@ try {
         page.on("pageerror", error => errors.push(error.message));
         await page.goto(base + "/instructor/activity-library");
         await page.getByRole("heading", { name: "Activity Library", exact: true }).waitFor();
+        const isMobile = name === "mobile";
+        // On mobile the session label and the nav links live in the menu panel (InstructorWorkspace),
+        // which is hidden until the "Open menu" button is pressed.
+        const openMenu = async () => {
+            if (!isMobile) return;
+            await page.getByRole("button", { name: "Open menu", exact: true }).click();
+            await page.getByRole("button", { name: "Close menu", exact: true }).waitFor();
+        };
+        const navigate = async label => {
+            await openMenu();
+            await page.getByRole("link", { name: label, exact: true }).click();
+        };
+        if (isMobile) {
+            assert.equal(await page.getByText("No session selected", { exact: true }).isVisible(), false);
+        }
+        await openMenu();
         await page.getByText("No session selected", { exact: true }).waitFor();
+        if (isMobile) {
+            await page.getByRole("button", { name: "Close menu", exact: true }).click();
+            await page.getByRole("button", { name: "Open menu", exact: true }).waitFor();
+        }
         assert.equal(await page.getByRole("link", { name: "Choose a session" }).count(), 0);
         assert.equal(await page.getByRole("status").textContent(), `${catalog.length} activities`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -151,12 +171,39 @@ try {
         await page.waitForFunction(() => window.__savedPlan?.rows[0]?.activities?.length === 2);
         assert.match(await page.evaluate(() => window.__savedPlan.rows[0].activities[1].text), /Five Little Ducks/);
         assert.equal(await page.getByLabel("Duration (minutes) 1", { exact: true }).inputValue(), "12");
-        await page.getByRole("link", { name: "Activity Library", exact: true }).click();
-        await page.getByRole("link", { name: "Lesson Plans", exact: true }).click();
+        await navigate("Activity Library");
+        await navigate("Lesson Plans");
         await page.getByLabel("Activity / drill 1", { exact: true }).waitFor();
         assert.equal(await page.getByLabel("Activity / drill 1", { exact: true }).inputValue(), "Existing draft");
         await page.getByLabel("Curriculum level").selectOption("SplashFitness");
-        await page.getByLabel("Skill 1", { exact: true }).selectOption({ label: "Workout 300m" });
+        const workoutConfirm = "This skill has a set workout. Choosing it will remove the activities in this row. Continue?";
+        const skillSelect = page.getByLabel("Skill 1", { exact: true });
+        const activityEntries = page.getByRole("button", { name: /^Remove activity \d+ from row 1$/ });
+        const activitiesBefore = await activityEntries.count();
+        assert(activitiesBefore >= 2, "Row 1 should hold the draft and the library activity before the workout skill");
+        const skillBefore = await skillSelect.inputValue();
+        // Path 1: cancel the workout confirmation; the existing activities must stay.
+        const choose = async accept => {
+            const seen = [];
+            const handler = prompt => {
+                seen.push({ type: prompt.type(), message: prompt.message() });
+                if (prompt.type() === "confirm" && prompt.message() === workoutConfirm) return accept ? prompt.accept() : prompt.dismiss();
+                // Unexpected dialog: dismiss to unblock the page, then fail below.
+                return prompt.dismiss();
+            };
+            page.on("dialog", handler);
+            await skillSelect.selectOption({ label: "Workout 300m" });
+            page.off("dialog", handler);
+            assert.deepEqual(seen, [{ type: "confirm", message: workoutConfirm }]);
+        };
+        await choose(false);
+        assert.equal(await skillSelect.inputValue(), skillBefore);
+        assert.equal(await activityEntries.count(), activitiesBefore);
+        assert.equal(await page.getByLabel("Activity / drill 1", { exact: true }).inputValue(), "Existing draft");
+        assert.equal(await page.getByRole("button", { name: "Use custom workout for row 1" }).count(), 0);
+        // Path 2: accept it; the activities are cleared and the custom workout step proceeds.
+        await choose(true);
+        assert.equal(await activityEntries.count(), 0);
         await page.getByRole("button", { name: "Use custom workout for row 1" }).click();
         const workoutDialog = page.getByRole("dialog", { name: "Workout builder" });
         await workoutDialog.waitFor();
@@ -180,13 +227,13 @@ try {
         await workoutDialog.waitFor({ state: "detached" });
         await page.waitForFunction(() => window.__savedPlan?.rows[0]?.workout?.title === "Edited PDF workout");
         assert.match(await page.getByLabel("Workout summary 1", { exact: true }).textContent(), /rest 15 seconds/);
-        await page.getByRole("link", { name: "Activity Library", exact: true }).click();
-        await page.getByRole("link", { name: "Lesson Plans", exact: true }).click();
+        await navigate("Activity Library");
+        await navigate("Lesson Plans");
         await page.getByLabel("Workout summary 1", { exact: true }).waitFor();
         assert.match(await page.getByLabel("Workout summary 1", { exact: true }).textContent(), /Edited PDF workout/);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         assert.deepEqual(errors, []);
-        evidence.push({ viewport: name, noSessionLibrary: true, modalFocusAndEscape: true, multipleActivitiesPreserved: true, autosaveAndReload: true, structuredWorkoutReloaded: true, noOverflow: true, browserErrors: errors });
+        evidence.push({ viewport: name, noSessionLibrary: true, modalFocusAndEscape: true, multipleActivitiesPreserved: true, autosaveAndReload: true, workoutConfirmCancelKeepsActivities: true, workoutConfirmAcceptClearsActivities: true, structuredWorkoutReloaded: true, noOverflow: true, browserErrors: errors });
         await context.close();
     }
     await writeFile(resolve(output, "results.json"), JSON.stringify(evidence, null, 2));
