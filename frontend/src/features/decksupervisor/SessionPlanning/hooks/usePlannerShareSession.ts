@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { Location, NavigateFunction } from "react-router-dom";
 import { getStoredItem, removeStoredItem, setStoredItem, } from "../../../../lib/storage/browserStorage";
 import { closePlannerShare, createPlannerShare, fetchPlannerShare, joinPlannerShare, leavePlannerShare, updatePlannerShareDetails, } from "../../../../lib/serverApi";
-import { createGenerationCounter, getRoomIdentityEpoch, startRoomPoll, subscribeRoomIdentityEpoch } from "../../../../state/api/plannerRoom";
+import { createRoomSyncCoordinator, getRoomIdentityEpoch, isTransientRoomFailure, readWithHttpStatus, startRoomPoll, subscribeRoomIdentityEpoch } from "../../../../state/api/plannerRoom";
 import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
 
 const SHARE_NAME_STORAGE_KEY = "plannerShareDisplayName";
@@ -44,7 +44,7 @@ export function usePlannerShareSession({
     const setShareParticipantId = (id: string, code: string = shareCode) => {
         setParticipant({ code, id });
     };
-    const generations = useRef(createGenerationCounter()).current;
+    const generations = useRef(createRoomSyncCoordinator()).current;
     const identityEpoch = useSyncExternalStore(
         subscribeRoomIdentityEpoch,
         getRoomIdentityEpoch,
@@ -56,6 +56,7 @@ export function usePlannerShareSession({
     const [sharePhoneNumber, setSharePhoneNumber] = useState("");
     const [shareCcEmail, setShareCcEmail] = useState("");
     const [shareNotice, setShareNotice] = useState("");
+    const [isReconnecting, setIsReconnecting] = useState(false);
     const [isSharingBusy, setIsSharingBusy] = useState(false);
 
     const isSharedMode = Boolean(
@@ -69,6 +70,7 @@ export function usePlannerShareSession({
         : "";
 
     const applySharedSession = (session: PlannerShareSession) => {
+        generations.recordAppliedVersion(session.version);
         setShareSession(session);
         setDataset(session.dataset);
         if (session.hostParticipantId !== shareParticipantId) {
@@ -141,27 +143,32 @@ export function usePlannerShareSession({
             setShareNotice("");
             return;
         }
+        const hostNotice = shareSession.hostParticipantId === shareParticipantId
+            ? "You are hosting this shared planner."
+            : `${shareSession.participants.find((participant) =>
+                participant.isHost
+            )
+                ?.displayName ?? "Someone"
+            } is hosting this shared planner.`;
         setShareNotice(
-            shareSession.hostParticipantId === shareParticipantId
-                ? "You are hosting this shared planner."
-                : `${shareSession.participants.find((participant) =>
-                    participant.isHost
-                )
-                    ?.displayName ?? "Someone"
-                } is hosting this shared planner.`,
+            isReconnecting
+                ? `${hostNotice} Reconnecting...`
+                : hostNotice,
         );
-    }, [shareParticipantId, shareSession]);
+    }, [isReconnecting, shareParticipantId, shareSession]);
 
     useEffect(() => {
         if (!shareStorageKey) {
             setShareParticipantId("");
             setShareSession(null);
+            setIsReconnecting(false);
             return;
         }
         // The session in memory belongs to the room it was loaded for, never to the next code.
         setShareSession((current) =>
             current?.code === shareCode ? current : null
         );
+        setIsReconnecting(false);
         const storedParticipantId = getStoredItem(shareStorageKey);
         if (storedParticipantId) {
             setShareParticipantId(storedParticipantId);
@@ -184,6 +191,7 @@ export function usePlannerShareSession({
         setParticipant({ code: "", id: "" });
         setShareSession(null);
         setShareNotice("");
+        setIsReconnecting(false);
         if (wasInRoom) {
             setDataset(null);
         }
@@ -195,13 +203,27 @@ export function usePlannerShareSession({
             return;
         }
         return startRoomPoll({
-            read: () => fetchPlannerShare(shareCode, shareParticipantId),
+            read: () => readWithHttpStatus(() => fetchPlannerShare(shareCode, shareParticipantId)),
             versionOf: (response) => (response as { session?: { version: number } }).session?.version,
+            epoch: generations.currentEpoch(),
+            isTransientFailure: isTransientRoomFailure,
             onResult: (response) => {
+                setIsReconnecting(false);
                 applySharedSession(response.session);
                 setError("");
             },
-            onFailure: (shareError) => {
+            onFailure: (shareError, { transient }) => {
+                if (transient) {
+                    setIsReconnecting(true);
+                    const detail = shareError instanceof Error && shareError.message
+                        ? ` (${shareError.message})`
+                        : "";
+                    setError(
+                        `Connection interrupted — reconnecting to shared planner...${detail}`,
+                    );
+                    return;
+                }
+                setIsReconnecting(false);
                 setShareSession(null);
                 removeStoredItem(shareStorageKey);
                 setShareParticipantId("");
@@ -343,6 +365,7 @@ export function usePlannerShareSession({
             setShareParticipantId("");
             setShareSession(null);
             setShareNotice("");
+            setIsReconnecting(false);
             syncQueryParams("");
             setDataset(loadLocalDataset());
             setIsSharingBusy(false);
@@ -367,6 +390,7 @@ export function usePlannerShareSession({
             setShareParticipantId("");
             setShareSession(null);
             setShareNotice("");
+            setIsReconnecting(false);
             syncQueryParams("");
             setDataset(loadLocalDataset());
         } catch (shareError) {
@@ -391,23 +415,21 @@ export function usePlannerShareSession({
             return;
         }
         setIsSharingBusy(true);
-        const isCurrent = generations.capture();
         try {
-            const response = await updatePlannerShareDetails(shareCode, {
-                participantId: shareParticipantId,
-                locationOverrides: shareLocationOverrides,
-                callbackPhoneNumber: sharePhoneNumber.trim(),
-                ccEmail: shareCcEmail.trim(),
-            });
-            if (!isCurrent()) {
+            const outcome = await generations.runWrite(() =>
+                updatePlannerShareDetails(shareCode, {
+                    participantId: shareParticipantId,
+                    locationOverrides: shareLocationOverrides,
+                    callbackPhoneNumber: sharePhoneNumber.trim(),
+                    ccEmail: shareCcEmail.trim(),
+                })
+            );
+            if (!outcome.applied) {
                 return;
             }
-            applySharedSession(response.session);
+            applySharedSession(outcome.value.session);
             setError("");
         } catch (shareError) {
-            if (!isCurrent()) {
-                return;
-            }
             setError(
                 shareError instanceof Error
                     ? shareError.message
@@ -421,7 +443,9 @@ export function usePlannerShareSession({
     return {
         applySharedSession,
         captureShareGeneration: generations.capture,
+        runSharedWrite: generations.runWrite,
         isPopout,
+        isReconnecting,
         isSharedMode,
         isShareHost,
         isSharingBusy,

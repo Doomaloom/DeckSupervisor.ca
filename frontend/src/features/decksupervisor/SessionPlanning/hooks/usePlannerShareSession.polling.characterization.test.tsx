@@ -93,11 +93,16 @@ describe("polling cadence", () => {
         expect(calls[0].url).toBe("/api/planner-shares/ABC123?participantId=guest-1");
         expect(calls[0].init?.method).toBeUndefined();
         expect(calls[0].init?.credentials).toBe("include");
+        await respond(0, json({ session: shareSession({ version: 1 }) }));
         await tick(3999);
         expect(pollCalls()).toHaveLength(1);
         await tick(1);
         expect(pollCalls()).toHaveLength(2);
-        await tick(8000);
+        await respond(1, json({ session: shareSession({ version: 1 }) }));
+        await tick(4000);
+        expect(pollCalls()).toHaveLength(3);
+        await respond(2, json({ session: shareSession({ version: 1 }) }));
+        await tick(4000);
         expect(pollCalls()).toHaveLength(4);
         expect(calls.every((c) => !c.url.includes("heartbeat"))).toBe(true);
     });
@@ -113,15 +118,19 @@ describe("polling cadence", () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    // characterization: current behaviour, see report
-    it("there is no in-flight guard: a slow poll does not delay the next tick, so requests overlap", async () => {
+    // Row 2 fix (revised plan line 156): single active poll on the 4000 ms cadence
+    it("single active poll guard: skips ticks while a poll is in flight and resumes on the 4000 ms cadence once it settles", async () => {
         joinedMember();
         mount();
         await flush();
         await tick(4000);
         await tick(4000);
-        expect(pollCalls()).toHaveLength(3);
+        expect(pollCalls()).toHaveLength(1);
         expect(setDataset).not.toHaveBeenCalled();
+        await respond(0, json({ session: shareSession({ marker: "first" }) }));
+        expect(lastDatasetMarker()).toBe("first");
+        await tick(4000);
+        expect(pollCalls()).toHaveLength(2);
     });
 });
 
@@ -155,28 +164,39 @@ describe("what a successful poll applies", () => {
         expect(lastDatasetMarker()).toBe("v1");
     });
 
-    // characterization: current behaviour, see report
-    it("every poll response is applied as-is: the session version is never compared, so an older version replaces a newer one", async () => {
+    // Row 3 fix (revised plan line 157): discard lower-version poll snapshots within the current room generation
+    it("lower-version poll response is discarded: an older version never replaces a newer one", async () => {
         joinedMember();
-        mount();
+        const { result } = mount();
         await flush();
+        await respond(0, json({ session: shareSession({ marker: "newer", version: 7 }) }));
         await tick(4000);
-        await respond(1, json({ session: shareSession({ marker: "newer", version: 7 }) }));
-        await respond(0, json({ session: shareSession({ marker: "older", version: 3 }) }));
-        expect(setDataset.mock.calls.map((c) => (c[0] as PlannerDataset).sourceFileName)).toEqual(["newer", "older"]);
+        await respond(1, json({ session: shareSession({ marker: "older", version: 3 }) }));
+        expect(setDataset.mock.calls.map((c) => (c[0] as PlannerDataset).sourceFileName)).toEqual(["newer"]);
+        expect(result.current.shareSession?.version).toBe(7);
+    });
+
+    // Row 3 fix (revised plan line 157): a lower-version poll after a confirmed mutation is also discarded
+    it("a poll started after a mutation that returns a lower version than the mutation applied is discarded", async () => {
+        store.set("plannerShareParticipant:ABC123", "host-1");
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession({ marker: "v1", version: 1 }) }));
+        let saving: Promise<void> = Promise.resolve();
+        act(() => { saving = result.current.saveSharedDetails(); });
+        await act(async () => { calls[1].resolve(json({ session: shareSession({ marker: "v3-saved", version: 3 }) })); await saving; });
+        await tick(4000);
+        await respond(2, json({ session: shareSession({ marker: "stale-v2", version: 2 }) }));
+        expect(lastDatasetMarker()).toBe("v3-saved");
+        expect(result.current.shareSession?.version).toBe(3);
     });
 });
 
-describe("poll failures (membership removal)", () => {
-    // characterization: current behaviour, see report
+describe("poll failures (membership removal vs transient reconnecting backoff)", () => {
     it.each([
         [401, "unauthorized", "unauthorized"],
         [403, "forbidden", "forbidden"],
         [404, "planner share not found", "planner share not found"],
-        [429, "slow down", "slow down"],
-        [500, "boom", "boom"],
-        [502, "bad gateway", "bad gateway"],
-        [503, "", "Request failed"],
     ])("status %i: membership is dropped (session cleared, stored participant removed, id cleared), the body text becomes the error, polling stops", async (status, body, expectedError) => {
         joinedMember();
         const { result } = mount();
@@ -194,15 +214,70 @@ describe("poll failures (membership removal)", () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
-    // characterization: current behaviour, see report
-    it("a network error (fetch rejects) also drops membership, with the error's own message", async () => {
+    // Row 6 fix (revised plan line 160): transient HTTP statuses keep membership, show reconnecting, and back off
+    it.each([
+        [429, "slow down"],
+        [500, "boom"],
+        [502, "bad gateway"],
+        [503, ""],
+    ])("status %i: keeps membership, surfaces reconnecting, and retries with bounded exponential backoff", async (status, body) => {
+        joinedMember();
+        const { result } = mount();
+        await flush();
+        await respond(0, text(body, status));
+        expect(result.current.shareParticipantId).toBe("guest-1");
+        expect(store.get("plannerShareParticipant:ABC123")).toBe("guest-1");
+        expect(removeItemSpy).not.toHaveBeenCalled();
+        expect(result.current.isReconnecting).toBe(true);
+        expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/reconnecting/i));
+
+        // 1st backoff: 8000 ms (does not retry at 4000 ms)
+        await tick(7999);
+        expect(pollCalls()).toHaveLength(1);
+        await tick(1);
+        expect(pollCalls()).toHaveLength(2);
+        await respond(1, text(body, status));
+
+        // 2nd backoff: 16000 ms
+        await tick(15999);
+        expect(pollCalls()).toHaveLength(2);
+        await tick(1);
+        expect(pollCalls()).toHaveLength(3);
+        await respond(2, text(body, status));
+
+        // 3rd and 4th backoffs are bounded at 32000 ms
+        await tick(31999);
+        expect(pollCalls()).toHaveLength(3);
+        await tick(1);
+        expect(pollCalls()).toHaveLength(4);
+        await respond(3, text(body, status));
+        await tick(31999);
+        expect(pollCalls()).toHaveLength(4);
+        await tick(1);
+        expect(pollCalls()).toHaveLength(5);
+
+        // Recovery resets cadence back to 4000 ms and clears error
+        await respond(4, json({ session: shareSession({ marker: "recovered" }) }));
+        expect(result.current.isReconnecting).toBe(false);
+        expect(setError).toHaveBeenLastCalledWith("");
+        expect(lastDatasetMarker()).toBe("recovered");
+        await tick(4000);
+        expect(pollCalls()).toHaveLength(6);
+    });
+
+    // Row 6 fix (revised plan line 160): network error (fetch rejects) keeps membership, shows reconnecting, and retries
+    it("a network error (fetch rejects) keeps membership, surfaces reconnecting, and retries with backoff", async () => {
         joinedMember();
         const { result } = mount();
         await flush();
         await reject(0, new TypeError("Failed to fetch"));
-        expect(result.current.shareParticipantId).toBe("");
-        expect(store.has("plannerShareParticipant:ABC123")).toBe(false);
-        expect(setError).toHaveBeenLastCalledWith("Failed to fetch");
+        expect(result.current.shareParticipantId).toBe("guest-1");
+        expect(store.get("plannerShareParticipant:ABC123")).toBe("guest-1");
+        expect(removeItemSpy).not.toHaveBeenCalled();
+        expect(result.current.isReconnecting).toBe(true);
+        expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/reconnecting/i));
+        await tick(8000);
+        expect(pollCalls()).toHaveLength(2);
     });
 
     // characterization: current behaviour, see report
@@ -215,17 +290,46 @@ describe("poll failures (membership removal)", () => {
         expect(result.current.shareParticipantId).toBe("");
     });
 
-    // characterization: current behaviour, see report
-    it("a transient failure on a later poll drops a participant who is still in the room on the server; the next tick does not retry", async () => {
+    // Row 6 fix (revised plan line 160): transient failure on a later poll preserves session, dataset, and membership
+    it("a transient failure on a later poll keeps membership and last valid dataset, shows reconnecting, retries, and resets to 4000 ms on recovery", async () => {
         joinedMember();
         const { result } = mount();
         await flush();
-        await respond(0, json({ session: shareSession() }));
+        await respond(0, json({ session: shareSession({ marker: "last-good", version: 2 }) }));
         expect(result.current.isSharedMode).toBe(true);
         await tick(4000);
         await respond(1, text("temporary", 503));
-        expect(result.current.isSharedMode).toBe(false);
-        await tick(12000);
+        expect(result.current.isSharedMode).toBe(true);
+        expect(result.current.shareParticipantId).toBe("guest-1");
+        expect(result.current.shareSession?.version).toBe(2);
+        expect(lastDatasetMarker()).toBe("last-good");
+        expect(result.current.shareNotice).toMatch(/reconnecting/i);
+        expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/reconnecting/i));
+
+        await tick(8000);
+        expect(pollCalls()).toHaveLength(3);
+        await respond(2, json({ session: shareSession({ marker: "recovered", version: 3 }) }));
+        expect(result.current.isReconnecting).toBe(false);
+        expect(setError).toHaveBeenLastCalledWith("");
+        expect(lastDatasetMarker()).toBe("recovered");
+        await tick(4000);
+        expect(pollCalls()).toHaveLength(4);
+    });
+
+    // Row 6/7 fix (revised plan lines 160-161): a forbidden (403) edit does not drop membership
+    it("a 403 failure during an edit keeps membership and continues polling", async () => {
+        store.set("plannerShareParticipant:ABC123", "host-1");
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession({ marker: "v1" }) }));
+        let saving: Promise<void> = Promise.resolve();
+        act(() => { saving = result.current.saveSharedDetails(); });
+        await act(async () => { calls[1].resolve(text("forbidden", 403)); await saving; });
+        expect(setError).toHaveBeenLastCalledWith("forbidden");
+        expect(result.current.shareParticipantId).toBe("host-1");
+        expect(result.current.isSharedMode).toBe(true);
+        expect(store.get("plannerShareParticipant:ABC123")).toBe("host-1");
+        await tick(4000);
         expect(pollCalls()).toHaveLength(2);
     });
 
@@ -374,8 +478,8 @@ describe("join, leave and close", () => {
 });
 
 describe("a poll response arriving after a mutation response", () => {
-    // characterization: current behaviour, see report
-    it("the older poll snapshot overwrites the dataset the mutation returned (hook level, host saving details)", async () => {
+    // Row 2 fix (revised plan line 156): invalidate older polls when a write runs
+    it("an older poll started before a mutation is dropped and does not overwrite the mutation's dataset (hook level, host saving details)", async () => {
         store.set("plannerShareParticipant:ABC123", "host-1");
         const { result } = mount();
         await flush();
@@ -387,12 +491,12 @@ describe("a poll response arriving after a mutation response", () => {
         await act(async () => { calls[2].resolve(json({ session: shareSession({ marker: "after-mutation", version: 2 }) })); await saving; });
         expect(lastDatasetMarker()).toBe("after-mutation");
         await respond(1, json({ session: shareSession({ marker: "stale-poll", version: 1 }) }));
-        expect(lastDatasetMarker()).toBe("stale-poll");
-        expect(result.current.shareSession?.version).toBe(1);
+        expect(lastDatasetMarker()).toBe("after-mutation");
+        expect(result.current.shareSession?.version).toBe(2);
     });
 
-    // characterization: current behaviour, see report
-    it("a planned move saved through the shared session disappears when an earlier poll lands afterwards (page level)", async () => {
+    // Row 2 fix (revised plan line 156): invalidate older polls when a page-level mutation runs
+    it("a planned move saved through the shared session stays when an earlier poll lands afterwards (page level)", async () => {
         joinedMember();
         const wrapper = ({ children }: { children: ReactNode }) => (
             <MemoryRouter initialEntries={["/?share=abc123"]}>{children}</MemoryRouter>
@@ -420,7 +524,45 @@ describe("a poll response arriving after a mutation response", () => {
         expect(result.current.dataset?.classes[0]).toMatchObject({ plannedMoveType: "new_time", plannedMoveTime: "6:00 PM" });
 
         await respond(1, json({ session: shareSession({ dataset: withMove("", "") as never, version: 1 }) }));
-        expect(result.current.dataset?.classes[0]).toMatchObject({ plannedMoveType: "", plannedMoveTime: "" });
+        expect(result.current.dataset?.classes[0]).toMatchObject({ plannedMoveType: "new_time", plannedMoveTime: "6:00 PM" });
+    });
+
+    // Row 2 fix (revised plan line 156): serialize conflicting writes
+    it("conflicting writes are serialized so the second write waits for the first to settle", async () => {
+        joinedMember();
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <MemoryRouter initialEntries={["/?share=abc123"]}>{children}</MemoryRouter>
+        );
+        const klass = {
+            classKey: "A", eventId: "E-A", sessionKey: "s", serviceName: "Fake Swim", dayOfWeek: "Mo", eventTime: "04:00 PM - 04:30 PM",
+            facility: "Pool A", sessionSeason: "Spring", sessionYear: 2026, minimumCapacity: 2, maximumCapacity: 6, bookedCount: 0,
+            waitlistCount: 0, participantIds: [], waitingParticipantIds: [], laneIndex: 0, planningStatus: "active",
+            plannedMoveType: "", plannedMoveTime: "", plannedMoveTargetClassKey: "", barcodeCancelledAt: "",
+        };
+        const withState = (status: string, moveTime: string) => ({
+            ...dataset("d"), classes: [{ ...klass, planningStatus: status, plannedMoveType: moveTime ? "new_time" : "", plannedMoveTime: moveTime }],
+        });
+        const { result } = renderHook(() => useSessionPlanningLogic(), { wrapper });
+        await flush();
+        await respond(0, json({ session: shareSession({ dataset: withState("active", "") as never }) }));
+
+        let moving: Promise<void> = Promise.resolve();
+        let statusing: Promise<void> = Promise.resolve();
+        act(() => {
+            moving = result.current.setClassMove("A", { plannedMoveType: "new_time", plannedMoveTime: "6:00 PM" });
+            statusing = result.current.setClassStatus("A", "pending_cancellation" as never);
+        });
+        await flush();
+        // Second write must not be dispatched until the first write settles.
+        expect(calls).toHaveLength(2);
+        expect(calls[1].url).toBe("/api/planner-shares/ABC123/class-move");
+
+        await act(async () => { calls[1].resolve(json({ session: shareSession({ dataset: withState("active", "6:00 PM") as never, version: 2 }) })); await moving; });
+        expect(calls).toHaveLength(3);
+        expect(calls[2].url).toBe("/api/planner-shares/ABC123/class-status");
+
+        await act(async () => { calls[2].resolve(json({ session: shareSession({ dataset: withState("pending_cancellation", "6:00 PM") as never, version: 3 }) })); await statusing; });
+        expect(result.current.dataset?.classes[0]).toMatchObject({ planningStatus: "pending_cancellation", plannedMoveTime: "6:00 PM" });
     });
 });
 
