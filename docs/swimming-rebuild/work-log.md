@@ -84,7 +84,9 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | F0 routing and composition | `sr/m2-f0-routing` | Six new test files in `frontend/src/app/` | `a3ec052` `d226503` `00e651b` | `c52e7bc` | 250 tests. tsc 0, Vitest 1423 in 169 files after merge. |
 | F0 planner | `sr/m2-f0-planner` | Four new test files and one fixture | `67b2a90` `be4f565` `e4e25c3` `20ef839` | `819bdce` | 113 tests covering import, merge, lanes, save-state v1 text and share polling. tsc 0, Vitest 1536 in 173 files after merge. |
 | B1 planner shares | `sr/m2-contract-planner` | planner family files | `8d352e4` `7c3a45c` | `c3e1222` | 13 pairs, 273 goldens; 22 of 100 in total. Clock-dependent expiry (45 s, 30 min, 24 h) is not testable black-box. |
-| B1 remaining families | `sr/m2-contract-{teams,sessions,planner,results}` running; staff, rosters and imports queued | family files only | | | Split: teams 16, sessions 11, planner 13, results 16, staff 14, rosters 12, imports 9. |
+| B1 account, teams, invites | `sr/m2-contract-teams` | teams family files | `f92366f` `2a56feb` `f20ee97` `590b12a` | `438255b` | 16 pairs, 564 goldens. `f92366f` does not build alone; the tip does. |
+| B1 sessions, shares, instructor links | `sr/m2-contract-sessions` | sessions family files | `0e74f55` `a9a8a21` | `39846b6` | 11 pairs, 440 goldens; 49 of 100 in total after merge. |
+| B1 remaining families | `sr/m2-contract-{results,staff,rosters,imports}` running | family files only | | | results 16, staff 14, rosters 12, imports 9. |
 
 ### Follow-up from the logging fix
 
@@ -114,6 +116,15 @@ These are pinned as they are today. Each needs a deliberate change, with its tes
 - Planner shares need no account on any route. Anyone with the six-character code can join and receive the full dataset, including names, phones and emails. There is no rate limit on guesses and no creation limit. `shareUrl` echoes an unvalidated `Origin`. (Milestones 5 and 6; D-numbered privacy rules for handoff apply)
 - A planner participant ID sent with surrounding spaces makes eight planner routes panic after the write is applied; the client sees a dropped connection. (Fix in milestone 4 with a test; the port must not reproduce a panic)
 - Planner mutations have no version check; missing fields clear stored values. (Milestone 6)
+- A JSON `null` body makes `POST /api/teams`, `POST /api/sessions`, `PATCH /api/sessions/{id}` and `POST /api/session-shares` panic; the connection drops with no response. (Fix in milestone 4 with tests)
+- On data routes every client-creation failure, provider outage included, is 401, and almost every upstream error after that is 400 with the upstream message. Go decoder text and loopback addresses with ports can appear in error bodies; a port cannot match those bytes and should not. (Milestone 4: define the replacement text with the owner-visible contract)
+- Internal refresh on data routes sets no browser cookies. Confirmed on all teams and sessions routes.
+- Team create and update, session create and update, and session shares forward the client body to the database almost unchanged; session create does so with the service key. Only database constraints stop extra fields. Profile update is safe: only three fields are read. (Milestones 4 and 5)
+- `GET /api/teams/{id}/sessions` forwards the client's `select` parameter to PostgREST. (Milestone 4)
+- Any team owner can list up to 25 part-time users' names and emails system-wide through invitable profiles with an empty search; linkable profiles behaves the same for whoever may edit a session. (Milestone 5 privacy work)
+- Deletes that remove nothing return 204: team member removal by a non-owner, session delete by another account. Team update by a non-owner returns 200 with an empty list. (Milestone 4 or 6)
+- A session PATCH with a partial body overwrites `location` and `source_locations`. `GET /api/sessions/current/{id}` returns a visible but unshared session with mode `none`. The share date is Toronto local; the midnight boundary needs a clock to test. (Milestone 6)
+- For the disposable PostgreSQL suite: void RPC response shape, real refusal codes, `ilike` wildcards in search, `can_edit_session` by role, delete cascades and the identity guard trigger.
 
 ### Splash Private template content
 
