@@ -110,6 +110,17 @@ const selectionSlice = createSlice({
             },
             prepare: (value: string) => channel(checkId(value)),
         },
+        // F4: the day has no event of its own (`setSelectedDay` emits nothing). `DayProvider` dispatches this
+        // after it wrote the day. Ignored while the scope's selections are not loaded: the scope event that
+        // loads them reads the day from storage anyway.
+        daySelected: {
+            reducer(state, action: PayloadAction<ChannelPayload>) {
+                if (state.status !== "loaded") return;
+                state.day = action.payload.value;
+                state.unrepresentable.day = action.payload.unrepresentable;
+            },
+            prepare: (value: string) => channel(checkDay(value)),
+        },
         termSelected: {
             reducer(state, action: PayloadAction<ChannelPayload>) {
                 state.termKey = action.payload.value;
@@ -137,5 +148,6 @@ export const {
     sessionSelected,
     teamSelected,
     termSelected,
+    daySelected,
 } = selectionSlice.actions;
 export const selectionReducer = selectionSlice.reducer;

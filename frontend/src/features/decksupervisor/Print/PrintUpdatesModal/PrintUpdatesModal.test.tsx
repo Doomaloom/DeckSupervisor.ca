@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosterPrintUpdates";
+import { customRender as render } from "../../../../test/render";
 import PrintUpdatesModal from "./PrintUpdatesModal.component";
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), resolve: vi.fn(), load: vi.fn(), open: vi.fn(), print: vi.fn() }));

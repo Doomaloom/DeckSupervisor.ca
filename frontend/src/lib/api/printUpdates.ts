@@ -8,9 +8,11 @@ export function syncRosterClassHashes(sessionId: string, classes: ClassRoster[])
         { method: "POST", body: { classes } },
     );
 }
-export function fetchRosterPrintUpdates(sessionId: string) {
+// `signal` is optional: a call without it sends exactly the request it always did.
+export function fetchRosterPrintUpdates(sessionId: string, signal?: AbortSignal) {
     return request<{ updates: RosterPrintUpdate[] }>(
         `/api/sessions/${encodeURIComponent(sessionId)}/print-updates`,
+        signal ? { signal } : undefined,
     );
 }
 export function resolveRosterPrintUpdates(sessionId: string, updates: RosterPrintUpdate[]) {
