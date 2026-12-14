@@ -13,10 +13,10 @@ import {selectClass} from '../../shared/components/formStyles';
 const boxClass='h-5 w-5 shrink-0';
 const rowClass='flex min-h-11 items-start gap-2 rounded-lg px-2 py-1 text-sm';
 
-export type MarkNavTarget={enrollmentId:string;name:string};
+type MarkNavTarget={enrollmentId:string;name:string};
 /** Where this swimmer sits among the active swimmers of the class, in the order of the class card. */
 export type MarkNav={position:number;total:number;previous?:MarkNavTarget;next?:MarkNavTarget};
-export type MarkTab='attendance'|'skills';
+type MarkTab='attendance'|'skills';
 /**
  * 'saved' and 'review' (saved, but a supervisor has to look at some of it) let the popup move on; 'failed' keeps it where it is.
  * 'outcome_refused': everything but the completion override was saved and the server refused the override (for example before

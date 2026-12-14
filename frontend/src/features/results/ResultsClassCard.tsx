@@ -12,7 +12,7 @@ export type ClassCardSwimmer={enrollmentId:string;name:string;active:boolean;pre
  noCard?:string;
  /** The swimmer's completion override in words (empty when there is none). */
  outcome?:string};
-export type ResultsClassCardProps={
+type ResultsClassCardProps={
  classId:string;code:string;title:string;instructor:string;lessonDates:string[];swimmers:ClassCardSwimmer[];busy:boolean;
  /** Opens the print popup on the whole class. */onPrint:()=>void;/** Opens the print popup on one swimmer (report card only). */onPrintStudent?:(enrollmentId:string)=>void;/** The instructor line is dropped on phones when it would always say the same name. */hideInstructorOnPhone?:boolean;onOpen:(enrollmentId:string)=>void;/** Opens the student popup on one swimmer. */onMark?:(enrollmentId:string)=>void;/** Opens the student popup on the first active swimmer. */onMarkClass?:()=>void;onAttendance:(enrollmentId:string,date:string,status:'present'|'absent'|'unmarked')=>void;
 };

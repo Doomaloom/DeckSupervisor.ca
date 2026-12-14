@@ -7,7 +7,7 @@ import type {ReportCardAlign} from '../../workflows/swimming/report-cards/report
 export const noCardAlign:ReportCardAlign={frontX:0,frontY:0,insideX:0,insideY:0,stretch:100};
 const KEY='decksupervisor.reportCardAlign';
 const clamp=(v:unknown,min:number,max:number,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
-export const cleanCardAlign=(v:Partial<ReportCardAlign>|null|undefined):ReportCardAlign=>({frontX:clamp(v?.frontX,-15,15,0),frontY:clamp(v?.frontY,-15,15,0),insideX:clamp(v?.insideX,-15,15,0),insideY:clamp(v?.insideY,-15,15,0),stretch:clamp(v?.stretch,95,105,100)});
+const cleanCardAlign=(v:Partial<ReportCardAlign>|null|undefined):ReportCardAlign=>({frontX:clamp(v?.frontX,-15,15,0),frontY:clamp(v?.frontY,-15,15,0),insideX:clamp(v?.insideX,-15,15,0),insideY:clamp(v?.insideY,-15,15,0),stretch:clamp(v?.stretch,95,105,100)});
 export function loadCardAlign():ReportCardAlign{
  try{return cleanCardAlign(JSON.parse(window.localStorage.getItem(KEY)??'null'));}catch{return noCardAlign;}
 }

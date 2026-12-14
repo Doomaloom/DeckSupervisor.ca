@@ -24,7 +24,7 @@ function Meter({count}:{count:number}){
  return <span aria-hidden="true" className="inline-flex gap-1">{[0,1,2].map(i=><span key={i} className={`h-3 w-3 rounded-full border-2 border-secondary ${i<count?'bg-primary':'bg-bg'}`}/>)}</span>;
 }
 
-export type StudentProgressModalProps={
+type StudentProgressModalProps={
  name:string;details:string;active:boolean;lessonDates:string[];
  progress:Map<string,number>|undefined;records:api.ResultRecord[];history:Map<string,api.Results['history']>;
  busy:boolean;error?:string;notice?:string;

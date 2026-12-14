@@ -7,7 +7,7 @@ import {levelName,levelPassed,recommendedLevel,type Outcome} from '../../workflo
 /** Compatibility re-exports: these moved to the curriculum module (report cards import them from there). */
 export {levelName,levelPassed,recommendedLevel,type Outcome};
 
-export const outcomeRecordId=(enrollmentId:string)=>`outcome:${enrollmentId}`;
+const outcomeRecordId=(enrollmentId:string)=>`outcome:${enrollmentId}`;
 
 /** Curriculum levels in course order, the ones the server accepts as `nextLevel` (result_curriculum levels). */
 const curriculumLevelIds=new Set(Object.keys(curriculum.skills as Record<string,string>).map(id=>id.split(':')[0]));

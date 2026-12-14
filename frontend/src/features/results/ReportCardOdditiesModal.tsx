@@ -2,10 +2,10 @@ import {useEffect,useState} from 'react';
 import {ActionButton,ModalShell} from '../../general-components';
 import type {FixDirection,FixPlan,Oddity,OdditySkill} from './oddities';
 
-export type OdditySwimmerGroup={enrollmentId:string;name:string;oddities:Oddity[]};
-export type OdditiesClassGroup={classId:string;code:string;title:string;swimmers:OdditySwimmerGroup[]};
+type OdditySwimmerGroup={enrollmentId:string;name:string;oddities:Oddity[]};
+type OdditiesClassGroup={classId:string;code:string;title:string;swimmers:OdditySwimmerGroup[]};
 export type OdditiesInstructorGroup={instructor:string;classes:OdditiesClassGroup[]};
-export type ReportCardOdditiesModalProps={
+type ReportCardOdditiesModalProps={
  groups:OdditiesInstructorGroup[];ignored:Set<string>;busy:boolean;error?:string;notice?:string;
  planFix:(oddity:Oddity,direction:FixDirection)=>FixPlan;
  onApply:(plan:FixPlan)=>void;onIgnore:(id:string)=>void;onRestore:(id:string)=>void;

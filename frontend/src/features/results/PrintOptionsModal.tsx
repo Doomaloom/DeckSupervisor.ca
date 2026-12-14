@@ -6,13 +6,13 @@ import type {CompletedPrintOptions} from '../../workflows/swimming/print/attenda
 import type {ReportCardAlign,ReportCardPaper} from '../../workflows/swimming/report-cards/reportCards';
 import {loadCardAlign,noCardAlign,saveCardAlign} from './cardAlign';
 
-export type PrintTab='report'|'attendance';
+type PrintTab='report'|'attendance';
 /** What the popup prints for: one swimmer (report card only), one class, or several classes (an instructor's, or all). `details` is the small line under the name. */
 export type PrintTarget={kind:'student'|'class'|'batch';name:string;details?:string};
-export type ReportCardChoices={paper:ReportCardPaper;frontPage:boolean;checkMarks:boolean;highlight:boolean};
+type ReportCardChoices={paper:ReportCardPaper;frontPage:boolean;checkMarks:boolean;highlight:boolean};
 export type PrintChoices={tab:PrintTab;report:ReportCardChoices;attendance:Required<CompletedPrintOptions>};
 export const defaultPrintChoices:PrintChoices={tab:'report',report:{paper:'blank',frontPage:true,checkMarks:true,highlight:true},attendance:{attendance:true,skillChecks:true,highlights:false,completion:true}};
-export type PrintOptionsModalProps={
+type PrintOptionsModalProps={
  target:PrintTarget;
  /** Where the boxes start (the last choice made on the page); defaults when not given. */
  initial?:PrintChoices;
