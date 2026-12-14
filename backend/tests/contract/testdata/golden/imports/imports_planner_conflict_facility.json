@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_conflict_facility",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 2, EventID \"00450001\": facility conflicts: activity summary has \"test pool\", roster has \"other pool\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

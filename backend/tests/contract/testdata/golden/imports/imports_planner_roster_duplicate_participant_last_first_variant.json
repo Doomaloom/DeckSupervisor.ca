@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_roster_duplicate_participant_last_first_variant",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 3: duplicate participant for EventID \"00450001\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

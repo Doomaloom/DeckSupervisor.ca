@@ -1,0 +1,16 @@
+{
+  "scenario": "imports_planner_facility_names_with_suffix_matched_loosely",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"success\":true,\"dataset\":{\"sourceFileName\":\"activity.csv, roster.csv\",\"importedAt\":\"{{GEN:imported_at}}\",\"sessions\":[{\"sessionKey\":\"Mo|fall|2026|test pool\",\"dayOfWeek\":\"Mo\",\"sessionSeason\":\"Fall\",\"sessionYear\":2026,\"facility\":\"Test Pool (Main)\",\"classKeys\":[\"00450001|Mo|04:00 pm - 04:30 pm|test pool|fall|2026\"]}],\"classes\":[{\"classKey\":\"00450001|Mo|04:00 pm - 04:30 pm|test pool|fall|2026\",\"eventId\":\"00450001\",\"sessionKey\":\"Mo|fall|2026|test pool\",\"serviceName\":\"Splash 1\",\"dayOfWeek\":\"Mo\",\"eventTime\":\"04:00 PM - 04:30 PM\",\"facility\":\"Test Pool (Main)\",\"sessionSeason\":\"Fall\",\"sessionYear\":2026,\"minimumCapacity\":3,\"maximumCapacity\":6,\"bookedCount\":2,\"waitlistCount\":0,\"participantIds\":[\"00450001|Mo|04:00 pm - 04:30 pm|test pool|fall|2026::avery adams::555-0101\"],\"waitingParticipantIds\":[],\"laneIndex\":0,\"planningStatus\":\"active\",\"plannedMoveType\":\"\",\"plannedMoveTime\":\"\",\"plannedMoveTargetClassKey\":\"\",\"barcodeCancelledAt\":\"\"}],\"participants\":[{\"id\":\"00450001|Mo|04:00 pm - 04:30 pm|test pool|fall|2026::avery adams::555-0101\",\"classKey\":\"00450001|Mo|04:00 pm - 04:30 pm|test pool|fall|2026\",\"eventId\":\"00450001\",\"serviceName\":\"Splash 1\",\"name\":\"Avery Adams\",\"phone\":\"555-0101\",\"email\":\"avery@example.test\",\"age\":\"7\",\"attendeeStatus\":\"booked\"}],\"callRecords\":{\"00450001|Mo|04:00 pm - 04:30 pm|test pool|fall|2026::avery adams::555-0101\":{\"participantId\":\"00450001|Mo|04:00 pm - 04:30 pm|test pool|fall|2026::avery adams::555-0101\",\"classKey\":\"00450001|Mo|04:00 pm - 04:30 pm|test pool|fall|2026\",\"status\":\"not_started\",\"notes\":\"\",\"offeredAlternativeClassKey\":\"\",\"acceptedAlternativeClassKey\":\"\",\"completedAt\":\"\",\"emailSentAt\":\"\",\"withdrawRefundAt\":\"\",\"refundReceiptSentAt\":\"\",\"reRegisteredAt\":\"\",\"registrationConfirmationSentAt\":\"\"}}},\"meta\":{\"activitySummaryRows\":1,\"rosterRows\":1,\"matchedClassCount\":1,\"activityOnlyClassCount\":0,\"rosterOnlyClassCount\":0,\"classCount\":1,\"participantCount\":1,\"warnings\":[]}}\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

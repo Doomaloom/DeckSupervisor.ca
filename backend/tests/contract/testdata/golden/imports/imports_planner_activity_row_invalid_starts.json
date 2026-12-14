@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_activity_row_invalid_starts",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: activity summary row 2: invalid Starts value \"14/09/2026 4pm\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

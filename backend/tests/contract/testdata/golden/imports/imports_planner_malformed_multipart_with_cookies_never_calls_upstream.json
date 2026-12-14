@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_malformed_multipart_with_cookies_never_calls_upstream",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Invalid or oversized planner import\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_roster_row_with_extra_cell",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: the roster CSV row 5 has 2 columns; expected exactly 25\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

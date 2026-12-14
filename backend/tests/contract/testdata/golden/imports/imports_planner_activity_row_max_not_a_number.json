@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_activity_row_max_not_a_number",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: activity summary row 2: Max must be a non-negative integer; got \"six\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

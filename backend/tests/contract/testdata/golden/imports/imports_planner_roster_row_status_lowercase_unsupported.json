@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_roster_row_status_lowercase_unsupported",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 2: unsupported AttendeeStatus \"booked\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_conflict_day",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 2, EventID \"00450001\": day conflicts: activity summary has \"Mo\", roster has \"Tu\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

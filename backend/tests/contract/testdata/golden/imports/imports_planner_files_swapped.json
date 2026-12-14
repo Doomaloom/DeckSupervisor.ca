@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_files_swapped",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: the activity summary CSV header has 25 columns; expected exactly 60\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -14,6 +14,9 @@ func importsScenarios() []Scenario {
 	all = append(all, impAnalyzeSignedInScenarios()...)
 	all = append(all, impAnalyzeSizeScenarios()...)
 	all = append(all, impWrongVerbs("csv", impAnalyzePath, false, "GET", "PUT", "DELETE", "PATCH", "HEAD")...)
+	all = append(all, impPlannerScenarios()...)
+	all = append(all, impPlannerSizeScenarios()...)
+	all = append(all, impPlannerWrongVerbs()...)
 	return all
 }
 
