@@ -17,12 +17,12 @@ import {
     UsersIcon,
     XMarkIcon,
 } from "@heroicons/react/24/outline";
-import { useDay } from "../../app/DayContext";
-import { useAuth } from "../../app/AuthContext";
-import { useCsvImportFlow } from "../../app/CsvImportFlowContext";
-import { useCurrentSession } from "../../app/useCurrentSession";
-import { useCurrentTeam } from "../../app/useCurrentTeam";
-import { useCurrentTerm } from "../../app/useCurrentTerm";
+import { useDay } from "../DayContext";
+import { useAuth } from "../AuthContext";
+import { useCsvImportFlow } from "../CsvImportFlowContext";
+import { useCurrentSession } from "../useCurrentSession";
+import { useCurrentTeam } from "../useCurrentTeam";
+import { useCurrentTerm } from "../useCurrentTerm";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 import { resolveCustomRosters } from "../../lib/customRostersApi";
 import { cleanupLegacyInstructorPdfCache } from "../../lib/legacyInstructorPdfCacheCleanup";
@@ -36,7 +36,7 @@ import {
 } from "../../lib/storage";
 import { prefetchSchematicPdfs } from "../../features/decksupervisor/Print/services/printCachePrefetch";
 import type { StoredCourseLayout } from "../../features/decksupervisor/Schematic/utils/layout";
-import AppNoticeBanner from "../AppNoticeBanner";
+import AppNoticeBanner from "./AppNoticeBanner";
 
 type LayoutProps = {
     children: React.ReactNode;

@@ -46,7 +46,7 @@ vi.mock("react-router-dom", async (original) => {
         },
     };
 });
-vi.mock("../components/Layout/Layout", () => ({
+vi.mock("./layout/Layout", () => ({
     default: ({ children }: { children: React.ReactNode }) => <div data-testid="layout">{children}</div>,
 }));
 vi.mock("./CsvImportFlowContext", () => ({

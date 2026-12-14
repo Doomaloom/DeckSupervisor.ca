@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // ?share= is read by usePlannerShareSession (planner page); ?popout=1 is read by usePlannerShareSession
 // (isPopout) and by Layout (chrome-less shell). Neither is consumed on read.
 import { usePlannerShareSession } from "../features/decksupervisor/SessionPlanning/hooks/usePlannerShareSession";
-import Layout from "../components/Layout/Layout";
+import Layout from "./layout/Layout";
 
 const mocks = vi.hoisted(() => ({
     fetchPlannerShare: vi.fn(),
