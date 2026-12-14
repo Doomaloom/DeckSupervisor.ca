@@ -511,6 +511,9 @@ before expiry, deletes what it returns); `cancel_handoff(handoff)` (sender or re
   and write the event and audit rows. Two simultaneous claims: the second waits on the row lock and then
   finds it claimed. Defence in depth: the key row is deleted by the claim and `handoffs_no_revival`
   refuses to change `claimed_at`.
+* Test clock: `app_private.clock_freeze` (one row, forced RLS, no grant to anyone but the owner, like the
+  offset table) makes `clock_now()` return `clock()`, a fixed instant for the transaction, so boundary
+  assertions in a long test cannot drift. Every t06 SQL test freezes it; the real-session checks never do.
 * Time: `app_private.clock()` is `now()` (the start of the transaction) plus the test offset; a call that
   waited on a row lock would be judged as of before the wait. `app_private.clock_now()` (this block) is
   `clock_timestamp()` plus the same offset and is read after the lock in `claim_handoff`,
@@ -522,7 +525,7 @@ before expiry, deletes what it returns); `cancel_handoff(handoff)` (sender or re
   supervisor/archived, classes active/instructor, staff_identity_links retired, staff active, auth.users
   ban/confirmation) fire at commit, only when a watched column really changed (`WHEN old distinct from
   new`; an ORM update of every column does nothing). Each derives the sessions, shifts and accounts the
-  change can affect and calls `revalidate_handoffs(sessions, accounts, shifts)`, which locks only the
+  change can affect and calls `revalidate_handoffs(sessions, accounts, all)`, which locks only the
   outstanding handoffs of that scope, by id, and revokes (with a reason, and with no actor on the event: a
   rule did it) those whose parties no longer hold the work or whose shift is cancelled, deleting their key
   and ciphertext; and `revalidate_roster_keys` for the roster keys. Lock order: schedule rows first (taken
@@ -531,9 +534,18 @@ before expiry, deletes what it returns); `cancel_handoff(handoff)` (sender or re
   handoff while holding something a handoff holder needs: the deadlock of `assign_session_supervisor`
   against `cancel_duty` is gone, and a write in one centre never waits on another centre's handoff (both
   tested with two real sessions). Inside one transaction that needs the effect at once, use
-  `SET CONSTRAINTS ALL IMMEDIATE`. The `auth.users` trigger is a different function that swallows any
-  failure so that it can never fail the auth service's own update (the live checks and the scheduled run
-  cover what it missed). A revoked row never goes back (`handoffs_no_revival`), so reinstatement revives
+  `SET CONSTRAINTS ALL IMMEDIATE`. The scope of each table is only what the comparison test
+  (`t06_70_scope_compare`) showed necessary: after every authority-ending event of a 30-event list the
+  full pass revokes nothing further, for handoffs and for roster keys. `staff`, `staff_identity_links`
+  and `auth.users` run the FULL pass (rare events), because a duty holder's ban, unconfirmed email, retired
+  link or inactive record ends the coverage of the substitute who holds the duty's work, and a narrow
+  scope by account would leave the substitute's handoffs and roster keys open and usable again on
+  reinstatement (tested: ban the holder, unban, the substitute stays dead). No standing predicate reads
+  `staff_identity_links`, so that trigger is conservative and no test can show it necessary. The
+  `auth.users` trigger is a different function that swallows any failure so that it can never fail the
+  auth service's own update (the live checks and the scheduled run cover what it missed); the swallowed
+  failure is recorded as one `audit_events` row (action `handoff_invalidation_failed`, outcome `failed`,
+  the account id only, no error text; if that write fails too it is swallowed as well). A revoked row never goes back (`handoffs_no_revival`), so reinstatement revives
   nothing. The live checks at claim and read remain authoritative (a designation that merely expires fires
   nothing).
 * Bounds: at most 5 outstanding handoffs per sender (`54000`, the sender's own count) and 10 per
@@ -564,8 +576,15 @@ after the lock for five functions). Fixture: `tests/schema/fixtures/shortlived_w
 
 * NEVER connect as the migration owner: it is a member of both custodian roles and so can read keys and
   ciphertext together. Connect as `service_role` / `authenticated` through the usual path.
-* Schedule `purge_short_lived()` and `revoke_invalid_handoffs()` (for example every minute; correctness
-  does not depend on it, but designation expiry and abandoned drafts are cleaned only by them).
+* Schedule `purge_short_lived()` and `revoke_invalid_handoffs()` EVERY MINUTE (correctness does not
+  depend on it, but designation expiry and abandoned drafts are cleaned only by them).
+* The deferred triggers fire at COMMIT of a schedule write: a commit can fail with `55P03` (lock timeout)
+  or `40P01` (deadlock victim) when a handoff row it must revoke is locked, and then the whole schedule
+  write rolls back. The Go API sets a `lock_timeout` (for example 2 s) on schedule writes, keeps handoff
+  transactions short (one RPC each), and retries `40P01` and `55P03` at commit.
+* A migration that updates a watched column and then runs DDL (ALTER, TRUNCATE, ...) on the same table in
+  the same file must `SET CONSTRAINTS ALL IMMEDIATE;` first: the pending trigger events otherwise make
+  the DDL fail with `55006 cannot ALTER TABLE ... because it has pending trigger events` (reproduced).
 * One fresh transaction per RPC call (the handoff lock is held to commit), and retry once on `40P01` and
   `40001`.
 * Never log the reference, key material or content, and keep them out of `pg_stat_statements` and the
@@ -609,3 +628,8 @@ Changed in the review round (before merge, so the files were edited in place rat
 migrations): invalidation became scoped and deferred, expiry reads `clock_now()` after the lock, roster
 issue is idempotent, loss of authority revokes roster keys, trigger-written events have no actor, and
 events are readable by both parties of the handoff.
+
+Final round: the full pass for `staff`, `staff_identity_links` and `auth.users`; scope components that no
+test could show necessary were removed (the coverage and designation session lookups, the shift ids, the
+account lookups of duties and roster lines); `t06_70_scope_compare`; a test freeze for `clock_now()`; the
+audit row of a swallowed `auth.users` failure; `t06_concurrency.sh` section 6.
