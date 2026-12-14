@@ -350,7 +350,7 @@ The breakdown at `<worktrees>/briefs/m5-m7-breakdown.md` lists twenty open quest
 | Test robustness | `sr/m4-test-robustness` | `04e8291`, `d93aacc`, `ea30969` | `e4d05b8` | Test files only. Root cause of `unexpected upstream call: GET /api/health`: the harness released a port and probed it before the child owned it. Ports now below the ephemeral range, probe waits for socket ownership. The worker had no clean proof run because it and the B3 work loaded the machine and hit each other. |
 | Coordinator proof runs at `e4d05b8` | | | | Full contract suite, enforce mode, single pass, zero failures: `CONTRACT_TARGET=external-current` 186 s; `CONTRACT_TARGET=candidate` (framework owns all 100 routes) 238 s. |
 | B4 port by family | `sr/m4-b4-port` | `7f420e6`, `98b87d6`, `7677cc5` | `6f37731` | Contract suite, enforce mode, at each of seven cumulative ownership increments (framework owns 1, 9, 36, 57, 72, 85, 100 routes): 4,141 pass, 0 fail each. Two-binary run: 0 failures. Browser, links and tablet round-trip gates on legacy and on the candidate: exit 0, identical output. No difference found between the stacks. Raw-writer workaround no longer needed but kept. Shutdown: legacy drops an in-flight request, the candidate drains up to 20 s. Coordinator after merge: build, vet, all Go test packages pass; tablet round-trip and browser gates on the candidate exit 0; RLS suite passes. Not covered: gates on partial increments, Docker, Fly kill timeout (unset in `fly.toml`), vulnerability scan. |
-| B5 local rehearsal | `sr/m4-b5-rehearsal` running | | | Local only: binary swap legacy to candidate and back with durable and volatile state, shutdown, stop-condition drills, gates, best-effort local image build. No hosted service, no push. |
+| B5 local rehearsal | `sr/m4-b5-rehearsal` | `c49ec47`, `17e0219`, `7d14527`, `acdd928` | merged | `bash scripts/release-rehearsal.sh`: swap legacy to candidate and back; durable work and sessions survive, planner rooms and device-share codes are lost with the documented 404; four uncertain-write cases reconciled by reading first; four stop-condition drills each ran the rollback path; six gates pass; images built with rootless podman (Docker socket not accessible) and removed. Coordinator run on the review branch without gates: 53 pass, 0 fail. Findings for the real release: the candidate has no request metrics; health is liveness only; a provider outage on sign-in returns 401; `scripts/deploy-fly.sh` cannot deploy the candidate as written; only the lesson-plan save is known safe to replay; legacy exits 0 on a bind failure. Not run: Fly kill signal and timeout, recovery cookie across a swap, everything hosted, vulnerability scan. |
 
 Coordinator mistake, no damage: a cleanup `pkill -f` with a worktree name as the pattern also matched and killed the coordinator's own shell command before it merged anything. The merge was rerun without it. No other process matched.
 
@@ -373,3 +373,21 @@ Not split in F2, left for F3 to F5 because no test pins hook order, callback ide
 
 - **Schedule schema, security review at `38684ef`:** sound with fixes. Must-fix: (A, B) a shift is keyed by place and time only, so a designated supervisor could attach to another supervisor's shift, or hand it to a substitute, and open that session's tools; (C) replacing a session's supervisor left the old one's access; (D) the owner view of public session fields leaked invisible rows through failing caller expressions. Coordinator decisions sent with the fixes: coverage ends at once when its arranger stops holding the duty; schematics accept an allow-list of keys only; a session is archived, never deleted. The author also merges the review branch and applies the foundation catalog edits.
 - The untracked `presentation/` folder in the tablet checkout is dated 20 November 2026 and predates this work.
+
+## Merges on 14 December 2026, morning
+
+| Step | Branch | Reviewed tip | Result |
+| --- | --- | --- | --- |
+| M5-3 schedule and coverage schema | `sr/m5-schedule-schema` | `802f199` | Merge `436faeb`. Two independent security reviews and three fix rounds. Coordinator on the real tree: schema suite 1,580 checks, 0 failed, twice; identity rehearsal passed (101 pass, 32 skipped for later blocks). |
+| F3 Redux | `sr/m3-f3-redux` | `14a42ba` | Merge `b705f91`. Independent review: no behaviour change, nothing private in the store; eight should-fix items done. Coordinator: tsc 0; check:deps 0 new, 0 disappeared; 223 files, 2,431 tests, one failure in `Results.sync.characterization` under load from four starting agents, which passed alone three times (67 of 67); build 49 assets; print reference matches. |
+
+Coordinator decisions:
+
+- Coverage requires a live holder: a substitute's access ends when the duty's holder loses the duty, the designation expires, or the arranger's account is banned or unconfirmed. Coverage a manager offered for a vacant duty is exempt. A request row can read accepted while no access exists; only the predicates are authoritative.
+- A schematic space id is a lower-case UUID. Sessions, classes, roster entries, schematics and lesson plans are never deleted.
+- Owner decision needed: lesson plans keep bounded free text, so a participant's name can be typed into one. The database refuses email-like and phone-like text only.
+- The Go authorization work (M5-9) keeps legacy behaviour byte-identical by default; origin checks, session limits (idle 10 minutes, absolute 12 hours, configurable) and new endpoints are active only in a new-schema mode chosen at start-up.
+- The F3 branch holds one empty commit titled `wip` (`43822ff`), made by mistake by the worker. It is kept because history is not rewritten.
+- The coordinator ran an additive `npm install` in the main checkout so the owner's dev server can resolve the two new Redux packages after the merge. No clean reinstall.
+- `Results.sync.characterization` joins the list of load-sensitive test files.
+- A usage limit stopped four workers minutes after launch (M5-4, M5-5, M5-6, M5-9) with no commits; all four were resumed after the reset.
