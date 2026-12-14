@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../../../app/AuthContext";
-import { showAppNotice } from "../../../../lib/appNotice";
+import { showAppNotice } from "../../../../lib/browser/appNotice";
 import { deleteCustomRoster, resolveCustomRosters, saveCustomRoster, } from "../../../../lib/customRostersApi";
 import { getCustomRosterDayKey, getCustomRostersForDay, setCustomRostersForDay, } from "../../../../lib/storage/storage";
 import type { CustomRoster, Student } from "../../../../types/app";

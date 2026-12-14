@@ -45,7 +45,7 @@ import type {
     InstructorEntry,
 } from "../types/app";
 import CsvSessionImportModal from "./csv-import/CsvSessionImportModal";
-import { showAppNotice } from "../lib/appNotice";
+import { showAppNotice } from "../lib/browser/appNotice";
 import { trackUploadedRosters } from "../lib/rosterPrintUpdates";
 
 /**

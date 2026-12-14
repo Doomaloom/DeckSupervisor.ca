@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentSession } from "../../../../app/useCurrentSession";
-import { showAppNotice } from "../../../../lib/appNotice";
+import { showAppNotice } from "../../../../lib/browser/appNotice";
 import { getExtractedClassesForSession, onExtractedClassesBySessionUpdated, } from "../../../../lib/storage/extractedClassesStorage";
 import { invalidateCachedSchematicPdfs } from "../../../../lib/cache/printPdfCache";
 import { fetchSchematic, upsertSchematic } from "../../../../lib/serverApi";

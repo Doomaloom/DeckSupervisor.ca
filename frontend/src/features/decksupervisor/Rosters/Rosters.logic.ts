@@ -44,7 +44,7 @@ import { useCurrentSession } from "../../../app/useCurrentSession";
 
 import { fetchCsvAnalyze } from "../../../lib/serverApi";
 
-import { showAppNotice } from "../../../lib/appNotice";
+import { showAppNotice } from "../../../lib/browser/appNotice";
 
 import { trackMatchedSessionRosters } from "../../../lib/rosterPrintUpdates";
 

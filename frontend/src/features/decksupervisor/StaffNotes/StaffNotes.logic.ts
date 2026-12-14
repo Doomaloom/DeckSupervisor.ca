@@ -10,7 +10,7 @@ import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
 import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
-import { showAppNotice } from "../../../lib/appNotice";
+import { showAppNotice } from "../../../lib/browser/appNotice";
 
 import { createSessionNote, deleteSessionNote, fetchSessionNotes, fetchSessionReports, type StaffEntry, type StaffEntryScope, updateSessionNote, } from "../../../lib/serverApi";
 

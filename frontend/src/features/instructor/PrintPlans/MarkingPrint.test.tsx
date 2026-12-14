@@ -17,7 +17,7 @@ vi.mock("../../../workflows/swimming/print/attendance/buildLessonPlanMarkingDocu
 vi.mock("../../../workflows/swimming/print/attendance/buildSkillMarkingDocument", () => ({ buildCombinedSkillMarkingDocument: fixtures.marking }));
 vi.mock("../../../workflows/swimming/print/lesson-plan/generateLessonPlanPdf", () => ({ generateLessonPlanPdf: fixtures.separate, generateCombinedLessonPlanPdf: fixtures.together }));
 vi.mock("../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printPreparedAttendanceDocument: fixtures.print }));
-vi.mock("../../../lib/browserPrint", () => ({ openPrintWindow: fixtures.open, openPdfPrintDialog: fixtures.print }));
+vi.mock("../../../lib/browser/browserPrint", () => ({ openPrintWindow: fixtures.open, openPdfPrintDialog: fixtures.print }));
 beforeEach(() => {
     vi.clearAllMocks();
     fixtures.fetch.mockResolvedValue({ plan: fixtures.plan });

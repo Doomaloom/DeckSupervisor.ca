@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type AppNotice, onAppNotice } from "../../lib/appNotice";
+import { type AppNotice, onAppNotice } from "../../lib/browser/appNotice";
 
 const toneClasses: Record<AppNotice["tone"], string> = {
     info: "border-secondary/30 bg-accent text-secondary",

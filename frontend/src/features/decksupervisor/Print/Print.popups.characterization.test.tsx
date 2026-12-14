@@ -35,7 +35,7 @@ vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ s
 vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("./hooks/useSessionInstructors", () => ({ useSessionInstructors: () => h.instructors }));
 vi.mock("../Schematic/hooks/useSchematicSchedule", () => ({ useSchematicSchedule: () => h.schedule }));
-vi.mock("../../../lib/appNotice", () => ({ showAppNotice: h.notice }));
+vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: h.notice }));
 vi.mock("../../../lib/cache/printPdfCache", () => ({ ensureCachedSchematicPdf: h.cache }));
 vi.mock("./services/printApi", () => ({
     fetchSchematicPdf: h.schematic,

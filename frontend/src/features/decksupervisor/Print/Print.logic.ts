@@ -18,7 +18,7 @@ import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
 import { applySavedLevelEditsToStoredRoster } from "../../../lib/rosterEditsApi";
 
-import { showAppNotice } from "../../../lib/appNotice";
+import { showAppNotice } from "../../../lib/browser/appNotice";
 
 import { openAttendancePrintWindow } from "../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 
@@ -28,7 +28,7 @@ import type { BooleanFormatOptionKey, FormatOptions, MasterlistAlphabeticalNameB
 
 import type { PrintOptionKey } from "./types";
 
-import { openPdfPrintDialog, openPrintWindow } from "../../../lib/browserPrint";
+import { openPdfPrintDialog, openPrintWindow } from "../../../lib/browser/browserPrint";
 
 import { useSessionInstructors } from "./hooks/useSessionInstructors";
 

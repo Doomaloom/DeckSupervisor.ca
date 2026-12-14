@@ -35,7 +35,7 @@ vi.mock("../lib/serverApi", () => ({
     fetchSchematic: mocks.fetchSchematic,
 }));
 vi.mock("../lib/rosterPrintUpdates", () => ({ trackUploadedRosters: mocks.trackUploadedRosters }));
-vi.mock("../lib/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
+vi.mock("../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
 vi.mock("../lib/reportCardSync", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../lib/reportCardSync")>()),
     syncReportCardsForDay: mocks.syncReportCardsForDay,

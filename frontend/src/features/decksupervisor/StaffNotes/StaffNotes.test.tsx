@@ -52,7 +52,7 @@ vi.mock(
     () => ({ useSessionInstructors: () => mocks.instructors }),
 );
 vi.mock("../../../lib/serverApi", () => mocks);
-vi.mock("../../../lib/appNotice", () => ({ showAppNotice: mocks.notice }));
+vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: mocks.notice }));
 
 const note = {
     id: "note-a",

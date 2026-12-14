@@ -11,7 +11,7 @@ import { useCustomRosters } from "./useCustomRosters";
 const auth = vi.hoisted(() => ({ user: { id: "user-1" } as { id: string } | null }));
 vi.mock("../../../../app/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
 const notices = vi.hoisted(() => ({ show: vi.fn() }));
-vi.mock("../../../../lib/appNotice", () => ({ showAppNotice: notices.show }));
+vi.mock("../../../../lib/browser/appNotice", () => ({ showAppNotice: notices.show }));
 
 type Pending = { url: string; init: RequestInit | undefined; resolve: (r: Response) => void; reject: (e: unknown) => void };
 const calls: Pending[] = [];

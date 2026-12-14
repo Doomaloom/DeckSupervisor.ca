@@ -36,7 +36,7 @@ vi.mock("../../../../app/useCurrentSession", () => ({
     useCurrentSession: () => mocks.current,
 }));
 vi.mock("../utils/courses", () => ({ buildCourses: () => mocks.courses }));
-vi.mock("../../../../lib/appNotice", () => ({
+vi.mock("../../../../lib/browser/appNotice", () => ({
     showAppNotice: mocks.showAppNotice,
 }));
 vi.mock("../../../../lib/serverApi", () => ({

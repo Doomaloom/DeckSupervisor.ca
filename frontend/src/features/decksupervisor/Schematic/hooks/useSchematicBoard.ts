@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { showAppNotice } from "../../../../lib/appNotice";
+import { showAppNotice } from "../../../../lib/browser/appNotice";
 import type { Course, DragState } from "../types";
 import { canPlaceCourses, canReplaceByStart, canSwapSingleCourses, findContiguousSwapIndices, } from "../utils/drag";
 import { createRequestAwareLayout, getLockedInstructorForColumn, type StoredCourseLayout, } from "../utils/layout";

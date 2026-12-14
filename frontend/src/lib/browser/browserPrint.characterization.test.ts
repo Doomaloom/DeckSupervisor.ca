@@ -1,4 +1,4 @@
-// Characterization tests: pin CURRENT behaviour of lib/browserPrint: popup creation, object-URL lifetime,
+// Characterization tests: pin CURRENT behaviour of lib/browser/browserPrint: popup creation, object-URL lifetime,
 // print timing, viewer markup and downloads.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { downloadBlob, openPdfPreview, openPdfPrintDialog, openPrintWindow } from "./browserPrint";

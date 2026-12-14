@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useCurrentSession } from "../../../../app/useCurrentSession";
-import { showAppNotice } from "../../../../lib/appNotice";
+import { showAppNotice } from "../../../../lib/browser/appNotice";
 import { openAttendancePrintWindow } from "../../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 import { formatSessionDisplayName } from "../../../../shared/session/sessionLabels";
 import type { RosterGroup } from "../types";

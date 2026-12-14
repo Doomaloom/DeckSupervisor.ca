@@ -5,7 +5,7 @@ import FullTimerTools from "./FullTimerTools.component";
 const mocks = vi.hoisted(() => ({ setCurrentTeamId: vi.fn(), clearCurrentTerm: vi.fn(), setCurrentTermKey: vi.fn(), showAppNotice: vi.fn() }));
 vi.mock("../../../app/useCurrentTeam", () => ({ useCurrentTeam: () => ({ teams: [{ id: "team", name: "Aquatics" }], currentTeamId: "", currentTeam: null, loading: false, setCurrentTeamId: mocks.setCurrentTeamId }) }));
 vi.mock("../../../app/useCurrentTerm", async (importOriginal) => ({ ...await importOriginal<object>(), useCurrentTerm: () => ({ currentTermKey: "", setCurrentTermKey: mocks.setCurrentTermKey, clearCurrentTerm: mocks.clearCurrentTerm }) }));
-vi.mock("../../../lib/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
+vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
 it("changes team scope and clears the previous term", async () => { render(<FullTimerTools />); await userEvent.setup().selectOptions(screen.getByLabelText("Team"), "team"); expect(mocks.setCurrentTeamId).toHaveBeenCalledWith("team"); expect(mocks.clearCurrentTerm).toHaveBeenCalled(); });

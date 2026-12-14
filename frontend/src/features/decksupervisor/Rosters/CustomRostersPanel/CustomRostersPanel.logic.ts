@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { extractEndTime, extractStartTime } from "../../../../lib/time";
 
-import { showAppNotice } from "../../../../lib/appNotice";
+import { showAppNotice } from "../../../../lib/browser/appNotice";
 
 import type { CustomRoster } from "../../../../types/app";
 

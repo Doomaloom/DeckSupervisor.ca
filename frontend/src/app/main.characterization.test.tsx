@@ -13,7 +13,7 @@ vi.mock("react-dom/client", () => ({ createRoot: mocks.createRoot }));
 vi.mock("./App", () => ({ default: function App() { return null; } }));
 vi.mock("./AuthContext", () => ({ AuthProvider: function AuthProvider() { return null; } }));
 vi.mock("./DayContext", () => ({ DayProvider: function DayProvider() { return null; } }));
-vi.mock("../lib/recoverStaleDeployment", () => ({ registerStaleDeploymentRecovery: mocks.recovery }));
+vi.mock("../lib/browser/recoverStaleDeployment", () => ({ registerStaleDeploymentRecovery: mocks.recovery }));
 
 const nameOf = (el: ReactElement) => (typeof el.type === "string" ? el.type : (el.type as { name?: string }).name ?? String(el.type));
 function chain(el: ReactElement): string[] {
