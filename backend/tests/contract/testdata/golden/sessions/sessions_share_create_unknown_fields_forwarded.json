@@ -1,0 +1,29 @@
+{
+  "scenario": "sessions_share_create_unknown_fields_forwarded",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/session_shares",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "favourite_colour,id,session_id,shared_by,shared_with"
+    }
+  ]
+}

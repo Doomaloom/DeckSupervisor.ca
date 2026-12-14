@@ -1,0 +1,34 @@
+{
+  "scenario": "sessions_share_today_upstream_500",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "boom\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/session_shares",
+      "query": "select=id%2Cshare_date%2Callow_roster_edits%2Csessions%28id%2Cteam_id%2Ccreated_by%2Csession_day%2Csession_season%2Csession_year%2Cstart_date%2Cend_date%2Clocation%2Csource_locations%2Csession_start_time24%2Csession_end_time24%2Cinstructors%29\u0026share_date=eq.{{VAR:TODAY}}\u0026shared_with=eq.00000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "scenario": "sessions_linkable_unicode_and_wildcards_forwarded",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"results\":[{\"echo_limit\":25,\"echo_query\":\"é%_\\\\\",\"echo_query_len\":5,\"echo_session\":\"00000000-0000-4000-8000-0000000000a1\",\"email\":\"pat@example.test\",\"first_name\":\"Pat\",\"id\":\"00000000-0000-4000-8000-0000000000d1\",\"last_name\":\"Parttime\"},{\"email\":\"partner@example.test\",\"first_name\":\"Pat\",\"id\":\"00000000-0000-4000-8000-000000000002\",\"last_name\":\"Partner\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/search_linkable_part_time_profiles",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_limit,p_query,p_session"
+    }
+  ]
+}

@@ -15,11 +15,10 @@ func sessionsScenarios() []Scenario {
 	all = append(all, sessCurrentScenarios()...)
 	all = append(all, sessUpdateScenarios()...)
 	all = append(all, sessDeleteScenarios()...)
-	for _, w := range sessWrongVerbScenarios() {
-		if strings.HasPrefix(w.Name, "sessions_create_") || strings.HasPrefix(w.Name, "sessions_mine_") || strings.HasPrefix(w.Name, "sessions_current_") || strings.HasPrefix(w.Name, "sessions_update_") || strings.HasPrefix(w.Name, "sessions_delete_") {
-			all = append(all, w)
-		}
-	}
+	all = append(all, sessShareScenarios()...)
+	all = append(all, sessShareTodayScenarios()...)
+	all = append(all, sessInstructorScenarios()...)
+	all = append(all, sessWrongVerbScenarios()...)
 	return all
 }
 
