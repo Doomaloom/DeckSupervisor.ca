@@ -54,6 +54,13 @@ type Options struct {
 	// the inventory, so a typo cannot silently leave everything with the
 	// framework.
 	LegacyPrefixes []string
+
+	// keepFrameworkWriter hands legacy handlers the framework's own response
+	// writer instead of the server's original one. Unexported and false in
+	// every real build: it exists so a test can show whether the original
+	// writer is still needed now that the handlers' body limits unwrap the
+	// writer (see limits_test.go).
+	keepFrameworkWriter bool
 }
 
 // App is a constructed candidate stack: CORS, then mux path cleaning, then an
@@ -288,14 +295,14 @@ func frameworkOptions(owned []Entry, static http.Handler, opts Options) laravel.
 			m.Global, m.Web, m.API, m.Proxies = nil, nil, nil, nil
 		},
 		Routes: laravel.Routes{Bare: func(route *routing.Router, _ *config.Config) {
-			mount(route, owned, static)
+			mount(route, owned, static, opts.keepFrameworkWriter)
 		}},
 	}
 }
 
 // mount registers every owned entry as a standard handler, then a catch-all
 // that hands every other (method, path) to the legacy static handler.
-func mount(route *routing.Router, owned []Entry, static http.Handler) {
+func mount(route *routing.Router, owned []Entry, static http.Handler, keepFrameworkWriter bool) {
 	noLimits := web.Limits{Body: web.NoLimit, Uploads: web.NoLimit, Fields: web.NoLimit, Files: web.NoLimit}
 	registered := map[string]bool{}
 	for _, e := range owned {
@@ -303,7 +310,7 @@ func mount(route *routing.Router, owned []Entry, static http.Handler) {
 	}
 	for _, e := range owned {
 		names := templateNames(e.Template)
-		h := adapt(e, names, registered, static)
+		h := adapt(e, names, registered, static, keepFrameworkWriter)
 		route.Handle(e.Method+" "+e.Template, h).Limits(noLimits).Timeout(0)
 	}
 	route.Handle("/{rest...}", static).Limits(noLimits).Timeout(0)
@@ -314,7 +321,7 @@ func mount(route *routing.Router, owned []Entry, static http.Handler) {
 // seam, restores the URL the client sent, and keeps legacy method semantics
 // for HEAD (the framework's GET patterns also answer HEAD, the legacy
 // router's do not).
-func adapt(e Entry, names []string, registered map[string]bool, static http.Handler) http.Handler {
+func adapt(e Entry, names []string, registered map[string]bool, static http.Handler, keepFrameworkWriter bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The framework hands a standard handler its own response writer. That
 		// wrapper hides the hook net/http's MaxBytesReader uses to close the
@@ -323,7 +330,7 @@ func adapt(e Entry, names []string, registered map[string]bool, static http.Hand
 		// scenario imports_csv_body_33mib). The legacy handlers get the server's
 		// writer back; the request id header the framework already put on the
 		// shared header map is removed first.
-		if raw, ok := r.Context().Value(originalWriter{}).(http.ResponseWriter); ok {
+		if raw, ok := r.Context().Value(originalWriter{}).(http.ResponseWriter); ok && !keepFrameworkWriter {
 			raw.Header().Del("X-Request-Id")
 			w = raw
 		}
