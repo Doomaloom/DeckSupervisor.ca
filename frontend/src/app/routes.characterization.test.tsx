@@ -1,0 +1,208 @@
+import { render, screen } from "@testing-library/react";
+import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
+import { MemoryRouter, Navigate } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+// Characterization tests: pin CURRENT route inventory and per-route access gates of AppRoutes (routes.tsx).
+// Expected paths, outcomes and gates are literals read from the code; the real AppRoutes is imported only to render it.
+import AppRoutes from "./routes";
+
+type Auth = { isGuest: boolean; accountType: string | null; loading: boolean; user: { id: string } | null; workflowCapabilities: { instructor: boolean; supervisor: boolean } };
+const auth = vi.hoisted(() => ({ value: null as unknown as Auth }));
+vi.mock("./AuthContext", () => ({ useAuth: () => auth.value }));
+const page = vi.hoisted(() => (name: string) => ({ default: () => <p>{name}</p> }));
+vi.mock("../shared/pages/ForgotPassword/ForgotPassword.component", () => page("ForgotPasswordPage"));
+vi.mock("../shared/pages/ResetPassword/ResetPassword.component", () => page("ResetPasswordPage"));
+vi.mock("../features/instructor/PrintPlans/PrintPlans.component", () => page("PrintPlans"));
+vi.mock("../features/instructor/ActivityLibrary/ActivityLibrary.component", () => page("ActivityLibrary"));
+vi.mock("../features/instructor/LessonPlans/LessonPlans.component", () => page("LessonPlans"));
+vi.mock("../features/instructor/InstructorHome/InstructorHome.component", () => page("InstructorHome"));
+vi.mock("../features/instructor/MyClasses/MyClasses.component", () => page("MyClasses"));
+vi.mock("../features/instructor/Attendance/Attendance.component", () => ({ default: ({ title }: { title?: string }) => <p>Attendance title={title}</p> }));
+vi.mock("../features/decksupervisor/Dashboard/Dashboard.component", () => page("DashboardPage"));
+vi.mock("../features/decksupervisor/ManageSessions/ManageSessions.component", () => page("ManageSessionsPage"));
+vi.mock("../features/decksupervisor/DeviceExport/DeviceExport.component", () => page("DeviceExportPage"));
+vi.mock("../features/decksupervisor/Print/Print.component", () => page("PrintPage"));
+vi.mock("../features/decksupervisor/Rosters/Rosters.component", () => page("RostersPage"));
+vi.mock("../features/decksupervisor/Schematic/Schematic.component", () => page("SchematicPage"));
+vi.mock("../features/decksupervisor/ReportCards/ReportCards.component", () => page("ReportCardsPage"));
+vi.mock("../features/decksupervisor/StaffNotes/StaffNotes.component", () => page("StaffNotesPage"));
+vi.mock("../features/decksupervisor/FullTimerTools/FullTimerTools.component", () => page("FullTimerToolsPage"));
+vi.mock("../features/decksupervisor/Requests/Requests.component", () => page("RequestsPage"));
+vi.mock("../shared/pages/SignIn/SignIn.component", () => page("SignInPage"));
+vi.mock("../shared/pages/Account/Account.component", () => page("AccountPage"));
+vi.mock("../features/decksupervisor/Team/Team.component", () => page("TeamPage"));
+vi.mock("../features/decksupervisor/SessionPlanning/SessionPlanning.component", () => page("SessionPlanningPage"));
+vi.mock("../features/results/Results.component", () => ({ SupervisorResults: () => <p>SupervisorResults</p> }));
+
+const on = { instructor: true, supervisor: true };
+const off = { instructor: false, supervisor: false };
+const kinds: Record<string, Auth> = {
+    loading: { isGuest: true, accountType: null, loading: true, user: null, workflowCapabilities: off },
+    guest: { isGuest: true, accountType: null, loading: false, user: null, workflowCapabilities: off },
+    // signed in, profile not resolved yet (accountType null, capabilities still false)
+    signedInNoProfile: { isGuest: false, accountType: null, loading: true, user: { id: "u" }, workflowCapabilities: off },
+    partTime: { isGuest: false, accountType: "part_time", loading: false, user: { id: "u" }, workflowCapabilities: on },
+    fullTime: { isGuest: false, accountType: "full_time", loading: false, user: { id: "u" }, workflowCapabilities: on },
+    // capability flags are not read by routes.tsx
+    fullTimeCapsOff: { isGuest: false, accountType: "full_time", loading: false, user: { id: "u" }, workflowCapabilities: off },
+    partTimeCapsOff: { isGuest: false, accountType: "part_time", loading: false, user: { id: "u" }, workflowCapabilities: off },
+};
+beforeEach(() => {
+    auth.value = kinds.fullTime;
+});
+
+// Literal inventory: path -> text rendered when the gate lets the caller through.
+const inventory: Record<string, string> = {
+    "/forgot-password": "ForgotPasswordPage",
+    "/reset-password": "ResetPasswordPage",
+    "/instructor": "InstructorHome",
+    "/instructor/my-classes": "MyClasses",
+    "/instructor/activity-library": "ActivityLibrary",
+    "/instructor/lesson-plans": "LessonPlans",
+    "/instructor/attendance": "Attendance title=Attendance",
+    "/instructor/print": "PrintPlans",
+    "/sign-in": "SignInPage",
+    "/account": "AccountPage",
+    "/team": "TeamPage",
+    "/": "DashboardPage",
+    "/manage-sessions": "ManageSessionsPage",
+    "/device-exports": "DeviceExportPage",
+    "/results": "SupervisorResults",
+    "/print": "PrintPage",
+    "/rosters": "RostersPage",
+    "/schematic": "SchematicPage",
+    "/report-cards": "ReportCardsPage",
+    "/staff-notes": "StaffNotesPage",
+    "/session-planning": "SessionPlanningPage",
+    "/requests": "RequestsPage",
+    "/full-timer-tools": "FullTimerToolsPage",
+};
+const fullTimeOnly = ["/requests", "/full-timer-tools"];
+const expectedPaths = [...Object.keys(inventory), "*"];
+
+function setup(url: string) {
+    return render(<MemoryRouter initialEntries={[url]}><AppRoutes /></MemoryRouter>);
+}
+
+describe("route inventory", () => {
+    // Enumeration: AppRoutes is a hook-free function component, so it is called directly and the returned
+    // <Routes> element's children (and nested children, if any ever appear) are walked as React elements.
+    type Found = { path: string | undefined; index: boolean; elementType: unknown; wrapped: string | null };
+    function walk(node: ReactNode, out: Found[] = []): Found[] {
+        Children.forEach(node, (child) => {
+            if (!isValidElement(child)) return;
+            const props = child.props as { path?: string; index?: boolean; element?: ReactElement; children?: ReactNode };
+            if (props.element !== undefined || props.path !== undefined || props.index !== undefined) {
+                const el = props.element;
+                const wrapper = el && typeof el.type === "function" ? (el.type as { name: string }).name : null;
+                out.push({ path: props.path, index: Boolean(props.index), elementType: el?.type, wrapped: wrapper });
+            }
+            walk(props.children, out);
+        });
+        return out;
+    }
+    const routes = () => walk((AppRoutes() as ReactElement).props.children);
+
+    it("defines exactly the expected set of paths", () => {
+        const found = routes().map((r) => r.path);
+        const missing = expectedPaths.filter((p) => !found.includes(p));
+        const extra = found.filter((p) => !expectedPaths.includes(p as string));
+        expect({ missing, extra }, "a route was added, removed or renamed in AppRoutes").toEqual({ missing: [], extra: [] });
+        expect(new Set(found).size).toBe(found.length);
+        expect(found).toHaveLength(24);
+    });
+
+    it("has no index routes, nested routes or redirects", () => {
+        const all = routes();
+        expect(all.filter((r) => r.index)).toEqual([]);
+        expect(all.filter((r) => r.elementType === Navigate)).toEqual([]);
+        // flat list: every Route is a direct child of <Routes>
+        const direct = Children.toArray((AppRoutes() as ReactElement).props.children).length;
+        expect(direct).toBe(all.length);
+    });
+
+    it("wraps exactly the two full-time routes in RequireFullTime and the wildcard comes last", () => {
+        const gated = routes().filter((r) => r.wrapped === "RequireFullTime").map((r) => r.path).sort();
+        expect(gated).toEqual(["/full-timer-tools", "/requests"]);
+        expect(routes().at(-1)?.path).toBe("*");
+    });
+});
+
+describe("route access gates", () => {
+    const open = Object.keys(inventory).filter((p) => !fullTimeOnly.includes(p));
+
+    describe.each(Object.keys(kinds))("caller kind %s", (kind) => {
+        it.each(open)("%s renders its page without any gate", (path) => {
+            auth.value = kinds[kind];
+            setup(path);
+            expect(screen.getByText(inventory[path])).toBeVisible();
+            expect(screen.queryByText("Full-time access only")).toBeNull();
+        });
+    });
+
+    it.each(fullTimeOnly)("%s renders for full-time accounts, even with capability flags off", (path) => {
+        for (const kind of ["fullTime", "fullTimeCapsOff"]) {
+            auth.value = kinds[kind];
+            const { unmount } = setup(path);
+            expect(screen.getByText(inventory[path])).toBeVisible();
+            unmount();
+        }
+    });
+
+    it.each(fullTimeOnly)("%s shows the sign-in page to guests and while auth is loading", (path) => {
+        for (const kind of ["guest", "loading"]) {
+            auth.value = kinds[kind];
+            const { unmount } = setup(path);
+            expect(screen.getByText("SignInPage")).toBeVisible();
+            expect(screen.queryByText(inventory[path])).toBeNull();
+            unmount();
+        }
+    });
+
+    it.each(fullTimeOnly)("%s shows 'Full-time access only' (no redirect) to part-time accounts", (path) => {
+        for (const kind of ["partTime", "partTimeCapsOff"]) {
+            auth.value = kinds[kind];
+            const { unmount } = setup(path);
+            expect(screen.getByRole("heading", { name: "Full-time access only" })).toBeVisible();
+            expect(screen.getByText(/only available to full-time accounts/)).toBeVisible();
+            expect(screen.queryByText(inventory[path])).toBeNull();
+            unmount();
+        }
+    });
+
+    // characterization: current behaviour, see report
+    it.each(fullTimeOnly)("%s denies a signed-in user whose profile has not resolved (accountType null) with the full-time message", (path) => {
+        auth.value = kinds.signedInNoProfile;
+        setup(path);
+        expect(screen.getByRole("heading", { name: "Full-time access only" })).toBeVisible();
+    });
+
+    it("never reads `loading`: a guest and a signed-out loading caller are indistinguishable at the route level", () => {
+        auth.value = { ...kinds.guest, loading: true };
+        setup("/requests");
+        expect(screen.getByText("SignInPage")).toBeVisible();
+    });
+
+    it.each(["/nope", "/roster", "/instructor/nope", "/requests/extra", "/results/1"])(
+        "unknown path %s renders the not-found page for every caller kind",
+        (path) => {
+            for (const kind of Object.keys(kinds)) {
+                auth.value = kinds[kind];
+                const { unmount } = setup(path);
+                expect(screen.getByRole("heading", { name: "Page not found" })).toBeVisible();
+                expect(screen.getByRole("link", { name: "Go to home page" })).toHaveAttribute("href", "/");
+                unmount();
+            }
+        },
+    );
+
+    it("matches case-insensitively and ignores a trailing slash", () => {
+        setup("/Sign-In/");
+        expect(screen.getByText("SignInPage")).toBeVisible();
+    });
+
+    it("passes the literal title 'Attendance' to the instructor attendance page", () => {
+        setup("/instructor/attendance");
+        expect(screen.getByText("Attendance title=Attendance")).toBeVisible();
+    });
+});
