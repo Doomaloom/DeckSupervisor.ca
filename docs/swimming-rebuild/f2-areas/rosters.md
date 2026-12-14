@@ -9,7 +9,7 @@ Area: `features/decksupervisor/{session-management,ManageSessions,Requests,Roste
 | `session-management/hooks/useManageSessionForm.ts` | 1,212 | 1,040 | the hook (16 `useState`, load effects, save, autosave, overlap warning) |
 | `session-management/utils/manageSessionRosterSync.ts` | - | 178 (new) | `buildAssignedInstructorMap`, `applyAssignedInstructorsToRosters`, `getRemovedCodeDependencyMessage`, `restoreEditedStudentLevels`, `refreshImportedSessionDataForSession` |
 | `Rosters/Rosters.logic.ts` | 1,011 | 928 | `useRostersLogic` (part-time view and the full-time workflow) |
-| `Rosters/fullTimeStorage.ts` | 71 | 102 | adds `StoredFullTimeRosters`, `getFullTimeRostersStorageKey`, `saveStoredFullTimeRosters` |
+| `Rosters/fullTimeStorage.ts` | 74 | 102 | adds `StoredFullTimeRosters`, `getFullTimeRostersStorageKey`, `saveStoredFullTimeRosters` |
 | `Rosters/fullTimeRosterItems.ts` | - | 61 (new) | `FullTimeRosterItem`, `FullTimeRequestDraft`, `emptyFullTimeRequestDraft`, `convertClassRosterToItem` |
 | `Rosters/fullTimePlanning.ts` | 752 | 4 | barrel: `export *` of the four modules below |
 | `Rosters/planning/normalizeStoredState.ts` | - | 123 (new) | reason options, empty day assignments, assignment and request-entry normalisers |
