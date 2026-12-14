@@ -73,7 +73,7 @@ Typed by the re-exported signatures themselves; adding a name means editing this
 
 ## Proposal: splitting `lib/sessionPlanner.ts` (1,855 lines; not done now)
 
-`lib/sessionPlanner.ts` mixes parsing, normalisation, persistence, merging, mutation helpers, save-state and presentation helpers. It imports only `lib/` helpers and `types/planner`, so the split is mechanical (whole functions, byte-identical, `lib/sessionPlanner.ts` kept as a re-export barrel until consumers move, then removed). Proposed modules under `lib/sessionPlanner/`:
+`lib/sessionPlanner.ts` mixes parsing, normalisation, persistence, merging, mutation helpers, save-state and presentation helpers. It imports only `lib/` and `shared/csv` helpers and `types/planner`, so the split is mechanical (whole functions, byte-identical, `lib/sessionPlanner.ts` kept as a re-export barrel until consumers move, then removed). Proposed modules under `lib/sessionPlanner/`:
 
 | Module | Contents (current line ranges) |
 |---|---|
