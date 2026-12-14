@@ -12,7 +12,7 @@ Tools: Chromium 159.0.8154.58; pdftoppm 26.11.0 (the existing record used 26.05.
 - All 46 page hashes of the current render equal `reviewed_69061f9_png_sha256` in the CSV, and all 46 historical hashes equal `historical_c315c45_png_sha256`.
 - Every one of the 46 pages fails the historical thresholds (SSIM >= 0.98 and RMSE <= 0.05), as the record says. Values match the CSV to the printed precision.
 
-Evidence: `/home/frank/Documents/rec-tec/.swimming-worktrees/evidence/m1-attendance-review/` (`run1/`, `run2/` PDFs, `run1.log`, `run2.log`, `exit.txt`, `png/run1`, `png/run2`, `png/hist`, `hashes.tsv`). `hashes.tsv` sha256 = `109be2627538383780d1674c0372c8ffa53e12acd08d8635f1b59ccd37035873`; it holds per page the current and historical PNG sha256, CSV match flags, token counts and SSIM/RMSE.
+Evidence: `<worktrees>/evidence/m1-attendance-review/` (`run1/`, `run2/` PDFs, `run1.log`, `run2.log`, `exit.txt`, `png/run1`, `png/run2`, `png/hist`, `hashes.tsv`). `hashes.tsv` sha256 = `109be2627538383780d1674c0372c8ffa53e12acd08d8635f1b59ccd37035873`; it holds per page the current and historical PNG sha256, CSV match flags, token counts and SSIM/RMSE.
 
 ## Verification of the 46-row record
 

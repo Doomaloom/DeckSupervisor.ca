@@ -6,7 +6,7 @@ Coordinator record for the seven-milestone assignment in [the agent handoff](../
 
 - **Review branch.** `swimming-rebuild`, created from `develop` at `69061f96b7265046209a200e857f344b7dadaed4` on 13 December 2026. The guide names `codex/swimming-rebuild`. The owner chose `swimming-rebuild`.
 - **Tablet.** `../rec-tablet` at `a202064`, read-only. Worker worktrees reach it through a symlink.
-- **Worktrees.** `/home/frank/Documents/rec-tec/.swimming-worktrees/<name>`, one branch each, named `sr/<milestone>-<task>`. The three existing worktrees under `.implementation-worktrees/` are unrelated and untouched.
+- **Worktrees.** `<worktrees>/<name>` (a folder named `.swimming-worktrees` beside the repository), one branch each, named `sr/<milestone>-<task>`. The three existing worktrees under `.implementation-worktrees/` are unrelated and untouched.
 - **Planning files.** Guide, audits and revised plans matched the supplied archive byte for byte. `python3 docs/architecture/build.py --check` passed (10 chapters, 113 sections). D1-D34 present.
 - **Tools.** Node 26.14.0, npm 11.21.3, Go 1.27.4, Python 3.14.10, PostgreSQL 18.7, Chromium 159.0.8154.58, Poppler 26.11.0, ImageMagick 7.1.2-36.
 
@@ -64,7 +64,7 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | Go build, test | Passed. 11 packages with tests. |
 | Go vet | Seven loop-variable captures in `tasks/extract_classes_test.go`. |
 | `scripts/test-rls.sh` | Passed, including the injected rollback failure. |
-| Print, two runs each | `marking-all` 7 PDFs and 14 pages, `completed-all` 23 and 47, `paired` 1 and 2, `odd` 1 and 4, `covers` 1 and 4, lesson plans 8 and 22. Every page identical between runs at 144 dpi. |
+| Print, two runs each | `marking-all` 7 PDFs and 8 pages (an earlier version of this line said 14), `completed-all` 23 and 47, `paired` 1 and 2, `odd` 1 and 4, `covers` 1 and 4, lesson plans 8 and 22. Every page identical between runs at 144 dpi. |
 | Default attendance target | 23 PDFs, 46 pages, identical between runs. Historical comparison fails on all 46 pages (exit 46), recorded as historical. |
 | Generators | Both ran with no tracked or untracked changes. |
 
@@ -94,6 +94,7 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | F0 printing | `sr/m2-f0-printing` | Ten new test files | `9987a3b` `fc8c21e` `f6cf6a0` `73558f6` `c37567d` `bd69973` | `d6bdd7e` | 171 tests. tsc 0, Vitest 1711 in 184 files after merge. `fc8c21e` had a type error fixed by `f6cf6a0`. |
 | B1 imports, custom rosters, instructor | `sr/m2-contract-imports` | imports family files | `d23ff2c` `2642452` `7eafeb9` `68a5410` `76650a6` | `6feeb83` | 9 pairs, 709 goldens. **100 of 100 pairs covered**, about 3,950 goldens. |
 | F0 edits and sync | `sr/m2-f0-edits` | Five new test files | `a59868c` `ca666a3` `461c6fd` `c377a53` `91a5bbf` `40009bc` `b0b0935` | `970fd02` | 179 tests. tsc 0, Vitest 1891 in 189 files after merge. |
+| B2 step 1, Go toolchain | `sr/m4-b2-toolchain` | `backend/go.mod`, `backend/Dockerfile`, `docs/swimming-rebuild/b2-toolchain.md` | `b368783` `f3af256` `52064c0` | `2c08f10` | `go 1.27`, builder 1.27.4. No dependency moved, no source edit, every golden unchanged. Build, vet and tests pass after merge. Image build unverified (no Docker). One contract test (`res_live_session_bytes_boundary`) can time out under the race detector on a loaded machine; it did so before the upgrade too. |
 | Baseline record | `sr/m2-baseline-record` running | | | | |
 
 ### Follow-up from the logging fix
@@ -180,6 +181,25 @@ Notes from the review of the corrected back, none blocking under D34:
 - A retried results write after a lost answer is a new operation with a new ID at base revision 0, so the server cannot treat it as a replay. A class re-read can hide a later tap until the next refresh. A results load is all or nothing. A 403 on refresh leaves earlier data on screen. (Milestone 6; these bear on the results acceptance cases)
 - A slow custom roster load can overwrite a newer saved list. A swimmer name with no letters or digits shows as saved but sends nothing. A class level change overwrites a swimmer edit confirmed just before it in the cache. (Milestone 6)
 - Switching accounts leaves the previous account's names in browser storage under its own scoped key; the new account does not read them. (Milestone 5 privacy lifecycle decides clearing)
+
+### Independent review of milestones 1 and 2 at `33f0ef1`
+
+Verdict: ready with fixes. No blocker. Notes: `<worktrees>/evidence/m2-review/notes.md`. The reviewer confirmed the non-test changes are legitimate repairs, no assertion was lost from the browser scripts, the historical fixtures and thresholds are untouched, no secret or real personal data is in the diff, every worker commit is an ancestor, and all 100 claimed pairs are hit by a named scenario.
+
+| Finding | Action |
+| --- | --- |
+| Stateful contract tests bypass the target list, so a candidate server would not be exercised by them; four device share pairs have success cases only there | Fix after the B2 constructor merges (same file) |
+| Planner scenarios predict generated codes by swapping the process random source | Fix now: capture from responses |
+| No way to run the suite against an external candidate binary | Fix after the B2 constructor merges |
+| Header comparison is an allowlist, so extra headers pass unseen | Fix now |
+| No end-to-end control proving a changed handler fails the scenarios | Fix now |
+| Coverage completeness and claim-to-scenario match are not asserted directly; README stale | Fix now |
+| 106 goldens carry Go library text or internal addresses | Mark as frozen defects so they change only deliberately |
+| Local paths in two tracked documents | Fixed in this commit |
+| Coordinator commit `afe2ed3` changed shared test logic without independent review | Covered by the hardening review |
+| Timing rows, clock-dependent expiry, some size rows and CORS for test hosts not covered | Logged; clock injection belongs to B2, the rest to B3 and B5 |
+| Routes test walks the element tree and will break on lazy routes; 137 path-based mocks | Passed to the frontend refactor workers |
+| All commits carry one author name, so preserved authorship cannot be verified beyond the co-author trailers | Noted for the final report |
 
 ## Coordinator decisions made without the owner
 
