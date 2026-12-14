@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { PlannerCallStatus, PlannerClass } from "../../../../types/app";
+import type { PlannerCallStatus, PlannerClass } from "../../../../types/planner";
 
 import { plannerCallStatusOptions } from "../../../../lib/sessionPlanner";
 

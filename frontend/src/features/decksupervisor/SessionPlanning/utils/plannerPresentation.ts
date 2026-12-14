@@ -2,7 +2,7 @@ import { getPlannerClassCapacityBand } from "../../../../lib/sessionPlanner";
 import { extractEndTime, extractStartTime, getRunningMinutes, } from "../../../../lib/time";
 import { timeToMinutes } from "../../../../shared/schedule/time";
 import { SESSION_DAY_LABELS, SESSION_DAY_ORDER, } from "../../../../shared/session/sessionDays";
-import type { PlannerClass, PlannerClassStatus } from "../../../../types/app";
+import type { PlannerClass, PlannerClassStatus } from "../../../../types/planner";
 
 export const PLANNER_SLOT_HEIGHT_REM = 3.4;
 

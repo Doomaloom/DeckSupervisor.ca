@@ -1,4 +1,4 @@
-import type { PlannerCallRecordUpdate, PlannerClass, PlannerParticipant, PlannerParticipantCallRecord } from "../../../../types/app";
+import type { PlannerCallRecordUpdate, PlannerClass, PlannerParticipant, PlannerParticipantCallRecord } from "../../../../types/planner";
 
 import type { PlannerAlternativeGroups } from "../../../../lib/sessionPlanner";
 

@@ -1,6 +1,6 @@
-import type { PlannerCallStatus } from "../../../../types/app";
+import type { PlannerCallStatus } from "../../../../types/planner";
 
-import type { PlannerClass, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord, } from "../../../../types/app";
+import type { PlannerClass, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord } from "../../../../types/planner";
 
 import { dayNames } from "../utils/plannerPresentation";
 

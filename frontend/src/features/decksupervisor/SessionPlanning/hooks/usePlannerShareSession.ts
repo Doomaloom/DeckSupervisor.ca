@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Location, NavigateFunction } from "react-router-dom";
 import { getStoredItem, removeStoredItem, setStoredItem, } from "../../../../lib/browserStorage";
 import { closePlannerShare, createPlannerShare, fetchPlannerShare, joinPlannerShare, leavePlannerShare, updatePlannerShareDetails, } from "../../../../lib/serverApi";
-import type { PlannerDataset, PlannerShareSession } from "../../../../types/app";
+import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
 
 const SHARE_NAME_STORAGE_KEY = "plannerShareDisplayName";
 const SHARE_LOCATION_OVERRIDES_STORAGE_KEY = "plannerShareLocationOverrides";

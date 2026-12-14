@@ -1,6 +1,6 @@
 // Synthetic fixtures shaped like the Go import endpoint's JSON (backend/internal/services/plannerimport,
 // TestAnalyzeReconcilesExactSchemas). All names, phones and emails are fake.
-import type { PlannerDataset } from "../../../../types/app";
+import type { PlannerDataset } from "../../../../types/planner";
 
 export const CLASS_SPLASH_1 = "00450001|Mo|04:00 pm - 04:30 pm|test pool|spring|2026";
 export const CLASS_SPLASH_2 = "00450002|Mo|04:30 pm - 05:00 pm|test pool|spring|2026";

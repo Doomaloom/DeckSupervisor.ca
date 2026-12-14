@@ -1,4 +1,4 @@
-import type { PlannerCallStatus } from "../../../../types/app";
+import type { PlannerCallStatus } from "../../../../types/planner";
 
 import { dayNames } from "../utils/plannerPresentation";
 import { PlannerCallModalProps, usePlannerCallModalLogic } from "./PlannerCallModal.logic";

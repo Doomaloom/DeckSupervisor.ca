@@ -5,7 +5,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlannerDataset, PlannerShareSession } from "../../../../types/app";
+import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
 import { useSessionPlanningLogic } from "../SessionPlanning.logic";
 import { usePlannerShareSession } from "./usePlannerShareSession";
 

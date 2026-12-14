@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PlannerClass, PlannerDataset } from "../types/app";
+import type { PlannerClass, PlannerDataset } from "../types/planner";
 import { updatePlannerClassMove } from "./sessionPlanner";
 
 function makeClass(overrides: Partial<PlannerClass> = {}): PlannerClass {
