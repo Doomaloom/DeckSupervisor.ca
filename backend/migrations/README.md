@@ -545,3 +545,79 @@ overlap is proven by `pg_stat_activity` showing the second session waiting on a 
 Foundation edits needed (kept as a patch, not committed): `t01_10_catalog.sql` (57 more EXECUTE lines,
 function count 167 to 224, `session_notes` excluded from the framework-table regex) and `scripts/test-schema.sh`
 (runner lines for the three new shell scripts).
+
+## Results and tablet block (0300–0399)
+
+Owner: M5-5. Re-creates the old `result_*` model on the new sessions, classes, coverage and predicates. The wire shapes of the five RPCs are kept; the authority behind them is stricter.
+
+| File | Contents |
+| --- | --- |
+| 0300_result_tables | ten tables (`result_datasets`, `_courses`, `_enrollments`, `_aliases`, `_grants`, `_records`, `_history`, `_operations`, `_conflicts`, `_curriculum`), RLS enabled and forced, every privilege revoked, no policy, no delete or truncate, append-only history, receipts and curriculum, a grant guard (never changes, a revoked grant is final) |
+| 0301_result_curriculum | the two frozen catalog versions (716 rows) |
+| 0310_result_helpers | `app_private` helpers: live grant check, token lookup, lock chain, supervisor and class access, validation |
+| 0320_result_rpcs | `result_registry`, `result_apply`, `result_snapshot`, `result_admin`, `result_mint` |
+| 0330_result_invalidation | triggers on `session_instructors`, `classes`, `coverage_requests`, `sessions` that revoke the grants that rested on the changed work |
+| 0350_result_grants | EXECUTE: registry and admin to authenticated; apply and snapshot to authenticated and service_role; mint to service_role only |
+
+### How the Go API calls it
+
+A tablet authenticates with a grant token, not with a login. The Go API, as service_role, calls `public.result_apply(session, op, upload_token)`, `public.result_snapshot(session, class, read_token)` and, for a signed-in minter, `public.result_mint(session, creator_account, body)`. Signed-in website users call registry, admin, apply and snapshot as themselves, with no token. A token never opens anything alone. At every use the grant must be unexpired, unrevoked, and its holder must still hold the work through `class_assigned`, `coverage_in_force` or `can_open` (link stamp, coverage request, archive, ban and confirmation included), and its creator must still be a supervisor of the session or the holder. Tokens are stored as SHA-256 hex and never appear in plain text or audit rows. A presented token from a signed-in caller is refused.
+
+Every refusal of authority is `42501 'not allowed'`, whatever was unknown or forbidden. A stale revision is NOT an error: the call succeeds and returns `status: pending_review, reason: revision_conflict` and stores a conflict. Writes to an archived session fail with `55000`. Transient errors (40001, 40P01, 55P03, 57014, 53xx, 57Pxx, XXxxx) inside an apply are re-raised so the client can retry; they are never stored as a rejection.
+
+`result_is_service()` reads `current_setting('role')`. The Go API must therefore call the token RPCs (`result_apply`, `result_snapshot` with a token, `result_mint`) as the database role `service_role`: through PostgREST with the service key, or with `SET LOCAL ROLE service_role` inside the transaction of each call. It must never attach a user's `sub` claim to such a call (a call that carries a user identity is a website call, and a presented token from a signed-in caller is refused).
+
+### Creator authority through coverage
+
+A grant minted by a supervisor who holds that authority through accepted supervisor coverage (and who is neither the holder nor the session's responsible supervisor) records that request in `creator_coverage_request_id`. It is honoured only while THAT request keeps the creator a supervisor of the session (the live check calls `coverage_in_force` for exactly that request), so a later coverage of his never revives it. The end, cancellation or revocation of the request revokes the grant by trigger. A designation that merely expires fires nothing: the live check refuses. A renewal is a NEW designation row, and replacing the session's supervisor revokes the grants by trigger, so a renewed designation does not revive a grant. For a grant minted by the responsible supervisor, the live check is `can_open_supervisor`; if that person's staff record is deactivated and later reactivated, the grant is refused meanwhile and works again afterwards, unless the replacement or an archive revoked it in between (OPEN point, owner decision: whether a deactivation should revoke such grants for good).
+
+### Bounds and stored growth
+
+| What | Bound | Over the bound |
+| --- | --- | --- |
+| stored invalid-operation receipts | 200 per grant, 200 per website account and session, 2000 per session | uniform `42501`, nothing stored (valid operations are unaffected) |
+| revisions of one record | 1000 for devices and instructors; the session's supervisor (correction, resolve, tombstone) may go to a hard 1200; one grant adds at most 300 revisions to one record | uniform `42501` |
+| UNRESOLVED conflicts | 5000 per session, 500 per grant, 500 per website account and session (resolving frees room) | uniform `42501` for the caller at its own cap only; other callers still work |
+
+A `42501` on an apply therefore does not mean the grant is dead: it can also be the caller's own cap (conflicts, rejections, revisions of one record). A client should check the grant with a snapshot read before it discards the token. A supervisor resolves conflicts to free room.
+| active grants of one session | 1000 | `22023 too many active grants` |
+| one operation | 16 KiB of JSON; `recordId` 80, `curriculumVersion` 64, `skillId` 64 characters; `createdAt` and `submittedAt` match an anchored ISO-8601 pattern | stored as a rejected receipt (hash only, counts toward the cap above) |
+| one registry call | 16 MiB of JSON text; 200 courses, 500 swimmers per course; at most 100000 enrollments per session over all calls | `Registry too large` / `Registry grew too large` / `Invalid registry` |
+| one alias reconciliation | 1 KiB | `Registry too large` |
+| one mint call | 2 MiB; 50 courses, 1000 enrollments | `Mint body too large` / `Invalid roster` |
+
+Retention is an OPEN owner decision: nothing is ever deleted (history, receipts, conflicts, grants), so the rows above only grow within these bounds. A retention rule (archive then purge after N years) needs an owner decision and a contract amendment.
+
+### Source ids and the tablet match key
+
+`source_id` accepts only the real shapes (CHECK constraints on `result_courses`, `result_enrollments`, and the same function in `result_registry`: `app_private.result_source_id_ok`). A swimmer id is a uuid (either case). A course id is `session:<uuid>:course:<code>` with a code of `[A-Za-z0-9-]`, 1 to 48 characters; a code with 7 or more digits (separators removed) is refused unless it is digits only and at most 8 long (so `004201` passes, `416-555-0100` and `A1234567` do not). Names, emails and phone numbers cannot get in by shape. What the real producers send: the website builds a course id as `session:<session id>:course:<code>` with a database session uuid (`resultRegistry.ts`, `exportPackage.ts`; codes such as `004201`) and a swimmer id as `crypto.randomUUID()`; the tablet only echoes both. Both fit. Only TEST fixtures use a non-uuid session part (`session:s1:course:004201` in the website's `deviceIdentity.characterization.test.ts`, `session:export-test-session:course:004201` in the website's `deviceExportFixtures.ts` and the tablet's `testdata/decksupervisor/*.json`): such ids would be refused by this schema, but no production path produces them.
+
+`result_aliases.match_key` is a carried-over tablet-contract field: the client builds it as an unsalted SHA-256 of course source id, name and phone. It is a dictionary-reversible pseudonym of a name and a phone number, which conflicts with the privacy rule; it is left as the contract has it and awaits an owner decision.
+
+### Other notes
+
+- `operation_id_reused` confirms that an operation id exists in the session. It is returned only to a caller who is authorised for the class of the stored receipt (website outcomes included, for the supervisor); for any other class the answer is the uniform denial.
+- All result RPCs of one session serialise on one advisory lock (`hashtextextended(session)`): one slow result call delays every other result call of that session, and a session cannot be written to by two devices at once. This is what makes races with revocation, unlink and the end of coverage serialise.
+- A responsible supervisor can still read the snapshot, the grants and the class list of an ARCHIVED session (read-only history); instructors and devices cannot. No write is possible once archived (apply, registry, resolve, mint refuse with 55000 or the uniform denial; all grants are revoked by the archive).
+- The `result_*` tables are the tablet-contract id space (course and enrollment ids as the tablet knows them). Another block defines `curriculum_versions`/`curriculum_skills` and `enrolments`/`enrolment_aliases`; how they relate to `result_curriculum`, `result_enrollments` and `result_aliases` is an open design point for the coordinator.
+- The identity rehearsal lists `result_curriculum` (seeded, 716 rows) as a table that must hold zero rows; it is reference data and the coordinator adds it to the reference list in `backend/rehearsal/checks.py` at merge.
+
+### Wire shapes that changed
+
+- Denials are the uniform `42501 'not allowed'` instead of the bare insufficient_privilege text.
+- `result_mint` accepts an optional `holderId` (a covering account); unknown mint keys are refused.
+- Writes to an archived session fail with `55000`.
+- Source ids must have the real shapes (see above); an instructor sending another class's enrollment gets the uniform denial instead of a stored rejection.
+- Stored `updatedAt` comes from `app_private.clock()`.
+- Apply re-raises transient errors (above).
+- A grant is bound to a holder; reinstating the old binding never revives a grant.
+
+### Decisions a product owner might disagree with
+
+- A grant is final once revoked, including by an automatic revocation: relinking the same instructor needs a new grant.
+- A banned or unconfirmed creator or holder suspends the grant; lifting the ban makes it work again.
+- Programmer oversight alone gives no results access (supervisor tools only).
+
+### Tests
+
+`t05_10_catalog`, `t05_20_basic_port`, `t05_30_audit_port`, `t05_40_outcomes_port`, `t05_50_live_authority`, `t05_60_review_fixes`, plus `t05_negative_controls.sh`, `t05_concurrency.sh` and `t05_upgrade.sh`. The old file's assertions are mapped one by one in the M5-5 assertion map.

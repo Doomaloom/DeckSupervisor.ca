@@ -125,7 +125,7 @@ FOUNDATION_TABLES = {  # may hold rows after the import (reference data, identit
     "app_meta", "roles", "programs", "program_roles", "centres", "centre_pools", "families",
     "family_centres", "profiles", "account_roles", "identity_import_runs", "staff",
     "staff_identity_links", "staff_identity_link_holds", "admin_setup", "audit_events",
-    "curriculum_versions", "curriculum_skills",
+    "curriculum_versions", "curriculum_skills", "result_curriculum",
 }
 MARKER_PLACES_ALLOWED = {"public.staff.display_name", "public.profiles.email", "auth.users.email"}
 

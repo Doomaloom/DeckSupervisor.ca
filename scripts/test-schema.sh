@@ -378,6 +378,24 @@ elif [ "$run_negative" -eq 1 ]; then
   else
     fail "concurrency (content block)" "$root/concurrency4.log"
   fi
+  if bash "$tests_dir/t05_negative_controls.sh" --host "$root" --port "$port" >"$root/negative5.log" 2>&1; then
+    n=$(grep -c '^PASS' "$root/negative5.log" || true)
+    passes=$((passes + n)); summary PASS "negative controls (results block): $n guards each made a named test fail when weakened"
+  else
+    fail "negative controls (results block)" "$root/negative5.log"
+  fi
+  if bash "$tests_dir/t05_concurrency.sh" --host "$root" --port "$port" >"$root/concurrency5.log" 2>&1; then
+    n=$(grep -c '^PASS' "$root/concurrency5.log" || true)
+    passes=$((passes + n)); summary PASS "concurrency (results block): $n checks"
+  else
+    fail "concurrency (results block)" "$root/concurrency5.log"
+  fi
+  if bash "$tests_dir/t05_upgrade.sh" --host "$root" --port "$port" >"$root/upgrade5.log" 2>&1; then
+    n=$(grep -c '^PASS' "$root/upgrade5.log" || true)
+    passes=$((passes + n)); summary PASS "upgrade (results block): $n checks"
+  else
+    fail "upgrade (results block)" "$root/upgrade5.log"
+  fi
 fi
 
 elapsed=$(( $(date +%s) - started ))

@@ -202,6 +202,30 @@ select t_support.eq((
     'app_private.shifts_guard ',
     'app_private.text_has_contact ',
     'app_private.valid_lesson_workout ',
+    'app_private.uuid_or_null ',
+    'app_private.result_denied ',
+    'app_private.result_is_service ',
+    'app_private.result_lock_chain ',
+    'app_private.result_supervisor ',
+    'app_private.result_class_access ',
+    'app_private.result_grant_live ',
+    'app_private.result_use_grant ',
+    'app_private.result_validate ',
+    'app_private.result_no_delete ',
+    'app_private.result_no_truncate ',
+    'app_private.result_append_only ',
+    'app_private.result_grants_guard ',
+    'app_private.result_revoke_grants ',
+    'app_private.result_entry_changed ',
+    'app_private.result_class_changed ',
+    'app_private.result_coverage_changed ',
+    'app_private.result_session_changed ',
+    'app_private.result_source_id_ok ',
+    'public.result_registry a',
+    'public.result_admin a',
+    'public.result_apply as',
+    'public.result_snapshot as',
+    'public.result_mint s',
     'public.accept_coverage a',
     'public.archive_session a',
     'public.assign_session_supervisor a',
@@ -282,7 +306,7 @@ select t_support.eq((
     'public.update_session a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  224::bigint, 't01_catalog function count 224 (167 before the content block plus its 57) = contract 44 + 3 recovery functions + 36 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
+  248::bigint, 't01_catalog function count 248 (167 before the content block, plus its 57, plus 24 of the results block) = contract 44 + 3 recovery functions + 36 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (
