@@ -1,4 +1,4 @@
-import type { CustomRoster, Student } from "../types/app";
+import type { CustomRoster, Student } from "../../types/app";
 
 type ResolveResponse = {
     rosters: CustomRoster[];

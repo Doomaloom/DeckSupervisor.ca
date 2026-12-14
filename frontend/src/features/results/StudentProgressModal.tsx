@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import {ActionButton,ModalShell,Select,TextInput} from '../../general-components';
-import type * as api from '../../lib/resultsApi';
+import type * as api from '../../lib/api/results';
 import {criterionNameFor,skillNameFor} from '../../workflows/swimming/curriculum/results/translate';
 import {describeOutcome} from './outcomes';
 

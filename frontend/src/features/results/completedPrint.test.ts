@@ -4,7 +4,7 @@ import previous from '../../workflows/swimming/curriculum/results/curriculum-pre
 import migration from '../../workflows/swimming/curriculum/results/curriculum-migration.json';
 import {buildBatch,buildCompletedClass,buildReportCardClass,buildReportCards} from './completedPrint';
 import {CURRENT_CURRICULUM_VERSION as NEW,PREVIOUS_CURRICULUM_VERSION as OLD} from '../../workflows/swimming/curriculum/results/translate';
-import type {ResultRecord,Results} from '../../lib/resultsApi';
+import type {ResultRecord,Results} from '../../lib/api/results';
 
 const LEVEL='Splash1',DATE='2026-09-04';
 const oldSkills=Object.keys(previous.skills).filter(id=>id.startsWith(`${LEVEL}:`));

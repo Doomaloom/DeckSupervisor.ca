@@ -1,6 +1,6 @@
 import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {NEXT_LEVEL} from '../../workflows/swimming/curriculum/progression/levelProgression';
-import type {ResultOperation,ResultRecord} from '../../lib/resultsApi';
+import type {ResultOperation,ResultRecord} from '../../lib/api/results';
 import type {FixContext} from './oddities';
 import {levelName,levelPassed,recommendedLevel,type Outcome} from '../../workflows/swimming/curriculum/progression/outcome';
 

@@ -3,7 +3,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Card,PageShell,ActionButton,Notice,Select} from '../../general-components';
 import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
 import {useAuth} from '../../app/AuthContext';
-import * as api from '../../lib/resultsApi';
+import * as api from '../../lib/api/results';
 import {getScopedKey} from '../../lib/storage/storageScope';
 import {loadExportCourses,loadRegistry,saveRegistry,newRegistry,recoverRegistry,courseSourceId,type ExportCourse} from './adapters/deviceExport';
 import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,type LocalIdentity} from './identity';

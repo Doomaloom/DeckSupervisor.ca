@@ -4,7 +4,7 @@ import {
     deleteRosterStudentLevelEdit,
     setRosterClassLevel,
     upsertRosterStudentLevelEdit,
-} from "../../../../lib/rosterEditsApi";
+} from "../../../../lib/api/rosterEdits";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { formatLevelName } from "../../../../shared/levels/formatLevelName";
 import type { Student } from "../../../../types/app";

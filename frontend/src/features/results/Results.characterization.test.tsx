@@ -9,8 +9,8 @@ import { session as exportSession } from "../../test/deviceExportFixtures";
 import { setStorageScope } from "../../lib/storage/storageScope";
 
 const mocks = vi.hoisted(() => ({ registry: vi.fn(), results: vi.fn(), grants: vi.fn(), roster: vi.fn() }));
-vi.mock("../../lib/resultsApi", async (original) => ({
-    ...(await original<typeof import("../../lib/resultsApi")>()),
+vi.mock("../../lib/api/results", async (original) => ({
+    ...(await original<typeof import("../../lib/api/results")>()),
     fetchResultRegistry: mocks.registry,
     fetchResults: mocks.results,
     fetchResultGrants: mocks.grants,

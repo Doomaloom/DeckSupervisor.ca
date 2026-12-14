@@ -11,7 +11,7 @@ import { courseSourceId, studentMatchKey } from "../decksupervisor/DeviceExport/
 import { installLocalStorage } from "../../test/storage";
 import { setStorageScope } from "../../lib/storage/storageScope";
 import { CURRENT_CURRICULUM_VERSION } from "../../workflows/swimming/curriculum/results/translate";
-import type { ResultRecord, ResultRegistry, Results } from "../../lib/resultsApi";
+import type { ResultRecord, ResultRegistry, Results } from "../../lib/api/results";
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn(), popup: vi.fn(), print: vi.fn(), cards: vi.fn() }));
 vi.mock("../decksupervisor/DeviceExport/services/loadExportCourses", () => ({ loadExportCourses: mocks.roster }));

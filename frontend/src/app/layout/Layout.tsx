@@ -24,7 +24,7 @@ import { useCurrentSession } from "../useCurrentSession";
 import { useCurrentTeam } from "../useCurrentTeam";
 import { useCurrentTerm } from "../useCurrentTerm";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
-import { resolveCustomRosters } from "../../lib/customRostersApi";
+import { resolveCustomRosters } from "../../lib/api/customRosters";
 import { cleanupLegacyInstructorPdfCache } from "../../lib/cache/migrations/legacyInstructorPdfCacheCleanup";
 import { fetchSchematic } from "../../lib/serverApi";
 import { onStorageScopeChanged } from "../../lib/storage/storageScope";

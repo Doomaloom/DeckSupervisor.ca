@@ -34,10 +34,10 @@ vi.mock("../lib/serverApi", () => ({
     createSession: mocks.createSession,
     fetchSchematic: mocks.fetchSchematic,
 }));
-vi.mock("../lib/rosterPrintUpdates", () => ({ trackUploadedRosters: mocks.trackUploadedRosters }));
+vi.mock("../lib/api/rosterPrintUpdates", () => ({ trackUploadedRosters: mocks.trackUploadedRosters }));
 vi.mock("../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
-vi.mock("../lib/reportCardSync", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../lib/reportCardSync")>()),
+vi.mock("../lib/api/reportCardSync", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../lib/api/reportCardSync")>()),
     syncReportCardsForDay: mocks.syncReportCardsForDay,
 }));
 vi.mock("./csv-import/CsvSessionImportModal", () => ({

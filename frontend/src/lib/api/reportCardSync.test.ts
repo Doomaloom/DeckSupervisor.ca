@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import type { Student } from "../types/app";
+import type { Student } from "../../types/app";
 
 const syncReportCards = vi.hoisted(() => vi.fn());
-vi.mock("./serverApi", () => ({ syncReportCards }));
+vi.mock("../serverApi", () => ({ syncReportCards }));
 
 import { applySchematicAssignments, hasSavedSchematicAssignments, syncReportCardsForDay } from "./reportCardSync";
 

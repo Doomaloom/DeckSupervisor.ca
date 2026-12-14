@@ -1,5 +1,5 @@
 import { request } from "../http/request";
-import type { RosterClassHash, RosterPrintUpdate } from "../rosterPrintUpdates";
+import type { RosterClassHash, RosterPrintUpdate } from "./rosterPrintUpdates";
 import type { ClassRoster } from "../../types/app";
 
 export function syncRosterClassHashes(sessionId: string, classes: ClassRoster[]) {

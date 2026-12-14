@@ -19,8 +19,8 @@ const mocks = vi.hoisted(() => ({
     current: { session: null as unknown, loading: false },
     instructor: { session: undefined as unknown, sessionId: "", loading: false, classes: [] as { id: string }[] },
 }));
-vi.mock("../lib/resultsApi", async (original) => ({
-    ...(await original<typeof import("../lib/resultsApi")>()),
+vi.mock("../lib/api/results", async (original) => ({
+    ...(await original<typeof import("../lib/api/results")>()),
     fetchResultRegistry: mocks.registry,
     fetchResults: mocks.results,
     fetchResultGrants: mocks.grants,

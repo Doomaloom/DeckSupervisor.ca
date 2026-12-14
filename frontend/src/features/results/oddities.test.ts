@@ -4,7 +4,7 @@ import curriculum from '../../workflows/swimming/curriculum/results/curriculum.j
 import previous from '../../workflows/swimming/curriculum/results/curriculum-previous.json';
 import {PREVIOUS_CURRICULUM_VERSION as OLD} from '../../workflows/swimming/curriculum/results/translate';
 import {reportCardMarks} from '../../workflows/swimming/report-cards/reportCards';
-import type {ResultRecord} from '../../lib/resultsApi';
+import type {ResultRecord} from '../../lib/api/results';
 import {attemptSucceeds,equivalentCriteriaGroups,findOddities,normalizeCriterion,loadIgnoredOddities,planOddityFix,saveIgnoredOddities,TIMED_SKILLS,type FixContext} from './oddities';
 
 const V=curriculum.version,CLASS='c1',ENR='e1',LEVEL='LittleSplash3',S10='LittleSplash3:10',S11='LittleSplash3:11',RK10=`${S10}:3`,RK11=`${S11}:3`;

@@ -46,7 +46,7 @@ import { fetchCsvAnalyze } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
-import { trackMatchedSessionRosters } from "../../../lib/rosterPrintUpdates";
+import { trackMatchedSessionRosters } from "../../../lib/api/rosterPrintUpdates";
 
 export type FullTimeRosterItem = {
     day: string;

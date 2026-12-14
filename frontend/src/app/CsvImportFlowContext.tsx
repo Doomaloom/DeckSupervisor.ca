@@ -19,7 +19,7 @@ import {
     hasSavedSchematicAssignments,
     type SavedSchematicAssignments,
     syncReportCardsForDay,
-} from "../lib/reportCardSync";
+} from "../lib/api/reportCardSync";
 import {
     createSession,
     fetchCsvAnalyze,
@@ -46,7 +46,7 @@ import type {
 } from "../types/app";
 import CsvSessionImportModal from "./csv-import/CsvSessionImportModal";
 import { showAppNotice } from "../lib/browser/appNotice";
-import { trackUploadedRosters } from "../lib/rosterPrintUpdates";
+import { trackUploadedRosters } from "../lib/api/rosterPrintUpdates";
 
 /**
  * Imports straight into one known session instead of asking which session to

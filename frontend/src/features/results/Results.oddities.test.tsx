@@ -9,7 +9,7 @@ import {setStorageScope} from '../../lib/storage/storageScope';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {Oddity,FixPlan} from './oddities';
 const mocks=vi.hoisted(()=>({registry:vi.fn(),results:vi.fn(),grants:vi.fn(),submit:vi.fn(),roster:vi.fn(),find:vi.fn(),plan:vi.fn(),load:vi.fn(),save:vi.fn()}));
-vi.mock('../../lib/resultsApi',async original=>({...await original<typeof import('../../lib/resultsApi')>(),fetchResultRegistry:mocks.registry,fetchResults:mocks.results,fetchResultGrants:mocks.grants,submitResult:mocks.submit}));
+vi.mock('../../lib/api/results',async original=>({...await original<typeof import('../../lib/api/results')>(),fetchResultRegistry:mocks.registry,fetchResults:mocks.results,fetchResultGrants:mocks.grants,submitResult:mocks.submit}));
 vi.mock('../decksupervisor/DeviceExport/services/loadExportCourses',()=>({loadExportCourses:mocks.roster}));
 vi.mock('./oddities',()=>({findOddities:mocks.find,planOddityFix:mocks.plan,loadIgnoredOddities:mocks.load,saveIgnoredOddities:mocks.save}));
 const registry={schemaVersion:1,sessionId:session.id,datasetId:'synthetic-dataset',courses:[{sourceId:`session:${session.id}:course:004201`,classId:'class-one',instructorId:'instructor-one',lessonDates:['2026-09-04'],swimmers:[{sourceId:'student-one',enrollmentId:'enrollment-one',matchKey:'a'.repeat(64)}]}]};

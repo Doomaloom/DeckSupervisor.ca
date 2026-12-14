@@ -16,7 +16,7 @@ import { getStorageScope } from "../../../lib/storage/storageScope";
 
 import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
-import { applySavedLevelEditsToStoredRoster } from "../../../lib/rosterEditsApi";
+import { applySavedLevelEditsToStoredRoster } from "../../../lib/api/rosterEdits";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 

@@ -3,7 +3,7 @@ import { getCsvImportDatasetForSession } from "../../../../lib/storage/csvImport
 import { deriveCsvDataForSession } from "../../../../lib/csvImportReconcile";
 import { getExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
 import { getLoadedRosterSession } from "../../../../lib/storage/loadedRosterSession";
-import { applyPersistedLevelEdits, hashStudentNames, } from "../../../../lib/rosterEditsApi";
+import { applyPersistedLevelEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";
 import { fetchRosterEdits, fetchSchematic } from "../../../../lib/serverApi";
 import { getInstructorsForDay, getStudentsForDay } from "../../../../lib/storage/storage";
 import { buildCourses } from "./exportPackage";

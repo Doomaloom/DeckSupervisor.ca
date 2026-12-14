@@ -1,5 +1,5 @@
 import {studentMatchKey,courseSourceId,matchesKey,type ExportCourse,type ExportRegistry} from './adapters/deviceExport';
-import type {ResultRegistry} from '../../lib/resultsApi';
+import type {ResultRegistry} from '../../lib/api/results';
 export type LocalIdentity={course:ExportCourse;name:string;level:string;matchKey:string;sourceId?:string;enrollmentId?:string;ambiguous?:boolean};
 export async function resolveLocalIdentities(sessionId:string,courses:ExportCourse[],registry:ResultRegistry):Promise<LocalIdentity[]>{
  const output:LocalIdentity[]=[];

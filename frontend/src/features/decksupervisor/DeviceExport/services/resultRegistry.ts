@@ -1,4 +1,4 @@
-import {fetchResultRegistry,putResultRegistry,fetchResultClasses,type ResultRegistry,type ResultIdentity} from '../../../../lib/resultsApi';
+import {fetchResultRegistry,putResultRegistry,fetchResultClasses,type ResultRegistry,type ResultIdentity} from '../../../../lib/api/results';
 import {fingerprint,type ExportCourse,type ExportRegistry,newRegistry} from './exportPackage';
 import {loadRegistry,saveRegistry} from './exportStorage';
 export const courseSourceId=(session:string,code:string)=>`session:${session}:course:${code}`;

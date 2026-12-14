@@ -26,7 +26,7 @@ vi.mock("../lib/serverApi", () => ({
     createSession: mocks.createSession,
     fetchSchematic: vi.fn(),
 }));
-vi.mock("../lib/rosterPrintUpdates", () => ({
+vi.mock("../lib/api/rosterPrintUpdates", () => ({
     trackUploadedRosters: mocks.trackUploadedRosters,
 }));
 vi.mock("./csv-import/CsvSessionImportModal", () => ({

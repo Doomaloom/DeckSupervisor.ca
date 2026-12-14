@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fetchResultRegistry, fetchResults, RESULTS_FORBIDDEN, RESULTS_UNAVAILABLE, submitResult, type ResultOperation } from "./resultsApi";
+import { fetchResultRegistry, fetchResults, RESULTS_FORBIDDEN, RESULTS_UNAVAILABLE, submitResult, type ResultOperation } from "./results";
 
 afterEach(() => vi.unstubAllGlobals());
 const reply = (status: number, text = "") => vi.stubGlobal("fetch", vi.fn(async () => new Response(text, { status })));

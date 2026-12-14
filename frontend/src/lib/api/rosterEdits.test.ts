@@ -1,21 +1,21 @@
 import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Student } from "../types/app";
+import type { Student } from "../../types/app";
 import {
     applyPersistedLevelEdits,
     applySavedLevelEditsToStoredRoster,
     deleteRosterStudentLevelEdit,
     hashStudentNames,
     setRosterClassLevel,
-} from "./rosterEditsApi";
+} from "./rosterEdits";
 import {
     deleteRosterStudentLevelEdit as deleteRosterStudentLevelEditRequest,
     fetchRosterEdits,
     setRosterClassLevel as setRosterClassLevelRequest,
-} from "./serverApi";
-import { getStudentsForDay, setStudentsForDay } from "./storage/storage";
+} from "../serverApi";
+import { getStudentsForDay, setStudentsForDay } from "../storage/storage";
 
-vi.mock("./serverApi", () => ({
+vi.mock("../serverApi", () => ({
     deleteRosterStudentLevelEdit: vi.fn(),
     setRosterClassLevel: vi.fn(),
     fetchRosterEdits: vi.fn(),

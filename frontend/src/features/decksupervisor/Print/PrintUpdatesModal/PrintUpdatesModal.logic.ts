@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 
 import { fetchRosterPrintUpdates, resolveRosterPrintUpdates } from "../../../../lib/serverApi";
 
-import { loadUploadedPrintRosters } from "../../../../lib/rosterPrintUpdates";
+import { loadUploadedPrintRosters } from "../../../../lib/api/rosterPrintUpdates";
 
-import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/rosterPrintUpdates";
+import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosterPrintUpdates";
 
 import { openAttendancePrintWindow } from "../../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 

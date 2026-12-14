@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { loadUploadedPrintRosters, trackUploadedRosters, trackMatchedSessionRosters } from "./rosterPrintUpdates";
-import type { ClassRoster, CsvSessionCandidate } from "../types/app";
+import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 
 const sync = vi.hoisted(() => vi.fn());
-vi.mock("./serverApi", () => ({ syncRosterClassHashes: sync }));
+vi.mock("../serverApi", () => ({ syncRosterClassHashes: sync }));
 const roster: ClassRoster = { code: "A", day: "Mo", serviceName: "Splash 1", time: "09:00", location: "Pool", schedule: "Fall", instructor: "Alex", students: [{ name: "Alice", phone: "", level: "Splash 1", instructor: "Alex" }] };
 beforeEach(() => { sessionStorage.clear(); vi.resetAllMocks(); });
 

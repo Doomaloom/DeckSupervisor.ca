@@ -1,5 +1,5 @@
 import curriculum from '../curriculum/results/curriculum.json';
-import type {ResultRecord} from '../../../lib/resultsApi';
+import type {ResultRecord} from '../../../lib/api/results';
 import {toCurrentRecords} from '../curriculum/results/translate';
 import {levelName,levelPassed,type Outcome} from '../curriculum/progression/outcome';
 

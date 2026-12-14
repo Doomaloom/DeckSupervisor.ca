@@ -1,4 +1,4 @@
-import type {ResultRecord} from '../../lib/resultsApi';
+import type {ResultRecord} from '../../lib/api/results';
 import {toCurrentRecords} from '../../workflows/swimming/curriculum/results/translate';
 /**
  * Successful attempts per enrollment and current skill, capped at three. Current records are authoritative: corrections

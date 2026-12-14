@@ -2,7 +2,7 @@
 // print-update-rosters:<sessionId> browser storage, popup order, and the exact user-visible texts.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { trackUploadedRosters, loadUploadedPrintRosters } from "../../../../lib/rosterPrintUpdates";
+import { trackUploadedRosters, loadUploadedPrintRosters } from "../../../../lib/api/rosterPrintUpdates";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
 import type { ClassRoster } from "../../../../types/app";
 import { usePrintUpdatesModalLogic } from "./PrintUpdatesModal.logic";

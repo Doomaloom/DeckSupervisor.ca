@@ -1,6 +1,6 @@
-import type { Student } from "../types/app";
-import { formatSessionTermLabel } from "../shared/session/sessionLabels";
-import { syncReportCards } from "./serverApi";
+import type { Student } from "../../types/app";
+import { formatSessionTermLabel } from "../../shared/session/sessionLabels";
+import { syncReportCards } from "../serverApi";
 
 type SyncReportCardsForDayParams = {
     day: string;

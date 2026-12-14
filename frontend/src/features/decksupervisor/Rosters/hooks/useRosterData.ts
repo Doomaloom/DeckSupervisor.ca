@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../../lib/rosterEditsApi";
+import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";
 import { fetchSchematic } from "../../../../lib/serverApi";
 import { getInstructorsForDay, getStudentsForDay, onStudentsUpdated, setInstructorsForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import type { Student } from "../../../../types/app";

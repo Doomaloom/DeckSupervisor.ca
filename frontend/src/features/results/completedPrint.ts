@@ -1,4 +1,4 @@
-import type * as api from '../../lib/resultsApi';
+import type * as api from '../../lib/api/results';
 import type {AttendancePrintItem,CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
 import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
 import type {LocalIdentity} from './identity';

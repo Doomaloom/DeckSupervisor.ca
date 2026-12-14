@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "vitest";
 import { rosterToStudents } from "../../../../lib/api";
 import { setLoadedRosterSession } from "../../../../lib/storage/loadedRosterSession";
-import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/rosterPrintUpdates";
+import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosterPrintUpdates";
 import { setStudentsForDay } from "../../../../lib/storage/storage";
 import { buildUpdatePrintItems } from "./updatePrintRosters";
 

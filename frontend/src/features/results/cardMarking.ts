@@ -1,8 +1,8 @@
 import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {levelSkills,reportCardMarks} from '../../workflows/swimming/report-cards/reportCards';
-import type {ResultOperation,ResultRecord} from '../../lib/resultsApi';
+import type {ResultOperation,ResultRecord} from '../../lib/api/results';
 import {TIMED_SKILLS,attemptSucceeds,distanceCriterion,planCriteriaChanges,timeMetCriterion,type FixContext} from './oddities';
-import type {ResultPayload} from '../../lib/resultsApi';
+import type {ResultPayload} from '../../lib/api/results';
 
 /**
  * Temporary: marking report cards from the website (no tablet). Every piece of UI for it sits behind this one switch;

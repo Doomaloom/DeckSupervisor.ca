@@ -4,10 +4,10 @@ import {
     setRosterClassLevel as setRosterClassLevelRequest,
     upsertRosterLevelEdit as upsertRosterLevelEditRequest,
     upsertRosterStudentLevelEdit as upsertRosterStudentLevelEditRequest,
-} from "./serverApi";
-import { formatLevelName } from "../shared/levels/formatLevelName";
-import type { Student } from "../types/app";
-import { getStudentsForDay, setStudentsForDay } from "./storage/storage";
+} from "../serverApi";
+import { formatLevelName } from "../../shared/levels/formatLevelName";
+import type { Student } from "../../types/app";
+import { getStudentsForDay, setStudentsForDay } from "../storage/storage";
 
 export type RosterLevelEdit = {
     code: string;

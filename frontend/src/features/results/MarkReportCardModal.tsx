@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef,useState,type KeyboardEvent,type MutableRefObject} from 'react';
 import {ChevronLeftIcon,ChevronRightIcon,XMarkIcon} from '@heroicons/react/24/outline';
 import {ActionButton,Notice} from '../../general-components';
-import type {ResultRecord} from '../../lib/resultsApi';
+import type {ResultRecord} from '../../lib/api/results';
 import {reportCardMap} from '../../workflows/swimming/report-cards/reportCards';
 import {criterionNameFor,skillNameFor,successfulByCurrentSkill} from '../../workflows/swimming/curriculum/results/translate';
 import type {FixContext} from './oddities';

@@ -26,7 +26,7 @@ vi.mock("./CsvImportFlowContext", () => ({ useCsvImportFlow: () => ({ requestCsv
 vi.mock("./useCurrentSession", () => ({ useCurrentSession: () => ({ loading: false, session: null }) }));
 vi.mock("./useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeam: null, loading: false }) }));
 vi.mock("./useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
-vi.mock("../lib/customRostersApi", () => ({ resolveCustomRosters: vi.fn() }));
+vi.mock("../lib/api/customRosters", () => ({ resolveCustomRosters: vi.fn() }));
 vi.mock("../lib/cache/migrations/legacyInstructorPdfCacheCleanup", () => ({ cleanupLegacyInstructorPdfCache: vi.fn() }));
 vi.mock("../features/decksupervisor/Print/services/printCachePrefetch", () => ({ prefetchSchematicPdfs: vi.fn() }));
 

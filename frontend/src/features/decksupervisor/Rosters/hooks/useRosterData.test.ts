@@ -4,7 +4,7 @@ import { fetchSchematic } from "../../../../lib/serverApi";
 import { useRosterData } from "./useRosterData";
 
 vi.mock("../../../../lib/serverApi", () => ({ fetchSchematic: vi.fn() }));
-vi.mock("../../../../lib/rosterEditsApi", () => ({
+vi.mock("../../../../lib/api/rosterEdits", () => ({
     applyPersistedLevelEdits: vi.fn(),
     fetchRosterLevelEdits: vi.fn(),
     fetchRosterStudentEdits: vi.fn(),
