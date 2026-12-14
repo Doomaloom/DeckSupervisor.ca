@@ -4,7 +4,7 @@ import NewSessionPanel from "../../../shared/session-management/NewSessionPanel/
 
 import SessionSelectionPanel from "../../../shared/session-management/SessionSelectionPanel/SessionSelectionPanel.component";
 
-import { TutorialLibraryButton } from "../../tutorials/TutorialLibraryButton.component";
+import { TutorialLibraryButton } from "../../../shared/tutorials/TutorialLibraryButton.component";
 
 import { useDashboardLogic } from "./Dashboard.logic";
 function DashboardPage() {
