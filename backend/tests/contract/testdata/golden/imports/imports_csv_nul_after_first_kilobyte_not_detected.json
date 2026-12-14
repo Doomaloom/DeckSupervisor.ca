@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_csv_nul_after_first_kilobyte_not_detected",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze CSV: failed to read csv: record on line 1105: wrong number of fields\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

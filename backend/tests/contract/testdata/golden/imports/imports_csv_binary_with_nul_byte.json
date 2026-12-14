@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_csv_binary_with_nul_byte",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "This file is not a CSV roster. Upload the roster CSV exported from the booking system.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

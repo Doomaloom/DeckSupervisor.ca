@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_csv_header_only_without_newline",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "This file has a header row but no roster rows. Export the roster again and upload that file.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

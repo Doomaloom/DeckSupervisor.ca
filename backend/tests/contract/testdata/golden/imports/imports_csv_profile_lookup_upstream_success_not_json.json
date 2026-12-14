@@ -1,0 +1,34 @@
+{
+  "scenario": "imports_csv_profile_lookup_upstream_success_not_json",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "invalid character '\u003c' looking for beginning of value\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-000000000001\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}
