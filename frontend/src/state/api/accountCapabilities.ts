@@ -2,21 +2,30 @@ import { useContext, useEffect } from "react";
 import { ReactReduxContext } from "react-redux";
 import { capabilitiesChanged } from "../slices/authSlice";
 
-/**
- * The capability flags and where they come from.
- *
- * `auth.capabilities.{instructor,supervisor}` in the store (F3) had no source: the flags derive from
- * the profile, which must not enter the store. The derivation below is the one `AuthContext` has always
- * used for `workflowCapabilities` (and the server's `workflow_capabilities` agrees): both workspaces
- * are open to a signed-in user whose profile is loaded and whose account type is `part_time` or
- * `full_time`. Nothing else is derived, so no new rule exists.
- */
+import type { AccountCapabilities } from "../../lib/serverApi";
+
+// Screen visibility only. Each server operation still checks current grants.
+const SWIMMING = "00000000-0000-0000-0000-000000005001";
 export type WorkflowCapabilities = { instructor: boolean; supervisor: boolean };
 
 export function deriveWorkflowCapabilities(
-    user: unknown,
-    profile: { account_type?: string } | null | undefined,
+    user: { id: string } | null,
+    profile: { account_type?: string; id?: string } | null | undefined,
+    caps?: AccountCapabilities,
 ): WorkflowCapabilities {
+    if (caps !== undefined) {
+        if (!user || !profile || caps?.accountId !== user.id || profile.id !== user.id ||
+            caps.emailConfirmed !== true || !Array.isArray(caps.roles) || !Array.isArray(caps.designations)) {
+            return { instructor: false, supervisor: false };
+        }
+        return {
+            instructor: caps.roles.some(r => r?.role === "instructor" && r.programId === null),
+            supervisor: caps.designations.some(d => d?.programId === SWIMMING) ||
+                caps.roles.some(r => r?.role === "programmer" && r.programId === SWIMMING &&
+                    Array.isArray(r.scopes) && r.scopes.length > 0),
+        };
+    }
+    // The compatibility service only supplies employment type.
     const open = Boolean(
         user && profile && ["part_time", "full_time"].includes(profile.account_type ?? ""),
     );

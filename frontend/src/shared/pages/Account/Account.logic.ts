@@ -37,7 +37,7 @@ export function useAccountLogic() {
     useEffect(() => {
         setFirstName(profile?.first_name ?? "");
         setLastName(profile?.last_name ?? "");
-        setLocation(profile?.location ?? "");
+        setLocation(profile?.preferred_location ?? profile?.location ?? "");
     }, [profile]);
 
     useEffect(() => {

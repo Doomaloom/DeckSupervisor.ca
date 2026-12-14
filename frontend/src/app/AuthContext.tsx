@@ -16,7 +16,7 @@ import {
     signOut as signOutFromBackend,
     signUpWithPassword,
 } from "../lib/auth/authClient";
-import { updateProfile as updateProfileRequest } from "../lib/serverApi";
+import { type AccountCapabilities, updateProfile as updateProfileRequest } from "../lib/serverApi";
 import { readAccountData } from "../state/api/account";
 import {
     deriveWorkflowCapabilities,
@@ -30,7 +30,8 @@ export type Profile = {
     first_name: string;
     last_name: string;
     location?: string | null;
-    account_type: "part_time" | "full_time";
+    preferred_location?: string | null;
+    account_type?: "part_time" | "full_time";
 };
 
 type AuthContextValue = {
@@ -40,7 +41,7 @@ type AuthContextValue = {
     profile: Profile | null;
     loading: boolean;
     isGuest: boolean;
-    accountType: Profile["account_type"] | null;
+    accountType: NonNullable<Profile["account_type"]> | null;
     needsProfile: boolean;
     signIn: (email: string, password: string) => Promise<void>;
     signUp: (email: string, password: string) => Promise<string>;
@@ -58,7 +59,8 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [session, setSession] = useState<BrowserSession | null>(null);
     const [user, setUser] = useState<AuthUser | null>(null);
-    const [profile, setProfile] = useState<Profile | null>(null);
+    const [account, setAccount] = useState<{ profile: Profile; capabilities?: AccountCapabilities } | null>(null);
+    const profile = account?.profile ?? null;
     const [loading, setLoading] = useState(true);
     const [profileResolved, setProfileResolved] = useState(false);
     const profileGeneration = useRef(0);
@@ -68,9 +70,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         options?: { fresh?: boolean },
     ) => {
         const generation = ++profileGeneration.current;
-        setProfile(null);
+        setAccount(null);
         if (!activeUser) {
-            setProfile(null);
             setProfileResolved(true);
             return;
         }
@@ -78,11 +79,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
             const data = await readAccountData(activeUser.id, options);
             if (generation === profileGeneration.current) {
-                setProfile(data.profile);
+                setAccount({ profile: data.profile, capabilities: data.capabilities });
             }
         } catch (error) {
             console.error("Failed to load profile", error);
-            if (generation === profileGeneration.current) setProfile(null);
+            if (generation === profileGeneration.current) setAccount(null);
         } finally {
             if (generation === profileGeneration.current) {
                 setProfileResolved(true);
@@ -113,7 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (mounted) {
                     setSession(null);
                     setUser(null);
-                    setProfile(null);
+                    setAccount(null);
                     setProfileResolved(true);
                     setStorageScope("guest");
                     setLoading(false);
@@ -183,14 +184,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await signOutFromBackend();
         setSession(null);
         setUser(null);
-        setProfile(null);
+        setAccount(null);
         setProfileResolved(true);
         setStorageScope("guest");
     }, [user]);
 
     const workflowCapabilities = useMemo(
-        () => deriveWorkflowCapabilities(user, profile),
-        [user, profile],
+        () => deriveWorkflowCapabilities(user, profile, account?.capabilities),
+        [user, profile, account],
     );
     useCapabilitySync(workflowCapabilities);
 

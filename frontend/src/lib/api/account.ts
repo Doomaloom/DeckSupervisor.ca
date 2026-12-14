@@ -1,22 +1,32 @@
 import { request } from "../http/request";
 
+export type AccountCapabilities = {
+    accountId: string;
+    emailConfirmed: boolean;
+    roles: Array<{ role: string; programId: string | null; scopes: unknown[] }>;
+    designations: Array<{ programId: string }>;
+    staffLinked: boolean;
+};
+
 export type AccountDataResponse = {
-    workflow_capabilities: { instructor: boolean; supervisor: boolean };
+    capabilities?: AccountCapabilities;
+    workflow_capabilities?: { instructor: boolean; supervisor: boolean };
     profile: {
         id: string;
         email: string;
         first_name: string;
         last_name: string;
         location?: string | null;
-        account_type: "part_time" | "full_time";
+        preferred_location?: string | null;
+        account_type?: "part_time" | "full_time";
     };
-    invites: Array<{
+    invites?: Array<{
         id: string;
         team_id: string;
         status: string;
         teams?: { name: string } | null;
     }>;
-    memberships: Array<{
+    memberships?: Array<{
         team_id: string;
         role: string;
         teams?: { name: string } | null;

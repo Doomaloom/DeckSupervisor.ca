@@ -15,6 +15,22 @@ const off = { instructor: false, supervisor: false };
 const capabilityActions = (r: ReturnType<typeof createStoreRecorder>) => r.actions.filter((a) => a.type === "auth/capabilitiesChanged");
 
 describe("deriveWorkflowCapabilities (the derivation AuthContext always used)", () => {
+    it("uses only confirmed, matching new-schema grants, even with a legacy account type", () => {
+        const user = { id: "u" };
+        const profile = { id: "u", account_type: "full_time" };
+        const caps = { accountId: "u", emailConfirmed: true, staffLinked: false,
+            roles: [{ role: "instructor", programId: null, scopes: [] }], designations: [] };
+        const instructor = { instructor: true, supervisor: false };
+        expect(deriveWorkflowCapabilities(user, profile, caps)).toEqual(instructor);
+        expect(deriveWorkflowCapabilities(user, profile, { ...caps, roles: [] })).toEqual(off);
+        expect(deriveWorkflowCapabilities(user, profile, { ...caps, emailConfirmed: false })).toEqual(off);
+        expect(deriveWorkflowCapabilities({ id: "other" }, profile, caps)).toEqual(off);
+        expect(deriveWorkflowCapabilities(user, { id: "other" }, caps)).toEqual(off);
+        const designated = (programId: string) => ({ ...caps, designations: [{ programId }] });
+        expect(deriveWorkflowCapabilities(user, profile, designated("other"))).toEqual(instructor);
+        expect(deriveWorkflowCapabilities(user, profile, designated("00000000-0000-0000-0000-000000005001"))).toEqual(on);
+    });
+
     it("opens both workspaces for a signed-in user with a part-time or full-time profile and nothing else", () => {
         const user = { id: "u" };
         expect(deriveWorkflowCapabilities(user, { account_type: "part_time" })).toEqual(on);
