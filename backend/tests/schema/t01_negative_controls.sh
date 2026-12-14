@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# Negative controls for the M5-1 guards: for each important guard, build a scratch database from
+# a template, apply a deliberately WEAKENING patch (the patch text lives in this file; nothing in
+# the repository is changed), run the test file that covers the guard, and require that it FAILS
+# with the named assertion. A control that does not make its test fail is itself a failure.
+#
+#   t01_negative_controls.sh --host <socket dir> --port <port>
+#
+# Called by scripts/test-schema.sh against its own disposable server; it creates and drops only
+# databases named swimtest_nc_*.
+set -euo pipefail
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo_root=$(cd -- "$here/../../.." && pwd)
+host=""; port=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --host) host="${2-}"; shift 2 ;;
+    --port) port="${2-}"; shift 2 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+[ -n "$host" ] && [ -n "$port" ] || { echo "usage: $0 --host DIR --port N" >&2; exit 2; }
+[ "$port" != "5432" ] || { echo "refusing port 5432" >&2; exit 2; }
+
+psql_db() { local db=$1; shift; psql -X -q -h "$host" -p "$port" -U postgres -d "$db" -v ON_ERROR_STOP=1 "$@"; }
+tmp=$(mktemp -d /tmp/cob-schema-nc.XXXXXX)
+current_db=""
+cleanup() {
+  [ -z "$current_db" ] || psql_db postgres -c "drop database if exists $current_db with (force)" >/dev/null 2>&1 || true
+  psql_db postgres -c "drop database if exists swimtest_nc_template with (force)" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+psql_db postgres -c "create database swimtest_nc_template" >/dev/null
+bash "$repo_root/scripts/db-build.sh" --host "$host" --port "$port" --user postgres --dbname swimtest_nc_template --with-auth-stub >"$tmp/build.log" 2>&1 \
+  || { cat "$tmp/build.log" >&2; exit 1; }
+psql_db swimtest_nc_template -f "$here/t00_support.sql" >/dev/null
+# t_nc.weaken(signature, from, to): rewrites a function body; fails if the pattern is not found.
+psql_db swimtest_nc_template >/dev/null <<'SQL'
+create schema t_nc;
+create function t_nc.weaken(p_sig text, p_from text, p_to text) returns void language plpgsql as $$
+declare d text; d2 text;
+begin
+  d := pg_get_functiondef(p_sig::regprocedure);
+  d2 := replace(d, p_from, p_to);
+  if d2 = d then raise exception 'weaken: pattern not found in %: %', p_sig, p_from; end if;
+  execute d2;
+end $$;
+SQL
+
+count=0
+failed=0
+control() { # name, test file, expected failing assertion fragment; patch SQL on stdin
+  local name=$1 file=$2 expect=$3
+  count=$((count + 1))
+  current_db="swimtest_nc_$count"
+  cat >"$tmp/patch.sql"
+  psql_db postgres -c "create database $current_db template swimtest_nc_template" >/dev/null
+  if ! psql_db "$current_db" -f "$tmp/patch.sql" >"$tmp/patch.log" 2>&1; then
+    printf 'FAIL control %s: the weakening patch itself did not apply\n' "$name"; sed 's/^/    /' "$tmp/patch.log"; failed=$((failed + 1))
+  elif psql_db "$current_db" -f "$here/$file" >"$tmp/test.log" 2>&1 && ! grep -q 'FAIL:' "$tmp/test.log"; then
+    printf 'FAIL control %s: %s still passes with the guard weakened\n' "$name" "$file"; failed=$((failed + 1))
+  elif grep -q -F "$expect" "$tmp/test.log"; then
+    printf 'PASS control %s: %s fails at "%s"\n' "$name" "$file" "$expect"
+  else
+    printf 'FAIL control %s: %s failed, but not at "%s"\n' "$name" "$file" "$expect"; tail -n 5 "$tmp/test.log" | sed 's/^/    /'; failed=$((failed + 1))
+  fi
+  psql_db postgres -c "drop database $current_db with (force)" >/dev/null
+  current_db=""
+}
+
+control "signup trigger exactly-once (unique key and ON CONFLICT removed)" t01_20_accounts.sql \
+  "retry and import replay keep one instructor row" <<'SQL'
+alter table public.account_roles drop constraint account_roles_account_id_role_code_key;
+select t_nc.weaken('app_private.ensure_account_baseline(uuid,text)', 'on conflict (account_id, role_code) do nothing', 'on conflict do nothing');
+SQL
+
+control "metadata ignored (trigger reads raw_user_meta_data, guard dropped)" t01_20_accounts.sql \
+  "metadata role/programmer grants nothing but instructor" <<'SQL'
+drop trigger account_roles_guard on public.account_roles;
+select t_nc.weaken('app_private.handle_new_auth_user()',
+  'perform app_private.ensure_account_baseline(new.id, ''signup'');',
+  'perform app_private.ensure_account_baseline(new.id, ''signup'');
+   insert into public.account_roles (account_id, role_code, source)
+     select new.id, new.raw_user_meta_data ->> ''role'', ''signup''
+     where (new.raw_user_meta_data ->> ''role'') in (select code from public.roles) on conflict do nothing;');
+SQL
+
+control "profile guard (trigger dropped, column grant widened)" t01_20_accounts.sql \
+  "email is not writable" <<'SQL'
+drop trigger profiles_guard on public.profiles;
+grant update on public.profiles to authenticated;
+SQL
+
+control "provisioning closed after use (consumed check and closing trigger removed)" t01_20_accounts.sql \
+  "the second call fails" <<'SQL'
+drop trigger admin_setup_closed on public.admin_setup;
+select t_nc.weaken('public.provision_central_admin(uuid,timestamptz,text)', 'if v_setup.consumed_at is not null then', 'if false then');
+SQL
+
+control "unconfirmed email still gets shared access (confirmation test removed)" t01_20_accounts.sql \
+  "an unconfirmed account cannot be provisioned" <<'SQL'
+select t_nc.weaken('app_private.account_confirmed(uuid)', 'and u.email_confirmed_at is not null', 'and true');
+select t_nc.weaken('app_private.account_confirmed(uuid)', 'and u.email_confirmed_at <= app_private.clock())', 'and true)');
+SQL
+
+control "scope match (program and place no longer on the same scope row)" t01_40_appointments.sql \
+  "but not Cedar Camps" <<'SQL'
+select t_nc.weaken('app_private.manages(uuid,uuid,uuid,timestamptz)',
+  'where ms.staff_role_id = app_private.has_staff_role(p_account, ''programmer'', p_program, p_at)',
+  'where ms.staff_role_id in (select r.id from public.staff_roles r where r.staff_id = app_private.staff_for_account(p_account) and r.role_code = ''programmer'' and r.revoked_at is null)');
+select t_nc.weaken('app_private.manages(uuid,uuid,uuid,timestamptz)', 'and ms.program_id = p_program', 'and true');
+SQL
+
+control "programmer can appoint a programmer (admin check removed)" t01_40_appointments.sql \
+  "a programmer cannot appoint a programmer" <<'SQL'
+select t_nc.weaken('public.appoint_programmer(uuid,uuid)', 'if v_actor is null or not app_private.is_central_admin(v_actor) then', 'if v_actor is null then');
+SQL
+
+control "designation without part-time confirmation (check removed)" t01_40_appointments.sql \
+  "designation without the part-time confirmation is refused" <<'SQL'
+select t_nc.weaken('public.designate_supervisor(uuid,uuid,uuid,boolean)', 'if p_part_time_confirmed is distinct from true then', 'if false then');
+SQL
+
+control "revocation after the scope ended (scope activity no longer checked)" t01_40_appointments.sql \
+  "the appointing programmer is denied once the scope ended" <<'SQL'
+select t_nc.weaken('app_private.can_revoke_designation(uuid,uuid,timestamptz)', 'and ms.revoked_at is null', 'and true');
+SQL
+
+control "former programmer keeps revocation right (programmer row no longer checked)" t01_40_appointments.sql \
+  "cannot revoke the designation they made" <<'SQL'
+select t_nc.weaken('app_private.can_revoke_designation(uuid,uuid,timestamptz)', 'and ms.staff_role_id = app_private.has_staff_role(p_actor, ''programmer'', ms.program_id, p_at)', 'and true');
+SQL
+
+control "Team ownership no longer needs the programmer role" t01_40_appointments.sql \
+  "owning a Team grants nothing once the role ended" <<'SQL'
+select t_nc.weaken('app_private.is_team_owner(uuid)', 'and app_private.has_staff_role(auth.uid(), ''programmer'', t.program_id) is not null', 'and true');
+SQL
+
+control "one active link per staff (unique index dropped)" t01_30_staff_links.sql \
+  "the active-staff unique index refuses a second link" <<'SQL'
+drop index public.staff_identity_links_active_staff;
+SQL
+
+control "lookup_account matches by prefix instead of exact email" t01_50_audit_teams_access.sql \
+  "a wildcard matches nothing" <<'SQL'
+select t_nc.weaken('public.lookup_account(text,text,uuid)', 'where pg_catalog.lower(p.email) = v_email', 'where pg_catalog.lower(p.email) like v_email || ''%''');
+SQL
+
+control "forced RLS removed from a table" t01_10_catalog.sql \
+  "every table has RLS enabled and forced" <<'SQL'
+alter table public.audit_events no force row level security;
+SQL
+
+control "audit immutability (append-only trigger dropped)" t01_50_audit_teams_access.sql \
+  "the owner cannot update audit rows" <<'SQL'
+drop trigger audit_events_append_only on public.audit_events;
+SQL
+
+control "clock offset writable by clients (grant added)" t01_50_audit_teams_access.sql \
+  "cannot move the clock" <<'SQL'
+grant update on app_private.clock_offset to authenticated;
+SQL
+
+control "definer function loses its pinned search_path" t01_10_catalog.sql \
+  "no security definer function without a pinned search_path" <<'SQL'
+alter function app_private.manages_place(uuid,uuid,uuid,timestamptz) reset search_path;
+SQL
+
+control "anon may execute a function" t01_10_catalog.sql \
+  "no function executable by PUBLIC or anon" <<'SQL'
+grant execute on function public.admin_upsert_staff(text,text,text) to anon;
+SQL
+
+control "anon may read a table" t01_10_catalog.sql \
+  "no PUBLIC/anon table privilege" <<'SQL'
+grant select on public.profiles to anon;
+SQL
+
+control "always-true write policy" t01_10_catalog.sql \
+  "no always-true write policy" <<'SQL'
+create policy zz_bad on public.staff_roles for update to authenticated using (true);
+SQL
+
+control "service_role may read admin_setup" t01_10_catalog.sql \
+  "exact least-privilege grants" <<'SQL'
+grant select on public.admin_setup to service_role;
+SQL
+
+printf '%d controls, %d failed\n' "$count" "$failed"
+[ "$failed" -eq 0 ]
