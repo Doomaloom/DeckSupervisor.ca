@@ -1,0 +1,44 @@
+{
+  "scenario": "invites_second_invite_unaffected_by_first_accept",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/accept_team_invite",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "invite_id"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/accept_team_invite",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "invite_id"
+    }
+  ]
+}

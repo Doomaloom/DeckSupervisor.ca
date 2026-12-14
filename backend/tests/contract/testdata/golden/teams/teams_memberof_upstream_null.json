@@ -1,0 +1,31 @@
+{
+  "scenario": "teams_memberof_upstream_null",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"teams\":null}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_members",
+      "query": "select=team_id%2Cteams%28id%2Cname%2Cavailable_locations%29\u0026user_id=eq.00000000-0000-4000-8000-0000000000b1",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

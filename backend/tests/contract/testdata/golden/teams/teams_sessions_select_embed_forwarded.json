@@ -1,0 +1,31 @@
+{
+  "scenario": "teams_sessions_select_embed_forwarded",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"sessions\":[{\"id\":\"00000000-0000-4000-8000-000000003001\",\"teams\":{\"id\":\"00000000-0000-4000-8000-000000001001\",\"name\":\"Lakeview Dolphins\",\"owner_id\":\"00000000-0000-4000-8000-0000000000a1\"}},{\"id\":\"00000000-0000-4000-8000-000000003002\",\"teams\":{\"id\":\"00000000-0000-4000-8000-000000001001\",\"name\":\"Lakeview Dolphins\",\"owner_id\":\"00000000-0000-4000-8000-0000000000a1\"}}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/sessions",
+      "query": "select=id%2Cteams%28id%2Cname%2Cowner_id%29\u0026team_id=eq.00000000-0000-4000-8000-000000001001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

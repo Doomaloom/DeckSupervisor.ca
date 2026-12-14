@@ -1,0 +1,34 @@
+{
+  "scenario": "teams_members_upstream_table_missing",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Could not find the table 'public.team_members' in the schema cache\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_members",
+      "query": "select=user_id%2Crole%2Cprofiles%28first_name%2Clast_name%2Cemail%29\u0026team_id=eq.00000000-0000-4000-8000-000000001001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

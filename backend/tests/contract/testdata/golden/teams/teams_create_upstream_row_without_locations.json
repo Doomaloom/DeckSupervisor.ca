@@ -1,0 +1,32 @@
+{
+  "scenario": "teams_create_upstream_row_without_locations",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"team\":{\"id\":\"00000000-0000-4000-8000-000000001001\",\"name\":\"A\",\"owner_id\":\"00000000-0000-4000-8000-0000000000a1\",\"available_locations\":null}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/teams",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "available_locations,name,owner_id"
+    }
+  ]
+}

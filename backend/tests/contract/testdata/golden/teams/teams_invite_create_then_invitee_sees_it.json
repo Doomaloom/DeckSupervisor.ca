@@ -1,0 +1,60 @@
+{
+  "scenario": "teams_invite_create_then_invitee_sees_it",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"invites\":[{\"id\":\"00000000-0000-4000-8000-000000006001\",\"team_id\":\"00000000-0000-4000-8000-000000001001\",\"status\":\"pending\",\"teams\":{\"name\":\"Lakeview Dolphins\"}}],\"memberships\":[],\"profile\":{\"id\":\"00000000-0000-4000-8000-0000000000d3\",\"email\":\"ida.candidate@example.test\",\"first_name\":\"Ida\",\"last_name\":\"Candidate\",\"location\":null,\"account_type\":\"part_time\"},\"workflow_capabilities\":{\"instructor\":true,\"supervisor\":true}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/team_invites",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "invitee_id,status,team_id"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-0000000000d3\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_invites",
+      "query": "invitee_id=eq.00000000-0000-4000-8000-0000000000d3\u0026select=id%2Cteam_id%2Cstatus%2Cteams%28name%29\u0026status=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_members",
+      "query": "select=team_id%2Crole%2Cteams%28name%29\u0026user_id=eq.00000000-0000-4000-8000-0000000000d3",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

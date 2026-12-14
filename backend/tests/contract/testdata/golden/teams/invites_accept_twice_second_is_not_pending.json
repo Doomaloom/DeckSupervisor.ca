@@ -1,0 +1,50 @@
+{
+  "scenario": "invites_accept_twice_second_is_not_pending",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Invite not found or not pending\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/accept_team_invite",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "invite_id"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/accept_team_invite",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "invite_id"
+    }
+  ]
+}
