@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Location, NavigateFunction } from "react-router-dom";
 import { getStoredItem, removeStoredItem, setStoredItem, } from "../../../../lib/storage/browserStorage";
 import { closePlannerShare, createPlannerShare, fetchPlannerShare, joinPlannerShare, leavePlannerShare, updatePlannerShareDetails, } from "../../../../lib/serverApi";
+import { startRoomPoll } from "../../../../state/api/plannerRoom";
 import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
 
 const SHARE_NAME_STORAGE_KEY = "plannerShareDisplayName";
@@ -157,22 +158,13 @@ export function usePlannerShareSession({
         if (!shareCode || !shareParticipantId) {
             return;
         }
-        let active = true;
-        const syncShare = async () => {
-            try {
-                const response = await fetchPlannerShare(
-                    shareCode,
-                    shareParticipantId,
-                );
-                if (!active) {
-                    return;
-                }
+        return startRoomPoll({
+            read: () => fetchPlannerShare(shareCode, shareParticipantId),
+            onResult: (response) => {
                 applySharedSession(response.session);
                 setError("");
-            } catch (shareError) {
-                if (!active) {
-                    return;
-                }
+            },
+            onFailure: (shareError) => {
                 setShareSession(null);
                 removeStoredItem(shareStorageKey);
                 setShareParticipantId("");
@@ -181,16 +173,8 @@ export function usePlannerShareSession({
                         ? shareError.message
                         : "Failed to load shared planner.",
                 );
-            }
-        };
-        void syncShare();
-        const intervalId = window.setInterval(() => {
-            void syncShare();
-        }, 4000);
-        return () => {
-            active = false;
-            window.clearInterval(intervalId);
-        };
+            },
+        });
     }, [shareCode, shareParticipantId, shareStorageKey, setError]);
 
     const syncQueryParams = (nextShareCode: string) => {
