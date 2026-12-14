@@ -161,10 +161,17 @@ describe("state/api/customRosters", () => {
 
         const g3 = gate<Response>();
         fetchMock.mockReturnValueOnce(g3.promise);
-        const swept = loadCustomRosters(scope, "Th", SESS_1, students);
+        const sweptErr = loadCustomRosters(scope, "Th", SESS_1, students);
         sweepOnIdentityChange();
         g3.resolve(new Response("leak", { status: 500 }));
-        await expect(swept).rejects.toSatisfy(isSupersededCustomRosterRead);
+        await expect(sweptErr).rejects.toSatisfy(isSupersededCustomRosterRead);
+
+        const g4 = gate<Response>();
+        fetchMock.mockReturnValueOnce(g4.promise);
+        const sweptOk = loadCustomRosters(scope, "Th", SESS_1, students);
+        sweepOnIdentityChange();
+        g4.resolve(new Response(JSON.stringify({ rosters: [roster] }), { status: 200 }));
+        await expect(sweptOk).rejects.toSatisfy(isSupersededCustomRosterRead);
     });
 
     it("selectCustomRosterGate requires identity resolved, selection loaded, authenticated, and reads selectSessionSelection", () => {
@@ -241,10 +248,17 @@ describe("state/api/deviceExport", () => {
 
         const g2 = gate<Response>();
         fetchMock.mockReturnValueOnce(g2.promise);
-        const swept = loadDeviceLessonPlans(scope, SESS_1);
+        const sweptErr = loadDeviceLessonPlans(scope, SESS_1);
         sweepOnIdentityChange();
         g2.resolve(new Response("secret fail", { status: 500 }));
-        await expect(swept).rejects.toSatisfy(isSupersededDeviceExport);
+        await expect(sweptErr).rejects.toSatisfy(isSupersededDeviceExport);
+
+        const g3 = gate<Response>();
+        fetchMock.mockReturnValueOnce(g3.promise);
+        const sweptOk = loadDeviceLessonPlans(scope, SESS_1);
+        sweepOnIdentityChange();
+        g3.resolve(new Response(JSON.stringify({ plans: [] }), { status: 200 }));
+        await expect(sweptOk).rejects.toSatisfy(isSupersededDeviceExport);
     });
 
     it("selectDeviceExportGate mirrors identity and selection readiness", () => {

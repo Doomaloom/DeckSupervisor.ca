@@ -164,6 +164,22 @@ describe("DeviceExport UUID & store-gated path", () => {
         await screen.findByText(/No classes are available/);
     });
 
+    it("unmounts ExportSession and closes share on store generation increment even before scope/sessionId strings change", async () => {
+        const user = userEvent.setup();
+        renderWithStore();
+        await screen.findByRole("option", { name: "Alex" });
+        await user.click(screen.getByRole("button", { name: "Start Session and Create Codes" }));
+        await screen.findByText("123456");
+
+        // Store identity changes immediately while facade scope and sessionId haven't changed yet
+        act(() => {
+            store.dispatch(identityChanged("authenticated"));
+            store.dispatch(scopeSelectionsLoaded({ sessionId: SESS_A, teamId: "", termKey: "", day: "Fr" }));
+        });
+        await waitFor(() => expect(mocks.closeShare).toHaveBeenCalledWith("share-uuid-1", "host-tok-1"));
+        expect(screen.queryByText("123456")).not.toBeInTheDocument();
+    });
+
     it("clears loading and suppresses error if an identity sweep hits while loadExportCourses is pending", async () => {
         let rejectLoad!: (err: unknown) => void;
         vi.mocked(loadExportCourses).mockImplementationOnce(
