@@ -30,6 +30,7 @@ import {buildSessionTitle} from '../../shared/session/sessionTitle';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
 import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
 import {describeOutcome,hasOutcome,outcomeOf} from './outcomes';
+import {ResultsReadGuard,assignmentKey,snapshotWithout,withoutClasses} from '../../state/api/resultsReads';
 /** New marks, attendance and fixes save in the current curriculum version; older results are translated when read (see translate.ts). */
 const V=CURRENT_CURRICULUM_VERSION;
 export function SupervisorResults(){
@@ -45,20 +46,26 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
  const [printFor,setPrintFor]=useState<PrintFor|null>(null),[printChoices,setPrintChoices]=useState<PrintChoices>(defaultPrintChoices);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(true),[rosterWarning,setRosterWarning]=useState('');
  const [choices,setChoices]=useState<Record<string,string>>({});const mounted=useRef(true),working=useRef(false);
+ // Guards of every read below (account, role, session, dataset, assignment, class): see state/api/resultsReads.ts. Holds no data.
+ const guardRef=useRef<ResultsReadGuard|null>(null);if(!guardRef.current)guardRef.current=new ResultsReadGuard({supervisor,sessionId:session.id},ownClassIds);
+ const guard=guardRef.current;guard.configure({supervisor,sessionId:session.id},ownClassIds);
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
  function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
  async function refresh(){
+  const ticket=guard.begin();
   const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
   const r=all&&ownClassIds?{...all,courses:all.courses.filter(c=>ownClassIds.includes(c.classId))}:all;
-  if(mounted.current){setRegistry(r);setGrants(g.grants);}
+  // A class revoked while this load was on its way is not shown (see state/api/resultsReads.ts).
+  const shown=(x:api.ResultRegistry|null)=>{const drop=guard.revoked(ticket);return x&&drop.size?{...x,courses:withoutClasses(x.courses,drop)}:x;};
+  if(mounted.current&&guard.live(ticket)){setRegistry(shown(r));setGrants(g.grants);}
   // Results only exist for registered classes, so load them class by class (see resultsByClass).
   const d=r?await resultsByClass(session.id,[...new Set(r.courses.map(c=>c.classId))]):{schemaVersion:1 as const,records:[],conflicts:[],history:[]};
   let resolved:LocalIdentity[]=[],warning='';
   if(r){try{const courses=await loadExportCourses(session,!supervisor);if(supervisor)await recoverRegistry(session.id,courses);resolved=await resolveLocalIdentities(session.id,courses,r)}catch(e){warning=`Load this session’s class package below to resolve names. ${errorMessage(e)}`;}
    try{const saved=savedPackages();for(const pkg of saved.reverse()){const imported=localNamesFromPackage(pkg,r);resolved=[...resolved,...imported.filter(i=>!resolved.some(j=>j.enrollmentId===i.enrollmentId))];}}catch{warning='Saved local names could not be matched. Load a current class package.';}}
-  if(!mounted.current)return;setRegistry(r);setData(d);setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
+  if(!mounted.current||!guard.claim(ticket))return;setRegistry(shown(r));setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
  }
- useEffect(()=>{mounted.current=true;void refresh().catch(e=>{if(mounted.current)setError(errorMessage(e))}).finally(()=>{if(mounted.current)setBusy(false)});return()=>{mounted.current=false}},[session.id]);
+ useEffect(()=>{mounted.current=true;void refresh().catch(e=>{if(mounted.current)setError(errorMessage(e))}).finally(()=>{if(mounted.current)setBusy(false)});return()=>{mounted.current=false}},[session.id,supervisor]);
  // Printing changes nothing on the server, so it skips the reload that follows every other action.
  async function run(action:()=>Promise<void>,reload=true){if(working.current)return;working.current=true;setBusy(true);setError('');setNotice('');try{await action();if(reload)await refresh()}catch(e){if(mounted.current)setError(errorMessage(e));if(e instanceof api.ResultRequestError&&e.status===409)await refresh().catch(()=>{})}finally{working.current=false;if(mounted.current)setBusy(false)}}
  const localFor=(id:string)=>{const matches=identities.filter(i=>i.enrollmentId===id);return matches.length===1?matches[0]:undefined};
@@ -106,9 +113,26 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
   await submit({operationId:crypto.randomUUID(),sessionId:session.id,datasetId:registry.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}});
  }
  const dataRef=useRef<api.Results|null>(null),registryRef=useRef<api.ResultRegistry|null>(null);dataRef.current=data;registryRef.current=registry;
+ // The role changed on a mounted view (not a production path: the two pages are separate routes): nothing read for the other role stays.
+ const lastSupervisor=useRef(supervisor);
+ useEffect(()=>{
+  if(lastSupervisor.current===supervisor)return;lastSupervisor.current=supervisor;
+  dataRef.current=null;registryRef.current=null;setRegistry(null);setData(null);setGrants([]);setIdentities([]);setRosterWarning('');setOpen(null);setMarking(null);setPrintFor(null);setBusy(true);
+ },[supervisor]);
+ // Reset on revocation: a class that leaves the instructor's assigned classes disappears from the view at once, with what was read for it.
+ const assignedKey=assignmentKey(ownClassIds),lastAssigned=useRef(assignedKey);
+ useEffect(()=>{
+  if(lastAssigned.current===assignedKey)return;lastAssigned.current=assignedKey;
+  const drop=new Set((registryRef.current?.courses??[]).map(c=>c.classId).filter(id=>!guard.admits(id)));if(!drop.size)return;
+  const reg=registryRef.current;if(reg){registryRef.current={...reg,courses:withoutClasses(reg.courses,drop)};setRegistry(registryRef.current);}
+  const d=dataRef.current;if(d){dataRef.current=snapshotWithout(d,drop);setData(dataRef.current);}
+  setOpen(o=>o&&drop.has(o.classId)?null:o);setMarking(m=>m&&drop.has(m.classId)?null:m);setPrintFor(p=>p&&p.kind!=='batch'&&drop.has(p.classId)?null:p);
+ },[assignedKey]);
  /** Replaces one class's slice of the page data with a fresh fetch of just that class (the rest stays as it is). */
  async function refreshClass(classId:string){
+  const ticket=guard.beginClass(classId,registryRef.current?.datasetId);
   const part=await api.fetchResults(session.id,classId),d=dataRef.current;if(!mounted.current||!d)return;
+  const reg=registryRef.current;if(!guard.admitsClassRead(ticket,reg&&{datasetId:reg.datasetId,classIds:reg.courses.map(c=>c.classId)}))return;
   const next:api.Results={...d,records:[...d.records.filter(r=>r.classId!==classId),...part.records],conflicts:[...d.conflicts.filter(c=>c.operation.classId!==classId),...part.conflicts],history:[...d.history.filter(h=>h.record.classId!==classId),...part.history]};
   dataRef.current=next;setData(next);
  }
