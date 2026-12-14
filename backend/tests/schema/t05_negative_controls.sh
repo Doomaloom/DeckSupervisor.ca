@@ -128,13 +128,18 @@ SQL
 
 control "coverage not re-checked at use" t05_50_live_authority.sql \
   "t05_cover after the window the device upload is refused with no row changed" <<'SQL'
-select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$and app_private.coverage_in_force(g.holder_account_id, m.id, 'instructor', p_at)$w$, $w$and true$w$);
+-- the grant's own request is checked for status and window too; weaken both so that only the predicate is left, then drop it
+select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$and rq.status = 'accepted' and rq.ended_at is null
+                              and rq.access_start <= p_at and p_at < rq.access_end
+                              and app_private.coverage_in_force(g.holder_account_id, m.id, 'instructor', p_at)$w$, $w$and true$w$);
 SQL
 
 control "coverage not checked and coverage-end trigger removed" t05_50_live_authority.sql \
   "t05_cover coverage ended (revoked): the device upload is refused" <<'SQL'
 drop trigger result_coverage_changed on public.coverage_requests;
-select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$and cm.request_id = g.coverage_request_id$w$, $w$$w$);select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$and cm.holds$w$, $w$$w$);select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$and app_private.coverage_in_force(g.holder_account_id, m.id, 'instructor', p_at)$w$, $w$and true$w$);
+select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$and cm.request_id = g.coverage_request_id$w$, $w$$w$);select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$and cm.holds$w$, $w$$w$);select t_nc.weaken('app_private.result_grant_live(public.result_grants,timestamptz)', $w$and rq.status = 'accepted' and rq.ended_at is null
+                              and rq.access_start <= p_at and p_at < rq.access_end
+                              and app_private.coverage_in_force(g.holder_account_id, m.id, 'instructor', p_at)$w$, $w$and true$w$);
 SQL
 
 control "a grant's rows can change" t05_50_live_authority.sql \
@@ -381,6 +386,12 @@ control "substitute's request not tied to the holder" t05_60_review_fixes.sql \
 select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$join public.coverage_requests rq on rq.id = cm.request_id and rq.substitute_account_id = v_holder
         where$w$, $w$join public.coverage_requests rq on rq.id = cm.request_id
         where$w$);
+SQL
+
+control "creator binding may pick another account's request" t05_60_review_fixes.sql \
+  "t05_creatorcov the grant binds the creator's OWN supervisor request even when another account's request covers the same meetings" <<'SQL'
+select t_nc.weaken('public.result_mint(uuid,uuid,jsonb)', $w$join public.coverage_requests rq on rq.id = cm.request_id and rq.substitute_account_id = p_creator
+      join public.duties dd on dd.id = rq.duty_id and dd.role_code = 'supervisor'$w$, $w$join public.coverage_requests rq on rq.id = cm.request_id$w$);
 SQL
 
 printf 'negative controls: %d run, %d failed\n' "$count" "$failed"

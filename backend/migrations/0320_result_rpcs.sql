@@ -442,7 +442,9 @@ begin
   if p_creator <> v_holder and not app_private.session_responsible(p_creator, p_session, v_at) then
     select cm.request_id into v_creq
       from public.meetings m join public.classes cc on cc.id = m.class_id
-      join public.coverage_meetings cm on cm.meeting_id = m.id join public.coverage_requests rq on rq.id = cm.request_id
+      join public.coverage_meetings cm on cm.meeting_id = m.id
+      join public.coverage_requests rq on rq.id = cm.request_id and rq.substitute_account_id = p_creator
+      join public.duties dd on dd.id = rq.duty_id and dd.role_code = 'supervisor'
       where cc.session_id = p_session and cm.holds and app_private.coverage_in_force(p_creator, m.id, 'supervisor', v_at)
       order by rq.access_end desc, rq.id limit 1;
   end if;

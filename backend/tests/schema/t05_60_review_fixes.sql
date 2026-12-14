@@ -107,6 +107,13 @@ select t_res.act('service');
 select t_support.check(t_res.st(t_res.op(9290,0,1,1,'2026-10-12'),'audit-upload-S1')='accepted','t05_cover and it works');
 select t_res.act('postgres');
 
+-- the creator's binding names HIS request, whatever other accounts cover the same meetings (twelve mints: a wrong pick is random)
+select t_res.act('service');
+select t_res.mint(1,'KX'||i,jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')))),'{}','4') from generate_series(1,12) i;
+select t_res.act('postgres');
+select t_support.check((select count(*) = 12 and bool_and(g.creator_coverage_request_id = t_support.id('cov_a')) from public.result_grants g
+   where g.creator_id = t_support.uid(4) and g.upload_hash in (select encode(sha256(convert_to('audit-upload-KX'||i,'UTF8')),'hex') from generate_series(1,12) i)),'t05_creatorcov the grant binds the creator''s OWN supervisor request even when another account''s request covers the same meetings');
+
 -- ---- automatic revocations are audited (ids only, the reason in the action word, no token or digest) ---------------
 select t_res.act('service');
 select t_res.mint(1,'A1',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1'),t_res.sw(2,2,'2')))));

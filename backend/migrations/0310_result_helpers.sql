@@ -87,7 +87,10 @@ as $$
              and exists (select 1 from public.meetings m
                          join public.classes cc on cc.id = m.class_id
                          join public.coverage_meetings cm on cm.meeting_id = m.id
+                         join public.coverage_requests rq on rq.id = cm.request_id
                          where cc.session_id = g.session_id and cm.request_id = g.creator_coverage_request_id and cm.holds
+                           and rq.substitute_account_id = g.creator_id and rq.status = 'accepted' and rq.ended_at is null
+                           and rq.access_start <= p_at and p_at < rq.access_end
                            and app_private.coverage_in_force(g.creator_id, m.id, 'supervisor', p_at))))
     and app_private.account_confirmed(g.holder_account_id)
     and not exists (
@@ -104,7 +107,10 @@ as $$
             or (g.coverage_request_id is not null
                 and exists (select 1 from public.meetings m
                             join public.coverage_meetings cm on cm.meeting_id = m.id
+                            join public.coverage_requests rq on rq.id = cm.request_id
                             where m.class_id = cl.id and cm.request_id = g.coverage_request_id and cm.holds
+                              and rq.substitute_account_id = g.holder_account_id and rq.status = 'accepted' and rq.ended_at is null
+                              and rq.access_start <= p_at and p_at < rq.access_end
                               and app_private.coverage_in_force(g.holder_account_id, m.id, 'instructor', p_at))))))
 $$;
 
