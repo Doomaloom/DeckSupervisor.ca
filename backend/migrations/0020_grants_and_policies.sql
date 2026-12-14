@@ -1,0 +1,113 @@
+-- 0020 grants and policies for the M5-1 tables (least privilege, default deny).
+-- Every table already has row level security enabled and forced and no privilege for anyone
+-- (0002-0008). Here each API role receives exactly what the contract's "Access" line allows.
+-- anon gets nothing anywhere. service_role (BYPASSRLS) gets SELECT where the contract lists it.
+-- Tables with no statement below (identity_import_runs, admin_setup, app_private.*) stay
+-- closed to every API role. All policies are `to authenticated` and call app_private predicates
+-- in the (select auth.uid()) form.
+
+-- ---- reference data: read-only for signed-in accounts -----------------------------------------
+grant select on public.app_meta, public.roles, public.programs, public.program_roles, public.centres,
+  public.centre_pools, public.families, public.family_centres to authenticated, service_role;
+
+create policy app_meta_select on public.app_meta for select to authenticated
+  using (key = 'schema_epoch');
+create policy roles_select on public.roles for select to authenticated using (true);
+create policy programs_select on public.programs for select to authenticated using (true);
+create policy program_roles_select on public.program_roles for select to authenticated using (true);
+create policy centres_select on public.centres for select to authenticated using (true);
+create policy centre_pools_select on public.centre_pools for select to authenticated using (true);
+create policy families_select on public.families for select to authenticated using (true);
+create policy family_centres_select on public.family_centres for select to authenticated using (true);
+
+-- ---- accounts ---------------------------------------------------------------------------------
+grant select on public.profiles to authenticated, service_role;
+grant update (first_name, last_name, preferred_location) on public.profiles to authenticated;
+-- Other accounts' profiles are reached only through lookup_account and the Team RPCs.
+create policy profiles_select_own on public.profiles for select to authenticated
+  using (id = (select auth.uid()) and app_private.me_usable());
+create policy profiles_update_own on public.profiles for update to authenticated
+  using (id = (select auth.uid()) and app_private.me_usable())
+  with check (id = (select auth.uid()));
+
+grant select on public.account_roles to authenticated, service_role;
+create policy account_roles_select_own on public.account_roles for select to authenticated
+  using (account_id = (select auth.uid()) and app_private.me_usable());
+
+-- ---- staff and links --------------------------------------------------------------------------
+-- The staff row policy shows the caller's own row and the rows of part-time staff on a regular list
+-- the caller's scopes cover. Row policies cannot limit columns, so authenticated holds SELECT on the
+-- basic identity columns only (no staff_ref, no source); the caller's own full record is
+-- public.my_staff_record(). service_role keeps the whole table.
+grant select on public.staff to service_role;
+grant select (id, display_name, employment_status, active, created_at, updated_at) on public.staff to authenticated;
+create policy staff_select on public.staff for select to authenticated
+  using (id = app_private.me_staff() or app_private.me_covers_staff(id));
+
+grant select on public.staff_identity_links to authenticated;
+create policy staff_identity_links_select_own on public.staff_identity_links for select to authenticated
+  using (account_id = (select auth.uid()) and retired_at is null and app_private.me_usable());
+
+grant select on public.staff_identity_link_holds to authenticated;
+create policy staff_identity_link_holds_select on public.staff_identity_link_holds for select to authenticated
+  using (app_private.me_is_admin());
+-- Holds are resolved through resolve_identity_hold (audited); there is no direct update.
+
+-- A regular list is soft affinity: it never feeds can_open or any shift access. There is no direct
+-- write path: add_regular_list_member / remove_regular_list_member are the only writers.
+grant select on public.staff_regular_lists to authenticated;
+create policy staff_regular_lists_select on public.staff_regular_lists for select to authenticated
+  using (staff_id = app_private.me_staff()
+         or app_private.me_manages_place(centre_id, family_id));
+
+-- ---- appointments (written only by the definer RPCs) -------------------------------------------
+grant select on public.staff_roles, public.supervisor_designations to authenticated, service_role;
+create policy staff_roles_select on public.staff_roles for select to authenticated
+  using (app_private.me_can_see_staff_role(id));
+create policy supervisor_designations_select on public.supervisor_designations for select to authenticated
+  using (app_private.me_can_see_staff_role(staff_role_id));
+
+grant select on public.management_scopes to authenticated;
+create policy management_scopes_select on public.management_scopes for select to authenticated
+  using (app_private.me_is_admin() or app_private.me_owns_scope(id));
+
+-- ---- audit: read-only; the only writer is app_private.write_audit ------------------------------
+grant select on public.audit_events to authenticated, service_role;
+create policy audit_events_select on public.audit_events for select to authenticated
+  using (app_private.can_read_audit(actor_account_id, scope));
+
+-- ---- Teams (convenience; no authority) ----------------------------------------------------------
+grant select on public.teams to authenticated;
+grant insert (owner_account_id, program_id, name) on public.teams to authenticated;
+grant update (name) on public.teams to authenticated;
+create policy teams_select on public.teams for select to authenticated
+  using (app_private.is_team_owner(id) or app_private.is_team_member(id));
+create policy teams_insert on public.teams for insert to authenticated
+  with check (owner_account_id = (select auth.uid())
+              and app_private.me_has_scope_in_program(program_id));
+create policy teams_update on public.teams for update to authenticated
+  using (app_private.is_team_owner(id)) with check (app_private.is_team_owner(id));
+
+grant select, insert, delete on public.team_centres to authenticated;
+create policy team_centres_select on public.team_centres for select to authenticated
+  using (app_private.is_team_owner(team_id) or app_private.is_team_member(team_id));
+create policy team_centres_insert on public.team_centres for insert to authenticated
+  with check (app_private.is_team_owner(team_id) and app_private.me_manages_team_centre(team_id, centre_id));
+create policy team_centres_delete on public.team_centres for delete to authenticated
+  using (app_private.is_team_owner(team_id));
+
+grant select, delete on public.team_members to authenticated;
+create policy team_members_select on public.team_members for select to authenticated
+  using (app_private.is_team_owner(team_id) or app_private.is_team_member(team_id));
+create policy team_members_delete on public.team_members for delete to authenticated
+  using (account_id = (select auth.uid()) or app_private.is_team_owner(team_id));
+
+grant select on public.team_invites to authenticated;
+create policy team_invites_select on public.team_invites for select to authenticated
+  using ((invitee_account_id = (select auth.uid()) and app_private.me_usable())
+         or app_private.is_team_owner(team_id));
+
+-- ---- recovery grants -----------------------------------------------------------------------------
+grant select on public.password_recovery_grants to authenticated;
+create policy recovery_own_read on public.password_recovery_grants for select to authenticated
+  using (user_id = (select auth.uid()) and app_private.me_usable());

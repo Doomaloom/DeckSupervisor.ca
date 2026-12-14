@@ -241,7 +241,7 @@ The two triggers on `auth.users` (signup, email sync) are counted in M5-1; "extr
 | `staff.source` | import, admin_tool |
 | `staff_identity_links.verified_via` | import, admin |
 | `staff_identity_links.retired_reason` | employment_ended, relinked, error, account_closed |
-| `staff_identity_link_holds.reason` | subject_conflict, staff_conflict, account_missing, account_unconfirmed, account_disabled, duplicate_input |
+| `staff_identity_link_holds.reason` (`staff_has_appointments` added after security review) | subject_conflict, staff_conflict, account_missing, account_unconfirmed, account_disabled, duplicate_input, staff_has_appointments |
 | `staff_roles.revoke_reason` | ended, local_change, citywide_revocation, appointment_ended |
 | `audit_events.outcome` | allowed, denied, failed |
 | `team_invites.status` | pending, accepted, declined, revoked |
@@ -310,7 +310,7 @@ Revocation never touches Teams, class links or instructor duties, and preserves 
 
 ### 7.4 Audit event shape
 
-`audit_events(id, at, actor_account_id, action, subject_kind, subject_id, scope, outcome)`. `action` vocabulary (snake_case): `staff_created`, `staff_linked`, `staff_link_retired`, `staff_link_held`, `central_admin_provisioned`, `programmer_appointed`, `programmer_appointment_ended`, `scope_added`, `scope_ended`, `supervisor_designated`, `designation_revoked`, `team_created`, `team_invite_sent`, `instructor_linked`, `instructor_unlinked`, `coverage_offered`, `coverage_accepted`, `coverage_declined`, `coverage_cancelled`, `coverage_revoked`, `coverage_expired`, `template_published`, `report_counts_replaced`, `result_grant_minted`, `result_grant_revoked`, `handoff_prepared`, `handoff_claimed`, `handoff_cancelled`. `subject_kind` is one of `account`, `staff`, `staff_link`, `staff_role`, `management_scope`, `team`, `session_instructor`, `coverage_request`, `report_template`, `session`, `result_grant`, `handoff`. `scope` holds only the id keys permitted by `audit_scope_ok`. Denied attempts are recorded with `outcome 'denied'` where the function can write before raising. One row per state change, written in the same transaction as the change (a grant and its audit entry are saved together, BE:51). Audit rows never carry names, emails, free text, payloads, refs or secrets.
+`audit_events(id, at, actor_account_id, action, subject_kind, subject_id, scope, outcome)`. `action` vocabulary (snake_case): `staff_created`, `staff_linked`, `staff_link_retired`, `staff_link_held`, `central_admin_provisioned`, `programmer_appointed`, `programmer_appointment_ended`, `scope_added`, `scope_ended`, `supervisor_designated`, `designation_revoked`, `staff_link_hold_resolved`, `regular_list_added`, `regular_list_removed`, `team_created`, `team_invite_sent`, `instructor_linked`, `instructor_unlinked`, `coverage_offered`, `coverage_accepted`, `coverage_declined`, `coverage_cancelled`, `coverage_revoked`, `coverage_expired`, `template_published`, `report_counts_replaced`, `result_grant_minted`, `result_grant_revoked`, `handoff_prepared`, `handoff_claimed`, `handoff_cancelled`. `subject_kind` is one of `account`, `staff`, `staff_link`, `staff_regular_list`, `staff_role`, `management_scope`, `team`, `session_instructor`, `coverage_request`, `report_template`, `session`, `result_grant`, `handoff`. `scope` holds only the id keys permitted by `audit_scope_ok`. Denied attempts are recorded with `outcome 'denied'` where the function can write before raising. One row per state change, written in the same transaction as the change (a grant and its audit entry are saved together, BE:51). Audit rows never carry names, emails, free text, payloads, refs or secrets.
 
 ### 7.5 Instructor-linked data and the "no names" rule
 
@@ -609,7 +609,7 @@ Triggers on this table:
 - staff_guard (before update): staff_ref and source immutable; employment_status change allowed only through admin_upsert_staff
 
 - **Tenancy:** Citywide. Not tied to a centre; regular lists give soft affinity.
-- **Access:** anon: none. authenticated: no direct select; a programmer with an active scope in a program may read part-time staff through `search_part_time_staff` (RPC, exact-term, max 25) and read the staff row of anyone in their own scopes; a staff member may read own row via the link. Writes: central_admin through `admin_upsert_staff` only. service_role: select.
+- **Access (amended after security review):** anon: none. authenticated: column-level SELECT only on `id, display_name, employment_status, active, created_at, updated_at` (never `staff_ref` or `source`, so `select *` is denied; clients name the six columns). Rows visible: the caller's own row (through the active link) and the row of an ACTIVE PART-TIME staff member who is on a regular list that an active scope of the caller covers (basic identity only). The caller's own full record is `public.my_staff_record()`. A programmer with an active programmer appointment AND an active scope in the program may find part-time staff through `search_part_time_staff` (RPC, exact term, max 25). Writes: central_admin through `admin_upsert_staff` only. service_role: select (all columns).
 - **Retention:** Permanent; active=false when employment ends.
 - **Never store:** No email, phone, address, date of birth. display_name is a staff name (allowed); participant names are never stored here.
 
@@ -647,7 +647,7 @@ Indexes:
 - `create unique index staff_identity_links_active_account on public.staff_identity_links (account_id) where retired_at is null`
 
 - **Tenancy:** Staff and account.
-- **Access:** anon: none. authenticated: select own active link only. Insert/update: central_admin through `admin_link_staff_account` / `admin_retire_staff_link`, and the importer (service role calls `import_staff_link`). Delete: nobody (retire, preserving duty history).
+- **Access:** anon: none. authenticated: select own active link only. Insert/update: central_admin through `admin_link_staff_account` / `admin_retire_staff_link`, and the importer (service role calls `import_staff_link`). Delete: nobody (retire, preserving duty history). The central admin lists every link of a record (retired included; ids, state and timestamps, no email) through `admin_list_staff_links(p_staff)` (amended after security review). Relink rule (amended after security review): a staff record that was linked before and still holds an active appointment is not linked again (`admin_link_staff_account` raises 55000; the importer records a hold `staff_has_appointments`). Retiring a link with `employment_ended` or `account_closed` ends the record's appointments, scopes and designations in the same transaction, with audit rows. An account that was ever linked is never deleted (`on delete restrict`): offboarding is ban plus retire link.
 - **Retention:** Permanent.
 - **Never store:** Never created from a name, email or old table match (D11 implementation rule, DEC:225).
 
@@ -665,18 +665,22 @@ Disputed or incomplete links held for review. A hold never authorizes anything.
 | `provider` | `text not null` |
 | `subject` | `text not null` |
 | `account_id` | `uuid` |
-| `reason` | `text not null check (reason in ('subject_conflict','staff_conflict','account_missing','account_unconfirmed','account_disabled','duplicate_input'))` |
+| `reason` | `text not null check (reason in ('subject_conflict','staff_conflict','account_missing','account_unconfirmed','account_disabled','duplicate_input','staff_has_appointments'))` (amended after security review) |
 | `import_run_id` | `uuid references public.identity_import_runs(id) on delete set null` |
 | `created_at` | `timestamptz not null default now()` |
 | `resolved_at` | `timestamptz` |
 | `resolved_by_account_id` | `uuid references public.profiles(id) on delete set null` |
+
+Constraints (amended after security review):
+
+- `check (resolved_by_account_id is null or resolved_at is not null)`
 
 Indexes:
 
 - `create unique index staff_identity_link_holds_open on public.staff_identity_link_holds (provider, subject, reason) where resolved_at is null`
 
 - **Tenancy:** Global.
-- **Access:** central_admin: select, update (resolve). Everyone else including service_role writes through the importer function only: none directly.
+- **Access (amended after security review):** central_admin: select; resolution only through the audited `resolve_identity_hold(p_hold)` (no direct update grant). Everyone else including service_role writes through the importer function only: none directly.
 - **Retention:** Kept until resolved, then 12 months (U6: no source figure; conservative).
 - **Never store:** No names or emails.
 
@@ -707,7 +711,7 @@ Indexes:
 - `create unique index staff_regular_lists_family_key on public.staff_regular_lists (staff_id, family_id, effective_from) where family_id is not null`
 
 - **Tenancy:** staff_id + centre or family.
-- **Access:** A programmer whose active scope covers the centre or family: select, insert, update, delete (end by effective_to). The staff member: select own. No other role. A row never feeds can_open.
+- **Access (amended after security review):** select: the staff member's own entries and entries whose place an active scope of the caller covers. No direct insert, update or delete for any API role: a programmer with an active scope over the centre or family writes only through `add_regular_list_member(p_staff, p_centre, p_family, p_effective_to default null)` and `remove_regular_list_member(p_list)` (definer, audited as `regular_list_added` / `regular_list_removed`). Only ACTIVE PART-TIME staff are accepted, citywide (any such staff member, not only those of the caller's centres); every refusal (unknown staff, full-time or inactive staff, a place outside the caller's scopes, an unknown centre) is the same `42501 not allowed`. A listed row makes visible only the basic identity columns of the staff row; it never makes a role, scope or designation visible and never feeds can_open.
 - **Retention:** Permanent history.
 
 #### `public.staff_roles`
@@ -747,9 +751,11 @@ Indexes:
 Triggers on this table:
 
 - staff_roles_guard (before insert): programmer requires staff.employment_status='full_time'; supervisor requires 'part_time'; grantor_account_id must not be the account linked to staff_id (no self-appointment)
+- staff_roles_immutable_guard (before update or delete) (amended after security review): only revoked_at, revoked_by_account_id and revoke_reason may change; a revoked row is final; delete always refused
+- staff_roles_no_truncate (before truncate) (amended after security review): always refused (also by cascade from staff)
 
 - **Tenancy:** staff_id + program_id (+ management_scopes for place).
-- **Access:** anon: none. authenticated: select own rows (via active link); a programmer selects supervisor rows whose designation's appointing scope is theirs or whose staff is in their scopes' regular lists; central_admin selects all. Insert/update: only definer RPCs (`appoint_programmer`, `designate_supervisor`, `end_staff_role`, `revoke_designation`). service_role: select.
+- **Access (amended after security review):** anon: none. authenticated: select own rows (via active link); a programmer selects supervisor rows whose designation's appointing scope is theirs (a regular list never makes an appointment visible; a programmer who did not appoint a supervisor cannot see or revoke that designation, even with a later scope at the same centre: the central admin does that, D22); central_admin selects all. Insert/update: only definer RPCs (`appoint_programmer`, `designate_supervisor`, `end_staff_role`, `revoke_designation`). service_role: select.
 - **Retention:** Permanent; revoked rows kept.
 - **Never store:** No central_admin or instructor rows here.
 
@@ -790,6 +796,8 @@ Indexes:
 Triggers on this table:
 
 - management_scopes_guard (before insert): the staff_roles row must have role_code='programmer'
+- management_scopes_immutable_guard (before update or delete) (amended after security review): only revoked_at and revoked_by_account_id may change; a revoked row is final; delete always refused
+- management_scopes_no_truncate (before truncate) (amended after security review): always refused
 
 - **Tenancy:** program_id + exactly one of centre_id, family_id.
 - **Access:** Created, ended and revoked by central_admin only (U3). Select: the owning programmer (own scopes), central_admin, and a supervisor/instructor sees only through `my_capabilities`. No programmer may add or widen their own scope.
@@ -819,6 +827,7 @@ Indexes:
 
 - `create index supervisor_designations_scope_idx on public.supervisor_designations (appointing_scope_id)`
 
+- **Triggers (amended after security review):** supervisor_designations_no_truncate (before truncate): always refused.
 - **Tenancy:** Same as its staff_roles row; appointing_scope_id keeps the original programmer scope.
 - **Access:** Same as staff_roles. Only `designate_supervisor` inserts. Revocation is on staff_roles (revoked_at) via `revoke_designation`.
 - **Retention:** Permanent.
@@ -924,7 +933,7 @@ Constraints:
 - `primary key (team_id, centre_id)`
 
 - **Tenancy:** team_id.
-- **Access:** Select: owner and members. Insert/delete: owner.
+- **Access (amended after security review):** Select: owner and members. Insert/delete: owner; an inserted centre must lie inside the owner's active scopes of the Team's program (`create_team` checks the same).
 - **Retention:** Lives with the Team.
 
 #### `public.team_members`
@@ -989,7 +998,7 @@ One-use recovery grant, unchanged (AUTH:43).
 | `state` | `text not null default 'pending' check (state in ('pending','claimed','used'))` |
 
 - **Tenancy:** user_id.
-- **Access:** Select own row (authenticated). Writes only through `register_recovery_grant`, `claim_recovery_grant`, `use_recovery_grant` (existing signatures).
+- **Access (amended after security review):** Select own row (authenticated). Writes only through `register_recovery_grant`, `claim_recovery_grant`, `use_recovery_grant` (existing signatures). At most 5 live (non-expired, any state) grants per account; registering an id that already exists (for any account) is a silent no-op that returns exactly like a fresh registration (the only remaining signal is own-row visibility, which needs a 256-bit id guess); `claim` and `finish` require a usable account.
 - **Retention:** Rows deleted when expired on next registration (existing behaviour); max 15 minutes.
 - **Never store:** No passwords or provider tokens.
 
@@ -2361,36 +2370,38 @@ Triggers on this table:
 `definer` functions run with the owner's rights, set `search_path = ''`, check authority inside, and are the only writers of the tables they protect. Execute grants are listed; any function not listed as executable by `anon` is revoked from `public` and `anon`.
 
 
+**Executability rule (amended after security review).** A function that takes an account id or a timestamp parameter (`p_account`, `p_actor`, `p_at`, ...) is executable by `service_role` and the owner only, in every block. Policies and invoker code use the zero-argument or object-only `me_*` wrappers (bound to `auth.uid()` and `clock()`) instead. A function executable by `authenticated` may take such a parameter only if it is on the allow-list in `backend/tests/schema/t01_60_review_fixes.sql` with a reason (an RPC that checks its caller inside, a row column handed in by a policy, a validated future expiry). Rows below that still say "authenticated, service_role" for a parameterised predicate in blocks M5-3 to M5-6 mean "service_role and the owner, plus a `me_` wrapper where a policy needs one".
+
 #### Block M5-1 (0001-0099)
 
 | Function | Signature | Returns | Security | Execute | Semantics | Decisions |
 | --- | --- | --- | --- | --- | --- | --- |
 | `app_private.clock` | `()` | `timestamptz` | invoker, stable | authenticated, service_role | now() + app_private.clock_offset.offset_seconds seconds. The offset row is writable only by the owner role and is 0 outside tests; the seal check asserts 0. Every time-window predicate calls clock(), never now(), so tests move time without a GUC a client could set. | D25, D29 |
 | `app_private.audit_scope_ok` | `(p_scope jsonb)` | `boolean` | invoker, immutable | all | True when p_scope is an object whose keys are a subset of {program_id, centre_id, family_id, session_id, shift_id, duty_id, request_id, staff_role_id, team_id, handoff_id} and whose values are uuid strings. | D5 |
-| `app_private.account_usable` | `(p_account uuid)` | `boolean` | definer, stable | authenticated, service_role | auth.users row exists and banned_until is null or <= clock(). Disabled accounts stay disabled. | D11 |
-| `app_private.account_confirmed` | `(p_account uuid)` | `boolean` | definer, stable | authenticated, service_role | account_usable and auth.users.email_confirmed_at is not null and <= clock(). The 'shared access' predicate (Q4, AUTH:9). | D12 |
-| `app_private.is_central_admin` | `(p_account uuid)` | `boolean` | definer, stable | authenticated, service_role | account_roles row role_code='central_admin', revoked_at null, account_usable. | D13 |
-| `app_private.staff_for_account` | `(p_account uuid)` | `uuid` | definer, stable | authenticated, service_role | staff.id of the single active (retired_at null) staff_identity_links row for the account, staff.active, account_usable; else null. A hold, a name match or an old table never produces a result. | D11 |
-| `app_private.has_staff_role` | `(p_account uuid, p_role text, p_program uuid, p_at timestamptz default null)` | `uuid` | definer, stable | authenticated, service_role | Returns the staff_roles.id of an active row for the account's staff in the program: revoked_at null, effective_from <= at < effective_to (or null), account_usable and confirmed. p_at defaults to clock(). | D13, D15 |
-| `app_private.manages` | `(p_account uuid, p_program uuid, p_centre uuid, p_at timestamptz default null)` | `boolean` | definer, stable | authenticated, service_role | True when the account has an active programmer row in p_program and an active management_scopes row for that row with program_id = p_program AND (centre_id = p_centre OR family_id has an active family_centres row for p_centre at p_at). Place and program must match on the SAME scope row. Cedar Swimming + Birch Camps denies Cedar Camps. | D3 |
-| `app_private.manages_family` | `(p_account uuid, p_program uuid, p_family uuid, p_at timestamptz default null)` | `boolean` | definer, stable | authenticated, service_role | True only for an active scope whose family_id = p_family (a single-centre scope never manages the family). | D3, D32 |
-| `app_private.is_designated_supervisor` | `(p_account uuid, p_program uuid, p_at timestamptz default null)` | `uuid` | definer, stable | authenticated, service_role | has_staff_role(account,'supervisor',program) with a supervisor_designations row. Citywide: no centre argument (D15). | D15 |
-| `app_private.can_revoke_designation` | `(p_actor uuid, p_designation uuid, p_at timestamptz default null)` | `boolean` | definer, stable | authenticated, service_role | is_central_admin(actor) OR (the actor's staff = designation.appointed_by_staff_id AND designation.appointing_scope_id is still active at p_at (not revoked, inside its dates) AND the programmer's staff_roles row is still active). Any other programmer, a former programmer and the supervisor themself: false. | D22 |
+| `app_private.account_usable` | `(p_account uuid)` | `boolean` | definer, stable | service_role and owner only (amended after security review) | auth.users row exists and banned_until is null or <= clock(). Disabled accounts stay disabled. | D11 |
+| `app_private.account_confirmed` | `(p_account uuid)` | `boolean` | definer, stable | service_role and owner only (amended after security review) | account_usable and auth.users.email_confirmed_at is not null and <= clock(). The 'shared access' predicate (Q4, AUTH:9). | D12 |
+| `app_private.is_central_admin` | `(p_account uuid)` | `boolean` | definer, stable | service_role and owner only (amended after security review) | account_roles row role_code='central_admin', revoked_at null, AND account_confirmed (usable and a confirmed email; amended after security review). | D13 |
+| `app_private.staff_for_account` | `(p_account uuid)` | `uuid` | definer, stable | service_role and owner only (amended after security review) | staff.id of the single active (retired_at null) staff_identity_links row for the account, staff.active, account_usable; else null. A hold, a name match or an old table never produces a result. | D11 |
+| `app_private.has_staff_role` | `(p_account uuid, p_role text, p_program uuid, p_at timestamptz default null)` | `uuid` | definer, stable | service_role and owner only (amended after security review) | Returns the staff_roles.id of an active row for the account's staff in the program: revoked_at null, effective_from <= at < effective_to (or null), account_usable and confirmed. p_at defaults to clock(). | D13, D15 |
+| `app_private.manages` | `(p_account uuid, p_program uuid, p_centre uuid, p_at timestamptz default null)` | `boolean` | definer, stable | service_role and owner only (amended after security review) | True when the account has an active programmer row in p_program and an active management_scopes row for that row with program_id = p_program AND (centre_id = p_centre OR family_id has an active family_centres row for p_centre at p_at). Place and program must match on the SAME scope row. Cedar Swimming + Birch Camps denies Cedar Camps. | D3 |
+| `app_private.manages_family` | `(p_account uuid, p_program uuid, p_family uuid, p_at timestamptz default null)` | `boolean` | definer, stable | service_role and owner only (amended after security review) | True only for an active scope whose family_id = p_family (a single-centre scope never manages the family). | D3, D32 |
+| `app_private.is_designated_supervisor` | `(p_account uuid, p_program uuid, p_at timestamptz default null)` | `uuid` | definer, stable | service_role and owner only (amended after security review) | has_staff_role(account,'supervisor',program) with a supervisor_designations row. Citywide: no centre argument (D15). | D15 |
+| `app_private.can_revoke_designation` | `(p_actor uuid, p_designation uuid, p_at timestamptz default null)` | `boolean` | definer, stable | service_role and owner only (amended after security review) | is_central_admin(actor) OR (the actor's staff = designation.appointed_by_staff_id AND designation.appointing_scope_id is still active at p_at (not revoked, inside its dates) AND the programmer's staff_roles row is still active). Any other programmer, a former programmer and the supervisor themself: false. | D22 |
 | `app_private.ensure_account_baseline` | `(p_account uuid, p_source text)` | `void` | definer | none (trigger and importer function only) | Inserts the profiles row from auth.users (email only) and account_roles('instructor', source) with ON CONFLICT DO NOTHING. Idempotent: any number of calls leave exactly one row. | D12 |
 | `app_private.handle_new_auth_user` | `()` | `trigger` | definer | none | Trigger function for on_auth_user_created (AFTER INSERT ON auth.users, FOR EACH ROW): calls ensure_account_baseline(NEW.id,'signup'). Never reads NEW.raw_user_meta_data or raw_app_meta_data. | D12, AUTH:13 |
 | `app_private.sync_profile_email` | `()` | `trigger` | definer | none | Trigger function for on_auth_user_email_changed (AFTER UPDATE OF email ON auth.users): keeps profiles.email equal. |  |
 | `app_private.write_audit` | `(p_actor uuid, p_action text, p_kind text, p_subject uuid, p_scope jsonb, p_outcome text)` | `void` | definer | none | Only writer of audit_events. | D22 |
-| `app_private.can_read_profile` | `(p_profile uuid)` | `boolean` | definer, stable | authenticated | self; or caller owns a Team where p_profile is a member or pending invitee. No other rule (replaces `backend/supabase_rls_reset.sql:81`). | D21 |
+| `app_private.can_read_profile` | removed (amended after security review) | | | | Nothing used it; Team owners reach members only through the Team RPCs and `lookup_account`. | D21 |
 | `app_private.is_team_owner` | `(p_team uuid)` | `boolean` | definer, stable | authenticated | teams.owner_account_id = auth.uid() AND has_staff_role(auth.uid(),'programmer',teams.program_id) (owner must still be a programmer). | D21 |
 | `app_private.is_team_member` | `(p_team uuid)` | `boolean` | definer, stable | authenticated | row in team_members for auth.uid(). | D21 |
 | `app_private.guard_profile_update` | `()` | `trigger` | definer | none | Body of profiles_guard. | D12 |
-| `public.my_capabilities` | `()` | `jsonb` | invoker | authenticated | {accountId, emailConfirmed, roles:[{role, programId, scopes:[{centreId\|familyId}]}], designations:[{programId}], staffLinked:boolean}. Capability data for screens only; never proof of access. Replaces both-workflows-for-both-types in `backend/internal/http/handlers/account.go:46`. | D13 |
+| `public.my_capabilities` | `()` | `jsonb` | invoker | authenticated | {accountId, emailConfirmed, roles:[{role, programId, scopes:[{centreId\|familyId}]}], designations:[{programId}], staffLinked:boolean}. `central_admin` is listed only for an account that is_central_admin (confirmed email). Capability data for screens only; never proof of access. Replaces both-workflows-for-both-types in `backend/internal/http/handlers/account.go:46`. | D13 |
 | `public.update_my_profile` | `(p_first_name text, p_last_name text, p_preferred_location text)` | `public.profiles` | invoker | authenticated | Updates the three allowed columns on the caller's row; nothing else. | D12 |
 | `public.provision_central_admin` | `(p_account_id uuid, p_not_created_after timestamptz, p_note text default null)` | `uuid` | definer | NO API role. Executable only by the owner (setup script). | Atomic: locks admin_setup row 1; refuses when consumed_at is not null; refuses when the account does not exist, is not confirmed, or auth.users.created_at > p_not_created_after; inserts account_roles('central_admin', source 'setup'); sets consumed_at, consumed_by_account, reference_cutoff; writes audit. Second call fails. The first public sign-up can never obtain it. | D13, Q17 |
 | `public.admin_upsert_staff` | `(p_staff_ref text, p_display_name text, p_employment_status text)` | `uuid` | definer | authenticated (checked inside: central_admin only) | Creates or updates a staff row (source 'admin_tool'). employment_status may change only here. | D3, D11 |
-| `public.admin_link_staff_account` | `(p_staff uuid, p_account uuid)` | `uuid` | definer | authenticated (central_admin only) | Creates a verified link (verified_via 'admin'). Refuses when the account is unconfirmed/disabled, or either side already has an active link; audited. | D11 |
-| `public.admin_retire_staff_link` | `(p_link uuid, p_reason text)` | `void` | definer | authenticated (central_admin only) | Sets retired_at/retired_reason; keeps duty history. | D11 |
-| `public.import_staff_link` | `(p_run uuid, p_staff_ref text, p_display_name text, p_employment_status text, p_provider text, p_subject text, p_account_id uuid, p_verified_at timestamptz)` | `text` | definer | service_role only | Idempotent importer step (Q3). Returns 'applied','unchanged' or 'held:<reason>'. Never matches by name or email. Conflicts and missing/unconfirmed/disabled accounts go to staff_identity_link_holds. Also calls ensure_account_baseline(account,'import'). Replay with the same input changes no counts. | D11, DEL:27-33 |
+| `public.admin_link_staff_account` | `(p_staff uuid, p_account uuid)` | `uuid` | definer | authenticated (central_admin only) | Creates a verified link (verified_via 'admin'). Refuses when the account is unconfirmed/disabled, or either side already has an active link; refuses (55000) a staff record that was linked before and still holds an active appointment; locks the staff row first; audited (amended after security review). | D11 |
+| `public.admin_retire_staff_link` | `(p_link uuid, p_reason text)` | `void` | definer | authenticated (central_admin only) | Sets retired_at/retired_reason; keeps duty history. With reason `employment_ended` or `account_closed` it also ends the staff record's active scopes, programmer appointments and designations in the same transaction (reason `appointment_ended`), with audit rows (amended after security review). | D11 |
+| `public.import_staff_link` | `(p_run uuid, p_staff_ref text, p_display_name text, p_employment_status text, p_provider text, p_subject text, p_account_id uuid, p_verified_at timestamptz)` | `text` | definer | service_role only | Idempotent importer step (Q3). Returns 'applied','unchanged' or 'held:<reason>'. Never matches by name or email. Conflicts and missing/unconfirmed/disabled accounts go to staff_identity_link_holds. Also calls ensure_account_baseline(account,'import'). Replay with the same input changes no counts. A staff record that was linked before and still holds an active appointment is held with reason `staff_has_appointments` (amended after security review). | D11, DEL:27-33 |
 | `public.begin_identity_import` | `(p_input_digest text)` | `uuid` | definer | service_role only | Creates an identity_import_runs row; finish with finish_identity_import(p_run uuid, p_status text, p_counts jsonb). | D11 |
 | `public.finish_identity_import` | `(p_run uuid, p_status text, p_counts jsonb)` | `void` | definer | service_role only | Closes the run. | D11 |
 | `public.appoint_programmer` | `(p_staff uuid, p_program uuid)` | `uuid` | definer | authenticated (central_admin only) | Inserts staff_roles(role 'programmer'). Target must be a full_time staff, not the caller's own staff; idempotent for an existing active row; audited. Programmers, supervisors and instructors are denied. | D13 |
@@ -2399,16 +2410,26 @@ Triggers on this table:
 | `public.end_staff_role` | `(p_staff_role uuid, p_reason text)` | `void` | definer | authenticated (central_admin only) | Revokes a programmer appointment (revoked_at, reason). A supervisor row must go through revoke_designation. | D13 |
 | `public.designate_supervisor` | `(p_staff uuid, p_program uuid, p_scope uuid, p_part_time_confirmed boolean)` | `uuid` | definer | authenticated (programmer only) | Caller must hold an active programmer row with p_scope active and program-matching. Target must be part_time staff, p_part_time_confirmed must be true (records confirmer and time), the program must map role 'supervisor' (Swimming only now, Q13), not self, no existing active designation. Eligibility is citywide: p_scope bounds nothing about where the supervisor may work. Inserts staff_roles + supervisor_designations; audited; idempotent retry returns the existing id. | D13, D15, D22 |
 | `public.revoke_designation` | `(p_designation uuid, p_reason text)` | `void` | definer | authenticated (checked: can_revoke_designation) | Sets revoked_at on the staff_roles row (reason 'citywide_revocation'). Does not touch Teams, class links or instructor duties. Leaves duties in place; M5-3 `list_vacancies` lists upcoming duties that now lack an eligible holder (flag for replacement, STAFF:34). Audited. | D22 |
-| `public.lookup_account` | `(p_email text, p_purpose text, p_context uuid)` | `table(account_id uuid, display_name text)` | definer | authenticated | Exact (case-insensitive) email match only, no listing, no wildcards. p_purpose 'team_invite' requires is_team_owner(p_context); 'session_link' requires session responsibility or overseeing programmer for session p_context. Target must be account_confirmed. Returns at most one row; replaces `search_invitable_part_time_profiles` and `search_linkable_part_time_profiles` (frozen leak WL:146). | D21 |
-| `public.search_part_time_staff` | `(p_program uuid, p_term text, p_limit integer default 25)` | `table(staff_id uuid, display_name text)` | definer | authenticated (programmer in program) | Term must be at least 3 characters; max 25 rows; part-time active staff only. | D3 |
-| `public.create_team` | `(p_name text, p_program uuid, p_centres uuid[])` | `uuid` | definer | authenticated (programmer in program) | Creates Team, team_centres. | D21 |
+| `public.lookup_account` | `(p_email text, p_purpose text, p_context uuid)` | `table(account_id uuid, display_name text)` | definer | authenticated | Exact (case-insensitive) email match only, no listing, no wildcards. p_purpose 'team_invite' requires is_team_owner(p_context); 'session_link' requires session responsibility or overseeing programmer for session p_context, calling `app_private.session_responsible(account, session, clock())` with three arguments. 'team_invite' additionally requires an active scope in the Team's program. (Both amended after security review.) Target must be account_confirmed. Returns at most one row; replaces `search_invitable_part_time_profiles` and `search_linkable_part_time_profiles` (frozen leak WL:146). | D21 |
+| `public.search_part_time_staff` | `(p_program uuid, p_term text, p_limit integer default 25)` | `table(staff_id uuid, display_name text)` | definer | authenticated (programmer with an active scope in the program) | Term must be at least 3 characters and equal the whole display name or one whole word of it (case-insensitive; no substring, no wildcard); max 25 rows; part-time active staff only. Rate limiting is the Go layer's job. (Amended after security review.) | D3 |
+| `public.create_team` | `(p_name text, p_program uuid, p_centres uuid[])` | `uuid` | definer | authenticated (programmer with an active scope in the program) | Creates Team, team_centres; every centre must lie inside the caller's active scopes of the program (amended after security review). | D21 |
 | `public.update_team` | `(p_team uuid, p_name text)` | `void` | definer | authenticated (owner) | Name only. | D21 |
 | `public.create_team_invite` | `(p_team uuid, p_invitee uuid)` | `uuid` | definer | authenticated (owner) | Pending invite; invitee must be account_confirmed; re-invite resets declined/revoked to pending. | D21 |
 | `public.accept_team_invite` | `(invite_id uuid)` | `void` | definer | authenticated (invitee) | Port of `backend/supabase_rls_reset.sql:421`. Inserts team_members; no effect on session links. | D21 |
 | `public.decline_team_invite` | `(invite_id uuid)` | `void` | definer | authenticated (invitee) | Port of `backend/supabase_rls_reset.sql:443`. | D21 |
 | `public.revoke_team_invite` | `(invite_id uuid)` | `void` | definer | authenticated (owner) | Port of `backend/supabase_rls_reset.sql:463`. | D21 |
 | `public.remove_team_member` | `(p_team uuid, p_account uuid)` | `void` | definer | authenticated (owner or the member) | Deletes the membership only. | D21 |
-| `public.register_recovery_grant` | `(p_id text, p_expires timestamptz)` | `void` | definer | authenticated | Unchanged from `backend/supabase_recovery.sql:10`; also `claim_recovery_grant(p_id text) returns boolean` and `use_recovery_grant`. | AUTH:43 |
+| `public.register_recovery_grant` | `(p_id text, p_expires timestamptz)` | `void` | definer | authenticated | Registers a grant (expiry within 15 minutes). At most 5 live grants per account; a duplicate id is a silent no-op that returns like a fresh one; `claim_recovery_grant(p_id text) returns boolean` and `finish`/`use_recovery_grant` require a usable account (amended after security review). | AUTH:43 |
+| `public.my_staff_record` | `()` | `table(id uuid, staff_ref text, display_name text, employment_status text, active boolean)` | definer, stable | authenticated | The caller's own staff record in full (the only way to read `staff_ref`). Added after security review. | D11 |
+| `public.add_regular_list_member` | `(p_staff uuid, p_centre uuid, p_family uuid, p_effective_to timestamptz default null)` | `uuid` | definer | authenticated (checked inside: active scope over the place) | Active part-time staff only, citywide; uniform `42501 not allowed` for every refusal; idempotent for an existing live entry; audited `regular_list_added`. Added after security review. | D3 |
+| `public.remove_regular_list_member` | `(p_list uuid)` | `void` | definer | authenticated (checked inside) | Deletes the entry when an active scope of the caller covers its place; uniform refusal otherwise; audited `regular_list_removed`. Added after security review. | D3 |
+| `public.resolve_identity_hold` | `(p_hold uuid)` | `void` | definer | authenticated (central_admin only) | Sets resolved_at/resolved_by; audited `staff_link_hold_resolved`; idempotent. Added after security review. | D11 |
+| `public.admin_list_staff_links` | `(p_staff uuid)` | `table(link_id, staff_id, account_id, verified_via, verified_at, created_at, retired_at, retired_reason)` | definer, stable | authenticated (central_admin only) | Every link of a staff record, retired included; no email, no name. Added after security review. | D11 |
+| `app_private.has_scope_in_program` | `(p_account uuid, p_program uuid)` | `boolean` | definer, stable | service_role and owner only | Active programmer appointment AND at least one active scope in the program. Added after security review. | D3 |
+| `app_private.manages_place` | `(p_account uuid, p_centre uuid, p_family uuid, p_at timestamptz default null)` | `boolean` | definer, stable | service_role and owner only | Any program: an active scope of the account covers the centre or family. Added after security review. | D3 |
+| `app_private.owns_scope`, `covers_staff`, `can_see_staff_role`, `program_managing_place`, `staff_has_active_appointment` | account or staff, object | | definer, stable | service_role and owner only | Policy and RPC helpers: scope belongs to the account's staff; staff on a covered regular list and still active part-time; who may read a staff_roles row (central admin, the holder, the appointing programmer, never a regular list); the program naming a covering scope; whether a staff record still holds an unended appointment or scope. Added after security review. | D3, D13, D22 |
+| `app_private.me_usable`, `me_confirmed`, `me_is_admin`, `me_staff`, `me_programmer_role(program)`, `me_has_scope_in_program(program)`, `me_manages_place(centre, family)`, `me_owns_scope(scope)`, `me_can_see_staff_role(role)`, `me_covers_staff(staff)`, `me_manages_team_centre(team, centre)` | zero-argument or object-only | | definer, stable | authenticated, service_role | Wrappers bound to `auth.uid()` and `clock()`; the only predicates policies call (no account or timestamp parameter). Added after security review. | all |
+| `app_private.staff_roles_immutable_guard`, `management_scopes_immutable_guard`, `appointments_no_truncate` | `()` | `trigger` | invoker | none | Update/delete/truncate guards of the appointment tables. Added after security review. | D13 |
 
 
 #### Block M5-3 (0100-0199)
@@ -2515,6 +2536,7 @@ Triggers on this table:
 | --- | --- | --- | --- |
 | `on_auth_user_created` | `auth.users` | M5-1 | automatic Instructor, exactly once, metadata ignored |
 | `on_auth_user_email_changed` | `auth.users` | M5-1 | mirror email to `profiles` |
+| `staff_roles_immutable_guard`, `management_scopes_immutable_guard`, `*_no_truncate` | `staff_roles`, `management_scopes`, `supervisor_designations` | M5-1 | update, delete and truncate guards (amended after security review) |
 | (per table) | see each table's "Triggers on this table" list | all | guards, immutability, append-only, scope checks |
 | `result_grants_revoke_on_link` | `session_instructors`, `coverage_requests` | M5-5 | revoke grants when authority ends; reinstatement never revives |
 | `handoffs_invalidate_on_*` | `coverage_requests`, `session_instructors`, `staff_roles`, `shifts`, `duties` | M5-6 | revoke unclaimed handoffs when either party's authority ends |
@@ -2595,7 +2617,7 @@ Each decision maps to the objects that implement it. Decisions with no schema ob
 | D18 | framework choice: no schema object |
 | D19 | `definer_exposure_audit`, `grants_audit`, `migration_order_check`, `policy_audit`, `profiles`, `schema_migrations` |
 | D20 | client state ownership: no schema object; enrolment IDs keep participant data out of shared state |
-| D21 | `accept_team_invite`, `can_open_class`, `can_read_profile`, `class_assigned`, `classes`, `create_team_invite`, `create_team`, `decline_team_invite`, `is_team_member`, `is_team_owner`, `lesson_plans`, `link_session_instructor`, `lookup_account`, `remove_team_member`, `replace_session_instructors`, `revoke_team_invite` ... |
+| D21 | `accept_team_invite`, `can_open_class`, `can_read_profile` (removed, amended after security review), `class_assigned`, `classes`, `create_team_invite`, `create_team`, `decline_team_invite`, `is_team_member`, `is_team_owner`, `lesson_plans`, `link_session_instructor`, `lookup_account`, `remove_team_member`, `replace_session_instructors`, `revoke_team_invite` ... |
 | D22 | `audit_events`, `can_revoke_designation`, `designate_supervisor`, `end_management_scope`, `list_vacancies`, `revoke_designation`, `staff_roles`, `supervisor_designations`, `write_audit` |
 | D23 | no role requires MFA: nothing in the schema references a factor |
 | D24 | `class_assigned`, `classes`, `create_session`, `lesson_plans`, `link_session_instructor`, `replace_classes`, `save_lesson_plan`, `session_instructors`, `session_responsible`, `sessions`, `teams`, `update_session` |
@@ -2641,6 +2663,8 @@ The sources name concepts and rules, not DDL. Where they are silent, the contrac
 | U23 | Scope of fields in a handoff | `roster_names` only; no contacts or medical data | PRIV:35, D27 |
 | U24 | Spelling of enrolment | `enrolment` in new objects, `enrollmentId` in the tablet JSON contract | tablet compatibility |
 | U25 | `result_aliases` | Replaced by the shared `enrolment_aliases` in block M5-4, because enrolment IDs, level edits and custom groups need the same resolution; the breakdown listed it under M5-5 | one resolution table, one set of grants |
+| U26 | Who may be put on a regular list | Any ACTIVE PART-TIME staff member citywide (judged acceptable: it discloses nothing the directory search does not, apart from two timestamps; a listed row shows basic identity only) | security review decision |
+| U27 | A programmer who did not appoint a supervisor | Cannot see or revoke that designation, even with a later scope at the same centre; the central admin does it (D22) | security review decision |
 
 ## 14. Unmet or unverified delivery items recorded here
 
@@ -2648,3 +2672,23 @@ The sources name concepts and rules, not DDL. Where they are silent, the contrac
 - Password policy unchanged (six-character reset minimum, provider rules). MFA is never required.
 - Sign-up enumeration, outage-to-401 mapping and recovery counters stay as documented outstanding risks (Q7).
 - Not verifiable locally: hosted Supabase configuration and its `auth.users` trigger permission, GoTrue behaviour, real email delivery, backup retention of short-lived tables, physical tablet behaviour with the handoff change.
+
+## 15. Amendments after the security review (summary)
+
+The M5-1 schema was reviewed independently; the places below were changed to match the built schema and are each marked "(amended after security review)" above.
+
+1. Section 8.3: parameterised helper predicates (account id or timestamp parameter) are executable by `service_role` and the owner only, in every block; policies use the `me_*` wrappers; allow-list rule for `authenticated` functions.
+2. `is_central_admin` also requires a confirmed email; `my_capabilities` lists `central_admin` only for such an account.
+3. `can_read_profile` removed.
+4. `staff`: column-level SELECT only (no `staff_ref`, `source`); `my_staff_record()` added; rows visible are own plus part-time staff on a covered regular list.
+5. `staff_regular_lists`: no direct writes; `add_regular_list_member` / `remove_regular_list_member`; active part-time staff citywide; uniform refusals; audited; never makes appointments visible (U26).
+6. `staff_roles` / `supervisor_designations` visibility: holder, central admin, the appointing programmer only (U27).
+7. `staff_identity_link_holds`: no direct update; `resolve_identity_hold`; `resolved_by` needs `resolved_at`; reason `staff_has_appointments`.
+8. Relinking a record that still holds appointments is refused (admin) or held (importer); retiring a link for `employment_ended` / `account_closed` ends its appointments, scopes and designations; `admin_list_staff_links` added; accounts that were ever linked are never deleted (offboarding is ban plus retire link).
+9. `search_part_time_staff`, `create_team`, `lookup_account('team_invite')` need an active scope in the program; search is exact-term (whole name or whole word); rate limiting is the Go layer's job.
+10. Team centres (create and direct insert) must lie inside the owner's active scopes.
+11. `lookup_account('session_link')` calls `session_responsible(account, session, clock())` with three arguments.
+12. `staff_roles` / `management_scopes`: update, delete and truncate guards; `supervisor_designations`: truncate guard. Staff rows are locked (`for update`) before appointment, designation, link, import and retire checks.
+13. Recovery grants: cap of 5 live grants per account (any state), duplicate id is a silent no-op, `claim`/`finish` need a usable account.
+14. Audit vocabulary: `staff_link_hold_resolved`, `regular_list_added`, `regular_list_removed`; subject kind `staff_regular_list`.
+15. Runner: explicit host, numeric port refusal (5432 and `05432`), database names `postgres`/`template0`/`template1` never targets, prefix of at least 6 characters plus at least one more character in the name, libpq redirect variables cleared, a session advisory lock for the run and an in-transaction lock per migration.
