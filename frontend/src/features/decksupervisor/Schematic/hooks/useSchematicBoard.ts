@@ -4,20 +4,20 @@ import type { Course, DragState } from "../types";
 import { canPlaceCourses, canReplaceByStart, canSwapSingleCourses, findContiguousSwapIndices, } from "../utils/drag";
 import { createRequestAwareLayout, getLockedInstructorForColumn, type StoredCourseLayout, } from "../utils/layout";
 
-function sortCoursesByStart(courses: Course[]) {
+export function sortCoursesByStart(courses: Course[]) {
     return [...courses].sort((left, right) =>
         left.startTime.localeCompare(right.startTime)
     );
 }
 
-function clearSelectionAndDrag(course: Course, columnIndex: number) {
+export function clearSelectionAndDrag(course: Course, columnIndex: number) {
     return {
         codes: [course.code],
         columnIndex,
     };
 }
 
-function findSwapCandidatesForBlock(
+export function findSwapCandidatesForBlock(
     sourceColumn: Course[],
     targetColumn: Course[],
     movingCourses: Course[],
