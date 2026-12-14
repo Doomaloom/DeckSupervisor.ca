@@ -68,7 +68,7 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route(
-        "**/api/**",
+        (url) => url.pathname.startsWith("/api/"),
         (route) => route.fulfill({ json: { session: null } }),
     );
     await page.addInitScript(({ session, classes, students }) => {
