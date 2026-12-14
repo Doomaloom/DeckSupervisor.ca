@@ -1,0 +1,31 @@
+{
+  "scenario": "staff_cards_totals_blank_team_ignored_session_not_trimmed",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"totals\":[{\"instructor\":\"Coach Sample\",\"number_of_report_cards\":4},{\"instructor\":null,\"number_of_report_cards\":null},{\"instructor\":\"Coach Example\",\"number_of_report_cards\":2}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/report_cards",
+      "query": "select=instructor%2Cnumber_of_report_cards\u0026session=eq.+Winter+2027+",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}
