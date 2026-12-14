@@ -1,10 +1,10 @@
 import { act, render } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { describe, expect, it } from "vitest";
-import { createAppStore } from "../../app/store";
-import { authResolved, identityChanged } from "../actions";
-import { createStoreRecorder } from "../../test/storeRecorder";
-import { deriveWorkflowCapabilities, useCapabilitySync, type WorkflowCapabilities } from "./accountCapabilities";
+import { createAppStore } from "./store";
+import { authResolved, identityChanged } from "../state/actions";
+import { createStoreRecorder } from "../test/storeRecorder";
+import { deriveWorkflowCapabilities, useCapabilitySync, type WorkflowCapabilities } from "../state/api/accountCapabilities";
 
 function Probe({ flags }: { flags: WorkflowCapabilities }) {
     useCapabilitySync(flags);
