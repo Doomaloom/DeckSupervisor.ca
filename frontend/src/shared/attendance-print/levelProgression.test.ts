@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import curriculum from '../../features/results/curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import { LEGACY_ATTENDANCE_TEMPLATE_KEYS } from './templateRegistry';
 import { levelCode, levelComplete, levelResult, NEXT_LEVEL } from './levelProgression';
 

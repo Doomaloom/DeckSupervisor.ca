@@ -5,7 +5,7 @@ import planningLevels from '../../workflows/swimming/curriculum/planning/lessonS
 import { buildAttendancePrintDocument } from './buildAttendancePrintDocument';
 import { ATTENDANCE_STROKE, COMPLETED_PRINT_CURRICULUM_VERSION, earnedChecks } from './completedAttendance';
 import manifest from './completedPrintMap.json';
-import curriculum from '../../features/results/curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import { LEGACY_ATTENDANCE_TEMPLATE_KEYS, loadAttendanceTemplate } from './templateRegistry';
 import { extractAttendanceTemplateSections } from './templateDom';
 import type { AttendancePrintRoster } from './types';

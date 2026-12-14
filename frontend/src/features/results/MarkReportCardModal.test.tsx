@@ -4,12 +4,12 @@ import {describe,expect,it,vi} from 'vitest';
 const mocks=vi.hoisted(()=>({unmapped:[] as {criterionId:string;reason:string}[]}));
 vi.mock('../../shared/report-cards/reportCards',async original=>{const real=await original<typeof import('../../shared/report-cards/reportCards')>();
  return {...real,reportCardMap:(id:string)=>{const map=real.reportCardMap(id);return map?{...map,unmapped:mocks.unmapped}:map;}};});
-import curriculum from './curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {MarkReportCardModal,type MarkNav,type MarkReportCardModalProps} from './MarkReportCardModal';
 import type {AttendanceStatus} from './AttendanceDays';
 import {attemptSucceeds,type FixContext} from './oddities';
 import type {ResultRecord} from '../../lib/resultsApi';
-import {successfulByCurrentSkill} from './translate';
+import {successfulByCurrentSkill} from '../../workflows/swimming/curriculum/results/translate';
 
 const V=curriculum.version,CLASS='c1',ENR='e1',skills=curriculum.skills as Record<string,string>,criteria=curriculum.criteria as Record<string,string>;
 const idsOf=(skill:string)=>Object.keys(criteria).filter(id=>id.startsWith(`${skill}:`));

@@ -14,7 +14,7 @@ import {newRegistry,type ExportCourse} from '../decksupervisor/DeviceExport/serv
 import {recoverRegistry,courseSourceId} from '../decksupervisor/DeviceExport/services/resultRegistry';
 import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,type LocalIdentity} from './identity';
 import {openAttendancePrintWindow} from '../../shared/attendance-print/openAttendancePrintWindow';
-import {CURRENT_CURRICULUM_VERSION} from './translate';
+import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {AttendancePrintItem,CompletedPrintOptions} from '../../shared/attendance-print/types';
 import {compareStudentNames} from '../decksupervisor/Rosters/utils';
 import {inputClass,selectClass} from '../decksupervisor/Rosters/constants';

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { curriculumLevels, defaultWorkoutText, findCurriculumLevel, findPlanningSkill, planningSkillIds, isWorkoutSkill, plannedSkillSubskills, } from "./lessonSkills";
 import levels from "./lessonSkills.json";
-import currentCurriculum from "../../../../features/results/curriculum.json";
+import currentCurriculum from "../results/curriculum.json";
 
 it.each([
     ["Splash 2a", "Splash2A"],

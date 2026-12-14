@@ -1,8 +1,8 @@
 import {describe,expect,it} from 'vitest';
-import curriculum from './curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {describeOutcome,hasOutcome,levelName,outcomeLevels,outcomeOf,planOutcome,recommendedLevel,sameOutcome} from './outcomes';
 import {acceptedProgress} from './progress';
-import {CURRENT_CURRICULUM_VERSION as V,PREVIOUS_CURRICULUM_VERSION as OLD,successfulByCurrentSkill,toCurrentRecords} from './translate';
+import {CURRENT_CURRICULUM_VERSION as V,PREVIOUS_CURRICULUM_VERSION as OLD,successfulByCurrentSkill,toCurrentRecords} from '../../workflows/swimming/curriculum/results/translate';
 import {findOddities,type FixContext} from './oddities';
 import {currentCardTicks,planCardMarks} from './cardMarking';
 import {reportCardMarks} from '../../shared/report-cards/reportCards';

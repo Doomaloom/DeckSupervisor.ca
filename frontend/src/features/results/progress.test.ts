@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {acceptedProgress} from './progress';
-import {CURRENT_CURRICULUM_VERSION,PREVIOUS_CURRICULUM_VERSION} from './translate';
+import {CURRENT_CURRICULUM_VERSION,PREVIOUS_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {ResultRecord} from '../../lib/resultsApi';
 const record={enrollmentId:'student',kind:'attempt',curriculumVersion:CURRENT_CURRICULUM_VERSION,payload:{skillId:'Splash1:2',results:[{subskillId:'Splash1:2:1',status:'successful'}]},deleted:false,success:true} as ResultRecord;
 it('caps accepted successes at three and reduces progress after correction or deletion',()=>{

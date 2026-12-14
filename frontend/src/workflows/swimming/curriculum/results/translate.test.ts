@@ -5,7 +5,7 @@ import current from './curriculum.json';
 import previous from './curriculum-previous.json';
 import migration from './curriculum-migration.json';
 import {CURRENT_CURRICULUM_VERSION as NEW,PREVIOUS_CURRICULUM_VERSION as OLD,columnSuccesses,criterionNameFor,currentFromColumns,isTranslated,skillNameFor,successfulByCurrentSkill,toCurrentRecords} from './translate';
-import type {ResultRecord} from '../../lib/resultsApi';
+import type {ResultRecord} from '../../../../lib/resultsApi';
 
 let n=0;
 const oldSub=(skill:string)=>Object.keys(previous.criteria).filter(id=>id.startsWith(`${skill}:`));

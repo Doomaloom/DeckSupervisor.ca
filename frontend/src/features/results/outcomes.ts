@@ -1,4 +1,4 @@
-import curriculum from './curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {NEXT_LEVEL} from '../../shared/attendance-print/levelProgression';
 import type {ResultOperation,ResultRecord} from '../../lib/resultsApi';
 import type {FixContext} from './oddities';

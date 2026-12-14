@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
-import curriculum from './curriculum.json';
-import previous from './curriculum-previous.json';
-import {PREVIOUS_CURRICULUM_VERSION as OLD,successfulByCurrentSkill} from './translate';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
+import previous from '../../workflows/swimming/curriculum/results/curriculum-previous.json';
+import {PREVIOUS_CURRICULUM_VERSION as OLD,successfulByCurrentSkill} from '../../workflows/swimming/curriculum/results/translate';
 import {reportCardMarks} from '../../shared/report-cards/reportCards';
 import type {ResultOperation,ResultRecord} from '../../lib/resultsApi';
 import {attemptSucceeds,TIMED_SKILLS,type FixContext} from './oddities';

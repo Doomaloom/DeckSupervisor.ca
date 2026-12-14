@@ -1,4 +1,4 @@
-import curriculum from './curriculum.json';
+import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {levelSkills,reportCardMarks} from '../../shared/report-cards/reportCards';
 import type {ResultOperation,ResultRecord} from '../../lib/resultsApi';
 import {TIMED_SKILLS,attemptSucceeds,distanceCriterion,planCriteriaChanges,timeMetCriterion,type FixContext} from './oddities';

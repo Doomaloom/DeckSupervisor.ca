@@ -8,7 +8,7 @@ Names are resolved only from the scoped local source roster or a local class pac
 
 Authenticated class download and sharing register durable dataset, source and enrollment IDs before publication. A fresh browser recovers exact unchanged roster signatures automatically. Server payloads contain opaque SHA256 match keys, never names or contacts. Changed spelling/contact values and newly added entries in previously registered classes require explicit reconciliation under Results. A transfer or genuinely new student uses a new enrollment; existing histories remain attached to their original enrollment. Indistinguishable duplicates must first be corrected in the source roster. Guest packages stay import-only.
 
-`frontend/scripts/generate-results-curriculum.mjs [catalog-path]` generates display-only criterion and skill labels from the tablet's actual catalog. IDs and version are preserved verbatim. This metadata never computes result success.
+`frontend/scripts/generate-results-curriculum.mjs [catalog-path]` generates display-only criterion and skill labels from the tablet's actual catalog into `src/workflows/swimming/curriculum/results/` (`curriculum.json`, `curriculum-previous.json`, `curriculum-migration.json`, read through `translate.ts` there). IDs and version are preserved verbatim. This metadata never computes result success.
 
 Synthetic tests cover exact recovery, alias spelling changes, contact changes, duplicates, transfers, wrong local package identities, registration privacy, authenticated share ordering, corrections/revisions, conflict review, grant revocation and completed-print blocking.
 
