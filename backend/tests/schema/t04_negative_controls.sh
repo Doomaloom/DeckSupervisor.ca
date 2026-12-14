@@ -599,7 +599,7 @@ SQL
 
 control "class_details accepts any code text" t04_65_print_notes.sql \
   "t04_details a code or level must be short plain text (no email, no digit run, no brackets)" <<'SQL'
-select t_nc.weaken('app_private.class_details_ok(jsonb)', '''^[A-Za-z0-9 ._/+-]{1,30}$''', '''^.*$''');
+select t_nc.weaken('app_private.class_details_ok(jsonb)', '''^[A-Za-z0-9 +/.-]{1,40}$''', '''^.*$''');
 SQL
 
 control "authenticated may write the print queue" t04_10_catalog.sql \
