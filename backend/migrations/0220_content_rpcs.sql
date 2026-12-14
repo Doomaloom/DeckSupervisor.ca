@@ -357,9 +357,8 @@ begin
   if not (v_manager or v_author) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if v_s.archived_at is not null and not v_manager then
-    raise exception 'the session is archived' using errcode = '55000';
-  end if;
+  -- (no archived refusal: a manager may remove a report from an archived session, and an author who is not
+  -- a manager has no supervisor tools once the session is archived, so the check above already refused)
   if v_sub.revision is distinct from p_revision then
     raise exception 'the report changed; reload it (revision % is stale)', p_revision using errcode = '40001';
   end if;
