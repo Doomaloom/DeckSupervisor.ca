@@ -391,3 +391,32 @@ Coordinator decisions:
 - The coordinator ran an additive `npm install` in the main checkout so the owner's dev server can resolve the two new Redux packages after the merge. No clean reinstall.
 - `Results.sync.characterization` joins the list of load-sensitive test files.
 - A usage limit stopped four workers minutes after launch (M5-4, M5-5, M5-6, M5-9) with no commits; all four were resumed after the reset.
+
+
+## In review on 14 December 2026
+
+| Step | Branch | Tip reviewed | Review result | State |
+| --- | --- | --- | --- | --- |
+| M5-9 Go authorization core | `sr/m5-go-authz` | `d6426de` | Merge with fixes. Default mode untouched; origin guard held against every variant tried; all database calls run as the user. Must-fix: idle limit defeated by background traffic (health, planner-share polling, failed requests counted as activity); no rate limit on account lookup. Planted-fault run not completed by the reviewer. | Fix round with the author, who also runs the fault harness. |
+| M5-5 results and tablet schema | `sr/m5-results-schema` | `7ddd6b2` | Sound with fixes, no must-fix. A grant minted by a covering supervisor could work again under a later coverage; unbounded stored receipts and history; free-text source ids; automatic revocations not audited. | Fix round with the author. |
+| M5-4 content, reports and totals schema | `sr/m5-content-schema` | `6e27d66` | Sound with fixes. Must-fix: client-computed match keys allow an unsalted hash of a name; `register_enrolments` cannot take 200 keys. Three contract tables not built. | Fix round with the author, including the three tables. |
+| M5-6 short-lived data schema | `sr/m5-shortlived-schema` | `46e3e95` | Review running. | |
+| F4 pilot query | `sr/m3-f4-pilot` | `5a9363c` | Merge with fixes. Every behaviour change is licensed by the plan. Must-fix: production path not pinned for the request and for local snapshots; failure text can outlive its view. | Fix round with the author. |
+
+Coordinator decisions:
+
+- Enrolment match keys: `register_enrolments` becomes callable by the service role only, with the acting account passed in and its live authority checked inside. The Go API stores an HMAC over session, class and client key with a secret held outside the database, so the database alone cannot reverse or correlate keys. Alias uniqueness is per class.
+- Report deletion (contract U9): the author within 24 hours while holding the supervisor tools, or the session's manager at any time. Hard delete with an ids-only audit row. Only the author edits.
+- The content block also builds `print_baselines`, `print_updates` and `session_notes`, which the contract assigns to it.
+- Level edits are limited to 40 characters of a narrow character set; group labels to 60 characters.
+- Results: a grant minted under coverage is bound to that coverage request. A responsible supervisor keeps read-only access to results of an archived session.
+- Account lookup is limited to 10 per minute and 60 per hour per account, in process, configurable.
+- Session expiry makes a best-effort provider logout so the refresh token stops working.
+- After the content and results blocks merge, a unification step makes `curriculum_versions` and `enrolments` the single model, as the contract says, and removes the duplicate `result_curriculum` seed and second alias store.
+
+Owner decisions added:
+
+- `result_aliases.match_key` and the print `roster_hash` are unsalted hashes derived from names and phone numbers, carried over from the old system and the tablet contract.
+- Raw 32-byte keys in the short-lived block, readable by the key custodian role, the migration owner and backups.
+- Retention for results receipts and history: nothing is ever deleted.
+- Free text in report answers, group labels and lesson plans can hold a participant's name.
