@@ -225,9 +225,22 @@ func TestFlushStreamsThroughTheWrapperOverRealServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	line, err := bufio.NewReader(resp.Body).ReadString('\n')
-	if err != nil || line != "first\n" {
-		t.Fatalf("first chunk was not flushed before the handler finished: %q %v", line, err)
+	type read struct {
+		line string
+		err  error
+	}
+	got := make(chan read, 1)
+	go func() {
+		line, err := bufio.NewReader(resp.Body).ReadString('\n')
+		got <- read{line, err}
+	}()
+	select {
+	case r := <-got:
+		if r.err != nil || r.line != "first\n" {
+			t.Errorf("first chunk: %q %v", r.line, r.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Errorf("first chunk was not flushed before the handler finished")
 	}
 	close(release)
 }
