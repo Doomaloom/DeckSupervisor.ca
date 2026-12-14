@@ -6,6 +6,8 @@ import React, {
     useMemo,
     useState,
 } from "react";
+import { ReactReduxContext } from "react-redux";
+import { daySelected } from "../state/slices/selectionSlice";
 import {
     getSelectedDay,
     setSelectedDay as setSelectedDayStorage,
@@ -21,6 +23,8 @@ const DayContext = createContext<DayContextValue | undefined>(undefined);
 
 export function DayProvider({ children }: { children: React.ReactNode }) {
     const [selectedDay, setSelectedDayState] = useState(getSelectedDay());
+    // The store is optional here: DayProvider also runs without a Provider (many tests, standalone fixtures).
+    const reduxStore = useContext(ReactReduxContext)?.store;
 
     useEffect(() => {
         return onStorageScopeChanged(() => {
@@ -31,7 +35,14 @@ export function DayProvider({ children }: { children: React.ReactNode }) {
     const setSelectedDay = useCallback((day: string) => {
         setSelectedDayState(day);
         setSelectedDayStorage(day);
-    }, []);
+        // F4: the day has no storage event, so the provider tells the store. One dispatch, no event emitted,
+        // nothing written back (the store never writes). A failing store must not break the setter.
+        try {
+            reduxStore?.dispatch(daySelected(day));
+        } catch {
+            // contained
+        }
+    }, [reduxStore]);
 
     const value = useMemo(
         () => ({
