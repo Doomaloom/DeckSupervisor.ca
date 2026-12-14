@@ -218,8 +218,13 @@ describe("capability flags", () => {
         expect(app.handles.auth?.workflowCapabilities).toEqual({ instructor: true, supervisor: true });
         // the identity changes: the reducer clears at once, B's profile has not arrived
         const bSlow = backend.hold("GET /api/account");
+        const mark = recorder.snapshots.length;
         await act(async () => app.handles.auth!.signIn(B.email, PASSWORD));
         expect(store.getState().auth.capabilities).toEqual({ instructor: false, supervisor: false });
+        // not even for an instant: no state snapshot of the new identity carries A's flags before B's profile is in
+        const caps = recorder.snapshots.slice(mark).map((snapshot) => JSON.parse(snapshot).auth.capabilities);
+        expect(caps.length).toBeGreaterThan(0);
+        expect(caps.every((c: { instructor: boolean; supervisor: boolean }) => !c.instructor && !c.supervisor)).toBe(true);
         await act(async () => {
             bSlow.release();
             await new Promise((r) => setTimeout(r, 30));

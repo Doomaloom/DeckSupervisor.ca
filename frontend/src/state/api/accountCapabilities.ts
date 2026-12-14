@@ -26,13 +26,14 @@ export function deriveWorkflowCapabilities(
 /**
  * Mirrors the two booleans into the store (and nothing else: no profile, no id, no email).
  * - Never dispatched while the store is not `authenticated` (the reducer would force false anyway,
- *   and a retry on every store change would loop): the effect re-checks on each store change and
- *   dispatches only when the store differs from the flags, so an answer that arrives before the auth
- *   status does is applied as soon as the status is known.
- * - Cleared on identity change by the reducer. Between identities the flags are false because the
- *   provider empties the profile before the next load.
- * - Without a Provider (isolated tests of `AuthProvider`) it does nothing.
- * - A failing dispatch is contained.
+ *   and a retry on every store change would loop). The hook re-checks on each store change, so an
+ *   answer that arrives before the auth status does is applied as soon as the status is known.
+ * - Flags belong to the identity (generation) that was current when they were derived. After a real
+ *   identity change the hook does NOT re-apply them: the store has just cleared them, and the provider
+ *   still holds the previous account's profile for a moment. The flags are applied again only when the
+ *   provider derives new ones (it empties the profile first, then loads the next account's).
+ * - Cleared on identity change by the reducer. Without a Provider (isolated tests of `AuthProvider`)
+ *   it does nothing. A failing dispatch is contained.
  */
 export function useCapabilitySync(flags: WorkflowCapabilities) {
     const context = useContext(ReactReduxContext);
@@ -40,12 +41,14 @@ export function useCapabilitySync(flags: WorkflowCapabilities) {
     const { instructor, supervisor } = flags;
     useEffect(() => {
         if (!store) return;
+        const generation = (store.getState() as { auth: { generation: number } }).auth.generation;
         const sync = () => {
             try {
                 const state = store.getState() as {
-                    auth: { status: string; capabilities: WorkflowCapabilities };
+                    auth: { status: string; generation: number; capabilities: WorkflowCapabilities };
                 };
                 if (state.auth.status !== "authenticated") return;
+                if (state.auth.generation !== generation) return;
                 const held = state.auth.capabilities;
                 if (held.instructor === instructor && held.supervisor === supervisor) return;
                 store.dispatch(capabilitiesChanged({ instructor, supervisor }));
