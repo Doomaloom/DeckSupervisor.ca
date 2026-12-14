@@ -480,3 +480,30 @@ Picked up from `bb63ee5` on `swimming-rebuild`. The legacy `.swimming-worktrees/
 - `cd frontend && npm run build`: succeeded (`39` JS chunks, `49` dist assets; main chunk `1,737.84 kB`).
 - `cd frontend && npm run test:print-reference` (outside sandbox for Chromium): exit 0, all 7 targets match (`attendance` 23 docs with preserved 46 historical failures, `paired` 1, `odd` 1, `covers` 1, `marking-all` 7, `completed-all` 23, `lesson` 8).
 
+
+## Recovery from cb1e7be on 14 December 2026
+
+The planner fixes for rows 2, 3 and 6 were already merged at `56c5ca2`. The two browser fixture fixes were also on the review branch. The old Notes and short-lived schema worktrees still contain drafts from earlier integrations. Their files were left in place.
+
+| Work | Local history | Evidence |
+| --- | --- | --- |
+| M5-11 QA | `c9773a7` and `f16d689`, merged at `2dd56c2` | Recovered the QA branch. Check ports before starting the stack, clear sign-up cookies before testing sign-in, change an actual signature byte and assert the specific Instructor screen. This exposed the old account-type check. |
+| M5-7 database | `8fca4f0`, merged at `3498537`, with test fixture correction `90331b0` | Recovered the policy finisher's uncommitted files. Migration 0500 seeds the website from the frozen tablet curriculum. Migration 0900 records the public table matrix and audits policy, privileges, definer exposure and migration order. The default function privilege change also applies to test schemas. The content concurrency barrier needs explicit execution by the authenticated and service test roles. |
+| First linked Instructor | `01b04d9`, merged at `1764226`, then `902c2ee` and `624b5a1` | In version 2, R014 and R015 intersect the caller's own active schedule entries with active classes and unarchived session fields. Only capability booleans enter Redux. The old service keeps its account-type behavior. The Account form also restores preferred_location on reload. |
+
+Run `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-auth.mjs` with local PostgreSQL, Chromium, Go and the installed frontend dependencies. This creates synthetic accounts, appoints a programmer and supervisor and sets up two classes through the supervisor's database RPCs. At the database, Go API and browser, a standalone Instructor sees only the linked class. The programmer sees no classes through the personal Instructor endpoint. Unlinking removes access on the next request and the deep link shows the session chooser on reload. The test also verifies profile persistence, origin checks, revocation of a designation and rejection of a tampered session. It does not exercise a scheduling UI or automatic eviction in an already open tab.
+
+### Verification
+
+- The frontend type check, dependency baseline (zero new or disappeared), 272 files with 2,930 passing tests and production build passed. The final account changes passed a further 12 targeted tests and the new-schema Chromium journey. Both curriculum generators left an identical file inventory and hashes in a disposable archive of `cb1e7be` with the tablet sibling.
+- Go build, vet and 28 test packages passed. The fake Auth self-test passed all 178 checks. Legacy RLS and migration rollback passed.
+- Device Export and Activity Library passed. Instructor, links and tablet Results journeys passed on the legacy and framework stacks. The first candidate Results run timed out waiting for the Attendance and results heading after the live tablet check passed. An isolated repeat passed without changing the test or timeout. The cause is unconfirmed.
+- Two identity rehearsals after merging the migrations each passed 134 checks and eight controls with zero skips. Early runs on the uncommitted recovery copies failed the clean-migrations precondition. It was preserved.
+- The first integrated schema run revealed that the test-only content race barrier was no longer executable after the policy seal. PostgreSQL logged a permission denial on gate(). With the explicit test grant, all 35 content race checks passed.
+- The clean schema rerun without negative controls passed 5,572 checks across 43 migrations and 42 test files. The complete integrated command had already run the content races before the fix landed, so its final summary still records that one failed group. The separate rerun covered all 35 races and 126 content negative controls. The other groups passed in the integrated run, including the 2,406 persona matrix assertions and all 14 policy controls.
+- The handoff concurrency harness now counts a missing lock wait as a failure and stops polling when the queued client exits. All 83 short-lived controls and 50 concurrency checks passed, including the simultaneous claims and revocation checks.
+- All seven print targets matched the frozen reference. The historical attendance comparison retained its expected 46 differences.
+
+### Remaining scope
+
+Continue the account, Teams and staff screens and the management APIs in A1. R014 and R015 cover the direct-link portion of A2a only. Substitution access, management writes, private workspace integration, the remaining workflow ports and the integrated rollback rehearsal are outstanding. The version 2 gateway and fake Auth are local fixtures. No hosted provider, email delivery or real tablet was exercised. Keep the default compatibility mode in place. Do not roll out this checkpoint. For local rollback, stop the disposable stack and run the old stack against its original database. No new work is copied back.
