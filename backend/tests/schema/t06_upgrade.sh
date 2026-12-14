@@ -46,7 +46,7 @@ snap() { psql_db "$db" -At -c "select md5(string_agg(x, ',' order by x)) from (
   union all select 'r' || id || role_code || coalesce(revoked_at::text, '') from public.staff_roles) s"; }
 before=$(snap)
 check "(setup) the old schema holds rows" "t" "$(psql_db "$db" -At -c "select (select count(*) from public.sessions) = 3 and (select count(*) from public.audit_events) > 10")"
-bash "$repo_root/scripts/db-build.sh" --host "$host" --port "$port" --user postgres --dbname "$db" >"$tmp/b2.log" 2>&1 || { cat "$tmp/b2.log" >&2; exit 1; }
+bash "$repo_root/scripts/db-build.sh" --host "$host" --port "$port" --user postgres --dbname "$db" --to 0490 >"$tmp/b2.log" 2>&1 || { cat "$tmp/b2.log" >&2; exit 1; }
 check "the new files applied" "0400,0410,0420,0430,0440,0490" "$(psql_db "$db" -At -c "select string_agg(version, ',' order by version) from app_private.schema_migrations where version >= '0400'")"
 check "every earlier row is unchanged" "$before" "$(snap)"
 check "the six new tables start empty" "0" "$(psql_db "$db" -At -c "select (select count(*) from public.handoffs) + (select count(*) from public.workspace_keys) + (select count(*) from public.handoff_keys) + (select count(*) from public.handoff_content) + (select count(*) from public.handoff_events) + (select count(*) from public.handoff_classes)")"

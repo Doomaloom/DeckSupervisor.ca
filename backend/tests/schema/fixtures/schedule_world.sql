@@ -22,6 +22,8 @@
 \set ON_ERROR_STOP on
 
 create schema t_sched;
+-- Only test helpers need to be callable across role switches.
+alter default privileges in schema t_sched grant execute on functions to public;
 grant usage on schema t_sched to public;
 
 -- Moves app_private.clock() to a local Toronto wall time (or any timestamptz). The offset is whole

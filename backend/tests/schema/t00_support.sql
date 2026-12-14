@@ -8,6 +8,8 @@
 \set ON_ERROR_STOP on
 
 create schema t_support;
+-- Only test helpers need to be callable across role switches.
+alter default privileges in schema t_support grant execute on functions to public;
 grant usage on schema t_support to public;
 
 -- Named ids made by t_support.world(); rolled back with the test transaction.

@@ -10,6 +10,8 @@
 \set ON_ERROR_STOP on
 
 create schema t_sl;
+-- Only test helpers need to be callable across role switches.
+alter default privileges in schema t_sl grant execute on functions to public;
 grant usage on schema t_sl to public;
 create table t_sl.refs (k text primary key, ref text not null);
 grant select, insert on t_sl.refs to public;

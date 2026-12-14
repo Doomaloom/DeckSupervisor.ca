@@ -11,6 +11,8 @@
 \set ON_ERROR_STOP on
 
 create schema t_res;
+-- Only test helpers need to be callable across role switches.
+alter default privileges in schema t_res grant execute on functions to public;
 grant usage on schema t_res to public;
 
 create function t_res.sid() returns uuid language sql stable as $$select t_support.id('S1')$$;

@@ -13,6 +13,8 @@
 \set ON_ERROR_STOP on
 
 create schema t_content;
+-- Only test helpers need to be callable across role switches.
+alter default privileges in schema t_content grant execute on functions to public;
 grant usage on schema t_content to public;
 
 create function t_content.key(n integer) returns text language sql immutable as
