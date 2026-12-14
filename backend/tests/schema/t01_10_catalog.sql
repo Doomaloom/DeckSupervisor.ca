@@ -72,6 +72,8 @@ select t_support.eq((
     where n.nspname = 'public' and att.attacl is not null and c.relkind = 'r'
   ) s),
   (select string_agg(x, E'\n' order by x) from unnest(array[
+    -- M5-6: column-level SELECT of authenticated on handoffs (no reference hash, bases, shift or claimant)
+    'handoffs.claimed_at authenticated SELECT','handoffs.content_delivered_at authenticated SELECT','handoffs.content_stored_at authenticated SELECT','handoffs.created_at authenticated SELECT','handoffs.expires_at authenticated SELECT','handoffs.field_scope authenticated SELECT','handoffs.id authenticated SELECT','handoffs.key_issued_at authenticated SELECT','handoffs.kind authenticated SELECT','handoffs.recipient_account_id authenticated SELECT','handoffs.revoke_reason authenticated SELECT','handoffs.revoked_at authenticated SELECT','handoffs.sender_account_id authenticated SELECT','handoffs.session_id authenticated SELECT',
     'account_roles authenticated SELECT','account_roles service_role SELECT',
     'app_meta authenticated SELECT','app_meta service_role SELECT',
     'audit_events authenticated SELECT','audit_events service_role SELECT',
@@ -303,10 +305,20 @@ select t_support.eq((
     'public.submit_report a',
     'public.sync_print_baselines a',
     'public.update_session_note a',
+    'app_private.blob_delete ','app_private.blob_purge ','app_private.blob_store ','app_private.blob_take ',
+    'app_private.clock_now ','app_private.deny ','app_private.handoff_events_append_only ','app_private.handoff_standing s','app_private.handoffs_no_revival ',
+    'app_private.invalidate_handoffs ','app_private.invalidate_handoffs_auth ','app_private.key_hk_delete ','app_private.key_hk_issue ','app_private.key_hk_take ',
+    'app_private.key_ws_candidates ','app_private.key_ws_issue ','app_private.key_ws_meta ','app_private.key_ws_purge ','app_private.key_ws_release ',
+    'app_private.key_ws_revoke ','app_private.key_ws_revoke_ids ','app_private.revalidate_handoffs ','app_private.revalidate_roster_keys ','app_private.short_lived_no_truncate ',
+    'app_private.work_classes ','app_private.write_handoff_event ',
+    -- M5-6 short-lived data block
+    'public.cancel_handoff a','public.claim_handoff a','public.issue_handoff_key a','public.issue_workspace_key a',
+    'public.prepare_handoff a','public.purge_short_lived s','public.read_handoff_content a','public.release_workspace_key a',
+    'public.revoke_invalid_handoffs s','public.revoke_workspace_keys a','public.store_handoff_content a',
     'public.update_session a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  248::bigint, 't01_catalog function count 248 (167 before the content block, plus its 57, plus 24 of the results block) = contract 44 + 3 recovery functions + 36 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
+  285::bigint, 't01_catalog function count 285 (167 before content, +57 content, +24 results, +37 short-lived) = contract 44 + 3 recovery functions + 36 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

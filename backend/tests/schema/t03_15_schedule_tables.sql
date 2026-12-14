@@ -66,6 +66,8 @@ update public.duties set cancelled_at = now() where id = '00000000-0000-0000-000
 select t_support.denies($$update public.duties set cancelled_at = null where id = '00000000-0000-0000-0009-0000000000a2'$$, '42501', 't03_duties a cancelled duty stays cancelled', 'stays cancelled');
 select t_support.succeeds($$insert into public.duties (shift_id, role_code, session_instructor_id, created_by_account_id) values ('00000000-0000-0000-0007-0000000000a1', 'instructor', '00000000-0000-0000-0005-0000000000a2', t_support.uid(2))$$, 't03_duties a cancelled duty no longer blocks a new one');
 select t_support.denies($$delete from public.duties where id = '00000000-0000-0000-0009-0000000000a1'$$, '42501', 't03_duties a duty is never deleted', 'never deleted');
+-- M5-6: the handoff invalidation triggers are deferred constraint triggers; events queued by the setup above would make TRUNCATE fail with 55006, so they run now
+set constraints all immediate;
 select t_support.denies($$truncate public.duties cascade$$, '42501', 't03_duties duties are never truncated', 'cannot be truncated');
 
 -- ---- t03_coverage_requests ------------------------------------------------------------------------------

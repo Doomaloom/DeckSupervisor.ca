@@ -48,7 +48,9 @@ select t_support.eq((
     -- M5-3: the account being linked is checked against the session's manager inside
     'public.link_session_instructor',
     -- M5-3: programmer scope checked inside; the dates are a reporting window
-    'public.list_vacancies'
+    'public.list_vacancies',
+    -- M5-6: p_original_at is the browser's import time; it must not lie in the future nor be older than 24 h (checked against clock()) and only ever shortens a key's life
+    'public.issue_workspace_key'
   ]) x), 't01_helpers_not_executable no function executable by authenticated takes an account or timestamp parameter beyond the reviewed allow-list');
 
 -- ---- SF4 unconfirmed admin (t01_unconfirmed_admin) --------------------------------------------------------
@@ -309,6 +311,8 @@ select t_support.check(public.create_team('Narrow', t_support.id('swimming'), ar
 
 -- ---- N3 appointment history is never truncated (t01_appointment_no_truncate) -------------------------------------------
 select t_support.as_owner();
+-- M5-6: the handoff invalidation triggers are deferred constraint triggers; events queued by the setup above would make TRUNCATE fail with 55006, so they run now
+set constraints all immediate;
 select t_support.denies($$truncate public.staff_roles cascade$$, '42501', 't01_appointment_no_truncate staff_roles cannot be truncated', 'never truncated');
 select t_support.denies($$truncate public.management_scopes cascade$$, '42501', 't01_appointment_no_truncate management_scopes cannot be truncated', 'never truncated');
 select t_support.denies($$truncate public.supervisor_designations cascade$$, '42501', 't01_appointment_no_truncate supervisor_designations cannot be truncated', 'never truncated');
