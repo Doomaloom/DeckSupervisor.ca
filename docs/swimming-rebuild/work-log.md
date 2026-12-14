@@ -37,7 +37,7 @@ Coordinator record for the seven-milestone assignment in [the agent handoff](../
 | F · Instructor and Results | `sr/m1-instructor-results` | Three scripts under `frontend/scripts/` | `9cc47f7` `668deb2` `210c7c3` | `cbb3c22` | All three QA commands exit 0 after merge at `cbb3c22`, including the tablet test and restart. Three negative controls failed as intended. |
 | B · PDF comparison | `sr/m1-pdf-compare` | `scripts/pdf-parity/compare-pdfs.sh`, new `test-compare-pdfs.sh` and `gen-synthetic-pdf.py` | `8a87a07` `6635c27` | `c3d4c3f` | 37 synthetic cases pass after merge. Pages are enumerated numerically; missing or extra documents and pages, failed commands and unreadable metrics all fail. Thresholds, resolution and filter unchanged. Attendance default still exits 46 with no extra or missing documents. |
 | QA provider error mapping | `sr/m1-qa-provider-403` | `backend/tests/instructor-qa/provider.py`, `frontend/scripts/test-results-browser.mjs` | `8de67f6` `ec16d7d` | `f89441a` | Provider maps SQLSTATE to status from the PostgREST error table. The Results check requires exactly 403 and the fixed refusal text again. All three QA commands passed twice in the worker tree; round trip exit 0 after merge. Negative control fails as expected. |
-| Splash Private correction | `sr/m1-splash-private` | `templates/SplashPrivate.html`, new `splashPrivatePrint.test.ts` | `3eb6beb` `6d64a96` | pending | Coordinator viewed both pages: front roster only, back complete and unclipped. Independent review running before merge and reference freeze. |
+| Splash Private correction | `sr/m1-splash-private` | `templates/SplashPrivate.html`, new `splashPrivatePrint.test.ts` | `3eb6beb` `6d64a96` | `6d53d59` | Independent reviewer accepted with notes. Two runs identical. Front differs from before only in the removed strip at the bottom. Back text equals the template text in order; ink margins 0.34 in left, 0.35 right, 0.28 top, 0.42 bottom. The other 44 pages, paired, odd, covers and both all-template jobs unchanged. Evidence: `evidence/m1-splash-review/`. |
 
 ### Starting results at `2894e6a` (browser and round trip)
 
@@ -113,7 +113,15 @@ These are pinned as they are today. Each needs a deliberate change, with its tes
 
 ### Splash Private template content
 
-The private template's own skill text is shorter than the standalone templates. Seen so far: Splash 7 has no items 15a or 15b and item 16 stops at "to Hit a Target on"; Splash 8 has no items 12a to 12c or 13. This predates the layout fix. The layout fix prints the template text as it stands. Curriculum text was not changed. Owner decision needed on whether the private sheet should carry the full lists.
+Corrected after independent review. One real gap in the private template: Splash 7 item 16 stops at "to Hit a Target on"; the standalone Splash 7 sheet continues "the Surface of the Water as Many Times as Possible Within 30 sec." The numbering jumps (Splash 7 from 14 to 16, Splash 8 from 11 to 14) are the same in the standalone sheets, so they are not specific to the private sheet. All of this predates the layout fix, which prints the template text as it stands. Curriculum text was not changed. Owner decision needed on completing item 16 and on whether the numbering jumps are intended.
+
+Notes from the review of the corrected back, none blocking under D34:
+
+- Printed text is about 5.6 pt. Legible but small; 17 levels share one page.
+- Teen/Adult 2 item 8 wraps a lone "m" onto a second line. Room is tight, so a different font or print scale could change wrapping.
+- A paired job containing a Splash Private back was not rendered; no fixture exists. It was unreviewed before the change as well.
+- The new unit test pins the cause (no shift, fixed table width, right padding) but cannot detect clipping. The visual reference is the real check.
+- Not tested on a physical printer or in another browser.
 
 ## Coordinator decisions made without the owner
 
