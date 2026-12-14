@@ -2,6 +2,8 @@ package candidate
 
 import (
 	"net/http"
+	"os"
+	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -144,4 +146,44 @@ func TestProbeMiddlewareNativeHandler(t *testing.T) {
 	if d := diff(l, c); d == "" {
 		t.Log("native health is byte-identical apart from nothing")
 	}
+}
+
+// TestProbeInventoryEqualsFrozenSet: the inventory the candidate mounts equals
+// the frozen 100-pair route set, as a set (counts alone hide substitutions).
+func TestProbeInventoryEqualsFrozenSet(t *testing.T) {
+	raw, err := os.ReadFile("../http/testdata/routes.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{}
+	for _, l := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			want[l] = true
+		}
+	}
+	p := newPair(t, "", nil, Options{})
+	got := map[string]bool{}
+	for _, e := range p.candApp.Entries() {
+		got[e.Pair()] = true
+	}
+	for k := range want {
+		if !got[k] {
+			t.Errorf("frozen pair not mounted: %s", k)
+		}
+	}
+	for k := range got {
+		if !want[k] {
+			t.Errorf("mounted pair not frozen: %s", k)
+		}
+	}
+	if len(want) != 100 {
+		t.Errorf("frozen set has %d pairs", len(want))
+	}
+}
+
+func orSame(d string) string {
+	if d == "" {
+		return "same"
+	}
+	return "DIFF " + d
 }
