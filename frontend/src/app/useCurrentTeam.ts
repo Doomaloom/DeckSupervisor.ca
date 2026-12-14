@@ -15,10 +15,6 @@ export type TeamRecord = {
     available_locations: string[];
 };
 
-type TeamMembershipRow = {
-    team_id: string;
-};
-
 export function useCurrentTeam() {
     const { isGuest, user } = useAuth();
     const [currentTeamId, setCurrentTeamIdState] = useState(() =>
