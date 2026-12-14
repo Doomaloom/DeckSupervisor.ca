@@ -78,6 +78,8 @@ begin
   end loop;
   return false;
 end $$;
+-- The policy seal removes implicit function execution, including in test schemas.
+grant execute on function t_c4.gate() to authenticated, service_role;
 SQL
 q() { psql_db "$db" -At -c "$1"; }
 T=$(q "select t_support.id('T')"); S1=$(q "select t_support.id('S1')"); SAM=$(q "select t_support.id('SAM')")
