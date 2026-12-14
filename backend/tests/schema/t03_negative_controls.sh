@@ -162,9 +162,9 @@ control "shift instants computed in UTC instead of the centre zone" t03_25_sessi
 select t_nc.weaken('public.materialise_shifts(uuid,date[])', 'at time zone v_zone', 'at time zone ''UTC''');
 SQL
 
-control "sessions guard lets a non-programmer create a session" t03_10_sessions_classes.sql \
-  "FAIL: t03_" <<'SQL'
-select t_nc.weaken('app_private.sessions_guard()', 'if app_private.manages(new.created_by_account_id, new.program_id, new.centre_id) then', 'if true then');
+control "sessions guard lets a non-supervisor without scope create a session" t03_10_sessions_classes.sql \
+  "t03_sessions_guard a plain instructor cannot create a session" <<'SQL'
+select t_nc.weaken('app_private.sessions_guard()', 'if v_designation is null then', 'if false then');
 SQL
 
 control "schematic saved without the revision check" t03_25_session_rpcs.sql \
@@ -190,6 +190,102 @@ SQL
 control "history view no longer applies the caller's policies" t03_45_coverage_actions.sql \
   "FAIL: t03_history" <<'SQL'
 alter view public.coverage_history set (security_invoker = false);
+SQL
+
+control "A: supervisor duty opens every session of the shared shift (designation match removed)" t03_55_review_fixes.sql \
+  "t03_shared_shift but not of Priya" <<'SQL'
+select t_nc.weaken('app_private.can_open_supervisor(uuid,uuid,timestamptz)', 'and s.supervisor_designation_id = d.designation_id', 'and true');
+SQL
+
+control "B: a supervisor-duty offer covers every meeting of the shared shift" t03_55_review_fixes.sql \
+  "t03_coverage_shared_shift an offer of Casey" <<'SQL'
+select t_nc.weaken('public.offer_coverage(uuid,uuid,uuid[],uuid)', 'then c.session_id in (select app_private.duty_sessions(p_duty))', 'then true');
+select t_nc.weaken('app_private.coverage_meetings_guard()', 'then c.session_id in (select app_private.duty_sessions(new.duty_id))', 'then true');
+SQL
+
+control "B: coverage_meetings guard accepts a meeting of another supervisor's session" t03_55_review_fixes.sql \
+  "t03_coverage_shared_shift the table guard" <<'SQL'
+select t_nc.weaken('app_private.coverage_meetings_guard()', 'then c.session_id in (select app_private.duty_sessions(new.duty_id))', 'then true');
+SQL
+
+control "C: replacing the supervisor leaves the old supervisor's duty and coverage" t03_55_review_fixes.sql \
+  "t03_replace_supervisor coverage of the old supervisor" <<'SQL'
+select t_nc.weaken('public.assign_session_supervisor(uuid,uuid,integer)', 'if v_old is not null and v_old is distinct from p_designation then', 'if false then');
+SQL
+
+control "D: session_public_fields without security_barrier" t03_55_review_fixes.sql \
+  "t03_view_barrier a division-by-zero" <<'SQL'
+alter view public.session_public_fields set (security_barrier = false);
+SQL
+
+control "SF1: coverage keeps working for a dropped class or archived session" t03_55_review_fixes.sql \
+  "t03_coverage_inactive a class dropped" <<'SQL'
+select t_nc.weaken('app_private.coverage_in_force(uuid,uuid,text,timestamptz)', 'cl.active and se.archived_at is null', 'true');
+SQL
+
+control "SF2: a replacement is accepted although the replaced coverage is gone" t03_55_review_fixes.sql \
+  "t03_replacement_stale a replacement cannot be accepted" <<'SQL'
+select t_nc.weaken('public.accept_coverage(uuid,integer)', 'o.status = ''accepted'' and o.ended_at is null', 'true');
+SQL
+
+control "SF3: no cap on pending offers per duty" t03_55_review_fixes.sql \
+  "t03_offer_cap the eleventh pending offer" <<'SQL'
+select t_nc.weaken('public.offer_coverage(uuid,uuid,uuid[],uuid)', '>= 10 then', '>= 100000 then');
+SQL
+
+control "SF3: unique pending index dropped" t03_55_review_fixes.sql \
+  "t03_offer_cap the database itself allows one pending request" <<'SQL'
+drop index public.coverage_requests_one_pending;
+SQL
+
+control "SF4: unlinking the holder leaves the coverage of the duty in force" t03_55_review_fixes.sql \
+  "t03_holder_ends unlinking the holder ends" <<'SQL'
+select t_nc.weaken('app_private.end_duty_coverage(uuid,uuid,text)', 'r.status in (''pending'', ''accepted'')', 'r.status in (''none'')');
+SQL
+
+control "SF4: a revoked designation leaves its duty's coverage in force" t03_55_review_fixes.sql \
+  "t03_holder_ends revoking the supervisor" <<'SQL'
+drop trigger designation_ended_coverage on public.staff_roles;
+SQL
+
+control "SF5: schematic allow-list falls back to a deny-list (extra assignment keys allowed)" t03_15_schedule_tables.sql \
+  "t03_schematics a name key is refused" <<'SQL'
+select t_nc.weaken('app_private.schematics_no_names()', '(a - array[''instructorId'', ''classIds'', ''lane'', ''order'']) <> ''{}''::jsonb', 'false');
+SQL
+
+control "SF6: sessions can be deleted" t03_10_sessions_classes.sql \
+  "t03_sessions_no_delete a session is archived, never deleted" <<'SQL'
+drop trigger sessions_no_delete on public.sessions;
+SQL
+
+control "SF6: layouts can be truncated" t03_15_schedule_tables.sql \
+  "t03_schematics a layout table is never wiped" <<'SQL'
+drop trigger schematics_no_truncate on public.schematics;
+SQL
+
+control "SF7: link audit row without the linked account" t03_56_accept_guards.sql \
+  "t03_link_audit the link audit row records the linked account id" <<'SQL'
+select t_nc.weaken('public.link_session_instructor(uuid,uuid,uuid)', 'write_audit(v_uid, ''instructor_linked'', ''account'', p_account,', 'write_audit(v_uid, ''instructor_linked'', ''session_instructor'', p_session_instructor,');
+SQL
+
+control "9: accept ignores that the arranger no longer holds the duty" t03_56_accept_guards.sql \
+  "t03_arranger_holds an offer cannot be accepted" <<'SQL'
+select t_nc.weaken('public.accept_coverage(uuid,integer)', 'is distinct from v_req.arranger_account_id then', 'is distinct from v_req.arranger_account_id and false then');
+SQL
+
+control "9: cancel_duty leaves the coverage of the duty in force" t03_56_accept_guards.sql \
+  "t03_cancel_duty cancelling a duty ends" <<'SQL'
+select t_nc.weaken('public.cancel_duty(uuid)', 'r.status in (''pending'', ''accepted'')', 'r.status in (''none'')');
+SQL
+
+control "9: update_session moves the centre of a session with classes" t03_56_accept_guards.sql \
+  "t03_update_centre a session with classes and no shift yet" <<'SQL'
+select t_nc.weaken('public.update_session(uuid,jsonb,integer)', 'if exists (select 1 from public.classes c where c.session_id = p_session)', 'if false and exists (select 1 from public.classes c where c.session_id = p_session)');
+SQL
+
+control "plan text may carry contact data" t03_56_accept_guards.sql \
+  "t03_plan_contact a phone number" <<'SQL'
+select t_nc.weaken('app_private.text_has_contact(text)', 'p ~ ''[^@[:space:]]+@[^@[:space:]]+'' or p ~ ''[0-9]{3}[[:space:].-]?[0-9]{3}[[:space:].-]?[0-9]{4}''', 'false');
 SQL
 
 printf '%d controls, %d failed\n' "$count" "$failed"

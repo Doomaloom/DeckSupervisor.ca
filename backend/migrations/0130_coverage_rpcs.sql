@@ -1,3 +1,8 @@
+-- Lock before authorise: the RPCs below lock the row they act on (select ... for update) and only
+-- then check the caller's authority, because the check reads state that the lock keeps stable (the
+-- row's own session, designation and links). A caller without authority leaves with the uniform
+-- 42501 and releases the lock at once; the only thing a refused caller can observe is lock waiting
+-- time, never data. Moving the check first would let a concurrent change slip between check and write.
 -- 0130 coverage RPCs and views (M5-3): offer, accept, decline, cancel, revoke (manager
 -- intervention), expire; the read views. Conditional, transactional and versioned: every call that
 -- changes a request names the version it read, and a stale version is refused (40001). Locks are
@@ -62,7 +67,9 @@ begin
   select coalesce(array_agg(m.id order by m.starts_at, m.id), '{}') into v_meetings
     from public.meetings m join public.classes c on c.id = m.class_id
     where m.shift_id = v_duty.shift_id
-      and (v_duty.role_code = 'supervisor' or c.session_instructor_id = v_duty.session_instructor_id)
+      and (case when v_duty.role_code = 'supervisor'
+                then c.session_id in (select app_private.duty_sessions(p_duty))
+                else c.session_instructor_id = v_duty.session_instructor_id end)
       and (p_meeting_ids is null or m.id = any (p_meeting_ids));
   if cardinality(v_meetings) = 0
      or (p_meeting_ids is not null and cardinality(v_meetings) <> (select count(distinct x) from unnest(p_meeting_ids) x)) then
@@ -79,6 +86,12 @@ begin
                and cm.request_id is distinct from p_replaces) then
     raise exception 'overlapping coverage: accepted coverage already holds this work (offer a replacement)'
       using errcode = '23P01';
+  end if;
+  -- bounded offers: one pending offer per substitute and duty, at most 10 pending per duty
+  if exists (select 1 from public.coverage_requests r
+             where r.duty_id = p_duty and r.status = 'pending' and r.substitute_account_id = p_substitute)
+     or (select count(*) from public.coverage_requests r where r.duty_id = p_duty and r.status = 'pending') >= 10 then
+    raise exception 'there are too many open offers for this duty' using errcode = '55000';
   end if;
   select c.time_zone into v_zone from public.centres c where c.id = v_shift.centre_id;
   insert into public.coverage_requests (duty_id, arranger_account_id, substitute_account_id, created_by_account_id,
@@ -150,6 +163,13 @@ begin
     raise exception 'you are not eligible for this work' using errcode = '55000';
   end if;
   if v_req.replaces_id is not null then
+    -- the coverage being replaced must still stand at this moment (a revoke, cancel or an earlier
+    -- replacement in between makes this offer void)
+    perform 1 from public.coverage_requests o where o.id = v_req.replaces_id for update;
+    if not exists (select 1 from public.coverage_requests o
+                   where o.id = v_req.replaces_id and o.status = 'accepted' and o.ended_at is null) then
+      raise exception 'the coverage this offer replaces is no longer in force' using errcode = '55000';
+    end if;
     perform app_private.end_coverage_request(v_req.replaces_id, 'replaced', 'replaced', v_uid, 'system', null);
   end if;
   v_window := app_private.coverage_window(v_req.shift_starts_at, v_req.shift_ends_at, v_now);
@@ -285,7 +305,7 @@ $$;
 -- that opens a class of it, runs its supervisor tools or manages it. The view is owned by the
 -- migration role and filters through the me_ wrapper (an invoker view would need the table policy to
 -- show the full row to linked instructors, which would show them the designation).
-create view public.session_public_fields as
+create view public.session_public_fields with (security_barrier = true) as
   select s.id, s.program_id, s.centre_id, s.team_id, s.season, s.year, s.start_date, s.end_date, s.weekday,
          s.start_time, s.end_time, s.archived_at, s.revision, s.created_at, s.updated_at
   from public.sessions s
@@ -324,3 +344,28 @@ grant execute on function
   to authenticated;
 grant execute on function public.expire_coverage_offers() to service_role;
 revoke all on public.session_public_fields, public.coverage_history from public, anon, authenticated, service_role;
+
+-- A supervisor's designation ends (revoked, or given an end date): the supervisor duties of that
+-- designation lose their holder, so coverage arranged for them ends at once (D22), with history and
+-- audit rows. The trigger lives on the foundation table but belongs to this block.
+create function app_private.designation_ended_coverage() returns trigger
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_duty record;
+begin
+  if new.role_code = 'supervisor'
+     and ((new.revoked_at is not null and old.revoked_at is null)
+          or (new.effective_to is not null and new.effective_to is distinct from old.effective_to)) then
+    for v_duty in select d.id from public.duties d
+                  where d.role_code = 'supervisor' and d.designation_id = new.id and d.cancelled_at is null
+                  order by d.id loop
+      perform app_private.end_duty_coverage(v_duty.id, auth.uid(), 'system');
+    end loop;
+  end if;
+  return null;
+end
+$$;
+revoke all on function app_private.designation_ended_coverage() from public, anon;
+create trigger designation_ended_coverage after update of revoked_at, effective_to on public.staff_roles
+  for each row execute function app_private.designation_ended_coverage();

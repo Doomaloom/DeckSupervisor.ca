@@ -31,11 +31,11 @@ insert into public.sessions (id, program_id, centre_id, created_by_account_id, s
 select t_support.eq((select supervisor_designation_id from public.sessions where id = '00000000-0000-0000-0003-000000000003'), t_support.id('des4'),
   't03_sessions_guard a supplied designation id is ignored in favour of the creator''s own');
 select t_support.denies($$insert into public.sessions (program_id, centre_id, created_by_account_id, start_date, end_date, weekday, start_time, end_time)
-  values (t_support.id('swimming'), t_support.id('maple'), t_support.uid(2), '2027-01-02', '2027-03-27', 6, '09:00', '12:00')$$, '42501',
-  't03_sessions_guard a programmer without a scope over the centre cannot create a session', 'not allowed');
-select t_support.denies($$insert into public.sessions (program_id, centre_id, created_by_account_id, start_date, end_date, weekday, start_time, end_time)
   values (t_support.id('swimming'), t_support.id('cedar'), t_support.uid(5), '2027-01-02', '2027-03-27', 6, '09:00', '12:00')$$, '42501',
   't03_sessions_guard a plain instructor cannot create a session', 'not allowed');
+select t_support.denies($$insert into public.sessions (program_id, centre_id, created_by_account_id, start_date, end_date, weekday, start_time, end_time)
+  values (t_support.id('swimming'), t_support.id('maple'), t_support.uid(2), '2027-01-02', '2027-03-27', 6, '09:00', '12:00')$$, '42501',
+  't03_sessions_guard a programmer without a scope over the centre cannot create a session', 'not allowed');
 select t_support.denies($$insert into public.sessions (program_id, centre_id, created_by_account_id, start_date, end_date, weekday, start_time, end_time)
   values (t_support.id('swimming'), t_support.id('cedar'), t_support.uid(8), '2027-01-02', '2027-03-27', 6, '09:00', '12:00')$$, '42501',
   't03_sessions_guard full-time staff without an appointment cannot create a session', 'not allowed');
@@ -114,7 +114,13 @@ select t_support.denies($$insert into public.classes (session_id, program_id, ce
   values ('00000000-0000-0000-0003-000000000001', t_support.id('swimming'), t_support.id('cedar'), 'A', 'L', '00000000-0000-0000-0005-000000000001', '10:00', '10:30')$$, '23505', 't03_classes class codes are unique within the session');
 select t_support.denies($$insert into public.classes (session_id, program_id, centre_id, code, level, session_instructor_id, start_time, end_time)
   values ('00000000-0000-0000-0003-000000000001', t_support.id('swimming'), t_support.id('cedar'), 'T', 'L', '00000000-0000-0000-0005-000000000001', '10:30', '10:00')$$, '23514', 't03_classes the end time must follow the start time');
-select t_support.denies($$delete from public.session_instructors where id = '00000000-0000-0000-0005-000000000001'$$, '23001', 't03_classes an entry with classes cannot be deleted');
+select t_support.denies($$delete from public.session_instructors where id = '00000000-0000-0000-0005-000000000001'$$, '42501', 't03_classes an entry is never deleted (and one with classes could not be)', 'never deleted');
+select t_support.denies($$delete from public.sessions where id = '00000000-0000-0000-0003-000000000001'$$, '42501', 't03_sessions_no_delete a session is archived, never deleted', 'never deleted');
+select t_support.check((select count(*) from public.sessions s where not exists (select 1 from public.classes c where c.session_id = s.id) and not exists (select 1 from public.session_instructors si where si.session_id = s.id)) > 0, 't03_sessions_no_delete (a session without children exists)');
+select t_support.denies($$delete from public.sessions s where not exists (select 1 from public.classes c where c.session_id = s.id) and not exists (select 1 from public.session_instructors si where si.session_id = s.id)$$, '42501', 't03_sessions_no_delete even a session with no children is never deleted', 'never deleted');
+select t_support.denies($$delete from public.classes$$, '42501', 't03_sessions_no_delete a class is deactivated, never deleted', 'never deleted');
+select t_support.denies($$delete from public.centres where id = t_support.id('cedar')$$, '23001', 't03_sessions_no_delete ending a foundation row (a centre) cannot delete schedule history');
+select t_support.denies($$delete from public.profiles where id = t_support.uid(2)$$, '23001', 't03_sessions_no_delete nor can a profile with schedule history be deleted');
 select t_support.succeeds($$insert into public.classes (session_id, program_id, centre_id, code, level, session_instructor_id, start_time, end_time)
   values ('00000000-0000-0000-0003-000000000002', t_support.id('swimming'), t_support.id('maple'), 'A', 'L', '00000000-0000-0000-0005-000000000003', '10:00', '10:30')$$, 't03_classes the same code may exist in another session');
 

@@ -92,7 +92,10 @@ insert into public.coverage_meetings (request_id, duty_id, meeting_id) values
   ('00000000-0000-0000-000a-0000000000a1', '00000000-0000-0000-0009-0000000000a1', '00000000-0000-0000-0008-0000000000a1'),
   ('00000000-0000-0000-000a-0000000000a1', '00000000-0000-0000-0009-0000000000a1', '00000000-0000-0000-0008-0000000000a2');
 select t_support.eq((select count(*) from public.coverage_meetings), 2::bigint, 't03_coverage_meetings both of Jo''s classes can be covered');
-select t_support.denies($$insert into public.coverage_meetings (request_id, duty_id, meeting_id) values ('00000000-0000-0000-000a-0000000000a1', '00000000-0000-0000-0009-0000000000a3', '00000000-0000-0000-0008-0000000000a3')$$, '23503', 't03_coverage_meetings the request and duty must agree (composite key)');
+alter table public.coverage_meetings disable trigger user;
+select t_support.denies($$insert into public.coverage_meetings (request_id, duty_id, meeting_id) values ('00000000-0000-0000-000a-0000000000a1', '00000000-0000-0000-0009-0000000000a3', '00000000-0000-0000-0008-0000000000a3')$$, '23503', 't03_coverage_meetings the request and duty must agree (composite key, guards off)');
+alter table public.coverage_meetings enable trigger user;
+select t_support.denies($$insert into public.coverage_meetings (request_id, duty_id, meeting_id) values ('00000000-0000-0000-000a-0000000000a1', '00000000-0000-0000-0009-0000000000a3', '00000000-0000-0000-0008-0000000000a3')$$, '23514', 't03_coverage_meetings a meeting of another duty cannot be added', 'not part of this duty');
 select t_support.denies($$update public.coverage_meetings set holds = true$$, '55000', 't03_coverage_meetings a pending request cannot hold a meeting', 'accepted');
 select t_support.denies($$update public.coverage_meetings set meeting_id = '00000000-0000-0000-0008-0000000000a3' where meeting_id = '00000000-0000-0000-0008-0000000000a1'$$, '42501', 't03_coverage_meetings only holds changes', 'only holds');
 select t_support.denies($$delete from public.coverage_meetings$$, '42501', 't03_coverage_meetings a covered meeting is never deleted', 'never deleted');
@@ -115,19 +118,30 @@ select t_support.denies($$insert into public.coverage_events (request_id, versio
 select t_support.denies($$insert into public.coverage_events (request_id, version, action, actor_capacity) values ('00000000-0000-0000-000a-0000000000a1', 2, 'accepted', 'robot')$$, '23514', 't03_coverage_events the capacity vocabulary is closed');
 select t_support.denies($$insert into public.coverage_events (request_id, version, action, actor_capacity) values (gen_random_uuid(), 2, 'accepted', 'system')$$, '23503', 't03_coverage_events an event belongs to a request');
 
--- ---- t03_schematics -------------------------------------------------------------------------------------
+-- ---- t03_schematics: an allow-list of keys and value shapes ----------------------------------------------
 insert into public.schematics (session_id, data, updated_by_account_id) values
-  ('00000000-0000-0000-0003-0000000000a1', '{"lanes":[{"lane":1,"instructorId":"00000000-0000-0000-0005-0000000000a1"}],"instructorIds":["00000000-0000-0000-0005-0000000000a1","00000000-0000-0000-0005-0000000000a2"]}', t_support.uid(2));
-select t_support.eq((select count(*) from public.schematics), 1::bigint, 't03_schematics a layout keyed to this session''s instructor ids is accepted');
-select t_support.denies($$update public.schematics set data = '{"lanes":[{"instructorName":"Jo"}]}'$$, '23514', 't03_schematics a name key is refused', 'never names');
-select t_support.denies($$update public.schematics set data = '{"a":{"b":[{"email":"x@example.test"}]}}'$$, '23514', 't03_schematics a contact key is refused at any depth', 'never names');
-select t_support.denies($$update public.schematics set data = '{"phone":"555-0100"}'$$, '23514', 't03_schematics a phone key is refused', 'never names');
-select t_support.denies($$update public.schematics set data = '{"Display_Name":"x","displayName":"x"}'$$, '23514', 't03_schematics the key check is case-insensitive', 'never names');
-select t_support.denies($$update public.schematics set data = '{"instructorId":"Jo"}'$$, '23514', 't03_schematics an instructor reference must be an id, not a name', 'must be an id');
-select t_support.denies($$update public.schematics set data = '{"instructorId":"00000000-0000-0000-0005-0000000000a3"}'$$, '23514', 't03_schematics an instructor of another session is refused', 'this session');
-select t_support.denies($$update public.schematics set data = '{"instructorIds":["00000000-0000-0000-0005-0000000000a1","00000000-0000-0000-0005-0000000000a3"]}'$$, '23514', 't03_schematics a list with an instructor of another session is refused', 'this session');
+  ('00000000-0000-0000-0003-0000000000a1', '{"version":1,"cover":true,"assignments":[{"instructorId":"00000000-0000-0000-0005-0000000000a1","lane":1,"order":0}],"spaces":[{"id":"lane-1","kind":"lane","x":0,"y":10.5,"w":25,"h":2,"instructorId":"00000000-0000-0000-0005-0000000000a1"}]}', t_support.uid(2));
+select t_support.eq((select count(*) from public.schematics), 1::bigint, 't03_schematics a layout of fixed keys, ids and numbers is accepted');
+select t_support.denies($$update public.schematics set data = '{"lanes":[]}'$$, '23514', 't03_schematics an unknown root key is refused', 'never names');
+select t_support.denies($$update public.schematics set data = '{"assignments":[{"instructorName":"Jo"}]}'$$, '23514', 't03_schematics a name key is refused', 'never names');
+select t_support.denies($$update public.schematics set data = '{"assignments":[{"label":"Jo B"}]}'$$, '23514', 't03_schematics a free-text label under ANY other key is refused too (allow-list, not deny-list)', 'never names');
+select t_support.denies($$update public.schematics set data = '{"spaces":[{"id":"x","note":"Jo is here"}]}'$$, '23514', 't03_schematics a note key in a space is refused', 'never names');
+select t_support.denies($$update public.schematics set data = '{"spaces":[{"id":"Jo Smith"}]}'$$, '23514', 't03_schematics a space id is a machine token: spaces are refused', 'never names');
+select t_support.denies($$update public.schematics set data = '{"spaces":[{"id":"jo@example.test"}]}'$$, '23514', 't03_schematics an email-shaped token is refused', 'never names');
+select t_support.denies($$update public.schematics set data = '{"spaces":[{"kind":"Jo"}]}'$$, '23514', 't03_schematics kind is an enumeration', 'never names');
+select t_support.denies($$update public.schematics set data = '{"spaces":[{"x":"Jo"}]}'$$, '23514', 't03_schematics a coordinate is a number', 'never names');
+select t_support.denies($$update public.schematics set data = '{"spaces":[{"x":99999}]}'$$, '23514', 't03_schematics a coordinate is bounded', 'never names');
+select t_support.denies($$update public.schematics set data = '{"assignments":[{"instructorId":"Jo"}]}'$$, '23514', 't03_schematics an instructor reference must be an id, not a name', 'this session');
+select t_support.denies($$update public.schematics set data = '{"assignments":[{"instructorId":"00000000-0000-0000-0005-0000000000a3"}]}'$$, '23514', 't03_schematics an instructor of another session is refused', 'this session');
+select t_support.denies($$update public.schematics set data = '{"assignments":[{"classIds":["00000000-0000-0000-0005-0000000000a1"]}]}'$$, '23514', 't03_schematics a class reference must be a class of this session', 'this session');
+select t_support.denies($$update public.schematics set data = '{"version":2}'$$, '23514', 't03_schematics only version 1 exists', 'never names');
+select t_support.denies($$update public.schematics set data = '{"cover":"yes"}'$$, '23514', 't03_schematics cover is a boolean', 'never names');
 select t_support.denies($$update public.schematics set data = '[]'$$, '23514', 't03_schematics the layout is an object');
+select t_support.denies($$update public.schematics set data = jsonb_build_object('assignments', (select jsonb_agg('{}'::jsonb) from generate_series(1, 201)))$$, '23514', 't03_schematics at most 200 assignments', 'never names');
 select t_support.denies($$update public.schematics set data = jsonb_build_object('pad', repeat('x', 1100000))$$, '23514', 't03_schematics the layout is bounded to 1 MiB');
+select t_support.denies($$truncate public.schematics$$, '42501', 't03_schematics a layout table is never wiped by truncate', 'cannot be truncated');
+select t_support.denies($$truncate public.lesson_plans$$, '42501', 't03_lesson_plans plans are never wiped by truncate', 'cannot be truncated');
+select t_support.denies($$truncate public.request_assignments$$, '42501', 't03_request_assignments assignments are never wiped by truncate', 'cannot be truncated');
 
 -- ---- t03_request_assignments ----------------------------------------------------------------------------
 insert into public.request_assignments (id, program_id, centre_id, event_id, term, instructor_label, created_by_account_id)

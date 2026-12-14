@@ -157,18 +157,23 @@ select t_support.as_user(t_support.uid(4));
 select t_support.denies($$select public.accept_coverage(t_support.id('r4'), 1)$$, '55000', 't03_saturday_supervisor accept rechecks eligibility: a revoked designation cannot accept', 'not eligible');
 select t_support.as_owner();
 
--- ---- t03_assigned_supervisor_duty: a supervisor duty of one's own designation, window shift +/- 30 minutes (U10) --------------------
+-- ---- t03_assigned_duty: the supervisor duty follows the session's responsible designation ----------------------------------------------
+-- (an owner-inserted duty of a designation that is not responsible for the session opens nothing: D15)
+select t_sched.at('2040-01-06 19:00');
 insert into public.duties (shift_id, role_code, designation_id, created_by_account_id) values (t_support.id('sh2'), 'supervisor', t_support.id('des7'), t_support.uid(7));
-select t_sched.at('2040-01-07 08:29:59');
-select t_support.check(not t_sched.sup(7, t_support.id('S2')), 't03_assigned_duty Casey, assigned to the Lake shift, has no tools of the Lake session at 08:29:59');
-select t_sched.at('2040-01-07 08:30:00');
-select t_support.check(t_sched.sup(7, t_support.id('S2')), 't03_assigned_duty at 08:30 an assigned supervisor duty opens the session''s tools');
-select t_sched.at('2040-01-07 12:29:59');
-select t_support.check(t_sched.sup(7, t_support.id('S2')), 't03_assigned_duty until 12:29:59');
-select t_sched.at('2040-01-07 12:30:00');
-select t_support.check(not t_sched.sup(7, t_support.id('S2')), 't03_assigned_duty and not at 12:30:00 (exclusive)');
-select t_support.check(not t_sched.can(7, 'session_manage', t_support.id('S2')) and t_sched.opens(7) = '', 't03_assigned_duty no management and no instructor class from a supervisor duty');
+select t_sched.at('2040-01-07 10:00');
+select t_support.check(not t_sched.sup(7, t_support.id('S2')), 't03_assigned_duty a duty of another designation on the shared shift opens nothing of Priya''s session');
 update public.duties set cancelled_at = now() where designation_id = t_support.id('des7') and shift_id = t_support.id('sh2');
+-- the real path: the Lake programmer puts Casey in charge of the Lake session
+select t_sched.at('2040-01-06 19:00');
+select t_support.as_user(t_support.uid(14));
+select public.assign_session_supervisor(t_support.id('S2'), t_support.id('des7'), t_sched.rev(t_support.id('S2')));
+select t_support.as_owner();
+select t_support.eq((select count(*) from public.duties where shift_id = t_support.id('sh2') and role_code = 'supervisor' and designation_id = t_support.id('des7') and cancelled_at is null), 1::bigint, 't03_assigned_duty assigning a supervisor creates their duty on the session''s upcoming shifts');
+select t_support.eq((select count(*) from public.duties where shift_id = t_support.id('sh2') and role_code = 'supervisor' and designation_id = t_support.id('des11') and cancelled_at is null), 0::bigint, 't03_assigned_duty and cancels the replaced supervisor''s duty');
+select t_sched.at('2040-01-07 10:00');
+select t_support.check(t_sched.sup(7, t_support.id('S2')), 't03_assigned_duty Casey now has the supervisor tools of the Lake session');
+select t_support.check(not t_sched.sup(11, t_support.id('S2')), 't03_assigned_duty and Priya no longer has them');
 
 -- ---- t03_cancel_before_start: either participant, even in the preparation window ----------------------------------------------------
 select t_sched.at('2040-01-06 20:00');

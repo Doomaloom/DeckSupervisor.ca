@@ -173,6 +173,24 @@ create trigger session_instructors_no_truncate before truncate on public.session
 create trigger classes_no_truncate before truncate on public.classes
   for each statement execute function app_private.schedule_no_truncate();
 
+-- A session is archived, never deleted; neither are its roster entries or classes. A delete of a
+-- foundation row that would cascade into them is therefore refused too (the foreign keys into the
+-- foundation are all ON DELETE RESTRICT, except teams, which only nulls sessions.team_id).
+create function app_private.schedule_no_delete() returns trigger
+  language plpgsql set search_path = ''
+as $$
+begin
+  raise exception 'schedule rows are archived or deactivated, never deleted' using errcode = '42501';
+end
+$$;
+revoke all on function app_private.schedule_no_delete() from public, anon;
+create trigger sessions_no_delete before delete on public.sessions
+  for each row execute function app_private.schedule_no_delete();
+create trigger session_instructors_no_delete before delete on public.session_instructors
+  for each row execute function app_private.schedule_no_delete();
+create trigger classes_no_delete before delete on public.classes
+  for each row execute function app_private.schedule_no_delete();
+
 alter table public.sessions enable row level security;
 alter table public.sessions force row level security;
 alter table public.session_instructors enable row level security;

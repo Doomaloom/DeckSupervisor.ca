@@ -83,10 +83,13 @@ create table public.coverage_meetings (
 -- The exclusion: two accepted requests cannot both hold one meeting of one duty. The second of two
 -- competing replacements fails here.
 create unique index coverage_meetings_one_holder on public.coverage_meetings (duty_id, meeting_id) where holds;
+create unique index coverage_requests_one_pending on public.coverage_requests (duty_id, substitute_account_id)
+  where status = 'pending';
 create index coverage_meetings_meeting_idx on public.coverage_meetings (meeting_id);
 
 -- coverage_meetings_guard: a request covers only meetings of its duty (same shift; for an
--- instructor duty only the classes of that schedule entry). holds starts false and becomes true
+-- instructor duty only the classes of that schedule entry; for a supervisor duty only the sessions
+-- its designation is responsible for). holds starts false and becomes true
 -- only for an accepted request that has not ended; it is never deleted.
 create function app_private.coverage_meetings_guard() returns trigger
   language plpgsql security definer set search_path = ''
@@ -112,7 +115,9 @@ begin
         select 1 from public.meetings m
         join public.classes c on c.id = m.class_id
         where m.id = new.meeting_id and m.shift_id = v_duty.shift_id
-          and (v_duty.role_code = 'supervisor' or c.session_instructor_id = v_duty.session_instructor_id)) then
+          and (case when v_duty.role_code = 'supervisor'
+                    then c.session_id in (select app_private.duty_sessions(new.duty_id))
+                    else c.session_instructor_id = v_duty.session_instructor_id end)) then
       raise exception 'the meeting is not part of this duty' using errcode = '23514';
     end if;
   elsif new.holds and not old.holds then

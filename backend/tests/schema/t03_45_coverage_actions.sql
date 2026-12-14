@@ -52,13 +52,32 @@ select t_sched.at('2040-01-07 09:30');
 select t_support.check(t_sched.can(9, 'class', t_support.id('cX')), 't03_replacement Sam opens the class during the shift');
 -- ---- t03_competing_replacements: exactly one wins ----------------------------------------------------------------------
 select t_support.as_user(t_support.uid(8));
-select t_support.denies($$select public.accept_coverage(t_support.id('rc'), 1)$$, '23P01', 't03_competing_replacements the second competing replacement loses: one holder only', 'overlapping');
+select t_support.denies($$select public.accept_coverage(t_support.id('rc'), 1)$$, '55000', 't03_competing_replacements the second competing replacement loses: the coverage it replaces is already gone', 'no longer in force');
+select t_support.as_owner();
+select t_support.eq((select count(*) from public.coverage_events where request_id = t_support.id('ra') and action = 'replaced'), 1::bigint, 't03_competing_replacements the replaced request is ended exactly once');
+select t_support.as_user(t_support.uid(8));
 select t_support.as_owner();
 select t_support.eq(t_sched.st('rc') || '/' || t_sched.ver('rc'), 'pending/1', 't03_competing_replacements the loser changed nothing (rolled back with its failed acceptance)');
 select t_support.eq((select count(*) from public.coverage_meetings where duty_id = t_support.id('d_kim') and holds), 1::bigint, 't03_competing_replacements exactly one request holds the meeting');
 select t_support.eq((select request_id from public.coverage_meetings where duty_id = t_support.id('d_kim') and holds), t_support.id('rb'), 't03_competing_replacements and it is the first');
 select t_support.check(not t_sched.can(8, 'class', t_support.id('cX')), 't03_competing_replacements the loser has no access');
 select t_support.eq((select count(*) from public.coverage_events where request_id = t_support.id('rc') and action = 'accepted'), 0::bigint, 't03_competing_replacements and no acceptance in the history');
+
+-- ---- t03_competing_offers: two pending offers on free work; the unique index decides ------------------------------------------------
+select t_support.as_user(t_support.uid(7));
+insert into t_support.ids select 'rj1', id from public.offer_coverage(t_support.id('d_jo'), t_support.uid(9));
+insert into t_support.ids select 'rj2', id from public.offer_coverage(t_support.id('d_jo'), t_support.uid(10));
+select t_support.as_user(t_support.uid(9));
+select public.accept_coverage(t_support.id('rj1'), 1);
+select t_support.as_user(t_support.uid(10));
+select t_support.denies($$select public.accept_coverage(t_support.id('rj2'), 1)$$, '23P01', 't03_competing_offers the second acceptance of work already held is refused by the one-holder index', 'overlapping');
+select t_support.as_owner();
+select t_support.eq((select count(*) from public.coverage_meetings where duty_id = t_support.id('d_jo') and holds and request_id = t_support.id('rj1')), 2::bigint, 't03_competing_offers the first request holds both meetings');
+select t_support.eq(t_sched.st('rj2'), 'pending', 't03_competing_offers the loser stays pending, untouched');
+select t_support.as_user(t_support.uid(7));
+select public.revoke_coverage(t_support.id('rj1'), 2);
+select public.revoke_coverage(t_support.id('rj2'), 1);
+select t_support.as_owner();
 
 -- ---- t03_intervene: managers may revoke at any time -----------------------------------------------------------------------
 select t_support.as_user(t_support.uid(7));
@@ -149,13 +168,13 @@ select t_support.as_user(t_support.uid(11));
 insert into t_support.ids select 'rl', id from public.offer_coverage(t_support.id('d_priya'), t_support.uid(4));
 select t_support.as_owner();
 select t_support.as_user(t_support.uid(7));
-select t_support.eq((select count(distinct request_id) from public.coverage_history where shift_id = t_support.id('sh1')), 6::bigint, 't03_history the Cedar supervisor sees all six Cedar requests');
+select t_support.eq((select count(distinct request_id) from public.coverage_history where shift_id = t_support.id('sh1')), 8::bigint, 't03_history the Cedar supervisor sees all eight Cedar requests');
 select t_support.eq((select count(distinct request_id) from public.coverage_history where shift_id = t_support.id('sh2')), 0::bigint, 't03_history and none of Lake');
 select t_support.as_user(t_support.uid(12));
-select t_support.eq((select count(distinct request_id) from public.coverage_history where shift_id = t_support.id('sh1')), 6::bigint, 't03_history the North programmer sees them too (family scope)');
+select t_support.eq((select count(distinct request_id) from public.coverage_history where shift_id = t_support.id('sh1')), 8::bigint, 't03_history the North programmer sees them too (family scope)');
 select t_support.eq((select count(distinct request_id) from public.coverage_history where shift_id = t_support.id('sh2')), 0::bigint, 't03_history and not Lake');
 select t_support.as_user(t_support.uid(2));
-select t_support.eq((select count(distinct request_id) from public.coverage_history), 6::bigint, 't03_history the Cedar programmer sees the six');
+select t_support.eq((select count(distinct request_id) from public.coverage_history), 8::bigint, 't03_history the Cedar programmer sees the eight');
 select t_support.as_user(t_support.uid(13));
 select t_support.eq((select count(*) from public.coverage_history) + (select count(*) from public.coverage_requests) + (select count(*) from public.coverage_events) + (select count(*) from public.coverage_meetings), 0::bigint, 't03_history the North Camps programmer sees nothing');
 select t_support.as_user(t_support.uid(14));
@@ -170,7 +189,7 @@ select t_support.eq((select count(*) from public.coverage_history) + (select cou
 select t_support.as_user(t_support.uid(4));
 select t_support.eq((select count(distinct request_id) from public.coverage_history), 1::bigint, 't03_history Alex sees the offer addressed to him and no other');
 select t_support.as_user(t_support.uid(5));
-select t_support.eq((select count(distinct request_id) from public.coverage_history), 2::bigint, 't03_history Jo sees the two requests she arranged (re and rg)');
+select t_support.eq((select count(distinct request_id) from public.coverage_history), 4::bigint, 't03_history Jo sees the four requests she arranged (re, rg, rj1, rj2)');
 select t_support.as_user(t_support.uid(9));
 select t_support.as_anon();
 select t_support.denies($$select * from public.coverage_history$$, '42501', 't03_history anon has no privilege', 'permission denied');

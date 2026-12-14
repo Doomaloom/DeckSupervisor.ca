@@ -1,3 +1,8 @@
+-- Lock before authorise: the RPCs below lock the row they act on (select ... for update) and only
+-- then check the caller's authority, because the check reads state that the lock keeps stable (the
+-- row's own session, designation and links). A caller without authority leaves with the uniform
+-- 42501 and releases the lock at once; the only thing a refused caller can observe is lock waiting
+-- time, never data. Moving the check first would let a concurrent change slip between check and write.
 -- 0120 schedule RPCs (M5-3): create and change a session, its instructor roster and classes, link and
 -- unlink an instructor directly, materialise shifts from the weekly pattern in the centre's zone,
 -- cancel shifts and duties, schematics and lesson plans, vacancies. Every function is definer, pins
@@ -38,6 +43,33 @@ begin
 end
 $$;
 revoke all on function app_private.end_coverage_request(uuid, text, text, uuid, text, text) from public, anon;
+
+-- The holder of a duty stopped holding it (unlink, removal from the roster, a revoked designation):
+-- every pending offer and every accepted coverage of that duty that can still matter (its shift ended
+-- less than 30 minutes ago at most) ends at once, in the caller's transaction, with history and audit
+-- rows. A manager can arrange new coverage afterwards. Locks: the duty first, then its requests.
+create function app_private.end_duty_coverage(p_duty uuid, p_actor uuid, p_capacity text) returns integer
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_req record;
+  v_n integer := 0;
+begin
+  perform 1 from public.duties d where d.id = p_duty for update;
+  for v_req in
+    select r.id from public.coverage_requests r
+    where r.duty_id = p_duty and r.status in ('pending', 'accepted')
+      and r.shift_ends_at + interval '30 minutes' > app_private.clock()
+    order by r.id for update
+  loop
+    if app_private.end_coverage_request(v_req.id, 'revoked', 'revoked', p_actor, p_capacity, 'coverage_revoked') then
+      v_n := v_n + 1;
+    end if;
+  end loop;
+  return v_n;
+end
+$$;
+revoke all on function app_private.end_duty_coverage(uuid, uuid, text) from public, anon;
 
 -- ---- sessions -------------------------------------------------------------------------------------------
 create function public.create_session(p_fields jsonb) returns uuid
@@ -182,6 +214,10 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_row public.sessions;
+  v_old uuid;
+  v_duty record;
+  v_req record;
+  v_shared boolean;
 begin
   select * into v_row from public.sessions s where s.id = p_session for update;
   if v_uid is null or not found or not app_private.can_oversee_session(v_uid, p_session, app_private.clock()) then
@@ -197,7 +233,51 @@ begin
         and (r.effective_to is null or app_private.clock() < r.effective_to)) then
     raise exception 'the designation is not available' using errcode = '22023';
   end if;
+  v_old := v_row.supervisor_designation_id;
   update public.sessions set supervisor_designation_id = p_designation where id = p_session returning * into v_row;
+  if v_old is not null and v_old is distinct from p_designation then
+    -- D22: the old supervisor's work for this session ends at once. A current or future supervisor
+    -- duty of the old designation is cancelled when no other session of that designation uses the
+    -- shift; otherwise only the coverage that touches this session's meetings ends.
+    for v_duty in
+      select d.id, d.shift_id, sh.program_id, sh.centre_id
+        from public.duties d join public.shifts sh on sh.id = d.shift_id
+        where d.role_code = 'supervisor' and d.designation_id = v_old and d.cancelled_at is null
+          and sh.ends_at > app_private.clock()
+          and exists (select 1 from public.meetings m join public.classes c on c.id = m.class_id
+                      where m.shift_id = d.shift_id and c.session_id = p_session)
+        order by d.id for update of d
+    loop
+      v_shared := exists (select 1 from public.meetings m join public.classes c on c.id = m.class_id
+                          join public.sessions s2 on s2.id = c.session_id
+                          where m.shift_id = v_duty.shift_id and s2.id <> p_session
+                            and s2.supervisor_designation_id = v_old);
+      if not v_shared then
+        update public.duties set cancelled_at = app_private.clock() where id = v_duty.id;
+        perform app_private.write_audit(v_uid, 'duty_cancelled', 'duty', v_duty.id,
+          jsonb_build_object('program_id', v_duty.program_id, 'centre_id', v_duty.centre_id,
+            'shift_id', v_duty.shift_id, 'duty_id', v_duty.id, 'session_id', p_session), 'allowed');
+      end if;
+      for v_req in
+        select r.id from public.coverage_requests r
+        where r.duty_id = v_duty.id and r.status in ('pending', 'accepted')
+          and (not v_shared or exists (
+                select 1 from public.coverage_meetings cm
+                join public.meetings m on m.id = cm.meeting_id join public.classes c on c.id = m.class_id
+                where cm.request_id = r.id and c.session_id = p_session))
+        order by r.id for update
+      loop
+        perform app_private.end_coverage_request(v_req.id, 'revoked', 'revoked', v_uid, 'manager', 'coverage_revoked');
+      end loop;
+    end loop;
+  end if;
+  if p_designation is not null and p_designation is distinct from v_old then
+    insert into public.duties (shift_id, role_code, designation_id, created_by_account_id)
+      select distinct m.shift_id, 'supervisor', p_designation, v_uid
+      from public.meetings m join public.classes c on c.id = m.class_id join public.shifts sh on sh.id = m.shift_id
+      where c.session_id = p_session and sh.cancelled_at is null and sh.ends_at > app_private.clock()
+      on conflict (shift_id, designation_id) where designation_id is not null and cancelled_at is null do nothing;
+  end if;
   perform app_private.write_audit(v_uid, 'session_supervisor_assigned', 'session', p_session,
     jsonb_build_object('program_id', v_row.program_id, 'centre_id', v_row.centre_id, 'session_id', p_session), 'allowed');
   return v_row;
@@ -261,6 +341,9 @@ begin
     v_seen := v_seen || v_id;
     v_pos := v_pos + 1;
   end loop;
+  perform app_private.end_duty_coverage(d.id, v_uid, 'manager')
+    from public.duties d join public.session_instructors si on si.id = d.session_instructor_id
+    where si.session_id = p_session and si.active and si.id <> all (v_seen) and d.cancelled_at is null;
   update public.session_instructors set active = false
     where session_id = p_session and active and id <> all (v_seen);
   update public.sessions set updated_at = updated_at where id = p_session;
@@ -344,11 +427,19 @@ begin
   end if;
   select * into v_session from public.sessions where id = p_session;
   if v_si.account_id is not null then
+    -- the entry changes hands: the previous holder's coverage ends first
+    perform app_private.end_duty_coverage(d.id, v_uid, 'manager')
+      from public.duties d where d.session_instructor_id = v_si.id and d.cancelled_at is null;
     perform app_private.write_audit(v_uid, 'instructor_unlinked', 'session_instructor', v_si.id,
+      jsonb_build_object('program_id', v_session.program_id, 'centre_id', v_session.centre_id, 'session_id', p_session), 'allowed');
+    perform app_private.write_audit(v_uid, 'instructor_unlinked', 'account', v_si.account_id,
       jsonb_build_object('program_id', v_session.program_id, 'centre_id', v_session.centre_id, 'session_id', p_session), 'allowed');
   end if;
   update public.session_instructors set account_id = p_account where id = v_si.id;
   perform app_private.write_audit(v_uid, 'instructor_linked', 'session_instructor', v_si.id,
+    jsonb_build_object('program_id', v_session.program_id, 'centre_id', v_session.centre_id, 'session_id', p_session), 'allowed');
+  -- audit_scope_ok has no account key, so the linked account is the SUBJECT of a second row
+  perform app_private.write_audit(v_uid, 'instructor_linked', 'account', p_account,
     jsonb_build_object('program_id', v_session.program_id, 'centre_id', v_session.centre_id, 'session_id', p_session), 'allowed');
 end
 $$;
@@ -371,7 +462,11 @@ begin
   end if;
   select * into v_session from public.sessions where id = p_session;
   update public.session_instructors set account_id = null where id = v_si.id;
+  perform app_private.end_duty_coverage(d.id, v_uid, 'manager')
+    from public.duties d where d.session_instructor_id = v_si.id and d.cancelled_at is null;
   perform app_private.write_audit(v_uid, 'instructor_unlinked', 'session_instructor', v_si.id,
+    jsonb_build_object('program_id', v_session.program_id, 'centre_id', v_session.centre_id, 'session_id', p_session), 'allowed');
+  perform app_private.write_audit(v_uid, 'instructor_unlinked', 'account', v_si.account_id,
     jsonb_build_object('program_id', v_session.program_id, 'centre_id', v_session.centre_id, 'session_id', p_session), 'allowed');
 end
 $$;

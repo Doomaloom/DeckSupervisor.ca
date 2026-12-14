@@ -72,7 +72,12 @@ as $$
     join public.coverage_requests r on r.id = cm.request_id
     join public.duties d on d.id = r.duty_id
     join public.shifts sh on sh.id = d.shift_id
+    join public.meetings mt on mt.id = cm.meeting_id
+    join public.classes cl on cl.id = mt.class_id
+    join public.sessions se on se.id = cl.session_id
     where cm.meeting_id = p_meeting and cm.holds
+      and cl.active and se.archived_at is null
+      and (d.role_code <> 'supervisor' or se.supervisor_designation_id = d.designation_id)
       and r.substitute_account_id = p_account and r.status = 'accepted' and r.ended_at is null
       and r.access_start <= coalesce(p_at, app_private.clock())
       and coalesce(p_at, app_private.clock()) < r.access_end
@@ -148,6 +153,7 @@ as $$
       join public.shifts sh on sh.id = d.shift_id and sh.cancelled_at is null
       where s.id = p_session
         and d.designation_id = app_private.is_designated_supervisor(p_account, s.program_id, p_at)
+        and s.supervisor_designation_id = d.designation_id
         and coalesce(p_at, app_private.clock())
               <@ app_private.coverage_window(sh.starts_at, sh.ends_at, '-infinity'::timestamptz)
         and exists (select 1 from public.meetings m join public.classes c on c.id = m.class_id
@@ -209,30 +215,49 @@ as $$
           where m.shift_id = sh.id and app_private.can_manage_session(p_account, c.session_id, p_at))))
 $$;
 
+-- The sessions a duty works for. An instructor duty belongs to the one session of its schedule entry.
+-- A supervisor duty belongs to the designation, so it works for the sessions that designation is
+-- responsible for AND that have a meeting in the duty's shift: a shift is shared by every session at
+-- the same centre, program and time, a duty is not (D15).
+create function app_private.duty_sessions(p_duty uuid) returns setof uuid
+  language sql stable security definer set search_path = ''
+as $$
+  select si.session_id from public.duties d join public.session_instructors si on si.id = d.session_instructor_id
+    where d.id = p_duty and d.role_code = 'instructor'
+  union
+  select s.id from public.duties d
+    join public.sessions s on s.supervisor_designation_id = d.designation_id
+    where d.id = p_duty and d.role_code = 'supervisor'
+      and exists (select 1 from public.meetings m join public.classes c on c.id = m.class_id
+                  where m.shift_id = d.shift_id and c.session_id = s.id)
+$$;
+
+-- Manage a duty: oversee its shift's centre and program, or manage every session the duty works for
+-- (and there is at least one).
 create function app_private.can_manage_duty(p_account uuid, p_duty uuid, p_at timestamptz default null)
   returns boolean
   language sql stable security definer set search_path = ''
 as $$
   select exists (
-    select 1 from public.duties d
-    left join public.session_instructors si on si.id = d.session_instructor_id
+    select 1 from public.duties d join public.shifts sh on sh.id = d.shift_id
     where d.id = p_duty
-      and case d.role_code
-        when 'instructor' then app_private.can_manage_session(p_account, si.session_id, p_at)
-        else app_private.can_manage_shift(p_account, d.shift_id, p_at) end)
+      and (app_private.manages(p_account, sh.program_id, sh.centre_id, p_at)
+        or (exists (select 1 from app_private.duty_sessions(d.id))
+            and not exists (select 1 from app_private.duty_sessions(d.id) x
+                            where not app_private.can_manage_session(p_account, x, p_at)))))
 $$;
 
+-- Review a duty (history, no action): oversee it, or manage any session the duty works for.
 create function app_private.can_review_duty(p_account uuid, p_duty uuid, p_at timestamptz default null)
   returns boolean
   language sql stable security definer set search_path = ''
 as $$
   select exists (
-    select 1 from public.duties d
-    left join public.session_instructors si on si.id = d.session_instructor_id
+    select 1 from public.duties d join public.shifts sh on sh.id = d.shift_id
     where d.id = p_duty
-      and case d.role_code
-        when 'instructor' then app_private.can_manage_session(p_account, si.session_id, p_at)
-        else app_private.can_review_shift(p_account, d.shift_id, p_at) end)
+      and (app_private.manages(p_account, sh.program_id, sh.centre_id, p_at)
+        or exists (select 1 from app_private.duty_sessions(d.id) x
+                   where app_private.can_manage_session(p_account, x, p_at))))
 $$;
 
 -- ---- visibility helpers (what a policy shows) --------------------------------------------------------
@@ -438,6 +463,7 @@ revoke all on function
   app_private.can_open(uuid, text, uuid, timestamptz),
   app_private.can_manage_shift(uuid, uuid, timestamptz),
   app_private.can_review_shift(uuid, uuid, timestamptz),
+  app_private.duty_sessions(uuid),
   app_private.can_manage_duty(uuid, uuid, timestamptz),
   app_private.can_review_duty(uuid, uuid, timestamptz),
   app_private.can_see_session(uuid, uuid, timestamptz),
@@ -472,6 +498,7 @@ grant execute on function
   app_private.can_open(uuid, text, uuid, timestamptz),
   app_private.can_manage_shift(uuid, uuid, timestamptz),
   app_private.can_review_shift(uuid, uuid, timestamptz),
+  app_private.duty_sessions(uuid),
   app_private.can_manage_duty(uuid, uuid, timestamptz),
   app_private.can_review_duty(uuid, uuid, timestamptz),
   app_private.can_see_session(uuid, uuid, timestamptz),

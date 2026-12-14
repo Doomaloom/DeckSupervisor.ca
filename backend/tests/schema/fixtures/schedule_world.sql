@@ -204,3 +204,23 @@ create function t_sched.ver(p_key text) returns integer language sql security de
 $$ select version from public.coverage_requests where id = (select v from t_support.ids where k = p_key) $$;
 create function t_sched.st(p_key text) returns text language sql security definer set search_path = pg_catalog as
 $$ select status from public.coverage_requests where id = (select v from t_support.ids where k = p_key) $$;
+
+-- other_session(creator account, centre key, entry name, class code): a Saturday 09:00-12:00 session at
+-- that centre created by that designated supervisor with ONE class (10:00-10:30) taught by a new
+-- unlinked entry, materialised for 2040-01-07; it therefore shares the shift of any session at the
+-- same centre and time. Returns the session id; the class id is saved under key '<code>_class'.
+create function t_sched.other_session(p_creator integer, p_centre text, p_code text) returns uuid language plpgsql as $$
+declare v_s uuid; v_si uuid; v_cls uuid;
+begin
+  perform t_support.as_user(t_support.uid(p_creator));
+  v_s := public.create_session(jsonb_build_object('program_id', t_support.id('swimming'), 'centre_id', t_support.id(p_centre),
+    'season', 'Winter', 'year', 2040, 'start_date', '2040-01-01', 'end_date', '2040-03-31', 'weekday', 6,
+    'start_time', '09:00', 'end_time', '12:00'));
+  select id into v_si from public.replace_session_instructors(v_s, jsonb_build_array(jsonb_build_object('display_name', 'Zed ' || p_code)), t_sched.rev(v_s)) limit 1;
+  select id into v_cls from public.replace_classes(v_s, jsonb_build_array(jsonb_build_object('code', p_code, 'level', 'L',
+    'session_instructor_id', v_si, 'start_time', '10:00', 'end_time', '10:30'))) limit 1;
+  perform public.materialise_shifts(v_s, array['2040-01-07'::date]);
+  perform t_support.as_owner();
+  insert into t_support.ids values (p_code || '_class', v_cls), (p_code || '_entry', v_si);
+  return v_s;
+end $$;

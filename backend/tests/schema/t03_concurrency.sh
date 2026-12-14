@@ -91,7 +91,7 @@ SQL
 # Race 1: competing replacements of the same accepted coverage.
 res=$(race "$rb" 9 "$rc" 8)
 check "replacements: the first acceptance succeeds, the second is refused" "0 3" "$res"
-check "replacements: the refusal is the overlap error" "1" "$(grep -c 'overlapping coverage' "$tmp/b.err")"
+check "replacements: the loser is refused because the coverage it replaces is gone" "1" "$(grep -c 'no longer in force' "$tmp/b.err")"
 check "replacements: exactly one meeting holder, the winner" "$rb" "$(q "select request_id from public.coverage_meetings where duty_id = t_support.id('d_kim') and holds")"
 check "replacements: one holder in total" "1" "$(q "select count(*) from public.coverage_meetings where duty_id = t_support.id('d_kim') and holds")"
 check "replacements: the winner is accepted, the loser still pending at version 1" "accepted pending 1" "$(q "select (select status from public.coverage_requests where id = '$rb') || ' ' || (select status from public.coverage_requests where id = '$rc') || ' ' || (select version from public.coverage_requests where id = '$rc')")"
@@ -101,6 +101,7 @@ check "replacements: the loser left no acceptance event" "0" "$(q "select count(
 # Race 2: two plain offers on a duty nobody covers yet; the later started one runs second.
 res=$(race "$rj2" 10 "$rj1" 9)
 check "plain offers: one wins, one is refused" "0 3" "$res"
+check "plain offers: the refusal is the overlap error" "1" "$(grep -c 'overlapping coverage' "$tmp/b.err")"
 check "plain offers: one holder per meeting (two meetings, one request)" "2 1" "$(q "select count(*) || ' ' || count(distinct request_id) from public.coverage_meetings where duty_id = t_support.id('d_jo') and holds")"
 check "plain offers: the winner is the first started" "accepted pending" "$(q "select (select status from public.coverage_requests where id = '$rj2') || ' ' || (select status from public.coverage_requests where id = '$rj1')")"
 

@@ -29,40 +29,88 @@ as $$
 $$;
 revoke all on function app_private.jsonb_members(jsonb) from public, anon;
 
--- schematics_no_names: layout data holds instructor IDs only. No key may carry a name, an email or a
--- phone, and every key that names an instructor must hold the id of a schedule entry of this very
--- session (a name written into an id field fails the same check).
+-- schematics_no_names: the layout is an ALLOW-LIST, not a deny-list. A stored layout may contain only
+--   root:        version (the number 1), cover (boolean), assignments (list, at most 200),
+--                spaces (list, at most 200)
+--   assignment:  instructorId (a schedule entry of THIS session), classIds (list of at most 50 class
+--                ids of this session), lane (integer 0..999), order (integer 0..999)
+--   space:       id (machine token), kind (lane|area|deck|bench|board), x, y, w, h (numbers within
+--                +-10000), classId (a class of this session), instructorId (an entry of this session)
+-- A machine token is 1..40 characters of A-Z a-z 0-9 _ . : - (no spaces). No other key, no free text
+-- label and no other value shape is accepted at any depth, so a name, email, phone or note cannot be
+-- stored under any key, spelling or nesting. Instructors and classes are referenced by id only.
+create function app_private.schematic_uuid_ok(p jsonb) returns boolean
+  language sql immutable set search_path = ''
+as $$
+  select pg_catalog.jsonb_typeof(p) = 'string'
+    and (p #>> '{}') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+$$;
+create function app_private.schematic_num_ok(p jsonb, p_lo numeric, p_hi numeric, p_int boolean) returns boolean
+  language sql immutable set search_path = ''
+as $$
+  select pg_catalog.jsonb_typeof(p) = 'number'
+    and (p #>> '{}')::numeric between p_lo and p_hi
+    and (not p_int or (p #>> '{}') ~ '^-?[0-9]+$')
+$$;
+revoke all on function app_private.schematic_uuid_ok(jsonb) from public, anon;
+revoke all on function app_private.schematic_num_ok(jsonb, numeric, numeric, boolean) from public, anon;
+
 create function app_private.schematics_no_names() returns trigger
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  m record;
-  v_id uuid;
-  v_el jsonb;
+  d jsonb := new.data;
+  a jsonb;
+  sp jsonb;
+  c jsonb;
+  k text;
 begin
-  for m in select member_key as k, member_value as v from app_private.jsonb_members(new.data) loop
-    if pg_catalog.lower(m.k) in ('name', 'instructor', 'instructorname', 'displayname', 'email', 'phone') then
-      raise exception 'a schematic stores instructor ids, never names or contact data (key %)', m.k using errcode = '23514';
+  if (d - array['version', 'cover', 'assignments', 'spaces']) <> '{}'::jsonb
+     or (d ? 'version' and d -> 'version' is distinct from '1'::jsonb)
+     or (d ? 'cover' and pg_catalog.jsonb_typeof(d -> 'cover') <> 'boolean')
+     or (d ? 'assignments' and (pg_catalog.jsonb_typeof(d -> 'assignments') <> 'array' or pg_catalog.jsonb_array_length(d -> 'assignments') > 200))
+     or (d ? 'spaces' and (pg_catalog.jsonb_typeof(d -> 'spaces') <> 'array' or pg_catalog.jsonb_array_length(d -> 'spaces') > 200)) then
+    raise exception 'a schematic stores ids, numbers and fixed keys only, never names or free text (root)' using errcode = '23514';
+  end if;
+  for a in select e.value from pg_catalog.jsonb_array_elements(coalesce(d -> 'assignments', '[]'::jsonb)) e loop
+    if pg_catalog.jsonb_typeof(a) <> 'object'
+       or (a - array['instructorId', 'classIds', 'lane', 'order']) <> '{}'::jsonb
+       or (a ? 'lane' and not app_private.schematic_num_ok(a -> 'lane', 0, 999, true))
+       or (a ? 'order' and not app_private.schematic_num_ok(a -> 'order', 0, 999, true))
+       or (a ? 'classIds' and (pg_catalog.jsonb_typeof(a -> 'classIds') <> 'array' or pg_catalog.jsonb_array_length(a -> 'classIds') > 50)) then
+      raise exception 'a schematic stores ids, numbers and fixed keys only, never names or free text (assignment)' using errcode = '23514';
     end if;
-    if pg_catalog.lower(m.k) in ('instructorid', 'instructor_id', 'sessioninstructorid', 'session_instructor_id') then
-      if pg_catalog.jsonb_typeof(m.v) <> 'string' or (m.v #>> '{}') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
-        raise exception 'an instructor reference must be an id' using errcode = '23514';
+    if a ? 'instructorId' and not (app_private.schematic_uuid_ok(a -> 'instructorId') and exists (
+         select 1 from public.session_instructors si
+         where si.id = (a ->> 'instructorId')::uuid and si.session_id = new.session_id)) then
+      raise exception 'an instructor reference must be a schedule entry of this session' using errcode = '23514';
+    end if;
+    for c in select e.value from pg_catalog.jsonb_array_elements(coalesce(a -> 'classIds', '[]'::jsonb)) e loop
+      if not (app_private.schematic_uuid_ok(c) and exists (
+           select 1 from public.classes cl where cl.id = (c #>> '{}')::uuid and cl.session_id = new.session_id)) then
+        raise exception 'a class reference must be a class of this session' using errcode = '23514';
       end if;
-      v_id := (m.v #>> '{}')::uuid;
-      if not exists (select 1 from public.session_instructors si where si.id = v_id and si.session_id = new.session_id) then
-        raise exception 'an instructor reference must be a schedule entry of this session' using errcode = '23514';
-      end if;
-    elsif pg_catalog.lower(m.k) in ('instructorids', 'instructor_ids') then
-      if pg_catalog.jsonb_typeof(m.v) <> 'array' then
-        raise exception 'instructor references must be a list of ids' using errcode = '23514';
-      end if;
-      for v_el in select e.value from pg_catalog.jsonb_array_elements(m.v) e loop
-        if pg_catalog.jsonb_typeof(v_el) <> 'string' or (v_el #>> '{}') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-           or not exists (select 1 from public.session_instructors si
-                          where si.id = (v_el #>> '{}')::uuid and si.session_id = new.session_id) then
-          raise exception 'an instructor reference must be a schedule entry of this session' using errcode = '23514';
-        end if;
-      end loop;
+    end loop;
+  end loop;
+  for sp in select e.value from pg_catalog.jsonb_array_elements(coalesce(d -> 'spaces', '[]'::jsonb)) e loop
+    if pg_catalog.jsonb_typeof(sp) <> 'object'
+       or (sp - array['id', 'kind', 'x', 'y', 'w', 'h', 'classId', 'instructorId']) <> '{}'::jsonb
+       or (sp ? 'id' and not (pg_catalog.jsonb_typeof(sp -> 'id') = 'string' and (sp ->> 'id') ~ '^[A-Za-z0-9_.:-]{1,40}$'))
+       or (sp ? 'kind' and not (pg_catalog.jsonb_typeof(sp -> 'kind') = 'string' and (sp ->> 'kind') in ('lane', 'area', 'deck', 'bench', 'board')))
+       or (sp ? 'x' and not app_private.schematic_num_ok(sp -> 'x', -10000, 10000, false))
+       or (sp ? 'y' and not app_private.schematic_num_ok(sp -> 'y', -10000, 10000, false))
+       or (sp ? 'w' and not app_private.schematic_num_ok(sp -> 'w', -10000, 10000, false))
+       or (sp ? 'h' and not app_private.schematic_num_ok(sp -> 'h', -10000, 10000, false)) then
+      raise exception 'a schematic stores ids, numbers and fixed keys only, never names or free text (space)' using errcode = '23514';
+    end if;
+    if sp ? 'instructorId' and not (app_private.schematic_uuid_ok(sp -> 'instructorId') and exists (
+         select 1 from public.session_instructors si
+         where si.id = (sp ->> 'instructorId')::uuid and si.session_id = new.session_id)) then
+      raise exception 'an instructor reference must be a schedule entry of this session' using errcode = '23514';
+    end if;
+    if sp ? 'classId' and not (app_private.schematic_uuid_ok(sp -> 'classId') and exists (
+         select 1 from public.classes cl where cl.id = (sp ->> 'classId')::uuid and cl.session_id = new.session_id)) then
+      raise exception 'a class reference must be a class of this session' using errcode = '23514';
     end if;
   end loop;
   return new;
@@ -130,6 +178,7 @@ begin
      or (w - array['version','title','sections']) <> '{}'::jsonb
      or w->>'version' is distinct from '1' or jsonb_typeof(w->'version') is distinct from 'number'
      or jsonb_typeof(w->'title') is distinct from 'string' or char_length(w->>'title') > 200
+     or app_private.text_has_contact(w->>'title')
      or regexp_replace(w->>'title', '[[:space:]]', '', 'g') = ''
      or jsonb_typeof(w->'sections') is distinct from 'object'
      or not (w->'sections' ?& array['warmUp','mainSet','coolDown'])
@@ -150,7 +199,8 @@ begin
          or (s->>'distance')::numeric not between 1 and 10000
          or jsonb_typeof(s->'activity') is distinct from 'string' or char_length(s->>'activity') > 200
          or regexp_replace(s->>'activity', '[[:space:]]', '', 'g') = ''
-         or jsonb_typeof(s->'notes') is distinct from 'string' or char_length(s->>'notes') > 1000 then
+         or jsonb_typeof(s->'notes') is distinct from 'string' or char_length(s->>'notes') > 1000
+         or app_private.text_has_contact(s->>'activity') or app_private.text_has_contact(s->>'notes') then
         return false;
       end if;
       if s ? 'timing' then
@@ -174,6 +224,17 @@ revoke all on function app_private.valid_lesson_workout(jsonb) from public, anon
 
 -- lesson_plans_valid: port of validate_instructor_plan with workouts. The week must be a lesson
 -- date of the session (its weekday, inside its dates); rows are a bounded, validated list.
+-- Free text of a lesson plan (skill, activity, workout title, activity and notes) is instructor
+-- written activity description, bounded in length. The privacy rules forbid participant names and
+-- contact data there; names cannot be detected by a database, so the contract is: bounded keys and
+-- lengths, a fixed location list, and no email-like or phone-like text (rejected below).
+create function app_private.text_has_contact(p text) returns boolean
+  language sql immutable set search_path = ''
+as $$
+  select p ~ '[^@[:space:]]+@[^@[:space:]]+' or p ~ '[0-9]{3}[[:space:].-]?[0-9]{3}[[:space:].-]?[0-9]{4}'
+$$;
+revoke all on function app_private.text_has_contact(text) from public, anon;
+
 create function app_private.lesson_plans_valid() returns trigger
   language plpgsql security definer set search_path = ''
 as $$
@@ -200,6 +261,7 @@ begin
        or char_length(r->>'skill') > 2000 or octet_length(r->>'activity') > 10000
        or (r->>'location') !~ '^(Lane( [1-9][0-9]?)?|Shallow end|Deep end)$'
        or (r->>'duration') !~ '^[0-9]+$' or (r->>'duration')::numeric not between 1 and 240
+       or app_private.text_has_contact(r->>'skill') or app_private.text_has_contact(r->>'activity')
        or (r ? 'workout' and not app_private.valid_lesson_workout(r->'workout')) then
       raise exception 'Invalid activity row' using errcode = '23514';
     end if;
@@ -220,3 +282,11 @@ alter table public.lesson_plans enable row level security;
 alter table public.lesson_plans force row level security;
 revoke all on public.schematics, public.request_assignments, public.lesson_plans
   from public, anon, authenticated, service_role;
+
+-- Layouts, plans and assignment lists are never wiped by a TRUNCATE (also by cascade).
+create trigger schematics_no_truncate before truncate on public.schematics
+  for each statement execute function app_private.schedule_no_truncate();
+create trigger lesson_plans_no_truncate before truncate on public.lesson_plans
+  for each statement execute function app_private.schedule_no_truncate();
+create trigger request_assignments_no_truncate before truncate on public.request_assignments
+  for each statement execute function app_private.schedule_no_truncate();

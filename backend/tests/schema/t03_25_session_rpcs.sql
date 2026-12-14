@@ -211,12 +211,12 @@ select t_support.as_owner();
 -- ---- t03_schematics -------------------------------------------------------------------------------------------------------
 select t_sched.reset_clock();
 select t_support.as_user(t_support.uid(7));
-select t_support.eq((select revision from public.save_schematic(t_support.id('S1'), jsonb_build_object('lanes', jsonb_build_array(jsonb_build_object('lane', 1, 'instructorId', t_support.id('si_jo')))), 0)), 1, 't03_schematics the first save has revision 1');
-select t_support.eq((select revision from public.save_schematic(t_support.id('S1'), jsonb_build_object('lanes', jsonb_build_array(jsonb_build_object('lane', 2, 'instructorId', t_support.id('si_jo')))), 1)), 2, 't03_schematics each save bumps the revision');
+select t_support.eq((select revision from public.save_schematic(t_support.id('S1'), jsonb_build_object('assignments', jsonb_build_array(jsonb_build_object('lane', 1, 'instructorId', t_support.id('si_jo')))), 0)), 1, 't03_schematics the first save has revision 1');
+select t_support.eq((select revision from public.save_schematic(t_support.id('S1'), jsonb_build_object('assignments', jsonb_build_array(jsonb_build_object('lane', 2, 'instructorId', t_support.id('si_jo')))), 1)), 2, 't03_schematics each save bumps the revision');
 select t_support.denies($$select public.save_schematic(t_support.id('S1'), '{}', 1)$$, '40001', 't03_schematics a stale tab cannot overwrite a newer layout', 'stale');
 select t_support.denies($$select public.save_schematic(t_support.id('S2'), '{}', 0)$$, '42501', 't03_schematics another session''s supervisor is denied', 'not allowed');
-select t_support.denies($$select public.save_schematic(t_support.id('S1'), jsonb_build_object('lanes', jsonb_build_array(jsonb_build_object('instructorName', 'Jo'))), 2)$$, '23514', 't03_schematics an instructor name is refused by the trigger behind the RPC', 'never names');
-select t_support.denies($$select public.save_schematic(t_support.id('S1'), jsonb_build_object('lanes', jsonb_build_array(jsonb_build_object('instructorId', t_support.id('si_pat')))), 2)$$, '23514', 't03_schematics an instructor of another session is refused', 'this session');
+select t_support.denies($$select public.save_schematic(t_support.id('S1'), jsonb_build_object('assignments', jsonb_build_array(jsonb_build_object('instructorName', 'Jo'))), 2)$$, '23514', 't03_schematics an instructor name is refused by the trigger behind the RPC', 'never names');
+select t_support.denies($$select public.save_schematic(t_support.id('S1'), jsonb_build_object('assignments', jsonb_build_array(jsonb_build_object('instructorId', t_support.id('si_pat')))), 2)$$, '23514', 't03_schematics an instructor of another session is refused', 'this session');
 select t_support.denies($$select public.save_schematic(t_support.id('S1'), '[]', 2)$$, '22023', 't03_schematics the layout is an object');
 select t_support.as_user(t_support.uid(5));
 select t_support.eq((select revision from public.schematics), 2, 't03_schematics the linked instructor reads the layout');
