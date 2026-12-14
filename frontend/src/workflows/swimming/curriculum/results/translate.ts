@@ -27,6 +27,9 @@ export const criterionNameFor=(version:string|undefined,id:string)=>labels[versi
 const skillOfSubskill=(id:string)=>id.slice(0,id.lastIndexOf(':'));
 const subskillsOfSkill=new Map<string,string[]>();
 for(const id of Object.keys(current.criteria)){const skill=skillOfSubskill(id);(subskillsOfSkill.get(skill)??subskillsOfSkill.set(skill,[]).get(skill)!).push(id);}
+/** New skills fed by each old skill, in catalog order. */
+const newSkillsOf=new Map<string,string[]>();
+for(const [skill,olds] of Object.entries(migration.skills))for(const old of olds)(newSkillsOf.get(old)??newSkillsOf.set(old,[]).get(old)!).push(skill);
 
 export type CurrentRecord=ResultRecord&{translatedFrom?:string};
 /** True for a virtual record translated from an old-version record; it is read-only and never submitted. */
