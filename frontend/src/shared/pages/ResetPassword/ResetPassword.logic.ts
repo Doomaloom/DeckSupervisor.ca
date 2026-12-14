@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { passwordRecoveryStatus } from "../../../lib/authClient";
 
-export const invalid =
+const invalid =
     "This recovery link is invalid, expired, or already used. Request another reset email.";
 export function useResetPasswordLogic() {
     const [params] = useSearchParams(), navigate = useNavigate();

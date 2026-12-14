@@ -1,9 +1,9 @@
-export type SessionSourceLocationShape = {
+type SessionSourceLocationShape = {
     location?: string | null;
     source_locations?: string[] | null;
 };
 
-export function normalizeSessionLocation(value: string | null | undefined) {
+function normalizeSessionLocation(value: string | null | undefined) {
     return (value ?? "").trim();
 }
 

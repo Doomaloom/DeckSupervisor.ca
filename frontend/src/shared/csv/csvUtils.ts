@@ -1,6 +1,6 @@
-export type CsvRows = string[][];
+type CsvRows = string[][];
 
-export type CsvHeaderOptions = {
+type CsvHeaderOptions = {
     stripNonAlphanumeric?: boolean;
 };
 

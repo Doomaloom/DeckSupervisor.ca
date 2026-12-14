@@ -1,9 +1,9 @@
-export type LevelOption = {
+type LevelOption = {
     value: string;
     label: string;
 };
 
-export type LevelOptionGroup = {
+type LevelOptionGroup = {
     label: string;
     options: LevelOption[];
 };
