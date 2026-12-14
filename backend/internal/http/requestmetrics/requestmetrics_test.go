@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -136,11 +137,16 @@ func TestStatusCapture(t *testing.T) {
 		"/implicit": "200", "/empty": "200", "/emptywrite": "200", "/after": "418",
 		"/twice": "404", "/flush": "200", "/string": "200", "/interim": "201",
 	}
-	for path := range want {
-		serve(h, "GET", path)
+	for path, status := range want {
+		// The response itself is untouched by the layer...
+		// (httptest's recorder does not model 1xx, so /interim is excluded.)
+		if got := serve(h, "GET", path).Code; path != "/interim" && strconv.Itoa(got) != status {
+			t.Errorf("%s: response status %d, want %s", path, got, status)
+		}
 	}
 	snap := reg.Snapshot()
 	for path, status := range want {
+		// ...and the recorded status is what the client saw.
 		if count(snap, "GET", path, status) != 1 {
 			t.Errorf("%s: want status %s in %+v", path, status, snap.Requests)
 		}
@@ -220,17 +226,18 @@ func TestFlushStreamsThroughTheWrapperOverRealServer(t *testing.T) {
 	})
 	srv := httptest.NewServer(h)
 	defer srv.Close()
-	resp, err := http.Get(srv.URL + "/stream")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
 	type read struct {
 		line string
 		err  error
 	}
 	got := make(chan read, 1)
 	go func() {
+		resp, err := http.Get(srv.URL + "/stream")
+		if err != nil {
+			got <- read{err: err}
+			return
+		}
+		defer resp.Body.Close()
 		line, err := bufio.NewReader(resp.Body).ReadString('\n')
 		got <- read{line, err}
 	}()
