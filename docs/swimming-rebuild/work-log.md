@@ -28,3 +28,18 @@ Coordinator record for the seven-milestone assignment in [the agent handoff](../
 
 | Task | Owner branch | Paths | Worker commits | Merge | Result |
 | --- | --- | --- | --- | --- | --- |
+| C · Go tests | `sr/m1-go-tests` | `backend/tasks/extract_classes_test.go` | `3988281` | `d165ee7` | Vet clean, all Go tests pass, `go 1.21` kept. All eight cases pass on their own inputs. |
+| D · Device Export | `sr/m1-device-export` | `frontend/scripts/test-device-export.mjs` | `a372cdf` | `fba13a7` | Script passes twice in the worker tree and once after merge. Legacy adoption now asserted. Negative control failed as intended. |
+| A · TypeScript, part 1 | `sr/m1-typescript` | Five non-print files under `frontend/src/` and `lib/sessionPlanner.test.ts` | `3e36ecd` `6dee166` `534378f` `59f978b` `8f28f76` | `026259e` | tsc down from 12 errors to 2, both in held print files. Vitest 965 passed in 139 files after merge. Part 2 waits for D33. |
+
+### Starting results at `2894e6a` (browser and round trip)
+
+All five failed before any repair, each at the point the audits describe. Evidence is in `.swimming-worktrees/evidence/baseline-browser/`.
+
+| Check | Exit | Where it stopped |
+| --- | --- | --- |
+| Device Export | 1 | Line 165, two swimmers where one was expected. Repaired by worker D. |
+| Activity Library | 1 | Line 160, desktop pass, waiting for the custom workout button. Mobile pass never ran. |
+| Instructor browser | 1 | Desktop pass completed. Mobile pass (390px) timed out on the Instructor View link at line 23. |
+| Instructor links | 1 | Line 222, Collapse sidebar control. |
+| Results round trip | 1 | Tablet test and database/API restart passed. Browser script timed out at line 30 waiting for a Class select. |
