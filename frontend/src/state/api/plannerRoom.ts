@@ -14,6 +14,103 @@ import { removeStoredItem } from "../../lib/storage/browserStorage";
 import { registerIdentitySweeper } from "../identityCleanup";
 
 export const ROOM_POLL_INTERVAL_MS = 4000;
+export const ROOM_POLL_MAX_BACKOFF_MS = 32000;
+
+export class PlannerRoomRequestError extends Error {
+    readonly status: number | undefined;
+    readonly isNetworkError: boolean;
+
+    constructor(causeError: unknown, status: number | undefined, isNetworkError: boolean) {
+        const message = causeError instanceof Error
+            ? causeError.message
+            : "Failed to load shared planner.";
+        super(message);
+        this.name = "PlannerRoomRequestError";
+        this.status = status;
+        this.isNetworkError = isNetworkError;
+    }
+}
+
+/**
+ * Observes `globalThis.fetch` synchronously across `run()` so callers can distinguish HTTP 429/5xx
+ * and network errors from 401/403/404 without altering shared transport helpers.
+ */
+export async function readWithHttpStatus<T>(run: () => Promise<T>): Promise<T> {
+    const g = globalThis as { fetch?: typeof fetch };
+    const originalFetch = g.fetch;
+    if (typeof originalFetch !== "function") {
+        return run();
+    }
+    let status: number | undefined;
+    let isNetworkError = false;
+    let observedFetchCall = false;
+    const wrappedFetch: typeof fetch = (...args) => {
+        observedFetchCall = true;
+        try {
+            return originalFetch(...args).then(
+                (response) => {
+                    status = response.status;
+                    return response;
+                },
+                (fetchError) => {
+                    isNetworkError = fetchError instanceof Error;
+                    throw fetchError;
+                },
+            );
+        } catch (syncError) {
+            isNetworkError = syncError instanceof Error;
+            throw syncError;
+        }
+    };
+    g.fetch = wrappedFetch;
+    let promise: Promise<T>;
+    try {
+        promise = run();
+    } finally {
+        if (g.fetch === wrappedFetch) {
+            g.fetch = originalFetch;
+        }
+    }
+    try {
+        return await promise;
+    } catch (error) {
+        if (observedFetchCall) {
+            throw new PlannerRoomRequestError(error, status, isNetworkError);
+        }
+        throw error;
+    }
+}
+
+/**
+ * Transient failures (network/fetch rejection, HTTP 429, HTTP 5xx) keep membership and trigger
+ * bounded exponential backoff (revised plan line 160).
+ */
+export function isTransientRoomFailure(error: unknown): boolean {
+    if (error instanceof PlannerRoomRequestError) {
+        return (
+            error.isNetworkError ||
+            error.status === 429 ||
+            (typeof error.status === "number" &&
+                error.status >= 500 &&
+                error.status < 600)
+        );
+    }
+    const status = (error as { status?: unknown } | null)?.status;
+    if (typeof status === "number") {
+        return status === 429 || (status >= 500 && status < 600);
+    }
+    return false;
+}
+
+export function getRoomPollBackoffMs(consecutiveFailures: number): number {
+    if (consecutiveFailures <= 0) {
+        return ROOM_POLL_INTERVAL_MS;
+    }
+    return Math.min(
+        ROOM_POLL_MAX_BACKOFF_MS,
+        ROOM_POLL_INTERVAL_MS * 2 ** consecutiveFailures,
+    );
+}
 
 export type RoomPollEpoch = {
     isCurrent: () => boolean;
@@ -32,16 +129,49 @@ export type RoomPollHandlers<T> = {
      */
     versionOf?: (result: T) => number | undefined;
     epoch?: RoomPollEpoch;
+    isTransientFailure?: (error: unknown) => boolean;
     onResult: (result: T) => void;
-    onFailure: (error: unknown) => void;
+    onFailure: (error: unknown, info: { transient: boolean; retryDelayMs?: number }) => void;
 };
 
-export function startRoomPoll<T>({ read, versionOf, epoch, onResult, onFailure }: RoomPollHandlers<T>): () => void {
+export function startRoomPoll<T>({
+    read,
+    versionOf,
+    epoch,
+    isTransientFailure,
+    onResult,
+    onFailure,
+}: RoomPollHandlers<T>): () => void {
     let active = true;
     let inFlight = false;
+    let consecutiveFailures = 0;
+    let timerId: number | null = null;
     let requestSequence = 0;
     let appliedSequence = 0;
     let appliedVersion: number | null = null;
+
+    const scheduleNext = (delayMs: number) => {
+        if (!active) {
+            return;
+        }
+        if (timerId !== null) {
+            window.clearTimeout(timerId);
+        }
+        timerId = window.setTimeout(() => {
+            timerId = null;
+            scheduleNext(ROOM_POLL_INTERVAL_MS);
+            void sync();
+        }, delayMs);
+    };
+
+    const stopTimer = () => {
+        active = false;
+        if (timerId !== null) {
+            window.clearTimeout(timerId);
+            timerId = null;
+        }
+    };
+
     const sync = async () => {
         if (!active || inFlight) {
             return;
@@ -95,6 +225,7 @@ export function startRoomPoll<T>({ read, versionOf, epoch, onResult, onFailure }
                     epoch?.recordAppliedVersion(version);
                 }
             }
+            consecutiveFailures = 0;
             onResult(result);
         } catch (error) {
             if (!active) {
@@ -111,19 +242,23 @@ export function startRoomPoll<T>({ read, versionOf, epoch, onResult, onFailure }
             ) {
                 return;
             }
-            onFailure(error);
+            const transient = isTransientFailure ? isTransientFailure(error) : false;
+            if (transient) {
+                consecutiveFailures += 1;
+                const retryDelayMs = getRoomPollBackoffMs(consecutiveFailures);
+                scheduleNext(retryDelayMs);
+                onFailure(error, { transient: true, retryDelayMs });
+                return;
+            }
+            stopTimer();
+            onFailure(error, { transient: false });
         } finally {
             inFlight = false;
         }
     };
+    scheduleNext(ROOM_POLL_INTERVAL_MS);
     void sync();
-    const intervalId = window.setInterval(() => {
-        void sync();
-    }, ROOM_POLL_INTERVAL_MS);
-    return () => {
-        active = false;
-        window.clearInterval(intervalId);
-    };
+    return stopTimer;
 }
 
 /**

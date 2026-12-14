@@ -192,16 +192,11 @@ describe("what a successful poll applies", () => {
     });
 });
 
-describe("poll failures (membership removal)", () => {
-    // characterization: current behaviour, see report
+describe("poll failures (membership removal vs transient reconnecting backoff)", () => {
     it.each([
         [401, "unauthorized", "unauthorized"],
         [403, "forbidden", "forbidden"],
         [404, "planner share not found", "planner share not found"],
-        [429, "slow down", "slow down"],
-        [500, "boom", "boom"],
-        [502, "bad gateway", "bad gateway"],
-        [503, "", "Request failed"],
     ])("status %i: membership is dropped (session cleared, stored participant removed, id cleared), the body text becomes the error, polling stops", async (status, body, expectedError) => {
         joinedMember();
         const { result } = mount();
@@ -219,15 +214,70 @@ describe("poll failures (membership removal)", () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
-    // characterization: current behaviour, see report
-    it("a network error (fetch rejects) also drops membership, with the error's own message", async () => {
+    // Row 6 fix (revised plan line 160): transient HTTP statuses keep membership, show reconnecting, and back off
+    it.each([
+        [429, "slow down"],
+        [500, "boom"],
+        [502, "bad gateway"],
+        [503, ""],
+    ])("status %i: keeps membership, surfaces reconnecting, and retries with bounded exponential backoff", async (status, body) => {
+        joinedMember();
+        const { result } = mount();
+        await flush();
+        await respond(0, text(body, status));
+        expect(result.current.shareParticipantId).toBe("guest-1");
+        expect(store.get("plannerShareParticipant:ABC123")).toBe("guest-1");
+        expect(removeItemSpy).not.toHaveBeenCalled();
+        expect(result.current.isReconnecting).toBe(true);
+        expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/reconnecting/i));
+
+        // 1st backoff: 8000 ms (does not retry at 4000 ms)
+        await tick(7999);
+        expect(pollCalls()).toHaveLength(1);
+        await tick(1);
+        expect(pollCalls()).toHaveLength(2);
+        await respond(1, text(body, status));
+
+        // 2nd backoff: 16000 ms
+        await tick(15999);
+        expect(pollCalls()).toHaveLength(2);
+        await tick(1);
+        expect(pollCalls()).toHaveLength(3);
+        await respond(2, text(body, status));
+
+        // 3rd and 4th backoffs are bounded at 32000 ms
+        await tick(31999);
+        expect(pollCalls()).toHaveLength(3);
+        await tick(1);
+        expect(pollCalls()).toHaveLength(4);
+        await respond(3, text(body, status));
+        await tick(31999);
+        expect(pollCalls()).toHaveLength(4);
+        await tick(1);
+        expect(pollCalls()).toHaveLength(5);
+
+        // Recovery resets cadence back to 4000 ms and clears error
+        await respond(4, json({ session: shareSession({ marker: "recovered" }) }));
+        expect(result.current.isReconnecting).toBe(false);
+        expect(setError).toHaveBeenLastCalledWith("");
+        expect(lastDatasetMarker()).toBe("recovered");
+        await tick(4000);
+        expect(pollCalls()).toHaveLength(6);
+    });
+
+    // Row 6 fix (revised plan line 160): network error (fetch rejects) keeps membership, shows reconnecting, and retries
+    it("a network error (fetch rejects) keeps membership, surfaces reconnecting, and retries with backoff", async () => {
         joinedMember();
         const { result } = mount();
         await flush();
         await reject(0, new TypeError("Failed to fetch"));
-        expect(result.current.shareParticipantId).toBe("");
-        expect(store.has("plannerShareParticipant:ABC123")).toBe(false);
-        expect(setError).toHaveBeenLastCalledWith("Failed to fetch");
+        expect(result.current.shareParticipantId).toBe("guest-1");
+        expect(store.get("plannerShareParticipant:ABC123")).toBe("guest-1");
+        expect(removeItemSpy).not.toHaveBeenCalled();
+        expect(result.current.isReconnecting).toBe(true);
+        expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/reconnecting/i));
+        await tick(8000);
+        expect(pollCalls()).toHaveLength(2);
     });
 
     // characterization: current behaviour, see report
@@ -240,17 +290,46 @@ describe("poll failures (membership removal)", () => {
         expect(result.current.shareParticipantId).toBe("");
     });
 
-    // characterization: current behaviour, see report
-    it("a transient failure on a later poll drops a participant who is still in the room on the server; the next tick does not retry", async () => {
+    // Row 6 fix (revised plan line 160): transient failure on a later poll preserves session, dataset, and membership
+    it("a transient failure on a later poll keeps membership and last valid dataset, shows reconnecting, retries, and resets to 4000 ms on recovery", async () => {
         joinedMember();
         const { result } = mount();
         await flush();
-        await respond(0, json({ session: shareSession() }));
+        await respond(0, json({ session: shareSession({ marker: "last-good", version: 2 }) }));
         expect(result.current.isSharedMode).toBe(true);
         await tick(4000);
         await respond(1, text("temporary", 503));
-        expect(result.current.isSharedMode).toBe(false);
-        await tick(12000);
+        expect(result.current.isSharedMode).toBe(true);
+        expect(result.current.shareParticipantId).toBe("guest-1");
+        expect(result.current.shareSession?.version).toBe(2);
+        expect(lastDatasetMarker()).toBe("last-good");
+        expect(result.current.shareNotice).toMatch(/reconnecting/i);
+        expect(setError).toHaveBeenLastCalledWith(expect.stringMatching(/reconnecting/i));
+
+        await tick(8000);
+        expect(pollCalls()).toHaveLength(3);
+        await respond(2, json({ session: shareSession({ marker: "recovered", version: 3 }) }));
+        expect(result.current.isReconnecting).toBe(false);
+        expect(setError).toHaveBeenLastCalledWith("");
+        expect(lastDatasetMarker()).toBe("recovered");
+        await tick(4000);
+        expect(pollCalls()).toHaveLength(4);
+    });
+
+    // Row 6/7 fix (revised plan lines 160-161): a forbidden (403) edit does not drop membership
+    it("a 403 failure during an edit keeps membership and continues polling", async () => {
+        store.set("plannerShareParticipant:ABC123", "host-1");
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession({ marker: "v1" }) }));
+        let saving: Promise<void> = Promise.resolve();
+        act(() => { saving = result.current.saveSharedDetails(); });
+        await act(async () => { calls[1].resolve(text("forbidden", 403)); await saving; });
+        expect(setError).toHaveBeenLastCalledWith("forbidden");
+        expect(result.current.shareParticipantId).toBe("host-1");
+        expect(result.current.isSharedMode).toBe(true);
+        expect(store.get("plannerShareParticipant:ABC123")).toBe("host-1");
+        await tick(4000);
         expect(pollCalls()).toHaveLength(2);
     });
 
