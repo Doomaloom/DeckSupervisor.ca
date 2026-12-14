@@ -40,35 +40,13 @@ import { fetchBlankPdf, fetchMasterlistPdf, fetchMasterlistPreviewPdf, fetchSche
 
 import { buildDateRangeLabel, buildMasterlistRequestBody, buildSessionTitle, buildWeeksLabel, } from "./utils/printPayloads";
 
-export const MASTERLIST_FONT_SIZE_MIN = 8;
+export { SCHEMATIC_SCALE_MAX, SCHEMATIC_SCALE_MIN, SCHEMATIC_SCALE_STEP } from "./printOptionLimits";
 
-export const MASTERLIST_FONT_SIZE_MAX = 18;
+import { clampMasterlistFontSize, clampSchematicScalePercent, MASTERLIST_FONT_SIZE_MIN } from "./printOptionLimits";
 
-export const SCHEMATIC_SCALE_MIN = 60;
+import { concatPdfs, groupRostersByInstructor } from "./printPdfHelpers";
 
-export const SCHEMATIC_SCALE_MAX = 120;
-
-export const SCHEMATIC_SCALE_STEP = 5;
-
-export const clampMasterlistFontSize = (value: number) =>
-    Math.min(
-        MASTERLIST_FONT_SIZE_MAX,
-        Math.max(MASTERLIST_FONT_SIZE_MIN, Math.round(value)),
-    );
-
-export const clampSchematicScalePercent = (value: number) => {
-    if (!Number.isFinite(value)) {
-        return 100;
-    }
-    const stepped = Math.round(value / SCHEMATIC_SCALE_STEP) *
-        SCHEMATIC_SCALE_STEP;
-    return Math.min(
-        SCHEMATIC_SCALE_MAX,
-        Math.max(SCHEMATIC_SCALE_MIN, stepped),
-    );
-};
-
-export type BlockedPrintJob = {
+type BlockedPrintJob = {
     jobLabel: string;
     filename?: string;
     pdfBlob?: Blob;
@@ -802,32 +780,6 @@ export function usePrintLogic() {
         return [...rosterGroups, ...customGroups];
     };
 
-    const concatPdfs = async (
-        pdfs: Array<{ blob: Blob; filename: string }>,
-        options: { filename: string; title: string },
-    ) => {
-        const { mergePdfs } = await import("../../../shared/pdf");
-        return mergePdfs(pdfs.map((pdf) => pdf.blob), options);
-    };
-
-    const groupRostersByInstructor = (
-        rosterGroups: ReturnType<typeof buildRosterGroups>,
-    ) => {
-        const grouped = new Map<string, typeof rosterGroups>();
-        rosterGroups.forEach((roster) => {
-            const name = roster.instructor?.trim();
-            if (!name) {
-                return;
-            }
-            const existing = grouped.get(name);
-            if (existing) {
-                existing.push(roster);
-            } else {
-                grouped.set(name, [roster]);
-            }
-        });
-        return grouped;
-    };
 
     const handlePrintAllInstructorSheets = async () => {
         if (!selectedDay) {
