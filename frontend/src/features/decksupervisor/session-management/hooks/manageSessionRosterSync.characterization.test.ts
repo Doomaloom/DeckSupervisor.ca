@@ -15,7 +15,7 @@ import {
     buildAssignedInstructorMap,
     getRemovedCodeDependencyMessage,
     refreshImportedSessionDataForSession,
-} from "./useManageSessionForm";
+} from "../utils/manageSessionRosterSync";
 
 beforeEach(() => {
     window.sessionStorage.clear();
