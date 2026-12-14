@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+import { skipToken } from "@reduxjs/toolkit/query";
 
 import { fetchRosterPrintUpdates, resolveRosterPrintUpdates } from "../../../../lib/serverApi";
 
@@ -9,6 +11,12 @@ import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api
 import { openAttendancePrintWindow } from "../../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 
 import { buildUpdatePrintItems } from "../services/updatePrintRosters";
+
+import { forgetPrintUpdateFailureText, printUpdateFailureText, printUpdateKey, printUpdatesApi, selectPrintUpdateArg } from "../../../../state/api/printUpdates";
+
+import { useAppSelector } from "../../../../state/hooks";
+
+import { checkId } from "../../../../state/safeValues";
 
 export type Props = {
     sessionId: string | null;
@@ -31,8 +39,63 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
     const [printedRows, setPrintedRows] = useState<RosterPrintUpdate[] | null>(null);
     const controlsDisabled = busy || printedRows !== null;
 
+    // The read. A signed-in user with a representable session id reads through the RTK Query endpoint
+    // (state/api/printUpdates.ts); an id the store cannot represent keeps the original read (the facade).
+    // Both feed the same local state below. Reverting the pilot means deleting the first branch.
+    const legacyRead = Boolean(sessionId && !isGuest && checkId(sessionId).rejected);
+    const gate = useAppSelector(selectPrintUpdateArg);
+    const arg = !isGuest && sessionId && gate && gate.sessionId === sessionId ? gate : null;
+    const key = arg ? printUpdateKey(arg) : "";
+    const subscription = printUpdatesApi.endpoints.printUpdateMetadata.useQuerySubscription(arg ?? skipToken);
+    const selectEntry = useMemo(() => printUpdatesApi.endpoints.printUpdateMetadata.select(arg ?? skipToken), [arg]);
+    const entry = useAppSelector(selectEntry);
+    // Rows of an earlier key are never rendered for a new one: a key change empties the local copy first.
+    const [shownKey, setShownKey] = useState(key);
+    const [mountedAt, setMountedAt] = useState(() => Date.now());
+    const [loadedKey, setLoadedKey] = useState("");
+    if (shownKey !== key) {
+        setShownKey(key);
+        setMountedAt(Date.now());
+        setLoadedKey("");
+        setUpdates([]);
+        setSelected([]);
+        setSnapshots({});
+        setError("");
+        if (key) setLoading(true);
+    }
+
+    const failureMessage = (failed: typeof arg, fallback: string) => {
+        const text = failed ? printUpdateFailureText(failed) : undefined;
+        return typeof text === "string" ? text : fallback;
+    };
+
     useEffect(() => {
-        if (!sessionId || isGuest) return;
+        if (!arg || !sessionId || loadedKey === key) return;
+        // Only an answer to a read started for this view counts (never a cached entry of an earlier open).
+        if (!entry.startedTimeStamp || entry.startedTimeStamp < mountedAt) return;
+        if (entry.status === "fulfilled" && entry.data) {
+            const rows = entry.data;
+            setLoadedKey(key);
+            setUpdates(rows);
+            setSelected(rows.map((row) => row.code));
+            setSnapshots(loadUploadedPrintRosters(sessionId));
+            setLoading(false);
+        } else if (entry.status === "rejected") {
+            setLoadedKey(key);
+            setError(entry.error?.code === "request_failed"
+                ? failureMessage(arg, "Unable to load print updates.")
+                : "Unable to load print updates.");
+            setLoading(false);
+        }
+    }, [arg, entry, key, loadedKey, mountedAt, sessionId]);
+
+    useEffect(() => {
+        if (!arg) return;
+        return () => forgetPrintUpdateFailureText(arg);
+    }, [arg]);
+
+    useEffect(() => {
+        if (!legacyRead || !sessionId) return;
         let active = true;
         fetchRosterPrintUpdates(sessionId).then(({ updates: rows }) => {
             if (!active) return;
@@ -45,11 +108,23 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
             if (active) setLoading(false);
         });
         return () => { active = false; };
-    }, [sessionId, isGuest]);
+    }, [sessionId, legacyRead]);
 
     const refresh = async () => {
         if (!sessionId) return;
-        const { updates: rows } = await fetchRosterPrintUpdates(sessionId);
+        let rows: RosterPrintUpdate[];
+        if (legacyRead) {
+            ({ updates: rows } = await fetchRosterPrintUpdates(sessionId));
+        } else {
+            if (!arg) return;
+            try {
+                rows = await subscription.refetch().unwrap();
+            } catch (cause) {
+                const code = (cause as { code?: string } | null)?.code;
+                if (code === "request_failed") throw new Error(failureMessage(arg, "Unable to load print updates."));
+                throw new Error("Unable to load print updates.");
+            }
+        }
         setUpdates(rows);
         setSelected((codes) => codes.filter((code) => rows.some((row) => row.code === code)));
         setSnapshots(loadUploadedPrintRosters(sessionId));

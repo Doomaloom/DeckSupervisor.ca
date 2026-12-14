@@ -92,10 +92,9 @@ describe("opening the modal", () => {
         expect(reads()).toEqual([path(A)]);
     });
 
-    it("StrictMode: the mount-cleanup-mount of the effect makes TWO reads of the same URL and shows the second answer", async () => {
+    it("StrictMode: the mount-cleanup-mount makes ONE read (F4: simultaneous identical reads are deduplicated; the original hook made two) and shows its answer", async () => {
         const { result } = render({}, true);
         await waitFor(() => expect(result.current.loading).toBe(false));
-        // F4 changes this: simultaneous identical reads are deduplicated (plan F4 item 2), so the migrated hook makes ONE.
         expect(reads().length).toBe(STRICT_MODE_READS);
         expect(result.current.updates).toEqual([rowA]);
     });
@@ -213,7 +212,7 @@ describe("a read that is still pending when things change", () => {
         expect(result.current.isGuest).toBe(true);
     });
 
-    it("account switch inside one mounted hook: the first account's rows stay until the second account's arrive (F4 changes this: they are cleared at the switch)", async () => {
+    it("account switch inside one mounted hook: the first account's rows are cleared at the switch (F4; the original hook kept showing them until the second account's arrived)", async () => {
         const { result, rerender } = render();
         await waitFor(() => expect(result.current.updates).toEqual([rowA]));
         const hold = gate<void>();
@@ -249,6 +248,7 @@ describe("a read that is still pending when things change", () => {
     });
 });
 
-// Numbers measured on the original hook (see the F4 document); flipped in the migration commit.
-const STRICT_MODE_READS = 2;
-const STALE_ROWS_DURING_SWITCH = [rowA];
+// Measured on the original hook: STRICT_MODE_READS was 2 and STALE_ROWS_DURING_SWITCH was [rowA]. Flipped in the
+// migration commit on purpose (plan F4 item 2: deduplicate simultaneous identical reads, never render prior arguments' data).
+const STRICT_MODE_READS = 1;
+const STALE_ROWS_DURING_SWITCH: unknown[] = [];

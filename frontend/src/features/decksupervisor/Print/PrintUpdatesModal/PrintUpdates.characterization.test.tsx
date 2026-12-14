@@ -1,7 +1,10 @@
 // Characterization tests: pin CURRENT print-update behaviour end to end below the UI: the HTTP requests sent, the
 // print-update-rosters:<sessionId> browser storage, popup order, and the exact user-visible texts.
+import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Provider } from "react-redux";
+import { createAppStore } from "../../../../app/store";
 import { trackUploadedRosters, loadUploadedPrintRosters } from "../../../../lib/api/rosterPrintUpdates";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
 import type { ClassRoster } from "../../../../types/app";
@@ -39,8 +42,13 @@ beforeEach(() => {
     replies["GET /api/sessions/session-a/print-updates"] = () => json({ updates: [update] });
 });
 
+// F4: the hook reads the store, so it needs a Provider. "session-a" is not a representable id, so these tests keep exercising the original read.
+const storeWrapper = () => {
+    const store = createAppStore();
+    return ({ children }: { children: React.ReactNode }) => <Provider store={store}>{children}</Provider>;
+};
 const hook = (over: Partial<Parameters<typeof usePrintUpdatesModalLogic>[0]> = {}) =>
-    renderHook(() => usePrintUpdatesModalLogic({ sessionId: "session-a", sessionTitle: "Fall 2026", isGuest: false, onClose: vi.fn(), ...over }));
+    renderHook(() => usePrintUpdatesModalLogic({ sessionId: "session-a", sessionTitle: "Fall 2026", isGuest: false, onClose: vi.fn(), ...over }), { wrapper: storeWrapper() });
 const loaded = async (result: { current: ReturnType<typeof usePrintUpdatesModalLogic> }) => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 };
