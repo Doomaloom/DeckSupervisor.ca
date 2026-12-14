@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { skipToken } from "@reduxjs/toolkit/query";
 
@@ -51,11 +51,14 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
     const entry = useAppSelector(selectEntry);
     // Rows of an earlier key are never rendered for a new one: a key change empties the local copy first.
     const [shownKey, setShownKey] = useState(key);
-    const [mountedAt, setMountedAt] = useState(() => Date.now());
+    // The request that produced the entry when this view (or key) started, if it was already settled: its answer
+    // is an earlier open's cache, never shown. A read still in flight at that moment is joined and counts.
+    const settledRequest = (): string => (entry.status === "fulfilled" || entry.status === "rejected" ? entry.requestId : "");
+    const [staleRequest, setStaleRequest] = useState(settledRequest);
     const [loadedKey, setLoadedKey] = useState("");
     if (shownKey !== key) {
         setShownKey(key);
-        setMountedAt(Date.now());
+        setStaleRequest(settledRequest());
         setLoadedKey("");
         setUpdates([]);
         setSelected([]);
@@ -64,6 +67,9 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
         if (key) setLoading(true);
     }
 
+    const latestKey = useRef(key);
+    latestKey.current = key;
+
     const failureMessage = (failed: typeof arg, fallback: string) => {
         const text = failed ? printUpdateFailureText(failed) : undefined;
         return typeof text === "string" ? text : fallback;
@@ -71,8 +77,9 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
 
     useEffect(() => {
         if (!arg || !sessionId || loadedKey === key) return;
-        // Only an answer to a read started for this view counts (never a cached entry of an earlier open).
-        if (!entry.startedTimeStamp || entry.startedTimeStamp < mountedAt) return;
+        // Only the answer to a read of this view counts (never a cached entry of an earlier open).
+        if (entry.status !== "fulfilled" && entry.status !== "rejected") return;
+        if (entry.requestId === staleRequest) return;
         if (entry.status === "fulfilled" && entry.data) {
             const rows = entry.data;
             setLoadedKey(key);
@@ -87,7 +94,7 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
                 : "Unable to load print updates.");
             setLoading(false);
         }
-    }, [arg, entry, key, loadedKey, mountedAt, sessionId]);
+    }, [arg, entry, key, loadedKey, staleRequest, sessionId]);
 
     useEffect(() => {
         if (!arg) return;
@@ -121,6 +128,8 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
                 rows = await subscription.refetch().unwrap();
             } catch (cause) {
                 const code = (cause as { code?: string } | null)?.code;
+                // The read was for a view that no longer exists (identity or session moved on): nothing to apply, nothing to say.
+                if (code === "aborted" || code === "stale" || latestKey.current !== key) return;
                 if (code === "request_failed") throw new Error(failureMessage(arg, "Unable to load print updates."));
                 throw new Error("Unable to load print updates.");
             }
