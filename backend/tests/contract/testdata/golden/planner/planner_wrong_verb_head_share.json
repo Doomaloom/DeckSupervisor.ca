@@ -1,0 +1,19 @@
+{
+  "scenario": "planner_wrong_verb_head_share",
+  "status": 404,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": []
+}

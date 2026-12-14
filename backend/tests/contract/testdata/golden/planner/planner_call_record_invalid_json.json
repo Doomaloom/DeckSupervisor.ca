@@ -1,0 +1,19 @@
+{
+  "scenario": "planner_call_record_invalid_json",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Invalid request body\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,13 @@
+{
+  "scenario": "planner_leave_padded_id_reports_204",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": []
+}

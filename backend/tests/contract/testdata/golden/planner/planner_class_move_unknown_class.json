@@ -1,0 +1,19 @@
+{
+  "scenario": "planner_class_move_unknown_class",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "class not found\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

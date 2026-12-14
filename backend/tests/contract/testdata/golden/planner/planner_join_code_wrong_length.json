@@ -1,0 +1,19 @@
+{
+  "scenario": "planner_join_code_wrong_length",
+  "status": 404,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "shared planner session not found\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

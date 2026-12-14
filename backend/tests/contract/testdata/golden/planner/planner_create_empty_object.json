@@ -1,0 +1,19 @@
+{
+  "scenario": "planner_create_empty_object",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "planner dataset is empty\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

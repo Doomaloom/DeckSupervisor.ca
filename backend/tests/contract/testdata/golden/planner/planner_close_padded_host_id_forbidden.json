@@ -1,0 +1,19 @@
+{
+  "scenario": "planner_close_padded_host_id_forbidden",
+  "status": 403,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "forbidden\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}
