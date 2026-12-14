@@ -33,6 +33,8 @@ Coordinator record for the seven-milestone assignment in [the agent handoff](../
 | A · TypeScript, part 1 | `sr/m1-typescript` | Five non-print files under `frontend/src/` and `lib/sessionPlanner.test.ts` | `3e36ecd` `6dee166` `534378f` `59f978b` `8f28f76` | `026259e` | tsc down from 12 errors to 2, both in held print files. Vitest 965 passed in 139 files after merge. Part 2 waits for D33. |
 | E · Activity Library | `sr/m1-activity-library` | `frontend/scripts/test-activity-library-browser.mjs` | `3e56483` | `04bb14b` | Desktop and mobile passes complete, exit 0 after merge. Cancel and accept paths of the workout confirmation asserted. Real mobile menu used. |
 | D33 attendance review | `sr/m1-attendance-review` | `docs/swimming-rebuild/attendance-review-2894e6a.md` | `882def9` | `4215aec` | All 46 rows of the supplied record confirmed, two runs identical. 22 templates keep the current layout. Splash Private must be corrected. No new unexplained discrepancy. Print-related work released. |
+| A · TypeScript, part 2 | `sr/m1-typescript-print` | `components/PrintPopupBlockedNotice.tsx`, `lib/browserPrint.ts` and its test | `eefa47d` `4169d7b` `edecaca` | `e9bdcc3` | tsc reports no errors. 19 escaping tests passed before and after the rewrite. Vitest 989 passed after merge. Build passed. |
+| F · Instructor and Results | `sr/m1-instructor-results` | Three scripts under `frontend/scripts/` | `9cc47f7` `668deb2` `210c7c3` | `cbb3c22` | All three QA commands exit 0 after merge at `cbb3c22`, including the tablet test and restart. Three negative controls failed as intended. |
 
 ### Starting results at `2894e6a` (browser and round trip)
 
@@ -72,10 +74,20 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | Task | Owner branch | Paths | Worker commits | Merge | Result |
 | --- | --- | --- | --- | --- | --- |
 | CSV import logging | `sr/m2-csv-logging` | `frontend/src/app/CsvImportFlowContext.tsx` and a new logging test | `260359a` | `d580ffe` | Two diagnostic logs removed, two error logs reduced to a fixed message and error class name. Five marker tests, four failed before the fix. Vitest 970 passed in 140 files after merge. |
+| B1 route inventory and runner | `sr/m2-http-contract` | `backend/tests/contract/`, `backend/internal/http/route_inventory_test.go`, `testdata/routes.txt` | `c187cd4` `58f5619` `3f3bc2c` `da15823` | `e5a3b1a` | 97 registrations and 100 pairs confirmed (35 GET, 47 POST, 4 PUT, 6 PATCH, 8 DELETE). 3 of 100 pairs covered. Go build, vet and tests pass. |
+| F0 storage characterization | `sr/m2-f0-storage` | 23 new `*.characterization.test.ts(x)` files | `ffc04c0` `69863d6` `ec6a2db` `cab4f54` `6eee127` `28130a7` `e9e3d7f` `59e68ca` | `28bc59f` | 184 tests. Vitest 1173 passed in 163 files after merge. Twelve quirks pinned as current behaviour. |
 
 ### Follow-up from the logging fix
 
 Other `console.error` and `console.warn` calls in the frontend pass raw error objects that could carry roster, request or report data. They were listed, not changed. Highest risk: custom roster and roster edit hooks, `Rosters.logic.ts`, `Print.logic.ts`, `ReportCards.logic.ts`, `Requests.logic.ts`, `StaffNotes.logic.ts`, and JSON parse failures in the storage helpers. Address them with the privacy work in milestones 3 and 5.
+
+### Open items from milestone 1 and 2 work so far
+
+- The QA provider (`backend/tests/instructor-qa/provider.py`) reports every database error as 400. Real PostgREST reports insufficient privilege as 403. The Results script accepts 400, 403 or 404 for a refused account until the provider is corrected. It also checks that the refusal body contains none of the first account's IDs.
+- The QA wrapper omits `supabase_results_outcomes.sql`. The browser run cannot verify website-only outcomes. The separate SQL tests cover them.
+- The contract runner copies the composition in `cmd/server/main.go`. A shared constructor is needed in B2 so the suite tests the real entry point.
+- `HEAD` and `POST` on `/api/health` return 404 through the static fallback, not 405. Frozen as current behaviour.
+- Removal of `instructor-session:<userId>` on sign-out and password reset is not yet pinned by a test.
 
 ## Coordinator decisions made without the owner
 
@@ -83,3 +95,5 @@ Other `console.error` and `console.warn` calls in the frontend pass raw error ob
 | --- | --- | --- |
 | 13 Dec 2026 | Started independent milestone 2 work (logging fix, HTTP route inventory, storage characterization) while the attendance review held milestone 1 print work. | The handoff asks to keep independent work moving. None of it touches print files. |
 | 13 Dec 2026 | Accepted removal of the roster read that only fed the removed log in the CSV import. | The read could trigger legacy roster adoption as a side effect. Adoption still happens on the next roster read with the same result. |
+| 13 Dec 2026 | Ran six agents for about three minutes, one over the limit of five. | Coordinator miscount when starting the two-file TypeScript task. No further agent was started until the count fell below five. |
+| 13 Dec 2026 | Merged the Results script with the refusal status widened to 400, 403 or 404. | The cause is the QA provider's error mapping, outside the worker's files. A follow-up corrects the provider and restores 403 or 404. |
