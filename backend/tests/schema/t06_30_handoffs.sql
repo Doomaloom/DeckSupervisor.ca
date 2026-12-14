@@ -158,7 +158,11 @@ select t_support.eq((select count(*) from public.handoff_events), 0::bigint, 't0
 select t_support.as_user(t_support.uid(2));
 select t_support.eq((select count(*) from public.handoffs), 0::bigint, 't06_visible a programmer sees none');
 select t_support.as_user(t_support.uid(5));
-select t_support.check((select count(*) from public.handoff_events) > 0 and (select bool_and(actor_account_id = t_support.uid(5)) from public.handoff_events), 't06_visible events show only the caller''s own actions');
+select t_support.check((select count(*) from public.handoff_events) > 0, 't06_visible the sender reads the events of its own handoffs');
+select t_support.as_user(t_support.uid(7));
+select t_support.eq((select count(*) from public.handoff_events where handoff_id = t_support.id('h_u4') and action = 'prepared'), 1::bigint, 't06_visible the recipient reads the events of a handoff addressed to it, including the sender''s');
+select t_support.eq((select count(*) from public.handoff_events where handoff_id not in (select id from public.handoffs)), 0::bigint, 't06_visible and none of a handoff the caller is not a party to');
+select t_support.as_user(t_support.uid(5));
 select t_support.denies($$update public.handoff_events set outcome = 'denied'$$, '42501', 't06_events no update path for the caller', 'permission denied');
 select t_support.as_owner();
 select t_support.denies($$update public.handoff_events set outcome = 'denied'$$, '42501', 't06_events append-only even for the owner', 'append-only');

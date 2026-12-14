@@ -4,7 +4,21 @@
 -- A party is tested on the underlying work, never on being signed in. The public RPCs are definer
 -- functions of the migration owner; they touch no key or ciphertext table themselves and call the
 -- small helpers of the two custodian roles (0410, 0420), so no function reads both. Every denial is
--- one 42501 "not allowed". Lock order: handoff row first, then the custodian rows.
+-- one 42501 "not allowed". Lock order, everywhere: schedule rows (written by their own functions)
+-- first, then the handoff row(s) by id, then the custodian rows. A function of this block never
+-- locks a schedule row, and the invalidation triggers (0440) take handoff locks only at commit, so
+-- the handoff lock is always the last one a transaction waits for and cannot take part in a cycle.
+-- Expiry is judged on app_private.clock_now() read AFTER the row lock is held (S3).
+
+-- Statement-independent wall time plus the same test offset as app_private.clock(). clock() is
+-- now() (the start of the transaction) and would judge a call that waited on a row lock as of
+-- before the wait. clock_now() is volatile and moves while a transaction runs.
+create function app_private.clock_now() returns timestamptz
+  language sql volatile security definer set search_path = ''
+as $$
+  select pg_catalog.clock_timestamp()
+    + coalesce((select o.offset_seconds from app_private.clock_offset o where o.id = 1), 0) * interval '1 second'
+$$;
 
 create function app_private.deny() returns void
   language plpgsql set search_path = ''
@@ -119,13 +133,22 @@ create function public.issue_workspace_key(p_kind text, p_session uuid, p_class 
 as $$
 declare
   v_me uuid := auth.uid();
-  v_now timestamptz := app_private.clock();
-  v_orig timestamptz; v_exp timestamptz; v_st record;
+  v_now timestamptz;
+  v_orig timestamptz; v_exp timestamptz; v_st record; v_meta record;
 begin
   if v_me is null or p_kind is null or p_kind not in ('roster', 'pending_edits') or p_session is null then
     perform app_private.deny();
   end if;
-  v_orig := coalesce(p_original_at, v_now);
+  -- lock the caller's live key for this work (if any) before the clock is read
+  perform 1 from app_private.key_ws_meta(v_me, p_kind, coalesce(p_class, p_session)::text);
+  v_now := app_private.clock_now();
+  if p_kind = 'roster' then
+    -- a roster key counts from the import or claim: a supplied time is ignored unless it is earlier
+    -- than now, and can then only shorten the period
+    v_orig := least(coalesce(p_original_at, v_now), v_now);
+  else
+    v_orig := coalesce(p_original_at, v_now);
+  end if;
   if v_orig > v_now or v_orig < v_now - interval '24 hours' then
     raise exception 'invalid original time' using errcode = '22023';
   end if;
@@ -146,15 +169,17 @@ create function public.release_workspace_key(p_kind text, p_work_id text)
 as $$
 declare
   v_me uuid := auth.uid();
-  v_now timestamptz := app_private.clock();
+  v_now timestamptz;
   v_meta record; v_out record;
 begin
   if v_me is null or p_kind is null or p_kind not in ('roster', 'pending_edits') or p_work_id is null
      or p_work_id !~ '^[0-9a-f-]{36}$' then
     perform app_private.deny();
   end if;
-  select * into v_meta from app_private.key_ws_meta(v_me, p_kind, p_work_id, v_now);
+  select * into v_meta from app_private.key_ws_meta(v_me, p_kind, p_work_id);   -- takes the row lock
   if not found then perform app_private.deny(); end if;
+  v_now := app_private.clock_now();                                              -- after the lock
+  if v_now >= v_meta.o_end then perform app_private.deny(); end if;
   -- authority is re-checked live at release: expiry of a designation fires nothing
   if not exists (select 1 from app_private.handoff_standing(v_me, v_meta.o_session,
                    app_private.work_classes(v_meta.o_session, v_meta.o_class), v_now)) then
@@ -205,10 +230,14 @@ begin
   select * into v_rcp from app_private.handoff_standing(p_recipient, p_session, v_classes, v_now);
   if not found then perform app_private.deny(); end if;
   -- bounds on outstanding handoffs (unclaimed, unrevoked, unexpired)
+  -- The recipient's bound answers like an ineligible recipient (the sender must not learn how many
+  -- handoffs a colleague holds); the sender's own bound is the sender's own business.
   if (select pg_catalog.count(*) from public.handoffs h
-      where h.sender_account_id = v_me and h.claimed_at is null and h.revoked_at is null and h.expires_at > v_now) >= 5
-     or (select pg_catalog.count(*) from public.handoffs h
       where h.recipient_account_id = p_recipient and h.claimed_at is null and h.revoked_at is null and h.expires_at > v_now) >= 10 then
+    perform app_private.deny();
+  end if;
+  if (select pg_catalog.count(*) from public.handoffs h
+      where h.sender_account_id = v_me and h.claimed_at is null and h.revoked_at is null and h.expires_at > v_now) >= 5 then
     raise exception 'limit reached' using errcode = '54000';
   end if;
   v_deadline := least(v_snd.o_ends, v_rcp.o_ends);
@@ -238,11 +267,12 @@ create function public.issue_handoff_key(p_handoff uuid) returns bytea
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_me uuid := auth.uid(); v_now timestamptz := app_private.clock();
+  v_me uuid := auth.uid(); v_now timestamptz;
   h public.handoffs; v_key bytea;
 begin
   if v_me is null or p_handoff is null then perform app_private.deny(); end if;
   select * into h from public.handoffs x where x.id = p_handoff for update;
+  v_now := app_private.clock_now();                   -- after the row lock
   if not found or h.sender_account_id <> v_me or h.claimed_at is not null or h.revoked_at is not null
      or v_now >= h.expires_at or h.key_issued_at is not null then
     perform app_private.deny();
@@ -261,13 +291,14 @@ create function public.store_handoff_content(p_handoff uuid, p_ciphertext bytea)
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_me uuid := auth.uid(); v_now timestamptz := app_private.clock(); h public.handoffs;
+  v_me uuid := auth.uid(); v_now timestamptz; h public.handoffs;
 begin
   if v_me is null or p_handoff is null or p_ciphertext is null then perform app_private.deny(); end if;
   if pg_catalog.octet_length(p_ciphertext) not between 1 and 1048576 then
     raise exception 'content size out of bounds' using errcode = '22023';
   end if;
   select * into h from public.handoffs x where x.id = p_handoff for update;
+  v_now := app_private.clock_now();                   -- after the row lock
   if not found or h.sender_account_id <> v_me or h.claimed_at is not null or h.revoked_at is not null
      or v_now >= h.expires_at or h.content_stored_at is not null then
     perform app_private.deny();
@@ -289,12 +320,13 @@ create function public.claim_handoff(p_ref text)
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_me uuid := auth.uid(); v_now timestamptz := app_private.clock();
+  v_me uuid := auth.uid(); v_now timestamptz;
   h public.handoffs; v_classes uuid[]; v_key bytea;
 begin
   if v_me is null or p_ref is null or p_ref !~ '^[0-9a-f]{64}$' then perform app_private.deny(); end if;
   select * into h from public.handoffs x
     where x.ref_hash = pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p_ref, 'UTF8')), 'hex') for update;
+  v_now := app_private.clock_now();                   -- after the row lock: a claim that waited is judged when it got the lock
   if not found or h.claimed_at is not null or h.revoked_at is not null or v_now >= h.expires_at
      or h.recipient_account_id <> v_me or h.content_stored_at is null or h.key_issued_at is null then
     perform app_private.deny();
@@ -321,10 +353,11 @@ create function public.read_handoff_content(p_handoff uuid) returns bytea
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_me uuid := auth.uid(); v_now timestamptz := app_private.clock(); h public.handoffs; v_ct bytea;
+  v_me uuid := auth.uid(); v_now timestamptz; h public.handoffs; v_ct bytea;
 begin
   if v_me is null or p_handoff is null then perform app_private.deny(); end if;
   select * into h from public.handoffs x where x.id = p_handoff for update;
+  v_now := app_private.clock_now();                   -- after the row lock
   if not found or h.claimed_by_account_id is distinct from v_me or h.claimed_at is null
      or h.content_delivered_at is not null or h.revoked_at is not null or v_now >= h.expires_at then
     perform app_private.deny();
@@ -346,10 +379,11 @@ create function public.cancel_handoff(p_handoff uuid) returns void
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_me uuid := auth.uid(); v_now timestamptz := app_private.clock(); h public.handoffs;
+  v_me uuid := auth.uid(); v_now timestamptz; h public.handoffs;
 begin
   if v_me is null or p_handoff is null then perform app_private.deny(); end if;
   select * into h from public.handoffs x where x.id = p_handoff for update;
+  v_now := app_private.clock_now();                   -- after the row lock
   if not found or v_me not in (h.sender_account_id, h.recipient_account_id)
      or h.claimed_at is not null or h.revoked_at is not null then
     perform app_private.deny();
@@ -366,18 +400,25 @@ end
 $$;
 
 -- ---- invalidation and purge ---------------------------------------------------------------------------------
--- Re-tests every outstanding handoff against the live predicates and revokes the ones that fail
--- (the row is locked first, so it serialises with claims and cancels). A revoked handoff stays
--- revoked: handoffs_no_revival. Called by the triggers of 0440, by purge and by the service role.
-create function app_private.revalidate_handoffs() returns integer
+-- Re-tests the outstanding handoffs that a change can affect against the live predicates and
+-- revokes the ones that fail. Scope: handoffs of the given sessions, of the given shifts, or with a
+-- sender or recipient among the given accounts (p_all: every one, for the scheduled run). The rows
+-- are locked by id, which serialises with claims and cancels. A revoked handoff stays revoked
+-- (handoffs_no_revival). The event of a revocation carries no actor: nobody "did" it, a rule did.
+create function app_private.revalidate_handoffs(p_sessions uuid[], p_accounts uuid[], p_shifts uuid[], p_all boolean default false)
+  returns integer
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_now timestamptz := app_private.clock(); h record; v_classes uuid[]; v_reason text; v_n integer := 0;
+  v_now timestamptz; h record; v_classes uuid[]; v_reason text; v_n integer := 0;
 begin
   for h in select x.* from public.handoffs x
-           where x.claimed_at is null and x.revoked_at is null and x.expires_at > v_now
+           where x.claimed_at is null and x.revoked_at is null
+             and (p_all or x.session_id = any (p_sessions) or x.shift_id = any (p_shifts)
+                  or x.sender_account_id = any (p_accounts) or x.recipient_account_id = any (p_accounts))
            order by x.id for update loop
+    v_now := app_private.clock_now();                 -- after the lock
+    if h.claimed_at is not null or h.revoked_at is not null or h.expires_at <= v_now then continue; end if;
     select pg_catalog.array_agg(c.class_id) into v_classes from public.handoff_classes c where c.handoff_id = h.id;
     v_reason := null;
     if h.shift_id is not null and exists (select 1 from public.shifts sh where sh.id = h.shift_id and sh.cancelled_at is not null) then
@@ -393,7 +434,7 @@ begin
       update public.handoffs set revoked_at = v_now, revoke_reason = v_reason where id = h.id;
       perform app_private.key_hk_delete(array[h.id]);
       perform app_private.blob_delete(array[h.id]);
-      perform app_private.write_handoff_event(h.id, auth.uid(), 'revoked', 'allowed', h.session_id);
+      perform app_private.write_handoff_event(h.id, null, 'revoked', 'allowed', h.session_id);
       v_n := v_n + 1;
     end if;
   end loop;
@@ -401,18 +442,102 @@ begin
 end
 $$;
 
+-- The same for roster keys: a roster key whose holder no longer has the work is revoked and zeroed
+-- for good (regaining the work needs a new issue). Pending-edit keys are left alone: they are refused
+-- while the authority is absent and usable again, within their 24 h, if it returns.
+create function app_private.revalidate_roster_keys(p_sessions uuid[], p_accounts uuid[], p_all boolean default false)
+  returns integer
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_now timestamptz := app_private.clock_now(); k record; v_dead uuid[] := '{}'::uuid[];
+begin
+  for k in select * from app_private.key_ws_candidates(p_sessions, p_accounts, p_all, v_now) loop
+    if not exists (select 1 from app_private.handoff_standing(k.o_account, k.o_session,
+                     app_private.work_classes(k.o_session, k.o_class), v_now)) then
+      v_dead := v_dead || k.o_id;
+    end if;
+  end loop;
+  if pg_catalog.cardinality(v_dead) = 0 then return 0; end if;
+  return app_private.key_ws_revoke_ids(v_dead, 'authority_ended', v_now);
+end
+$$;
+
+-- What a change touches, per table (an over-approximation is safe, a miss is not): the sessions and
+-- shifts it concerns and the accounts whose standing it can change. Only schedule rows are READ here;
+-- the handoff rows are locked afterwards, by id. The triggers (0440) are deferred constraint triggers:
+-- this runs at commit, when the transaction holds every schedule lock it will ever take.
 create function app_private.invalidate_handoffs() returns trigger
   language plpgsql security definer set search_path = ''
 as $$
+declare
+  v_s uuid[] := '{}'::uuid[]; v_a uuid[] := '{}'::uuid[]; v_sh uuid[] := '{}'::uuid[];
 begin
-  perform app_private.revalidate_handoffs();
+  case tg_table_name
+    when 'sessions' then
+      v_s := array[new.id];
+    when 'classes' then
+      v_s := array[new.session_id];
+    when 'session_instructors' then
+      v_s := array[new.session_id, old.session_id]; v_a := array[new.account_id, old.account_id];
+    when 'staff_identity_links' then
+      v_a := array[new.account_id];
+    when 'staff' then
+      select coalesce(pg_catalog.array_agg(l.account_id), '{}') into v_a from public.staff_identity_links l where l.staff_id = new.id;
+    when 'staff_roles' then
+      select coalesce(pg_catalog.array_agg(l.account_id), '{}') into v_a from public.staff_identity_links l where l.staff_id = new.staff_id;
+      select coalesce(pg_catalog.array_agg(s.id), '{}') into v_s from public.sessions s where s.supervisor_designation_id = new.id;
+    when 'shifts' then
+      v_sh := array[new.id];
+      select coalesce(pg_catalog.array_agg(distinct c.session_id), '{}') into v_s
+        from public.meetings m join public.classes c on c.id = m.class_id where m.shift_id = new.id;
+    when 'duties' then
+      v_sh := array[new.shift_id];
+      select coalesce(pg_catalog.array_agg(distinct c.session_id), '{}') into v_s
+        from public.meetings m join public.classes c on c.id = m.class_id where m.shift_id = new.shift_id;
+      select coalesce(pg_catalog.array_agg(l.account_id), '{}') into v_a
+        from public.staff_roles r join public.staff_identity_links l on l.staff_id = r.staff_id
+        where r.id = new.designation_id;
+      v_a := v_a || coalesce((select pg_catalog.array_agg(si.account_id) from public.session_instructors si
+                              where si.id = new.session_instructor_id and si.account_id is not null), '{}');
+    when 'coverage_requests' then
+      v_a := array[new.arranger_account_id, new.substitute_account_id];
+      select coalesce(pg_catalog.array_agg(distinct c.session_id), '{}') into v_s
+        from public.duties d join public.meetings m on m.shift_id = d.shift_id join public.classes c on c.id = m.class_id
+        where d.id = new.duty_id;
+    else
+      perform app_private.deny();
+  end case;
+  perform app_private.revalidate_handoffs(v_s, v_a, v_sh);
+  perform app_private.revalidate_roster_keys(v_s, v_a);
+  return null;
+end
+$$;
+
+-- The same for auth.users, which another service owns: it must never fail that service's own update,
+-- so a failure here (a lock timeout, a deadlock victim) is swallowed. The live checks still refuse
+-- the banned or unconfirmed account at every claim and key release, and the scheduled run revokes
+-- what this left.
+create function app_private.invalidate_handoffs_auth() returns trigger
+  language plpgsql security definer set search_path = ''
+as $$
+begin
+  begin
+    perform app_private.revalidate_handoffs('{}'::uuid[], array[new.id], '{}'::uuid[]);
+    perform app_private.revalidate_roster_keys('{}'::uuid[], array[new.id]);
+  exception when others then
+    null;
+  end;
   return null;
 end
 $$;
 
 create function public.revoke_invalid_handoffs() returns integer
   language sql security definer set search_path = ''
-as $$ select app_private.revalidate_handoffs() $$;
+as $$
+  select r.n from (select app_private.revalidate_roster_keys('{}'::uuid[], '{}'::uuid[], true) as k,
+                          app_private.revalidate_handoffs('{}'::uuid[], '{}'::uuid[], '{}'::uuid[], true) as n) r
+$$;
 
 -- Removes expired ciphertext and keys independent of any claim; every read re-checks expiry, so
 -- correctness never depends on this running. Idempotent.
@@ -424,7 +549,8 @@ declare
   v_now timestamptz := app_private.clock(); h record; v_dead uuid[]; v_blob uuid[];
   v_keys integer := 0; v_cts integer := 0; v_rows integer := 0;
 begin
-  perform app_private.revalidate_handoffs();
+  perform app_private.revalidate_roster_keys('{}'::uuid[], '{}'::uuid[], true);
+  perform app_private.revalidate_handoffs('{}'::uuid[], '{}'::uuid[], '{}'::uuid[], true);
   -- drafts: no content within 5 minutes; expired and never claimed
   for h in select x.id, x.session_id, x.content_stored_at, x.expires_at from public.handoffs x
            where x.claimed_at is null and x.revoked_at is null

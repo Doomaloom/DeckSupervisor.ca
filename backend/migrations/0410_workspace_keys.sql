@@ -42,16 +42,24 @@ create policy workspace_keys_custodian on public.workspace_keys for all to app_k
 
 -- ---- helpers owned by the key custodian: plain values in, plain values out, no predicate calls ----
 
--- Metadata for the authority check (never the bytes). Null columns when nothing is active.
-create function app_private.key_ws_meta(p_account uuid, p_kind text, p_work text, p_now timestamptz)
-  returns table (o_session uuid, o_class uuid)
-  language sql stable security definer set search_path = ''
+-- Locks the caller's active key row and returns what the authority check needs (never the bytes):
+-- the session, the class and the instant the key ends (the earlier of expires_at and not_after).
+-- The lock comes first so that the caller reads the clock only once it holds it (S3). No row when
+-- nothing is active.
+create function app_private.key_ws_meta(p_account uuid, p_kind text, p_work text)
+  returns table (o_session uuid, o_class uuid, o_end timestamptz)
+  language sql volatile security definer set search_path = ''
 as $$
-  select k.session_id, k.class_id from public.workspace_keys k
+  select k.session_id, k.class_id, least(k.expires_at, coalesce(k.not_after, 'infinity'::timestamptz))
+  from public.workspace_keys k
   where k.account_id = p_account and k.kind = p_kind and k.work_id = p_work and k.revoked_at is null
-    and p_now < least(k.expires_at, coalesce(k.not_after, 'infinity'::timestamptz))
+  for update
 $$;
 
+-- Issue. While a live key exists for the work (either kind) the same key and the same deadline come
+-- back: nothing is extended, nothing is replaced (a second tab, a retry). A new period starts only
+-- after an explicit revoke, a loss of authority, or the end of the old one (then the old row is
+-- retired as 'replaced').
 create function app_private.key_ws_issue(
   p_account uuid, p_kind text, p_session uuid, p_class uuid, p_original timestamptz,
   p_expires timestamptz, p_not_after timestamptz, p_now timestamptz
@@ -66,9 +74,7 @@ begin
   where k.account_id = p_account and k.kind = p_kind and k.work_id = v_work and k.revoked_at is null
   for update;
   if found then
-    if p_kind = 'pending_edits'
-       and p_now < least(v_row.expires_at, coalesce(v_row.not_after, 'infinity'::timestamptz)) then
-      -- a retry keeps the key and the ORIGINAL deadline; it never extends it
+    if p_now < least(v_row.expires_at, coalesce(v_row.not_after, 'infinity'::timestamptz)) then
       return query select v_row.id, v_row.key_material, v_row.expires_at;
       return;
     end if;
@@ -80,13 +86,47 @@ begin
       where k.account_id = p_account and k.revoked_at is null and k.expires_at > p_now) >= 100 then
     raise exception 'limit reached' using errcode = '54000';
   end if;
-  return query
-    insert into public.workspace_keys (account_id, kind, work_id, session_id, class_id, key_material, original_at, created_at, expires_at, not_after)
-    values (p_account, p_kind, v_work, p_session, p_class,
-            pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.gen_random_uuid()::text || pg_catalog.gen_random_uuid()::text
-                                                    || pg_catalog.gen_random_uuid()::text, 'UTF8')),
-            p_original, p_now, p_expires, p_not_after)
-    returning id, key_material, expires_at;
+  begin
+    return query
+      insert into public.workspace_keys (account_id, kind, work_id, session_id, class_id, key_material, original_at, created_at, expires_at, not_after)
+      values (p_account, p_kind, v_work, p_session, p_class,
+              pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.gen_random_uuid()::text || pg_catalog.gen_random_uuid()::text
+                                                      || pg_catalog.gen_random_uuid()::text, 'UTF8')),
+              p_original, p_now, p_expires, p_not_after)
+      returning id, key_material, expires_at;
+  exception when unique_violation then
+    -- two first issues at once: the second one gets the first one's key
+    return query select k.id, k.key_material, k.expires_at from public.workspace_keys k
+      where k.account_id = p_account and k.kind = p_kind and k.work_id = v_work and k.revoked_at is null;
+  end;
+end
+$$;
+
+-- Roster keys that could be affected by a change (candidates for the authority re-test). Live keys
+-- only; an ended key is left to the purge. Plain values in and out.
+create function app_private.key_ws_candidates(p_sessions uuid[], p_accounts uuid[], p_all boolean, p_now timestamptz)
+  returns table (o_id uuid, o_account uuid, o_session uuid, o_class uuid)
+  language sql stable security definer set search_path = ''
+as $$
+  select k.id, k.account_id, k.session_id, k.class_id from public.workspace_keys k
+  where k.kind = 'roster' and k.revoked_at is null
+    and p_now < least(k.expires_at, coalesce(k.not_after, 'infinity'::timestamptz))
+    and (p_all or k.session_id = any (p_sessions) or k.account_id = any (p_accounts))
+  order by k.id
+$$;
+
+-- Revokes and zeroes the named keys (loss of authority). A revoked roster key is never revived.
+create function app_private.key_ws_revoke_ids(p_ids uuid[], p_reason text, p_now timestamptz)
+  returns integer
+  language plpgsql security definer set search_path = ''
+as $$
+declare v_n integer;
+begin
+  update public.workspace_keys k
+    set key_material = pg_catalog.decode(pg_catalog.repeat('00', 32), 'hex'), revoked_at = p_now, revoke_reason = p_reason
+  where k.id = any (p_ids) and k.revoked_at is null;
+  get diagnostics v_n = row_count;
+  return v_n;
 end
 $$;
 
@@ -138,13 +178,17 @@ begin
 end
 $$;
 
-alter function app_private.key_ws_meta(uuid, text, text, timestamptz) owner to app_key_custodian;
+alter function app_private.key_ws_meta(uuid, text, text) owner to app_key_custodian;
+alter function app_private.key_ws_candidates(uuid[], uuid[], boolean, timestamptz) owner to app_key_custodian;
+alter function app_private.key_ws_revoke_ids(uuid[], text, timestamptz) owner to app_key_custodian;
 alter function app_private.key_ws_issue(uuid, text, uuid, uuid, timestamptz, timestamptz, timestamptz, timestamptz) owner to app_key_custodian;
 alter function app_private.key_ws_release(uuid, text, text, timestamptz) owner to app_key_custodian;
 alter function app_private.key_ws_revoke(uuid, text, text, text, timestamptz) owner to app_key_custodian;
 alter function app_private.key_ws_purge(timestamptz) owner to app_key_custodian;
 revoke all on function
-  app_private.key_ws_meta(uuid, text, text, timestamptz),
+  app_private.key_ws_meta(uuid, text, text),
+  app_private.key_ws_candidates(uuid[], uuid[], boolean, timestamptz),
+  app_private.key_ws_revoke_ids(uuid[], text, timestamptz),
   app_private.key_ws_issue(uuid, text, uuid, uuid, timestamptz, timestamptz, timestamptz, timestamptz),
   app_private.key_ws_release(uuid, text, text, timestamptz),
   app_private.key_ws_revoke(uuid, text, text, text, timestamptz),

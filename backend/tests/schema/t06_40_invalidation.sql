@@ -8,6 +8,9 @@ begin;
 \ir fixtures/schedule_world.sql
 \ir fixtures/shortlived_world.sql
 select t_sched.world();
+-- the triggers are deferred to commit; these tests run in one transaction, so ask for them at once
+-- (the deferred behaviour itself is tested at the end of this file and in t06_concurrency.sh)
+set constraints all immediate;
 
 create function t_sl.state(p_key text) returns text language sql security definer set search_path = pg_catalog as
 $$ select coalesce(revoke_reason, case when claimed_at is not null then 'claimed' else 'open' end)
@@ -167,6 +170,40 @@ select t_support.eq(t_sl.state('rp'), 'recipient_authority_ended keys=0 blobs=0'
 update public.sessions set supervisor_designation_id = t_support.id('des7') where id = t_support.id('S3');
 select t_support.eq(t_sl.claim_msg(7, 'rp'), '42501:not allowed', 't06_reinstate restoring the supervisor does not revive it');
 
+-- ---- t06_reassign: handing a class to another instructor ends the old instructor's handoff (the reassignment itself fires the trigger) ----------
+select t_sl.send('rs', 5, 7, array['cA']);
+select t_support.as_owner();
+update public.classes set session_instructor_id = t_support.id('si_dana') where id = t_support.id('cA');
+select t_support.eq(t_sl.state('rs'), 'sender_authority_ended keys=0 blobs=0', 't06_reassign reassigning the class to another instructor revokes the old instructor''s handoff');
+update public.classes set session_instructor_id = t_support.id('si_jo') where id = t_support.id('cA');
+select t_support.eq(t_sl.claim_msg(7, 'rs'), '42501:not allowed', 't06_reassign reassigning back does not revive it');
+
+-- ---- t06_deferred: the triggers fire at commit; until then nothing is locked and the live check stands ---------------------------------------------------
+select t_sl.send('df', 5, 7, array['cA']);
+select t_support.as_owner();
+set constraints all deferred;
+select t_support.as_user(t_support.uid(7));
+select public.unlink_session_instructor(t_support.id('S1'), t_support.id('si_jo'));
+select t_support.as_owner();
+select t_support.eq(t_sl.state('df'), 'open keys=1 blobs=1', 't06_deferred before commit the trigger has not run: the handoff still reads open');
+select t_support.eq(t_sl.claim_msg(7, 'df'), '42501:not allowed', 't06_deferred and the live check already refuses the claim');
+select t_support.as_owner();
+set constraints all immediate;
+select t_support.eq(t_sl.state('df'), 'sender_authority_ended keys=0 blobs=0', 't06_deferred at commit (here: SET CONSTRAINTS IMMEDIATE) the trigger revokes it');
+select t_support.as_user(t_support.uid(7));
+select public.link_session_instructor(t_support.id('S1'), t_support.id('si_jo'), t_support.uid(5));
+select t_support.as_owner();
+
+-- ---- t06_scope: a change revalidates only the handoffs it can affect --------------------------------------------------------------------------------------------
+select t_sl.send('sc1', 5, 7, array['cA']);
+select t_sl.send('sc2', 15, 7, array['cX']);
+select t_support.as_owner();
+update public.sessions set archived_at = app_private.clock() where id = t_support.id('S3');
+select t_support.eq(t_sl.state('sc2'), 'sender_authority_ended keys=0 blobs=0', 't06_scope archiving one session revokes its handoff');
+select t_support.eq(t_sl.state('sc1'), 'open keys=1 blobs=1', 't06_scope and leaves the open handoff of another session alone');
+update public.sessions set archived_at = null where id = t_support.id('S3');
+select t_support.eq((select count(*) from public.handoffs where id = t_support.id('h_sc1') and revoked_at is null), 1::bigint, 't06_scope (control) the other session''s handoff is still open');
+
 -- ---- t06_designation: revoked designation (recipient is the supervisor, then sender) -------------------------------------------------------------------
 select t_sl.send('ds', 5, 7, array['cA']);
 select t_sl.send('ds2', 7, 5, array['cB']);
@@ -180,4 +217,7 @@ select t_support.eq(t_sl.claim_msg(5, 'ds2'), '42501:not allowed', 't06_designat
 select t_support.as_owner();
 select t_support.eq((select count(*) from public.handoff_keys k join public.handoffs h on h.id = k.handoff_id where h.revoked_at is not null)
   + (select count(*) from public.handoff_content c join public.handoffs h on h.id = c.handoff_id where h.revoked_at is not null), 0::bigint, 't06_designation no key or ciphertext of any revoked handoff remains');
+select t_support.check((select count(*) from public.handoff_events where action = 'revoked') > 5
+  and (select count(*) from public.handoff_events where action = 'revoked' and actor_account_id is not null) = 0,
+  't06_actor every event a trigger wrote carries no actor (nobody did it: a rule did), not whoever fired the trigger');
 rollback;

@@ -78,7 +78,7 @@ select t_support.as_owner();
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)
   and p.prokind = 'f' and p.prosrc ~ 'handoff_content' and p.prosrc ~ 'handoff_keys'), 0::bigint, 't06_separate no function body touches both handoff_keys and handoff_content');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)
-  and p.prokind = 'f' and p.proowner in ('app_key_custodian'::regrole, 'app_blob_custodian'::regrole)), 12::bigint, 't06_separate twelve custodian helper functions');
+  and p.prokind = 'f' and p.proowner in ('app_key_custodian'::regrole, 'app_blob_custodian'::regrole)), 14::bigint, 't06_separate fourteen custodian helper functions');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)
   and p.proowner = 'app_key_custodian'::regrole and p.prosrc ~ 'handoff_content'), 0::bigint, 't06_separate key custodian functions never mention ciphertext');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)
@@ -107,7 +107,8 @@ select t_support.eq((select string_agg(x, E'\n' order by x) from (
   from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace) and p.prokind = 'f'
     and p.proname in ('issue_workspace_key','release_workspace_key','revoke_workspace_keys','prepare_handoff','issue_handoff_key',
       'store_handoff_content','claim_handoff','read_handoff_content','cancel_handoff','revoke_invalid_handoffs','purge_short_lived',
-      'handoff_standing','work_classes','deny','write_handoff_event','revalidate_handoffs','invalidate_handoffs',
+      'handoff_standing','work_classes','deny','write_handoff_event','revalidate_handoffs','revalidate_roster_keys','invalidate_handoffs',
+      'invalidate_handoffs_auth','clock_now','key_ws_candidates','key_ws_revoke_ids',
       'handoffs_no_revival','short_lived_no_truncate','handoff_events_append_only',
       'key_ws_meta','key_ws_issue','key_ws_release','key_ws_revoke','key_ws_purge','key_hk_issue','key_hk_take','key_hk_delete',
       'blob_store','blob_take','blob_delete','blob_purge')) s),
@@ -117,36 +118,53 @@ blob_store
 blob_take 
 cancel_handoff a
 claim_handoff a
+clock_now 
 deny 
 handoff_events_append_only 
 handoff_standing s
 handoffs_no_revival 
 invalidate_handoffs 
+invalidate_handoffs_auth 
 issue_handoff_key a
 issue_workspace_key a
 key_hk_delete 
 key_hk_issue 
 key_hk_take 
+key_ws_candidates 
 key_ws_issue 
 key_ws_meta 
 key_ws_purge 
 key_ws_release 
 key_ws_revoke 
+key_ws_revoke_ids 
 prepare_handoff a
 purge_short_lived s
 read_handoff_content a
 release_workspace_key a
 revalidate_handoffs 
+revalidate_roster_keys 
 revoke_invalid_handoffs s
 revoke_workspace_keys a
 short_lived_no_truncate 
 store_handoff_content a
 work_classes 
-write_handoff_event ', 't06_functions exact EXECUTE grants of the 32 functions of the block');
+write_handoff_event ', 't06_functions exact EXECUTE grants of the 37 functions of the block');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)
   and p.prosecdef and p.proname in ('claim_handoff','prepare_handoff','release_workspace_key','purge_short_lived')
   and exists (select 1 from unnest(p.proconfig) c where c = 'search_path=""')), 4::bigint, 't06_functions definer functions pin an empty search_path');
 select t_support.eq((select count(*) from pg_trigger where not tgisinternal and tgname = 'handoffs_invalidate'), 10::bigint, 't06_triggers ten invalidation triggers');
+select t_support.eq((select count(*) from pg_trigger t where not t.tgisinternal and t.tgname = 'handoffs_invalidate' and t.tgconstraint <> 0
+  and t.tgdeferrable and t.tginitdeferred and (t.tgtype & 1) = 1 and t.tgqual is not null), 10::bigint,
+  't06_triggers all ten are deferred row constraint triggers with a WHEN clause (no handoff lock until commit, no work when nothing watched changed)');
+select t_support.eq((select count(*) from pg_trigger t where t.tgname = 'handoffs_invalidate' and t.tgrelid = 'auth.users'::regclass
+  and pg_get_triggerdef(t.oid) ~ 'UPDATE OF banned_until, email_confirmed_at ON auth.users' and pg_get_triggerdef(t.oid) ~ 'invalidate_handoffs_auth'), 1::bigint,
+  't06_triggers the auth.users trigger watches only banned_until and email_confirmed_at');
+select t_support.eq((select count(*) from pg_trigger t where t.tgname = 'handoffs_invalidate' and t.tgrelid = 'public.classes'::regclass
+  and pg_get_triggerdef(t.oid) ~ 'UPDATE OF active, session_instructor_id'), 1::bigint, 't06_triggers a class reassignment to another instructor fires the trigger');
+select t_support.eq((select count(*) from pg_trigger t where t.tgname = 'handoffs_invalidate' and t.tgrelid = 'public.session_instructors'::regclass
+  and pg_get_triggerdef(t.oid) ~ 'UPDATE OF account_id, active, session_id'), 1::bigint, 't06_triggers moving a roster line to another session fires the trigger');
+select t_support.check(pg_get_constraintdef((select c.oid from pg_constraint c where c.conrelid = 'public.handoff_events'::regclass and c.contype = 'c' and c.conname like '%action%')) !~ 'claim_denied',
+  't06_events the vocabulary has no never-written claim_denied action');
 select t_support.eq((select count(*) from pg_trigger where not tgisinternal and tgname in
   ('handoffs_no_revival','handoffs_no_truncate','handoff_events_append_only','handoff_events_no_truncate')), 4::bigint, 't06_triggers four guard triggers');
 

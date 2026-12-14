@@ -17,13 +17,15 @@ create policy handoff_classes_select on public.handoff_classes for select to aut
 
 grant select on public.handoff_events to authenticated;
 create policy handoff_events_select on public.handoff_events for select to authenticated
-  using (actor_account_id = (select auth.uid()) and app_private.me_usable());
+  using (exists (select 1 from public.handoffs h where h.id = handoff_id));
 
 -- Functions. Helpers of the custodians and internals: nobody. Public RPCs: authenticated.
 revoke all on function
   app_private.deny(), app_private.write_handoff_event(uuid, uuid, text, text, uuid),
   app_private.handoff_standing(uuid, uuid, uuid[], timestamptz), app_private.work_classes(uuid, uuid),
-  app_private.revalidate_handoffs(), app_private.invalidate_handoffs(),
+  app_private.clock_now(), app_private.revalidate_handoffs(uuid[], uuid[], uuid[], boolean),
+  app_private.revalidate_roster_keys(uuid[], uuid[], boolean), app_private.invalidate_handoffs(),
+  app_private.invalidate_handoffs_auth(),
   public.issue_workspace_key(text, uuid, uuid, timestamptz), public.release_workspace_key(text, text),
   public.revoke_workspace_keys(text, text, text), public.prepare_handoff(uuid, uuid[], uuid),
   public.issue_handoff_key(uuid), public.store_handoff_content(uuid, bytea), public.claim_handoff(text),

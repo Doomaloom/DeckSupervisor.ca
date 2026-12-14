@@ -37,7 +37,15 @@ select t_sl.send('r4', 5, 7, array['cA']); select t_sl.send('r5', 5, 7, array['c
 select t_sl.send('r6', 10, 7, array['cC']); select t_sl.send('r7', 10, 7, array['cC']); select t_sl.send('r8', 10, 7, array['cC']);
 select t_sl.send('r9', 10, 7, array['cC']); select t_sl.send('r10', 10, 7, array['cC']);
 select t_support.as_user(t_support.uid(15));
-select t_support.denies($$select * from public.prepare_handoff(t_support.id('S3'), array[t_support.id('cX')], t_support.uid(7))$$, '54000', 't06_bound_recipient an eleventh outstanding handoff for one recipient is refused', 'limit');
+select t_support.denies($$select * from public.prepare_handoff(t_support.id('S3'), array[t_support.id('cX')], t_support.uid(7))$$, '42501', 't06_bound_recipient an eleventh outstanding handoff for one recipient is refused with the uniform denial', 'not allowed');
+select t_support.eq(t_sched.deny_msg($$select * from public.prepare_handoff(t_support.id('S3'), array[t_support.id('cX')], t_support.uid(7))$$),
+  t_sched.deny_msg($$select * from public.prepare_handoff(t_support.id('S3'), array[t_support.id('cX')], t_support.uid(9))$$),
+  't06_bound_recipient the full-recipient answer is identical to the answer for an ineligible recipient (no count is revealed)');
+select t_support.as_owner();
+update public.handoffs set revoked_at = app_private.clock(), revoke_reason = 'cancelled_by_sender' where id = t_support.id('h_r1');
+select t_support.as_user(t_support.uid(15));
+select t_support.succeeds($$select * from public.prepare_handoff(t_support.id('S3'), array[t_support.id('cX')], t_support.uid(7))$$, 't06_bound_recipient it was the bound: one freed slot and the same call succeeds');
+select t_support.as_owner();
 select t_support.as_user(t_support.uid(5));
 select t_support.denies($$select * from public.prepare_handoff(t_support.id('S1'), array(select gen_random_uuid() from generate_series(1, 51)), t_support.uid(7))$$, '42501', 't06_bound_classes more than 50 classes in one handoff is refused', 'not allowed');
 

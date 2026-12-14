@@ -134,7 +134,7 @@ create table public.handoff_events (
   handoff_id uuid not null,
   at timestamptz not null default now(),
   actor_account_id uuid,
-  action text not null check (action in ('prepared', 'content_stored', 'claimed', 'claim_denied', 'content_delivered',
+  action text not null check (action in ('prepared', 'content_stored', 'claimed', 'content_delivered',
                                          'cancelled', 'revoked', 'expired', 'purged')),
   outcome text not null check (outcome in ('allowed', 'denied', 'failed')),
   scope jsonb not null default '{}'::jsonb check (app_private.audit_scope_ok(scope))
