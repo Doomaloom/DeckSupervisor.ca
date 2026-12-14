@@ -106,8 +106,7 @@ try{
  const response=await other.request.get(base+path);
  const otherBody=await response.text();
  for(const secret of [fixture.classId,fixture.enrollmentId,fixture.attemptId])assert.equal(otherBody.includes(secret),false,'instructor B response must not mention the first account\'s class, swimmer or attempt');
- // result_snapshot raises insufficient_privilege for an account with no access. Real PostgREST reports that as 403; the disposable QA provider (backend/tests/instructor-qa/provider.py) reports every database exception as 400, which the API passes on as "Invalid request". Both are a refusal that returns no data.
- if(response.status()===200){const otherData=JSON.parse(otherBody);assert.equal(otherData.records.some(r=>r.classId===fixture.classId),false);}else assert.ok([400,403,404].includes(response.status()),`unexpected status ${response.status()}`);
+ assert.equal(response.status(),403,'instructor B must be refused with 403');assert.equal(otherBody.trim(),'Request not authorized or invalid','instructor B refusal text');
  evidence.checks=['tablet accepted criteria and attendance','corrected revision and tombstone history','browser correction revision 3','stale conflict pending review','supervisor incoming resolution revision 4','accepted progress excludes deleted and unsuccessful attempts','desktop/mobile no horizontal overflow','completed print marks match canonical server','instructor B isolated'];
  evidence.printRows=rows;evidence.finalResults=data;evidence.crossAccountStatus=response.status();
  await writeFile(resolve(out,'results.json'),JSON.stringify(evidence,null,2));console.log(JSON.stringify({passed:true,checks:evidence.checks,output:out},null,2));

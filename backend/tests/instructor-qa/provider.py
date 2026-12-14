@@ -13,12 +13,31 @@ def quote(v):return "'"+str(v).replace("'","''")+"'"
 def ident(v):
  if not re.fullmatch('[a-z_]+',v):raise ValueError('Invalid identifier')
  return '"'+v+'"'
+class PgError(Exception):
+ def __init__(self,code,message):super().__init__(message);self.code=code;self.message=message
+def postgrest_status(code,authenticated=True):
+ # PostgREST error table (docs/references/errors): SQLSTATE -> HTTP status; anything not listed is 400.
+ if code=='42501':return 403 if authenticated else 401
+ if code=='P0001':return 400
+ if code in {'23503','23505'}:return 409
+ if code=='25006':return 405
+ if code in {'42883','42P01'}:return 404
+ if code=='42P17' or code=='53400':return 500
+ if code.startswith('PT') and re.fullmatch('PT[0-9]{3}',code):return int(code[2:])
+ if code[:2]=='08' or code[:2]=='53':return 503
+ if code[:2] in {'0L','0P','28'}:return 403
+ if code[:2] in {'09','25','2D','38','39','3B','40','54','55','57','58','F0','HV','P0','XX'}:return 500
+ return 400
 def db(sql,user=None,service=False):
  pre="begin;"
  if service:pre+="set local role service_role;set local request.jwt.claims="+quote(json.dumps({'role':'service_role'}))+";"
  elif user:pre+="set local role authenticated;set local request.jwt.claims="+quote(json.dumps({'sub':user,'role':'authenticated'}))+";"
- run=subprocess.run(['psql','-X','-h',str(root),'-p','55440','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-qAt','-c',pre+sql+';commit;'],text=True,capture_output=True)
- if run.returncode:raise ValueError(run.stderr.strip())
+ run=subprocess.run(['psql','-X','-h',str(root),'-p','55440','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-v','VERBOSITY=verbose','-qAt','-c',pre+sql+';commit;'],text=True,capture_output=True)
+ if run.returncode:
+  # VERBOSITY=verbose makes psql print 'ERROR:  <sqlstate>: <message>' followed by DETAIL/HINT/CONTEXT/LOCATION lines.
+  m=re.search(r'^ERROR:  ([0-9A-Z]{5}): (.*?)(?=^(?:DETAIL|HINT|CONTEXT|QUERY|LOCATION|STATEMENT):|\Z)',run.stderr,re.M|re.S)
+  if m:raise PgError(m.group(1),m.group(2).strip())
+  raise ValueError(run.stderr.strip())
  lines=run.stdout.strip().splitlines();return json.loads(lines[-1]) if lines and lines[-1] else None
 class Handler(BaseHTTPRequestHandler):
  def do_GET(self):self.handle_request()
@@ -87,5 +106,6 @@ class Handler(BaseHTTPRequestHandler):
     if 'on_conflict' in q:sql+=' on conflict('+','.join(ident(k) for k in q['on_conflict'].split(','))+') do update set '+','.join(ident(k)+'=excluded.'+ident(k) for k in keys)
     sql+=' returning *'
    self.send(db("with changed as ("+sql+") select coalesce(jsonb_agg(to_jsonb(changed)),'[]') from changed",user))
+  except PgError as e:self.send({'code':e.code,'message':e.message,'details':None,'hint':None},postgrest_status(e.code,bool(user or service)))
   except Exception as e:self.send({'message':str(e)},400)
 ThreadingHTTPServer(('127.0.0.1',18081),Handler).serve_forever()
