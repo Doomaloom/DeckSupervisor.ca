@@ -1,0 +1,43 @@
+{
+  "scenario": "res_reconcile_access_refused_then_refresh_sets_no_cookies",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"reconciled\":true}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=refresh_token",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "refresh_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_registry",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_body,p_reconcile,p_session"
+    }
+  ]
+}

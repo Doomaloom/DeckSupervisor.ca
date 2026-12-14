@@ -1,0 +1,35 @@
+{
+  "scenario": "res_grant_delete_upstream_404",
+  "status": 502,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Results service is unavailable right now. Try again in a moment.\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_admin",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_action,p_body,p_session"
+    }
+  ]
+}

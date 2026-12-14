@@ -1,0 +1,35 @@
+{
+  "scenario": "res_identities_put_body_null_forwarded",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"p_body\":null,\"p_reconcile\":false,\"p_session\":\"20000000-0000-4000-8000-0000000000a1\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_registry",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_body,p_reconcile,p_session"
+    }
+  ]
+}

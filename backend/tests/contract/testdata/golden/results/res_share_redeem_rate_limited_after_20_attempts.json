@@ -1,0 +1,19 @@
+{
+  "scenario": "res_share_redeem_rate_limited_after_20_attempts",
+  "status": 429,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "too many code attempts; try again shortly\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

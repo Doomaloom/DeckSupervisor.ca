@@ -1,0 +1,148 @@
+{
+  "scenario": "res_device_upload_every_receipt_outcome_in_one_batch",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"receipts\":[{\"operationId\":\"op-accepted\",\"status\":\"accepted\",\"revision\":2},{\"operationId\":\"op-pending\",\"status\":\"pending_review\",\"revision\":1},{\"operationId\":\"op-rejected\",\"status\":\"rejected\",\"revision\":0,\"reason\":\"stale_base_revision\"},null,{\"operationId\":\"op-http-400\",\"reason\":\"unauthorized_or_invalid\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-401\",\"reason\":\"unauthorized_or_invalid\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-403\",\"reason\":\"unauthorized_or_invalid\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-404\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-409\",\"reason\":\"unauthorized_or_invalid\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-422\",\"reason\":\"unauthorized_or_invalid\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-500\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-503\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-drop\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-bad-json\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-empty-body\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-unlisted\",\"status\":\"accepted\",\"revision\":1}],\"schemaVersion\":1}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    }
+  ]
+}

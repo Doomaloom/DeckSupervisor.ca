@@ -1,0 +1,147 @@
+{
+  "scenario": "res_results_post_every_receipt_outcome_in_one_batch",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"receipts\":[{\"operationId\":\"op-accepted\",\"status\":\"accepted\",\"revision\":3},{\"operationId\":\"op-already\",\"status\":\"already_accepted\",\"revision\":3},{\"operationId\":\"op-stale\",\"status\":\"pending_review\",\"revision\":3},{\"operationId\":\"op-rejected\",\"status\":\"rejected\",\"revision\":0,\"reason\":\"changed_reuse\"},{\"operationId\":\"op-http-400\",\"reason\":\"unauthorized_or_invalid\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-401\",\"reason\":\"unauthorized_or_invalid\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-403\",\"reason\":\"unauthorized_or_invalid\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-404\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-409\",\"reason\":\"unauthorized_or_invalid\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-500\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-http-503\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-drop\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},{\"operationId\":\"op-bad-json\",\"reason\":\"temporarily_unavailable\",\"revision\":0,\"status\":\"rejected\"},null,{\"operationId\":\"op-unlisted\",\"status\":\"accepted\",\"revision\":1}],\"schemaVersion\":1}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "op,p_session"
+    }
+  ]
+}

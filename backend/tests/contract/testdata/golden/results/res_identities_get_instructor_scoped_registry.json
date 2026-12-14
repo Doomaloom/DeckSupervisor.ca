@@ -1,0 +1,35 @@
+{
+  "scenario": "res_identities_get_instructor_scoped_registry",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"schemaVersion\":1,\"sessionId\":\"20000000-0000-4000-8000-0000000000a1\",\"datasetId\":\"decksupervisor:80000000-0000-4000-8000-000000000001\",\"courses\":[{\"sourceId\":\"course-a\",\"classId\":\"30000000-0000-4000-8000-0000000000c1\",\"instructorId\":\"instructor-a\",\"lessonDates\":[],\"swimmers\":[{\"sourceId\":\"swimmer-a\",\"enrollmentId\":\"enrollment-a\",\"matchKey\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"active\":false}]}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_registry",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    }
+  ]
+}
