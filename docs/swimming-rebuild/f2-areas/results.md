@@ -4,7 +4,7 @@
 
 | File | Before (lines) | After (lines) | Owns |
 |---|---|---|---|
-| `features/results/Results.component.tsx` | 344 | see git | `SupervisorResults`, `ResultsView` (all state, effects, closures, JSX) |
+| `features/results/Results.component.tsx` | 344 | 328 | `SupervisorResults`, `ResultsView` (all state, effects, closures, JSX) |
 | `features/results/resultsByClass.ts` | - | new | `resultsByClass`: per-class reads, concurrency four, merge |
 | `features/results/usePhone.ts` | - | new | `usePhone` (whole hook, `(max-width: 767.98px)`) |
 | `features/results/resultsErrors.ts` | - | new | `errorMessage`, `OutcomeRefused` |
