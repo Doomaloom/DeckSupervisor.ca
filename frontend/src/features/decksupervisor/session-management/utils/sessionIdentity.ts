@@ -1,5 +1,5 @@
 import type { SessionIdentityCriteria } from "../sessionTimeInference";
-import { getEffectiveSourceLocations, normalizeSessionLocations, } from "../../../../shared/session/sourceLocations";
+import { normalizeSessionLocations, } from "../../../../shared/session/sourceLocations";
 import type { DbSessionEntry, LocalSessionEntry, ResolvedSourceLocations, SessionIdentityInput, } from "../types";
 
 export function buildSessionIdentityCriteria(
@@ -68,14 +68,3 @@ export function sortDbSessionsByStartDateDesc(sessions: DbSessionEntry[]) {
     });
 }
 
-export function getSessionSourceLocations(
-    session: LocalSessionEntry | DbSessionEntry,
-) {
-    if ("session_day" in session) {
-        return getEffectiveSourceLocations(session);
-    }
-    return getEffectiveSourceLocations({
-        location: session.location ?? null,
-        source_locations: session.sourceLocations ?? [],
-    });
-}

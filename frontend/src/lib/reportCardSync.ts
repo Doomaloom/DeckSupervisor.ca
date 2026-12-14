@@ -2,8 +2,6 @@ import type { Student } from "../types/app";
 import { formatSessionTermLabel } from "../shared/session/sessionLabels";
 import { syncReportCards } from "./serverApi";
 
-const UNASSIGNED_LABEL = "Unassigned";
-
 type SyncReportCardsForDayParams = {
     day: string;
     students: Student[];
@@ -90,6 +88,3 @@ export async function syncReportCardsForDay({
     return syncReportCards({ day, students: booked, sessionLabel, teamId });
 }
 
-export function isUnassignedInstructor(name: string) {
-    return normalizeInstructor(name) === UNASSIGNED_LABEL;
-}

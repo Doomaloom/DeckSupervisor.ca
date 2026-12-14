@@ -1,5 +1,3 @@
-import type { SessionIdentityCriteria } from "./sessionTimeInference";
-
 export type InstructorEntry = { id?: string; name: string };
 
 export const NO_TEAM_VALUE = "__no_team__";
@@ -71,24 +69,9 @@ export type SessionIdentityInput = {
     locations?: string[];
 };
 
-export type SessionFormState = {
-    sessionDay: string;
-    sessionSeason: string;
-    sessionYear: string;
-    startDate: string;
-    endDate: string;
-    sessionStartTime24: string;
-    sessionEndTime24: string;
-    location: string;
-    sourceLocations: string[];
-    instructors: InstructorEntry[];
-    rosterFile: File | null;
-};
-
 export type ResolvedSourceLocations = {
     sourceLocations: string[];
     displayLocation: string;
     validationMessage: string;
 };
 
-export type SessionIdentityResult = SessionIdentityCriteria;

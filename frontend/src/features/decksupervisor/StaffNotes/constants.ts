@@ -49,9 +49,6 @@ export const dayNames: Record<string, string> = {
     Su: "Sunday",
 };
 
-export const normalizeSeason = (value: string | null | undefined) =>
-    (value ?? "").trim().toLowerCase();
-
 export const getSessionYear = (
     sessionYear: number | null,
     startDate: string | null,

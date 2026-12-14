@@ -48,15 +48,3 @@ export function getEffectiveSourceLocations(
     return normalizeSessionLocations([session.location ?? ""]);
 }
 
-export function sessionIncludesSourceLocation(
-    session: SessionSourceLocationShape | null | undefined,
-    rawLocation: string | null | undefined,
-) {
-    const rawKey = normalizeSessionLocationKey(rawLocation);
-    if (!rawKey) {
-        return false;
-    }
-    return getEffectiveSourceLocations(session).some((location) =>
-        normalizeSessionLocationKey(location) === rawKey
-    );
-}
