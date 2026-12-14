@@ -420,3 +420,31 @@ Owner decisions added:
 - Raw 32-byte keys in the short-lived block, readable by the key custodian role, the migration owner and backups.
 - Retention for results receipts and history: nothing is ever deleted.
 - Free text in report answers, group labels and lesson plans can hold a participant's name.
+
+## Merges on 14 December 2026, afternoon
+
+| Step | Branch | Tip | Merge | Verified on the review branch |
+| --- | --- | --- | --- | --- |
+| F4 pilot query (print-update metadata) | `sr/m3-f4-pilot` | `ce5b074` | `2b4ce06` | Type check clean; dependency check 0 new, 0 disappeared; 229 files, 2,533 tests pass; build 49 assets; print reference matches on all 7 targets. |
+| M5-9 Go authorization core | `sr/m5-go-authz` | `2c75b60` | `938d516` | Format, build and vet clean; all 28 Go test packages pass twice, including the contract suite in default mode; no contract file changed. Reviewer's 21 planted faults each caught by a named test (author's run). |
+| M5-4 content, reports and totals schema | `sr/m5-content-schema` | `a328193` | `759b73c`, shared files `acad392` | Schema suite 2,336 checks, 0 failed; identity rehearsal passed (119 pass, 14 skipped). Second review: no must-fix; four should-fix items done in a last round. |
+
+Still in review: results schema at `36b73d5` and short-lived schema at `050b5b2`, both in a second security review after their fix rounds. F5 is running on resources 1 to 3 (teams and account; sessions and schematics; instructor).
+
+Coordinator decisions:
+
+- F4 item 6 accepted: a store that names a different session still waits, and does not fall back to the original read.
+- Roster key re-issue is idempotent (same key, same deadline). Loss of authority revokes a roster key for good; pending-edit keys are unchanged.
+- A session's manager may delete any session note, including in an archived session. Only the author edits.
+- Print baseline class details must equal the class row where the class holds the same fact.
+- New-mode sign-in answers every refusal with one fixed code, and sign-up answers an existing address like a new one. An unconfirmed user therefore sees the wrong-password message.
+- Schema blocks edit their own unmerged migrations in place during review; nothing merged is edited.
+
+Owner decisions added:
+
+- A results grant minted by a regular supervisor works again if the designation expires and is later renewed.
+- Session-wide results bounds (2,000 stored rejections, 5,000 conflicts) can be exhausted by one tablet.
+- A course code longer than about 48 characters is refused by the results registry, while the website allows up to 1,000.
+- With provider auto-confirm, sign-up still distinguishes a new address from an existing one.
+- If the provider logout on expiry fails, the refresh token stays valid until its own lifetime ends.
+- The account lookup limiter is per process: it resets on restart and is not shared across instances.
