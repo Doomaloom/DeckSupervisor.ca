@@ -65,10 +65,6 @@ const gate = () => {
     return { promise, open };
 };
 const toResponse = (r: Reply) => new Response(r.status === 204 ? null : r.text ?? JSON.stringify(r.body ?? {}), { status: r.status });
-const accepted = (c: Call, revision = 4) => ({
-    status: 200,
-    body: { schemaVersion: 1, receipts: c.body.operations.map((op: any) => ({ operationId: op.operationId, status: "accepted", revision })) },
-});
 const receipts = (list: Array<{ status: string; revision?: number; reason?: string }>) => (c: Call): Reply => ({
     status: 200,
     body: { schemaVersion: 1, receipts: list.map((r, i) => ({ operationId: c.body.operations[i]?.operationId ?? `missing-${i}`, revision: 0, ...r })) },
@@ -791,5 +787,38 @@ describe("a simulated server restart", () => {
         expect(document.querySelector('[data-class-id="class-one"]')).not.toBeNull();
         expect(loads()).toBe(2);
         expect(sent("POST", "/results")).toHaveLength(0);
+    });
+});
+
+describe("device identity on the page", () => {
+    const REGISTRY_KEY = `cob:results-sync:rec-tablet-export:${session.id}`;
+
+    it("a supervisor with a malformed local identity still gets the results, plus a warning that names the problem and says to load a class package", async () => {
+        localStorage.setItem(REGISTRY_KEY, "{not json");
+        server.results = results([record({ recordId: `attendance:enrollment-h:${DATE}`, kind: "attendance", payload: { status: "present" } })]);
+        show(true);
+        expect(await screen.findByText(/^Load this session’s class package below to resolve names\. /)).toBeVisible();
+        expect(document.querySelector('[data-class-id="class-one"]')).not.toBeNull();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(localStorage.getItem(REGISTRY_KEY)).toBe("{not json"); // never repaired or overwritten
+        expect(screen.getAllByText(/Unresolved student/).length).toBeGreaterThan(0);
+    });
+
+    it("a supervisor with no local identity recovers it from the server on load and stores it under the scoped key", async () => {
+        show(true);
+        await waitFor(() => expect(localStorage.getItem(REGISTRY_KEY)).not.toBeNull());
+        const stored = JSON.parse(localStorage.getItem(REGISTRY_KEY)!);
+        expect(stored).toMatchObject({ kind: "rec-tablet-export-ids", sessionId: session.id, datasetId: "synthetic-dataset" });
+        expect(Object.values(stored.people).map((p: any) => p.sourceId).sort()).toEqual(["source-h", "source-j"]);
+    });
+
+    it("an instructor never recovers, reads or writes the export identity, even when it is malformed (their names come from the roster)", async () => {
+        localStorage.setItem(REGISTRY_KEY, "{not json");
+        show(false);
+        await waitFor(() => expect(document.querySelector('[data-class-id="class-one"]')).not.toBeNull());
+        expect(screen.queryByText(/Load this session’s class package/)).not.toBeInTheDocument();
+        expect(mocks.roster).toHaveBeenCalledWith(expect.objectContaining({ id: session.id }), true);
+        expect(calls.filter((c) => c.url.endsWith("/result-identities"))).toHaveLength(1);
+        expect(localStorage.getItem(REGISTRY_KEY)).toBe("{not json");
     });
 });

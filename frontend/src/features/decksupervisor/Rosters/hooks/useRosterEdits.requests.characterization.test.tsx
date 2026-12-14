@@ -23,7 +23,6 @@ const ok = () => new Response(null, { status: 204 });
 const text = (body: string, status: number) => new Response(body, { status });
 const settle = (index: number, response: Response) => act(async () => { calls[index].resolve(response); await new Promise((r) => setTimeout(r, 0)); });
 const sent = (n: number) => waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(n));
-const posts = () => calls.filter((c) => c.init?.method === "POST");
 
 // SHA-256 of the normalised (lower-case, alphanumeric words) name, written out by hand rather than imported.
 const HASH_PAT = "f137fec8ad73ad1a772d87f01abfaa7f724b548bd904a98faedb8088d727f29f"; // "pat fake"
