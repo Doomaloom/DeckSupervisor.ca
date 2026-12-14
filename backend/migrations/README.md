@@ -425,8 +425,8 @@ ciphertext of a handoff.
 | `0400_custodian_roles.sql` | roles `app_key_custodian` and `app_blob_custodian` (NOLOGIN, NOBYPASSRLS, NOINHERIT) |
 | `0410_workspace_keys.sql` | `workspace_keys` and the key custodian's workspace-key helpers |
 | `0420_handoff_tables.sql` | `handoffs`, `handoff_classes`, `handoff_keys`, `handoff_content`, `handoff_events`, custodian helpers, guard triggers |
-| `0430_short_lived_functions.sql` | `handoff_standing`, the RPCs, `revalidate_handoffs`, `purge_short_lived` |
-| `0440_handoff_invalidation.sql` | ten statement-level invalidation triggers |
+| `0430_short_lived_functions.sql` | `clock_now`, `handoff_standing`, the RPCs, scoped revalidation of handoffs and roster keys, `purge_short_lived` |
+| `0440_handoff_invalidation.sql` | ten deferred row constraint triggers (affected scope only) |
 | `0490_short_lived_grants_policies.sql` | grants, three policies for `authenticated`, function grants, CREATE taken back from the custodians |
 
 ### What the key columns hold and who can read them
@@ -464,20 +464,32 @@ sender is tested on this, never on being signed in. It is `service_role`/owner o
 * `issue_workspace_key(kind, session, class default null, original_at default null)` returns
   `(key_ref, material, expires_at)`. `work_id` is derived: the class id, or the session id for a
   session-level roster; stored with the account. `original_at` is the import or claim time; it may not be
-  in the future nor older than 24 h; expiry is original + 8 h (roster) or + 24 h (pending edits) and
-  must still be in the future. A roster key also records `not_after`, the known end of the caller's
-  access (coverage end). Re-issuing a roster key replaces it (a new import is a new original time);
-  re-issuing a pending-edit key returns the same key with the ORIGINAL deadline.
+  in the future nor older than 24 h for a pending-edit key; for a roster key a supplied time is ignored
+  unless it is earlier than now and then can only shorten the period. Expiry is original + 8 h (roster) or
+  + 24 h (pending edits) and must still be in the future. A roster key also records `not_after`, the known
+  end of the caller's access (coverage end). Issuing is IDEMPOTENT while a live key exists for that
+  account, kind and work, for both kinds: the same key and the same deadline come back, nothing is
+  extended and nothing is replaced (a second tab, a retry, a reload). A new 8 hour period starts only
+  after an explicit `revoke_workspace_keys` for that work, after the loss of authority (below) or after the
+  old key's end. The library must call roster `create` only on an import or a claim, never on open.
 * `release_workspace_key(kind, work_id)`: own account only, `now < least(expires_at, not_after)` on the
-  server clock, not revoked, and the caller holds the work LIVE (checked again at release, since expiry of
-  a designation fires nothing). Every refusal is `42501 not allowed`. Release never extends anything.
-  Expiry is enforced here, so a paused cleanup changes nothing.
+  server clock read AFTER the key row is locked (`clock_now()`, below), not revoked, and the caller holds the
+  work LIVE (checked again at release, since expiry of a designation fires nothing). Every refusal is
+  `42501 not allowed`. Release never extends anything. Expiry is enforced here, so a paused cleanup changes
+  nothing.
 * `revoke_workspace_keys(reason, kind default null, work_id default null)`: reasons `sign_out`,
   `authority_ended`, `coverage_ended`. With no kind it revokes the caller's ROSTER keys only: a pending
   edit key must survive sign-out so the same person can recover it within 24 h (D30). Bytes are zeroed.
-* Loss of authority does not revoke a roster or pending-edit key permanently; release is refused while
-  the caller does not hold the work and works again if they regain it (D30 requires this for pending
-  edits; for rosters it is a decision: see "Decisions").
+* Loss of authority REVOKES the roster keys for that work permanently: the same affected-scope triggers
+  as the handoffs (below) revoke and zero them (unlink or reassignment, a class or session that ends, a
+  replaced or revoked designation, ended coverage, a retired link, an inactive staff record, a ban or an
+  unconfirmed email). Regaining the work needs a NEW issue (a new import or handoff). Pending-edit keys are
+  not touched: release is refused while authority is absent, works again for the same account if it is
+  regained within the original 24 h, and sign-out keeps them. Where nothing fires (a designation that
+  merely reaches its `effective_to`), the live check at release refuses at once and the row is revoked at
+  the next run of `revoke_invalid_handoffs()` or `purge_short_lived()`; until then it reads as live but is
+  unreadable. A key issued by a transaction that began before the loss of authority committed can survive
+  until that run in the same way (it is equally unreadable).
 
 ### Handoffs
 
@@ -493,34 +505,80 @@ before expiry, deletes what it returns); `cancel_handoff(handoff)` (sender or re
 * `expires_at = least(created + 15 min, the earlier known end of either party's access)`; a table check
   refuses more than 15 minutes (16 is rejected) and a claim stamped at or after `expires_at`.
 * `claim_handoff` is one transaction: lock the handoff row (`for update`), test unclaimed, unrevoked,
-  `clock() < expires_at`, recipient = caller, content and key exist, the handoff's shift not cancelled, and
-  `handoff_standing` for BOTH parties at `clock()`; then stamp the claim, delete the key (returned once)
+  `expires_at` not reached, recipient = caller, content and key exist, the handoff's shift not cancelled, and
+  `handoff_standing` for BOTH parties, all at `app_private.clock_now()` read after the row lock is held;
+  then stamp the claim, delete the key (returned once)
   and write the event and audit rows. Two simultaneous claims: the second waits on the row lock and then
   finds it claimed. Defence in depth: the key row is deleted by the claim and `handoffs_no_revival`
   refuses to change `claimed_at`.
-* Invalidation: ten statement-level triggers (coverage_requests status/ended_at, session_instructors
-  account/active, staff_roles revoked, shifts and duties cancelled, sessions supervisor/archived, classes
-  active, staff_identity_links retired, staff active, auth.users ban/confirmation) call
-  `revalidate_handoffs()`, which locks each outstanding handoff and revokes (with a reason) those whose
-  parties no longer hold the work or whose shift is cancelled, and deletes their key and ciphertext. A
-  revoked row never goes back (`handoffs_no_revival`), so reinstatement revives nothing. The live checks at
-  claim and read remain authoritative (a designation that merely expires fires nothing).
-* Bounds: at most 5 outstanding handoffs per sender and 10 per recipient (`54000`), at most 50 classes,
-  ciphertext 1..1 MiB (RPC and table check), 100 active workspace keys per account.
-* `handoff_events` (ids only, scope `handoff_id` and `session_id`, append-only, readable only by its
-  actor) and the audit rows `handoff_prepared`, `handoff_claimed`, `handoff_cancelled` hold no names,
-  reference or payload. A denied claim raises and therefore writes no `claim_denied` row (a raising
-  definer function rolls its writes back); the vocabulary word is kept for a future non-raising path.
-* `purge_short_lived()` (service_role): revalidates, revokes expired unclaimed handoffs ('expired') and
+* Time: `app_private.clock()` is `now()` (the start of the transaction) plus the test offset; a call that
+  waited on a row lock would be judged as of before the wait. `app_private.clock_now()` (this block) is
+  `clock_timestamp()` plus the same offset and is read after the lock in `claim_handoff`,
+  `read_handoff_content`, `issue_handoff_key`, `store_handoff_content`, `release_workspace_key`,
+  `cancel_handoff`, the revalidation and `purge_short_lived`: a claim that began before the expiry and got
+  the lock after it is refused.
+* Invalidation: ten DEFERRED row constraint triggers (coverage_requests status/ended_at,
+  session_instructors account/active/session, staff_roles revoked, shifts and duties cancelled, sessions
+  supervisor/archived, classes active/instructor, staff_identity_links retired, staff active, auth.users
+  ban/confirmation) fire at commit, only when a watched column really changed (`WHEN old distinct from
+  new`; an ORM update of every column does nothing). Each derives the sessions, shifts and accounts the
+  change can affect and calls `revalidate_handoffs(sessions, accounts, shifts)`, which locks only the
+  outstanding handoffs of that scope, by id, and revokes (with a reason, and with no actor on the event: a
+  rule did it) those whose parties no longer hold the work or whose shift is cancelled, deleting their key
+  and ciphertext; and `revalidate_roster_keys` for the roster keys. Lock order: schedule rows first (taken
+  by their own functions), the handoff rows last, by id, the custodian rows after. Because the handoff
+  locks come at commit, after every schedule lock of the transaction, a schedule write can never wait on a
+  handoff while holding something a handoff holder needs: the deadlock of `assign_session_supervisor`
+  against `cancel_duty` is gone, and a write in one centre never waits on another centre's handoff (both
+  tested with two real sessions). Inside one transaction that needs the effect at once, use
+  `SET CONSTRAINTS ALL IMMEDIATE`. The `auth.users` trigger is a different function that swallows any
+  failure so that it can never fail the auth service's own update (the live checks and the scheduled run
+  cover what it missed). A revoked row never goes back (`handoffs_no_revival`), so reinstatement revives
+  nothing. The live checks at claim and read remain authoritative (a designation that merely expires fires
+  nothing).
+* Bounds: at most 5 outstanding handoffs per sender (`54000`, the sender's own count) and 10 per
+  recipient (answered with the same uniform `42501 not allowed` as an ineligible recipient, so the sender
+  cannot learn a colleague's count), at most 50 classes, ciphertext 1..1 MiB (RPC and table check),
+  100 active workspace keys per account.
+* `handoff_events` (ids only, scope `handoff_id` and `session_id`, append-only, readable only by the
+  sender and the recipient of that handoff) and the audit rows `handoff_prepared`, `handoff_claimed`,
+  `handoff_cancelled` hold no names, reference or payload. Events a trigger or the purge writes carry no
+  actor. A denied claim raises and therefore leaves NO trace (a raising definer function rolls its writes
+  back), and the uniform denial is kept; the `claim_denied` word was removed from the vocabulary.
+  **The Go API must therefore log and rate-limit denied claims itself, by account** (never logging the
+  reference), to see and slow guessing.
+* `purge_short_lived()` (service_role): revalidates every handoff and roster key, revokes expired unclaimed handoffs ('expired') and
   drafts without content after 5 minutes, deletes keys and ciphertext of dead handoffs and any ciphertext
   past its `purge_after`, zeroes and then deletes workspace keys (1 hour after their end), and deletes handoff
   rows 24 hours after the earlier of expiry, claim and revocation. It is independent of claims and every
   read re-checks expiry, so correctness never depends on it running.
 
-Tests: `t06_10_catalog` .. `t06_50_bounds_purge` (run by the standard runner), `t06_negative_controls.sh`
-(33 controls), `t06_concurrency.sh` (two real sessions: 50 simultaneous claims at minute 14, a claim
-against a revocation and against the end of coverage in both orders, purge against a claim). Fixture:
-`tests/schema/fixtures/shortlived_world.sql` on top of `schedule_world.sql`.
+Tests: `t06_10_catalog` .. `t06_60_review_fixes` (run by the standard runner), `t06_negative_controls.sh`
+(66 controls, each making a named assertion fail), `t06_concurrency.sh` (real sessions with the lock-queue
+method: 50 simultaneous claims at minute 14; a claim against each of four revocations in both orders;
+the deadlock probe in both orders; an unrelated centre's write; purge against a claim; expiry judged
+after the lock for five functions). Fixture: `tests/schema/fixtures/shortlived_world.sql` on top of
+`schedule_world.sql`.
+
+### What the Go API and the frontend wiring must do
+
+* NEVER connect as the migration owner: it is a member of both custodian roles and so can read keys and
+  ciphertext together. Connect as `service_role` / `authenticated` through the usual path.
+* Schedule `purge_short_lived()` and `revoke_invalid_handoffs()` (for example every minute; correctness
+  does not depend on it, but designation expiry and abandoned drafts are cleaned only by them).
+* One fresh transaction per RPC call (the handoff lock is held to commit), and retry once on `40P01` and
+  `40001`.
+* Never log the reference, key material or content, and keep them out of `pg_stat_statements` and the
+  server log by passing them as bind parameters (and keep statement and parameter logging off for this
+  connection).
+* Log and rate-limit denied claims by account; the database leaves no trace of them (see above).
+* Roster `create` must be called only on an import or a claim (the key is idempotent while it lives and a
+  new period starts only after sign-out, loss of authority or expiry). A handoff `create` maps to
+  `prepare_handoff` then `issue_handoff_key`; `release` maps to `claim_handoff(ref)`, so the wiring must
+  carry the reference to the recipient. No server-side epoch is needed.
+* Residual: the owner role, a superuser, backups, WAL and unvacuumed tuples hold raw keys (zeroed rows
+  leave earlier tuple versions until vacuum). Wrapping the key with a key held outside the database is the
+  stronger design: an open decision for the owner.
 
 Deviations from `docs/swimming-rebuild/schema-contract.md` (section "Block M5-6"):
 
@@ -539,9 +597,15 @@ Deviations from `docs/swimming-rebuild/schema-contract.md` (section "Block M5-6"
    `content_stored_at` were added; revoke reasons `cancelled_by_recipient`, `draft_cleared`, `expired`
    were added.
 6. Ciphertext bound is 1 MiB, not the contract's 10 MiB.
-7. Extra invalidation triggers: sessions, classes, staff_identity_links, staff, auth.users.
+7. Extra invalidation triggers: sessions, classes, staff_identity_links, staff, auth.users; they are
+   deferred constraint triggers (see above), and roster keys are also revoked by them.
 8. `revoke_invalid_handoffs()` (service_role) exposes `revalidate_handoffs`.
 
 Unverified here: that the hosted owner may create a trigger on `auth.users` and `ALTER ... OWNER` to the
 custodian roles (a temporary `grant create` is used and taken back); that GoTrue changes `banned_until`
 through an UPDATE the trigger sees.
+
+Changed in the review round (before merge, so the files were edited in place rather than added as new
+migrations): invalidation became scoped and deferred, expiry reads `clock_now()` after the lock, roster
+issue is idempotent, loss of authority revokes roster keys, trigger-written events have no actor, and
+events are readable by both parties of the handoff.
