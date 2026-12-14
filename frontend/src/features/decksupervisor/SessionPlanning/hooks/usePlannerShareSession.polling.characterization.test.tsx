@@ -164,15 +164,31 @@ describe("what a successful poll applies", () => {
         expect(lastDatasetMarker()).toBe("v1");
     });
 
-    // characterization: current behaviour, see report
-    it("every poll response is applied as-is: the session version is never compared, so an older version replaces a newer one", async () => {
+    // Row 3 fix (revised plan line 157): discard lower-version poll snapshots within the current room generation
+    it("lower-version poll response is discarded: an older version never replaces a newer one", async () => {
         joinedMember();
-        mount();
+        const { result } = mount();
         await flush();
         await respond(0, json({ session: shareSession({ marker: "newer", version: 7 }) }));
         await tick(4000);
         await respond(1, json({ session: shareSession({ marker: "older", version: 3 }) }));
-        expect(setDataset.mock.calls.map((c) => (c[0] as PlannerDataset).sourceFileName)).toEqual(["newer", "older"]);
+        expect(setDataset.mock.calls.map((c) => (c[0] as PlannerDataset).sourceFileName)).toEqual(["newer"]);
+        expect(result.current.shareSession?.version).toBe(7);
+    });
+
+    // Row 3 fix (revised plan line 157): a lower-version poll after a confirmed mutation is also discarded
+    it("a poll started after a mutation that returns a lower version than the mutation applied is discarded", async () => {
+        store.set("plannerShareParticipant:ABC123", "host-1");
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession({ marker: "v1", version: 1 }) }));
+        let saving: Promise<void> = Promise.resolve();
+        act(() => { saving = result.current.saveSharedDetails(); });
+        await act(async () => { calls[1].resolve(json({ session: shareSession({ marker: "v3-saved", version: 3 }) })); await saving; });
+        await tick(4000);
+        await respond(2, json({ session: shareSession({ marker: "stale-v2", version: 2 }) }));
+        expect(lastDatasetMarker()).toBe("v3-saved");
+        expect(result.current.shareSession?.version).toBe(3);
     });
 });
 

@@ -19,6 +19,7 @@ export type RoomPollEpoch = {
     isCurrent: () => boolean;
     writeSequence: () => number;
     hasActiveWrites: () => boolean;
+    appliedVersion: () => number | null;
     recordAppliedVersion: (version: number | undefined) => void;
 };
 
@@ -73,7 +74,20 @@ export function startRoomPoll<T>({ read, versionOf, epoch, onResult, onFailure }
             if (versionOf) {
                 const version = versionOf(result);
                 if (typeof version === "number") {
-                    if (appliedVersion === version && sequence < appliedSequence) {
+                    const currentAppliedVersion = epoch
+                        ? epoch.appliedVersion()
+                        : appliedVersion;
+                    // Drop any lower-version poll in this room generation (revised plan line 157).
+                    if (
+                        currentAppliedVersion !== null &&
+                        version < currentAppliedVersion
+                    ) {
+                        return;
+                    }
+                    if (
+                        currentAppliedVersion === version &&
+                        sequence < appliedSequence
+                    ) {
                         return;
                     }
                     appliedVersion = version;
@@ -164,6 +178,7 @@ export function createRoomSyncCoordinator() {
         isCurrent: target.isCurrent,
         writeSequence: () => target.writeSequence,
         hasActiveWrites: () => target.activeWrites > 0,
+        appliedVersion: () => target.appliedVersion,
         recordAppliedVersion: (version) => {
             if (!target.isCurrent() || typeof version !== "number") {
                 return;
