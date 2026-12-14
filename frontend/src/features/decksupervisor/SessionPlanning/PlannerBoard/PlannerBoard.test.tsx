@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import type { PlannerClass } from "../../../../types/app";
+import type { PlannerClass } from "../../../../types/planner";
 import type { PlannerBoardCourse } from "../utils/plannerPresentation";
 import PlannerBoard from "./PlannerBoard.component";
 

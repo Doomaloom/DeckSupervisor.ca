@@ -1,5 +1,4 @@
-import type {ExportCourse,ExportRegistry} from '../decksupervisor/DeviceExport/services/exportPackage';
-import {studentMatchKey,courseSourceId,matchesKey} from '../decksupervisor/DeviceExport/services/resultRegistry';
+import {studentMatchKey,courseSourceId,matchesKey,type ExportCourse,type ExportRegistry} from './adapters/deviceExport';
 import type {ResultRegistry} from '../../lib/resultsApi';
 export type LocalIdentity={course:ExportCourse;name:string;level:string;matchKey:string;sourceId?:string;enrollmentId?:string;ambiguous?:boolean};
 export async function resolveLocalIdentities(sessionId:string,courses:ExportCourse[],registry:ResultRegistry):Promise<LocalIdentity[]>{

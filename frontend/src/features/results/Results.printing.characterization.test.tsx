@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ResultsView } from "./Results.component";
-import { session, classes, students } from "../decksupervisor/DeviceExport/fixtures";
+import { session, classes, students } from "../../test/deviceExportFixtures";
 import { buildCourses, type ExportCourse } from "../decksupervisor/DeviceExport/services/exportPackage";
 import { courseSourceId, studentMatchKey } from "../decksupervisor/DeviceExport/services/resultRegistry";
 import { installLocalStorage } from "../../test/storage";
@@ -15,10 +15,10 @@ import type { ResultRecord, ResultRegistry, Results } from "../../lib/resultsApi
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn(), popup: vi.fn(), print: vi.fn(), cards: vi.fn() }));
 vi.mock("../decksupervisor/DeviceExport/services/loadExportCourses", () => ({ loadExportCourses: mocks.roster }));
-vi.mock("../../shared/attendance-print/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.popup }));
-vi.mock("../../shared/attendance-print/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
-vi.mock("../../shared/report-cards/reportCards", async (original) => {
-    const real = await original<typeof import("../../shared/report-cards/reportCards")>();
+vi.mock("../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.popup }));
+vi.mock("../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
+vi.mock("../../workflows/swimming/report-cards/reportCards", async (original) => {
+    const real = await original<typeof import("../../workflows/swimming/report-cards/reportCards")>();
     const map = {
         level: "Splash1", images: { outside: "s1-outside.jpg", inside: "s1-inside.jpg" }, fields: { participant: { page: "outside", x: 70, y: 72 } },
         nextLevel: [{ level: "Splash1", page: "outside", x: 36, y: 20 }, { level: "Splash2A", page: "outside", x: 36, y: 24 }],

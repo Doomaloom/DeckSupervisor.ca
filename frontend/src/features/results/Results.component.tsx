@@ -3,23 +3,17 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Card,PageShell,ActionButton,Notice,Select} from '../../general-components';
 import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
 import {useAuth} from '../../app/AuthContext';
-import {useInstructorSession} from '../instructor/session/InstructorSessionContext';
-import {useCsvImportFlow} from '../../app/CsvImportFlowContext';
-import {formatSessionDisplayName} from '../../shared/session/sessionLabels';
 import * as api from '../../lib/resultsApi';
 import {getScopedKey} from '../../lib/storageScope';
-import {loadExportCourses} from '../decksupervisor/DeviceExport/services/loadExportCourses';
-import {loadRegistry,saveRegistry} from '../decksupervisor/DeviceExport/services/exportStorage';
-import {newRegistry,type ExportCourse} from '../decksupervisor/DeviceExport/services/exportPackage';
-import {recoverRegistry,courseSourceId} from '../decksupervisor/DeviceExport/services/resultRegistry';
+import {loadExportCourses,loadRegistry,saveRegistry,newRegistry,recoverRegistry,courseSourceId,type ExportCourse} from './adapters/deviceExport';
 import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,type LocalIdentity} from './identity';
-import {openAttendancePrintWindow} from '../../shared/attendance-print/openAttendancePrintWindow';
+import {openAttendancePrintWindow} from '../../workflows/swimming/print/attendance/openAttendancePrintWindow';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
-import type {AttendancePrintItem,CompletedPrintOptions} from '../../shared/attendance-print/types';
-import {compareStudentNames} from '../decksupervisor/Rosters/utils';
-import {inputClass,selectClass} from '../decksupervisor/Rosters/constants';
+import type {AttendancePrintItem,CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
+import {compareStudentNames} from '../../shared/students/compareStudentNames';
+import {inputClass,selectClass} from '../../shared/components/formStyles';
 import {buildBatch,buildCompletedBatch,buildCompletedClass,buildReportCards,type CompletedClassInput,type PrintBatch} from './completedPrint';
-import {buildReportCardHtml,printReportCards,reportCardMap} from '../../shared/report-cards/reportCards';
+import {buildReportCardHtml,printReportCards,reportCardMap} from '../../workflows/swimming/report-cards/reportCards';
 import {RecordValue,StudentProgressModal} from './StudentProgressModal';
 import {ResultsClassCard,type ClassCardSwimmer} from './ResultsClassCard';
 import {findOddities,planOddityFix,loadIgnoredOddities,saveIgnoredOddities,type FixContext,type FixDirection,type FixPlan,type Oddity} from './oddities';
@@ -28,7 +22,7 @@ import {PrintOptionsModal,defaultPrintChoices,type PrintChoices,type PrintTarget
 import {loadCardAlign} from './cardAlign';
 import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './MarkReportCardModal';
 import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
-import {buildSessionTitle} from '../decksupervisor/Print/utils/printPayloads';
+import {buildSessionTitle} from '../../shared/session/sessionTitle';
 import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
 import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
 import {describeOutcome,hasOutcome,outcomeOf} from './outcomes';
@@ -48,12 +42,6 @@ async function resultsByClass(sessionId:string,classIds:string[],concurrency=4):
 export function SupervisorResults(){
  const {session,loading}=useCurrentSession();const {isGuest,user}=useAuth();
  return <PageShell>{isGuest?<Notice>Guest packages are import-only. Sign in to review submitted results.</Notice>:loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${session.id}`} session={session} supervisor/>:<p>Select a session to view results.</p>}</PageShell>;
-}
-export function InstructorResults(){
- const {session,sessionId,loading,classes}=useInstructorSession();const {user}=useAuth();const {requestCsvFile}=useCsvImportFlow();
- // The same roster upload as the supervisor's, loaded straight into the selected session instead of asking which one.
- const uploadCsv=(done:()=>void)=>{if(!session)return;requestCsvFile({sessionId:session.id,label:formatSessionDisplayName({sessionDay:session.session_day,sessionSeason:session.session_season,sessionYear:session.session_year,startDate:session.start_date,sessionStartTime24:session.session_start_time24??null,sessionEndTime24:session.session_end_time24??null,fallback:'this session'}),onImported:done});};
- return <PageShell>{loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${sessionId}`} ownClassIds={classes.map(c=>c.id)} onUploadCsv={uploadCsv} session={{...session,team_id:null,created_by:'',source_locations:[],instructors:[],session_start_time24:session.session_start_time24??null,session_end_time24:session.session_end_time24??null}}/>:<p>Select an instructor session to view attendance and results.</p>}</PageShell>;
 }
 /** The phone layout (below 768px, the `md` breakpoint); false where the browser cannot tell. */
 function usePhone(){
@@ -200,7 +188,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
    rosters=batch.items;
   }
   const popup=openAttendancePrintWindow(title);if(!popup)throw new Error('Allow popups to print completed sheets.');
-  const {printAttendanceHtml}=await import('../../shared/attendance-print/printAttendanceHtml');
+  const {printAttendanceHtml}=await import('../../workflows/swimming/print/attendance/printAttendanceHtml');
   const result=await printAttendanceHtml({session:buildSessionTitle(session,null),title,rosters},popup);
   if(result.status==='failed')throw result.error;if(result.status==='popup-blocked')throw new Error('Allow popups to print completed sheets.');
  }

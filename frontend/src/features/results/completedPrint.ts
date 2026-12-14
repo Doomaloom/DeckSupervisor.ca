@@ -1,10 +1,10 @@
 import type * as api from '../../lib/resultsApi';
-import type {AttendancePrintItem,CompletedPrintOptions} from '../../shared/attendance-print/types';
+import type {AttendancePrintItem,CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
 import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
 import type {LocalIdentity} from './identity';
 import {CURRENT_CURRICULUM_VERSION,PREVIOUS_CURRICULUM_VERSION,successfulByCurrentSkill,columnSuccesses} from '../../workflows/swimming/curriculum/results/translate';
-import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../shared/attendance-print/completedAttendance';
-import {reportCardMap,reportCardMarks,type ReportCardPrint} from '../../shared/report-cards/reportCards';
+import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../workflows/swimming/print/attendance/completedAttendance';
+import {reportCardMap,reportCardMarks,type ReportCardPrint} from '../../workflows/swimming/report-cards/reportCards';
 import {hasOutcome,outcomeOf} from './outcomes';
 
 export type CompletedSwimmer={enrollmentId:string;local?:LocalIdentity};

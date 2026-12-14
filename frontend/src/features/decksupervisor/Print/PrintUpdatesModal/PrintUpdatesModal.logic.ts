@@ -6,7 +6,7 @@ import { loadUploadedPrintRosters } from "../../../../lib/rosterPrintUpdates";
 
 import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/rosterPrintUpdates";
 
-import { openAttendancePrintWindow } from "../../../../shared/attendance-print/openAttendancePrintWindow";
+import { openAttendancePrintWindow } from "../../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 
 import { buildUpdatePrintItems } from "../services/updatePrintRosters";
 
@@ -107,7 +107,7 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
         }
         setBusy(true);
         try {
-            const { printAttendanceHtml } = await import("../../../../shared/attendance-print/printAttendanceHtml");
+            const { printAttendanceHtml } = await import("../../../../workflows/swimming/print/attendance/printAttendanceHtml");
             const result = await printAttendanceHtml({ session: sessionTitle, title: "Print Updates", rosters }, printWindow);
             if (result.status === "failed") throw result.error;
             if (result.status !== "printed") throw new Error("Printing did not start. These classes remain queued.");

@@ -6,22 +6,22 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {webcrypto} from 'node:crypto';
 import {ResultsView} from './Results.component';
 import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
-import {session,classes,students} from '../decksupervisor/DeviceExport/fixtures';
+import {session,classes,students} from '../../test/deviceExportFixtures';
 import {buildCourses,type ExportCourse} from '../decksupervisor/DeviceExport/services/exportPackage';
 import {loadRegistry} from '../decksupervisor/DeviceExport/services/exportStorage';
 import {courseSourceId,studentMatchKey} from '../decksupervisor/DeviceExport/services/resultRegistry';
 import {installLocalStorage} from '../../test/storage';
 import {setStorageScope} from '../../lib/storageScope';
-import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../shared/attendance-print/completedAttendance';
+import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../workflows/swimming/print/attendance/completedAttendance';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {ResultRecord,ResultRegistry,Results,ResultGrant} from '../../lib/resultsApi';
 
 const mocks=vi.hoisted(()=>({roster:vi.fn(),popup:vi.fn(),print:vi.fn(),cards:vi.fn()}));
 vi.mock('../decksupervisor/DeviceExport/services/loadExportCourses',()=>({loadExportCourses:mocks.roster}));
-vi.mock('../../shared/attendance-print/openAttendancePrintWindow',()=>({openAttendancePrintWindow:mocks.popup}));
-vi.mock('../../shared/attendance-print/printAttendanceHtml',()=>({printAttendanceHtml:mocks.print}));
+vi.mock('../../workflows/swimming/print/attendance/openAttendancePrintWindow',()=>({openAttendancePrintWindow:mocks.popup}));
+vi.mock('../../workflows/swimming/print/attendance/printAttendanceHtml',()=>({printAttendanceHtml:mocks.print}));
 // Report cards use the real page builder with one synthetic card map; only the print dialog is replaced.
-vi.mock('../../shared/report-cards/reportCards',async original=>{const real=await original<typeof import('../../shared/report-cards/reportCards')>();
+vi.mock('../../workflows/swimming/report-cards/reportCards',async original=>{const real=await original<typeof import('../../workflows/swimming/report-cards/reportCards')>();
  const map={level:'Splash1',images:{outside:'s1-outside.jpg',inside:'s1-inside.jpg'},fields:{participant:{page:'outside',x:70,y:72}},nextLevel:[{level:'Splash1',page:'outside',x:36,y:20},{level:'Splash2A',page:'outside',x:36,y:24}],criteria:{'Splash1:1:1':{page:'inside',x:4,y:13}}};
  return {...real,reportCardMap:(id:string)=>id==='Splash1'?map:undefined,printReportCards:mocks.cards};});
 

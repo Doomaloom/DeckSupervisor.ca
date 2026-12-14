@@ -43,11 +43,11 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
 
                 if (marking || interleaved) {
                     const { buildCombinedSkillMarkingDocument } = await import(
-                        "../../../../shared/attendance-print/buildSkillMarkingDocument"
+                        "../../../../workflows/swimming/print/attendance/buildSkillMarkingDocument"
                     );
                     const { loadMarkingStudents } = await import("../loadMarkingStudents");
                     const buildDocument = interleaved
-                        ? (await import("../../../../shared/attendance-print/buildLessonPlanMarkingDocument")).buildLessonPlanMarkingDocument
+                        ? (await import("../../../../workflows/swimming/print/attendance/buildLessonPlanMarkingDocument")).buildLessonPlanMarkingDocument
                         : buildCombinedSkillMarkingDocument;
                     const prepared = buildDocument(session, saved.map((entry) => ({
                         ...entry, students: loadMarkingStudents(session, entry.course),
@@ -58,7 +58,7 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
                     return;
                 }
                 const { generateCombinedLessonPlanPdf, generateLessonPlanPdf } =
-                    await import("../../../../shared/pdf/lessonPlan/generateLessonPlanPdf");
+                    await import("../../../../workflows/swimming/print/lesson-plan/generateLessonPlanPdf");
                 const pdf = combined
                     ? await generateCombinedLessonPlanPdf(session, saved)
                     : await generateLessonPlanPdf(session, saved[0].course, saved[0].plan);
@@ -92,7 +92,7 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
             }
             try {
                 const { printPreparedAttendanceDocument } = await import(
-                    "../../../../shared/attendance-print/printAttendanceHtml"
+                    "../../../../workflows/swimming/print/attendance/printAttendanceHtml"
                 );
                 await printPreparedAttendanceDocument(printDocument, target);
             } catch (cause) {

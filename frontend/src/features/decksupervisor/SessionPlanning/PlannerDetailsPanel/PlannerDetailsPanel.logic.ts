@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { PlannerCallRecordUpdate, PlannerClass, PlannerClassMoveType, PlannerClassStatus, PlannerDataset, PlannerParticipant } from "../../../../types/app";
+import type { PlannerCallRecordUpdate, PlannerClass, PlannerClassMoveType, PlannerClassStatus, PlannerDataset, PlannerParticipant } from "../../../../types/planner";
 
 import { getPlannerMoveTargetLabel, type PlannerAlternativeGroups } from "../../../../lib/sessionPlanner";
 

@@ -8,8 +8,8 @@ import type { ClassRoster } from "../../../../types/app";
 import { usePrintUpdatesModalLogic } from "./PrintUpdatesModal.logic";
 
 const m = vi.hoisted(() => ({ events: [] as string[], open: vi.fn(), print: vi.fn() }));
-vi.mock("../../../../shared/attendance-print/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: m.open }));
-vi.mock("../../../../shared/attendance-print/printAttendanceHtml", () => ({ printAttendanceHtml: m.print }));
+vi.mock("../../../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: m.open }));
+vi.mock("../../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: m.print }));
 
 type Call = { url: string; init: RequestInit & { body?: string } };
 let calls: Call[];

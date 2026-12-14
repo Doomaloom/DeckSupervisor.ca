@@ -5,7 +5,8 @@ import { getCustomRosterDayKey, getCustomRostersForDay, getScheduleForDay, getSt
 import { getStorageScope } from "../../../../lib/storageScope";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import { isMiniSessionDay } from "../../../../shared/session/sessionDays";
-import { formatMiniSessionTitle, formatSessionDisplayName, } from "../../../../shared/session/sessionLabels";
+import { buildSessionTitle } from "../../../../shared/session/sessionTitle";
+export { buildSessionTitle };
 import type { CustomRoster, ExtractedClass, FormatOptions, } from "../../../../types/app";
 import { buildCustomRosterGroups, buildRosterGroups, } from "../../Rosters/utils";
 import { getCapacity } from "../../Schematic/utils/capacity";
@@ -168,33 +169,6 @@ export const formatMonthDay = (value: string) => {
         day: "numeric",
     });
 };
-
-export function buildSessionTitle(
-    session: SessionRecord | null,
-    selectedDay: string | null,
-    term?: CurrentTerm | null,
-) {
-    const miniSessionTitle = formatMiniSessionTitle(
-        selectedDay || session?.session_day,
-        session?.session_year,
-        session?.start_date,
-    );
-    if (miniSessionTitle) {
-        return miniSessionTitle;
-    }
-    return formatSessionDisplayName({
-        sessionDay: session?.session_day,
-        dayOverride: selectedDay,
-        includeDay: false,
-        sessionSeason: session?.session_season,
-        sessionYear: session?.session_year,
-        startDate: session?.start_date,
-        termSeason: term?.season,
-        termYear: term?.year,
-        includeTimeRange: false,
-        fallback: "Session",
-    });
-}
 
 export function buildDateRangeLabel(session: SessionRecord | null) {
     if (session?.start_date && session?.end_date) {

@@ -1,4 +1,4 @@
-import { touchInputClass, touchSelectClass } from "../constants";
+import { touchInputClass, touchSelectClass } from "../../../../shared/components/formStyles";
 
 type RosterFiltersBarProps = {
     instructorOptions: string[];

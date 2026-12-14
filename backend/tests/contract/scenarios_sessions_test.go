@@ -367,40 +367,42 @@ func sessDeleteScenarios() []Scenario {
 // panic and closes the connection without any response. After authentication
 // (and, for create and update, the profile lookup) nothing else is called.
 func TestSessionsNullBodyAbortsConnection(t *testing.T) {
-	for _, c := range []struct {
-		name, method, path string
-		wantOps            []string
-	}{
-		{"create", "POST", "/api/sessions", []string{"GET /auth/v1/user", "GET /rest/v1/profiles"}},
-		{"update", "PATCH", "/api/sessions/" + sessSID, []string{"GET /auth/v1/user", "GET /rest/v1/profiles"}},
-		{"share", "POST", "/api/session-shares", []string{"GET /auth/v1/user"}},
-	} {
-		c := c
-		t.Run(c.name, func(t *testing.T) {
-			fake := NewFake(t)
-			sessUp(sessAuth, sessProfile)(fake)
-			target := StartCurrentTarget(t, fake)
-			vars := sessionVars()
-			req, err := http.NewRequest(c.method, target.BaseURL()+c.path, strings.NewReader("null"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			req.Header.Set("Cookie", expand(sessCookieHeader, "", vars))
-			req.Header.Set("Content-Type", "application/json")
-			resp, err := newClient(nil).Do(req)
-			if err == nil {
-				resp.Body.Close()
-				t.Fatalf("got status %d, want the connection to be closed without a response", resp.StatusCode)
-			}
-			var got []string
-			for _, op := range fake.Ops() {
-				got = append(got, op.Method+" "+op.Path)
-			}
-			if strings.Join(got, "|") != strings.Join(c.wantOps, "|") {
-				t.Fatalf("upstream calls %v, want %v", got, c.wantOps)
-			}
-		})
-	}
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		for _, c := range []struct {
+			name, method, path string
+			wantOps            []string
+		}{
+			{"create", "POST", "/api/sessions", []string{"GET /auth/v1/user", "GET /rest/v1/profiles"}},
+			{"update", "PATCH", "/api/sessions/" + sessSID, []string{"GET /auth/v1/user", "GET /rest/v1/profiles"}},
+			{"share", "POST", "/api/session-shares", []string{"GET /auth/v1/user"}},
+		} {
+			c := c
+			t.Run(c.name, func(t *testing.T) {
+				fake := NewFake(t)
+				sessUp(sessAuth, sessProfile)(fake)
+				target := tg.Factory(t, fake)
+				vars := sessionVars()
+				req, err := http.NewRequest(c.method, target.BaseURL()+c.path, strings.NewReader("null"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Header.Set("Cookie", expand(sessCookieHeader, "", vars))
+				req.Header.Set("Content-Type", "application/json")
+				resp, err := newClient(nil).Do(req)
+				if err == nil {
+					resp.Body.Close()
+					globalFrozen.fatal(t, "TestSessionsNullBodyAbortsConnection", tg.Name, "got status %d, want the connection to be closed without a response", resp.StatusCode)
+				}
+				var got []string
+				for _, op := range fake.Ops() {
+					got = append(got, op.Method+" "+op.Path)
+				}
+				if strings.Join(got, "|") != strings.Join(c.wantOps, "|") {
+					t.Fatalf("upstream calls %v, want %v", got, c.wantOps)
+				}
+			})
+		}
+	})
 }
 
 // ---- wrong verbs, through the production-shaped handler ----

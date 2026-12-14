@@ -1,9 +1,9 @@
 import {useEffect,useRef,useState,type KeyboardEvent} from 'react';
 import {XMarkIcon} from '@heroicons/react/24/outline';
 import {ActionButton} from '../../general-components';
-import {selectClass} from '../decksupervisor/Rosters/constants';
-import type {CompletedPrintOptions} from '../../shared/attendance-print/types';
-import type {ReportCardAlign,ReportCardPaper} from '../../shared/report-cards/reportCards';
+import {selectClass} from '../../shared/components/formStyles';
+import type {CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
+import type {ReportCardAlign,ReportCardPaper} from '../../workflows/swimming/report-cards/reportCards';
 import {loadCardAlign,noCardAlign,saveCardAlign} from './cardAlign';
 
 export type PrintTab='report'|'attendance';

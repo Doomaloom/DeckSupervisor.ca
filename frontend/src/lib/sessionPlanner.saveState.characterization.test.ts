@@ -1,6 +1,6 @@
 // Characterization tests: pin CURRENT planner save-state v1 (build, serialise, parse, apply).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlannerDataset } from "../types/app";
+import type { PlannerDataset } from "../types/planner";
 import {
     applyPlannerSaveState,
     buildPlannerSaveState,

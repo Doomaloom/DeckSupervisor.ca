@@ -1,4 +1,4 @@
-import { inputClass, touchInputClass, touchSelectClass } from "../constants";
+import { inputClass, touchInputClass, touchSelectClass } from "../../../../shared/components/formStyles";
 
 import type { FullTimeRequestReason } from "../types";
 

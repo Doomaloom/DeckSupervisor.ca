@@ -2,7 +2,7 @@ import { webcrypto } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { setStorageScope } from "../../../../lib/storageScope";
 import { installLocalStorage } from "../../../../test/storage";
-import { classes, session, students } from "../fixtures";
+import { classes, session, students } from "../../../../test/deviceExportFixtures";
 import { buildCourses, buildPackage, newRegistry } from "./exportPackage";
 import { loadRegistry, restoreRegistry, saveRegistry } from "./exportStorage";
 beforeEach(() => {

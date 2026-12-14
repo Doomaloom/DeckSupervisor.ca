@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {webcrypto} from 'node:crypto';
 import {ResultsView} from './Results.component';
-import {session} from '../decksupervisor/DeviceExport/fixtures';
+import {session} from '../../test/deviceExportFixtures';
 import {installLocalStorage} from '../../test/storage';
 import {setStorageScope} from '../../lib/storageScope';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';

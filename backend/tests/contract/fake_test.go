@@ -121,18 +121,22 @@ func (f *Fake) Vars() map[string]string {
 	return out
 }
 
-// Env points the backend's Supabase configuration at this fake. It uses
-// t.Setenv, so tests that call it cannot run in parallel.
-func (f *Fake) Env(t *testing.T) {
-	t.Helper()
-	t.Setenv("SUPABASE_URL", f.server.URL)
-	t.Setenv("SUPABASE_ANON_KEY", fakeAnonKey)
-	t.Setenv("VITE_SUPABASE_ANON_KEY", "")
-	t.Setenv("SUPABASE_SERVICE_ROLE_KEY", fakeServiceKey)
-	t.Setenv("SUPABASE_SERVICE_KEY", "")
-	for name, value := range f.Overrides {
-		t.Setenv(name, value)
+// EnvMap is the complete environment of the server under test: this fake's
+// location and placeholder credentials, then Overrides. A key with an empty
+// value is set and empty. Targets give the server exactly this (plus what they
+// need to run), so nothing leaks in from the test process.
+func (f *Fake) EnvMap() map[string]string {
+	env := map[string]string{
+		"SUPABASE_URL":              f.server.URL,
+		"SUPABASE_ANON_KEY":         fakeAnonKey,
+		"VITE_SUPABASE_ANON_KEY":    "",
+		"SUPABASE_SERVICE_ROLE_KEY": fakeServiceKey,
+		"SUPABASE_SERVICE_KEY":      "",
 	}
+	for name, value := range f.Overrides {
+		env[name] = value
+	}
+	return env
 }
 
 func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,6 @@
 import { formatLevelName } from "../../../../shared/levels/formatLevelName";
-import { levelOptionGroups, touchSelectClass } from "../constants";
+import { touchSelectClass } from "../../../../shared/components/formStyles";
+import { levelOptionGroups } from "../../../../shared/levels/levelOptions";
 
 type LevelSelectProps = {
     value: string;

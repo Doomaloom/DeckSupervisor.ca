@@ -2,7 +2,7 @@ import { webcrypto } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { classes, session, students } from "../fixtures";
+import { classes, session, students } from "../../../../test/deviceExportFixtures";
 import { buildCourses, buildPackage, newRegistry, parseDates, readRegistry, startTime, suggestDates, } from "./exportPackage";
 
 beforeEach(() => {

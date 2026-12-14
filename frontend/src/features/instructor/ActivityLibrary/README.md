@@ -95,7 +95,7 @@ transcriptions.
 Run from `frontend`:
 
 ```sh
-npm run test:run -- src/features/activity-library src/features/instructor/LessonPlans/LessonPlans.test.tsx src/features/instructor/session/InstructorSession.test.tsx src/features/instructor/InstructorLayout/InstructorLayout.test.tsx src/shared/pdf/lessonPlan/LessonPlanDocument.test.ts
+npm run test:run -- src/features/activity-library src/features/instructor/LessonPlans/LessonPlans.test.tsx src/features/instructor/session/InstructorSession.test.tsx src/features/instructor/InstructorLayout/InstructorLayout.test.tsx src/workflows/swimming/print/lesson-plan/LessonPlanDocument.test.ts
 node scripts/test-activity-library-browser.mjs /tmp/activity-library-qa
 npm run build
 ```

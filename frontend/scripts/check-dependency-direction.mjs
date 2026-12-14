@@ -7,6 +7,9 @@
  *
  *   neutral-to-feature     shared/, lib/, types/, state/  ->  features/, workflows/        (enforced)
  *   neutral-ui-to-feature  components/, general-components/ -> features/, workflows/       (enforced)
+ *   workflow-to-feature    workflows/ importing features/                                  (enforced)
+ *   results-domain         non-test files of features/results importing features/decksupervisor or
+ *                          features/instructor, except the one allowed adapter path               (enforced)
  *   cross-workspace        features/{decksupervisor,instructor,results} importing each other (informational)
  *   app-import             anything outside app/ importing app/                            (informational)
  *
@@ -32,6 +35,10 @@ const NEUTRAL = new Set(["shared", "lib", "types", "state"]);
 const NEUTRAL_UI = new Set(["components", "general-components"]);
 const FEATURE_AREAS = new Set(["features", "workflows"]);
 const WORKSPACES = new Set(["decksupervisor", "instructor", "results"]);
+// The only file in the Results module that may import supervisor code, and the only place it may import from.
+const RESULTS_ADAPTER_FILE = "features/results/adapters/deviceExport.ts";
+const RESULTS_ADAPTER_TARGET_PREFIX = "features/decksupervisor/DeviceExport/services/";
+const isTestFile = (relPath) => /\.test\.tsx?$/.test(relPath);
 
 const RULES = [
     {
@@ -45,6 +52,24 @@ const RULES = [
         title: "neutral UI (components/, general-components/) importing features/ or workflows/",
         enforced: true,
         test: (f, t) => NEUTRAL_UI.has(f.area) && FEATURE_AREAS.has(t.area),
+    },
+    {
+        id: "workflow-to-feature",
+        title: "workflows/ importing features/",
+        enforced: true,
+        test: (f, t) => f.area === "workflows" && t.area === "features",
+    },
+    {
+        id: "results-domain",
+        title: "Results (non-test) importing supervisor or instructor features other than through the Device Export adapter",
+        enforced: true,
+        test: (f, t, e) =>
+            f.area === "features" &&
+            f.workspace === "results" &&
+            !isTestFile(e.from) &&
+            t.area === "features" &&
+            (t.workspace === "decksupervisor" || t.workspace === "instructor") &&
+            !(e.from === RESULTS_ADAPTER_FILE && e.to.startsWith(RESULTS_ADAPTER_TARGET_PREFIX)),
     },
     {
         id: "cross-workspace",
@@ -266,7 +291,7 @@ function analyse(rootDir) {
         const f = describe(e.from);
         const t = describe(e.to);
         for (const rule of RULES) {
-            if (rule.test(f, t)) result[rule.id].push(key);
+            if (rule.test(f, t, e)) result[rule.id].push(key);
         }
     }
     return { fileCount: sourceFiles.length, edgeCount: edges.size, rules: result, unresolved: [...new Set(unresolved)].sort() };

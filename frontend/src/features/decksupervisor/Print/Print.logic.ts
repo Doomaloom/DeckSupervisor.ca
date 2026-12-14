@@ -20,7 +20,7 @@ import { applySavedLevelEditsToStoredRoster } from "../../../lib/rosterEditsApi"
 
 import { showAppNotice } from "../../../lib/appNotice";
 
-import { openAttendancePrintWindow } from "../../../shared/attendance-print/openAttendancePrintWindow";
+import { openAttendancePrintWindow } from "../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 
 import { buildAttendancePrintItems, buildCustomRosterGroups, buildRosterGroups, } from "../Rosters/utils";
 
@@ -897,7 +897,7 @@ export function usePrintLogic() {
                 )
             );
             const { printAttendanceHtml } = await import(
-                "../../../shared/attendance-print/printAttendanceHtml"
+                "../../../workflows/swimming/print/attendance/printAttendanceHtml"
             );
             const result = await printAttendanceHtml(
                 { session: sessionTitle, title: "Instructor Sheets", rosters },
@@ -980,7 +980,7 @@ export function usePrintLogic() {
                 buildAttendancePrintItems(roster)
             );
             const { printAttendanceHtml } = await import(
-                "../../../shared/attendance-print/printAttendanceHtml"
+                "../../../workflows/swimming/print/attendance/printAttendanceHtml"
             );
             const result = await printAttendanceHtml(
                 {
@@ -1258,7 +1258,7 @@ export function usePrintLogic() {
                 filename: "masterlist.pdf",
             });
             const { printAttendanceHtml } = await import(
-                "../../../shared/attendance-print/printAttendanceHtml"
+                "../../../workflows/swimming/print/attendance/printAttendanceHtml"
             );
             const attendanceResult = await printAttendanceHtml(
                 {

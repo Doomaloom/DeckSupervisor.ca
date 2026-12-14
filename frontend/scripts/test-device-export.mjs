@@ -13,7 +13,7 @@ const output = resolve(
 await mkdir(output, { recursive: true });
 const fixtureJS = await transform(
     await readFile(
-        resolve(root, "src/features/decksupervisor/DeviceExport/fixtures.ts"),
+        resolve(root, "src/test/deviceExportFixtures.ts"),
         "utf8",
     ),
     { loader: "ts", format: "esm" },
