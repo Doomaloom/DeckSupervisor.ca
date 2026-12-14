@@ -203,14 +203,15 @@ describe("Current Session Term and Current Team boxes (full-time)", () => {
     it("a part-time caller never sees the team box, yet the shell side requests the team list: two GETs, four once a first team is adopted", async () => {
         const empty = installFetch({ "/api/teams/current": { teams: [] } });
         const view = renderShell("/", auth.partTime());
-        await waitFor(() => expect(empty.calls).toHaveLength(2));
+        // F5: the shell's two hook instances share one request (was two GETs, four once a first team is adopted)
+        await waitFor(() => expect(empty.calls).toHaveLength(1));
         expect(screen.queryByRole("heading", { name: "Current Team" })).toBeNull();
-        expect(empty.calls).toEqual(Array(2).fill({ method: "GET", path: "/api/teams/current", body: undefined }));
+        expect(empty.calls).toEqual(Array(1).fill({ method: "GET", path: "/api/teams/current", body: undefined }));
         view.unmount();
         sessionStorage.clear();
         const full = installFetch({ "/api/teams/current": teams });
         renderShell("/", auth.partTime());
-        await waitFor(() => expect(full.calls).toHaveLength(4));
+        await waitFor(() => expect(full.calls).toHaveLength(2));
         expect(full.calls.every((c) => c.method === "GET" && c.path === "/api/teams/current")).toBe(true);
         expect(sessionStorage.getItem("cob:guest:currentTeamId")).toBe("team-a");
     });

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "../../../app/AuthContext";
 
-import { createSessionShare, createTeam, createTeamInvite, fetchMemberTeams, fetchMySessions, fetchOwnedTeams, fetchTeamDetails, fetchTeamMembers, removeTeamMember, revokeTeamInvite, updateTeam } from "../../../lib/serverApi";
+import { createSessionShare, createTeam, createTeamInvite, fetchMySessions, removeTeamMember, revokeTeamInvite, updateTeam } from "../../../lib/serverApi";
+
+import { invalidateTeams, readMemberTeams, readOwnedTeams, readTeamDetails, readTeamMembers } from "../../../state/api/teams";
 
 import { getTorontoDate } from "../../../lib/torontoDate";
 
@@ -33,8 +35,13 @@ export function useTeamLogic() {
         if (!user || accountType !== "full_time") {
             return;
         }
+        // A late answer (another account signed in, the page closed) is never applied.
+        let active = true;
         const loadTeams = async () => {
-            const response = await fetchOwnedTeams();
+            const response = await readOwnedTeams(user.id);
+            if (!active) {
+                return;
+            }
             const rows = (response.teams ?? []) as TeamEntry[];
             setTeams(rows);
             if (rows.length === 0) {
@@ -53,14 +60,21 @@ export function useTeamLogic() {
             }
         };
         void loadTeams();
+        return () => {
+            active = false;
+        };
     }, [accountType, activeTeamId, user]);
 
     useEffect(() => {
         if (!user || accountType === "full_time") {
             return;
         }
+        let active = true;
         const loadMemberTeams = async () => {
-            const response = await fetchMemberTeams();
+            const response = await readMemberTeams(user.id);
+            if (!active) {
+                return;
+            }
             const rows = (response.teams ?? []) as {
                 team_id: string;
                 teams: TeamEntry | null;
@@ -72,22 +86,35 @@ export function useTeamLogic() {
         };
         const loadSessions = async () => {
             const response = await fetchMySessions();
+            if (!active) {
+                return;
+            }
             setUserSessions((response.sessions ?? []) as SessionEntry[]);
         };
         void loadMemberTeams();
         void loadSessions();
+        return () => {
+            active = false;
+        };
     }, [accountType, user]);
 
     useEffect(() => {
         if (!activeTeamId || !user || accountType !== "full_time") {
             return;
         }
+        let active = true;
         const loadTeamDetails = async () => {
-            const response = await fetchTeamDetails(activeTeamId);
+            const response = await readTeamDetails(user.id, activeTeamId);
+            if (!active) {
+                return;
+            }
             setInvites((response.invites ?? []) as InviteEntry[]);
             setMembers((response.members ?? []) as MemberEntry[]);
         };
         void loadTeamDetails();
+        return () => {
+            active = false;
+        };
     }, [accountType, activeTeamId, user]);
 
     useEffect(() => {
@@ -124,14 +151,21 @@ export function useTeamLogic() {
             return;
         }
         const teamId = session.team_id;
+        let active = true;
         const loadMembers = async () => {
-            const response = await fetchTeamMembers(teamId);
+            const response = await readTeamMembers(user.id, teamId);
+            if (!active) {
+                return;
+            }
             const rows = (response.members ?? []) as MemberEntry[];
             setShareMembers(
                 rows.filter((member) => member.user_id !== user.id),
             );
         };
         void loadMembers();
+        return () => {
+            active = false;
+        };
     }, [accountType, shareSessionId, shareableSessions, user]);
 
     const handleCreateTeam = async () => {
@@ -150,6 +184,8 @@ export function useTeamLogic() {
                 available_locations: locations,
             });
             const data = response.team as TeamEntry | undefined;
+            // Plan F5: team lists everywhere (every useCurrentTeam) reload after a created team.
+            invalidateTeams(user.id, "teams/current", "teams/owned");
             if (data) {
                 setTeams((current) => [...current, data]);
                 setActiveTeamId(data.id);
@@ -171,6 +207,9 @@ export function useTeamLogic() {
         setMessage("");
         try {
             const response = await createTeamInvite(activeTeamId, profile.id);
+            if (user) {
+                invalidateTeams(user.id, "teams/details");
+            }
             const data = response.invite;
             if (data) {
                 setInvites((current) => [...current, data]);
@@ -191,6 +230,9 @@ export function useTeamLogic() {
         setMessage("");
         try {
             await revokeTeamInvite(invite.id);
+            if (user) {
+                invalidateTeams(user.id, "teams/details");
+            }
             setInvites((current) =>
                 current.filter((item) => item.id !== invite.id)
             );
@@ -217,6 +259,9 @@ export function useTeamLogic() {
         setMessage("");
         try {
             await updateTeam(activeTeamId, { available_locations: locations });
+            if (user) {
+                invalidateTeams(user.id, "teams/current", "teams/owned");
+            }
             setTeams((current) =>
                 current.map((team) =>
                     team.id === activeTeamId
@@ -270,6 +315,9 @@ export function useTeamLogic() {
         setLoading(true);
         try {
             await removeTeamMember(activeTeamId, member.user_id);
+            if (user) {
+                invalidateTeams(user.id, "teams/details", "teams/members", "teams/current");
+            }
             setMembers((current) =>
                 current.filter((item) => item.user_id !== member.user_id)
             );

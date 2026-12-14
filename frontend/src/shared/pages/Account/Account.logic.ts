@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "../../../app/AuthContext";
 
-import { acceptTeamInvite, declineTeamInvite, fetchAccountData, } from "../../../lib/serverApi";
+import { acceptTeamInvite, declineTeamInvite } from "../../../lib/serverApi";
+
+import { invalidateAccountData, readAccountData } from "../../../state/api/account";
+
+import { invalidateTeams } from "../../../state/api/teams";
 
 type InviteEntry = {
     id: string;
@@ -27,6 +31,8 @@ export function useAccountLogic() {
     const [invites, setInvites] = useState<InviteEntry[]>([]);
     const [memberships, setMemberships] = useState<MembershipEntry[]>([]);
     const [loading, setLoading] = useState(false);
+    const signedInUserId = useRef<string | null>(null);
+    signedInUserId.current = user?.id ?? null;
 
     useEffect(() => {
         setFirstName(profile?.first_name ?? "");
@@ -38,12 +44,20 @@ export function useAccountLogic() {
         if (!user) {
             return;
         }
+        // A late answer (another account signed in, or the page closed) is never shown.
+        let active = true;
         const loadData = async () => {
-            const data = await fetchAccountData();
+            const data = await readAccountData(user.id);
+            if (!active) {
+                return;
+            }
             setInvites(data.invites ?? []);
             setMemberships(data.memberships ?? []);
         };
         void loadData();
+        return () => {
+            active = false;
+        };
     }, [user]);
 
     const handleSaveProfile = async () => {
@@ -77,7 +91,15 @@ export function useAccountLogic() {
         setInviteError("");
         try {
             await acceptTeamInvite(invite.id);
-            const data = await fetchAccountData();
+            // Plan F5: refresh invitations, membership and permissions after the change, once.
+            // The account read starts fresh (it never joins a read that began before the write)
+            // and the current-team lists everywhere reload.
+            invalidateAccountData(user.id);
+            invalidateTeams(user.id, "teams/current");
+            const data = await readAccountData(user.id, { fresh: true });
+            if (signedInUserId.current !== user.id) {
+                return;
+            }
             setInvites(data.invites ?? []);
             setMemberships(data.memberships ?? []);
         } catch (error) {
@@ -96,6 +118,9 @@ export function useAccountLogic() {
         setLoading(true);
         try {
             await declineTeamInvite(invite.id);
+            if (user) {
+                invalidateAccountData(user.id);
+            }
             setInvites((current) =>
                 current.filter((item) => item.id !== invite.id)
             );
