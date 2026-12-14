@@ -149,7 +149,7 @@ as $$
       where s.id = p_session
         and d.designation_id = app_private.is_designated_supervisor(p_account, s.program_id, p_at)
         and coalesce(p_at, app_private.clock())
-              <@ app_private.coverage_window(sh.starts_at, sh.ends_at, sh.starts_at)
+              <@ app_private.coverage_window(sh.starts_at, sh.ends_at, '-infinity'::timestamptz)
         and exists (select 1 from public.meetings m join public.classes c on c.id = m.class_id
                     where m.shift_id = sh.id and c.session_id = p_session))
     or exists (

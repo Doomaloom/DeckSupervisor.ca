@@ -187,3 +187,20 @@ exception when others then
   get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
   return v_state || ':' || v_msg;
 end $$;
+
+-- Convenience for assertions (definer, so any persona may call them; they read as the owner).
+-- can(): the privileged can_open entry point for account number n at the current clock().
+create function t_sched.can(p_acct integer, p_kind text, p_id uuid) returns boolean language sql security definer set search_path = pg_catalog as
+$$ select app_private.can_open(('00000000-0000-0000-0001-' || lpad(p_acct::text, 12, '0'))::uuid, p_kind, p_id, null) $$;
+-- opens(): the codes of every class account number n can open right now, comma separated.
+create function t_sched.opens(p_acct integer) returns text language sql security definer set search_path = pg_catalog as
+$$ select coalesce(string_agg(c.code, ',' order by c.code), '') from public.classes c
+   where app_private.can_open_class(('00000000-0000-0000-0001-' || lpad(p_acct::text, 12, '0'))::uuid, c.id, null) $$;
+-- sup(): the supervisor tools of session S? for account number n right now.
+create function t_sched.sup(p_acct integer, p_session uuid) returns boolean language sql security definer set search_path = pg_catalog as
+$$ select app_private.can_open_supervisor(('00000000-0000-0000-0001-' || lpad(p_acct::text, 12, '0'))::uuid, p_session, null) $$;
+-- ver(): the stored version of a request saved under key p_key in t_support.ids.
+create function t_sched.ver(p_key text) returns integer language sql security definer set search_path = pg_catalog as
+$$ select version from public.coverage_requests where id = (select v from t_support.ids where k = p_key) $$;
+create function t_sched.st(p_key text) returns text language sql security definer set search_path = pg_catalog as
+$$ select status from public.coverage_requests where id = (select v from t_support.ids where k = p_key) $$;
