@@ -9,10 +9,15 @@ Matching is by stable id only: provider + subject = account id, exactly as the f
 driver never looks at names or emails and never reads the old database. The schema decides
 (applied / unchanged / held:<reason>) and is the only writer.
 
-Resumable and idempotent: the run digest is the SHA-256 of the input bytes; the driver keeps a
-small state file (run id, digest, rows done). A restart closes a stale run it finds there as
-'interrupted' and begins a new run; rows already linked answer 'unchanged', held rows are held
-again without a second hold row, so a rerun converges and a replay changes nothing.
+Resumable and idempotent: the run digest is the SHA-256 of the input bytes. begin_identity_import
+resumes the open run of the same digest (so a driver that was killed and lost its state file finds
+its run again) and refuses a different digest while a run is open; --abandon-running abandons the
+open run first (explicit, audited by the schema; nothing it applied is undone). The state file
+(run id, digest, rows done) is only a progress note, never needed for correctness. Rows already
+linked answer 'unchanged', held rows answer with their open hold's reason without a second hold
+row, so a rerun converges and a replay changes nothing. After the rows, the baseline step
+(import_account_baselines) gives every account in Auth its profile and Instructor role, in
+batches; finish_identity_import refuses to complete the run before that step is done.
 
 Input columns (Q3): staff_ref, display_name, employment_status, provider, subject, account_id,
 verified_at. A row that fails validation is rejected here, counted, and never sent.
@@ -146,6 +151,8 @@ def main():
     ap.add_argument("--links", required=True)
     ap.add_argument("--state-file", required=True)
     ap.add_argument("--summary-json")
+    ap.add_argument("--abandon-running", action="store_true",
+                    help="abandon an open run of ANOTHER input before beginning (explicit; the schema audits it)")
     ap.add_argument("--stop-after", type=int, help="exit abruptly (75) after this many valid rows, without closing the run")
     ap.add_argument("--row-delay", type=float, default=0.0, help="seconds to wait after each row (lets a test kill the process mid-run)")
     ap.add_argument("--negative-control-variant", choices=["email-match"],
@@ -171,16 +178,30 @@ def main():
         if who != ["service_role:false"]:
             die(2, "not running as a non-superuser service_role: %r" % who)
 
-        state = None
+        prev = None
         if os.path.exists(a.state_file):
-            with open(a.state_file) as fh:
-                state = json.load(fh)
-        if state and state.get("status") == "running":
-            db.run("select public.finish_identity_import(%s::uuid, 'interrupted', %s::jsonb)"
-                   % (lit(state["run"]), lit(json.dumps({"rows_done": int(state.get("done", 0)), "stale_run_closed": 1}))))
-            sys.stderr.write("identity_import: closed stale run after %d rows\n" % int(state.get("done", 0)))
+            try:
+                with open(a.state_file) as fh:
+                    prev = json.load(fh)
+            except ValueError:
+                prev = None  # a torn or missing state file changes nothing: the schema knows the open run
 
-        run = db.run("select public.begin_identity_import(%s)" % lit(digest))[0]
+        try:
+            run = db.run("select public.begin_identity_import(%s)" % lit(digest))[0]
+        except RuntimeError as exc:
+            if "still open" not in str(exc):
+                raise
+            if not a.abandon_running:
+                die(3, "another import run is still open for a different input; resume it with that input "
+                       "or rerun with --abandon-running")
+            db.close()
+            db = Psql(a.host, a.port, a.dbname)
+            db.run("set role service_role")
+            abandoned = db.run("select public.abandon_identity_import()")[0]
+            sys.stderr.write("identity_import: abandoned open run %s\n" % abandoned)
+            run = db.run("select public.begin_identity_import(%s)" % lit(digest))[0]
+        if prev and prev.get("run") == run and prev.get("status") == "running":
+            sys.stderr.write("identity_import: resuming run after %d rows\n" % int(prev.get("done", 0)))
         state = {"run": run, "digest": digest, "status": "running", "done": 0, "total": len(rows)}
         write_state(a.state_file, state)
 
@@ -232,6 +253,13 @@ def main():
             if a.row_delay:
                 time.sleep(a.row_delay)
 
+        while True:
+            step = json.loads(db.run("select public.import_account_baselines(%s::uuid, 500)" % lit(run))[0])
+            if step["done"]:
+                break
+        counts["baseline_accounts"] = step["totals"]["accounts"]
+        counts["baseline_profiles_created"] = step["totals"]["profiles_created"]
+        counts["baseline_roles_created"] = step["totals"]["roles_created"]
         db.run("select public.finish_identity_import(%s::uuid, 'complete', %s::jsonb)" % (lit(run), lit(json.dumps(counts))))
         state.update(status="complete")
         write_state(a.state_file, state)
