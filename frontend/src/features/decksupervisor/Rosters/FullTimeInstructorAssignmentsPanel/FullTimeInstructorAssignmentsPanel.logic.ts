@@ -1,6 +1,6 @@
 import type { FullTimeInstructorAssignments, FullTimeInstructorPeriod, } from "../types";
 
-export type DayPeriod = {
+type DayPeriod = {
     key: FullTimeInstructorPeriod;
     label: string;
     splitMinute: number | null;

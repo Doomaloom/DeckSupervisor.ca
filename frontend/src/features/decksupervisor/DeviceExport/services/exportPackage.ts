@@ -3,7 +3,7 @@ import type { SessionRecord } from "../../../../app/useCurrentSession";
 import type { ExtractedClass, Student } from "../../../../types/app";
 import { sanitizeLevel } from "../../Rosters/utils";
 
-export type ExportLessonPlan = { date: string; curriculumLevel: string; rows: (LessonRow & { skillId?: string })[] };
+type ExportLessonPlan = { date: string; curriculumLevel: string; rows: (LessonRow & { skillId?: string })[] };
 
 export type ExportCourse = {
     lessonPlans?: ExportLessonPlan[];
@@ -16,7 +16,7 @@ export type ExportCourse = {
     students: Student[];
     lessonDates: string[];
 };
-export type ClassPackage = {
+type ClassPackage = {
     schemaVersion: 1;
     kind: "rec-tablet-classes";
     datasetId: string;
@@ -57,7 +57,7 @@ function required(value: string, label: string) {
     }
     return text;
 }
-export function parseDate(value: string): Date {
+function parseDate(value: string): Date {
     const date = new Date(`${value}T00:00:00Z`);
     if (
         !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000") ||

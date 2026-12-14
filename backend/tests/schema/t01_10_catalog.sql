@@ -128,7 +128,7 @@ select t_support.eq((
     'app_private.touch_updated_at ','app_private.write_audit ',
     'public.accept_team_invite a','public.add_management_scope a','public.admin_link_staff_account a',
     'public.admin_retire_staff_link a','public.admin_upsert_staff a','public.appoint_programmer a',
-    'public.begin_identity_import s','public.claim_recovery_grant a','public.create_team a',
+    'public.begin_identity_import s','public.abandon_identity_import s','public.import_account_baselines s','public.claim_recovery_grant a','public.create_team a',
     'public.create_team_invite a','public.decline_team_invite a','public.designate_supervisor a',
     'public.end_management_scope a','public.end_staff_role a','public.finish_identity_import s',
     'public.finish_recovery_grant a','public.import_staff_link s','public.lookup_account a',
@@ -138,7 +138,7 @@ select t_support.eq((
     'public.use_recovery_grant a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  81::bigint, 't01_catalog function count 81 = contract 44 + 3 recovery functions + 34 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
+  83::bigint, 't01_catalog function count 83 = contract 44 + 3 recovery functions + 36 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

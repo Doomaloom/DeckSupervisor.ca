@@ -2,39 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 
 import { createRequestAssignment, deleteRequestAssignment, fetchCsvAnalyze, fetchRequestAssignments, updateRequestAssignment, } from "../../../lib/serverApi";
 
-import type { ClassRoster, RequestAssignment } from "../../../types/app";
+import type { RequestAssignment } from "../../../types/app";
 
-import { analyzeInstructorRequests, parseRequestsCsv, type RequestsAnalysisResult, } from "./requestsAnalysis";
+import { analyzeInstructorRequests, parseRequestsCsv, } from "./requestsAnalysis";
+
+import type { RequestsAnalysisResult } from "./requestsAnalysisTypes";
 
 import { buildAssignmentKey, buildRosterClassKey, sortAssignments } from "./utils/assignmentKeys";
 
-export type LoadedRequestsFile = {
-    file: File;
-    rows: ReturnType<typeof parseRequestsCsv>;
-};
-
-export type LoadedRosterFile = {
-    file: File;
-    classes: ClassRoster[];
-    defaultTerm: string;
-    classTerms: Record<string, string>;
-};
-
-export type AssignmentDraft = {
-    id: string;
-    eventId: string;
-    term: string;
-    location: string;
-    instructor: string;
-};
-
-export const emptyAssignmentDraft: AssignmentDraft = {
-    id: "",
-    eventId: "",
-    term: "",
-    location: "",
-    instructor: "",
-};
+import { type AssignmentDraft, emptyAssignmentDraft, type LoadedRequestsFile, type LoadedRosterFile, } from "./requestsTypes";
 
 export function tabButtonClass(active: boolean) {
     return [

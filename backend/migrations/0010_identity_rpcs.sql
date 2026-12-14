@@ -309,19 +309,119 @@ $$;
 revoke all on function public.admin_retire_staff_link(uuid, text) from public, anon;
 grant execute on function public.admin_retire_staff_link(uuid, text) to authenticated;
 
--- Importer, step 1 and 3 (service_role only).
+-- Importer, steps 1, 3 and the baseline step (service_role only).
+-- begin: the open run with the SAME input digest is resumed (its id is returned, nothing new is
+-- created); a different digest is refused while any run is open (abandon it first). So a driver
+-- that lost its state file after a kill finds its run again by the digest of its input.
 create function public.begin_identity_import(p_input_digest text) returns uuid
   language plpgsql security definer set search_path = ''
 as $$
 declare
+  v_run public.identity_import_runs;
   v_id uuid;
 begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('swimming-rebuild:identity-import-begin'));
+  select * into v_run from public.identity_import_runs where status = 'running' for update;
+  if found then
+    if v_run.input_digest = p_input_digest then
+      return v_run.id;
+    end if;
+    raise exception 'another import run is still open; resume it with its own input or abandon it' using errcode = '55000';
+  end if;
   insert into public.identity_import_runs (input_digest) values (p_input_digest) returning id into v_id;
   return v_id;
 end
 $$;
 revoke all on function public.begin_identity_import(text) from public, anon, authenticated;
 grant execute on function public.begin_identity_import(text) to service_role;
+
+-- Explicitly abandons a run (the open one when p_run is null). Nothing the run already applied is
+-- undone; a finished run cannot be abandoned. Returns the abandoned run id, or null when nothing
+-- was open.
+create function public.abandon_identity_import(p_run uuid default null) returns uuid
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_id uuid;
+begin
+  update public.identity_import_runs
+    set status = 'abandoned', finished_at = app_private.clock()
+    where status = 'running' and (p_run is null or id = p_run)
+    returning id into v_id;
+  if v_id is null then
+    if p_run is not null and not exists (select 1 from public.identity_import_runs where id = p_run) then
+      raise exception 'import run not found' using errcode = 'P0002';
+    end if;
+    return null;
+  end if;
+  perform app_private.write_audit(null, 'identity_import_abandoned', 'identity_import_run', v_id, '{}'::jsonb, 'allowed');
+  return v_id;
+end
+$$;
+revoke all on function public.abandon_identity_import(uuid) from public, anon, authenticated;
+grant execute on function public.abandon_identity_import(uuid) to service_role;
+
+-- Baseline step: every account that exists in Auth gets its profile and its single Instructor role,
+-- whether or not the import links it. Banned and unconfirmed accounts get the same baseline as
+-- everyone (exactly what the sign-up trigger gives a new account: ensure_account_baseline does not
+-- look at bans or confirmation); every authorization predicate still refuses them until they are
+-- usable and confirmed, so unbanning or confirming later needs no import. Source is 'import'.
+-- Idempotent and resumable: accounts are taken in id order after the run's cursor, p_batch at a
+-- time; the call that sees a short batch marks the step done. One audit row per batch that created
+-- anything (the run id only); a replay that creates nothing writes nothing.
+create function public.import_account_baselines(p_run uuid, p_batch integer default 500) returns jsonb
+  language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_run public.identity_import_runs;
+  v_ids uuid[];
+  v_id uuid;
+  v_new_profiles integer := 0;
+  v_new_roles integer := 0;
+  v_seen integer;
+  v_done boolean;
+  v_totals jsonb;
+begin
+  if p_batch is null or p_batch < 1 or p_batch > 5000 then
+    raise exception 'batch size must be between 1 and 5000' using errcode = '22023';
+  end if;
+  select * into v_run from public.identity_import_runs where id = p_run for update;
+  if not found or v_run.status <> 'running' then
+    raise exception 'import run not found or not running' using errcode = '55000';
+  end if;
+  select coalesce(array_agg(q.id order by q.id), '{}'::uuid[]) into v_ids
+  from (select u.id from auth.users u
+        where v_run.baseline_cursor is null or u.id > v_run.baseline_cursor
+        order by u.id limit p_batch) q;
+  foreach v_id in array v_ids loop
+    if not exists (select 1 from public.profiles p where p.id = v_id) then
+      v_new_profiles := v_new_profiles + 1;
+    end if;
+    if not exists (select 1 from public.account_roles r where r.account_id = v_id and r.role_code = 'instructor') then
+      v_new_roles := v_new_roles + 1;
+    end if;
+    perform app_private.ensure_account_baseline(v_id, 'import');
+  end loop;
+  v_seen := coalesce(pg_catalog.array_length(v_ids, 1), 0);
+  v_done := v_seen < p_batch;
+  v_totals := jsonb_build_object(
+    'accounts', coalesce((v_run.baseline_counts ->> 'accounts')::integer, 0) + v_seen,
+    'profiles_created', coalesce((v_run.baseline_counts ->> 'profiles_created')::integer, 0) + v_new_profiles,
+    'roles_created', coalesce((v_run.baseline_counts ->> 'roles_created')::integer, 0) + v_new_roles);
+  update public.identity_import_runs
+    set baseline_cursor = case when v_seen > 0 then v_ids[v_seen] else baseline_cursor end,
+        baseline_done = v_done,
+        baseline_counts = v_totals
+    where id = p_run;
+  if v_new_profiles + v_new_roles > 0 then
+    perform app_private.write_audit(null, 'account_baselines_applied', 'identity_import_run', p_run, '{}'::jsonb, 'allowed');
+  end if;
+  return jsonb_build_object('done', v_done, 'accounts_seen', v_seen, 'profiles_created', v_new_profiles,
+    'roles_created', v_new_roles, 'totals', v_totals);
+end
+$$;
+revoke all on function public.import_account_baselines(uuid, integer) from public, anon, authenticated;
+grant execute on function public.import_account_baselines(uuid, integer) to service_role;
 
 create function public.finish_identity_import(p_run uuid, p_status text, p_counts jsonb) returns void
   language plpgsql security definer set search_path = ''
@@ -336,6 +436,11 @@ begin
      or exists (select 1 from pg_catalog.jsonb_each(p_counts) e
                 where e.key !~ '^[a-z_]{1,40}$' or pg_catalog.jsonb_typeof(e.value) <> 'number') then
     raise exception 'counts must be an object of numbers' using errcode = '22023';
+  end if;
+  if p_status = 'complete' and exists (
+      select 1 from public.identity_import_runs r
+      where r.id = p_run and r.status = 'running' and not r.baseline_done) then
+    raise exception 'the account baseline step has not completed' using errcode = '55000';
   end if;
   update public.identity_import_runs
     set status = p_status, counts = p_counts, finished_at = app_private.clock()
@@ -364,6 +469,7 @@ declare
   v_reason text;
   v_hold uuid;
   v_new_staff boolean := false;
+  v_prior text;
 begin
   select * into v_run from public.identity_import_runs where id = p_run for share;
   if not found or v_run.status <> 'running' then
@@ -414,6 +520,19 @@ begin
   end if;
 
   if v_reason is not null then
+    -- Replays are idempotent: the conflict reasons (subject_conflict, staff_conflict, duplicate_input)
+    -- are one class, because which of them applies depends on whether the earlier row came from this
+    -- run or an earlier one. An open hold of the class for the same (provider, subject, staff_ref)
+    -- answers with ITS reason and writes nothing.
+    if v_reason in ('subject_conflict', 'staff_conflict', 'duplicate_input') then
+      select h.reason into v_prior from public.staff_identity_link_holds h
+        where h.provider = p_provider and h.subject = p_subject and h.staff_ref = p_staff_ref
+          and h.resolved_at is null and h.reason in ('subject_conflict', 'staff_conflict', 'duplicate_input')
+        order by h.created_at, h.id limit 1;
+      if found then
+        return 'held:' || v_prior;
+      end if;
+    end if;
     insert into public.staff_identity_link_holds (staff_ref, provider, subject, account_id, reason, import_run_id)
       values (p_staff_ref, p_provider, p_subject, p_account_id, v_reason, p_run)
       on conflict (provider, subject, reason) where resolved_at is null do nothing

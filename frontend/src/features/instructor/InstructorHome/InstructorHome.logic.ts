@@ -10,7 +10,7 @@ import { sessionLabel } from "../session/useInstructorClasses";
 
 import type { InstructorSession } from "../../../lib/serverApi";
 
-export function normalizedDay(day: string) {
+function normalizedDay(day: string) {
     const trimmed = day.trim();
     return Object.entries(SESSION_DAY_LABELS).find(([key, label]) =>
         key.toLowerCase() === trimmed.toLowerCase() ||

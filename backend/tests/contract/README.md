@@ -224,10 +224,18 @@ default) is not exercised in this mode; `external-current` covers it.
 
 - environment is exactly `PATH`, `TMPDIR`, `PORT` plus the passed variables:
   nothing else is inherited (a control proves it with a leaked variable);
-- `PORT` is a free loopback port found by listening on `127.0.0.1:0` and
-  closing; the server ignores a failed bind and exits normally, so a process
-  that exits before answering is retried with another port (up to 12 attempts,
-  short back-off) and the target then fails showing every attempt's output;
+- `PORT` is a random bindable port below the kernel's ephemeral range
+  (`/proc/sys/net/ipv4/ip_local_port_range`, from 10000; reserved ports
+  skipped), so no fake upstream of any test process on the machine can hold it.
+  The server ignores a failed bind and exits normally, so a process that exits
+  before answering is retried with another port (up to 12 attempts, short
+  back-off) and the target then fails showing every attempt's output;
+- no request is sent to the port until the child is alive and proven (Linux:
+  `/proc/net/tcp*` inode matched against `/proc/<pid>/fd`) to hold the
+  LISTENing socket; a 200 counts only if the child is still alive and still the
+  owner. Elsewhere only the alive check is possible. Two test processes can
+  thus no longer probe each other's ports (they used to produce
+  `unexpected upstream call: GET /api/health` in the other process);
 - the working directory is `<tmp>/app/work`, so `../frontend/dist/` does not
   exist: the same "production image without a built frontend" situation as the
   in-process target (a provided dist is not supported);

@@ -5,11 +5,17 @@
 create table public.identity_import_runs (
   id uuid not null default gen_random_uuid() primary key,
   input_digest public.sha256_hex not null,
-  status text not null default 'running' check (status in ('running','complete','interrupted')),
+  status text not null default 'running' check (status in ('running','complete','interrupted','abandoned')),
   counts jsonb not null default '{}'::jsonb,
+  -- the account-baseline step (import_account_baselines): resumable by cursor, must be done to finish
+  baseline_done boolean not null default false,
+  baseline_cursor uuid,
+  baseline_counts jsonb not null default '{}'::jsonb,
   started_at timestamptz not null default now(),
   finished_at timestamptz
 );
+-- At most one run is open at any time (begin_identity_import resumes it or refuses).
+create unique index identity_import_runs_one_running on public.identity_import_runs ((true)) where status = 'running';
 
 create table public.staff (
   id uuid not null default gen_random_uuid() primary key,

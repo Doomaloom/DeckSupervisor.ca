@@ -204,6 +204,17 @@ importer records a hold with reason `staff_has_appointments`.
   The one remaining signal is that the caller can read their own grant row afterwards, which needs a
   guess of someone else's 256-bit id.
 
+### Importer runs, baseline and replays
+
+* One run is open at a time. `begin_identity_import(digest)` resumes the open run of the same digest and
+  refuses another; `abandon_identity_import()` closes an open run explicitly (nothing applied is undone).
+* `import_account_baselines(run, batch)` gives every Auth account its profile and Instructor role
+  (service_role only, resumable, not a migration backfill); `finish_identity_import('complete')` refuses a
+  run whose baseline step is not done. Banned and unconfirmed accounts get the same baseline as at
+  sign-up; the predicates still refuse them.
+* A replayed conflict row (`subject_conflict`, `staff_conflict`, `duplicate_input`) answers with its
+  open hold's reason and writes nothing.
+
 ### Concurrency
 
 `admin_link_staff_account`, `import_staff_link`, `appoint_programmer`, `designate_supervisor` and

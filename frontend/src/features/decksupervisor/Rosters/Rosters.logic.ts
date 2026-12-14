@@ -6,11 +6,11 @@ import { useCurrentTeam } from "../../../app/useCurrentTeam";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
-import { getStoredItem, setStoredItem } from "../../../lib/storage/browserStorage";
+import { getStoredItem } from "../../../lib/storage/browserStorage";
 
 import { extractStartTime } from "../../../lib/time";
 
-import type { ClassRoster, Student } from "../../../types/app";
+import type { ClassRoster } from "../../../types/app";
 
 import { SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../shared/schedule/constants";
 
@@ -22,7 +22,7 @@ import { useSchematicBoard } from "../Schematic/hooks/useSchematicBoard";
 
 import { applyMatchedRequestCounts, attemptAutoAssignFullTimeRequests, buildAutoAssignedFullTimeRequestEntries, buildColumnsForDay, createEmptyInstructorDayAssignments, createRequestId, getInstructorPeriodsForDay, parseFullTimeRequestCsv, sortDayKeys, syncFullTimeRostersWithRequests, } from "./fullTimePlanning";
 
-import { loadFullTimeInstructorAssignments, loadFullTimeRequestEntries, saveFullTimeInstructorAssignments, saveFullTimeRequestEntries, } from "./fullTimeStorage";
+import { getFullTimeRostersStorageKey, loadFullTimeInstructorAssignments, loadFullTimeRequestEntries, saveFullTimeInstructorAssignments, saveFullTimeRequestEntries, saveStoredFullTimeRosters, type StoredFullTimeRosters, } from "./fullTimeStorage";
 
 import { useCustomRosters } from "./hooks/useCustomRosters";
 
@@ -48,91 +48,8 @@ import { showAppNotice } from "../../../lib/browser/appNotice";
 
 import { trackMatchedSessionRosters } from "../../../lib/api/rosterPrintUpdates";
 
-export type FullTimeRosterItem = {
-    day: string;
-    roster: {
-        code: string;
-        serviceName: string;
-        level: string;
-        time: string;
-        instructor: string;
-        location: string;
-        schedule: string;
-        students: Student[];
-    };
-};
+import { convertClassRosterToItem, emptyFullTimeRequestDraft, type FullTimeRequestDraft, } from "./fullTimeRosterItems";
 
-export type StoredFullTimeRosters = {
-    fileName: string;
-    importedAt: string;
-    classes: ClassRoster[];
-};
-
-export type FullTimeRequestDraft = Pick<
-    FullTimeRequestEntry,
-    "firstName" | "lastName" | "phone" | "instructor"
->;
-
-export const emptyFullTimeRequestDraft: FullTimeRequestDraft = {
-    firstName: "",
-    lastName: "",
-    phone: "",
-    instructor: "",
-};
-
-export function getFullTimeRostersStorageKey(teamId: string) {
-    return `cob:full-time-rosters:${teamId}`;
-}
-
-export function saveStoredFullTimeRosters(
-    teamId: string,
-    fileName: string,
-    classes: ClassRoster[],
-) {
-    setStoredItem(
-        getFullTimeRostersStorageKey(teamId),
-        JSON.stringify(
-            {
-                fileName,
-                importedAt: new Date().toISOString(),
-                classes,
-            } satisfies StoredFullTimeRosters,
-        ),
-    );
-}
-
-export function convertClassRosterToItem(roster: ClassRoster): FullTimeRosterItem {
-    return {
-        day: roster.day,
-        roster: {
-            code: roster.code,
-            serviceName: roster.serviceName,
-            level: roster.serviceName,
-            time: roster.time,
-            instructor: roster.instructor ?? "",
-            location: roster.location,
-            schedule: roster.schedule,
-            students: roster.students.map((student, index) => ({
-                id: `${roster.code}-${roster.day}-${index}-${student.name}`
-                    .replace(
-                        /\s+/g,
-                        "-",
-                    ),
-                service_name: roster.serviceName,
-                code: roster.code,
-                day: roster.day,
-                time: roster.time,
-                location: roster.location,
-                schedule: roster.schedule,
-                name: student.name,
-                phone: student.phone,
-                instructor: student.instructor || roster.instructor,
-                level: student.level || roster.serviceName,
-                waitlist: Boolean(student.waitlist),
-            })),
-        },
-    };
-}
 export function useRostersLogic() {
     const { selectedDay } = useDay();
     const { accountType, isGuest, user } = useAuth();

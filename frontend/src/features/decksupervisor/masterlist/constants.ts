@@ -3,7 +3,7 @@ import type { BooleanFormatOptionKey } from "../../../types/app";
 export const masterlistFontSizeMin = 8;
 export const masterlistFontSizeMax = 18;
 
-export type FormatOptionItem = {
+type FormatOptionItem = {
     key: BooleanFormatOptionKey;
     label: string;
 };
