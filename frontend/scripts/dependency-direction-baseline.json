@@ -2,6 +2,7 @@
   "note": "Initial dependency-direction violations. Entries may only be removed, never added. Regenerate with --write-baseline after fixing.",
   "rules": {
     "neutral-to-feature": [],
+    "state-to-app": [],
     "neutral-ui-to-feature": [],
     "workflow-to-feature": [
       "workflows/swimming/print/lesson-plan/lessonPlanContent.test.ts → features/instructor/ActivityLibrary/activityLibrary.ts (static)"

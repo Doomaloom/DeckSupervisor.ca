@@ -6,6 +6,7 @@
  * matching) and reports edges that point the wrong way:
  *
  *   neutral-to-feature     shared/, lib/, types/, state/  ->  features/, workflows/        (enforced)
+ *   state-to-app           state/  ->  app/ (the store factory and providers live in app/; state/ is below them)  (enforced)
  *   neutral-ui-to-feature  components/, general-components/ -> features/, workflows/       (enforced)
  *   workflow-to-feature    workflows/ importing features/                                  (enforced)
  *   results-domain         non-test files of features/results importing features/decksupervisor or
@@ -53,6 +54,12 @@ const RULES = [
         title: "shared/, lib/, types/, state/ importing features/ or workflows/",
         enforced: true,
         test: (f, t) => NEUTRAL.has(f.area) && FEATURE_AREAS.has(t.area),
+    },
+    {
+        id: "state-to-app",
+        title: "state/ importing app/ (the store factory and providers live in app/)",
+        enforced: true,
+        test: (f, t) => f.area === "state" && t.area === "app",
     },
     {
         id: "neutral-ui-to-feature",
