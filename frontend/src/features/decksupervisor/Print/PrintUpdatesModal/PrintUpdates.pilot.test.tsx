@@ -556,8 +556,11 @@ describe("failure text lifetime", () => {
         const { result } = render();
         await waitFor(() => expect(result.current.error).toBe("Queue unavailable"));
         expect(printUpdateFailureText({ generation: 0, sessionId: SA })).toBe("Queue unavailable");
+        // another view of the key is still mounted (so reference counting alone would keep the text)
+        const stillMounted = retainPrintUpdateFailureText({ generation: 0, sessionId: SA });
         act(() => { store.dispatch(identityChanged("guest")); });
         expect(printUpdateFailureText({ generation: 0, sessionId: SA })).toBeUndefined();
+        stillMounted();
     });
 
     it("two views of one key: the first to unmount does not delete the text the other still needs", async () => {
