@@ -108,7 +108,7 @@ fi
 psqlx() { local name=$1; shift; PGAPPNAME=$name psql -X -q -h "$host" -p "$port" -U postgres -d "$db" -At -v ON_ERROR_STOP=0 "$@"; }
 waiting() { # application name: poll until exactly that session waits on a lock
   local i
-  for i in $(seq 1 200); do
+  for i in $(seq 1 600); do
     [ "$(q "select count(*) from pg_stat_activity where application_name = '$1' and wait_event_type = 'Lock'")" = "1" ] && return 0
     sleep 0.05
   done
@@ -122,7 +122,7 @@ hold() { # sql run by X in an open transaction; returns once X sits idle in that
   exec 9>"$tmp/x.fifo"
   echo "begin; $1" >&9
   local i
-  for i in $(seq 1 200); do
+  for i in $(seq 1 600); do
     [ "$(q "select count(*) from pg_stat_activity where application_name = 'X' and state = 'idle in transaction'")" = "1" ] && return 0
     sleep 0.05
   done

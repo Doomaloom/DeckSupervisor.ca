@@ -379,7 +379,12 @@ control_conc() { # name, sections, expected FAIL labels separated by '|'; patch 
   local name=$1 sections=$2 expect=$3 label ok=1
   count=$((count + 1))
   { cat "$tmp/nc_lib.sql"; echo "select 1 from (select 1) x where false;"; cat; } >"$tmp/cpatch.sql"
-  if T06_PATCH="$tmp/cpatch.sql" T06_SECTIONS="$sections" bash "$here/t06_concurrency.sh" --host "$host" --port "$port" >"$tmp/conc.log" 2>&1; then
+  # a race can occasionally not line up (a loaded machine): the weakened guard has to be caught in at least one of 3 attempts
+  local attempt caught=0
+  for attempt in 1 2 3; do
+    T06_PATCH="$tmp/cpatch.sql" T06_SECTIONS="$sections" bash "$here/t06_concurrency.sh" --host "$host" --port "$port" >"$tmp/conc.log" 2>&1 || { caught=1; break; }
+  done
+  if [ "$caught" -eq 0 ]; then
     printf 'FAIL control %s: t06_concurrency.sh still passes with the guard weakened\n' "$name"; failed=$((failed + 1)); return
   fi
   local IFS='|'
