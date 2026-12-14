@@ -110,9 +110,16 @@ waiting() { # application name: poll until exactly that session waits on a lock
   local i
   for i in $(seq 1 600); do
     [ "$(q "select count(*) from pg_stat_activity where application_name = '$1' and wait_event_type = 'Lock'")" = "1" ] && return 0
+    # A finished client can never enter the queue. In particular, a planted
+    # missing invalidation trigger lets a revocation commit immediately.
+    if [ -n "${2:-}" ] && ! kill -0 "$2" 2>/dev/null; then
+      break
+    fi
     sleep 0.05
   done
-  echo "TIMEOUT waiting for $1 to wait on a lock" >&2; return 1
+  echo "FAIL concurrency: $1 was never observed waiting on a lock" >&2
+  failed=$((failed + 1))
+  return 1
 }
 xpid=""
 hold() { # sql run by X in an open transaction; returns once X sits idle in that transaction
@@ -136,9 +143,9 @@ race() {
   local hid; hid=$(q "select t_support.id('h_$1')")
   hold "select 1 from public.handoffs where id = '$hid' for update;"
   psqlx B -c "$2" >"$tmp/b.out" 2>"$tmp/b.err" & local pb=$!
-  waiting B || true
+  waiting B "$pb" || true
   psqlx C -c "$3" >"$tmp/c.out" 2>"$tmp/c.err" & local pc=$!
-  waiting C || true
+  waiting C "$pc" || true
   release
   wait "$pb" || true; wait "$pc" || true
 }
