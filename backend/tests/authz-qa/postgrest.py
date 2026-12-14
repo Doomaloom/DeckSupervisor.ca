@@ -2,7 +2,7 @@
 the smallest PostgREST stand-in the authz tests need, over a real local PostgreSQL built from
 backend/migrations. It serves
   POST /rest/v1/rpc/<function>   any function of schema public (result shape read from pg_proc)
-  GET  /rest/v1/<table>?col=eq.v&select=a,b&limit=n   tables profiles, password_recovery_grants
+  GET  /rest/v1/<table>?col=eq.v&select=a,b&limit=n   allow-listed tables and Team relationships
 The caller's token is checked by asking the fake Auth provider (GET /auth/v1/user); its claims are
 then set as request.jwt.claims and the session runs as role authenticated, so the database policies
 and the RPCs' own checks decide, as under PostgREST. No external connection; loopback only.
@@ -15,7 +15,7 @@ from urllib.parse import urlparse, parse_qs
 
 SOCK, PGPORT, DB, AUTH, KEY = sys.argv[1:6]
 assert SOCK.startswith('/tmp/') and DB.startswith('swimtest_') and PGPORT != '5432'
-TABLES = {'profiles', 'password_recovery_grants'}
+TABLES = {'profiles', 'password_recovery_grants', 'teams', 'team_members', 'team_invites', 'centres', 'family_centres'}
 
 
 def quote(v):
@@ -72,7 +72,9 @@ def literal(v):
         return 'true' if v else 'false'
     if isinstance(v, (int, float)):
         return str(v)
-    if isinstance(v, (dict, list)):
+    if isinstance(v, list):
+        return 'array[' + ','.join(quote(x) for x in v) + ']::uuid[]'
+    if isinstance(v, dict):
         return quote(json.dumps(v))
     return quote(v)
 
@@ -136,9 +138,23 @@ class H(BaseHTTPRequestHandler):
             table = u.path.rsplit('/', 1)[1]
             if table not in TABLES or self.command != 'GET':
                 return self.send({'message': 'unsupported'}, 404)
+            member = q.pop('team_members.account_id', None)
             where = [ident(k) + '=' + quote(v[3:]) for k, v in q.items() if v.startswith('eq.')]
             cols = [c for c in q.get('select', '*').split(',') if re.fullmatch('[a-z_]+', c)]
             sel = ','.join(ident(c) for c in cols) if cols else '*'
+            if table == 'teams':
+                sel = """id,name,program_id,(select coalesce(jsonb_agg(jsonb_build_object(
+                    'centre_id',tc.centre_id,'centres',jsonb_build_object('name',c.name))),'[]')
+                    from team_centres tc join centres c on c.id=tc.centre_id
+                    where tc.team_id=teams.id) as team_centres"""
+                if member:
+                    where.append("exists(select 1 from team_members m where m.team_id=teams.id and m.account_id=" + quote(member[3:]) + ")")
+            if table == 'team_members' and 'teams(name)' in q.get('select',''):
+                sel += ",(select jsonb_build_object('name',t.name) from teams t where t.id=team_members.team_id) as teams"
+            if table == 'family_centres':
+                where.append("effective_from <= now() and (effective_to is null or effective_to > now())")
+                if q.get('family_id','').startswith('in.('):
+                    where.append("family_id in (" + ','.join(quote(x) for x in q['family_id'][4:-1].split(',')) + ")")
             sql = "select coalesce(jsonb_agg(to_jsonb(r)),'[]') from (select %s from %s%s limit %d) r" % (
                 sel, ident(table), (' where ' + ' and '.join(where)) if where else '', min(int(q.get('limit', '100')), 100))
             return self.send(json.loads(psql(sql, claims)))
