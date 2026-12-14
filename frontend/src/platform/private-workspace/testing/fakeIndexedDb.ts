@@ -19,6 +19,8 @@ export class FakeIndexedDbBackend {
     putFault: Fault = null;
     deleteFault: boolean = false;
     metaPutFault = false;
+    /** When set, writes to the records store wait for it: holds a write "in flight". */
+    putGate: Promise<void> | null = null;
     /** Connections opened and not closed: a leak shows up here. */
     liveConnections = 0;
     private readonly handles: Array<{ onversionchange?: (() => void) | null; onclose?: (() => void) | null }> = [];
@@ -161,7 +163,8 @@ class FakeTransaction {
         const run = <T>(work: () => T, write: boolean): FakeRequest<T> => {
             const request = new FakeRequest<T>();
             this.pending++;
-            queueMicrotask(() => {
+            const gate = write && name === "records" && this.backend.putGate ? this.backend.putGate : Promise.resolve();
+            void gate.then(() => {
                 if (write && this.mode !== "readwrite") {
                     request.error = { name: "ReadOnlyError" };
                     this.fail(request.error, request);
