@@ -290,3 +290,51 @@ describe("full-time owner", () => {
         expect(mocks.fetchTeamDetails).not.toHaveBeenCalled();
     });
 });
+
+describe("page identity and loading guards", () => {
+    it("keeps the team-page anchor on the sign-in prompt for guests", () => {
+        mocks.auth.isGuest = true;
+        mocks.auth.user = null;
+        const { container } = renderPage();
+        const root = container.querySelector("#team-page");
+        expect(root).not.toBeNull();
+        expect(root).toHaveAttribute("data-component", "team-page");
+    });
+
+    it("resets the invite search when the active team changes", async () => {
+        mocks.searchInvitableProfiles.mockResolvedValue({
+            results: [{ id: "staff", ...person("Alex") }],
+        });
+        renderPage();
+        await screen.findByText("Invited Person");
+        const input = screen.getByLabelText("Search staff to invite");
+        fireEvent.change(input, { target: { value: "Alex" } });
+        fireEvent.click(screen.getByRole("button", { name: "Search" }));
+        expect(await screen.findByRole("button", { name: "Invite" })).toBeInTheDocument();
+        expect(input).toHaveValue("Alex");
+        fireEvent.change(screen.getByRole("combobox"), { target: { value: "team-b" } });
+        await waitFor(() => expect(mocks.fetchTeamDetails).toHaveBeenCalledWith("team-b"));
+        expect(screen.getByLabelText("Search staff to invite")).toHaveValue("");
+        expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+    });
+
+    it("disables the member share button while a share is in flight", async () => {
+        mocks.auth.accountType = "part_time";
+        let finish: (value: unknown) => void = () => {};
+        mocks.createSessionShare.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+        renderPage();
+        await screen.findByText("Member Team");
+        const [sessionSelect, mateSelect] = screen.getAllByRole("combobox") as HTMLSelectElement[];
+        await waitFor(() => expect(sessionSelect.options.length).toBe(2));
+        fireEvent.change(sessionSelect, { target: { value: "s-team" } });
+        await waitFor(() => expect(mateSelect.options.length).toBe(2));
+        fireEvent.change(mateSelect, { target: { value: "u-mate" } });
+        const button = screen.getByRole("button", { name: "Share Session" });
+        expect(button).toBeEnabled();
+        fireEvent.click(button);
+        await waitFor(() => expect(button).toBeDisabled());
+        finish({});
+        await screen.findByText("Session shared.");
+        expect(button).toBeEnabled();
+    });
+});
