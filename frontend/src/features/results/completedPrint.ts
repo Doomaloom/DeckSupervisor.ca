@@ -4,7 +4,7 @@ import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/
 import type {LocalIdentity} from './identity';
 import {CURRENT_CURRICULUM_VERSION,PREVIOUS_CURRICULUM_VERSION,successfulByCurrentSkill,columnSuccesses} from '../../workflows/swimming/curriculum/results/translate';
 import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../workflows/swimming/print/attendance/completedAttendance';
-import {reportCardMap,reportCardMarks,type ReportCardPrint} from '../../shared/report-cards/reportCards';
+import {reportCardMap,reportCardMarks,type ReportCardPrint} from '../../workflows/swimming/report-cards/reportCards';
 import {hasOutcome,outcomeOf} from './outcomes';
 
 export type CompletedSwimmer={enrollmentId:string;local?:LocalIdentity};

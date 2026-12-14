@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState,type KeyboardEvent,type MutableRefObje
 import {ChevronLeftIcon,ChevronRightIcon,XMarkIcon} from '@heroicons/react/24/outline';
 import {ActionButton,Notice} from '../../general-components';
 import type {ResultRecord} from '../../lib/resultsApi';
-import {reportCardMap} from '../../shared/report-cards/reportCards';
+import {reportCardMap} from '../../workflows/swimming/report-cards/reportCards';
 import {criterionNameFor,skillNameFor,successfulByCurrentSkill} from '../../workflows/swimming/curriculum/results/translate';
 import type {FixContext} from './oddities';
 import {currentCardTicks,levelCriteria,planCardMarks,type CardMarkPlan} from './cardMarking';

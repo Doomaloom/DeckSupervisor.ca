@@ -3,11 +3,6 @@
   "rules": {
     "neutral-to-feature": [
       "shared/levels/formatLevelName.ts → features/decksupervisor/Rosters/constants.ts (static)",
-      "shared/report-cards/reportCardMaps.test.ts → workflows/swimming/curriculum/results/curriculum.json (json)",
-      "shared/report-cards/reportCards.test.ts → workflows/swimming/curriculum/results/translate.ts (static)",
-      "shared/report-cards/reportCards.ts → features/results/outcomes.ts (static)",
-      "shared/report-cards/reportCards.ts → workflows/swimming/curriculum/results/curriculum.json (json)",
-      "shared/report-cards/reportCards.ts → workflows/swimming/curriculum/results/translate.ts (static)",
       "shared/session-management/hooks/restoreClassLevel.test.ts → features/decksupervisor/Rosters/utils.ts (static)"
     ],
     "neutral-ui-to-feature": [

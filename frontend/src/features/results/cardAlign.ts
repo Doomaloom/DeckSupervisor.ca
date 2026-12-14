@@ -1,4 +1,4 @@
-import type {ReportCardAlign} from '../../shared/report-cards/reportCards';
+import type {ReportCardAlign} from '../../workflows/swimming/report-cards/reportCards';
 
 /**
  * Printers feed pre-printed cards a little differently, so marks can land slightly off. These adjustments are kept on

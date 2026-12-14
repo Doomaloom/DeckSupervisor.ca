@@ -17,8 +17,8 @@ const mocks = vi.hoisted(() => ({ roster: vi.fn(), popup: vi.fn(), print: vi.fn(
 vi.mock("../decksupervisor/DeviceExport/services/loadExportCourses", () => ({ loadExportCourses: mocks.roster }));
 vi.mock("../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.popup }));
 vi.mock("../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
-vi.mock("../../shared/report-cards/reportCards", async (original) => {
-    const real = await original<typeof import("../../shared/report-cards/reportCards")>();
+vi.mock("../../workflows/swimming/report-cards/reportCards", async (original) => {
+    const real = await original<typeof import("../../workflows/swimming/report-cards/reportCards")>();
     const map = {
         level: "Splash1", images: { outside: "s1-outside.jpg", inside: "s1-inside.jpg" }, fields: { participant: { page: "outside", x: 70, y: 72 } },
         nextLevel: [{ level: "Splash1", page: "outside", x: 36, y: 20 }, { level: "Splash2A", page: "outside", x: 36, y: 24 }],

@@ -21,7 +21,7 @@ vi.mock('../decksupervisor/DeviceExport/services/loadExportCourses',()=>({loadEx
 vi.mock('../../workflows/swimming/print/attendance/openAttendancePrintWindow',()=>({openAttendancePrintWindow:mocks.popup}));
 vi.mock('../../workflows/swimming/print/attendance/printAttendanceHtml',()=>({printAttendanceHtml:mocks.print}));
 // Report cards use the real page builder with one synthetic card map; only the print dialog is replaced.
-vi.mock('../../shared/report-cards/reportCards',async original=>{const real=await original<typeof import('../../shared/report-cards/reportCards')>();
+vi.mock('../../workflows/swimming/report-cards/reportCards',async original=>{const real=await original<typeof import('../../workflows/swimming/report-cards/reportCards')>();
  const map={level:'Splash1',images:{outside:'s1-outside.jpg',inside:'s1-inside.jpg'},fields:{participant:{page:'outside',x:70,y:72}},nextLevel:[{level:'Splash1',page:'outside',x:36,y:20},{level:'Splash2A',page:'outside',x:36,y:24}],criteria:{'Splash1:1:1':{page:'inside',x:4,y:13}}};
  return {...real,reportCardMap:(id:string)=>id==='Splash1'?map:undefined,printReportCards:mocks.cards};});
 

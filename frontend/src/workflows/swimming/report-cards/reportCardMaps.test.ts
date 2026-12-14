@@ -3,10 +3,10 @@ import {describe,expect,it} from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {reportCardMap,type ReportCardMap} from './reportCards';
-import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
+import curriculum from '../curriculum/results/curriculum.json';
 
 type Catalog={levels:{id:string;skills:{id:string;subskills:{id:string}[]}[]}[]};
-const dir=path.resolve(__dirname,'maps'),publicDir=path.resolve(__dirname,'../../../public/report-cards');
+const dir=path.resolve(__dirname,'maps'),publicDir=path.resolve(__dirname,'../../../../public/report-cards');
 // Built from the website's own copy so the test also runs in a checkout without rec-tablet.
 const levelOf=(id:string)=>id.split(':')[0],skillOf=(id:string)=>id.split(':').slice(0,2).join(':');
 const catalog:Catalog={levels:[...new Set(Object.keys(curriculum.skills).map(levelOf))].map(id=>({id,skills:Object.keys(curriculum.skills).filter(s=>levelOf(s)===id).map(s=>({id:s,subskills:Object.keys(curriculum.criteria).filter(c=>skillOf(c)===s).map(c=>({id:c}))}))}))};
