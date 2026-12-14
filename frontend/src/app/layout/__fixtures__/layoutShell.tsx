@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react";
+import React from "react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { vi } from "vitest";
 import { CsvImportFlowProvider } from "../../CsvImportFlowContext";
@@ -117,7 +118,6 @@ export function renderShell(url: string, value: AuthValue, opts: { strict?: bool
     };
 }
 
-import React from "react";
 function StrictWrap({ children }: { children: React.ReactNode }) {
     return <React.StrictMode>{children}</React.StrictMode>;
 }
