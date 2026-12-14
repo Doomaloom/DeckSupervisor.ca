@@ -25,32 +25,31 @@ grant select on public.profiles to authenticated, service_role;
 grant update (first_name, last_name, preferred_location) on public.profiles to authenticated;
 -- Other accounts' profiles are reached only through lookup_account and the Team RPCs.
 create policy profiles_select_own on public.profiles for select to authenticated
-  using (id = (select auth.uid()) and app_private.account_usable(id));
+  using (id = (select auth.uid()) and app_private.me_usable());
 create policy profiles_update_own on public.profiles for update to authenticated
-  using (id = (select auth.uid()) and app_private.account_usable(id))
+  using (id = (select auth.uid()) and app_private.me_usable())
   with check (id = (select auth.uid()));
 
 grant select on public.account_roles to authenticated, service_role;
 create policy account_roles_select_own on public.account_roles for select to authenticated
-  using (account_id = (select auth.uid()) and app_private.account_usable(account_id));
+  using (account_id = (select auth.uid()) and app_private.me_usable());
 
 -- ---- staff and links --------------------------------------------------------------------------
 grant select on public.staff to authenticated, service_role;
 create policy staff_select on public.staff for select to authenticated
-  using (id = app_private.staff_for_account((select auth.uid()))
-         or app_private.covers_staff((select auth.uid()), id));
+  using (id = app_private.me_staff() or app_private.me_covers_staff(id));
 
 grant select on public.staff_identity_links to authenticated;
 create policy staff_identity_links_select_own on public.staff_identity_links for select to authenticated
-  using (account_id = (select auth.uid()) and retired_at is null and app_private.account_usable(account_id));
+  using (account_id = (select auth.uid()) and retired_at is null and app_private.me_usable());
 
 grant select on public.staff_identity_link_holds to authenticated;
 grant update (resolved_at, resolved_by_account_id) on public.staff_identity_link_holds to authenticated;
 create policy staff_identity_link_holds_select on public.staff_identity_link_holds for select to authenticated
-  using (app_private.is_central_admin((select auth.uid())));
+  using (app_private.me_is_admin());
 create policy staff_identity_link_holds_resolve on public.staff_identity_link_holds for update to authenticated
-  using (app_private.is_central_admin((select auth.uid())))
-  with check (app_private.is_central_admin((select auth.uid()))
+  using (app_private.me_is_admin())
+  with check (app_private.me_is_admin()
               and ((resolved_at is null and resolved_by_account_id is null)
                    or resolved_by_account_id = (select auth.uid())));
 
@@ -59,26 +58,26 @@ grant select, delete on public.staff_regular_lists to authenticated;
 grant insert (staff_id, centre_id, family_id, effective_from, effective_to) on public.staff_regular_lists to authenticated;
 grant update (effective_to) on public.staff_regular_lists to authenticated;
 create policy staff_regular_lists_select on public.staff_regular_lists for select to authenticated
-  using (staff_id = app_private.staff_for_account((select auth.uid()))
-         or app_private.manages_place((select auth.uid()), centre_id, family_id));
+  using (staff_id = app_private.me_staff()
+         or app_private.me_manages_place(centre_id, family_id));
 create policy staff_regular_lists_insert on public.staff_regular_lists for insert to authenticated
-  with check (app_private.manages_place((select auth.uid()), centre_id, family_id));
+  with check (app_private.me_manages_place(centre_id, family_id));
 create policy staff_regular_lists_update on public.staff_regular_lists for update to authenticated
-  using (app_private.manages_place((select auth.uid()), centre_id, family_id))
-  with check (app_private.manages_place((select auth.uid()), centre_id, family_id));
+  using (app_private.me_manages_place(centre_id, family_id))
+  with check (app_private.me_manages_place(centre_id, family_id));
 create policy staff_regular_lists_delete on public.staff_regular_lists for delete to authenticated
-  using (app_private.manages_place((select auth.uid()), centre_id, family_id));
+  using (app_private.me_manages_place(centre_id, family_id));
 
 -- ---- appointments (written only by the definer RPCs) -------------------------------------------
 grant select on public.staff_roles, public.supervisor_designations to authenticated, service_role;
 create policy staff_roles_select on public.staff_roles for select to authenticated
-  using (app_private.can_see_staff_role((select auth.uid()), id));
+  using (app_private.me_can_see_staff_role(id));
 create policy supervisor_designations_select on public.supervisor_designations for select to authenticated
-  using (app_private.can_see_staff_role((select auth.uid()), staff_role_id));
+  using (app_private.me_can_see_staff_role(staff_role_id));
 
 grant select on public.management_scopes to authenticated;
 create policy management_scopes_select on public.management_scopes for select to authenticated
-  using (app_private.is_central_admin((select auth.uid())) or app_private.owns_scope((select auth.uid()), id));
+  using (app_private.me_is_admin() or app_private.me_owns_scope(id));
 
 -- ---- audit: read-only; the only writer is app_private.write_audit ------------------------------
 grant select on public.audit_events to authenticated, service_role;
@@ -93,7 +92,7 @@ create policy teams_select on public.teams for select to authenticated
   using (app_private.is_team_owner(id) or app_private.is_team_member(id));
 create policy teams_insert on public.teams for insert to authenticated
   with check (owner_account_id = (select auth.uid())
-              and app_private.has_staff_role((select auth.uid()), 'programmer', program_id) is not null);
+              and app_private.me_programmer_role(program_id) is not null);
 create policy teams_update on public.teams for update to authenticated
   using (app_private.is_team_owner(id)) with check (app_private.is_team_owner(id));
 
@@ -113,10 +112,10 @@ create policy team_members_delete on public.team_members for delete to authentic
 
 grant select on public.team_invites to authenticated;
 create policy team_invites_select on public.team_invites for select to authenticated
-  using ((invitee_account_id = (select auth.uid()) and app_private.account_usable(invitee_account_id))
+  using ((invitee_account_id = (select auth.uid()) and app_private.me_usable())
          or app_private.is_team_owner(team_id));
 
 -- ---- recovery grants -----------------------------------------------------------------------------
 grant select on public.password_recovery_grants to authenticated;
 create policy recovery_own_read on public.password_recovery_grants for select to authenticated
-  using (user_id = (select auth.uid()) and app_private.account_usable(user_id));
+  using (user_id = (select auth.uid()) and app_private.me_usable());

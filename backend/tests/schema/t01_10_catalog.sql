@@ -115,15 +115,18 @@ select t_support.eq((
     where n.nspname in ('public', 'app_private') and p.prokind = 'f'
   ) s),
   (select string_agg(x, E'\n' order by x) from unnest(array[
-    'app_private.account_confirmed as','app_private.account_roles_guard ','app_private.account_usable as',
+    'app_private.account_confirmed s','app_private.account_roles_guard ','app_private.account_usable s',
     'app_private.admin_setup_closed ','app_private.audit_events_append_only ','app_private.audit_scope_ok as',
-    'app_private.can_read_audit as','app_private.can_read_profile as','app_private.can_revoke_designation as',
-    'app_private.can_see_staff_role as','app_private.centres_time_zone_valid ','app_private.clock as',
-    'app_private.covers_staff as','app_private.ensure_account_baseline ','app_private.guard_profile_update ',
-    'app_private.handle_new_auth_user ','app_private.has_staff_role as','app_private.is_central_admin as',
-    'app_private.is_designated_supervisor as','app_private.is_team_member as','app_private.is_team_owner as',
-    'app_private.management_scopes_guard ','app_private.manages as','app_private.manages_family as',
-    'app_private.manages_place as','app_private.owns_scope as','app_private.staff_for_account as',
+    'app_private.can_read_audit as','app_private.can_revoke_designation s',
+    'app_private.can_see_staff_role s','app_private.centres_time_zone_valid ','app_private.clock as',
+    'app_private.covers_staff s','app_private.ensure_account_baseline ','app_private.guard_profile_update ',
+    'app_private.handle_new_auth_user ','app_private.has_staff_role s','app_private.is_central_admin s',
+    'app_private.is_designated_supervisor s','app_private.is_team_member as','app_private.is_team_owner as',
+    'app_private.management_scopes_guard ','app_private.manages s','app_private.manages_family s',
+    'app_private.manages_place s','app_private.owns_scope s','app_private.staff_for_account s',
+    'app_private.me_can_see_staff_role as','app_private.me_confirmed as','app_private.me_covers_staff as',
+    'app_private.me_is_admin as','app_private.me_manages_place as','app_private.me_owns_scope as',
+    'app_private.me_programmer_role as','app_private.me_staff as','app_private.me_usable as',
     'app_private.staff_guard ','app_private.staff_roles_guard ','app_private.sync_profile_email ',
     'app_private.touch_updated_at ','app_private.write_audit ',
     'public.accept_team_invite a','public.add_management_scope a','public.admin_link_staff_account a',
@@ -138,7 +141,7 @@ select t_support.eq((
     'public.use_recovery_grant a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  60::bigint, 't01_catalog function count 60 = contract 44 + 3 recovery functions + 13 helper and trigger functions');
+  68::bigint, 't01_catalog function count 68 = contract 44 + 3 recovery functions + 21 helper and trigger functions');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

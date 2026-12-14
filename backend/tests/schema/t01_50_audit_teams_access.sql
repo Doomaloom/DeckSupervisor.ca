@@ -131,12 +131,6 @@ select t_support.eq(jsonb_array_length(public.my_capabilities() -> 'roles'), 1, 
 select t_support.as_user(t_support.uid(2));
 select t_support.eq((select count(*) from public.profiles), 1::bigint, 't01_team_demoted the Team owner reads no other profile directly');
 select t_support.as_owner();
--- can_read_profile, as the owner, is true exactly for members and pending invitees.
-select t_support.as_user(t_support.uid(2));
-select t_support.check(app_private.can_read_profile(t_support.uid(5)) and app_private.can_read_profile(t_support.uid(2)), 't01 can_read_profile: self and a member of an owned Team');
-select t_support.check(not app_private.can_read_profile(t_support.uid(8)) and not app_private.can_read_profile(t_support.uid(3)), 't01 can_read_profile: nobody else');
-select t_support.as_user(t_support.uid(5));
-select t_support.check(not app_private.can_read_profile(t_support.uid(2)), 't01 can_read_profile: a member does not read the owner');
 -- Leaving and removing; neither touches links or roles.
 select t_support.as_user(t_support.uid(2));
 select public.remove_team_member(t_support.id('team2'), t_support.uid(5));

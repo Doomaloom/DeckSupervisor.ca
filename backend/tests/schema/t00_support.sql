@@ -74,8 +74,11 @@ begin
   raise notice 'PASS: %', p_label;
 end $$;
 
--- Statement must raise; p_sqlstate 'any' accepts every error.
-create function t_support.denies(p_sql text, p_sqlstate text, p_label text) returns void
+-- Statement must raise; p_sqlstate 'any' accepts every error. p_fragment, when given, must occur
+-- in the error message (case-insensitive): guard-specific cases use it so that another 42501
+-- (a missing grant, an RLS refusal) cannot satisfy them.
+create function t_support.denies(p_sql text, p_sqlstate text, p_label text, p_fragment text default null)
+returns void
 language plpgsql as $$
 declare
   v_state text;
@@ -87,6 +90,9 @@ begin
     get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
     if p_sqlstate <> 'any' and v_state <> p_sqlstate then
       raise exception 'FAIL: % (raised % "%", wanted %)', p_label, v_state, v_msg, p_sqlstate;
+    end if;
+    if p_fragment is not null and position(lower(p_fragment) in lower(v_msg)) = 0 then
+      raise exception 'FAIL: % (raised % "%", wanted a message containing "%")', p_label, v_state, v_msg, p_fragment;
     end if;
     raise notice 'PASS: % [%]', p_label, v_state;
     return;

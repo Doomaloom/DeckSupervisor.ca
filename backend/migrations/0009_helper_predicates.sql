@@ -1,7 +1,10 @@
 -- 0009 helper predicates (M5-1). All are definer, stable, with a pinned empty search_path, and
 -- are the only code that reads auth.users or the appointment tables on behalf of policies.
--- Every time test goes through app_private.clock(). Execute: authenticated and service_role
--- (policies and RPCs call them); nobody else.
+-- Every time test goes through app_private.clock().
+-- Two kinds of function live here. The parameterised predicates (they take an account id or a
+-- timestamp) are executable by service_role and the owner only: an authenticated caller must not be
+-- able to ask about somebody else's account or about another moment. Policies and invoker code use
+-- the zero-argument "me_" wrappers at the end, which bind auth.uid() and clock() themselves.
 
 create function app_private.account_usable(p_account uuid) returns boolean
   language sql stable security definer set search_path = ''
@@ -30,7 +33,7 @@ as $$
   select exists (
     select 1 from public.account_roles ar
     where ar.account_id = p_account and ar.role_code = 'central_admin' and ar.revoked_at is null)
-    and app_private.account_usable(p_account)
+    and app_private.account_confirmed(p_account)
 $$;
 
 -- The single active link decides which staff record an account is. A hold, a name match or an
@@ -153,21 +156,6 @@ as $$
     and app_private.account_usable(auth.uid())
 $$;
 
--- Self; or the caller owns a Team where p_profile is a member or a pending invitee.
-create function app_private.can_read_profile(p_profile uuid) returns boolean
-  language sql stable security definer set search_path = ''
-as $$
-  select auth.uid() is not null and (
-    p_profile = auth.uid()
-    or exists (
-      select 1 from public.team_members m
-      where m.account_id = p_profile and app_private.is_team_owner(m.team_id))
-    or exists (
-      select 1 from public.team_invites i
-      where i.invitee_account_id = p_profile and i.status = 'pending'
-        and app_private.is_team_owner(i.team_id)))
-$$;
-
 -- Helpers added by this block (not in the contract's list) so that no policy needs a
 -- cross-table subquery, which would recurse through row level security:
 
@@ -254,15 +242,11 @@ revoke all on function
   app_private.manages_family(uuid, uuid, uuid, timestamptz),
   app_private.is_designated_supervisor(uuid, uuid, timestamptz),
   app_private.can_revoke_designation(uuid, uuid, timestamptz),
-  app_private.is_team_owner(uuid),
-  app_private.is_team_member(uuid),
-  app_private.can_read_profile(uuid),
   app_private.manages_place(uuid, uuid, uuid, timestamptz),
   app_private.owns_scope(uuid, uuid),
   app_private.covers_staff(uuid, uuid),
-  app_private.can_see_staff_role(uuid, uuid),
-  app_private.can_read_audit(uuid, jsonb)
-  from public;
+  app_private.can_see_staff_role(uuid, uuid)
+  from public, authenticated;
 grant execute on function
   app_private.account_usable(uuid),
   app_private.account_confirmed(uuid),
@@ -273,12 +257,73 @@ grant execute on function
   app_private.manages_family(uuid, uuid, uuid, timestamptz),
   app_private.is_designated_supervisor(uuid, uuid, timestamptz),
   app_private.can_revoke_designation(uuid, uuid, timestamptz),
-  app_private.is_team_owner(uuid),
-  app_private.is_team_member(uuid),
-  app_private.can_read_profile(uuid),
   app_private.manages_place(uuid, uuid, uuid, timestamptz),
   app_private.owns_scope(uuid, uuid),
   app_private.covers_staff(uuid, uuid),
-  app_private.can_see_staff_role(uuid, uuid),
+  app_private.can_see_staff_role(uuid, uuid)
+  to service_role;
+
+-- Predicates that already bind auth.uid() inside (their arguments are objects, not accounts).
+-- can_read_audit receives the audit row's own actor column; the answer depends only on auth.uid().
+revoke all on function
+  app_private.is_team_owner(uuid),
+  app_private.is_team_member(uuid),
   app_private.can_read_audit(uuid, jsonb)
+  from public;
+grant execute on function
+  app_private.is_team_owner(uuid),
+  app_private.is_team_member(uuid),
+  app_private.can_read_audit(uuid, jsonb)
+  to authenticated, service_role;
+
+-- ---- "me" wrappers: the only predicates an authenticated caller (and a policy) can reach -------
+-- Each is bound to auth.uid() and clock(); null (no session) is false or null. There is no way to
+-- point one at another account or another moment.
+
+create function app_private.me_usable() returns boolean
+  language sql stable security definer set search_path = ''
+as $$ select coalesce(app_private.account_usable(auth.uid()), false) $$;
+
+create function app_private.me_confirmed() returns boolean
+  language sql stable security definer set search_path = ''
+as $$ select coalesce(app_private.account_confirmed(auth.uid()), false) $$;
+
+create function app_private.me_is_admin() returns boolean
+  language sql stable security definer set search_path = ''
+as $$ select coalesce(app_private.is_central_admin(auth.uid()), false) $$;
+
+create function app_private.me_staff() returns uuid
+  language sql stable security definer set search_path = ''
+as $$ select app_private.staff_for_account(auth.uid()) $$;
+
+-- The caller's active programmer appointment in the program (staff_roles id) or null.
+create function app_private.me_programmer_role(p_program uuid) returns uuid
+  language sql stable security definer set search_path = ''
+as $$ select app_private.has_staff_role(auth.uid(), 'programmer', p_program) $$;
+
+create function app_private.me_manages_place(p_centre uuid, p_family uuid) returns boolean
+  language sql stable security definer set search_path = ''
+as $$ select coalesce(app_private.manages_place(auth.uid(), p_centre, p_family), false) $$;
+
+create function app_private.me_owns_scope(p_scope uuid) returns boolean
+  language sql stable security definer set search_path = ''
+as $$ select coalesce(app_private.owns_scope(auth.uid(), p_scope), false) $$;
+
+create function app_private.me_can_see_staff_role(p_staff_role uuid) returns boolean
+  language sql stable security definer set search_path = ''
+as $$ select coalesce(app_private.can_see_staff_role(auth.uid(), p_staff_role), false) $$;
+
+create function app_private.me_covers_staff(p_staff uuid) returns boolean
+  language sql stable security definer set search_path = ''
+as $$ select coalesce(app_private.covers_staff(auth.uid(), p_staff), false) $$;
+
+revoke all on function
+  app_private.me_usable(), app_private.me_confirmed(), app_private.me_is_admin(), app_private.me_staff(),
+  app_private.me_programmer_role(uuid), app_private.me_manages_place(uuid, uuid),
+  app_private.me_owns_scope(uuid), app_private.me_can_see_staff_role(uuid), app_private.me_covers_staff(uuid)
+  from public;
+grant execute on function
+  app_private.me_usable(), app_private.me_confirmed(), app_private.me_is_admin(), app_private.me_staff(),
+  app_private.me_programmer_role(uuid), app_private.me_manages_place(uuid, uuid),
+  app_private.me_owns_scope(uuid), app_private.me_can_see_staff_role(uuid), app_private.me_covers_staff(uuid)
   to authenticated, service_role;

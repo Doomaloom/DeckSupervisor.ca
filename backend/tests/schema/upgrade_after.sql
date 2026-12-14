@@ -20,9 +20,10 @@ select t_support.as_user('00000000-0000-0000-0001-000000000001');
 select t_support.check(public.appoint_programmer('00000000-0000-0000-0002-000000000001', '00000000-0000-0000-0000-000000005001') is not null, 'upgrade a pre-existing full-time staff record can be appointed');
 insert into t_support.ids select 'role', id from public.staff_roles where role_code = 'programmer';
 select public.add_management_scope(t_support.id('role'), c.id, null) from public.centres c where c.name = 'Cedar';
-select t_support.as_user('00000000-0000-0000-0001-000000000002');
+select t_support.as_owner();
 select t_support.check(app_private.manages('00000000-0000-0000-0001-000000000002', '00000000-0000-0000-0000-000000005001', (select id from public.centres where name = 'Cedar')),
   'upgrade the link imported before the RPCs existed carries authority');
+select t_support.as_user('00000000-0000-0000-0001-000000000002');
 select t_support.check(public.designate_supervisor('00000000-0000-0000-0002-000000000002', '00000000-0000-0000-0000-000000005001',
   (select id from public.management_scopes limit 1), true) is not null, 'upgrade the programmer designates a pre-existing part-time staff record');
 select t_support.eq((select count(*) from public.staff), 2::bigint, 'upgrade policies applied to old rows: the programmer sees own and covered staff only');

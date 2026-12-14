@@ -146,6 +146,7 @@ select t_support.as_user(t_support.uid(2));
 select t_support.denies($$select public.revoke_designation(t_support.id('sup7'), null)$$, '42501', 't01_revocation_matrix_d22 a programmer cannot revoke another programmer''s designation');
 select t_support.denies($$select public.revoke_designation(gen_random_uuid(), null)$$, '42501', 't01_revocation_matrix_d22 an unknown designation looks the same as a forbidden one');
 select t_support.denies($$select public.revoke_designation(t_support.id('sup4'), 'because')$$, '22023', 't01_revocation_matrix_d22 an unknown reason is refused');
+select t_support.as_owner();
 select t_support.check(app_private.can_revoke_designation(t_support.uid(2), t_support.id('sup4')), 't01_revocation_matrix_d22 the appointing programmer, scope and appointment active: allowed');
 select t_support.as_owner();
 -- Teams, links and history are untouched by revocation: make a team with the supervisor as member.
@@ -199,8 +200,9 @@ select t_support.as_user(t_support.uid(1));
 select public.end_staff_role(t_support.id('prog3'), 'ended');
 select public.end_staff_role(t_support.id('prog3'), 'ended');
 select t_support.denies($$select public.end_staff_role(t_support.id('sup7'), 'ended')$$, '22023', 't01_former_programmer_loses_oversight a supervisor row is not ended through end_staff_role');
-select t_support.as_user(t_support.uid(3));
+select t_support.as_owner();
 select t_support.check(not app_private.manages(t_support.uid(3), t_support.id('swimming'), t_support.id('maple')), 't01_former_programmer_loses_oversight a former programmer manages nothing');
+select t_support.as_user(t_support.uid(3));
 select t_support.eq((select count(*) from public.staff_roles where role_code = 'supervisor'), 0::bigint, 't01_former_programmer_loses_oversight and no longer reads the supervisor row');
 select t_support.denies($$select * from public.search_part_time_staff('00000000-0000-0000-0000-000000005001', 'Staff', 5)$$, '42501', 't01_former_programmer_loses_oversight cannot search the directory');
 select t_support.denies($$select public.designate_supervisor(t_support.id('staff_new'), t_support.id('swimming'), t_support.id('scope3n'), true)$$, '42501', 't01_former_programmer_loses_oversight cannot designate');

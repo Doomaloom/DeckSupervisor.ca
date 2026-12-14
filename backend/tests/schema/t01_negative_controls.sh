@@ -189,5 +189,15 @@ control "service_role may read admin_setup" t01_10_catalog.sql \
 grant select on public.admin_setup to service_role;
 SQL
 
+control "helper predicate executable by authenticated (oracle)" t01_60_review_fixes.sql \
+  "is_central_admin(account) is closed" <<'SQL'
+grant execute on function app_private.is_central_admin(uuid) to authenticated;
+SQL
+
+control "central admin no longer requires a confirmed email" t01_60_review_fixes.sql \
+  "an admin with an unconfirmed email cannot use admin tools" <<'SQL'
+select t_nc.weaken('app_private.is_central_admin(uuid)', 'app_private.account_confirmed(p_account)', 'app_private.account_usable(p_account)');
+SQL
+
 printf '%d controls, %d failed\n' "$count" "$failed"
 [ "$failed" -eq 0 ]

@@ -14,11 +14,11 @@ declare
   v_roles jsonb;
   v_designations jsonb;
 begin
-  if v_uid is null or not app_private.account_usable(v_uid) then
+  if v_uid is null or not app_private.me_usable() then
     raise exception 'authentication required' using errcode = '42501';
   end if;
-  v_confirmed := app_private.account_confirmed(v_uid);
-  v_staff := app_private.staff_for_account(v_uid);
+  v_confirmed := app_private.me_confirmed();
+  v_staff := app_private.me_staff();
 
   select coalesce(jsonb_agg(x.item order by x.ord), '[]'::jsonb) into v_roles
   from (
@@ -26,6 +26,7 @@ begin
            jsonb_build_object('role', ar.role_code, 'programId', null::uuid, 'scopes', '[]'::jsonb) as item
     from public.account_roles ar
     where ar.account_id = v_uid and ar.revoked_at is null
+      and (ar.role_code <> 'central_admin' or app_private.me_is_admin())
     union all
     select r.role_code || r.id::text,
            jsonb_build_object(
