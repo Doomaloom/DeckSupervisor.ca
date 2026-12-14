@@ -217,22 +217,21 @@ func runScenarioSoft(t *testing.T, factory TargetFactory, s Scenario, soft *soft
 }
 
 func TestScenarios(t *testing.T) {
-	for _, factory := range targetFactories() {
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
 		for _, s := range scenarios() {
 			s := s
-			name := s.Name
-			t.Run(name, func(t *testing.T) {
+			t.Run(s.Name, func(t *testing.T) {
 				want, err := loadGolden(s)
 				if err != nil {
 					t.Fatal(err)
 				}
-				got, window, vars := runScenario(t, factory, s)
+				got, window, vars := runScenario(t, tg.Factory, s)
 				for _, diff := range Compare(want, Ctx{Vars: vars, Rules: s.Rules, Window: window}, got) {
 					t.Errorf("%s", diff)
 				}
 			})
 		}
-	}
+	})
 }
 
 // scenarioDiffs runs one scenario against a target and returns every difference
