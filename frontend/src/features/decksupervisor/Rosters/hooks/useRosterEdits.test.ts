@@ -7,7 +7,7 @@ import {
     setRosterClassLevel,
     upsertRosterStudentLevelEdit,
 } from "../../../../lib/rosterEditsApi";
-import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage";
+import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { installLocalStorage } from "../../../../test/storage";
 import type { Student } from "../../../../types/app";
 import { useRosterEdits } from "./useRosterEdits";

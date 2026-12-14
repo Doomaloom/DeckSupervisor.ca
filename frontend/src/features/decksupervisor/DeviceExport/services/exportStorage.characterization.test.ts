@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT export-ID registry storage (rec-tablet-export:<sessionId>, local storage).
-import { setStorageScope } from "../../../../lib/storageScope";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { loadRegistry, restoreRegistry, saveRegistry } from "./exportStorage";
 
 type Call = { op: "get" | "set" | "remove"; key: string; value?: string };

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setExtractedClassesForSession } from "../../../../lib/extractedClassesStorage";
-import { getCustomRosterDayKey, setCustomRostersForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage";
-import { setCurrentSessionId } from "../../../../lib/sessionStorage";
-import { setStorageScope } from "../../../../lib/storageScope";
+import { setExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
+import { getCustomRosterDayKey, setCustomRostersForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
+import { setCurrentSessionId } from "../../../../lib/storage/sessionStorage";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { buildMasterlistRows } from "../../../../shared/pdf/masterlist/masterlistModel";
 import type { FormatOptions, Student } from "../../../../types/app";
 import { buildBaseSchematicPayload, buildMasterlistProgressLabel, buildMasterlistRequestBody, buildSchematicPayload, buildSchematicPrefetchPayloads, buildSchematicPrintContext, buildSessionTitle, getMiniSessionLessonDay, } from "./printPayloads";

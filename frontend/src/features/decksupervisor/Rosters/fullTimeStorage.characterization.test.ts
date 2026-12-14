@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT full-time planning storage keys (team/term, no-term fallback).
-import { setStorageScope } from "../../../lib/storageScope";
+import { setStorageScope } from "../../../lib/storage/storageScope";
 import {
     getFullTimeInstructorAssignmentsStorageKey,
     getFullTimeRequestListStorageKey,

@@ -5,7 +5,7 @@ import { act, render } from "@testing-library/react";
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setStorageScope } from "../../../../lib/storageScope";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { useLessonEditorLogic } from "./LessonEditor.logic";
 
 type Pending = { url: string; init: RequestInit | undefined; resolve: (r: Response) => void; reject: (e: unknown) => void };

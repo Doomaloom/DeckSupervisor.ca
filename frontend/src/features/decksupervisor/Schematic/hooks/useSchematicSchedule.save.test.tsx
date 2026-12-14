@@ -49,7 +49,7 @@ vi.mock("../../../../lib/printPdfCache", () => ({
 vi.mock("../../Print/services/printCachePrefetch", () => ({
     prefetchSchematicPdfs: vi.fn(),
 }));
-vi.mock("../../../../lib/storage", async (importOriginal) => ({
+vi.mock("../../../../lib/storage/storage", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     setScheduleForDay: mocks.setScheduleForDay,
 }));

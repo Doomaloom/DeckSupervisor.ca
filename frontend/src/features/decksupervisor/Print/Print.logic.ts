@@ -8,13 +8,13 @@ import { useCurrentSession } from "../../../app/useCurrentSession";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
-import { getCustomRosterDayKey, getCustomRostersForDay, getFormatOptions, getMasterlistDraftOptions, getStudentsForDay, setMasterlistDraftOptions, } from "../../../lib/storage";
+import { getCustomRosterDayKey, getCustomRostersForDay, getFormatOptions, getMasterlistDraftOptions, getStudentsForDay, setMasterlistDraftOptions, } from "../../../lib/storage/storage";
 
 import { ensureCachedSchematicPdf } from "../../../lib/printPdfCache";
 
-import { getStorageScope } from "../../../lib/storageScope";
+import { getStorageScope } from "../../../lib/storage/storageScope";
 
-import { getCurrentSessionId } from "../../../lib/sessionStorage";
+import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
 import { applySavedLevelEditsToStoredRoster } from "../../../lib/rosterEditsApi";
 

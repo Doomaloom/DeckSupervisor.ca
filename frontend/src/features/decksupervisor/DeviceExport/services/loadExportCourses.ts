@@ -1,11 +1,11 @@
 import type { SessionRecord } from "../../../../app/useCurrentSession";
-import { getCsvImportDatasetForSession } from "../../../../lib/csvImportDatasetStorage";
+import { getCsvImportDatasetForSession } from "../../../../lib/storage/csvImportDatasetStorage";
 import { deriveCsvDataForSession } from "../../../../lib/csvImportReconcile";
-import { getExtractedClassesForSession } from "../../../../lib/extractedClassesStorage";
-import { getLoadedRosterSession } from "../../../../lib/loadedRosterSession";
+import { getExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
+import { getLoadedRosterSession } from "../../../../lib/storage/loadedRosterSession";
 import { applyPersistedLevelEdits, hashStudentNames, } from "../../../../lib/rosterEditsApi";
 import { fetchRosterEdits, fetchSchematic } from "../../../../lib/serverApi";
-import { getInstructorsForDay, getStudentsForDay } from "../../../../lib/storage";
+import { getInstructorsForDay, getStudentsForDay } from "../../../../lib/storage/storage";
 import { buildCourses } from "./exportPackage";
 
 export async function loadExportCourses(

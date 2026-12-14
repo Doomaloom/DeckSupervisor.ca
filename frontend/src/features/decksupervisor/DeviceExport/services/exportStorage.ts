@@ -1,4 +1,4 @@
-import { getScopedKey } from "../../../../lib/storageScope";
+import { getScopedKey } from "../../../../lib/storage/storageScope";
 import { type ExportRegistry, readRegistry } from "./exportPackage";
 
 function persistentStorage() {

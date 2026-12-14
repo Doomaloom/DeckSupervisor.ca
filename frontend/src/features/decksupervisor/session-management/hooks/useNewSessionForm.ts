@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import type { TeamRecord } from "../../../../app/useCurrentTeam";
 import type { CurrentTerm } from "../../../../app/useCurrentTerm";
 import { createSession, fetchCsvAnalyze } from "../../../../lib/serverApi";
-import { loadSessions, saveSessions } from "../../../../lib/sessionStorage";
+import { loadSessions, saveSessions } from "../../../../lib/storage/sessionStorage";
 import type { ExtractedSession } from "../../../../types/app";
 import { getYearFromDate, resolveSessionYear, } from "../../../../shared/session/sessionLabels";
 import { findSingleMatchingExtractedSession } from "../sessionTimeInference";

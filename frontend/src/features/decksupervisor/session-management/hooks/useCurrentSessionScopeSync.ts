@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useDay } from "../../../../app/DayContext";
-import { clearCurrentSessionId, getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId, } from "../../../../lib/sessionStorage";
-import { onStorageScopeChanged } from "../../../../lib/storageScope";
+import { clearCurrentSessionId, getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId, } from "../../../../lib/storage/sessionStorage";
+import { onStorageScopeChanged } from "../../../../lib/storage/storageScope";
 
 export function useCurrentSessionScopeSync() {
     const { setSelectedDay } = useDay();

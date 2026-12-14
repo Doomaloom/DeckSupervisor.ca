@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Mocked boundaries: the auth context value (useAuth), global fetch (served through the real serverApi and
 // customRostersApi) and prefetchSchematicPdfs (it renders PDFs through the network and an IndexedDB cache; the test
 // observes its arguments instead).
-import { saveSessions, setCurrentSessionId } from "../../lib/sessionStorage";
-import { setCustomRostersForDay, setSelectedDay, setStudentsForDay } from "../../lib/storage";
+import { saveSessions, setCurrentSessionId } from "../../lib/storage/sessionStorage";
+import { setCustomRostersForDay, setSelectedDay, setStudentsForDay } from "../../lib/storage/storage";
 import type { CustomRoster, Student } from "../../types/app";
 import { auth, type AuthValue, authState, installFetch, mockedUseAuth, renderShell } from "./__fixtures__/layoutShell";
 

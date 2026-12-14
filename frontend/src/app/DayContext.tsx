@@ -9,8 +9,8 @@ import React, {
 import {
     getSelectedDay,
     setSelectedDay as setSelectedDayStorage,
-} from "../lib/storage";
-import { onStorageScopeChanged } from "../lib/storageScope";
+} from "../lib/storage/storage";
+import { onStorageScopeChanged } from "../lib/storage/storageScope";
 
 type DayContextValue = {
     selectedDay: string;

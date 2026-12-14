@@ -5,7 +5,7 @@ import type {
     InstructorCourseConfig,
     ScheduleConfig,
     Student,
-} from "../types/app";
+} from "../../types/app";
 import { getStoredItem, removeStoredItem, setStoredItem } from "./browserStorage";
 import { getExtractedClassesForSession } from "./extractedClassesStorage";
 import { getLoadedRosterSession } from "./loadedRosterSession";

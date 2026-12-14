@@ -8,7 +8,7 @@ import { useCurrentTeam } from "../../../app/useCurrentTeam";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
-import { getCurrentSessionId } from "../../../lib/sessionStorage";
+import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
 import { showAppNotice } from "../../../lib/appNotice";
 

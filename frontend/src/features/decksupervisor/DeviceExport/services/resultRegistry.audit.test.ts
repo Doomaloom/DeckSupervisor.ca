@@ -6,7 +6,7 @@ import {buildCourses,buildPackage,newRegistry,type ExportCourse,type ExportRegis
 import {loadRegistry,saveRegistry} from './exportStorage';
 import {session,classes,students} from '../../../../test/deviceExportFixtures';
 import {installLocalStorage} from '../../../../test/storage';
-import {setStorageScope} from '../../../../lib/storageScope';
+import {setStorageScope} from '../../../../lib/storage/storageScope';
 const mocks=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),classes:vi.fn()}));
 vi.mock('../../../../lib/resultsApi',()=>({fetchResultRegistry:mocks.get,putResultRegistry:mocks.put,fetchResultClasses:mocks.classes}));
 let courses:ExportCourse[],a:ExportCourse,b:ExportCourse;

@@ -3,7 +3,7 @@ import {
     normalizeSessionLocationKey,
     normalizeSessionLocations,
 } from "../shared/session/sourceLocations";
-import type { CsvImportDataset } from "./csvImportDatasetStorage";
+import type { CsvImportDataset } from "./storage/csvImportDatasetStorage";
 
 export type CsvReconcileTarget = {
     sessionDay: string;

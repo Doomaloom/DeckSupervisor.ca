@@ -9,7 +9,7 @@ import { session, classes, students } from "../../test/deviceExportFixtures";
 import { buildCourses, type ExportCourse } from "../decksupervisor/DeviceExport/services/exportPackage";
 import { courseSourceId, studentMatchKey } from "../decksupervisor/DeviceExport/services/resultRegistry";
 import { installLocalStorage } from "../../test/storage";
-import { setStorageScope } from "../../lib/storageScope";
+import { setStorageScope } from "../../lib/storage/storageScope";
 import { CURRENT_CURRICULUM_VERSION } from "../../workflows/swimming/curriculum/results/translate";
 import type { ResultRecord, ResultRegistry, Results } from "../../lib/resultsApi";
 

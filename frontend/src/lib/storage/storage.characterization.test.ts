@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT roster/option storage behaviour with literal keys and values.
-import type { ExtractedClass, Student } from "../types/app";
+import type { ExtractedClass, Student } from "../../types/app";
 import { setStorageScope } from "./storageScope";
 import {
     clearDayData,

@@ -1,5 +1,5 @@
 import type { LessonPlan } from "./serverApi";
-import { getStorageScope, onStorageScopeChanged } from "./storageScope";
+import { getStorageScope, onStorageScopeChanged } from "./storage/storageScope";
 
 type PlanResponse = { plan: LessonPlan | null };
 type Entry = {

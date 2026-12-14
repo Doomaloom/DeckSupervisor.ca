@@ -3,8 +3,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rosterToStudents } from "../../../lib/api";
-import { setCurrentSessionId } from "../../../lib/sessionStorage";
-import { setStudentsForDay } from "../../../lib/storage";
+import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
+import { setStudentsForDay } from "../../../lib/storage/storage";
 import { usePrintLogic } from "./Print.logic";
 
 const h = vi.hoisted(() => ({

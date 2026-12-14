@@ -7,7 +7,7 @@ import {
 } from "./serverApi";
 import { formatLevelName } from "../shared/levels/formatLevelName";
 import type { Student } from "../types/app";
-import { getStudentsForDay, setStudentsForDay } from "./storage";
+import { getStudentsForDay, setStudentsForDay } from "./storage/storage";
 
 export type RosterLevelEdit = {
     code: string;

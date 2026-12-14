@@ -1,7 +1,7 @@
 // Characterization tests: pin CURRENT behaviour of the schematic PDF prefetch (which requests are warmed, and their cache keys).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rosterToStudents } from "../../../../lib/api";
-import { setStudentsForDay } from "../../../../lib/storage";
+import { setStudentsForDay } from "../../../../lib/storage/storage";
 import { prefetchSchematicPdfs } from "./printCachePrefetch";
 
 const m = vi.hoisted(() => ({ ensure: vi.fn(), fetchPdf: vi.fn() }));

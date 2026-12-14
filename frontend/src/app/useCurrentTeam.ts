@@ -6,8 +6,8 @@ import {
     getCurrentTeamId,
     onCurrentTeamChanged,
     setCurrentTeamId as setCurrentTeamIdStorage,
-} from "../lib/teamStorage";
-import { onStorageScopeChanged } from "../lib/storageScope";
+} from "../lib/storage/teamStorage";
+import { onStorageScopeChanged } from "../lib/storage/storageScope";
 
 export type TeamRecord = {
     id: string;

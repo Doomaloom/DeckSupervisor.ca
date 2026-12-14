@@ -8,11 +8,11 @@ import {
     applyLocalInstructorsToRosters,
     storeProcessedRosters,
 } from "../lib/api";
-import { setCsvImportDatasetForSession } from "../lib/csvImportDatasetStorage";
+import { setCsvImportDatasetForSession } from "../lib/storage/csvImportDatasetStorage";
 import {
     setExtractedClassesForScope,
     setExtractedClassesForSession,
-} from "../lib/extractedClassesStorage";
+} from "../lib/storage/extractedClassesStorage";
 import {
     applySchematicAssignments,
     getSessionTermLabel,
@@ -30,13 +30,13 @@ import {
     getInstructorsForDay,
     getStudentsForDay,
     setStudentsForDay,
-} from "../lib/storage";
+} from "../lib/storage/storage";
 import {
     loadSessions,
     saveSessions,
     setCurrentSessionId,
     type StoredSessionEntry,
-} from "../lib/sessionStorage";
+} from "../lib/storage/sessionStorage";
 import type {
     ClassRoster,
     CsvMatchedSession,

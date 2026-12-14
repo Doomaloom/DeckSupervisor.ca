@@ -3,7 +3,7 @@ import type { InstructorClass, InstructorSession } from "../../../lib/serverApi"
 import { loadMarkingStudents } from "./loadMarkingStudents";
 
 const local = vi.hoisted(() => ({ students: vi.fn(), snapshots: vi.fn() }));
-vi.mock("../../../lib/storage", () => ({ getStudentsForDay: local.students }));
+vi.mock("../../../lib/storage/storage", () => ({ getStudentsForDay: local.students }));
 vi.mock("../../../lib/rosterPrintUpdates", () => ({ loadUploadedPrintRosters: local.snapshots }));
 const session = { id: "session-a", session_day: "Mo" } as InstructorSession;
 const course = { code: "123" } as InstructorClass;

@@ -1,9 +1,9 @@
 import { webcrypto } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
-import { setExtractedClassesForSession } from "../../../../lib/extractedClassesStorage";
+import { setExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
 import { fetchRosterEdits, fetchSchematic } from "../../../../lib/serverApi";
-import { setStudentsForDay } from "../../../../lib/storage";
-import { setStorageScope } from "../../../../lib/storageScope";
+import { setStudentsForDay } from "../../../../lib/storage/storage";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { classes, session, students } from "../../../../test/deviceExportFixtures";
 import { loadExportCourses } from "./loadExportCourses";
 vi.mock(
@@ -64,7 +64,7 @@ it("does not export other loaded classes on the same day", async () => {
 
 it("never exports another same-weekday session's roster (triage W10)", async () => {
     const { setLoadedRosterSession } = await import(
-        "../../../../lib/loadedRosterSession"
+        "../../../../lib/storage/loadedRosterSession"
     );
     setStudentsForDay("Fr", [], session.id);
     setStudentsForDay("Fr", students, "another-session");
@@ -76,7 +76,7 @@ it("never exports another same-weekday session's roster (triage W10)", async () 
 
 it("still exports this session after another same-weekday session uploads", async () => {
     const { setLoadedRosterSession } = await import(
-        "../../../../lib/loadedRosterSession"
+        "../../../../lib/storage/loadedRosterSession"
     );
     const exportedNames = async () =>
         (await loadExportCourses(session, true))

@@ -2,8 +2,8 @@
 // The real customRostersApi runs against a mocked global fetch (useCustomRosters.test.ts mocks the api module).
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getCustomRosterDayKey, getCustomRostersForDay, setCustomRostersForDay } from "../../../../lib/storage";
-import { setStorageScope } from "../../../../lib/storageScope";
+import { getCustomRosterDayKey, getCustomRostersForDay, setCustomRostersForDay } from "../../../../lib/storage/storage";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { installLocalStorage } from "../../../../test/storage";
 import type { CustomRoster, Student } from "../../../../types/app";
 import { useCustomRosters } from "./useCustomRosters";
@@ -35,7 +35,7 @@ const key = getCustomRosterDayKey("Th", SESSION);
 
 beforeEach(() => {
     installLocalStorage();
-    window.sessionStorage.clear(); // rosters are cached in session storage (lib/browserStorage)
+    window.sessionStorage.clear(); // rosters are cached in session storage (lib/storage/browserStorage)
     setStorageScope("custom-rosters-char");
     auth.user = { id: "user-1" };
     calls.length = 0;

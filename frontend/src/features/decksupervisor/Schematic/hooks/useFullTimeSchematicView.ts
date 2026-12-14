@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentTeam } from "../../../../app/useCurrentTeam";
 import { useCurrentTerm } from "../../../../app/useCurrentTerm";
-import { getExtractedClassesForScope, onExtractedClassesUpdated, } from "../../../../lib/extractedClassesStorage";
+import { getExtractedClassesForScope, onExtractedClassesUpdated, } from "../../../../lib/storage/extractedClassesStorage";
 import { fetchSchematics, fetchTeamSessions } from "../../../../lib/serverApi";
-import { getStudentsForDay, onStudentsUpdated } from "../../../../lib/storage";
+import { getStudentsForDay, onStudentsUpdated } from "../../../../lib/storage/storage";
 import { dayNames, SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../../shared/schedule/constants";
 import { buildTimeLabels, timeToMinutes } from "../../../../shared/schedule/time";
 import { sortSessionDays, } from "../../../../shared/session/sessionDays";

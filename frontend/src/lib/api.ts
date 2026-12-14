@@ -1,7 +1,7 @@
-import { getCurrentSessionId } from "./sessionStorage";
-import { setLoadedRosterSession } from "./loadedRosterSession";
+import { getCurrentSessionId } from "./storage/sessionStorage";
+import { setLoadedRosterSession } from "./storage/loadedRosterSession";
 import type { ClassRoster, InstructorEntry, Student } from "../types/app";
-import { setStudentsForDay } from "./storage";
+import { setStudentsForDay } from "./storage/storage";
 
 // Same rule as the backend's NormalizeEventID: all-digit codes ignore leading zeros.
 function normalizeCourseCode(value: string) {

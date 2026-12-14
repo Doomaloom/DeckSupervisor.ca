@@ -12,7 +12,7 @@ import { classes, session, students } from "../../test/deviceExportFixtures";
 import { buildCourses, type ExportCourse } from "../decksupervisor/DeviceExport/services/exportPackage";
 import { courseSourceId, studentMatchKey } from "../decksupervisor/DeviceExport/services/resultRegistry";
 import { installLocalStorage } from "../../test/storage";
-import { setStorageScope } from "../../lib/storageScope";
+import { setStorageScope } from "../../lib/storage/storageScope";
 import type { ResultRecord, ResultRegistry, Results } from "../../lib/resultsApi";
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn() }));

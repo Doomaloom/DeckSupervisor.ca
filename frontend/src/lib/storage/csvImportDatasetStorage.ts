@@ -2,7 +2,7 @@ import type {
     ClassRoster,
     CsvSessionCandidate,
     ExtractedClass,
-} from "../types/app";
+} from "../../types/app";
 import { getStoredItem, setStoredItem } from "./browserStorage";
 import { getScopedKey } from "./storageScope";
 

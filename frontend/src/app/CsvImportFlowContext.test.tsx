@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { applyLocalInstructorsToRosters } from "../lib/api";
-import { loadSessions } from "../lib/sessionStorage";
-import { getStudentsForDay, setInstructorsForDay } from "../lib/storage";
-import { setStorageScope } from "../lib/storageScope";
+import { loadSessions } from "../lib/storage/sessionStorage";
+import { getStudentsForDay, setInstructorsForDay } from "../lib/storage/storage";
+import { setStorageScope } from "../lib/storage/storageScope";
 import type { ClassRoster, CsvSessionCandidate } from "../types/app";
 import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext";
 

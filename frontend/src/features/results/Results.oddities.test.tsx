@@ -5,7 +5,7 @@ import {webcrypto} from 'node:crypto';
 import {ResultsView} from './Results.component';
 import {session} from '../../test/deviceExportFixtures';
 import {installLocalStorage} from '../../test/storage';
-import {setStorageScope} from '../../lib/storageScope';
+import {setStorageScope} from '../../lib/storage/storageScope';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {Oddity,FixPlan} from './oddities';
 const mocks=vi.hoisted(()=>({registry:vi.fn(),results:vi.fn(),grants:vi.fn(),submit:vi.fn(),roster:vi.fn(),find:vi.fn(),plan:vi.fn(),load:vi.fn(),save:vi.fn()}));

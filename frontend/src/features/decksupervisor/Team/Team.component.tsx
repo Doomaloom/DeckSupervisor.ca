@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 
 import { searchInvitableProfiles } from "../../../lib/serverApi";
 
-import { setCurrentTeamId } from "../../../lib/teamStorage";
+import { setCurrentTeamId } from "../../../lib/storage/teamStorage";
 import { getSessionLabel, useTeamLogic } from "./Team.logic";
 function TeamPage() {
     const viewModel = useTeamLogic();

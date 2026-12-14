@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "vitest";
 import { buildRosterGroups } from "../../Rosters/utils";
-import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage";
-import { setStorageScope } from "../../../../lib/storageScope";
+import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import type { Student } from "../../../../types/app";
 import { restoreEditedStudentLevels } from "./useManageSessionForm";
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT extracted-classes storage behaviour with literal keys and values.
-import type { ExtractedClass } from "../types/app";
+import type { ExtractedClass } from "../../types/app";
 import {
     getExtractedClassesByScope,
     getExtractedClassesBySession,

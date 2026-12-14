@@ -6,7 +6,7 @@ import { useCurrentTeam } from "../../../app/useCurrentTeam";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
-import { getStoredItem, setStoredItem } from "../../../lib/browserStorage";
+import { getStoredItem, setStoredItem } from "../../../lib/storage/browserStorage";
 
 import { extractStartTime } from "../../../lib/time";
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchLessonPlan, saveLessonPlan, type LessonPlan } from "./serverApi";
-import { setStorageScope } from "./storageScope";
+import { setStorageScope } from "./storage/storageScope";
 
 const args = ["session", "class", "2026-10-24"] as const;
 const plan: LessonPlan = {

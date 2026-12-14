@@ -1,6 +1,6 @@
 import type { ClassRoster, CsvSessionCandidate } from "../types/app";
-import { getStoredItem, setStoredItem } from "./browserStorage";
-import { getScopedKey } from "./storageScope";
+import { getStoredItem, setStoredItem } from "./storage/browserStorage";
+import { getScopedKey } from "./storage/storageScope";
 import { syncRosterClassHashes } from "./serverApi";
 
 export type RosterClassHash = {

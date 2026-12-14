@@ -5,12 +5,12 @@ import { type SessionRecord, useCurrentSession, } from "../../../../app/useCurre
 import { useCurrentTeam } from "../../../../app/useCurrentTeam";
 import { createTermKey } from "../../../../app/useCurrentTerm";
 import { storeProcessedRosters } from "../../../../lib/api";
-import { getCsvImportDatasetForSession } from "../../../../lib/csvImportDatasetStorage";
+import { getCsvImportDatasetForSession } from "../../../../lib/storage/csvImportDatasetStorage";
 import { type CsvReconcileTarget, deriveCsvDataForSession, } from "../../../../lib/csvImportReconcile";
-import { getExtractedClassesForScope, getExtractedClassesForSession, setExtractedClassesForSession, } from "../../../../lib/extractedClassesStorage";
+import { getExtractedClassesForScope, getExtractedClassesForSession, setExtractedClassesForSession, } from "../../../../lib/storage/extractedClassesStorage";
 import { type AccountProfile, deleteSession, fetchCurrentTeams, fetchMySessions, fetchSessionInstructors, type SessionInstructor, updateSession, } from "../../../../lib/serverApi";
-import { clearCurrentSessionId, loadSessions, saveSessions, setCurrentSessionId, } from "../../../../lib/sessionStorage";
-import { getCustomRosterDayKey, getCustomRostersForDay, getInstructorCoursesForDay, getScheduleForDay, getStudentsForDay, setInstructorCoursesForDay, setInstructorsForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage";
+import { clearCurrentSessionId, loadSessions, saveSessions, setCurrentSessionId, } from "../../../../lib/storage/sessionStorage";
+import { getCustomRosterDayKey, getCustomRostersForDay, getInstructorCoursesForDay, getScheduleForDay, getStudentsForDay, setInstructorCoursesForDay, setInstructorsForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import type { ClassRoster, Student } from "../../../../types/app";
 import { formatSessionTermLabel, getYearFromDate, resolveSessionYear, } from "../../../../shared/session/sessionLabels";
 import { inferSingleSessionWindowFromClasses } from "../sessionTimeInference";

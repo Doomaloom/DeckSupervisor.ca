@@ -2,7 +2,7 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT selected-day persistence through DayProvider (no selected-day event exists).
 import { DayProvider, useDay } from "./DayContext";
-import { setStorageScope } from "../lib/storageScope";
+import { setStorageScope } from "../lib/storage/storageScope";
 
 type Call = { op: "get" | "set" | "remove"; key: string; value?: string };
 

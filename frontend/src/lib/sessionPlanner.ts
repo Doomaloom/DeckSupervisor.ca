@@ -1,6 +1,6 @@
 import type { PlannerCallRecordUpdate, PlannerCallStatus, PlannerClass, PlannerClassMoveType, PlannerClassStatus, PlannerDataset, PlannerParticipantCallRecord } from "../types/planner";
-import { getStoredItem, setStoredItem } from "./browserStorage";
-import { getScopedKey } from "./storageScope";
+import { getStoredItem, setStoredItem } from "./storage/browserStorage";
+import { getScopedKey } from "./storage/storageScope";
 import { extractEndTime, extractStartTime } from "./time";
 
 const plannerDatasetKey = () => getScopedKey("sessionPlannerDataset");

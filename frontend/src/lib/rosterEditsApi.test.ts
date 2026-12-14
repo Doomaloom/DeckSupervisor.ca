@@ -13,7 +13,7 @@ import {
     fetchRosterEdits,
     setRosterClassLevel as setRosterClassLevelRequest,
 } from "./serverApi";
-import { getStudentsForDay, setStudentsForDay } from "./storage";
+import { getStudentsForDay, setStudentsForDay } from "./storage/storage";
 
 vi.mock("./serverApi", () => ({
     deleteRosterStudentLevelEdit: vi.fn(),

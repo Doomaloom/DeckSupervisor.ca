@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ExtractedClass, Student } from "../types/app";
+import type { ExtractedClass, Student } from "../../types/app";
 import { setExtractedClassesForSession } from "./extractedClassesStorage";
 import { setLoadedRosterSession } from "./loadedRosterSession";
 import { setCurrentSessionId } from "./sessionStorage";

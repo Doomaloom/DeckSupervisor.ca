@@ -27,13 +27,13 @@ import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 import { resolveCustomRosters } from "../../lib/customRostersApi";
 import { cleanupLegacyInstructorPdfCache } from "../../lib/legacyInstructorPdfCacheCleanup";
 import { fetchSchematic } from "../../lib/serverApi";
-import { onStorageScopeChanged } from "../../lib/storageScope";
+import { onStorageScopeChanged } from "../../lib/storage/storageScope";
 import {
     getCustomRosterDayKey,
     getCustomRostersForDay,
     getStudentsForDay,
     setCustomRostersForDay,
-} from "../../lib/storage";
+} from "../../lib/storage/storage";
 import { prefetchSchematicPdfs } from "../../features/decksupervisor/Print/services/printCachePrefetch";
 import type { StoredCourseLayout } from "../../features/decksupervisor/Schematic/utils/layout";
 import AppNoticeBanner from "./AppNoticeBanner";

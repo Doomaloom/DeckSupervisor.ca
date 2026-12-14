@@ -1,4 +1,4 @@
-import { getStoredItem, setStoredItem } from "../../../lib/browserStorage";
+import { getStoredItem, setStoredItem } from "../../../lib/storage/browserStorage";
 import { normalizeInstructorAssignments, normalizeRequestEntries, } from "./fullTimePlanning";
 import type { FullTimeInstructorAssignments, FullTimeRequestEntry, } from "./types";
 

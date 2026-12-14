@@ -17,7 +17,7 @@ import { fetchReportCardTotals, fetchSchematic } from "../../../lib/serverApi";
 
 import { useDay } from "../../../app/DayContext";
 
-import { getStudentsForDay, onStudentsUpdated, setStudentsForDay, } from "../../../lib/storage";
+import { getStudentsForDay, onStudentsUpdated, setStudentsForDay, } from "../../../lib/storage/storage";
 
 import type { Student } from "../../../types/app";
 

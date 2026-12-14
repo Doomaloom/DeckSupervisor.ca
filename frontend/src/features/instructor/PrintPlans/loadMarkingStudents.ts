@@ -1,5 +1,5 @@
 import { loadUploadedPrintRosters } from "../../../lib/rosterPrintUpdates";
-import { getStudentsForDay } from "../../../lib/storage";
+import { getStudentsForDay } from "../../../lib/storage/storage";
 import type { InstructorClass, InstructorSession } from "../../../lib/serverApi";
 
 // Read only this account's local data, matched to the selected session and class.

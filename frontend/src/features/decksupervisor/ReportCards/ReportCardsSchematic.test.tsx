@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { installLocalStorage } from "../../../test/storage";
-import { setLoadedRosterSession } from "../../../lib/loadedRosterSession";
-import { setStudentsForDay } from "../../../lib/storage";
+import { setLoadedRosterSession } from "../../../lib/storage/loadedRosterSession";
+import { setStudentsForDay } from "../../../lib/storage/storage";
 import type { Student } from "../../../types/app";
 import ReportCards from "./ReportCards.component";
 
