@@ -85,6 +85,9 @@ export function saveLessonPlan(
     ));
 }
 export type DeviceLessonPlan = LessonPlan & { code: string; instructor: string; level: string };
-export function fetchDeviceLessonPlans(sessionId: string) {
-    return request<{ plans: DeviceLessonPlan[] }>(`/api/sessions/${encodeURIComponent(sessionId)}/device-lesson-plans`);
+export function fetchDeviceLessonPlans(sessionId: string, signal?: AbortSignal) {
+    return request<{ plans: DeviceLessonPlan[] }>(
+        `/api/sessions/${encodeURIComponent(sessionId)}/device-lesson-plans`,
+        signal ? { signal } : undefined,
+    );
 }

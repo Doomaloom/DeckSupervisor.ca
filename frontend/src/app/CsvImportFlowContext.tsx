@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { ReactReduxContext } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { useDay } from "./DayContext";
@@ -20,11 +21,17 @@ import {
     type SavedSchematicAssignments,
     syncReportCardsForDay,
 } from "../lib/api/reportCardSync";
+import { createSession } from "../lib/serverApi";
+import { baseApi } from "../state/api/baseApi";
 import {
-    createSession,
-    fetchCsvAnalyze,
-    fetchSchematic,
-} from "../lib/serverApi";
+    analyzeCsvForScope,
+    currentCsvIdentityEpoch,
+    isSupersededCsvOperation,
+    onCsvIdentitySweep,
+} from "../state/api/csvAnalysis";
+import { loadSchematic } from "../state/api/schematicsLoader";
+import { isSupersededRead } from "../state/api/sessionsLoader";
+import { useSessionLoaderScope, useSessionStoreView } from "../state/api/sessionsScope";
 import { normalizeSessionLocations } from "../shared/session/sourceLocations";
 import {
     getInstructorsForDay,
@@ -161,11 +168,55 @@ export function CsvImportFlowProvider(
     const { setSelectedDay } = useDay();
     const { currentTeamId } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
+    const store = useContext(ReactReduxContext)?.store;
+    const storeView = useSessionStoreView();
+    const scopeOf = useSessionLoaderScope(user?.id);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [state, setState] = useState<ModalState>(emptyState);
     const targetRef = useRef<CsvImportTarget | null>(null);
+    const opSeqRef = useRef(0);
+    const analyzeAbortRef = useRef<AbortController | null>(null);
+    const mountedRef = useRef(true);
 
-    const closeModal = () => setState(emptyState);
+    const resetOnIdentityChange = () => {
+        opSeqRef.current += 1;
+        analyzeAbortRef.current?.abort();
+        analyzeAbortRef.current = null;
+        targetRef.current = null;
+        if (mountedRef.current) {
+            setState(emptyState);
+        }
+    };
+
+    const identityMarker = `${storeView.generation}:${user?.id ?? ""}:${isGuest ? "guest" : "auth"}`;
+    const previousIdentityRef = useRef(identityMarker);
+    useEffect(() => {
+        if (previousIdentityRef.current !== identityMarker) {
+            previousIdentityRef.current = identityMarker;
+            resetOnIdentityChange();
+        }
+    }, [identityMarker]);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        const offSweep = onCsvIdentitySweep(() => {
+            resetOnIdentityChange();
+        });
+        return () => {
+            mountedRef.current = false;
+            opSeqRef.current += 1;
+            analyzeAbortRef.current?.abort();
+            analyzeAbortRef.current = null;
+            offSweep();
+        };
+    }, []);
+
+    const closeModal = () => {
+        opSeqRef.current += 1;
+        analyzeAbortRef.current?.abort();
+        analyzeAbortRef.current = null;
+        setState(emptyState);
+    };
 
     const requestCsvFile = (target?: CsvImportTarget) => {
         // Buttons may hand over their click event; only a real target counts.
@@ -187,6 +238,16 @@ export function CsvImportFlowProvider(
         const heading = target
             ? `Loading the roster for ${target.label || "this session"}`
             : undefined;
+        analyzeAbortRef.current?.abort();
+        const controller = new AbortController();
+        analyzeAbortRef.current = controller;
+        const opSeq = ++opSeqRef.current;
+        const opEpoch = currentCsvIdentityEpoch();
+        const isCurrent = () =>
+            mountedRef.current &&
+            opSeq === opSeqRef.current &&
+            opEpoch === currentCsvIdentityEpoch();
+
         setState({
             heading,
             open: true,
@@ -200,7 +261,8 @@ export function CsvImportFlowProvider(
         });
 
         try {
-            const response = await fetchCsvAnalyze(
+            const response = await analyzeCsvForScope(
+                scopeOf(),
                 file,
                 accountType === "full_time" && currentTeamId
                     ? {
@@ -209,7 +271,11 @@ export function CsvImportFlowProvider(
                         termYear: currentTerm?.year,
                     }
                     : undefined,
+                controller.signal,
             );
+            if (!isCurrent()) {
+                return;
+            }
 
             if (target) {
                 const analyzed: AnalyzedCsv = {
@@ -239,7 +305,7 @@ export function CsvImportFlowProvider(
                     candidates: [],
                     loading: false,
                 }));
-                await importCandidate(own, analyzed, target);
+                await importCandidate(own, analyzed, target, { opSeq, opEpoch });
                 return;
             }
 
@@ -254,6 +320,9 @@ export function CsvImportFlowProvider(
                     : "",
             }));
         } catch (error) {
+            if (isSupersededCsvOperation(error) || !isCurrent()) {
+                return;
+            }
             setState((current) => ({
                 ...current,
                 loading: false,
@@ -261,6 +330,10 @@ export function CsvImportFlowProvider(
                     ? error.message
                     : "Failed to inspect the CSV file.",
             }));
+        } finally {
+            if (analyzeAbortRef.current === controller) {
+                analyzeAbortRef.current = null;
+            }
         }
     };
 
@@ -337,7 +410,11 @@ export function CsvImportFlowProvider(
         session: CsvSessionRecord,
         ownedByUser: boolean,
         classesBySession: Record<string, ExtractedClass[]>,
+        isCurrent: () => boolean,
     ) => {
+        if (!isCurrent()) {
+            return;
+        }
         if (accountType === "full_time" && currentTeamId && currentTerm) {
             const flattenedClasses = Object.values(classesBySession)
                 .flat();
@@ -371,8 +448,11 @@ export function CsvImportFlowProvider(
         // The uploaded roster has no instructors: take them from the saved Schematic.
         let schematic: SavedSchematicAssignments = null;
         try {
-            schematic = (await fetchSchematic(session.id)).schematic?.data;
+            schematic = (await loadSchematic(scopeOf(), session.id)).schematic?.data;
         } catch (error) {
+            if (isSupersededRead(error) || !isCurrent()) {
+                return;
+            }
             console.error(
                 "Failed to load schematic after roster upload",
                 safeErrorName(error),
@@ -381,6 +461,9 @@ export function CsvImportFlowProvider(
                 "Roster uploaded. Report card totals were not updated because the saved Schematic could not be loaded.",
                 "info",
             );
+            return;
+        }
+        if (!isCurrent()) {
             return;
         }
         if (!hasSavedSchematicAssignments(schematic)) {
@@ -403,6 +486,9 @@ export function CsvImportFlowProvider(
             sessionLabel,
             teamId: session.team_id,
         });
+        if (!isCurrent()) {
+            return;
+        }
 
         if (result.status === "blocked_unassigned") {
             showAppNotice(
@@ -419,10 +505,18 @@ export function CsvImportFlowProvider(
         candidate: CsvSessionCandidate,
         state: AnalyzedCsv,
         target: CsvImportTarget | null,
+        inheritedOp?: { opSeq: number; opEpoch: number },
     ) => {
         if (!state.file) {
             return;
         }
+
+        const opSeq = inheritedOp?.opSeq ?? ++opSeqRef.current;
+        const opEpoch = inheritedOp?.opEpoch ?? currentCsvIdentityEpoch();
+        const isCurrent = () =>
+            mountedRef.current &&
+            opSeq === opSeqRef.current &&
+            opEpoch === currentCsvIdentityEpoch();
 
         setState((current) => ({ ...current, processing: true, error: "" }));
         try {
@@ -447,6 +541,9 @@ export function CsvImportFlowProvider(
                 : isGuest
                 ? createGuestSessionFromCandidate(candidate, state.file.name)
                 : await createRemoteSessionFromCandidate(candidate);
+            if (!isCurrent()) {
+                return;
+            }
 
             setCurrentSessionId(targetSession.id);
             setSelectedDay(candidate.dayOfWeek);
@@ -468,6 +565,13 @@ export function CsvImportFlowProvider(
             // names stay in this browser and nothing is tracked on the server.
             if (!isGuest) {
                 await trackUploadedRosters(targetSession.id, candidateRosters);
+                if (!isCurrent()) {
+                    return;
+                }
+                store?.dispatch(baseApi.util.invalidateTags(["PrintUpdateMetadata"]));
+            }
+            if (!isCurrent()) {
+                return;
             }
             storeProcessedRosters(candidateRosters, targetSession.id);
 
@@ -488,16 +592,22 @@ export function CsvImportFlowProvider(
                     targetSession,
                     matchedSession ? matchedSession.ownedByUser : !isGuest,
                     state.classesBySession,
+                    isCurrent,
                 );
             } catch (error) {
-                console.error(
-                    "Failed to update report card totals after roster upload",
-                    safeErrorName(error),
-                );
-                showAppNotice(
-                    "Roster uploaded. Report card totals were not updated.",
-                    "info",
-                );
+                if (isCurrent()) {
+                    console.error(
+                        "Failed to update report card totals after roster upload",
+                        safeErrorName(error),
+                    );
+                    showAppNotice(
+                        "Roster uploaded. Report card totals were not updated.",
+                        "info",
+                    );
+                }
+            }
+            if (!isCurrent()) {
+                return;
             }
 
             closeModal();
@@ -508,6 +618,9 @@ export function CsvImportFlowProvider(
                 navigate("/manage-sessions");
             }
         } catch (error) {
+            if (!isCurrent()) {
+                return;
+            }
             setState((current) => ({
                 ...current,
                 processing: false,

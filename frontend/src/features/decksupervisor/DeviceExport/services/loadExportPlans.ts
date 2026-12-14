@@ -1,4 +1,4 @@
-import { fetchDeviceLessonPlans } from "../../../../lib/serverApi";
+import { type DeviceExportScope, loadDeviceLessonPlans } from "../../../../state/api/deviceExport";
 import { findCurriculumLevel, findPlanningSkill } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
 import type { ExportCourse } from "./exportPackage";
 
@@ -7,9 +7,11 @@ export async function loadExportPlans(
     sessionId: string,
     courses: ExportCourse[],
     isGuest: boolean,
+    scope: DeviceExportScope = { generation: 0, userId: "" },
 ): Promise<ExportCourse[]> {
     if (isGuest) return courses; // Guest rosters have no server lesson plans.
-    const { plans } = await fetchDeviceLessonPlans(sessionId);
+    const response = await loadDeviceLessonPlans(scope, sessionId);
+    const plans = response.plans ?? [];
     return courses.map(course => {
         const matching = plans.filter(plan =>
             plan.code === course.code &&
