@@ -348,6 +348,18 @@ elif [ "$run_negative" -eq 1 ]; then
   else
     fail "negative controls" "$root/negative.log"
   fi
+  if bash "$tests_dir/t03_negative_controls.sh" --host "$root" --port "$port" >"$root/negative3.log" 2>&1; then
+    n=$(grep -c '^PASS' "$root/negative3.log" || true)
+    passes=$((passes + n)); summary PASS "negative controls (schedule block): $n guards each made a named test fail when weakened"
+  else
+    fail "negative controls (schedule block)" "$root/negative3.log"
+  fi
+  if bash "$tests_dir/t03_concurrency.sh" --host "$root" --port "$port" >"$root/concurrency3.log" 2>&1; then
+    n=$(grep -c '^PASS' "$root/concurrency3.log" || true)
+    passes=$((passes + n)); summary PASS "concurrency (schedule block): $n checks"
+  else
+    fail "concurrency (schedule block)" "$root/concurrency3.log"
+  fi
 fi
 
 elapsed=$(( $(date +%s) - started ))

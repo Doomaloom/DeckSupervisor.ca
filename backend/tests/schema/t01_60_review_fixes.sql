@@ -44,7 +44,11 @@ select t_support.eq((
     -- the owner or the member themself (checked inside)
     'public.remove_team_member',
     -- binds auth.uid() as the recovering account; expiry is capped at 15 minutes from clock()
-    'public.register_recovery_grant'
+    'public.register_recovery_grant',
+    -- M5-3: the account being linked is checked against the session's manager inside
+    'public.link_session_instructor',
+    -- M5-3: programmer scope checked inside; the dates are a reporting window
+    'public.list_vacancies'
   ]) x), 't01_helpers_not_executable no function executable by authenticated takes an account or timestamp parameter beyond the reviewed allow-list');
 
 -- ---- SF4 unconfirmed admin (t01_unconfirmed_admin) --------------------------------------------------------
