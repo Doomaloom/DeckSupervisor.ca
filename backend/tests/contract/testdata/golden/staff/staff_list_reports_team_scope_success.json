@@ -1,0 +1,52 @@
+{
+  "scenario": "staff_list_reports_team_scope_success",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"reports\":[{\"id\":\"40000000-0000-4000-8000-000000000002\",\"session_id\":\"50000000-0000-4000-8000-000000000001\",\"created_by\":\"00000000-0000-4000-8000-0000000000b1\",\"created_at\":\"2026-11-01T09:00:00Z\",\"title\":\"Older synthetic report\",\"report_data\":{},\"updated_at\":\"2026-11-02T09:00:00Z\"},{\"id\":\"40000000-0000-4000-8000-000000000001\",\"session_id\":\"50000000-0000-4000-8000-000000000001\",\"created_by\":\"00000000-0000-4000-8000-000000000001\",\"created_at\":\"2026-12-01T09:00:00Z\",\"author\":{\"first_name\":\"Sam\",\"last_name\":\"Sample\",\"email\":\"sam@example.test\"},\"session\":{\"id\":\"\",\"team_id\":null,\"created_by\":\"\",\"session_day\":\"Saturday\",\"session_season\":\"winter\",\"session_year\":2027,\"start_date\":\"2027-01-09\",\"end_date\":null,\"location\":\"Pool A\",\"source_locations\":null,\"session_start_time24\":null,\"session_end_time24\":null,\"instructors\":null},\"title\":\"Synthetic report\",\"report_data\":{\"sections\":[{\"name\":\"Sample Swimmer\",\"score\":3}]},\"updated_at\":\"2026-12-04T09:00:00Z\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/sessions",
+      "query": "select=id%2Csession_season%2Csession_year%2Cstart_date\u0026team_id=eq.60000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/teams",
+      "query": "id=eq.60000000-0000-4000-8000-000000000001\u0026select=owner_id",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_members",
+      "query": "select=user_id\u0026team_id=eq.60000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/session_reports",
+      "query": "created_by=in.%2800000000-0000-4000-8000-0000000000a1%2C00000000-0000-4000-8000-0000000000b1%2C00000000-0000-4000-8000-0000000000a1%29\u0026order=updated_at.desc\u0026select=id%2Csession_id%2Ccreated_by%2Ccreated_at%2Cupdated_at%2Ctitle%2Creport_data%2Cauthor%3Aprofiles%28first_name%2Clast_name%2Cemail%29%2Csession%3Asessions%28session_day%2Csession_season%2Csession_year%2Cstart_date%2Clocation%29\u0026session_id=in.%2850000000-0000-4000-8000-000000000001%2C50000000-0000-4000-8000-000000000002%29",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "scenario": "staff_update_notes_trailing_data_accepted",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"note\":{\"created_at\":\"2026-12-03T09:00:00Z\",\"created_by\":\"00000000-0000-4000-8000-000000000001\",\"done\":false,\"employee_name\":\"Coach Sample\",\"id\":\"30000000-0000-4000-8000-000000000001\",\"note_type\":\"general\",\"session_id\":\"50000000-0000-4000-8000-000000000001\",\"text\":\"Synthetic note about Sample Swimmer\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "PATCH",
+      "path": "/rest/v1/session_notes",
+      "query": "id=eq.30000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "done,employee_name,text"
+    }
+  ]
+}

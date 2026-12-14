@@ -1,0 +1,31 @@
+{
+  "scenario": "staff_list_reports_team_scope_no_session_matches_year_empty",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"reports\":[]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/sessions",
+      "query": "select=id%2Csession_season%2Csession_year%2Cstart_date\u0026team_id=eq.60000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

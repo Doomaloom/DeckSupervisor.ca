@@ -1,0 +1,28 @@
+{
+  "scenario": "staff_delete_reports_success_author",
+  "status": 204,
+  "headers": {
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "DELETE",
+      "path": "/rest/v1/session_reports",
+      "query": "id=eq.40000000-0000-4000-8000-000000000001\u0026select=id",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

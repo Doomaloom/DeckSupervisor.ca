@@ -1,0 +1,34 @@
+{
+  "scenario": "staff_list_reports_session_scope_upstream_409",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "duplicate key value violates unique constraint\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/session_reports",
+      "query": "order=updated_at.desc\u0026select=id%2Csession_id%2Ccreated_by%2Ccreated_at%2Cupdated_at%2Ctitle%2Creport_data%2Cauthor%3Aprofiles%28first_name%2Clast_name%2Cemail%29%2Csession%3Asessions%28session_day%2Csession_season%2Csession_year%2Cstart_date%2Clocation%29\u0026session_id=eq.50000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}
