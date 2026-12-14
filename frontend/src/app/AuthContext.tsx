@@ -16,10 +16,12 @@ import {
     signOut as signOutFromBackend,
     signUpWithPassword,
 } from "../lib/auth/authClient";
+import { updateProfile as updateProfileRequest } from "../lib/serverApi";
+import { readAccountData } from "../state/api/account";
 import {
-    fetchAccountData,
-    updateProfile as updateProfileRequest,
-} from "../lib/serverApi";
+    deriveWorkflowCapabilities,
+    useCapabilitySync,
+} from "../state/api/accountCapabilities";
 import { setStorageScope } from "../lib/storage/storageScope";
 
 export type Profile = {
@@ -61,7 +63,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [profileResolved, setProfileResolved] = useState(false);
     const profileGeneration = useRef(0);
 
-    const loadProfile = useCallback(async (activeUser: AuthUser | null) => {
+    const loadProfile = useCallback(async (
+        activeUser: AuthUser | null,
+        options?: { fresh?: boolean },
+    ) => {
         const generation = ++profileGeneration.current;
         setProfile(null);
         if (!activeUser) {
@@ -71,7 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         setProfileResolved(false);
         try {
-            const data = await fetchAccountData();
+            const data = await readAccountData(activeUser.id, options);
             if (generation === profileGeneration.current) {
                 setProfile(data.profile);
             }
@@ -137,7 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, []);
 
     const refreshProfile = useCallback(async () => {
-        await loadProfile(user);
+        await loadProfile(user, { fresh: true });
     }, [loadProfile, user]);
 
     const completeProfile = useCallback(
@@ -166,7 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 console.error("Failed to save profile", error);
                 return false;
             }
-            await loadProfile(user);
+            await loadProfile(user, { fresh: true });
             return true;
         },
         [loadProfile, user],
@@ -183,22 +188,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setStorageScope("guest");
     }, [user]);
 
+    const workflowCapabilities = useMemo(
+        () => deriveWorkflowCapabilities(user, profile),
+        [user, profile],
+    );
+    useCapabilitySync(workflowCapabilities);
+
     const value = useMemo<AuthContextValue>(
         () => ({
-            workflowCapabilities: {
-                instructor: Boolean(
-                    user && profile &&
-                        ["part_time", "full_time"].includes(
-                            profile.account_type,
-                        ),
-                ),
-                supervisor: Boolean(
-                    user && profile &&
-                        ["part_time", "full_time"].includes(
-                            profile.account_type,
-                        ),
-                ),
-            },
+            workflowCapabilities,
             session,
             user,
             profile,
@@ -226,6 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             signOut,
             signUp,
             user,
+            workflowCapabilities,
         ],
     );
 

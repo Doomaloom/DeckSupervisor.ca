@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./AuthContext";
-import { fetchCurrentTeams } from "../lib/serverApi";
+import { onCurrentTeamsInvalidated, readCurrentTeams } from "../state/api/teams";
 import {
     clearCurrentTeamId,
     getCurrentTeamId,
@@ -22,6 +22,13 @@ export function useCurrentTeam() {
     );
     const [teams, setTeams] = useState<TeamRecord[]>([]);
     const [loading, setLoading] = useState(true);
+    // Moves when a team write succeeded elsewhere (plan F5: refresh the lists after changes).
+    const [reloadTick, setReloadTick] = useState(0);
+
+    useEffect(
+        () => onCurrentTeamsInvalidated(() => setReloadTick((tick) => tick + 1)),
+        [],
+    );
 
     useEffect(() => {
         const unsubscribe = onCurrentTeamChanged((id) =>
@@ -50,7 +57,7 @@ export function useCurrentTeam() {
 
             setLoading(true);
             try {
-                const data = await fetchCurrentTeams();
+                const data = await readCurrentTeams(user.id);
                 if (!active) {
                     return;
                 }
@@ -81,7 +88,7 @@ export function useCurrentTeam() {
         return () => {
             active = false;
         };
-    }, [currentTeamId, isGuest, user]);
+    }, [currentTeamId, isGuest, reloadTick, user]);
 
     const currentTeam = useMemo(
         () => teams.find((team) => team.id === currentTeamId) ?? null,

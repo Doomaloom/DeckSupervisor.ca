@@ -104,7 +104,8 @@ describe("no private marker reaches the store, its actions, its cache keys or th
         expect(log.join("\n")).toContain("Zelda");
         // ... and the store, its actions and the console do not
         expect(recorder.scan()).toEqual({});
-        expect(store.getState().auth).toEqual({ status: "authenticated", generation: 1, capabilities: { instructor: false, supervisor: false } });
+        // F5: the capability flags now have their source (the account read of a part-time or full-time account); the profile itself is still not in the store
+        expect(store.getState().auth).toEqual({ status: "authenticated", generation: 1, capabilities: { instructor: true, supervisor: true } });
         // the user id and the session user's email appear in no action, snapshot, cache key or console line
         expect(JSON.stringify(recorder.actions)).not.toContain(PRIVATE.id);
         expect(recorder.snapshots.join("\n")).not.toContain(PRIVATE.id);

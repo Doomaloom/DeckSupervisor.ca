@@ -24,7 +24,7 @@ afterEach(async () => {
     vi.restoreAllMocks();
 });
 
-describe("request counts (measured on the original code)", () => {
+describe("request counts (original values in comments where the migration changed them)", () => {
     it("guest: no account, team or invite request on any page", async () => {
         backend = createTeamsBackend([OWNER, OTHER]);
         const app = mountTeamsApp();
@@ -43,8 +43,10 @@ describe("request counts (measured on the original code)", () => {
         await app.ready();
         await settle();
         expect(countsOf("GET /api/account", "GET /api/teams/current")).toEqual({
-            "GET /api/account": 2,
-            "GET /api/teams/current": 4,
+            // before the migration: account 2, current teams 4 (the two overlapping profile reads and the
+            // reads of two hook instances are now one request each)
+            "GET /api/account": 1,
+            "GET /api/teams/current": 2,
         });
         app.view.unmount();
     });
@@ -56,8 +58,10 @@ describe("request counts (measured on the original code)", () => {
         await app.ready();
         await settle();
         expect(countsOf("GET /api/account", "GET /api/teams/current")).toEqual({
-            "GET /api/account": 2,
-            "GET /api/teams/current": 4,
+            // before the migration: account 2, current teams 4 (the two overlapping profile reads and the
+            // reads of two hook instances are now one request each)
+            "GET /api/account": 1,
+            "GET /api/teams/current": 2,
         });
         app.view.unmount();
     });
@@ -99,7 +103,7 @@ describe("request counts (measured on the original code)", () => {
 });
 
 describe("late answers (original behaviour)", () => {
-    it("the account page shows the invitations of the previous account when its answer arrives after the switch", async () => {
+    it("the account page does not show the invitations of the previous account when its answer arrives after the switch", async () => {
         backend = createTeamsBackend([OWNER, OTHER], "part_time");
         backend.setServerUser(OWNER);
         const app = mountTeamsApp(createAppStore(), { strict: false });
@@ -108,7 +112,7 @@ describe("late answers (original behaviour)", () => {
         // the account page's own read is held (its body is OWNER's: computed when it arrived)
         const hold = backend.hold("GET /api/account");
         await navigateTo(app.handles, "/account");
-        await waitFor(() => expect(count("GET /api/account")).toBe(3));
+        await waitFor(() => expect(count("GET /api/account")).toBe(2));
         await act(async () => app.handles.auth!.signIn(OTHER.email, PASSWORD));
         await settle();
         expect(app.handles.auth?.user?.id).toBe(OTHER.id);
@@ -117,12 +121,13 @@ describe("late answers (original behaviour)", () => {
             hold.release();
             await new Promise((r) => setTimeout(r, 30));
         });
-        // original behaviour: the late answer of the previous account overwrites the list
-        expect(screen.queryAllByText("Team One").length).toBeGreaterThan(0);
+        // original behaviour: the late answer of the previous account overwrote the list (Team One shown). Now dropped.
+        expect(screen.queryAllByText("Team One")).toHaveLength(0);
+        expect(screen.getAllByText("Team Two").length).toBeGreaterThan(0);
         app.view.unmount();
     });
 
-    it("the team page shows the owned teams of the previous account when its answer arrives after the switch", async () => {
+    it("the team page does not show the owned teams of the previous account when its answer arrives after the switch", async () => {
         backend = createTeamsBackend([OWNER, OTHER]);
         backend.setServerUser(OWNER);
         const app = mountTeamsApp(createAppStore(), { strict: false, at: "/" });
@@ -144,8 +149,8 @@ describe("late answers (original behaviour)", () => {
             await new Promise((r) => setTimeout(r, 40));
         });
         observer.disconnect();
-        // original behaviour: no guard, the previous account's list is displayed (briefly: the reload that follows replaces it)
-        expect(shownPreviousAccount).toBe(true);
+        // original behaviour: no guard, the previous account's list was displayed (briefly: the reload that followed replaced it). Now never.
+        expect(shownPreviousAccount).toBe(false);
         app.view.unmount();
     });
 });
