@@ -35,6 +35,9 @@ Coordinator record for the seven-milestone assignment in [the agent handoff](../
 | D33 attendance review | `sr/m1-attendance-review` | `docs/swimming-rebuild/attendance-review-2894e6a.md` | `882def9` | `4215aec` | All 46 rows of the supplied record confirmed, two runs identical. 22 templates keep the current layout. Splash Private must be corrected. No new unexplained discrepancy. Print-related work released. |
 | A · TypeScript, part 2 | `sr/m1-typescript-print` | `components/PrintPopupBlockedNotice.tsx`, `lib/browserPrint.ts` and its test | `eefa47d` `4169d7b` `edecaca` | `e9bdcc3` | tsc reports no errors. 19 escaping tests passed before and after the rewrite. Vitest 989 passed after merge. Build passed. |
 | F · Instructor and Results | `sr/m1-instructor-results` | Three scripts under `frontend/scripts/` | `9cc47f7` `668deb2` `210c7c3` | `cbb3c22` | All three QA commands exit 0 after merge at `cbb3c22`, including the tablet test and restart. Three negative controls failed as intended. |
+| B · PDF comparison | `sr/m1-pdf-compare` | `scripts/pdf-parity/compare-pdfs.sh`, new `test-compare-pdfs.sh` and `gen-synthetic-pdf.py` | `8a87a07` `6635c27` | `c3d4c3f` | 37 synthetic cases pass after merge. Pages are enumerated numerically; missing or extra documents and pages, failed commands and unreadable metrics all fail. Thresholds, resolution and filter unchanged. Attendance default still exits 46 with no extra or missing documents. |
+| QA provider error mapping | `sr/m1-qa-provider-403` | `backend/tests/instructor-qa/provider.py`, `frontend/scripts/test-results-browser.mjs` | `8de67f6` `ec16d7d` | `f89441a` | Provider maps SQLSTATE to status from the PostgREST error table. The Results check requires exactly 403 and the fixed refusal text again. All three QA commands passed twice in the worker tree; round trip exit 0 after merge. Negative control fails as expected. |
+| Splash Private correction | `sr/m1-splash-private` | `templates/SplashPrivate.html`, new `splashPrivatePrint.test.ts` | `3eb6beb` `6d64a96` | pending | Coordinator viewed both pages: front roster only, back complete and unclipped. Independent review running before merge and reference freeze. |
 
 ### Starting results at `2894e6a` (browser and round trip)
 
@@ -76,6 +79,11 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | CSV import logging | `sr/m2-csv-logging` | `frontend/src/app/CsvImportFlowContext.tsx` and a new logging test | `260359a` | `d580ffe` | Two diagnostic logs removed, two error logs reduced to a fixed message and error class name. Five marker tests, four failed before the fix. Vitest 970 passed in 140 files after merge. |
 | B1 route inventory and runner | `sr/m2-http-contract` | `backend/tests/contract/`, `backend/internal/http/route_inventory_test.go`, `testdata/routes.txt` | `c187cd4` `58f5619` `3f3bc2c` `da15823` | `e5a3b1a` | 97 registrations and 100 pairs confirmed (35 GET, 47 POST, 4 PUT, 6 PATCH, 8 DELETE). 3 of 100 pairs covered. Go build, vet and tests pass. |
 | F0 storage characterization | `sr/m2-f0-storage` | 23 new `*.characterization.test.ts(x)` files | `ffc04c0` `69863d6` `ec6a2db` `cab4f54` `6eee127` `28130a7` `e9e3d7f` `59e68ca` | `28bc59f` | 184 tests. Vitest 1173 passed in 163 files after merge. Twelve quirks pinned as current behaviour. |
+| B1 auth and recovery, per-family layout | `sr/m2-contract-auth` | `backend/tests/contract/` | `f162f7d` `457682d` `e7e16e0` `e56432f` | `c9716ec` | Eight auth and recovery pairs covered; 9 of 100 in total. Each family owns its scenarios, fakes, goldens and coverage file. |
+| Coverage folder fix | coordinator | `backend/tests/contract/` | `afe2ed3` | direct | The coverage files sat in `testdata/coverage`, which `.gitignore` excludes, so they were never committed and the checks passed with nothing to check. Moved to `testdata/covered`; an empty folder now fails. |
+| F0 routing and composition | `sr/m2-f0-routing` | Six new test files in `frontend/src/app/` | `a3ec052` `d226503` `00e651b` | `c52e7bc` | 250 tests. tsc 0, Vitest 1423 in 169 files after merge. |
+| F0 planner | `sr/m2-f0-planner` | Four new test files and one fixture | `67b2a90` `be4f565` `e4e25c3` `20ef839` | `819bdce` | 113 tests covering import, merge, lanes, save-state v1 text and share polling. tsc 0, Vitest 1536 in 173 files after merge. |
+| B1 remaining families | `sr/m2-contract-{teams,sessions,planner,results}` running; staff, rosters and imports queued | family files only | | | Split: teams 16, sessions 11, planner 13, results 16, staff 14, rosters 12, imports 9. |
 
 ### Follow-up from the logging fix
 
@@ -83,11 +91,29 @@ Other `console.error` and `console.warn` calls in the frontend pass raw error ob
 
 ### Open items from milestone 1 and 2 work so far
 
-- The QA provider (`backend/tests/instructor-qa/provider.py`) reports every database error as 400. Real PostgREST reports insufficient privilege as 403. The Results script accepts 400, 403 or 404 for a refused account until the provider is corrected. It also checks that the refusal body contains none of the first account's IDs.
+- Closed: the QA provider error mapping (merged `f89441a`).
 - The QA wrapper omits `supabase_results_outcomes.sql`. The browser run cannot verify website-only outcomes. The separate SQL tests cover them.
 - The contract runner copies the composition in `cmd/server/main.go`. A shared constructor is needed in B2 so the suite tests the real entry point.
 - `HEAD` and `POST` on `/api/health` return 404 through the static fallback, not 405. Frozen as current behaviour.
 - Removal of `instructor-session:<userId>` on sign-out and password reset is not yet pinned by a test.
+
+### Current behaviour frozen by the characterization and contract tests, for later milestones
+
+These are pinned as they are today. Each needs a deliberate change, with its test, in the milestone named.
+
+- Sign-in maps every provider failure, outage included, to 401. Sign-up maps every failure to 400 and returns "User already registered", which reveals whether an account exists. (Milestone 5)
+- Wrong verbs on API routes return 404 through the static fallback, not 405. (Milestone 4 must reproduce or the owner must accept the change)
+- Recovery status has no rate limit. Recovery verify spends the one-time link before the grant is registered, so a registration failure leaves the link used. Recovery limiter windows cannot be tested without an injectable clock. (Milestones 4 and 5)
+- Decoder error text reaches the client on sign-in. (Milestone 4)
+- `/requests` and `/full-timer-tools` are the only gated routes; the gate reads account type, not the capability flags. Any path starting with `/instructor` gets the instructor shell. `/reset-password/` with a trailing slash renders inside the main shell. (Milestone 3)
+- An unknown `?session=` value clears a valid remembered instructor session. (Milestone 3)
+- Planner share polling applies responses with no version or order check, so a stale poll overwrites a newer change. Any poll failure, including 429, 5xx and a network blip, removes the participant. Polls can overlap. (Milestones 3 and 6)
+- Planner participant IDs are built from class key, lowercased name and phone number. They appear in the dataset, share payload, call record keys and the saved state file. (Milestone 5 privacy work)
+- Planner merge does not recalculate booked counts and never removes withdrawn participants. (Milestone 6)
+
+### Splash Private template content
+
+The private template's own skill text is shorter than the standalone templates. Seen so far: Splash 7 has no items 15a or 15b and item 16 stops at "to Hit a Target on"; Splash 8 has no items 12a to 12c or 13. This predates the layout fix. The layout fix prints the template text as it stands. Curriculum text was not changed. Owner decision needed on whether the private sheet should carry the full lists.
 
 ## Coordinator decisions made without the owner
 
@@ -97,3 +123,6 @@ Other `console.error` and `console.warn` calls in the frontend pass raw error ob
 | 13 Dec 2026 | Accepted removal of the roster read that only fed the removed log in the CSV import. | The read could trigger legacy roster adoption as a side effect. Adoption still happens on the next roster read with the same result. |
 | 13 Dec 2026 | Ran six agents for about three minutes, one over the limit of five. | Coordinator miscount when starting the two-file TypeScript task. No further agent was started until the count fell below five. |
 | 13 Dec 2026 | Merged the Results script with the refusal status widened to 400, 403 or 404. | The cause is the QA provider's error mapping, outside the worker's files. A follow-up corrects the provider and restores 403 or 404. |
+| 13 Dec 2026 | Moved the contract coverage files and made an empty folder fail, as a coordinator commit on the review branch. | The worker's layout was silently untracked. A one-commit fix in shared files was quicker and safer than another worker round. |
+| 13 Dec 2026 | Stopped the PDF comparison worker after its work was merged. | It kept re-sending the same finished report. |
+| 13 Dec 2026 | Did not change Splash Private curriculum text. | Content gaps are a product question; D34 covers layout only. |
