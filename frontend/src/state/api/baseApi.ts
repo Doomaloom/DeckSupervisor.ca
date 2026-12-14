@@ -17,7 +17,7 @@ import { createApi, fakeBaseQuery } from "@reduxjs/toolkit/query/react";
 export const baseApi = createApi({
     reducerPath: "api",
     baseQuery: fakeBaseQuery<{ code: string }>(),
-    tagTypes: ["PrintUpdateMetadata"],
+    tagTypes: ["InstructorSessions", "PrintUpdateMetadata"],
     endpoints: () => ({}),
     keepUnusedDataFor: 30,
     refetchOnMountOrArgChange: true,

@@ -22,6 +22,8 @@ export type Context = {
     switchAccount: (userId: string) => void;
     /** Requests made when the tree is mounted under StrictMode (mount, cleanup, mount). */
     strict: { sessions: number; classes: number };
+    /** What the sessions read is called with: nothing before F5; the abort signal of the query after. */
+    sessionsArgs: (args: unknown[]) => void;
 };
 
 const deferred = <T,>() => {
@@ -92,7 +94,7 @@ export function defineInstructorReadScenarios(name: string, ctx: Context) {
             mount();
             await waitFor(() => expect(text()).toBe(`ready|${ids.b}|idle||code-${ids.b.slice(-2)}`));
             expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(1);
-            expect(api.fetchInstructorSessions.mock.calls[0]).toEqual([]);
+            ctx.sessionsArgs(api.fetchInstructorSessions.mock.calls[0]);
             expect(api.fetchInstructorClasses.mock.calls).toEqual([[ids.b]]);
             expect(api.fetchInstructorSessions.mock.invocationCallOrder[0]).toBeLessThan(api.fetchInstructorClasses.mock.invocationCallOrder[0]);
         });

@@ -1,7 +1,8 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState, } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../../app/AuthContext";
-import { fetchInstructorClasses, fetchInstructorSessions, type InstructorClass, type InstructorSession, } from "../../../lib/serverApi";
+import { type InstructorClass, type InstructorSession, } from "../../../lib/serverApi";
+import { isIgnorableRead, useInstructorReads } from "./useInstructorReads";
 
 function useSessionState() {
     const { user } = useAuth();
@@ -20,32 +21,37 @@ function useSessionState() {
         "session",
     );
     const initialSession = useRef(requestedSession);
+    const reads = useInstructorReads();
 
     useEffect(() => {
-        let active = true;
         setSessionsLoading(true);
+        // Not allowed to read yet (the store has not resolved identity): keep the loading state.
+        if (reads.key === "wait") return;
+        let active = true;
         setSessionError("");
-        fetchInstructorSessions().then((r) => {
+        const read = reads.sessions();
+        read.promise.then((list) => {
             if (!active) return;
-            setSessions(r.sessions);
+            setSessions(list);
             setSessionId((current) => {
                 const preferred = current || initialSession.current ||
                     sessionStorage.getItem(`instructor-session:${user!.id}`);
-                return r.sessions.some((s) => s.id === preferred)
+                return list.some((s) => s.id === preferred)
                     ? preferred!
                     : "";
             });
             setSessionsLoading(false);
         }).catch((e) => {
-            if (active) {
+            if (active && !isIgnorableRead(e)) {
                 setSessionError(e.message);
                 setSessionsLoading(false);
             }
         });
         return () => {
             active = false;
+            read.release();
         };
-    }, [user!.id, retry]);
+    }, [user!.id, retry, reads.key]);
 
     // Apply a deep link once per navigation, rather than restoring its session on every render.
     useEffect(() => {
@@ -88,15 +94,15 @@ function useSessionState() {
             return;
         }
         setClassesLoading(true);
-        fetchInstructorClasses(sessionId).then((r) => {
+        reads.classes(sessionId).then((list) => {
             if (active) {
-                setClasses(r.classes);
+                setClasses(list);
                 setClassesForSession(sessionId);
                 setClassesLoading(false);
             }
         })
             .catch((e) => {
-                if (active) {
+                if (active && !isIgnorableRead(e)) {
                     setClassError(e.message);
                     setClassesForSession(sessionId);
                     setClassesLoading(false);
