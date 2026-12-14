@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ActionButton } from "../../../../../general-components";
 
-export const equipmentChoices = [
+const equipmentChoices = [
     "Kickboards", "Noodles", "Pull buoys", "Fins", "PFDs", "Diving rings",
     "Sinking toys", "Balls", "Floating mats", "5 lb weights", "10 lb weights",
     "20 lb weights",
