@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_conflict_event_time",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 2, EventID \"00450001\": event time conflicts: activity summary has \"04:00 PM - 04:30 PM\", roster has \"04:00 PM - 05:00 PM\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

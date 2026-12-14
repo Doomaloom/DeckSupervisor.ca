@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_roster_row_invalid_event_schedule",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 2: invalid EventSchedule value \"2026-09-14 to 2026-12-07\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

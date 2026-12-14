@@ -1,0 +1,40 @@
+{
+  "scenario": "imports_instructor_plan_put_activities_100_accepted",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"plan\":{\"class_id\":\"00000000-0000-4000-8000-0000000000e1\",\"curriculum_level\":null,\"rows\":[{\"activities\":[{\"kind\":\"custom\",\"text\":\"Step 0\"},{\"kind\":\"custom\",\"text\":\"Step 1\"},{\"kind\":\"custom\",\"text\":\"Step 2\"},{\"kind\":\"custom\",\"text\":\"Step 3\"},{\"kind\":\"custom\",\"text\":\"Step 4\"},{\"kind\":\"custom\",\"text\":\"Step 5\"},{\"kind\":\"custom\",\"text\":\"Step 6\"},{\"kind\":\"custom\",\"text\":\"Step 7\"},{\"kind\":\"custom\",\"text\":\"Step 8\"},{\"kind\":\"custom\",\"text\":\"Step 9\"},{\"kind\":\"custom\",\"text\":\"Step 10\"},{\"kind\":\"custom\",\"text\":\"Step 11\"},{\"kind\":\"custom\",\"text\":\"Step 12\"},{\"kind\":\"custom\",\"text\":\"Step 13\"},{\"kind\":\"custom\",\"text\":\"Step 14\"},{\"kind\":\"custom\",\"text\":\"Step 15\"},{\"kind\":\"custom\",\"text\":\"Step 16\"},{\"kind\":\"custom\",\"text\":\"Step 17\"},{\"kind\":\"custom\",\"text\":\"Step 18\"},{\"kind\":\"custom\",\"text\":\"Step 19\"},{\"kind\":\"custom\",\"text\":\"Step 20\"},{\"kind\":\"custom\",\"text\":\"Step 21\"},{\"kind\":\"custom\",\"text\":\"Step 22\"},{\"kind\":\"custom\",\"text\":\"Step 23\"},{\"kind\":\"custom\",\"text\":\"Step 24\"},{\"kind\":\"custom\",\"text\":\"Step 25\"},{\"kind\":\"custom\",\"text\":\"Step 26\"},{\"kind\":\"custom\",\"text\":\"Step 27\"},{\"kind\":\"custom\",\"text\":\"Step 28\"},{\"kind\":\"custom\",\"text\":\"Step 29\"},{\"kind\":\"custom\",\"text\":\"Step 30\"},{\"kind\":\"custom\",\"text\":\"Step 31\"},{\"kind\":\"custom\",\"text\":\"Step 32\"},{\"kind\":\"custom\",\"text\":\"Step 33\"},{\"kind\":\"custom\",\"text\":\"Step 34\"},{\"kind\":\"custom\",\"text\":\"Step 35\"},{\"kind\":\"custom\",\"text\":\"Step 36\"},{\"kind\":\"custom\",\"text\":\"Step 37\"},{\"kind\":\"custom\",\"text\":\"Step 38\"},{\"kind\":\"custom\",\"text\":\"Step 39\"},{\"kind\":\"custom\",\"text\":\"Step 40\"},{\"kind\":\"custom\",\"text\":\"Step 41\"},{\"kind\":\"custom\",\"text\":\"Step 42\"},{\"kind\":\"custom\",\"text\":\"Step 43\"},{\"kind\":\"custom\",\"text\":\"Step 44\"},{\"kind\":\"custom\",\"text\":\"Step 45\"},{\"kind\":\"custom\",\"text\":\"Step 46\"},{\"kind\":\"custom\",\"text\":\"Step 47\"},{\"kind\":\"custom\",\"text\":\"Step 48\"},{\"kind\":\"custom\",\"text\":\"Step 49\"},{\"kind\":\"custom\",\"text\":\"Step 50\"},{\"kind\":\"custom\",\"text\":\"Step 51\"},{\"kind\":\"custom\",\"text\":\"Step 52\"},{\"kind\":\"custom\",\"text\":\"Step 53\"},{\"kind\":\"custom\",\"text\":\"Step 54\"},{\"kind\":\"custom\",\"text\":\"Step 55\"},{\"kind\":\"custom\",\"text\":\"Step 56\"},{\"kind\":\"custom\",\"text\":\"Step 57\"},{\"kind\":\"custom\",\"text\":\"Step 58\"},{\"kind\":\"custom\",\"text\":\"Step 59\"},{\"kind\":\"custom\",\"text\":\"Step 60\"},{\"kind\":\"custom\",\"text\":\"Step 61\"},{\"kind\":\"custom\",\"text\":\"Step 62\"},{\"kind\":\"custom\",\"text\":\"Step 63\"},{\"kind\":\"custom\",\"text\":\"Step 64\"},{\"kind\":\"custom\",\"text\":\"Step 65\"},{\"kind\":\"custom\",\"text\":\"Step 66\"},{\"kind\":\"custom\",\"text\":\"Step 67\"},{\"kind\":\"custom\",\"text\":\"Step 68\"},{\"kind\":\"custom\",\"text\":\"Step 69\"},{\"kind\":\"custom\",\"text\":\"Step 70\"},{\"kind\":\"custom\",\"text\":\"Step 71\"},{\"kind\":\"custom\",\"text\":\"Step 72\"},{\"kind\":\"custom\",\"text\":\"Step 73\"},{\"kind\":\"custom\",\"text\":\"Step 74\"},{\"kind\":\"custom\",\"text\":\"Step 75\"},{\"kind\":\"custom\",\"text\":\"Step 76\"},{\"kind\":\"custom\",\"text\":\"Step 77\"},{\"kind\":\"custom\",\"text\":\"Step 78\"},{\"kind\":\"custom\",\"text\":\"Step 79\"},{\"kind\":\"custom\",\"text\":\"Step 80\"},{\"kind\":\"custom\",\"text\":\"Step 81\"},{\"kind\":\"custom\",\"text\":\"Step 82\"},{\"kind\":\"custom\",\"text\":\"Step 83\"},{\"kind\":\"custom\",\"text\":\"Step 84\"},{\"kind\":\"custom\",\"text\":\"Step 85\"},{\"kind\":\"custom\",\"text\":\"Step 86\"},{\"kind\":\"custom\",\"text\":\"Step 87\"},{\"kind\":\"custom\",\"text\":\"Step 88\"},{\"kind\":\"custom\",\"text\":\"Step 89\"},{\"kind\":\"custom\",\"text\":\"Step 90\"},{\"kind\":\"custom\",\"text\":\"Step 91\"},{\"kind\":\"custom\",\"text\":\"Step 92\"},{\"kind\":\"custom\",\"text\":\"Step 93\"},{\"kind\":\"custom\",\"text\":\"Step 94\"},{\"kind\":\"custom\",\"text\":\"Step 95\"},{\"kind\":\"custom\",\"text\":\"Step 96\"},{\"kind\":\"custom\",\"text\":\"Step 97\"},{\"kind\":\"custom\",\"text\":\"Step 98\"},{\"kind\":\"custom\",\"text\":\"Step 99\"}],\"activity\":\"Step 0\\n\\nStep 1\\n\\nStep 2\\n\\nStep 3\\n\\nStep 4\\n\\nStep 5\\n\\nStep 6\\n\\nStep 7\\n\\nStep 8\\n\\nStep 9\\n\\nStep 10\\n\\nStep 11\\n\\nStep 12\\n\\nStep 13\\n\\nStep 14\\n\\nStep 15\\n\\nStep 16\\n\\nStep 17\\n\\nStep 18\\n\\nStep 19\\n\\nStep 20\\n\\nStep 21\\n\\nStep 22\\n\\nStep 23\\n\\nStep 24\\n\\nStep 25\\n\\nStep 26\\n\\nStep 27\\n\\nStep 28\\n\\nStep 29\\n\\nStep 30\\n\\nStep 31\\n\\nStep 32\\n\\nStep 33\\n\\nStep 34\\n\\nStep 35\\n\\nStep 36\\n\\nStep 37\\n\\nStep 38\\n\\nStep 39\\n\\nStep 40\\n\\nStep 41\\n\\nStep 42\\n\\nStep 43\\n\\nStep 44\\n\\nStep 45\\n\\nStep 46\\n\\nStep 47\\n\\nStep 48\\n\\nStep 49\\n\\nStep 50\\n\\nStep 51\\n\\nStep 52\\n\\nStep 53\\n\\nStep 54\\n\\nStep 55\\n\\nStep 56\\n\\nStep 57\\n\\nStep 58\\n\\nStep 59\\n\\nStep 60\\n\\nStep 61\\n\\nStep 62\\n\\nStep 63\\n\\nStep 64\\n\\nStep 65\\n\\nStep 66\\n\\nStep 67\\n\\nStep 68\\n\\nStep 69\\n\\nStep 70\\n\\nStep 71\\n\\nStep 72\\n\\nStep 73\\n\\nStep 74\\n\\nStep 75\\n\\nStep 76\\n\\nStep 77\\n\\nStep 78\\n\\nStep 79\\n\\nStep 80\\n\\nStep 81\\n\\nStep 82\\n\\nStep 83\\n\\nStep 84\\n\\nStep 85\\n\\nStep 86\\n\\nStep 87\\n\\nStep 88\\n\\nStep 89\\n\\nStep 90\\n\\nStep 91\\n\\nStep 92\\n\\nStep 93\\n\\nStep 94\\n\\nStep 95\\n\\nStep 96\\n\\nStep 97\\n\\nStep 98\\n\\nStep 99\",\"duration\":10,\"location\":\"Lane 1\",\"skill\":\"s\"}],\"session_id\":\"00000000-0000-4000-8000-0000000000a1\",\"updated_at\":\"2026-09-14T22:00:00+00:00\",\"week\":\"2026-09-14\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_plan_class",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_class,p_session,p_week"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/instructor_plans",
+      "query": "on_conflict=session_id%2Cclass_id%2Cweek\u0026select=session_id%2Cclass_id%2Cweek%2Crows%2Ccurriculum_level%2Cupdated_at",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "class_id,curriculum_level,rows,session_id,updated_by,week"
+    }
+  ]
+}

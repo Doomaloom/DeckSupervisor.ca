@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_activity_duplicate_id",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: activity summary row 3: duplicate ID \"00450001\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

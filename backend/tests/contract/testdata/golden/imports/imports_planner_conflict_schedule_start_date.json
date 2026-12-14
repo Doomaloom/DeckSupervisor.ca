@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_conflict_schedule_start_date",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 2, EventID \"00450001\": start date conflicts: activity summary has \"2026-09-14\", roster has \"2026-09-15\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

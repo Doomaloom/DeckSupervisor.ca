@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_missing_roster_file",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "No roster file uploaded\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

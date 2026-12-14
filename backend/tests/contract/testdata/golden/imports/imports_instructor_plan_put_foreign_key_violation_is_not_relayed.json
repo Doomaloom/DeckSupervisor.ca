@@ -1,0 +1,43 @@
+{
+  "scenario": "imports_instructor_plan_put_foreign_key_violation_is_not_relayed",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Unable to load or save plan\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_plan_class",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_class,p_session,p_week"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/instructor_plans",
+      "query": "on_conflict=session_id%2Cclass_id%2Cweek\u0026select=session_id%2Cclass_id%2Cweek%2Crows%2Ccurriculum_level%2Cupdated_at",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "class_id,curriculum_level,rows,session_id,updated_by,week"
+    }
+  ]
+}

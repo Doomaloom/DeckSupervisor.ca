@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_roster_unterminated_quote",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: failed to read roster CSV: parse error on line 5, column 17: extraneous or missing \" in quoted-field\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

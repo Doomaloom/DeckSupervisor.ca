@@ -1,0 +1,16 @@
+{
+  "scenario": "imports_csv_formula_looking_cells_kept_verbatim",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"success\":true,\"meta\":{\"sourceFileName\":\"roster.csv\",\"accountScope\":\"guest\",\"matchingEnabled\":true,\"requestedDay\":\"\",\"appliedDayFallback\":\"\",\"requestedTermSeason\":\"\",\"requestedTermYear\":0,\"teamId\":\"\",\"warnings\":null},\"rosters\":[{\"sessionKey\":\"Mo|fall|2026|test pool|07:00|07:30\",\"courseCode\":\"90001\",\"serviceName\":\"=1+1\",\"location\":\"Test Pool\",\"time\":\"7:00 AM-7:30 AM\",\"instructor\":\"\",\"studentCount\":1,\"waitlistCount\":0,\"Students\":[{\"name\":\"=1+1\",\"phone\":\"+555-0101\",\"age\":\"@SUM(A1)\",\"instructor\":\"\",\"level\":\"=1+1\",\"waitlist\":false}]}],\"totalStudents\":1,\"extracted\":{\"totalSessions\":1,\"totalClasses\":1,\"sessions\":[{\"sessionKey\":\"Mo|fall|2026|test pool|07:00|07:30\",\"dayOfWeek\":\"Mo\",\"sessionSeason\":\"Fall\",\"sessionYear\":2026,\"startDate\":\"2026-09-14\",\"endDate\":\"2026-09-14\",\"location\":\"Test Pool\",\"sessionStartTime24\":\"07:00\",\"sessionEndTime24\":\"07:30\",\"classCount\":1,\"studentCount\":1,\"waitlistCount\":0,\"courseCodes\":[\"90001\"]}],\"classesBySession\":{\"Mo|fall|2026|test pool|07:00|07:30\":[{\"sessionKey\":\"Mo|fall|2026|test pool|07:00|07:30\",\"dayOfWeek\":\"Mo\",\"sessionSeason\":\"Fall\",\"sessionYear\":2026,\"startDate\":\"2026-09-14\",\"endDate\":\"2026-09-14\",\"courseCode\":\"90001\",\"serviceName\":\"=1+1\",\"location\":\"Test Pool\",\"startTime24\":\"07:00\",\"endTime24\":\"07:30\",\"durationMinutes\":30,\"studentCount\":1,\"waitlistCount\":0,\"instructor\":\"\",\"roster\":[{\"name\":\"=1+1\",\"phone\":\"+555-0101\",\"age\":\"@SUM(A1)\",\"instructor\":\"\",\"level\":\"=1+1\",\"waitlist\":false}]}]}},\"candidates\":[{\"candidateKey\":\"Mo|fall|2026|test pool|07:00|07:30\",\"extractedSessionKeys\":[\"Mo|fall|2026|test pool|07:00|07:30\"],\"rawLocations\":[\"Test Pool\"],\"dayOfWeek\":\"Mo\",\"sessionSeason\":\"Fall\",\"sessionYear\":2026,\"startDate\":\"2026-09-14\",\"endDate\":\"2026-09-14\",\"location\":\"Test Pool\",\"sessionStartTime24\":\"07:00\",\"sessionEndTime24\":\"07:30\",\"classCount\":1,\"studentCount\":1,\"waitlistCount\":0,\"courseCodes\":[\"90001\"],\"matchedSession\":null}],\"rostersByCandidateKey\":{\"Mo|fall|2026|test pool|07:00|07:30\":[{\"sessionKey\":\"Mo|fall|2026|test pool|07:00|07:30\",\"courseCode\":\"90001\",\"serviceName\":\"=1+1\",\"location\":\"Test Pool\",\"time\":\"7:00 AM-7:30 AM\",\"instructor\":\"\",\"studentCount\":1,\"waitlistCount\":0,\"Students\":[{\"name\":\"=1+1\",\"phone\":\"+555-0101\",\"age\":\"@SUM(A1)\",\"instructor\":\"\",\"level\":\"=1+1\",\"waitlist\":false}]}]}}\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

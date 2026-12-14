@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_conflict_service_name",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 2, EventID \"00450001\": service name conflicts: activity summary has \"Splash 1\", roster has \"Splash 9\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

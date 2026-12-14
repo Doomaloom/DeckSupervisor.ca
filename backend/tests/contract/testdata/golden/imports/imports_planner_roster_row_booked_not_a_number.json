@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_roster_row_booked_not_a_number",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 2: Booked must be a non-negative integer; got \"one\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_conflict_minimum_capacity",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: roster row 2, EventID \"00450001\": minimum capacity conflicts: activity summary has \"3\", roster has \"2\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

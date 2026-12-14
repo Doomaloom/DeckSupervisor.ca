@@ -1,0 +1,39 @@
+{
+  "scenario": "imports_rosters_resolve_roster_of_another_owner_in_same_session_is_returned",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"rosters\":[{\"id\":\"00000000-0000-4000-8000-0000000000f1\",\"serviceName\":\"Splash 1 Group\",\"instructor\":\"Ivy Instructor\",\"sourceCodes\":[\"90001\"],\"studentIds\":[\"stu-1\"],\"createdAt\":\"2026-09-01T12:00:00Z\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_read_session",
+      "query": "",
+      "apikey": "service",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/custom_rosters",
+      "query": "session_id=eq.00000000-0000-4000-8000-0000000000a1\u0026day=eq.Monday\u0026select=id,service_name,instructor,source_codes,student_hashes,created_at",
+      "apikey": "service",
+      "bearer": "user"
+    }
+  ]
+}

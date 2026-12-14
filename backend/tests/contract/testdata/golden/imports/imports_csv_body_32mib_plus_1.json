@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_csv_body_32mib_plus_1",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Invalid or oversized roster CSV\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

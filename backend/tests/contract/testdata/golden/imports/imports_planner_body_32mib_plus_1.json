@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_body_32mib_plus_1",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Invalid or oversized planner import\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

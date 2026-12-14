@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_activity_row_invalid_ends",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: activity summary row 2: invalid Ends value \"\"\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

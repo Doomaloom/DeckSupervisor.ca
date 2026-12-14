@@ -1,0 +1,16 @@
+{
+  "scenario": "imports_csv_guest_summer_weekday_session_becomes_mini_session",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"success\":true,\"meta\":{\"sourceFileName\":\"roster.csv\",\"accountScope\":\"guest\",\"matchingEnabled\":true,\"requestedDay\":\"\",\"appliedDayFallback\":\"\",\"requestedTermSeason\":\"\",\"requestedTermYear\":0,\"teamId\":\"\",\"warnings\":null},\"rosters\":[{\"sessionKey\":\"Mini Session 1|summer|2026|test pool|09:00|09:30\",\"courseCode\":\"90001\",\"serviceName\":\"Splash 1\",\"location\":\"Test Pool\",\"time\":\"9:00 AM-9:30 AM\",\"instructor\":\"\",\"studentCount\":1,\"waitlistCount\":0,\"Students\":[{\"name\":\"Avery Adams\",\"phone\":\"555-0101\",\"age\":\"5\",\"instructor\":\"\",\"level\":\"Splash 1\",\"waitlist\":false}]}],\"totalStudents\":1,\"extracted\":{\"totalSessions\":1,\"totalClasses\":1,\"sessions\":[{\"sessionKey\":\"Mini Session 1|summer|2026|test pool|09:00|09:30\",\"dayOfWeek\":\"Mini Session 1\",\"sessionSeason\":\"Summer\",\"sessionYear\":2026,\"startDate\":\"2026-07-06\",\"endDate\":\"2026-07-06\",\"location\":\"Test Pool\",\"sessionStartTime24\":\"09:00\",\"sessionEndTime24\":\"09:30\",\"classCount\":1,\"studentCount\":1,\"waitlistCount\":0,\"courseCodes\":[\"90001\"]}],\"classesBySession\":{\"Mini Session 1|summer|2026|test pool|09:00|09:30\":[{\"sessionKey\":\"Mini Session 1|summer|2026|test pool|09:00|09:30\",\"dayOfWeek\":\"Mini Session 1\",\"sessionSeason\":\"Summer\",\"sessionYear\":2026,\"startDate\":\"2026-07-06\",\"endDate\":\"2026-07-06\",\"courseCode\":\"90001\",\"serviceName\":\"Splash 1\",\"location\":\"Test Pool\",\"startTime24\":\"09:00\",\"endTime24\":\"09:30\",\"durationMinutes\":30,\"studentCount\":1,\"waitlistCount\":0,\"instructor\":\"\",\"roster\":[{\"name\":\"Avery Adams\",\"phone\":\"555-0101\",\"age\":\"5\",\"instructor\":\"\",\"level\":\"Splash 1\",\"waitlist\":false}]}]}},\"candidates\":[{\"candidateKey\":\"Mini Session 1|summer|2026|test pool|09:00|09:30\",\"extractedSessionKeys\":[\"Mini Session 1|summer|2026|test pool|09:00|09:30\"],\"rawLocations\":[\"Test Pool\"],\"dayOfWeek\":\"Mini Session 1\",\"sessionSeason\":\"Summer\",\"sessionYear\":2026,\"startDate\":\"2026-07-06\",\"endDate\":\"2026-07-06\",\"location\":\"Test Pool\",\"sessionStartTime24\":\"09:00\",\"sessionEndTime24\":\"09:30\",\"classCount\":1,\"studentCount\":1,\"waitlistCount\":0,\"courseCodes\":[\"90001\"],\"matchedSession\":null}],\"rostersByCandidateKey\":{\"Mini Session 1|summer|2026|test pool|09:00|09:30\":[{\"sessionKey\":\"Mini Session 1|summer|2026|test pool|09:00|09:30\",\"courseCode\":\"90001\",\"serviceName\":\"Splash 1\",\"location\":\"Test Pool\",\"time\":\"9:00 AM-9:30 AM\",\"instructor\":\"\",\"studentCount\":1,\"waitlistCount\":0,\"Students\":[{\"name\":\"Avery Adams\",\"phone\":\"555-0101\",\"age\":\"5\",\"instructor\":\"\",\"level\":\"Splash 1\",\"waitlist\":false}]}]}}\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_csv_truncated_xlsx_zip_header",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "This file is not a CSV roster. Upload the roster CSV exported from the booking system.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

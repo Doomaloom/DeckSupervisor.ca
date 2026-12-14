@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_empty_activity_file",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Failed to analyze session planner CSVs: the activity summary CSV is empty\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

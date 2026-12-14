@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_csv_tab_delimited_has_no_required_columns",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "This does not look like a roster export: the EventID and EventTime column is missing. Upload the roster CSV exported from the booking system.\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

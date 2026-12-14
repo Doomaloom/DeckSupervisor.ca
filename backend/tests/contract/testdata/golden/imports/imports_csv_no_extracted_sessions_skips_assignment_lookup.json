@@ -1,0 +1,45 @@
+{
+  "scenario": "imports_csv_no_extracted_sessions_skips_assignment_lookup",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"success\":true,\"meta\":{\"sourceFileName\":\"roster.csv\",\"accountScope\":\"part_time\",\"matchingEnabled\":true,\"requestedDay\":\"\",\"appliedDayFallback\":\"\",\"requestedTermSeason\":\"\",\"requestedTermYear\":0,\"teamId\":\"\",\"warnings\":null},\"rosters\":[],\"totalStudents\":0,\"extracted\":{\"totalSessions\":0,\"totalClasses\":0,\"sessions\":[],\"classesBySession\":{}},\"candidates\":[],\"rostersByCandidateKey\":{}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-000000000001\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/sessions",
+      "query": "created_by=eq.00000000-0000-4000-8000-000000000001\u0026select=id%2Cteam_id%2Ccreated_by%2Csession_day%2Csession_season%2Csession_year%2Cstart_date%2Cend_date%2Clocation%2Csource_locations%2Csession_start_time24%2Csession_end_time24%2Cinstructors%2Cupdated_at",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/session_shares",
+      "query": "select=sessions%28id%2Cteam_id%2Ccreated_by%2Csession_day%2Csession_season%2Csession_year%2Cstart_date%2Cend_date%2Clocation%2Csource_locations%2Csession_start_time24%2Csession_end_time24%2Cinstructors%2Cupdated_at%29\u0026share_date=eq.{{VAR:TODAY}}\u0026shared_with=eq.00000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

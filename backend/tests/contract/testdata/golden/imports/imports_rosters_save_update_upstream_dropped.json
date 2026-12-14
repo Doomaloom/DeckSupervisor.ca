@@ -1,0 +1,43 @@
+{
+  "scenario": "imports_rosters_save_update_upstream_dropped",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Patch \"http://127.0.0.1:{{GEN:port}}/rest/v1/custom_rosters?id=eq.00000000-0000-4000-8000-0000000000f1\u0026owner_id=eq.00000000-0000-4000-8000-000000000001\u0026session_id=eq.00000000-0000-4000-8000-0000000000a1\": EOF\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "service",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "PATCH",
+      "path": "/rest/v1/custom_rosters",
+      "query": "id=eq.00000000-0000-4000-8000-0000000000f1\u0026owner_id=eq.00000000-0000-4000-8000-000000000001\u0026session_id=eq.00000000-0000-4000-8000-0000000000a1",
+      "apikey": "service",
+      "bearer": "user",
+      "fields": "day,instructor,service_name,session_id,source_codes,student_hashes,updated_at"
+    }
+  ]
+}

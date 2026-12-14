@@ -1,0 +1,16 @@
+{
+  "scenario": "imports_csv_guest_blank_day_without_fallback_skips_rows",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"success\":true,\"meta\":{\"sourceFileName\":\"roster.csv\",\"accountScope\":\"guest\",\"matchingEnabled\":true,\"requestedDay\":\"\",\"appliedDayFallback\":\"\",\"requestedTermSeason\":\"\",\"requestedTermYear\":0,\"teamId\":\"\",\"warnings\":null},\"rosters\":[],\"totalStudents\":0,\"extracted\":{\"totalSessions\":0,\"totalClasses\":0,\"sessions\":[],\"classesBySession\":{}},\"candidates\":[],\"rostersByCandidateKey\":{}}\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

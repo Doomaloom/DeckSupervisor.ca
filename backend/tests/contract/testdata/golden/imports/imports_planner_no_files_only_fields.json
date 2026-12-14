@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_planner_no_files_only_fields",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "No activity summary file uploaded\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

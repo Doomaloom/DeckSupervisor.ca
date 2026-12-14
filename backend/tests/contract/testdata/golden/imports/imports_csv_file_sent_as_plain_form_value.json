@@ -1,0 +1,19 @@
+{
+  "scenario": "imports_csv_file_sent_as_plain_form_value",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "No file uploaded\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}
