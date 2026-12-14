@@ -1,4 +1,4 @@
-import { configureStore } from "@reduxjs/toolkit";
+import { configureStore, type Middleware } from "@reduxjs/toolkit";
 import { baseApi } from "../state/api/baseApi";
 import { identityResetMiddleware } from "../state/identityMiddleware";
 import { rootReducer } from "../state/rootReducer";
@@ -17,12 +17,19 @@ export function storePolicy(mode: string) {
     };
 }
 
+export type CreateAppStoreOptions = {
+    /** Vite mode; defaults to the build's own. */
+    mode?: string;
+    /** Observers appended after the built-in middleware. For tests (recording every action). */
+    extraMiddleware?: Middleware[];
+};
+
 /** One store per app (created in main.tsx) and a fresh one per test. */
 export function createAppStore(
     preloadedState?: Partial<RootState>,
-    mode: string = import.meta.env.MODE,
+    options: CreateAppStoreOptions = {},
 ) {
-    const policy = storePolicy(mode);
+    const policy = storePolicy(options.mode ?? import.meta.env.MODE);
     return configureStore({
         reducer: rootReducer,
         preloadedState,
@@ -31,7 +38,12 @@ export function createAppStore(
             getDefaultMiddleware({
                 serializableCheck: policy.checks,
                 immutableCheck: policy.checks,
-            }).concat(baseApi.middleware, identityResetMiddleware),
+            })
+                .concat(
+                    baseApi.middleware,
+                    identityResetMiddleware,
+                    ...(options.extraMiddleware ?? []),
+                ),
     });
 }
 
