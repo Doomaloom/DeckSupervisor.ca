@@ -3,9 +3,6 @@
   "rules": {
     "neutral-to-feature": [
       "shared/levels/formatLevelName.ts → features/decksupervisor/Rosters/constants.ts (static)",
-      "shared/pdf/lessonPlan/LessonPlanDocument.tsx → workflows/swimming/curriculum/planning/lessonSkills.ts (static)",
-      "shared/pdf/lessonPlan/lessonPlanContent.test.ts → features/instructor/ActivityLibrary/activityLibrary.ts (static)",
-      "shared/pdf/lessonPlan/lessonPlanContent.ts → workflows/swimming/curriculum/activities.json (json)",
       "shared/report-cards/reportCardMaps.test.ts → workflows/swimming/curriculum/results/curriculum.json (json)",
       "shared/report-cards/reportCards.test.ts → workflows/swimming/curriculum/results/translate.ts (static)",
       "shared/report-cards/reportCards.ts → features/results/outcomes.ts (static)",

@@ -1,5 +1,5 @@
-import catalog from "../../../workflows/swimming/curriculum/activities.json";
-import type { InstructorClass, InstructorSession, LessonPlan, LessonRow } from "../../../lib/serverApi";
+import catalog from "../../curriculum/activities.json";
+import type { InstructorClass, InstructorSession, LessonPlan, LessonRow } from "../../../../lib/serverApi";
 
 // Bound each segment by visual line budget so even a 10,000-character activity can span pages.
 export function textSegments(text: string, width: number) {

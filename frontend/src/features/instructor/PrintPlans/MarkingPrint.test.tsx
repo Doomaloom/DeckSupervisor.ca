@@ -15,7 +15,7 @@ vi.mock("../../../lib/serverApi", () => ({ fetchLessonPlan: fixtures.fetch }));
 vi.mock("../session/useInstructorClasses", () => ({ default: () => ({ session: fixtures.session, sessionId: "s", classes: fixtures.classes, loading: false }) }));
 vi.mock("../../../workflows/swimming/print/attendance/buildLessonPlanMarkingDocument", () => ({ buildLessonPlanMarkingDocument: fixtures.combined }));
 vi.mock("../../../workflows/swimming/print/attendance/buildSkillMarkingDocument", () => ({ buildCombinedSkillMarkingDocument: fixtures.marking }));
-vi.mock("../../../shared/pdf/lessonPlan/generateLessonPlanPdf", () => ({ generateLessonPlanPdf: fixtures.separate, generateCombinedLessonPlanPdf: fixtures.together }));
+vi.mock("../../../workflows/swimming/print/lesson-plan/generateLessonPlanPdf", () => ({ generateLessonPlanPdf: fixtures.separate, generateCombinedLessonPlanPdf: fixtures.together }));
 vi.mock("../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printPreparedAttendanceDocument: fixtures.print }));
 vi.mock("../../../lib/browserPrint", () => ({ openPrintWindow: fixtures.open, openPdfPrintDialog: fixtures.print }));
 beforeEach(() => {

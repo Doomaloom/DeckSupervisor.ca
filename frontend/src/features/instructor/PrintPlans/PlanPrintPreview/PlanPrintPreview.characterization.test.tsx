@@ -15,7 +15,7 @@ const m = vi.hoisted(() => ({
     printPrepared: vi.fn(),
 }));
 vi.mock("../../../../lib/serverApi", () => ({ fetchLessonPlan: m.fetchPlan }));
-vi.mock("../../../../shared/pdf/lessonPlan/generateLessonPlanPdf", () => ({ generateLessonPlanPdf: m.single, generateCombinedLessonPlanPdf: m.combined }));
+vi.mock("../../../../workflows/swimming/print/lesson-plan/generateLessonPlanPdf", () => ({ generateLessonPlanPdf: m.single, generateCombinedLessonPlanPdf: m.combined }));
 vi.mock("../../../../workflows/swimming/print/attendance/buildSkillMarkingDocument", () => ({ buildCombinedSkillMarkingDocument: m.marking }));
 vi.mock("../../../../workflows/swimming/print/attendance/buildLessonPlanMarkingDocument", () => ({ buildLessonPlanMarkingDocument: m.interleaved }));
 vi.mock("../loadMarkingStudents", () => ({ loadMarkingStudents: m.students }));

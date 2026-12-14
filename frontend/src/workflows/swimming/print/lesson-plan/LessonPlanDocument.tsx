@@ -1,7 +1,7 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import type { InstructorClass, InstructorSession, LessonPlan, } from "../../../lib/serverApi";
-import { sessionLabel } from "../../session/instructorSessionLabels";
-import { plannedSkillSubskills } from "../../../workflows/swimming/curriculum/planning/lessonSkills";
+import type { InstructorClass, InstructorSession, LessonPlan, } from "../../../../lib/serverApi";
+import { sessionLabel } from "../../../../shared/session/instructorSessionLabels";
+import { plannedSkillSubskills } from "../../curriculum/planning/lessonSkills";
 import { textSegments, lessonPlanHeading, printedPlanRows } from "./lessonPlanContent";
 const styles = StyleSheet.create({
     page: {

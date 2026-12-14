@@ -10,7 +10,7 @@ const server = await createServer({
 });
 try {
     const { generateCombinedLessonPlanPdf, generateLessonPlanPdf } = await server.ssrLoadModule(
-        "/src/shared/pdf/lessonPlan/generateLessonPlanPdf.tsx",
+        "/src/workflows/swimming/print/lesson-plan/generateLessonPlanPdf.tsx",
     );
     const { curriculumLevels } = await server.ssrLoadModule(
         "/src/workflows/swimming/curriculum/planning/lessonSkills.ts",

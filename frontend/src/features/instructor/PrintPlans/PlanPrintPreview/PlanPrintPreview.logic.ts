@@ -58,7 +58,7 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
                     return;
                 }
                 const { generateCombinedLessonPlanPdf, generateLessonPlanPdf } =
-                    await import("../../../../shared/pdf/lessonPlan/generateLessonPlanPdf");
+                    await import("../../../../workflows/swimming/print/lesson-plan/generateLessonPlanPdf");
                 const pdf = combined
                     ? await generateCombinedLessonPlanPdf(session, saved)
                     : await generateLessonPlanPdf(session, saved[0].course, saved[0].plan);
