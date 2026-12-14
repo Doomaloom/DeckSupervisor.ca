@@ -1,0 +1,27 @@
+{
+  "scenario": "session_success_forwarded_https",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [
+    "decksupervisor_access_token={{VAR:ACCESS}}; Path=/; Expires=Fri, 01 Jan 2100 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax",
+    "decksupervisor_refresh_token={{VAR:REFRESH}}; Path=/; Expires={{GEN:refresh_expires}}; HttpOnly; Secure; SameSite=Lax"
+  ],
+  "body": "{\"session\":{\"token_type\":\"bearer\",\"expires_in\":0,\"expires_at\":4102444800,\"user\":{\"id\":\"00000000-0000-4000-8000-000000000001\",\"email\":\"swimmer@example.test\"}},\"user\":{\"id\":\"00000000-0000-4000-8000-000000000001\",\"email\":\"swimmer@example.test\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

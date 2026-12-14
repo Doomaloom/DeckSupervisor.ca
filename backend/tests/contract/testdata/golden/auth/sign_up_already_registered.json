@@ -1,0 +1,28 @@
+{
+  "scenario": "sign_up_already_registered",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "User already registered\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/signup",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "email,password"
+    }
+  ]
+}

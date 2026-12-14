@@ -1,0 +1,28 @@
+{
+  "scenario": "sign_in_provider_error_not_json",
+  "status": 401,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "auth request failed: 400 Bad Request\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=password",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "email,password"
+    }
+  ]
+}

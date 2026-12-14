@@ -1,0 +1,28 @@
+{
+  "scenario": "sign_in_provider_unavailable_503",
+  "status": 401,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Sign-in service is unavailable right now. Try again in a moment.\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=password",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "email,password"
+    }
+  ]
+}

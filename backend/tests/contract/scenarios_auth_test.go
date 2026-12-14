@@ -8,6 +8,10 @@ func authScenarios() []Scenario {
 	var all []Scenario
 	all = append(all, sessionScenarios()...)
 	all = append(all, signOutScenarios()...)
+	all = append(all, sessionMoreScenarios()...)
+	all = append(all, signInScenarios()...)
+	all = append(all, signUpScenarios()...)
+	all = append(all, wrongVerbScenarios()...)
 	return all
 }
 

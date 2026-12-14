@@ -1,0 +1,25 @@
+{
+  "scenario": "sign_up_confirmation_pending_forwarded_https",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"message\":\"Check your email for a confirmation link.\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/signup",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "email,password"
+    }
+  ]
+}

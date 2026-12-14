@@ -1,0 +1,19 @@
+{
+  "scenario": "sign_up_config_missing",
+  "status": 500,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Server configuration error\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}
