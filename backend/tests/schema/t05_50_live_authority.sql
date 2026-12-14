@@ -217,8 +217,11 @@ select t_res.refused($q$select public.result_snapshot(null,null,null)$q$,'t05_to
 select t_res.refused($q$select public.result_apply(t_res.sid(),t_res.op(1),null)$q$,'t05_token nor write');
 select t_res.refused($q$select public.result_apply(null,t_res.op(1),'audit-upload-A1')$q$,'t05_token a device call must name the session of the grant (null is refused)');
 select t_res.refused($q$select public.result_apply(t_res.other_sid(),t_res.op(1),'audit-upload-A1')$q$,'t05_token and the right one');
+select t_res.act('service');
+select t_res.mint(1,'T1',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1'),t_res.sw(2,2,'2')))));
+select t_res.refused($q$select public.result_apply(t_res.sid(),t_res.op(212,0,2,1),'audit-upload-T1')$q$,'t05_token a class outside the grant is refused even with an enrollment inside it');
 select t_res.act('7');
-select t_res.refused($q$select public.result_apply(t_res.sid(),t_res.op(1),'audit-upload-A1')$q$,'t05_token a signed-in holder presenting his own valid token is refused: tokens are for the server client only');
+select t_res.refused($q$select public.result_apply(t_res.sid(),t_res.op(1,2),'audit-upload-T1')$q$,'t05_token a signed-in holder presenting his own valid token is refused: tokens are for the server client only');
 select t_res.act('anon');
 select t_res.denied($q$select public.result_apply(t_res.sid(),t_res.op(1),'audit-upload-A1')$q$,'t05_token anonymous has no EXECUTE');
 select t_res.act('service');
@@ -289,6 +292,16 @@ select t_res.act('2');
 select public.result_registry(t_res.sibling_sid(), jsonb_build_object('schemaVersion',1,'sessionId',t_res.sibling_sid(),'datasetId','decksupervisor:80000000-0000-0000-0000-0000000000b3','courses',jsonb_build_array(jsonb_build_object('sourceId','s3-course','classId',t_support.id('cX'),'instructorId',t_support.id('si_kim'),'lessonDates',jsonb_build_array('2026-10-05'),'swimmers',jsonb_build_array(jsonb_build_object('sourceId','s3-sw','enrollmentId',t_res.enr(9),'matchKey',repeat('9',64)))))));
 select t_support.check(public.result_apply(t_res.sibling_sid(), t_res.op(500,0,1,1)||jsonb_build_object('sessionId',t_res.sibling_sid(),'datasetId','decksupervisor:80000000-0000-0000-0000-0000000000b3','classId',t_support.id('cX'),'enrollmentId',t_res.enr(9),'recordId',t_res.arec(9)),null)->>'status'='accepted','t05_receipt the same operation id in another session is its own operation');
 select t_res.act('postgres');
+
+-- ---- a transient failure is never turned into a durable rejection ---------------------------------------------------
+select t_res.act('postgres');
+create function t_res.boom() returns trigger language plpgsql as $$ begin raise exception 'injected' using errcode = '40001'; end $$;
+create trigger t_boom before insert on public.result_history for each row execute function t_res.boom();
+select t_res.act('7');
+select t_support.denies($q$select t_res.ap(t_res.op(600, t_res.rev(t_res.arec(1))))$q$,'40001','t05_transient a serialization failure inside an apply is raised to the caller (it can retry), not stored as a rejection','injected');
+select t_res.act('postgres');
+select t_support.eq((select count(*) from public.result_operations where operation_id = '7a000000-0000-0000-0000-000000000600'), 0::bigint, 't05_transient and no receipt was written');
+drop trigger t_boom on public.result_history;
 
 -- ---- a new system starts empty ----------------------------------------------------------------------------------------------------
 rollback;
