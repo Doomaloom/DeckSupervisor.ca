@@ -1,0 +1,32 @@
+{
+  "scenario": "profile_put_upstream_returns_two_rows",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"profile\":{\"id\":\"a\",\"email\":\"a@example.test\",\"first_name\":\"A\",\"last_name\":\"A\",\"location\":null,\"account_type\":\"part_time\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/profiles",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "email,first_name,id,last_name,location"
+    }
+  ]
+}

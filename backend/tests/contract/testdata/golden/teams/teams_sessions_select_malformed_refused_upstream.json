@@ -1,0 +1,34 @@
+{
+  "scenario": "teams_sessions_select_malformed_refused_upstream",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "\"failed to parse select parameter (id,()\"\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/sessions",
+      "query": "select=id%2C%28\u0026team_id=eq.00000000-0000-4000-8000-000000001001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

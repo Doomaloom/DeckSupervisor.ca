@@ -1,0 +1,32 @@
+{
+  "scenario": "teams_memberof_refresh_cookie_only_refreshes_without_cookies",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"teams\":[{\"team_id\":\"00000000-0000-4000-8000-000000001001\",\"teams\":{\"available_locations\":[\"Lakeview Pool\",\"Harbour Pool\"],\"id\":\"00000000-0000-4000-8000-000000001001\",\"name\":\"Lakeview Dolphins\"}},{\"team_id\":\"00000000-0000-4000-8000-000000001002\",\"teams\":{\"available_locations\":[\"Harbour Pool\"],\"id\":\"00000000-0000-4000-8000-000000001002\",\"name\":\"Harbour Rays\"}}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=refresh_token",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "refresh_token"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_members",
+      "query": "select=team_id%2Cteams%28id%2Cname%2Cavailable_locations%29\u0026user_id=eq.00000000-0000-4000-8000-0000000000b1",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

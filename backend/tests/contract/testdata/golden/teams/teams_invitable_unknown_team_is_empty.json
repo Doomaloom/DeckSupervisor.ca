@@ -1,0 +1,32 @@
+{
+  "scenario": "teams_invitable_unknown_team_is_empty",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"results\":[]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/search_invitable_part_time_profiles",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_limit,p_query,p_team_id"
+    }
+  ]
+}

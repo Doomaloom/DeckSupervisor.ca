@@ -1,0 +1,32 @@
+{
+  "scenario": "teams_invite_create_trailing_data_ignored",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"invite\":{\"created_at\":\"2026-04-03T00:00:00+00:00\",\"id\":\"00000000-0000-4000-8000-000000006001\",\"invitee_id\":\"00000000-0000-4000-8000-0000000000d3\",\"status\":\"pending\",\"team_id\":\"00000000-0000-4000-8000-000000001001\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/team_invites",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "invitee_id,status,team_id"
+    }
+  ]
+}

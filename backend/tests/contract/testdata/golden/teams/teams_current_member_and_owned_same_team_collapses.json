@@ -1,0 +1,45 @@
+{
+  "scenario": "teams_current_member_and_owned_same_team_collapses",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"teams\":[{\"id\":\"00000000-0000-4000-8000-000000001002\",\"name\":\"Harbour Rays\",\"available_locations\":[\"Harbour Pool\"]}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_members",
+      "query": "select=team_id\u0026user_id=eq.00000000-0000-4000-8000-0000000000a2",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/teams",
+      "query": "owner_id=eq.00000000-0000-4000-8000-0000000000a2\u0026select=id%2Cname%2Cavailable_locations",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/teams",
+      "query": "id=in.%2800000000-0000-4000-8000-000000001002%29\u0026select=id%2Cname%2Cavailable_locations",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

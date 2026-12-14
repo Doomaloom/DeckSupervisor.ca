@@ -1,0 +1,32 @@
+{
+  "scenario": "profile_put_full_time_account",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"profile\":{\"id\":\"00000000-0000-4000-8000-0000000000a1\",\"email\":\"owner@example.test\",\"first_name\":\"Mia\",\"last_name\":\"Swimmer\",\"location\":\"Harbour Pool\",\"account_type\":\"full_time\"}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/profiles",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "email,first_name,id,last_name,location"
+    }
+  ]
+}

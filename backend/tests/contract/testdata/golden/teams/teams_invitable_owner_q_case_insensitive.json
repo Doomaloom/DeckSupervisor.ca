@@ -1,0 +1,32 @@
+{
+  "scenario": "teams_invitable_owner_q_case_insensitive",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"results\":[{\"email\":\"ida.candidate@example.test\",\"first_name\":\"Ida\",\"id\":\"00000000-0000-4000-8000-0000000000d3\",\"last_name\":\"Candidate\"},{\"email\":\"ivan.candidate@example.test\",\"first_name\":\"Ivan\",\"id\":\"00000000-0000-4000-8000-0000000000d2\",\"last_name\":\"Candidate\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/search_invitable_part_time_profiles",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_limit,p_query,p_team_id"
+    }
+  ]
+}

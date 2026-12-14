@@ -1,0 +1,38 @@
+{
+  "scenario": "teams_details_null_lists",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"invites\":null,\"members\":null}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_invites",
+      "query": "select=id%2Cinvitee_id%2Cstatus%2Cprofiles%28first_name%2Clast_name%2Cemail%29\u0026status=eq.pending\u0026team_id=eq.00000000-0000-4000-8000-000000001001",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_members",
+      "query": "select=user_id%2Crole%2Cprofiles%28first_name%2Clast_name%2Cemail%29\u0026team_id=eq.00000000-0000-4000-8000-000000001001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

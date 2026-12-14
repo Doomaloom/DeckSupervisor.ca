@@ -1,0 +1,19 @@
+{
+  "scenario": "invites_accept_wrong_verb_patch",
+  "status": 404,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "404 page not found\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

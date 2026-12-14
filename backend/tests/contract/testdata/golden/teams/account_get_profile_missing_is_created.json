@@ -1,0 +1,60 @@
+{
+  "scenario": "account_get_profile_missing_is_created",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"invites\":[{\"id\":\"00000000-0000-4000-8000-000000002004\",\"team_id\":\"00000000-0000-4000-8000-000000001001\",\"status\":\"pending\",\"teams\":{\"name\":\"Lakeview Dolphins\"}}],\"memberships\":[],\"profile\":{\"id\":\"00000000-0000-4000-8000-0000000000c1\",\"email\":\"stranger@example.test\",\"first_name\":\"\",\"last_name\":\"\",\"location\":null,\"account_type\":\"part_time\"},\"workflow_capabilities\":{\"instructor\":true,\"supervisor\":true}}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-0000000000c1\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/profiles",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "email,id"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-0000000000c1\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_invites",
+      "query": "invitee_id=eq.00000000-0000-4000-8000-0000000000c1\u0026select=id%2Cteam_id%2Cstatus%2Cteams%28name%29\u0026status=eq.pending",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/team_members",
+      "query": "select=team_id%2Crole%2Cteams%28name%29\u0026user_id=eq.00000000-0000-4000-8000-0000000000c1",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

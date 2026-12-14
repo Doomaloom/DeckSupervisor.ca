@@ -1,0 +1,35 @@
+{
+  "scenario": "invites_accept_upstream_table_missing",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Could not find the function public.accept_team_invite in the schema cache\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/accept_team_invite",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "invite_id"
+    }
+  ]
+}

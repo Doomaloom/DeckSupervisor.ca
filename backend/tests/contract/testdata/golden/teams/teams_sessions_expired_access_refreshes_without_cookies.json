@@ -1,0 +1,39 @@
+{
+  "scenario": "teams_sessions_expired_access_refreshes_without_cookies",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"sessions\":[{\"created_by\":\"00000000-0000-4000-8000-0000000000a1\",\"end_date\":\"2026-03-30\",\"id\":\"00000000-0000-4000-8000-000000003001\",\"instructors\":[],\"location\":\"Lakeview Pool\",\"session_day\":\"Monday\",\"session_end_time24\":\"19:00\",\"session_season\":\"Winter\",\"session_start_time24\":\"18:00\",\"session_year\":2026,\"source_locations\":[\"Lakeview Pool\"],\"start_date\":\"2026-01-05\",\"team_id\":\"00000000-0000-4000-8000-000000001001\",\"updated_at\":\"2026-03-03T00:00:00+00:00\"},{\"created_by\":\"00000000-0000-4000-8000-0000000000b1\",\"end_date\":\"2026-03-30\",\"id\":\"00000000-0000-4000-8000-000000003002\",\"instructors\":[],\"location\":\"Lakeview Pool\",\"session_day\":\"Tuesday\",\"session_end_time24\":\"19:00\",\"session_season\":\"Winter\",\"session_start_time24\":\"18:00\",\"session_year\":2026,\"source_locations\":[\"Lakeview Pool\"],\"start_date\":\"2026-01-05\",\"team_id\":\"00000000-0000-4000-8000-000000001001\",\"updated_at\":\"2026-03-03T00:00:00+00:00\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/v1/token",
+      "query": "grant_type=refresh_token",
+      "apikey": "anon",
+      "bearer": "none",
+      "fields": "refresh_token"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/sessions",
+      "query": "select=id%2Cteam_id%2Ccreated_by%2Csession_day%2Csession_season%2Csession_year%2Cstart_date%2Cend_date%2Clocation%2Csource_locations%2Csession_start_time24%2Csession_end_time24%2Cinstructors%2Cupdated_at\u0026team_id=eq.00000000-0000-4000-8000-000000001001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}
