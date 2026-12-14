@@ -1,0 +1,22 @@
+{
+  "scenario": "health_cors_simple_allowed_origin",
+  "status": 200,
+  "headers": {
+    "Access-Control-Allow-Credentials": [
+      "true"
+    ],
+    "Access-Control-Allow-Origin": [
+      "http://localhost:3000"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"status\":\"ok\"}",
+  "bodyEncoding": "text",
+  "upstream": []
+}

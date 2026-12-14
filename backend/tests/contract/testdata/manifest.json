@@ -1,0 +1,1005 @@
+{
+ "comment": "One row per method/path pair of the frozen route inventory. caller: guest | cookie | cookie_optional | cookie_or_bearer | recovery_cookie | participant | device_token | host_token | unknown. Anything not read from the handler is unknown.",
+ "routes": [
+  {
+   "method": "DELETE",
+   "template": "/api/custom-rosters/{id}",
+   "path": "/api/custom-rosters/id-0001",
+   "caller": "cookie_or_bearer",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": "Authorization bearer takes precedence, cookie is the fallback"
+  },
+  {
+   "method": "DELETE",
+   "template": "/api/request-assignments/{id}",
+   "path": "/api/request-assignments/id-0001",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "DELETE",
+   "template": "/api/roster-edits/student",
+   "path": "/api/roster-edits/student",
+   "caller": "cookie",
+   "body": "unknown",
+   "status": "pending",
+   "scenario": "",
+   "notes": "body mode of DELETE not verified from the handler"
+  },
+  {
+   "method": "DELETE",
+   "template": "/api/session-notes/{id}",
+   "path": "/api/session-notes/id-0001",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "DELETE",
+   "template": "/api/session-reports/{id}",
+   "path": "/api/session-reports/id-0001",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "DELETE",
+   "template": "/api/sessions/{id}",
+   "path": "/api/sessions/id-0001",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "DELETE",
+   "template": "/api/sessions/{sessionId}/result-grants/{grantId}",
+   "path": "/api/sessions/sessionId-0001/result-grants/grantId-0001",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "DELETE",
+   "template": "/api/teams/{id}/members/{userId}",
+   "path": "/api/teams/id-0001/members/user-0001",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/account",
+   "path": "/api/account",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/auth/recovery/status",
+   "path": "/api/auth/recovery/status",
+   "caller": "recovery_cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": "sealed decksupervisor_recovery cookie"
+  },
+  {
+   "method": "GET",
+   "template": "/api/auth/session",
+   "path": "/api/auth/session",
+   "caller": "cookie",
+   "body": "none",
+   "status": "covered",
+   "scenario": "session_success",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/device-results",
+   "path": "/api/device-results",
+   "caller": "device_token",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": "Authorization: Bearer plus 64 hex chars (length 71); service-side validation"
+  },
+  {
+   "method": "GET",
+   "template": "/api/health",
+   "path": "/api/health",
+   "caller": "guest",
+   "body": "none",
+   "status": "covered",
+   "scenario": "health_get",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/instructor/sessions",
+   "path": "/api/instructor/sessions",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/instructor/sessions/{sessionId}/classes",
+   "path": "/api/instructor/sessions/sessionId-0001/classes",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/instructor/sessions/{sessionId}/classes/{classId}/plans/{week}",
+   "path": "/api/instructor/sessions/sessionId-0001/classes/classId-0001/plans/week-0001",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/planner-shares/{code}",
+   "path": "/api/planner-shares/TESTCODE",
+   "caller": "guest",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": "capability is the share code in the path"
+  },
+  {
+   "method": "GET",
+   "template": "/api/report-cards/totals",
+   "path": "/api/report-cards/totals",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/request-assignments",
+   "path": "/api/request-assignments",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/roster-edits",
+   "path": "/api/roster-edits",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/schematics",
+   "path": "/api/schematics",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/schematics/{sessionId}",
+   "path": "/api/schematics/sessionId-0001",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/session-notes",
+   "path": "/api/session-notes",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/session-reports",
+   "path": "/api/session-reports",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/session-shares/today",
+   "path": "/api/session-shares/today",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/current/{id}",
+   "path": "/api/sessions/current/id-0001",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/mine",
+   "path": "/api/sessions/mine",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/{sessionId}/device-lesson-plans",
+   "path": "/api/sessions/sessionId-0001/device-lesson-plans",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/{sessionId}/instructor-assignments",
+   "path": "/api/sessions/sessionId-0001/instructor-assignments",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/{sessionId}/instructors",
+   "path": "/api/sessions/sessionId-0001/instructors",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/{sessionId}/linkable-profiles",
+   "path": "/api/sessions/sessionId-0001/linkable-profiles",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/{sessionId}/print-updates",
+   "path": "/api/sessions/sessionId-0001/print-updates",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/{sessionId}/result-classes",
+   "path": "/api/sessions/sessionId-0001/result-classes",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/{sessionId}/result-grants",
+   "path": "/api/sessions/sessionId-0001/result-grants",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/{sessionId}/result-identities",
+   "path": "/api/sessions/sessionId-0001/result-identities",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/sessions/{sessionId}/results",
+   "path": "/api/sessions/sessionId-0001/results",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/teams/current",
+   "path": "/api/teams/current",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/teams/member",
+   "path": "/api/teams/member",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/teams/owned",
+   "path": "/api/teams/owned",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/teams/{id}/details",
+   "path": "/api/teams/id-0001/details",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/teams/{id}/invitable-profiles",
+   "path": "/api/teams/id-0001/invitable-profiles",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/teams/{id}/members",
+   "path": "/api/teams/id-0001/members",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "GET",
+   "template": "/api/teams/{id}/sessions",
+   "path": "/api/teams/id-0001/sessions",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PATCH",
+   "template": "/api/request-assignments/{id}",
+   "path": "/api/request-assignments/id-0001",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PATCH",
+   "template": "/api/session-notes/{id}",
+   "path": "/api/session-notes/id-0001",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PATCH",
+   "template": "/api/session-reports/{id}",
+   "path": "/api/session-reports/id-0001",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PATCH",
+   "template": "/api/sessions/{id}",
+   "path": "/api/sessions/id-0001",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PATCH",
+   "template": "/api/sessions/{sessionId}/instructor-assignments/{assignmentId}",
+   "path": "/api/sessions/sessionId-0001/instructor-assignments/assignmentId-0001",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PATCH",
+   "template": "/api/teams/{id}",
+   "path": "/api/teams/id-0001",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/analyzeCSV",
+   "path": "/api/analyzeCSV",
+   "caller": "cookie_optional",
+   "body": "multipart",
+   "status": "pending",
+   "scenario": "",
+   "notes": "cookie optional: signed-in callers get account scope, others guest scope"
+  },
+  {
+   "method": "POST",
+   "template": "/api/auth/recovery/request",
+   "path": "/api/auth/recovery/request",
+   "caller": "guest",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/auth/recovery/reset",
+   "path": "/api/auth/recovery/reset",
+   "caller": "recovery_cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "sealed decksupervisor_recovery cookie"
+  },
+  {
+   "method": "POST",
+   "template": "/api/auth/recovery/verify",
+   "path": "/api/auth/recovery/verify",
+   "caller": "guest",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/auth/sign-in",
+   "path": "/api/auth/sign-in",
+   "caller": "guest",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/auth/sign-out",
+   "path": "/api/auth/sign-out",
+   "caller": "cookie_optional",
+   "body": "none",
+   "status": "covered",
+   "scenario": "sign_out_success",
+   "notes": "works with or without a valid session; provider logout is best effort"
+  },
+  {
+   "method": "POST",
+   "template": "/api/auth/sign-up",
+   "path": "/api/auth/sign-up",
+   "caller": "guest",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/custom-rosters",
+   "path": "/api/custom-rosters",
+   "caller": "cookie_or_bearer",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "Authorization bearer takes precedence, cookie is the fallback"
+  },
+  {
+   "method": "POST",
+   "template": "/api/custom-rosters/resolve",
+   "path": "/api/custom-rosters/resolve",
+   "caller": "cookie_or_bearer",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "Authorization bearer takes precedence, cookie is the fallback"
+  },
+  {
+   "method": "POST",
+   "template": "/api/device-results/upload",
+   "path": "/api/device-results/upload",
+   "caller": "device_token",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "Authorization: Bearer plus 64 hex chars (length 71); service-side validation"
+  },
+  {
+   "method": "POST",
+   "template": "/api/device-shares",
+   "path": "/api/device-shares",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/device-shares/redeem",
+   "path": "/api/device-shares/redeem",
+   "caller": "guest",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "capability is the share code in the body"
+  },
+  {
+   "method": "POST",
+   "template": "/api/device-shares/{id}/close",
+   "path": "/api/device-shares/id-0001/close",
+   "caller": "host_token",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/device-shares/{id}/heartbeat",
+   "path": "/api/device-shares/id-0001/heartbeat",
+   "caller": "host_token",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares",
+   "path": "/api/planner-shares",
+   "caller": "cookie_optional",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "guest status derived from an optional cookie session"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/call-record",
+   "path": "/api/planner-shares/TESTCODE/call-record",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/class-lanes",
+   "path": "/api/planner-shares/TESTCODE/class-lanes",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/class-metadata",
+   "path": "/api/planner-shares/TESTCODE/class-metadata",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/class-move",
+   "path": "/api/planner-shares/TESTCODE/class-move",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/class-status",
+   "path": "/api/planner-shares/TESTCODE/class-status",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/close",
+   "path": "/api/planner-shares/TESTCODE/close",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/details",
+   "path": "/api/planner-shares/TESTCODE/details",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/heartbeat",
+   "path": "/api/planner-shares/TESTCODE/heartbeat",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/join",
+   "path": "/api/planner-shares/TESTCODE/join",
+   "caller": "cookie_optional",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "guest status derived from an optional cookie session"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/leave",
+   "path": "/api/planner-shares/TESTCODE/leave",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/planner-shares/{code}/save-state",
+   "path": "/api/planner-shares/TESTCODE/save-state",
+   "caller": "participant",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "participant id in the body is the capability"
+  },
+  {
+   "method": "POST",
+   "template": "/api/report-cards/sync",
+   "path": "/api/report-cards/sync",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/request-assignments",
+   "path": "/api/request-assignments",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/roster-edits/class",
+   "path": "/api/roster-edits/class",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/roster-edits/level",
+   "path": "/api/roster-edits/level",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/roster-edits/student",
+   "path": "/api/roster-edits/student",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": "body mode of DELETE not verified from the handler"
+  },
+  {
+   "method": "POST",
+   "template": "/api/schematic-maker",
+   "path": "/api/schematic-maker",
+   "caller": "guest",
+   "body": "multipart",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/session-notes",
+   "path": "/api/session-notes",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/session-planner/analyze",
+   "path": "/api/session-planner/analyze",
+   "caller": "guest",
+   "body": "multipart",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/session-reports",
+   "path": "/api/session-reports",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/session-shares",
+   "path": "/api/session-shares",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/sessions",
+   "path": "/api/sessions",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/sessions/{sessionId}/print-updates/resolve",
+   "path": "/api/sessions/sessionId-0001/print-updates/resolve",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/sessions/{sessionId}/result-identities/reconcile",
+   "path": "/api/sessions/sessionId-0001/result-identities/reconcile",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/sessions/{sessionId}/results",
+   "path": "/api/sessions/sessionId-0001/results",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/sessions/{sessionId}/results/conflicts/{conflictId}/resolve",
+   "path": "/api/sessions/sessionId-0001/results/conflicts/conflictId-0001/resolve",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/sessions/{sessionId}/roster-hashes",
+   "path": "/api/sessions/sessionId-0001/roster-hashes",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/team-invites/{id}/accept",
+   "path": "/api/team-invites/id-0001/accept",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/team-invites/{id}/decline",
+   "path": "/api/team-invites/id-0001/decline",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/team-invites/{id}/revoke",
+   "path": "/api/team-invites/id-0001/revoke",
+   "caller": "cookie",
+   "body": "none",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/teams",
+   "path": "/api/teams",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "POST",
+   "template": "/api/teams/{id}/invites",
+   "path": "/api/teams/id-0001/invites",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PUT",
+   "template": "/api/instructor/sessions/{sessionId}/classes/{classId}/plans/{week}",
+   "path": "/api/instructor/sessions/sessionId-0001/classes/classId-0001/plans/week-0001",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PUT",
+   "template": "/api/profile",
+   "path": "/api/profile",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PUT",
+   "template": "/api/schematics/{sessionId}",
+   "path": "/api/schematics/sessionId-0001",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  },
+  {
+   "method": "PUT",
+   "template": "/api/sessions/{sessionId}/result-identities",
+   "path": "/api/sessions/sessionId-0001/result-identities",
+   "caller": "cookie",
+   "body": "json",
+   "status": "pending",
+   "scenario": "",
+   "notes": ""
+  }
+ ]
+}

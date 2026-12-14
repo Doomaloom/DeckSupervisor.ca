@@ -1,0 +1,16 @@
+{
+  "scenario": "health_double_slash",
+  "status": 301,
+  "headers": {
+    "Location": [
+      "/api/health"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "",
+  "bodyEncoding": "text",
+  "upstream": []
+}
