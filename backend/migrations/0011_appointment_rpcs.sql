@@ -262,7 +262,9 @@ grant execute on function public.revoke_designation(uuid, text) to authenticated
 
 -- Exact (case-insensitive) email match: no listing, no wildcards, at most one row, target must
 -- be confirmed. 'session_link' depends on the schedule block (0100+): until app_private.
--- session_responsible and public.sessions exist it denies.
+-- session_responsible(uuid, uuid, timestamptz) and public.sessions exist it denies; it calls that
+-- function with three arguments, the third being app_private.clock(), to match its registered
+-- signature. 'team_invite' needs the Team's owner with an active scope in the Team's program.
 create function public.lookup_account(p_email text, p_purpose text, p_context uuid)
   returns table (account_id uuid, display_name text)
   language plpgsql security definer set search_path = ''
@@ -273,20 +275,25 @@ declare
   v_allowed boolean := false;
   v_program uuid;
   v_centre uuid;
+  v_team_program uuid;
 begin
-  if v_uid is null or not app_private.account_usable(v_uid) then
+  if v_uid is null or not app_private.me_usable() then
     raise exception 'authentication required' using errcode = '42501';
   end if;
   if v_email is null or char_length(v_email) < 3 or position('@' in v_email) < 2 then
     raise exception 'an exact email address is required' using errcode = '22023';
   end if;
   if p_purpose = 'team_invite' then
-    v_allowed := p_context is not null and app_private.is_team_owner(p_context);
+    -- the Team's owner, with an active scope in the Team's program
+    select t.program_id into v_team_program from public.teams t where t.id = p_context;
+    v_allowed := v_team_program is not null and app_private.is_team_owner(p_context)
+                 and app_private.has_scope_in_program(v_uid, v_team_program);
   elsif p_purpose = 'session_link' then
     if p_context is not null
        and pg_catalog.to_regclass('public.sessions') is not null
        and pg_catalog.to_regprocedure('app_private.session_responsible(uuid,uuid,timestamptz)') is not null then
-      execute 'select app_private.session_responsible($1, $2)' into v_allowed using v_uid, p_context;
+      execute 'select app_private.session_responsible($1, $2, $3)' into v_allowed
+        using v_uid, p_context, app_private.clock();
       if not coalesce(v_allowed, false) then
         execute 'select s.program_id, s.centre_id from public.sessions s where s.id = $1'
           into v_program, v_centre using p_context;
@@ -310,8 +317,9 @@ $$;
 revoke all on function public.lookup_account(text, text, uuid) from public, anon;
 grant execute on function public.lookup_account(text, text, uuid) to authenticated;
 
--- Programmer in the program only; term of at least 3 characters, substring match without
--- wildcards, active part-time staff, at most 25 rows.
+-- Programmer with an ACTIVE scope in the program only. Exact term: at least 3 characters, equal to
+-- the whole display name or to one whole word of it (case-insensitive); no substring, no wildcard.
+-- Active part-time staff only, at most 25 rows. Rate limiting is the Go layer's job.
 create function public.search_part_time_staff(p_program uuid, p_term text, p_limit integer default 25)
   returns table (staff_id uuid, display_name text)
   language plpgsql security definer set search_path = ''
@@ -321,8 +329,8 @@ declare
   v_term text := pg_catalog.lower(pg_catalog.btrim(p_term));
   v_limit integer := least(coalesce(p_limit, 25), 25);
 begin
-  if v_uid is null or app_private.has_staff_role(v_uid, 'programmer', p_program) is null then
-    raise exception 'programmer role in the program required' using errcode = '42501';
+  if v_uid is null or not app_private.has_scope_in_program(v_uid, p_program) then
+    raise exception 'an active scope in the program is required' using errcode = '42501';
   end if;
   if v_term is null or char_length(v_term) < 3 or v_limit < 1 then
     raise exception 'search term of at least 3 characters required' using errcode = '22023';
@@ -331,7 +339,8 @@ begin
     select s.id, s.display_name::text
     from public.staff s
     where s.employment_status = 'part_time' and s.active
-      and pg_catalog.strpos(pg_catalog.lower(s.display_name), v_term) > 0
+      and (pg_catalog.lower(s.display_name) = v_term
+        or v_term = any (pg_catalog.regexp_split_to_array(pg_catalog.lower(s.display_name), '[^[:alnum:]]+')))
     order by s.display_name, s.id
     limit v_limit;
 end

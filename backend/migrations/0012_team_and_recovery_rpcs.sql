@@ -9,8 +9,8 @@ declare
   v_name text := pg_catalog.btrim(p_name);
   v_id uuid;
 begin
-  if v_uid is null or app_private.has_staff_role(v_uid, 'programmer', p_program) is null then
-    raise exception 'an active programmer role in the program is required' using errcode = '42501';
+  if v_uid is null or not app_private.has_scope_in_program(v_uid, p_program) then
+    raise exception 'an active scope in the program is required' using errcode = '42501';
   end if;
   if v_name is null or v_name = '' then
     raise exception 'a team name is required' using errcode = '22023';

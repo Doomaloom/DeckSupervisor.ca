@@ -221,5 +221,20 @@ control "regular list: membership makes the supervisor's appointment visible" t0
 select t_nc.weaken('app_private.can_see_staff_role(uuid,uuid)', 'r.staff_id = app_private.staff_for_account(p_account)', 'r.staff_id = app_private.staff_for_account(p_account) or app_private.covers_staff(p_account, r.staff_id)');
 SQL
 
+control "search: an ended scope still opens the directory" t01_60_review_fixes.sql \
+  "search needs an active scope" <<'SQL'
+select t_nc.weaken('public.search_part_time_staff(uuid,text,integer)', 'not app_private.has_scope_in_program(v_uid, p_program)', 'app_private.has_staff_role(v_uid, ''programmer'', p_program) is null');
+SQL
+
+control "search: substring match instead of exact term" t01_60_review_fixes.sql \
+  "a prefix is not a match" <<'SQL'
+select t_nc.weaken('public.search_part_time_staff(uuid,text,integer)', 'v_term = any (pg_catalog.regexp_split_to_array(pg_catalog.lower(s.display_name), ''[^[:alnum:]]+''))', 'pg_catalog.strpos(pg_catalog.lower(s.display_name), v_term) > 0');
+SQL
+
+control "create_team: an ended scope still creates a Team" t01_60_review_fixes.sql \
+  "create_team needs an active scope" <<'SQL'
+select t_nc.weaken('public.create_team(text,uuid,uuid[])', 'not app_private.has_scope_in_program(v_uid, p_program)', 'app_private.has_staff_role(v_uid, ''programmer'', p_program) is null');
+SQL
+
 printf '%d controls, %d failed\n' "$count" "$failed"
 [ "$failed" -eq 0 ]

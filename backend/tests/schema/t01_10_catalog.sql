@@ -122,7 +122,7 @@ select t_support.eq((
     'app_private.handle_new_auth_user ','app_private.has_staff_role s','app_private.is_central_admin s',
     'app_private.is_designated_supervisor s','app_private.is_team_member as','app_private.is_team_owner as',
     'app_private.management_scopes_guard ','app_private.manages s','app_private.manages_family s',
-    'app_private.manages_place s','app_private.program_managing_place s','app_private.owns_scope s','app_private.staff_for_account s',
+    'app_private.has_scope_in_program s','app_private.me_has_scope_in_program as','app_private.manages_place s','app_private.program_managing_place s','app_private.owns_scope s','app_private.staff_for_account s',
     'app_private.me_can_see_staff_role as','app_private.me_confirmed as','app_private.me_covers_staff as',
     'app_private.me_is_admin as','app_private.me_manages_place as','app_private.me_owns_scope as',
     'app_private.me_programmer_role as','app_private.me_staff as','app_private.me_usable as',
@@ -140,7 +140,7 @@ select t_support.eq((
     'public.use_recovery_grant a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  72::bigint, 't01_catalog function count 72 = contract 44 + 3 recovery functions + 25 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
+  74::bigint, 't01_catalog function count 74 = contract 44 + 3 recovery functions + 27 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

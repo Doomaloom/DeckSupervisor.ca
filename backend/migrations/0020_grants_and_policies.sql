@@ -89,7 +89,7 @@ create policy teams_select on public.teams for select to authenticated
   using (app_private.is_team_owner(id) or app_private.is_team_member(id));
 create policy teams_insert on public.teams for insert to authenticated
   with check (owner_account_id = (select auth.uid())
-              and app_private.me_programmer_role(program_id) is not null);
+              and app_private.me_has_scope_in_program(program_id));
 create policy teams_update on public.teams for update to authenticated
   using (app_private.is_team_owner(id)) with check (app_private.is_team_owner(id));
 

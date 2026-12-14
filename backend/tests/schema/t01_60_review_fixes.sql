@@ -117,4 +117,44 @@ select t_support.eq((select count(*) from public.staff), 1::bigint, 't01_regular
 select t_support.as_owner();
 select t_support.eq((select count(*) from public.audit_events where action = 'regular_list_removed'), 1::bigint, 't01_regular_list_rpc a removal is audited');
 
+
+-- ---- SF1 an ended scope closes the directory, Team creation and lookup (t01_ended_scope_tools) -----------
+-- Programmer 2 keeps the programmer appointment but loses the only scope; programmer 3 keeps theirs.
+select t_support.as_user(t_support.uid(2));
+select t_support.check((select count(*) from public.search_part_time_staff(t_support.id('swimming'), 'Staff', 25)) >= 1,
+  't01_ended_scope_tools with a scope the programmer searches the directory');
+insert into t_support.ids values ('team2', public.create_team('Cedar crew', t_support.id('swimming'), array[t_support.id('cedar')]));
+select t_support.as_user(t_support.uid(1));
+select public.end_management_scope(t_support.id('scope2'), 'ended');
+select t_support.as_user(t_support.uid(2));
+select t_support.check(app_private.me_programmer_role(t_support.id('swimming')) is not null, 't01_ended_scope_tools the appointment itself is still active');
+select t_support.denies($$select * from public.search_part_time_staff(t_support.id('swimming'), 'Staff', 25)$$, '42501',
+  't01_ended_scope_tools search needs an active scope', 'active scope');
+select t_support.denies($$select public.create_team('Late', t_support.id('swimming'), array[t_support.id('cedar')])$$, '42501',
+  't01_ended_scope_tools create_team needs an active scope', 'active scope');
+select t_support.denies($$insert into public.teams (owner_account_id, program_id, name) values (t_support.uid(2), t_support.id('swimming'), 'Direct')$$, '42501',
+  't01_ended_scope_tools a direct Team insert is refused too', 'row-level security');
+select t_support.denies($$select * from public.lookup_account('user05@example.test', 'team_invite', t_support.id('team2'))$$, '42501',
+  't01_ended_scope_tools lookup_account for a Team needs an active scope', 'not allowed');
+select t_support.as_user(t_support.uid(3));
+insert into t_support.ids values ('team3', public.create_team('Maple crew', t_support.id('swimming'), array[t_support.id('maple')]));
+select t_support.eq((select count(*) from public.lookup_account('user05@example.test', 'team_invite', t_support.id('team3'))), 1::bigint,
+  't01_ended_scope_tools a programmer with a scope still finds an exact email');
+
+-- ---- SF1 exact-term search with a cap (t01_search_exact_term) ------------------------------------------------
+select t_support.eq((select count(*) from public.search_part_time_staff(t_support.id('swimming'), 'Sta', 25)), 0::bigint,
+  't01_search_exact_term a prefix is not a match');
+select t_support.eq((select count(*) from public.search_part_time_staff(t_support.id('swimming'), 'taff', 25)), 0::bigint,
+  't01_search_exact_term a substring is not a match');
+select t_support.eq((select count(*) from public.search_part_time_staff(t_support.id('swimming'), 'staff 4', 25)), 1::bigint,
+  't01_search_exact_term the whole display name matches, case-insensitively');
+select t_support.eq((select count(*) from public.search_part_time_staff(t_support.id('swimming'), 'STAFF', 25)), 2::bigint,
+  't01_search_exact_term one whole word matches (both part-time staff)');
+select t_support.as_owner();
+insert into public.staff (staff_ref, display_name, employment_status, source)
+  select 'S-5' || lpad(g::text, 2, '0'), 'Capword ' || g, 'part_time', 'admin_tool' from generate_series(1, 30) g;
+select t_support.as_user(t_support.uid(3));
+select t_support.eq((select count(*) from public.search_part_time_staff(t_support.id('swimming'), 'capword', 1000)), 25::bigint,
+  't01_search_exact_term the result is capped at 25 rows');
+
 rollback;

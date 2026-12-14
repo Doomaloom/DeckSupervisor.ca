@@ -200,6 +200,20 @@ as $$
       and app_private.manages_place(p_account, l.centre_id, l.family_id))
 $$;
 
+-- An active programmer appointment AND at least one active scope in the program. A programmer whose
+-- scopes all ended keeps the title but not the directory, Team or lookup tools.
+create function app_private.has_scope_in_program(p_account uuid, p_program uuid) returns boolean
+  language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.management_scopes ms
+    where ms.staff_role_id = app_private.has_staff_role(p_account, 'programmer', p_program)
+      and ms.program_id = p_program
+      and ms.revoked_at is null
+      and ms.effective_from <= app_private.clock()
+      and (ms.effective_to is null or app_private.clock() < ms.effective_to))
+$$;
+
 -- The program under which an active scope of the account covers the place, or null. Used to name
 -- the program in audit rows of regular-list changes.
 create function app_private.program_managing_place(p_account uuid, p_centre uuid, p_family uuid)
@@ -265,6 +279,7 @@ revoke all on function
   app_private.owns_scope(uuid, uuid),
   app_private.covers_staff(uuid, uuid),
   app_private.program_managing_place(uuid, uuid, uuid),
+  app_private.has_scope_in_program(uuid, uuid),
   app_private.can_see_staff_role(uuid, uuid)
   from public, authenticated;
 grant execute on function
@@ -281,6 +296,7 @@ grant execute on function
   app_private.owns_scope(uuid, uuid),
   app_private.covers_staff(uuid, uuid),
   app_private.program_managing_place(uuid, uuid, uuid),
+  app_private.has_scope_in_program(uuid, uuid),
   app_private.can_see_staff_role(uuid, uuid)
   to service_role;
 
@@ -322,6 +338,10 @@ create function app_private.me_programmer_role(p_program uuid) returns uuid
   language sql stable security definer set search_path = ''
 as $$ select app_private.has_staff_role(auth.uid(), 'programmer', p_program) $$;
 
+create function app_private.me_has_scope_in_program(p_program uuid) returns boolean
+  language sql stable security definer set search_path = ''
+as $$ select coalesce(app_private.has_scope_in_program(auth.uid(), p_program), false) $$;
+
 create function app_private.me_manages_place(p_centre uuid, p_family uuid) returns boolean
   language sql stable security definer set search_path = ''
 as $$ select coalesce(app_private.manages_place(auth.uid(), p_centre, p_family), false) $$;
@@ -340,11 +360,11 @@ as $$ select coalesce(app_private.covers_staff(auth.uid(), p_staff), false) $$;
 
 revoke all on function
   app_private.me_usable(), app_private.me_confirmed(), app_private.me_is_admin(), app_private.me_staff(),
-  app_private.me_programmer_role(uuid), app_private.me_manages_place(uuid, uuid),
+  app_private.me_programmer_role(uuid), app_private.me_has_scope_in_program(uuid), app_private.me_manages_place(uuid, uuid),
   app_private.me_owns_scope(uuid), app_private.me_can_see_staff_role(uuid), app_private.me_covers_staff(uuid)
   from public;
 grant execute on function
   app_private.me_usable(), app_private.me_confirmed(), app_private.me_is_admin(), app_private.me_staff(),
-  app_private.me_programmer_role(uuid), app_private.me_manages_place(uuid, uuid),
+  app_private.me_programmer_role(uuid), app_private.me_has_scope_in_program(uuid), app_private.me_manages_place(uuid, uuid),
   app_private.me_owns_scope(uuid), app_private.me_can_see_staff_role(uuid), app_private.me_covers_staff(uuid)
   to authenticated, service_role;
