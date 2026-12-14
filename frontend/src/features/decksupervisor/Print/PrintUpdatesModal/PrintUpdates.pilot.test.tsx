@@ -6,7 +6,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppStore } from "../../../../app/store";
-import { printUpdateFailureText, projectPrintUpdates } from "../../../../state/api/printUpdates";
+import { printUpdateFailureText, projectPrintUpdates, retainPrintUpdateFailureText } from "../../../../state/api/printUpdates";
 import { fetchRosterPrintUpdates } from "../../../../lib/api/printUpdates";
 import { loadUploadedPrintRosters, trackUploadedRosters } from "../../../../lib/api/rosterPrintUpdates";
 import { authResolved, identityChanged } from "../../../../state/actions";
