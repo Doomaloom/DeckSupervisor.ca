@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -62,7 +63,7 @@ func onResponse(next http.Handler, f func(r *http.Request, c *captured)) http.Ha
 func mutantFactory(m mutant) TargetFactory {
 	return func(t *testing.T, fake *Fake) Target {
 		t.Helper()
-		fake.Env(t)
+		env := fake.EnvMap()
 		if m.upstreamProxy != nil {
 			target, _ := url.Parse(fake.server.URL)
 			proxy := httptest.NewServer(&httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
@@ -70,15 +71,15 @@ func mutantFactory(m mutant) TargetFactory {
 				m.upstreamProxy(r)
 			}})
 			t.Cleanup(proxy.Close)
-			t.Setenv("SUPABASE_URL", proxy.URL)
+			env["SUPABASE_URL"] = proxy.URL
 		}
-		var handler http.Handler = ProductionShapedHandler(t, filepath.Join(t.TempDir(), "missing-dist"))
+		var handler http.Handler = ProductionShapedHandler(t, env, filepath.Join(t.TempDir(), "missing-dist"))
 		if m.wrap != nil {
 			handler = m.wrap(fake, handler)
 		}
 		server := httptest.NewServer(handler)
 		t.Cleanup(server.Close)
-		return httpTarget{name: "mutant-" + m.name, url: server.URL}
+		return httpTarget{name: "mutant-" + m.name, url: server.URL, tmp: os.TempDir()}
 	}
 }
 

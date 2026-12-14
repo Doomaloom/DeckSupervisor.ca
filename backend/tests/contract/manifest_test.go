@@ -284,15 +284,13 @@ var reviewedFloors = map[string]int{
 }
 
 // successExceptions lists the pairs that have no scenario with a 2xx or 3xx
-// golden, with the stateful test that covers their success path instead. A
-// device share's success needs a real room, so the room's id, host token and
-// codes are read from earlier responses at run time (see resCase).
-var successExceptions = map[string]string{
-	"POST /api/device-shares":                "TestResultsLive",
-	"POST /api/device-shares/redeem":         "TestResultsLive",
-	"POST /api/device-shares/{id}/heartbeat": "TestResultsLive",
-	"POST /api/device-shares/{id}/close":     "TestResultsLive",
-}
+// golden, with the stateful test that covers their success path instead. It is
+// empty: the four device share pairs used to be listed here (their success
+// path needs a real room), and their lifecycle is now golden scenarios that
+// capture the generated room id, host token and codes (see
+// scenarios_results_share_test.go). An exception that stops being needed must
+// be removed.
+var successExceptions = map[string]string{}
 
 func TestCoverageFloorsAreReviewed(t *testing.T) {
 	seen := map[string]bool{}
