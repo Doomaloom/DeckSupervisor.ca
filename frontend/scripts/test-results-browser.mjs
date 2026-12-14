@@ -27,24 +27,33 @@ try{
  const pkg={schemaVersion:1,kind:'rec-tablet-classes',datasetId:fixture.datasetId,instructor:'Alex',courses:[{sourceId:fixture.courseSourceId,name:'Synthetic QA Class',level:'Splash1',startTime:'09:00',location:'Pool',lessonDates:[fixture.lessonDate],swimmers:[{sourceId:fixture.swimmerSourceId,name:'Synthetic QA Swimmer'}]}]};
  await page.waitForFunction(()=>{const input=document.querySelector('input[type=file]');return input&&!input.disabled;});
  await page.getByLabel('Load local class package to resolve names (stays in this browser)').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pkg))});
- await page.locator('label').filter({hasText:/^Class/}).locator('select').selectOption(fixture.classId);
- await page.locator('article strong').filter({hasText:/^Synthetic QA Swimmer$/}).first().waitFor();
+ // The Class dropdown is gone: the Results view lists class cards, each tagged with its class id (ResultsClassCard.tsx).
+ const card=page.locator(`section[data-component="results-class-card"][data-class-id="${fixture.classId}"]`);
+ assert.equal(await card.count(),1,'exactly one class card carries the fixture class id');
+ const swimmerRow=card.locator('[data-component="results-student-row"]').filter({has:page.locator('strong',{hasText:/^Synthetic QA Swimmer$/})});
+ await swimmerRow.waitFor();
+ assert.equal(await swimmerRow.count(),1);
+ const dialog=page.getByRole('dialog',{name:'Synthetic QA Swimmer',exact:true});
+ const openProgress=async()=>{await swimmerRow.getByRole('button',{name:'Open skill progress for Synthetic QA Swimmer',exact:true}).click();await dialog.waitFor();};
+ const closeProgress=async()=>{await dialog.getByRole('button',{name:'Close skill progress',exact:true}).click();await dialog.waitFor({state:'detached'});};
+ await openProgress();
  let data=await api(context);
  const attempt=()=>data.records.find(r=>r.recordId===fixture.attemptId);
  assert.equal(attempt().revision,2);assert.equal(attempt().success,false);
  assert.equal(data.records.find(r=>r.recordId===fixture.deletedAttemptId).deleted,true);
  assert.equal(data.records.find(r=>r.kind==='attendance').payload.status,'absent');
  assert.ok(data.history.filter(r=>r.recordId===fixture.attemptId).length>=2);
- const article=page.locator('article').filter({has:page.getByText('Correct submitted assessment',{exact:true})});
+ const article=dialog.locator('article').filter({has:page.getByText('Correct submitted assessment',{exact:true})});
  assert.equal(await article.count(),1);
  await article.getByText('Revision history',{exact:true}).click();
  await article.getByText(/Revision 1 ·/).waitFor();await article.getByText('Not yet',{exact:false}).first().waitFor();
  await article.getByText('Correct submitted assessment',{exact:true}).click();
  const selects=article.locator('select');for(let i=0;i<await selects.count();i++)await selects.nth(i).selectOption('successful');
  await article.getByRole('button',{name:'Save correction as a new revision',exact:true}).click();
- await page.getByRole('status').filter({hasText:'Saved as a new revision.'}).waitFor();
+ await dialog.getByRole('status').filter({hasText:'Saved as a new revision.'}).waitFor();
  data=await api(context);assert.equal(attempt().revision,3);assert.equal(attempt().success,true);
- await page.getByText(/1 \/ 3 successful attempts/).waitFor();
+ await dialog.getByText(/1 \/ 3 successful attempts/).waitFor();
+ await closeProgress();
  const current=attempt();const {revision,deleted,success,updatedAt,...operation}=current;
  const conflict=await context.request.post(base+path,{data:{schemaVersion:1,operations:[{...operation,operationId:randomUUID(),baseRevision:1,payload:{...operation.payload,results:operation.payload.results.map(c=>({...c,status:'not_yet'}))}}]}});
  assert.equal(conflict.status(),200);assert.equal((await conflict.json()).receipts[0].status,'pending_review');
@@ -55,29 +64,50 @@ try{
  await page.getByRole('button',{name:'Accept incoming',exact:true}).waitFor({state:'detached'});
  data=await api(context);assert.equal(attempt().revision,4);assert.equal(attempt().success,false);
  assert.equal(data.conflicts.filter(c=>!c.resolved).length,0);
- await page.getByText(/0 \/ 3 successful attempts/).waitFor();
+ await openProgress();
+ await dialog.getByText(/0 \/ 3 successful attempts/).waitFor();
+ await closeProgress();
  for(const [name,viewport] of [['desktop',{width:1440,height:1000}],['mobile',{width:390,height:844}]]){
   await page.setViewportSize(viewport);
-  if(name==='mobile'){
+  if(name==='desktop'){
+   // The desktop collapse control exists only at desktop widths (Layout.tsx); exercise it, then restore.
    await page.getByRole('button',{name:'Collapse sidebar',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#layout-sidebar').getBoundingClientRect().width<=84);
+   await page.getByRole('button',{name:'Expand sidebar',exact:true}).click();
+   await page.getByRole('button',{name:'Collapse sidebar',exact:true}).waitFor();
+  }else{
+   // On a phone the sidebar is behind the real menu button and the collapse control is not shown.
+   assert.equal(await page.getByRole('button',{name:'Collapse sidebar',exact:true}).isVisible(),false);
+   await page.getByRole('button',{name:'Open menu',exact:true}).click();
+   await page.getByRole('link',{name:'Attendance and Results',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Close menu',exact:true}).click();
+   await page.getByRole('button',{name:'Open menu',exact:true}).waitFor();
   }
   await page.locator('#layout-main').evaluate(el=>{el.scrollTop=0;});
   await page.screenshot({path:resolve(out,`${name}-results.png`),fullPage:true});
-  const contentWidth=await page.locator('article').first().evaluate(el=>el.getBoundingClientRect().width);
+  const contentWidth=await card.evaluate(el=>el.getBoundingClientRect().width);
   assert.ok(contentWidth>=200,`Results need a readable content width; got ${contentWidth}px at ${viewport.width}px`);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }
  await page.setViewportSize({width:1440,height:1000});
- const popupPromise=context.waitForEvent('page');await page.getByRole('button',{name:'Print completed sheets',exact:true}).click();
+ // Print opens a dialog from the class card; the Attendance tab prints the completed sheet for this class only.
+ await card.getByRole('button',{name:/^Print for /}).click();
+ const printDialog=page.getByRole('dialog',{name:/^Print: /});await printDialog.waitFor();
+ await printDialog.getByRole('tab',{name:'Attendance',exact:true}).click();
+ assert.equal(await printDialog.getByRole('tab',{name:'Attendance',exact:true}).getAttribute('aria-selected'),'true');
+ const popupPromise=context.waitForEvent('page');await printDialog.getByRole('button',{name:'Print attendance sheet',exact:true}).click();
  const popup=await popupPromise;await popup.waitForFunction(()=>window.__printed===true);
- const rows=await popup.locator('[data-generated-attendance-row]').evaluateAll(rows=>rows.map(row=>({enrollmentId:row.dataset.enrollmentId,text:row.textContent,checks:[...row.querySelectorAll('[data-earned-checks]')].map(c=>Number(c.dataset.earnedChecks))})));
- assert.equal(rows.length,1);assert.equal(rows[0].enrollmentId,fixture.enrollmentId);assert.match(rows[0].text,/Synthetic QA Swimmer/);assert.ok(rows[0].text.includes(`${fixture.lessonDate.slice(5).replace('-', '/')} ×`));assert.ok(rows[0].checks.every(n=>n===0));
+ await printDialog.waitFor({state:'detached'});
+ const rows=await popup.locator('[data-generated-attendance-row]').evaluateAll(rows=>rows.map(row=>({enrollmentId:row.dataset.enrollmentId,text:row.textContent,checks:[...row.querySelectorAll('[data-earned-checks]')].map(c=>Number(c.dataset.earnedChecks)),attendance:[...row.querySelectorAll('[data-date][data-attendance]')].map(c=>({date:c.dataset.date,status:c.dataset.attendance}))})));
+ assert.equal(rows.length,1);assert.equal(rows[0].enrollmentId,fixture.enrollmentId);assert.match(rows[0].text,/Synthetic QA Swimmer/);assert.deepEqual(rows[0].attendance,[{date:fixture.lessonDate,status:fixture.attendance}]);assert.ok(rows[0].checks.every(n=>n===0));
  await popup.pdf({path:resolve(out,'completed-results.pdf'),preferCSSPageSize:true,printBackground:true});
  await writeFile(resolve(out,'completed-print.html'),await popup.content());
  const other=await browser.newContext();const otherPage=await other.newPage();await login(otherPage,'instructor-b@example.invalid');
  const response=await other.request.get(base+path);
- if(response.status()===200){const otherData=await response.json();assert.equal(otherData.records.some(r=>r.classId===fixture.classId),false);}else assert.ok([403,404].includes(response.status()));
+ const otherBody=await response.text();
+ for(const secret of [fixture.classId,fixture.enrollmentId,fixture.attemptId])assert.equal(otherBody.includes(secret),false,'instructor B response must not mention the first account\'s class, swimmer or attempt');
+ // result_snapshot raises insufficient_privilege for an account with no access. Real PostgREST reports that as 403; the disposable QA provider (backend/tests/instructor-qa/provider.py) reports every database exception as 400, which the API passes on as "Invalid request". Both are a refusal that returns no data.
+ if(response.status()===200){const otherData=JSON.parse(otherBody);assert.equal(otherData.records.some(r=>r.classId===fixture.classId),false);}else assert.ok([400,403,404].includes(response.status()),`unexpected status ${response.status()}`);
  evidence.checks=['tablet accepted criteria and attendance','corrected revision and tombstone history','browser correction revision 3','stale conflict pending review','supervisor incoming resolution revision 4','accepted progress excludes deleted and unsuccessful attempts','desktop/mobile no horizontal overflow','completed print marks match canonical server','instructor B isolated'];
  evidence.printRows=rows;evidence.finalResults=data;evidence.crossAccountStatus=response.status();
  await writeFile(resolve(out,'results.json'),JSON.stringify(evidence,null,2));console.log(JSON.stringify({passed:true,checks:evidence.checks,output:out},null,2));
