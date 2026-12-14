@@ -11,7 +11,7 @@ import (
 //	scenarios_<family>_test.go       calls registerFamily from init()
 //	fake_<family>_test.go            upstream fake handlers specific to the family
 //	testdata/golden/<family>/        one golden per scenario
-//	testdata/coverage/<family>.json  which manifest pairs the family covers
+//	testdata/covered/<family>.json  which manifest pairs the family covers
 //
 // Nothing here lists families: a new family file registers itself.
 

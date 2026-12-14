@@ -37,7 +37,7 @@ type Step struct {
 
 // Scenario is one named case. Its expectation lives in testdata/golden/<Family>/<Name>.json.
 // Names are unique across all families. Which manifest pairs a scenario covers is
-// declared in testdata/coverage/<family>.json, not here.
+// declared in testdata/covered/<family>.json, not here.
 type Scenario struct {
 	Name string
 	// Family is set by the registry from the registered family name; scenarios

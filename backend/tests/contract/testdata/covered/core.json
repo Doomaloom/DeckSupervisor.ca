@@ -1,0 +1,7 @@
+{
+ "family": "core",
+ "floor": 1,
+ "pairs": {
+  "GET /api/health": ["health_get"]
+ }
+}

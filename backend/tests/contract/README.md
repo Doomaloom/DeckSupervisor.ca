@@ -25,7 +25,7 @@ No network, no ports other than ephemeral loopback ports, no real Supabase.
 | File | Purpose |
 |---|---|
 | `testdata/manifest.json` | The frozen list of all 100 pairs: template, concrete path, caller, body mode, notes. No coverage status. Nobody edits it unless the route inventory itself changes. |
-| `testdata/coverage/<family>.json` | One file per family: `floor` (pairs it must cover at least; only goes up) and `pairs` (`"METHOD template"` to the scenario names that cover it). |
+| `testdata/covered/<family>.json` | One file per family: `floor` (pairs it must cover at least; only goes up) and `pairs` (`"METHOD template"` to the scenario names that cover it). |
 | `testdata/golden/<family>/<scenario>.json` | Expected status, named headers, every `Set-Cookie` in order, exact body, ordered upstream operations. |
 | `scenarios_<family>_test.go` | The family's scenarios; `init()` calls `registerFamily`. |
 | `fake_<family>_test.go` | Upstream fake handlers specific to the family. |
@@ -109,7 +109,7 @@ family-only helpers in your own files.
 
        CONTRACT_WRITE_GOLDENS=1 go test -count=1 -run 'TestHelperWriteGoldens/<scenario-prefix>' ./tests/contract/
 
-5. Create `testdata/coverage/<family>.json`:
+5. Create `testdata/covered/<family>.json`:
    `{"family": "<family>", "floor": N, "pairs": {"METHOD /template": ["scenario", ...]}}`.
    Raise `floor` to the number of pairs you cover; it only goes up.
 6. Run the checks above and `go test -run TestCoverageReport -v`.

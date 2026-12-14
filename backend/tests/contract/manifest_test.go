@@ -150,7 +150,7 @@ func TestManifestRowsAreWellFormed(t *testing.T) {
 	}
 }
 
-// Coverage file: testdata/coverage/<family>.json, owned by one family worker.
+// Coverage file: testdata/covered/<family>.json, owned by one family worker.
 type Coverage struct {
 	Family string `json:"family"`
 	// Floor is the number of pairs this family must cover at least. It only goes up.
@@ -161,9 +161,14 @@ type Coverage struct {
 
 func loadCoverage(t *testing.T) []Coverage {
 	t.Helper()
-	files, err := filepath.Glob("testdata/coverage/*.json")
+	files, err := filepath.Glob("testdata/covered/*.json")
 	if err != nil {
 		t.Fatal(err)
+	}
+	// An empty folder must fail loudly: the folder was once named so that git
+	// ignored it, and every coverage check then passed with nothing to check.
+	if len(files) == 0 {
+		t.Fatal("no coverage files in testdata/covered; every family needs one")
 	}
 	sort.Strings(files)
 	var out []Coverage
