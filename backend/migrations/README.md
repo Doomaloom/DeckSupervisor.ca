@@ -36,9 +36,15 @@ bash scripts/db-build.sh --host /path/to/socket-dir --port 55441 --user postgres
 | Port 5432 refused; a missing port is an error, never an implicit 5432 | on | `--allow-port-5432` |
 | Only unix sockets (a host that is not a path starting with `/` is refused); a host is always required and always passed to psql | on | `--allow-tcp` |
 | Port must be plain digits (at most five) and, read as a number, not 5432 (`05432` is refused too) | on | `--allow-port-5432` |
-| `--db-prefix` of fewer than 6 characters is refused | on | none |
+| `--db-prefix` of fewer than 6 characters is refused; the database name must have at least one more character after the prefix; `postgres`, `template0` and `template1` are never targets (not even with `--allow-non-disposable`) | on | none |
 | libpq variables that redirect a connection (`PGHOSTADDR`, `PGSERVICE`, `PGSERVICEFILE`, `PGSYSCONFDIR`, `PGOPTIONS`, `PGTARGETSESSIONATTRS`, `PGLOADBALANCEHOSTS`) are cleared at the top | on | none |
 | One run at a time per database: a session advisory lock (`hashtext('swimming-rebuild:db-build')`) is held for the whole run; a second run waits, then finds nothing to do | on | none (not taken by `--dry-run`) |
+
+Each migration's own transaction also begins with `pg_advisory_xact_lock` (a second key) and a check that
+its ledger row does not exist yet. The session lock dies with a killed runner, but the migration
+backend keeps running; the in-transaction lock keeps the next runner out until it commits, and that
+runner then stops with "already applied by a concurrent run" instead of applying the file twice
+(runner check "the lock outlives a killed runner").
 
 The auth stub is applied in one transaction (a stub that fails half way leaves no `auth` schema).
 
@@ -64,7 +70,7 @@ the temp dir, port 55441). The temp dir and server are removed on every exit pat
 5. upgrade test: first K files (default K = 4, `--upgrade-k`), synthetic rows
    (`upgrade_before.sql`), the remaining files, assertions (`upgrade_after.sql`);
 6. replay test: second build is a no-op; a tampered ledger checksum and an edited file are refused;
-7. negative controls (`backend/tests/schema/t01_negative_controls.sh`): 41 deliberately weakened
+7. negative controls (`backend/tests/schema/t01_negative_controls.sh`): 43 deliberately weakened
    guards, each must make a named assertion fail.
 
 A `t*.sql` file that prints no `PASS:` line counts as a failure (assertions must be seen to run).
@@ -187,10 +193,33 @@ importer records a hold with reason `staff_has_appointments`.
   account) returns exactly like a fresh registration and writes nothing; `claim` and `finish` need a
   usable account.
 
+### Notes for API authors
+
+* `select *` on `public.staff` is denied (`permission denied for table staff`): the table grants only six
+  columns, so clients must name them: `id, display_name, employment_status, active, created_at,
+  updated_at`. The caller's own full record, `staff_ref` included, is `my_staff_record()`.
+* Rate limiting of `search_part_time_staff`, `lookup_account` and the recovery RPCs is the Go layer's job.
+* `register_recovery_grant` returns nothing that tells a fresh id from a duplicate (a duplicate is a
+  silent no-op, and the per-account cap of 5 live grants of any state counts only the caller's rows).
+  The one remaining signal is that the caller can read their own grant row afterwards, which needs a
+  guess of someone else's 256-bit id.
+
+### Concurrency
+
+`admin_link_staff_account`, `import_staff_link`, `appoint_programmer`, `designate_supervisor` and
+`admin_retire_staff_link` lock the `staff` row (`select ... for update`) before they read links or
+appointments, in the same order everywhere (staff row, then link). By reasoning: an appointment
+inserts a role row that takes a key-share lock on the staff row, so it cannot interleave with a link
+or retire that holds the row lock. A deterministic two-session test (`concurrency:` check in
+`scripts/test-schema.sh`) holds an appointment open while a relink of the same record starts; the
+relink waits, then is refused. Other interleavings (two designations of one record, for example)
+rely on the unique indexes and the same row lock and are not exercised by a two-session test.
+
 ## Deviations from the contract (kept complete)
 
-Everything below differs from or goes beyond `docs/swimming-rebuild/schema-contract.md`. The
-coordinator amends the contract; nothing here edits it.
+Everything below differed from or went beyond `docs/swimming-rebuild/schema-contract.md`. The contract
+was amended after the security review to match (its section 15 summarises); this list is kept as the
+record of what changed.
 
 1. `admin_setup` and its closing trigger live in 0003 (the account-role guard must find it at first insert).
 2. Helper functions beyond the contract's list: `manages_place`, `owns_scope`, `covers_staff`,
@@ -223,6 +252,8 @@ coordinator amends the contract; nothing here edits it.
 16. Parameterised helper predicates are not executable by `authenticated`.
 17. The runner takes a build lock, clears libpq redirect variables and refuses a short prefix, a
     zero-padded 5432 and a missing host (all guards beyond the contract's runner description).
+19. Truncate guards on `staff_roles`, `management_scopes` and `supervisor_designations`; recovery
+    grant cap counts every live grant; staff rows are locked before link and appointment checks.
 18. `my_capabilities`, `update_my_profile` and `my_staff_record` read through the caller's own policies
     or their own checks; `my_capabilities` is an invoker function.
 
