@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -379,4 +380,29 @@ func TestConfigurationFailureTimingPerVariable(t *testing.T) {
 			t.Fatalf("after configuration appears: %d", got)
 		}
 	})
+}
+
+// current behaviour, operational change pending owner decision: the static
+// fallback is a plain http.FileServer, so a directory is listed. No contract
+// golden covers a served file (the suite has no frontend/dist), so this pins it.
+func TestCurrentBehaviourStaticDirectoryIsListed(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFile(filepath.Join(dir, "assets", "app-abc123.js"), "console.log(1)"); err != nil {
+		t.Fatal(err)
+	}
+	a, err := app.New(config.FromLookup(lookupFor(nil)), app.Deps{StaticDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	w := do(a, "GET", "/assets/", "", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "app-abc123.js") || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("directory listing: %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+	if w := do(a, "GET", "/assets/app-abc123.js", "", ""); w.Code != 200 || w.Header().Get("Last-Modified") == "" || w.Header().Get("Cache-Control") != "" {
+		t.Fatalf("file: %d %v", w.Code, w.Header())
+	}
 }
