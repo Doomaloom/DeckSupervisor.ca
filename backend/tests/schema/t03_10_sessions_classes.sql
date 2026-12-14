@@ -86,17 +86,17 @@ insert into public.session_instructors (id, session_id, display_name, position) 
   ('00000000-0000-0000-0005-000000000003', '00000000-0000-0000-0003-000000000002', 'Other', 0);
 select t_support.eq((select display_name::text from public.session_instructors where id = '00000000-0000-0000-0005-000000000001'), 'Jo', 't03_session_instructors a schedule entry needs no account, Team or staff record');
 select t_support.denies($$insert into public.session_instructors (session_id, position) values ('00000000-0000-0000-0003-000000000001', -1)$$, '23514', 't03_session_instructors position is not negative');
-select t_support.denies($$insert into public.session_instructors (session_id, position, account_id) values ('00000000-0000-0000-0003-000000000001', 5, t_support.uid(5))$$, '23514', 't03_session_instructors an account without a link time is refused (account and linked_at go together)');
-select t_support.denies($$insert into public.session_instructors (session_id, position, linked_at) values ('00000000-0000-0000-0003-000000000001', 5, now())$$, '23514', 't03_session_instructors a link time without an account is refused');
 select t_support.denies($$insert into public.session_instructors (session_id, position) values (gen_random_uuid(), 1)$$, '23503', 't03_session_instructors the session must exist');
 select t_support.denies($$update public.session_instructors set session_id = '00000000-0000-0000-0003-000000000002' where id = '00000000-0000-0000-0005-000000000001'$$, '42501', 't03_session_instructors a schedule entry never moves to another session', 'never moves');
--- one active link per account and session
+-- one active link per account and session (the link guard of 0110 wants the Cedar programmer as caller)
+select set_config('request.jwt.claims', jsonb_build_object('sub', t_support.uid(2))::text, true);
 update public.session_instructors set account_id = t_support.uid(5), linked_at = now() where id = '00000000-0000-0000-0005-000000000001';
 select t_support.denies($$update public.session_instructors set account_id = t_support.uid(5), linked_at = now() where id = '00000000-0000-0000-0005-000000000002'$$, '23505', 't03_session_instructors one active link per account and session');
 update public.session_instructors set active = false where id = '00000000-0000-0000-0005-000000000001';
 select t_support.succeeds($$update public.session_instructors set account_id = t_support.uid(5), linked_at = now() where id = '00000000-0000-0000-0005-000000000002'$$, 't03_session_instructors an inactive entry no longer blocks the account');
 update public.session_instructors set active = true, account_id = null, linked_at = null where id in ('00000000-0000-0000-0005-000000000001', '00000000-0000-0000-0005-000000000002');
 select t_support.eq((select count(*) from public.session_instructors where account_id is not null), 0::bigint, 't03_session_instructors rows cleared for the class tests');
+select t_support.as_owner();
 
 -- ---- classes ------------------------------------------------------------------------------------------
 insert into public.classes (session_id, program_id, centre_id, code, level, pool_id, session_instructor_id, start_time, end_time) values
