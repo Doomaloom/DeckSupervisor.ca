@@ -448,3 +448,35 @@ Owner decisions added:
 - With provider auto-confirm, sign-up still distinguishes a new address from an existing one.
 - If the provider logout on expiry fails, the refresh token stays valid until its own lifetime ends.
 - The account lookup limiter is per process: it resets on restart and is not shared across instances.
+
+## Merges on 14 December 2026, later (prior to pickup)
+
+Recorded from git history at pickup (`bb63ee5`):
+
+| Step | Branch | Tip | Merge | Notes |
+| --- | --- | --- | --- | --- |
+| F5 resource 1 (teams, invites, account) | `sr/m3-f5-teams` | `aab80a5` | `7f57474` | `accountLoader.ts`, `account.ts`, `teams.ts`, `accountCapabilities.ts`; capability booleans in Redux `auth.capabilities`, all names/emails/teams outside Redux. |
+| M5-5 results and tablet schema (0300–0399) | `sr/m5-results-schema` | `3871905`; follow-up `96b68e0` | `9ff0176`; follow-up `bb63ee5` | Two independent security reviews; `t01_10_catalog.sql` 224 -> 248 functions, `t03_50_access_matrix.sql` 32 -> 36 triggers, `result_curriculum` added to `backend/rehearsal/checks.py` reference list, `t04_upgrade.sh` bounded to `0200..0299` (`164ccd1`). Deterministic overlap fixture added in `96b68e0` -> `bb63ee5`. |
+| F5 resource 2 (sessions, lists, sharing, schematics) | `sr/m3-f5-sessions` | `c6ff52d` | `f6f9840` | `sessionsLoader.ts`, `sessionsScope.ts`, `schematicsLoader.ts`; all personal/instructor data outside Redux, `SupersededReadError` on identity sweep. |
+| F5 resource 3 (instructor classes, lesson plans, print) | `sr/m3-f5-instructor` | `21667d3` | `0edb094` | `instructorReads.ts` outside Redux, `lessonPlanCache` cleared on identity change; nothing of the resource in Redux. |
+
+## Resumed pickup and Phase 1 closeout, 14 December 2026 (from `bb63ee5`)
+
+Picked up from `bb63ee5` on `swimming-rebuild`. The legacy `.swimming-worktrees/` directories beside the repository remain untouched; new parallel F5 worker tasks ran in isolated `Workspace: "share"` subagent worktrees (`sr/m3-f5-csv-complete`, `sr/m3-f5-notes-complete`) and were integrated with `git merge --no-ff`.
+
+| Step | Branch | Tip | Merge / Commit | Verified on `swimming-rebuild` |
+| --- | --- | --- | --- | --- |
+| M5-6 short-lived data schema (0400–0499) | `sr/m5-shortlived-schema` | `8198b59` | `aa62bb3` | Resolved `backend/migrations/README.md` conflict preserving M5-4, M5-5 and M5-6 sections; integrated `shared-files.patch` (`t01_10_catalog.sql` 248 -> 285 functions + 14 `handoffs` column grants + 37 functions, `t01_60_review_fixes.sql`, `t03_10_sessions_classes.sql`, `t03_15_schedule_tables.sql`, `t03_50_access_matrix.sql` 36 -> 42 triggers, `scripts/test-schema.sh`). `bash scripts/test-schema.sh`: 41 migration files, 40 test files, 3,660 checks passed, 0 failed (671 s). `bash scripts/identity-rehearsal.sh`: `PASS=134 FAIL=0 SKIPPED=0 FINDING=0 CONTROLS_OK=8 CONTROLS_BAD=0`. |
+| F5 resource 7 (Planner) | `sr/m3-f5-planner` | `8bcfe11` | `385f51f` | Independent read-only review: Approve (no must-fix defects). `startRoomPoll` extracted to `state/api/plannerRoom.ts`; Part B rows 1 & 4 (generations, same-version ordering) implemented; rows 2, 3 & 6 remain deferred for dedicated follow-up commits because existing F0 characterization tests pin those defects. |
+| F5 resource 6 (Results) | `sr/m3-f5-results` | `561a3b6` | `ef78366`; fix `e3e6b9c` | Independent read-only review found 0 privacy defects and 2 localized correctness defects fixed in `e3e6b9c`: `ResultsReadGuard.isLatest(ticket)` prevents superseded/identity-swept loads from leaking stale errors or clearing `busy` early, and `setPrintFor` narrows/closes revoked `batch` print modals so the page cannot stay `inert` (3 new tests in `Results.guards.test.tsx`, 2 assertions in `resultsReads.test.ts`). |
+| F5 resource 5 (CSV, custom rosters, Device Export) | `sr/m3-f5-csv-complete` | `815dddf` | `7ab7b1d` | Independent read-only review: Approve. `state/api/{csvAnalysis,customRosters,deviceExport}.ts` keep all payloads/files/tokens outside Redux (`baseApi.ts` untouched); `CsvImportFlowContext` aborts/resets on identity switch and invalidates `PrintUpdateMetadata` on `trackUploadedRosters`; `DeviceExport` unmounts and closes active shares on identity/session change; 11 planted faults verified in worker report. |
+| F5 resource 4 (Notes, reports, assignments, roster edits, totals) | `sr/m3-f5-notes-complete` | `41192e3` | `0cbadb5` | Independent read-only review after follow-up commit `41192e3`: Approve. Salvaged and fixed the 9 draft files from `.swimming-worktrees/m3-f5-notes`; `state/api/{notes,reports,rosterEdits,rosterEditsAssignments,totals}.ts` reuse `sessionsLoader.ts` + `identityCleanup` outside Redux (`baseApi.ts` untouched); `StaffEntriesTransport` separates guest storage and signed-in transport; follow-up `41192e3` added `[generation]` reset of `useRosterEdits` save state/queues/timers, synchronous `withActiveRosterEditsReader` restore, and `Requests.logic.ts` `assignmentSaving` guards; 9 planted faults documented in `docs/swimming-rebuild/f5-notes.md`. |
+
+### Integrated verification after Phase 1 merges (`0cbadb5`)
+
+- `cd frontend && ./node_modules/.bin/tsc --noEmit`: 0 errors.
+- `cd frontend && npm run check:deps`: exit 0 (`741` files, `2,969` resolved edges, 0 new violations, 0 disappeared).
+- `cd frontend && npm run test:run -- --maxWorkers=4`: `272` files passed, `2,921` passed and `5` skipped (`rec-tablet` sibling hidden inside sandbox). Reran the 3 `rec-tablet`-dependent files (`completedAttendance.audit.test.ts`, `translate.test.ts`, `lessonSkills.test.ts`) outside sandbox: `3` files, `62` passed, `0` skipped (all `2,926` tests passing, `0` skipped).
+- `cd frontend && npm run build`: succeeded (`39` JS chunks, `49` dist assets; main chunk `1,737.84 kB`).
+- `cd frontend && npm run test:print-reference` (outside sandbox for Chromium): exit 0, all 7 targets match (`attendance` 23 docs with preserved 46 historical failures, `paired` 1, `odd` 1, `covers` 1, `marking-all` 7, `completed-all` 23, `lesson` 8).
+
