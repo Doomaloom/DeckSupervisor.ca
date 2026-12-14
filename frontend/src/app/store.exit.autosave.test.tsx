@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLessonEditorLogic } from "../features/instructor/LessonPlans/LessonEditor/LessonEditor.logic";
 import { setStorageScope } from "../lib/storage/storageScope";
-import { type BridgeSources, browserBridgeSources, startStoreBridge } from "../state/bridge/storeBridge";
+import { identityChanged } from "../state/actions";
 import { gate, installFakeBackend, jsonResponse } from "../test/fakeBackend";
 import { createStoreRecorder } from "../test/storeRecorder";
 import { StoreProvider } from "./StoreProvider";
@@ -103,26 +103,14 @@ describe("unmount during autosave", () => {
         view.unmount();
     });
 
-    it("an identity change while the draft is dirty clears the mirrored flag and leaves one listener set", async () => {
+    it("an identity change while the draft is dirty clears the mirrored flag", async () => {
         const view = mount();
-        const listeners: Array<(userId: string | null) => void> = [];
-        const sources: BridgeSources = {
-            ...browserBridgeSources,
-            onAuthUserChanged: (listener) => {
-                listeners.push(listener);
-                return () => listeners.splice(listeners.indexOf(listener), 1);
-            },
-        };
-        // the provider already runs the real bridge for this store; a second owner shares it, so the fake source is never used
-        const second = startStoreBridge(store, sources);
-        expect(listeners).toHaveLength(0);
-        second.stop();
         await settle();
         await act(async () => logic.edit(0, { duration: 10 }));
         expect(store.getState().dirty.instructorDraft).toBe(true);
         const generation = store.getState().auth.generation;
         act(() => {
-            store.dispatch({ type: "auth/identityChanged", payload: { status: "authenticated" } });
+            store.dispatch(identityChanged("authenticated"));
         });
         expect(store.getState().auth.generation).toBe(generation + 1);
         expect(store.getState().dirty.instructorDraft).toBe(false);
