@@ -1,0 +1,42 @@
+{
+  "scenario": "sessions_update_roster_permission_function_missing_is_403",
+  "status": 403,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Forbidden\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-000000000001\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    }
+  ]
+}

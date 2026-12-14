@@ -1,0 +1,40 @@
+{
+  "scenario": "sessions_instructors_success_linked_and_unlinked",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"instructors\":[{\"account\":{\"email\":\"pat@example.test\",\"first_name\":\"Pat\",\"id\":\"00000000-0000-4000-8000-0000000000d1\",\"last_name\":\"Parttime\"},\"account_id\":\"00000000-0000-4000-8000-0000000000d1\",\"class_count\":2,\"id\":\"00000000-0000-4000-8000-0000000000c1\",\"name\":\"Instructor One\"},{\"account\":null,\"account_id\":null,\"class_count\":0,\"id\":\"00000000-0000-4000-8000-0000000000c2\",\"name\":\"Instructor Two\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/session_instructor_roster",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session"
+    }
+  ]
+}

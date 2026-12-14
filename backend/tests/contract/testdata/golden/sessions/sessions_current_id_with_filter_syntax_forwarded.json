@@ -1,0 +1,41 @@
+{
+  "scenario": "sessions_current_id_with_filter_syntax_forwarded",
+  "status": 404,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Not found\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-000000000001\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/sessions",
+      "query": "id=eq.x%26select%3D%2A\u0026select=id%2Cteam_id%2Ccreated_by%2Csession_day%2Csession_season%2Csession_year%2Cstart_date%2Cend_date%2Clocation%2Csource_locations%2Csession_start_time24%2Csession_end_time24%2Cinstructors",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

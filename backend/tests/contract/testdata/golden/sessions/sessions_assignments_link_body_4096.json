@@ -1,0 +1,40 @@
+{
+  "scenario": "sessions_assignments_link_body_4096",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"assignments\":[{\"account_id\":null,\"echo_session\":\"00000000-0000-4000-8000-0000000000a1\",\"id\":\"00000000-0000-4000-8000-0000000000c1\",\"name\":\"Instructor One\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/link_session_instructor_assignment",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_account,p_assignment,p_session"
+    }
+  ]
+}

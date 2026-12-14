@@ -1,0 +1,31 @@
+{
+  "scenario": "sessions_share_today_success",
+  "status": 200,
+  "headers": {
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"sharedSessions\":[{\"allow_roster_edits\":false,\"id\":\"00000000-0000-4000-8000-0000000000c1\",\"sessions\":{\"created_by\":\"00000000-0000-4000-8000-000000000002\",\"end_date\":\"2026-12-07\",\"id\":\"00000000-0000-4000-8000-0000000000a1\",\"instructors\":[{\"name\":\"Instructor One\"}],\"location\":\"Lakeside Pool\",\"session_day\":\"Monday\",\"session_end_time24\":\"18:30\",\"session_season\":\"Fall\",\"session_start_time24\":\"17:30\",\"session_year\":2026,\"source_locations\":[],\"start_date\":\"2026-09-14\",\"team_id\":null},\"share_date\":\"2026-12-14\"}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/session_shares",
+      "query": "select=id%2Cshare_date%2Callow_roster_edits%2Csessions%28id%2Cteam_id%2Ccreated_by%2Csession_day%2Csession_season%2Csession_year%2Cstart_date%2Cend_date%2Clocation%2Csource_locations%2Csession_start_time24%2Csession_end_time24%2Cinstructors%29\u0026share_date=eq.{{VAR:TODAY}}\u0026shared_with=eq.00000000-0000-4000-8000-000000000001",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}

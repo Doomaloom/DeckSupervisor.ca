@@ -1,0 +1,43 @@
+{
+  "scenario": "sessions_linkable_search_upstream_404_missing",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Unable to search accounts\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/can_edit_session",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_session_id,p_uid"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/search_linkable_part_time_profiles",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user",
+      "fields": "p_limit,p_query,p_session"
+    }
+  ]
+}

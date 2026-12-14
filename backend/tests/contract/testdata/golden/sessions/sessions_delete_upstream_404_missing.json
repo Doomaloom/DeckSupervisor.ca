@@ -1,0 +1,41 @@
+{
+  "scenario": "sessions_delete_upstream_404_missing",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Could not find the table 'public.sessions' in the schema cache\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "GET",
+      "path": "/auth/v1/user",
+      "query": "",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "GET",
+      "path": "/rest/v1/profiles",
+      "query": "id=eq.00000000-0000-4000-8000-000000000001\u0026limit=1\u0026select=id%2Cemail%2Cfirst_name%2Clast_name%2Clocation%2Caccount_type",
+      "apikey": "anon",
+      "bearer": "user"
+    },
+    {
+      "method": "DELETE",
+      "path": "/rest/v1/sessions",
+      "query": "created_by=eq.00000000-0000-4000-8000-000000000001\u0026id=eq.00000000-0000-4000-8000-0000000000a1",
+      "apikey": "anon",
+      "bearer": "user"
+    }
+  ]
+}
