@@ -37,23 +37,23 @@ type SchematicRow = {
     data: { codes?: string[]; instructors?: string[] } | null;
 };
 
-function normalizeLocation(value: string | null | undefined) {
+export function normalizeLocation(value: string | null | undefined) {
     return (value ?? "").trim();
 }
 
-function normalizeLocationMatch(value: string | null | undefined) {
+export function normalizeLocationMatch(value: string | null | undefined) {
     return normalizeLocation(value).toLowerCase();
 }
 
-function locationToKey(value: string) {
+export function locationToKey(value: string) {
     return value || NO_LOCATION_KEY;
 }
 
-function getSessionSeason(value: string | null) {
+export function getSessionSeason(value: string | null) {
     return (value ?? "").trim().toLowerCase();
 }
 
-function buildBookedCountByCode(
+export function buildBookedCountByCode(
     students: Student[],
     sourceLocations: string[],
 ) {
