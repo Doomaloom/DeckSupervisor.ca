@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { PlannerClass, PlannerClassStatus, PlannerDataset, PlannerParticipant } from "../../../../types/app";
+import type { PlannerClass, PlannerClassStatus, PlannerDataset, PlannerParticipant } from "../../../../types/planner";
 import PlannerDetailsPanel from "./PlannerDetailsPanel.component";
 import type { PlannerDetailsPanelProps } from "./PlannerDetailsPanel.logic";
 

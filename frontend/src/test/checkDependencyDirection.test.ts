@@ -114,3 +114,73 @@ describe("check-dependency-direction", () => {
         expect(res.status).toBe(2);
     });
 });
+
+describe("check-dependency-direction: workflow and Results domain rules", () => {
+    let other: string;
+    const put = (rel: string, body: string) => {
+        const full = path.join(other, "src", rel);
+        fs.mkdirSync(path.dirname(full), { recursive: true });
+        fs.writeFileSync(full, body);
+    };
+    const runOther = (extra: string[] = []) => {
+        const res = spawnSync("node", [script, "--json", "--root", other, ...extra], { encoding: "utf8" });
+        return { status: res.status, report: JSON.parse(res.stdout || "{}") as Report };
+    };
+
+    beforeAll(() => {
+        other = fs.mkdtempSync(path.join(os.tmpdir(), "deps-check-results-"));
+        put("features/decksupervisor/DeviceExport/services/loadExportCourses.ts", "export const load = 1;\n");
+        put("features/decksupervisor/DeviceExport/services/other.ts", "export const o = 1;\n");
+        put("features/decksupervisor/Print/utils/printPayloads.ts", "export const p = 1;\n");
+        put("features/instructor/session/InstructorSessionContext.ts", "export const useSession = 1;\n");
+        put("features/instructor/Attendance/Wrapper.ts", 'import { r } from "../../results/Results.component";\nexport const w = r;\n');
+        put("features/results/Results.component.ts", "export const r = 1;\n");
+        // allowed: the adapter importing Device Export services
+        put("features/results/adapters/deviceExport.ts", 'export { load } from "../../decksupervisor/DeviceExport/services/loadExportCourses";\n');
+        // violations
+        put("features/results/direct.ts", 'import { load } from "../decksupervisor/DeviceExport/services/loadExportCourses";\nexport const d = load;\n');
+        put("features/results/print.ts", 'import { p } from "../decksupervisor/Print/utils/printPayloads";\nexport const x = p;\n');
+        put("features/results/hook.ts", 'import { useSession } from "../instructor/session/InstructorSessionContext";\nexport const h = useSession;\n');
+        put("features/results/adapters/other.ts", 'export { o } from "../../decksupervisor/DeviceExport/services/other";\n');
+        put("workflows/swimming/uses-feature.ts", 'import { r } from "../../features/results/Results.component";\nexport const u = r;\n');
+        // tests may import Device Export code, and a workflow test is still a workflow file
+        put("features/results/thing.test.ts", 'import { load } from "../decksupervisor/DeviceExport/services/loadExportCourses";\nexport const t = load;\n');
+    });
+
+    afterAll(() => {
+        fs.rmSync(other, { recursive: true, force: true });
+    });
+
+    it("enforces workflow-to-feature", () => {
+        const { report } = runOther();
+        expect(report.rules["workflow-to-feature"]).toEqual([
+            "workflows/swimming/uses-feature.ts → features/results/Results.component.ts (static)",
+        ]);
+    });
+
+    it("enforces results-domain: only the adapter file, only toward Device Export services, non-test files only", () => {
+        const { report } = runOther();
+        expect(report.rules["results-domain"]).toEqual([
+            "features/results/adapters/other.ts → features/decksupervisor/DeviceExport/services/other.ts (reexport)",
+            "features/results/direct.ts → features/decksupervisor/DeviceExport/services/loadExportCourses.ts (static)",
+            "features/results/hook.ts → features/instructor/session/InstructorSessionContext.ts (static)",
+            "features/results/print.ts → features/decksupervisor/Print/utils/printPayloads.ts (static)",
+        ]);
+        // the allowed adapter edge, the test edge and the instructor wrapper still show as informational cross-workspace edges
+        const cross = report.rules["cross-workspace"].join("\n");
+        expect(cross).toContain("features/results/adapters/deviceExport.ts → ");
+        expect(cross).toContain("features/results/thing.test.ts → ");
+        expect(cross).toContain("features/instructor/Attendance/Wrapper.ts → features/results/Results.component.ts");
+    });
+
+    it("fails a new Results import of a supervisor feature against the baseline", () => {
+        const baselineFile = path.join(other, "baseline.json");
+        execFileSync("node", [script, "--root", other, "--write-baseline", baselineFile]);
+        put("features/results/newdirect.ts", 'import { p } from "../decksupervisor/Print/utils/printPayloads";\nexport const n = p;\n');
+        const grown = runOther(["--baseline", baselineFile]);
+        expect(grown.status).toBe(1);
+        expect(grown.report.baseline?.newViolations).toEqual([
+            "results-domain: features/results/newdirect.ts → features/decksupervisor/Print/utils/printPayloads.ts (static)",
+        ]);
+    });
+});

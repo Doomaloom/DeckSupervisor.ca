@@ -6,7 +6,7 @@ import { setCurrentSessionId } from "../../../../lib/sessionStorage";
 import { setStorageScope } from "../../../../lib/storageScope";
 import { installLocalStorage } from "../../../../test/storage";
 import DeviceExportPage from "../DeviceExport.component";
-import { classes, session, students } from "../fixtures";
+import { classes, session, students } from "../../../../test/deviceExportFixtures";
 import { buildCourses } from "../services/exportPackage";
 import { loadExportCourses } from "../services/loadExportCourses";
 import { isShareGone } from "./ExportSession.logic";

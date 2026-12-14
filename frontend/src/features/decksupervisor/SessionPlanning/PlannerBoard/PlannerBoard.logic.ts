@@ -1,6 +1,6 @@
 import React from "react";
 
-import type { PlannerClass } from "../../../../types/app";
+import type { PlannerClass } from "../../../../types/planner";
 
 import { type PlannerBoardCourse } from "../utils/plannerPresentation";
 

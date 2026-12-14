@@ -3,7 +3,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {resolveLocalIdentities,localNamesFromPackage} from './identity';
 import {studentMatchKey,courseSourceId} from '../decksupervisor/DeviceExport/services/resultRegistry';
 import {buildCourses} from '../decksupervisor/DeviceExport/services/exportPackage';
-import {session,classes,students} from '../decksupervisor/DeviceExport/fixtures';
+import {session,classes,students} from '../../test/deviceExportFixtures';
 import type {ResultRegistry} from '../../lib/resultsApi';
 beforeEach(()=>vi.stubGlobal('crypto',webcrypto));
 it('recovers unchanged IDs and requires review for spelling/contact changes, duplicates and transfers',async()=>{

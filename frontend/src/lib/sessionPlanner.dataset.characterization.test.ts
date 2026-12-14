@@ -1,7 +1,7 @@
 // Characterization tests: pin CURRENT dataset logic in sessionPlanner.ts (merge, lanes, moves, call records,
 // alternatives, summaries). Existing sessionPlanner.test.ts pins basic move normalisation; this file does not repeat it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlannerClass, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord, PlannerSession } from "../types/app";
+import type { PlannerClass, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord, PlannerSession } from "../types/planner";
 import {
     getPlannerAlternativeClasses,
     getPlannerClassCapacityBand,

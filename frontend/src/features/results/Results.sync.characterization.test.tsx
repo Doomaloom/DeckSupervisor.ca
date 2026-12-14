@@ -8,7 +8,7 @@ import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResultsView } from "./Results.component";
 import curriculum from "../../workflows/swimming/curriculum/results/curriculum.json";
-import { classes, session, students } from "../decksupervisor/DeviceExport/fixtures";
+import { classes, session, students } from "../../test/deviceExportFixtures";
 import { buildCourses, type ExportCourse } from "../decksupervisor/DeviceExport/services/exportPackage";
 import { courseSourceId, studentMatchKey } from "../decksupervisor/DeviceExport/services/resultRegistry";
 import { installLocalStorage } from "../../test/storage";

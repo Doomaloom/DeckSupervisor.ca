@@ -1,20 +1,8 @@
 import { readLessonPlan, writeLessonPlan } from "./lessonPlanCache";
 import type { Workout } from "../shared/workouts/workout";
 import type { RosterClassHash, RosterPrintUpdate } from "./rosterPrintUpdates";
-import type {
-    ClassRoster,
-    CsvSessionCandidate,
-    ExtractedClass,
-    ExtractedSession,
-    PlannerCallRecordUpdate,
-    PlannerClassMoveType,
-    PlannerClassStatus,
-    PlannerDataset,
-    PlannerShareJoinResponse,
-    PlannerShareSession,
-    RequestAssignment,
-    RosterStudent,
-} from "../types/app";
+import type { ClassRoster, CsvSessionCandidate, ExtractedClass, ExtractedSession, RequestAssignment, RosterStudent } from "../types/app";
+import type { PlannerCallRecordUpdate, PlannerClassMoveType, PlannerClassStatus, PlannerDataset, PlannerShareJoinResponse, PlannerShareSession } from "../types/planner";
 
 type RequestOptions = Omit<RequestInit, "body"> & {
     body?: unknown;

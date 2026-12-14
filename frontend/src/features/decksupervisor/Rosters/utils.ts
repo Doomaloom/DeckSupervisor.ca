@@ -1,4 +1,5 @@
 import { extractStartTime } from "../../../lib/time";
+import { compareStudentNames } from "../../../shared/students/compareStudentNames";
 import { formatLevelName } from "../../../shared/levels/formatLevelName";
 import { sanitizeLevel } from "../../../shared/levels/sanitizeLevel";
 import type { CustomRoster, Student } from "../../../types/app";
@@ -23,15 +24,6 @@ export type AttendancePrintItem = {
     template: string;
     roster: AttendanceRosterPayload;
 };
-
-// The order swimmers are listed in on Rosters and the blank attendance sheets.
-// Attendance and Results reuses it so completed sheets list rows the same way.
-export function compareStudentNames(
-    a: { name: string },
-    b: { name: string },
-) {
-    return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
-}
 
 function studentLevel(student: Student) {
     return formatLevelName(student.level || student.service_name);

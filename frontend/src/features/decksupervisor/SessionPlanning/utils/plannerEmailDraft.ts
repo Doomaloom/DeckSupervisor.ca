@@ -1,5 +1,5 @@
 import { getPlannerMoveTargetLabel } from "../../../../lib/sessionPlanner";
-import type { PlannerClass, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord, } from "../../../../types/app";
+import type { PlannerClass, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord } from "../../../../types/planner";
 import { dayNames } from "./plannerPresentation";
 
 type PlannerEmailDraftArgs = {

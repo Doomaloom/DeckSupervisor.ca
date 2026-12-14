@@ -7,7 +7,7 @@ import { setCurrentSessionId } from "../../../lib/sessionStorage";
 import { setStorageScope } from "../../../lib/storageScope";
 import { installLocalStorage } from "../../../test/storage";
 import DeviceExportPage from "./DeviceExport.component";
-import { classes, session, students } from "./fixtures";
+import { classes, session, students } from "../../../test/deviceExportFixtures";
 import type { ExportCourse } from "./services/exportPackage";
 import { buildCourses, newRegistry } from "./services/exportPackage";
 import { loadRegistry } from "./services/exportStorage";

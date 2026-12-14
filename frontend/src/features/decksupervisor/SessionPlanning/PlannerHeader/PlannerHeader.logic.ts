@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { PlannerDataset, PlannerShareSession } from "../../../../types/app";
+import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
 
 export type PlannerHeaderProps = {
     dataset: PlannerDataset | null;
