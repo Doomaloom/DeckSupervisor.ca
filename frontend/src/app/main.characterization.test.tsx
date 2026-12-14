@@ -34,14 +34,14 @@ afterEach(() => {
 });
 
 describe("application root (main.tsx)", () => {
-    it("renders React.StrictMode > AuthProvider > DayProvider > App into #root", async () => {
+    it("renders React.StrictMode > StoreProvider > AuthProvider > DayProvider > App into #root", async () => {
         await import("./main");
         expect(mocks.createRoot).toHaveBeenCalledTimes(1);
         expect(mocks.createRoot).toHaveBeenCalledWith(document.getElementById("root"));
         expect(mocks.render).toHaveBeenCalledTimes(1);
         const tree = mocks.render.mock.calls[0][0] as ReactElement;
         expect(tree.type).toBe(React.StrictMode);
-        expect(chain(tree).slice(1)).toEqual(["AuthProvider", "DayProvider", "App"]);
+        expect(chain(tree).slice(1)).toEqual(["StoreProvider", "AuthProvider", "DayProvider", "App"]);
     });
 
     it("registers stale-deployment recovery before creating the root", async () => {
