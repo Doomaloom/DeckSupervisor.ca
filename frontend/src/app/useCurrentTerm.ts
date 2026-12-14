@@ -4,8 +4,8 @@ import {
     getCurrentTermKey,
     onCurrentTermChanged,
     setCurrentTermKey as setCurrentTermKeyStorage,
-} from "../lib/termStorage";
-import { onStorageScopeChanged } from "../lib/storageScope";
+} from "../lib/storage/termStorage";
+import { onStorageScopeChanged } from "../lib/storage/storageScope";
 
 export type CurrentTerm = {
     key: string;

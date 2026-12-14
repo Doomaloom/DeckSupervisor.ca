@@ -1,4 +1,4 @@
-import { getScopedKey } from "../../../../lib/storageScope";
+import { getScopedKey } from "../../../../lib/storage/storageScope";
 import type { TabKey } from "../types";
 
 const NOTES_STORAGE_PREFIX = () => getScopedKey("notes");

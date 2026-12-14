@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { installLocalStorage } from "../../../test/storage";
-import { setLoadedRosterSession } from "../../../lib/loadedRosterSession";
-import { setStudentsForDay } from "../../../lib/storage";
+import { setLoadedRosterSession } from "../../../lib/storage/loadedRosterSession";
+import { setStudentsForDay } from "../../../lib/storage/storage";
 import type { Student } from "../../../types/app";
 import ReportCards from "./ReportCards.component";
 
@@ -13,7 +13,7 @@ vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ a
 vi.mock("../../../app/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: "", currentTeam: null }) }));
 vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("../../../lib/serverApi", () => api);
-vi.mock("../../../lib/rosterEditsApi", () => ({
+vi.mock("../../../lib/api/rosterEdits", () => ({
     fetchRosterLevelEdits: vi.fn().mockResolvedValue([]), fetchRosterStudentEdits: vi.fn().mockResolvedValue([]),
     hashStudentNames: vi.fn().mockResolvedValue(new Map()), applyPersistedLevelEdits: (students: Student[]) => students,
 }));

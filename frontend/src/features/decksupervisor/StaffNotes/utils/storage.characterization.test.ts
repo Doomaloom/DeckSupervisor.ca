@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT staff notes (guest notes) storage: local storage, scoped keys.
-import { setStorageScope } from "../../../../lib/storageScope";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { buildStorageKey, loadJson, saveJson } from "./storage";
 
 type Call = { op: "get" | "set" | "remove"; key: string; value?: string };

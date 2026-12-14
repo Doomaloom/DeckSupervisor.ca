@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import * as api from "./serverApi";
+
+// Characterization: the API barrel exposes exactly these functions (reviewed literal list, taken from the unsplit
+// serverApi.ts). Browser QA scripts and many tests replace this module by path; consumers import only from here.
+const EXPORTED_FUNCTIONS = [
+    "acceptTeamInvite",
+    "applyPlannerShareSaveState",
+    "closeDeviceShare",
+    "closePlannerShare",
+    "createDeviceShare",
+    "createPlannerShare",
+    "createRequestAssignment",
+    "createSession",
+    "createSessionNote",
+    "createSessionReport",
+    "createSessionShare",
+    "createTeam",
+    "createTeamInvite",
+    "declineTeamInvite",
+    "deleteRequestAssignment",
+    "deleteRosterStudentLevelEdit",
+    "deleteSession",
+    "deleteSessionNote",
+    "deleteSessionReport",
+    "fetchAccountData",
+    "fetchCsvAnalyze",
+    "fetchCurrentSession",
+    "fetchCurrentTeams",
+    "fetchDeviceLessonPlans",
+    "fetchInstructorClasses",
+    "fetchInstructorSessions",
+    "fetchLessonPlan",
+    "fetchMemberTeams",
+    "fetchMySessions",
+    "fetchOwnedTeams",
+    "fetchPlannerShare",
+    "fetchReportCardTotals",
+    "fetchRequestAssignments",
+    "fetchRosterEdits",
+    "fetchRosterPrintUpdates",
+    "fetchSchematic",
+    "fetchSchematics",
+    "fetchSessionInstructors",
+    "fetchSessionNotes",
+    "fetchSessionPlannerAnalyze",
+    "fetchSessionReports",
+    "fetchSharedSessionsToday",
+    "fetchTeamDetails",
+    "fetchTeamMembers",
+    "fetchTeamSessions",
+    "heartbeatDeviceShare",
+    "joinPlannerShare",
+    "leavePlannerShare",
+    "removeTeamMember",
+    "resolveRosterPrintUpdates",
+    "revokeTeamInvite",
+    "saveLessonPlan",
+    "searchInvitableProfiles",
+    "searchLinkableProfiles",
+    "setRosterClassLevel",
+    "syncReportCards",
+    "syncRosterClassHashes",
+    "updatePlannerShareCallRecord",
+    "updatePlannerShareClassLanes",
+    "updatePlannerShareClassMetadata",
+    "updatePlannerShareClassMove",
+    "updatePlannerShareClassStatus",
+    "updatePlannerShareDetails",
+    "updateProfile",
+    "updateRequestAssignment",
+    "updateSession",
+    "updateSessionNote",
+    "updateSessionReport",
+    "updateTeam",
+    "upsertRosterLevelEdit",
+    "upsertRosterStudentLevelEdit",
+    "upsertSchematic",
+];
+
+describe("serverApi barrel", () => {
+    it("exports exactly the request functions consumers rely on", () => {
+        expect(Object.keys(api).sort()).toEqual([...EXPORTED_FUNCTIONS].sort());
+    });
+
+    it("exports only functions", () => {
+        for (const name of EXPORTED_FUNCTIONS) {
+            expect(typeof (api as Record<string, unknown>)[name]).toBe("function");
+        }
+    });
+});

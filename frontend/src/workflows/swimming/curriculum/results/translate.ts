@@ -1,7 +1,7 @@
 import current from './curriculum.json';
 import previous from './curriculum-previous.json';
 import rawMigration from './curriculum-migration.json';
-import type {ResultRecord} from '../../../../lib/resultsApi';
+import type {ResultRecord} from '../../../../lib/api/results';
 
 /**
  * Results saved before the report-card curriculum are translated when read, never rewritten: each old attempt becomes
@@ -30,8 +30,6 @@ for(const id of Object.keys(current.criteria)){const skill=skillOfSubskill(id);(
 /** New skills fed by each old skill, in catalog order. */
 const newSkillsOf=new Map<string,string[]>();
 for(const [skill,olds] of Object.entries(migration.skills))for(const old of olds)(newSkillsOf.get(old)??newSkillsOf.set(old,[]).get(old)!).push(skill);
-export const currentSkillsFedBy=(oldSkillId:string)=>newSkillsOf.get(oldSkillId)??[];
-export const oldSkillsOf=(skillId:string)=>migration.skills[skillId]??[];
 
 export type CurrentRecord=ResultRecord&{translatedFrom?:string};
 /** True for a virtual record translated from an old-version record; it is read-only and never submitted. */

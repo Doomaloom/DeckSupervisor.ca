@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { webcrypto } from "node:crypto";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setCurrentSessionId } from "../../../../lib/sessionStorage";
-import { setStorageScope } from "../../../../lib/storageScope";
+import { setCurrentSessionId } from "../../../../lib/storage/sessionStorage";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { installLocalStorage } from "../../../../test/storage";
 import DeviceExportPage from "../DeviceExport.component";
 import { classes, session, students } from "../../../../test/deviceExportFixtures";

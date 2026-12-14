@@ -8,7 +8,7 @@ import curriculum from '../../workflows/swimming/curriculum/results/curriculum.j
 import {MarkReportCardModal,type MarkNav,type MarkReportCardModalProps} from './MarkReportCardModal';
 import type {AttendanceStatus} from './AttendanceDays';
 import {attemptSucceeds,type FixContext} from './oddities';
-import type {ResultRecord} from '../../lib/resultsApi';
+import type {ResultRecord} from '../../lib/api/results';
 import {successfulByCurrentSkill} from '../../workflows/swimming/curriculum/results/translate';
 
 const V=curriculum.version,CLASS='c1',ENR='e1',skills=curriculum.skills as Record<string,string>,criteria=curriculum.criteria as Record<string,string>;

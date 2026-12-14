@@ -1,6 +1,5 @@
-import type { BooleanFormatOptionKey, InstructorEntry } from "../../../types/app";
+import type { BooleanFormatOptionKey } from "../../../types/app";
 
-export const emptyInstructor: InstructorEntry = { name: "", codes: "" };
 export const masterlistFontSizeMin = 8;
 export const masterlistFontSizeMax = 18;
 
@@ -24,18 +23,4 @@ export const timeHeaderStyleOptions: FormatOptionItem[] = [
 export const courseHeaderStyleOptions: FormatOptionItem[] = [
     { key: "center_course", label: "Center" },
     { key: "bold_course", label: "Bold" },
-];
-
-export type ColumnOptionItem = {
-    key: string;
-    label: string;
-};
-
-export const columnOptionItems: ColumnOptionItem[] = [
-    { key: "class_code", label: "Class Code" },
-    { key: "class_time", label: "Class Time" },
-    { key: "class_level", label: "Class Level" },
-    { key: "instructor_name", label: "Instructor Name" },
-    { key: "student_name", label: "Student Name" },
-    { key: "student_phone", label: "Student Phone" },
 ];

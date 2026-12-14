@@ -1,9 +1,9 @@
-export type SessionSourceLocationShape = {
+type SessionSourceLocationShape = {
     location?: string | null;
     source_locations?: string[] | null;
 };
 
-export function normalizeSessionLocation(value: string | null | undefined) {
+function normalizeSessionLocation(value: string | null | undefined) {
     return (value ?? "").trim();
 }
 
@@ -48,15 +48,3 @@ export function getEffectiveSourceLocations(
     return normalizeSessionLocations([session.location ?? ""]);
 }
 
-export function sessionIncludesSourceLocation(
-    session: SessionSourceLocationShape | null | undefined,
-    rawLocation: string | null | undefined,
-) {
-    const rawKey = normalizeSessionLocationKey(rawLocation);
-    if (!rawKey) {
-        return false;
-    }
-    return getEffectiveSourceLocations(session).some((location) =>
-        normalizeSessionLocationKey(location) === rawKey
-    );
-}

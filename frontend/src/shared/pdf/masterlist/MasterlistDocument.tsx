@@ -2,7 +2,7 @@ import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { MasterlistPdfRequest } from "../types";
 import { buildMasterlistRows, buildMasterlistTitle, normalizeMasterlistFontSize, } from "./masterlistModel";
 
-export const masterlistColumnWeights = [11, 22, 14, 18, 24, 8, 20] as const;
+const masterlistColumnWeights = [11, 22, 14, 18, 24, 8, 20] as const;
 const weightTotal = masterlistColumnWeights.reduce(
     (sum, weight) => sum + weight,
     0,
@@ -19,7 +19,7 @@ const headers = [
     "Age",
     "AttendeePhone",
 ];
-export const cssPixelsToPoints = (value: number) => value * 0.75;
+const cssPixelsToPoints = (value: number) => value * 0.75;
 
 export function MasterlistDocument(
     { request }: { request: MasterlistPdfRequest },

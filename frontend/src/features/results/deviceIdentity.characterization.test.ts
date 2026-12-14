@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildPackage, newRegistry, type ExportCourse } from "../decksupervisor/DeviceExport/services/exportPackage";
 import { loadRegistry, saveRegistry } from "../decksupervisor/DeviceExport/services/exportStorage";
 import { assertRegisteredRoster, courseSourceId, recoverRegistry, registerResults, studentMatchKey } from "../decksupervisor/DeviceExport/services/resultRegistry";
-import { setStorageScope } from "../../lib/storageScope";
+import { setStorageScope } from "../../lib/storage/storageScope";
 import { installLocalStorage } from "../../test/storage";
 import type { Student } from "../../types/app";
 

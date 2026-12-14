@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/rosterPrintUpdates";
+import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosterPrintUpdates";
 import PrintUpdatesModal from "./PrintUpdatesModal.component";
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), resolve: vi.fn(), load: vi.fn(), open: vi.fn(), print: vi.fn() }));
 vi.mock("../../../../lib/serverApi", () => ({ fetchRosterPrintUpdates: mocks.fetch, resolveRosterPrintUpdates: mocks.resolve }));
-vi.mock("../../../../lib/rosterPrintUpdates", () => ({ loadUploadedPrintRosters: mocks.load }));
+vi.mock("../../../../lib/api/rosterPrintUpdates", () => ({ loadUploadedPrintRosters: mocks.load }));
 vi.mock("../../../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.open }));
 vi.mock("../../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
 

@@ -1,4 +1,4 @@
-// Completion-audit regressions. Unlike Results.test.tsx these leave lib/resultsApi unmocked and
+// Completion-audit regressions. Unlike Results.test.tsx these leave lib/api/results unmocked and
 // intercept fetch, so every assertion is made against the real request the browser would send.
 import {act,render,screen,waitFor,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,10 +11,10 @@ import {buildCourses,type ExportCourse} from '../decksupervisor/DeviceExport/ser
 import {loadRegistry} from '../decksupervisor/DeviceExport/services/exportStorage';
 import {courseSourceId,studentMatchKey} from '../decksupervisor/DeviceExport/services/resultRegistry';
 import {installLocalStorage} from '../../test/storage';
-import {setStorageScope} from '../../lib/storageScope';
+import {setStorageScope} from '../../lib/storage/storageScope';
 import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../workflows/swimming/print/attendance/completedAttendance';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
-import type {ResultRecord,ResultRegistry,Results,ResultGrant} from '../../lib/resultsApi';
+import type {ResultRecord,ResultRegistry,Results,ResultGrant} from '../../lib/api/results';
 
 const mocks=vi.hoisted(()=>({roster:vi.fn(),popup:vi.fn(),print:vi.fn(),cards:vi.fn()}));
 vi.mock('../decksupervisor/DeviceExport/services/loadExportCourses',()=>({loadExportCourses:mocks.roster}));

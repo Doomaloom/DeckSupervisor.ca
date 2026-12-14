@@ -8,16 +8,16 @@ import { useCurrentTeam } from "../../../app/useCurrentTeam";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
-import { applySchematicAssignments, getSessionTermLabel, type SavedSchematicAssignments, syncReportCardsForDay, } from "../../../lib/reportCardSync";
+import { applySchematicAssignments, getSessionTermLabel, type SavedSchematicAssignments, syncReportCardsForDay, } from "../../../lib/api/reportCardSync";
 
 
-import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../lib/rosterEditsApi";
+import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../lib/api/rosterEdits";
 
 import { fetchReportCardTotals, fetchSchematic } from "../../../lib/serverApi";
 
 import { useDay } from "../../../app/DayContext";
 
-import { getStudentsForDay, onStudentsUpdated, setStudentsForDay, } from "../../../lib/storage";
+import { getStudentsForDay, onStudentsUpdated, setStudentsForDay, } from "../../../lib/storage/storage";
 
 import type { Student } from "../../../types/app";
 

@@ -1,4 +1,4 @@
-import type * as api from '../../lib/resultsApi';
+import type * as api from '../../lib/api/results';
 import type {AttendancePrintItem,CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
 import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
 import type {LocalIdentity} from './identity';
@@ -33,7 +33,6 @@ export function buildCompletedClass({course,swimmers,data}:CompletedClassInput,o
 export type SkippedSwimmer={name:string;reason:string;error:string};
 /** `swimmers` (report cards only) lists, per class that still printed, the swimmers who were left out of it. */
 export type PrintBatch<T>={items:T[];printed:string[];skipped:{label:string;reason:string}[];swimmers?:{label:string;skipped:SkippedSwimmer[]}[]};
-export type CompletedBatch=PrintBatch<AttendancePrintItem>;
 /** Prints every class that is ready and reports the rest instead of failing the whole batch. */
 export function buildBatch<I extends {label:string},T>(classes:I[],build:(c:I)=>T[]|{items:T[];skippedSwimmers:SkippedSwimmer[]}):PrintBatch<T>{
  const batch:PrintBatch<T>={items:[],printed:[],skipped:[]};

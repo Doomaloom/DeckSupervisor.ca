@@ -8,7 +8,7 @@ import { getYearFromDate } from "../../../shared/session/sessionLabels";
 
 import { fetchTeamSessions } from "../../../lib/serverApi";
 
-import { showAppNotice } from "../../../lib/appNotice";
+import { showAppNotice } from "../../../lib/browser/appNotice";
 
 export type TeamSessionRow = {
     id: string;

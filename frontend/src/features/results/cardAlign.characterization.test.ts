@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT report-card alignment storage (decksupervisor.reportCardAlign, local storage, unscoped).
 import { loadCardAlign, noCardAlign, saveCardAlign } from "./cardAlign";
-import { setStorageScope } from "../../lib/storageScope";
+import { setStorageScope } from "../../lib/storage/storageScope";
 
 type Call = { op: "get" | "set" | "remove"; key: string; value?: string };
 

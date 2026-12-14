@@ -2,9 +2,9 @@
 // popup open order, Day 1 three windows, partial blocking, retry closures, payloads and error texts.
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { rosterToStudents } from "../../../lib/api";
-import { setCurrentSessionId } from "../../../lib/sessionStorage";
-import { setStudentsForDay } from "../../../lib/storage";
+import { rosterToStudents } from "../../../shared/rosters/rosterProcessing";
+import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
+import { setStudentsForDay } from "../../../lib/storage/storage";
 import { usePrintLogic } from "./Print.logic";
 
 const h = vi.hoisted(() => ({
@@ -35,8 +35,8 @@ vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ s
 vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("./hooks/useSessionInstructors", () => ({ useSessionInstructors: () => h.instructors }));
 vi.mock("../Schematic/hooks/useSchematicSchedule", () => ({ useSchematicSchedule: () => h.schedule }));
-vi.mock("../../../lib/appNotice", () => ({ showAppNotice: h.notice }));
-vi.mock("../../../lib/printPdfCache", () => ({ ensureCachedSchematicPdf: h.cache }));
+vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: h.notice }));
+vi.mock("../../../lib/cache/printPdfCache", () => ({ ensureCachedSchematicPdf: h.cache }));
 vi.mock("./services/printApi", () => ({
     fetchSchematicPdf: h.schematic,
     fetchMasterlistPdf: h.masterlist,

@@ -1,8 +1,8 @@
 import type { SessionRecord } from "../../../../app/useCurrentSession";
 import type { CurrentTerm } from "../../../../app/useCurrentTerm";
-import { getExtractedClassesForSession } from "../../../../lib/extractedClassesStorage";
-import { getCustomRosterDayKey, getCustomRostersForDay, getScheduleForDay, getStudentsForDay, } from "../../../../lib/storage";
-import { getStorageScope } from "../../../../lib/storageScope";
+import { getExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
+import { getCustomRosterDayKey, getCustomRostersForDay, getScheduleForDay, getStudentsForDay, } from "../../../../lib/storage/storage";
+import { getStorageScope } from "../../../../lib/storage/storageScope";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import { isMiniSessionDay } from "../../../../shared/session/sessionDays";
 import { buildSessionTitle } from "../../../../shared/session/sessionTitle";

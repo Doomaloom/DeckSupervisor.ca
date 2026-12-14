@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { openPdfPrintDialog, openPrintWindow } from "../../../../lib/browserPrint";
+import { openPdfPrintDialog, openPrintWindow } from "../../../../lib/browser/browserPrint";
 import { fetchLessonPlan, type InstructorClass, type InstructorSession } from "../../../../lib/serverApi";
 import type { PdfArtifact } from "../../../../shared/pdf/types";
 import { SavedEntry } from "../PrintPlans.logic";

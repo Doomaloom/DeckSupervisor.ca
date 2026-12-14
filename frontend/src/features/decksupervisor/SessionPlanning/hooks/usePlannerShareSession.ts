@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Location, NavigateFunction } from "react-router-dom";
-import { getStoredItem, removeStoredItem, setStoredItem, } from "../../../../lib/browserStorage";
+import { getStoredItem, removeStoredItem, setStoredItem, } from "../../../../lib/storage/browserStorage";
 import { closePlannerShare, createPlannerShare, fetchPlannerShare, joinPlannerShare, leavePlannerShare, updatePlannerShareDetails, } from "../../../../lib/serverApi";
 import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
 

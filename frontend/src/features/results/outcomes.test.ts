@@ -6,7 +6,7 @@ import {CURRENT_CURRICULUM_VERSION as V,PREVIOUS_CURRICULUM_VERSION as OLD,succe
 import {findOddities,type FixContext} from './oddities';
 import {currentCardTicks,planCardMarks} from './cardMarking';
 import {reportCardMarks} from '../../workflows/swimming/report-cards/reportCards';
-import type {ResultRecord} from '../../lib/resultsApi';
+import type {ResultRecord} from '../../lib/api/results';
 
 let n=0;
 const context:FixContext={sessionId:'s',datasetId:'d',lessonDates:['2026-09-11','2026-09-04'],curriculumVersion:V,now:()=>'2026-09-20T10:00:00Z',newId:()=>`id-${++n}`};

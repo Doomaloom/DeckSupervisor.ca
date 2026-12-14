@@ -10,6 +10,8 @@
  *   workflow-to-feature    workflows/ importing features/                                  (enforced)
  *   results-domain         non-test files of features/results importing features/decksupervisor or
  *                          features/instructor, except the one allowed adapter path               (enforced)
+ *   api-barrel-private     modules in lib/api/ re-exported by lib/serverApi.ts (the per-resource pieces of the API barrel)
+ *                          imported from anywhere except lib/serverApi.ts and lib/api/ itself             (enforced)
  *   cross-workspace        features/{decksupervisor,instructor,results} importing each other (informational)
  *   app-import             anything outside app/ importing app/                            (informational)
  *
@@ -39,6 +41,11 @@ const WORKSPACES = new Set(["decksupervisor", "instructor", "results"]);
 const RESULTS_ADAPTER_FILE = "features/results/adapters/deviceExport.ts";
 const RESULTS_ADAPTER_TARGET_PREFIX = "features/decksupervisor/DeviceExport/services/";
 const isTestFile = (relPath) => /\.test\.tsx?$/.test(relPath);
+// The API barrel: lib/serverApi.ts re-exports the per-resource modules of lib/api/. Browser QA scripts and many tests replace
+// lib/serverApi.ts by path; a consumer importing a piece directly would bypass that replacement and reach the real fetch.
+const API_BARREL_FILE = "lib/serverApi.ts";
+const API_PIECES_DIR = "lib/api/";
+let apiBarrelPieces = new Set(); // filled by analyse() from the barrel's own re-export edges
 
 const RULES = [
     {
@@ -70,6 +77,12 @@ const RULES = [
             t.area === "features" &&
             (t.workspace === "decksupervisor" || t.workspace === "instructor") &&
             !(e.from === RESULTS_ADAPTER_FILE && e.to.startsWith(RESULTS_ADAPTER_TARGET_PREFIX)),
+    },
+    {
+        id: "api-barrel-private",
+        title: "per-resource API modules (re-exported by lib/serverApi.ts) imported outside the barrel",
+        enforced: true,
+        test: (f, t, e) => apiBarrelPieces.has(e.to) && e.from !== API_BARREL_FILE && !e.from.startsWith(API_PIECES_DIR),
     },
     {
         id: "cross-workspace",
@@ -284,6 +297,11 @@ function analyse(rootDir) {
         visit(sf);
     }
 
+    apiBarrelPieces = new Set(
+        [...edges.values()]
+            .filter((e) => e.from === API_BARREL_FILE && e.kind === "reexport" && e.to.startsWith(API_PIECES_DIR))
+            .map((e) => e.to),
+    );
     const result = {};
     for (const rule of RULES) result[rule.id] = [];
     for (const key of [...edges.keys()].sort()) {

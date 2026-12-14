@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { showAppNotice } from "../../../../lib/appNotice";
+import { showAppNotice } from "../../../../lib/browser/appNotice";
 import { createSessionReport, deleteSessionReport, updateSessionReport, } from "../../../../lib/serverApi";
 import type { ReportItem, SessionReportData, TabKey } from "../types";
 import { createEmptyReportData, defaultReportTitle, normalizeReportData, parseStrengthWeakness, } from "../utils/reportData";

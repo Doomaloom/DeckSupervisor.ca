@@ -1,6 +1,6 @@
 import type { SchematicPdfCourse, SchematicPdfRequest } from "../types";
 
-export type SchematicCell = {
+type SchematicCell = {
     kind: "empty" | "block";
     text: string;
     color?: string;
@@ -10,7 +10,7 @@ export type SchematicCell = {
 const maxDuration = (course: SchematicPdfCourse) =>
     (course.durationMinutes ?? 0) > 0 ? course.durationMinutes as number : 30;
 
-export function findSchematicTimeBounds(columns: SchematicPdfCourse[][]) {
+function findSchematicTimeBounds(columns: SchematicPdfCourse[][]) {
     const courses = columns.flat();
     if (!courses.length) return null;
     const start = Math.min(
@@ -38,7 +38,7 @@ export function schematicCapacityColor(course: SchematicPdfCourse) {
     return "#00B050";
 }
 
-export function sanitizeSchematicLevel(level = "") {
+function sanitizeSchematicLevel(level = "") {
     const normalized = level.trim().toLowerCase();
     if (normalized.includes("private lesson")) return "Private";
     if (normalized.includes("inclusion")) return "Inclusion";
@@ -146,7 +146,7 @@ export function clampSchematicScale(value: number | undefined) {
     return Math.min(120, Math.max(60, Math.round((value ?? 100) / 5) * 5));
 }
 
-export function computeSchematicScale(
+function computeSchematicScale(
     orientation: "portrait" | "landscape",
     totalRows: number,
 ) {

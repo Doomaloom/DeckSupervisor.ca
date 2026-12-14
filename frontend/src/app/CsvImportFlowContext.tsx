@@ -7,19 +7,19 @@ import { useCurrentTerm } from "./useCurrentTerm";
 import {
     applyLocalInstructorsToRosters,
     storeProcessedRosters,
-} from "../lib/api";
-import { setCsvImportDatasetForSession } from "../lib/csvImportDatasetStorage";
+} from "../shared/rosters/rosterProcessing";
+import { setCsvImportDatasetForSession } from "../lib/storage/csvImportDatasetStorage";
 import {
     setExtractedClassesForScope,
     setExtractedClassesForSession,
-} from "../lib/extractedClassesStorage";
+} from "../lib/storage/extractedClassesStorage";
 import {
     applySchematicAssignments,
     getSessionTermLabel,
     hasSavedSchematicAssignments,
     type SavedSchematicAssignments,
     syncReportCardsForDay,
-} from "../lib/reportCardSync";
+} from "../lib/api/reportCardSync";
 import {
     createSession,
     fetchCsvAnalyze,
@@ -30,13 +30,13 @@ import {
     getInstructorsForDay,
     getStudentsForDay,
     setStudentsForDay,
-} from "../lib/storage";
+} from "../lib/storage/storage";
 import {
     loadSessions,
     saveSessions,
     setCurrentSessionId,
     type StoredSessionEntry,
-} from "../lib/sessionStorage";
+} from "../lib/storage/sessionStorage";
 import type {
     ClassRoster,
     CsvMatchedSession,
@@ -45,8 +45,8 @@ import type {
     InstructorEntry,
 } from "../types/app";
 import CsvSessionImportModal from "./csv-import/CsvSessionImportModal";
-import { showAppNotice } from "../lib/appNotice";
-import { trackUploadedRosters } from "../lib/rosterPrintUpdates";
+import { showAppNotice } from "../lib/browser/appNotice";
+import { trackUploadedRosters } from "../lib/api/rosterPrintUpdates";
 
 /**
  * Imports straight into one known session instead of asking which session to

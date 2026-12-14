@@ -2,8 +2,8 @@
 // The real customRostersApi runs against a mocked global fetch (useCustomRosters.test.ts mocks the api module).
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getCustomRosterDayKey, getCustomRostersForDay, setCustomRostersForDay } from "../../../../lib/storage";
-import { setStorageScope } from "../../../../lib/storageScope";
+import { getCustomRosterDayKey, getCustomRostersForDay, setCustomRostersForDay } from "../../../../lib/storage/storage";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { installLocalStorage } from "../../../../test/storage";
 import type { CustomRoster, Student } from "../../../../types/app";
 import { useCustomRosters } from "./useCustomRosters";
@@ -11,7 +11,7 @@ import { useCustomRosters } from "./useCustomRosters";
 const auth = vi.hoisted(() => ({ user: { id: "user-1" } as { id: string } | null }));
 vi.mock("../../../../app/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
 const notices = vi.hoisted(() => ({ show: vi.fn() }));
-vi.mock("../../../../lib/appNotice", () => ({ showAppNotice: notices.show }));
+vi.mock("../../../../lib/browser/appNotice", () => ({ showAppNotice: notices.show }));
 
 type Pending = { url: string; init: RequestInit | undefined; resolve: (r: Response) => void; reject: (e: unknown) => void };
 const calls: Pending[] = [];
@@ -35,7 +35,7 @@ const key = getCustomRosterDayKey("Th", SESSION);
 
 beforeEach(() => {
     installLocalStorage();
-    window.sessionStorage.clear(); // rosters are cached in session storage (lib/browserStorage)
+    window.sessionStorage.clear(); // rosters are cached in session storage (lib/storage/browserStorage)
     setStorageScope("custom-rosters-char");
     auth.user = { id: "user-1" };
     calls.length = 0;

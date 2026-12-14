@@ -6,7 +6,7 @@ import { useCurrentTeam } from "../../../app/useCurrentTeam";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
-import { getStoredItem, setStoredItem } from "../../../lib/browserStorage";
+import { getStoredItem, setStoredItem } from "../../../lib/storage/browserStorage";
 
 import { extractStartTime } from "../../../lib/time";
 
@@ -44,9 +44,9 @@ import { useCurrentSession } from "../../../app/useCurrentSession";
 
 import { fetchCsvAnalyze } from "../../../lib/serverApi";
 
-import { showAppNotice } from "../../../lib/appNotice";
+import { showAppNotice } from "../../../lib/browser/appNotice";
 
-import { trackMatchedSessionRosters } from "../../../lib/rosterPrintUpdates";
+import { trackMatchedSessionRosters } from "../../../lib/api/rosterPrintUpdates";
 
 export type FullTimeRosterItem = {
     day: string;

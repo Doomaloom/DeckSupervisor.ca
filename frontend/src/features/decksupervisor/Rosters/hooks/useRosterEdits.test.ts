@@ -6,13 +6,13 @@ import {
     deleteRosterStudentLevelEdit,
     setRosterClassLevel,
     upsertRosterStudentLevelEdit,
-} from "../../../../lib/rosterEditsApi";
-import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage";
+} from "../../../../lib/api/rosterEdits";
+import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { installLocalStorage } from "../../../../test/storage";
 import type { Student } from "../../../../types/app";
 import { useRosterEdits } from "./useRosterEdits";
 
-vi.mock("../../../../lib/rosterEditsApi", () => ({
+vi.mock("../../../../lib/api/rosterEdits", () => ({
     applySavedLevelEditsToStoredRoster: vi.fn(),
     deleteRosterStudentLevelEdit: vi.fn(),
     setRosterClassLevel: vi.fn(),

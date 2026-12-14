@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchSessionPlannerAnalyze } from "../../../lib/serverApi";
-import { setStorageScope } from "../../../lib/storageScope";
+import { setStorageScope } from "../../../lib/storage/storageScope";
 import SessionPlanning from "./SessionPlanning.component";
 import { useSessionPlanningLogic } from "./SessionPlanning.logic";
 import {

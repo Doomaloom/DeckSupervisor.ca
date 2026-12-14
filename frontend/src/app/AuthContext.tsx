@@ -15,12 +15,12 @@ import {
     signInWithPassword,
     signOut as signOutFromBackend,
     signUpWithPassword,
-} from "../lib/authClient";
+} from "../lib/auth/authClient";
 import {
     fetchAccountData,
     updateProfile as updateProfileRequest,
 } from "../lib/serverApi";
-import { setStorageScope } from "../lib/storageScope";
+import { setStorageScope } from "../lib/storage/storageScope";
 
 export type Profile = {
     id: string;

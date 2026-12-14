@@ -18,7 +18,7 @@ import {
     updatePlannerClassMove,
     updatePlannerClassStatus,
 } from "./sessionPlanner";
-import { setStorageScope } from "./storageScope";
+import { setStorageScope } from "./storage/storageScope";
 
 const cls = (overrides: Partial<PlannerClass> & { classKey: string }): PlannerClass => ({
     eventId: "E-" + overrides.classKey,

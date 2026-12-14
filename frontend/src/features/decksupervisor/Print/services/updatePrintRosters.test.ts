@@ -1,8 +1,8 @@
 import { beforeEach, expect, it } from "vitest";
-import { rosterToStudents } from "../../../../lib/api";
-import { setLoadedRosterSession } from "../../../../lib/loadedRosterSession";
-import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/rosterPrintUpdates";
-import { setStudentsForDay } from "../../../../lib/storage";
+import { rosterToStudents } from "../../../../shared/rosters/rosterProcessing";
+import { setLoadedRosterSession } from "../../../../lib/storage/loadedRosterSession";
+import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosterPrintUpdates";
+import { setStudentsForDay } from "../../../../lib/storage/storage";
 import { buildUpdatePrintItems } from "./updatePrintRosters";
 
 const update: RosterPrintUpdate = { code: "A", roster_hash: "hash", revision: "revision", changed_at: "" };

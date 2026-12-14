@@ -1,5 +1,5 @@
-export type TutorialAudience = "Deck supervisor" | "Instructor" | "Both";
-export type TutorialApp = "Website" | "Tablet" | "Both";
+type TutorialAudience = "Deck supervisor" | "Instructor" | "Both";
+type TutorialApp = "Website" | "Tablet" | "Both";
 
 export type TutorialVideo = {
     file: string;
@@ -10,7 +10,7 @@ export type TutorialVideo = {
     durationSeconds: number;
 };
 
-export type TutorialTab = {
+type TutorialTab = {
     id: string;
     label: string;
     videos: TutorialVideo[];
@@ -213,13 +213,13 @@ export const TUTORIAL_TABS: TutorialTab[] = [
     },
 ];
 
-export const TUTORIAL_BUCKET = "tutorial-videos";
+const TUTORIAL_BUCKET = "tutorial-videos";
 
 /**
  * Public, read-only bucket on the production Supabase project. The website does not otherwise need VITE_SUPABASE_URL
  * (it is unset locally), so the bucket's public address is the default; VITE_TUTORIAL_VIDEOS_URL overrides it.
  */
-export const DEFAULT_TUTORIAL_VIDEOS_URL = `https://eralmonpesbqjgxagabb.supabase.co/storage/v1/object/public/${TUTORIAL_BUCKET}`;
+const DEFAULT_TUTORIAL_VIDEOS_URL = `https://eralmonpesbqjgxagabb.supabase.co/storage/v1/object/public/${TUTORIAL_BUCKET}`;
 
 /** The one place that turns a catalogue file name into a streaming URL. */
 export function tutorialVideoUrl(file: string): string {

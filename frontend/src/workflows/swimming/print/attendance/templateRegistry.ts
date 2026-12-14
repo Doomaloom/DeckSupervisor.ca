@@ -24,10 +24,10 @@ export const LEGACY_ATTENDANCE_TEMPLATE_KEYS = [
     "TeenAdult3",
 ] as const;
 
-export type LegacyAttendanceTemplateKey =
+type LegacyAttendanceTemplateKey =
     typeof LEGACY_ATTENDANCE_TEMPLATE_KEYS[number];
 
-export type LoadedAttendanceTemplate = {
+type LoadedAttendanceTemplate = {
     key: LegacyAttendanceTemplateKey;
     html: string;
 };

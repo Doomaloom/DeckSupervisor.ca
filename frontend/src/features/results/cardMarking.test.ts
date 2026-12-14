@@ -3,7 +3,7 @@ import curriculum from '../../workflows/swimming/curriculum/results/curriculum.j
 import previous from '../../workflows/swimming/curriculum/results/curriculum-previous.json';
 import {PREVIOUS_CURRICULUM_VERSION as OLD,successfulByCurrentSkill} from '../../workflows/swimming/curriculum/results/translate';
 import {reportCardMarks} from '../../workflows/swimming/report-cards/reportCards';
-import type {ResultOperation,ResultRecord} from '../../lib/resultsApi';
+import type {ResultOperation,ResultRecord} from '../../lib/api/results';
 import {attemptSucceeds,TIMED_SKILLS,type FixContext} from './oddities';
 import {WEB_MARKING_ENABLED,currentCardTicks,derivedTiming,levelCriteria,planCardMarks} from './cardMarking';
 

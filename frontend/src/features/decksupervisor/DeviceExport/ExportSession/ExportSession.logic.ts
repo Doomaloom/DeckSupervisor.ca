@@ -2,11 +2,11 @@ import { recoverRegistry, registerResults, assertRegisteredRoster } from "../ser
 import { loadExportPlans } from "../services/loadExportPlans";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type SessionRecord } from "../../../../app/useCurrentSession";
-import { onExtractedClassesBySessionUpdated } from "../../../../lib/extractedClassesStorage";
+import { onExtractedClassesBySessionUpdated } from "../../../../lib/storage/extractedClassesStorage";
 import { closeDeviceShare, createDeviceShare, type DeviceShareStarted, heartbeatDeviceShare, } from "../../../../lib/serverApi";
-import { getCurrentSessionId } from "../../../../lib/sessionStorage";
-import { onStudentsUpdated } from "../../../../lib/storage";
-import { getStorageScope } from "../../../../lib/storageScope";
+import { getCurrentSessionId } from "../../../../lib/storage/sessionStorage";
+import { onStudentsUpdated } from "../../../../lib/storage/storage";
+import { getStorageScope } from "../../../../lib/storage/storageScope";
 import { message } from "../DeviceExport.logic";
 import { buildPackage, type ExportCourse, MAX_EXPORT_BYTES, newRegistry, parseDates, } from "../services/exportPackage";
 import { downloadJSON, exportFilename, loadRegistry, restoreRegistry, saveRegistry, } from "../services/exportStorage";

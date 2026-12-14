@@ -8,7 +8,7 @@ import { createSessionShare, createTeam, createTeamInvite, fetchMemberTeams, fet
 
 import { getTorontoDate } from "../../../lib/torontoDate";
 
-import { clearCurrentTeamId, setCurrentTeamId } from "../../../lib/teamStorage";
+import { clearCurrentTeamId, setCurrentTeamId } from "../../../lib/storage/teamStorage";
 
 export type TeamEntry = {
     id: string;

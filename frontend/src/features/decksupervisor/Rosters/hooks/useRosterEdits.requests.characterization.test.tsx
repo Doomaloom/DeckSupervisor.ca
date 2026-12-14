@@ -1,13 +1,13 @@
 // Characterization tests: pin CURRENT roster-edit request shapes, ordering, error handling and late responses.
-// Unlike useRosterEdits.test.ts (which mocks lib/rosterEditsApi), the real rosterEditsApi and serverApi run against a mocked
+// Unlike useRosterEdits.test.ts (which mocks lib/api/rosterEdits), the real rosterEditsApi and serverApi run against a mocked
 // global fetch, so URLs, methods and bodies are asserted exactly as the browser would send them.
 // Storage keys and events of the roster cache are pinned by storage.characterization.test.ts; only what the edits add is pinned here.
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { webcrypto } from "node:crypto";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage";
-import { setStorageScope } from "../../../../lib/storageScope";
+import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
+import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { installLocalStorage } from "../../../../test/storage";
 import type { Student } from "../../../../types/app";
 import { useRosterEdits } from "./useRosterEdits";

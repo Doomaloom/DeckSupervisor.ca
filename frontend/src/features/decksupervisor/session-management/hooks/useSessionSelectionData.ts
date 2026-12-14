@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchMySessions, fetchSharedSessionsToday, } from "../../../../lib/serverApi";
-import { loadSessions } from "../../../../lib/sessionStorage";
+import { loadSessions } from "../../../../lib/storage/sessionStorage";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import type { DbSessionEntry, SharedSessionEntry } from "../types";
 import { sortDbSessionsByStartDateDesc, sortLocalSessionsByStartDateDesc, } from "../utils/sessionIdentity";

@@ -7,6 +7,7 @@
       "workflows/swimming/print/lesson-plan/lessonPlanContent.test.ts → features/instructor/ActivityLibrary/activityLibrary.ts (static)"
     ],
     "results-domain": [],
+    "api-barrel-private": [],
     "cross-workspace": [
       "features/instructor/Attendance/InstructorResults.component.tsx → features/results/index.ts (static)",
       "features/results/Results.audit.test.tsx → features/decksupervisor/DeviceExport/services/exportPackage.ts (static)",

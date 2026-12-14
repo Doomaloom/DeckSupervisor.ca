@@ -8,17 +8,17 @@ import { useCurrentSession } from "../../../app/useCurrentSession";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
-import { getCustomRosterDayKey, getCustomRostersForDay, getFormatOptions, getMasterlistDraftOptions, getStudentsForDay, setMasterlistDraftOptions, } from "../../../lib/storage";
+import { getCustomRosterDayKey, getCustomRostersForDay, getFormatOptions, getMasterlistDraftOptions, getStudentsForDay, setMasterlistDraftOptions, } from "../../../lib/storage/storage";
 
-import { ensureCachedSchematicPdf } from "../../../lib/printPdfCache";
+import { ensureCachedSchematicPdf } from "../../../lib/cache/printPdfCache";
 
-import { getStorageScope } from "../../../lib/storageScope";
+import { getStorageScope } from "../../../lib/storage/storageScope";
 
-import { getCurrentSessionId } from "../../../lib/sessionStorage";
+import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
-import { applySavedLevelEditsToStoredRoster } from "../../../lib/rosterEditsApi";
+import { applySavedLevelEditsToStoredRoster } from "../../../lib/api/rosterEdits";
 
-import { showAppNotice } from "../../../lib/appNotice";
+import { showAppNotice } from "../../../lib/browser/appNotice";
 
 import { openAttendancePrintWindow } from "../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 
@@ -28,7 +28,7 @@ import type { BooleanFormatOptionKey, FormatOptions, MasterlistAlphabeticalNameB
 
 import type { PrintOptionKey } from "./types";
 
-import { openPdfPrintDialog, openPrintWindow } from "../../../lib/browserPrint";
+import { openPdfPrintDialog, openPrintWindow } from "../../../lib/browser/browserPrint";
 
 import { useSessionInstructors } from "./hooks/useSessionInstructors";
 
@@ -49,21 +49,6 @@ export const SCHEMATIC_SCALE_MIN = 60;
 export const SCHEMATIC_SCALE_MAX = 120;
 
 export const SCHEMATIC_SCALE_STEP = 5;
-
-export const toFileToken = (value: string) =>
-    value
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "");
-
-export const buildPdfFilename = (...parts: Array<string | null | undefined>) => {
-    const filtered = parts.map((part) => (part ? toFileToken(part) : ""))
-        .filter(
-            Boolean,
-        );
-    return `${filtered.join("-") || "print"}.pdf`;
-};
 
 export const clampMasterlistFontSize = (value: number) =>
     Math.min(

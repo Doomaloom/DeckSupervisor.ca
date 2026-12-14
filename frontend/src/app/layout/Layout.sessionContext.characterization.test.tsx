@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // the storage events that change them. The shell has NO selector controls (no select, combobox or listbox):
 // the session, term and team are display-only boxes fed by useCurrentSession / useCurrentTerm / useCurrentTeam.
 // Mocked boundaries: the auth context value (useAuth) and global fetch (served through the real serverApi).
-import { setCurrentSessionId } from "../../lib/sessionStorage";
-import { saveSessions } from "../../lib/sessionStorage";
-import { setCurrentTeamId } from "../../lib/teamStorage";
-import { setCurrentTermKey } from "../../lib/termStorage";
+import { setCurrentSessionId } from "../../lib/storage/sessionStorage";
+import { saveSessions } from "../../lib/storage/sessionStorage";
+import { setCurrentTeamId } from "../../lib/storage/teamStorage";
+import { setCurrentTermKey } from "../../lib/storage/termStorage";
 import { auth, type AuthValue, authState, installFetch, mockedUseAuth, renderShell } from "./__fixtures__/layoutShell";
 
 vi.mock("../AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
@@ -219,7 +219,7 @@ describe("Current Session Term and Current Team boxes (full-time)", () => {
 
 describe("storage-scope changes", () => {
     it("re-read the stored session / term / team when the scope event fires (an account switch)", async () => {
-        const { setStorageScope } = await import("../../lib/storageScope");
+        const { setStorageScope } = await import("../../lib/storage/storageScope");
         installFetch({ "/api/teams/current": { teams: [] } });
         const { rerenderShell } = renderShell("/", auth.fullTime());
         expect(box("Current Session Term").getByText("No term selected")).toBeInTheDocument();

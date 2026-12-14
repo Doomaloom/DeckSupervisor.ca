@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { applyLocalInstructorsToRosters } from "../lib/api";
-import { loadSessions } from "../lib/sessionStorage";
-import { getStudentsForDay, setInstructorsForDay } from "../lib/storage";
-import { setStorageScope } from "../lib/storageScope";
+import { applyLocalInstructorsToRosters } from "../shared/rosters/rosterProcessing";
+import { loadSessions } from "../lib/storage/sessionStorage";
+import { getStudentsForDay, setInstructorsForDay } from "../lib/storage/storage";
+import { setStorageScope } from "../lib/storage/storageScope";
 import type { ClassRoster, CsvSessionCandidate } from "../types/app";
 import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext";
 
@@ -26,7 +26,7 @@ vi.mock("../lib/serverApi", () => ({
     createSession: mocks.createSession,
     fetchSchematic: vi.fn(),
 }));
-vi.mock("../lib/rosterPrintUpdates", () => ({
+vi.mock("../lib/api/rosterPrintUpdates", () => ({
     trackUploadedRosters: mocks.trackUploadedRosters,
 }));
 vi.mock("./csv-import/CsvSessionImportModal", () => ({

@@ -70,11 +70,6 @@ export type AttendanceTemplateSections = {
     backFragment: HTMLElement;
 };
 
-export type AttendancePrintPage = {
-    kind: "attendance-front" | "attendance-back" | "schematic-cover" | "blank";
-    element: HTMLElement;
-};
-
 export type AttendanceSchematicCoverOptions = {
     request: import("../../../../shared/pdf/types").SchematicPdfRequest;
     highlightEachInstructor?: boolean;

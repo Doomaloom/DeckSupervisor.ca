@@ -10,7 +10,7 @@ vi.mock("../../../app/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }
 vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ access: { mode: "owner" }, sessionId: "", session: null }) }));
 vi.mock("../../../app/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: state.currentTeamId, currentTeam: { name: "Aquatics" } }) }));
 vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: { key: "fall:2026", label: "Fall 2026" } }) }));
-vi.mock("../../../lib/appNotice", () => ({ showAppNotice: state.showAppNotice }));
+vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: state.showAppNotice }));
 vi.mock("./hooks/useRosterData", () => ({ useRosterData: () => ({ students: [], rosters: [], instructorOptions: [], setStudents: vi.fn() }) }));
 vi.mock("./hooks/useCustomRosters", () => ({ useCustomRosters: () => ({ customRosters: [], saveCustomRosters: vi.fn(), updateCustomRosterLevel: vi.fn() }) }));
 beforeEach(() => { installLocalStorage(); window.sessionStorage.clear(); state.currentTeamId = "team"; vi.clearAllMocks(); });

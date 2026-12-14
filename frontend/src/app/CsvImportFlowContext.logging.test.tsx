@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { getStudentsForDay } from "../lib/storage";
-import { setStorageScope } from "../lib/storageScope";
-import { loadSessions } from "../lib/sessionStorage";
+import { getStudentsForDay } from "../lib/storage/storage";
+import { setStorageScope } from "../lib/storage/storageScope";
+import { loadSessions } from "../lib/storage/sessionStorage";
 import type { ClassRoster, CsvSessionCandidate } from "../types/app";
 import { CsvImportFlowProvider } from "./CsvImportFlowContext";
 
@@ -34,10 +34,10 @@ vi.mock("../lib/serverApi", () => ({
     createSession: mocks.createSession,
     fetchSchematic: mocks.fetchSchematic,
 }));
-vi.mock("../lib/rosterPrintUpdates", () => ({ trackUploadedRosters: mocks.trackUploadedRosters }));
-vi.mock("../lib/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
-vi.mock("../lib/reportCardSync", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("../lib/reportCardSync")>()),
+vi.mock("../lib/api/rosterPrintUpdates", () => ({ trackUploadedRosters: mocks.trackUploadedRosters }));
+vi.mock("../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
+vi.mock("../lib/api/reportCardSync", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../lib/api/reportCardSync")>()),
     syncReportCardsForDay: mocks.syncReportCardsForDay,
 }));
 vi.mock("./csv-import/CsvSessionImportModal", () => ({

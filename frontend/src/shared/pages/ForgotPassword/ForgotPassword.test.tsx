@@ -9,7 +9,7 @@ const api = vi.hoisted(() => ({
     passwordRecoveryStatus: vi.fn(),
     resetRecoveredPassword: vi.fn(),
 }));
-vi.mock("../../../lib/authClient", () => api);
+vi.mock("../../../lib/auth/authClient", () => api);
 beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset());
     api.passwordRecoveryStatus.mockRejectedValue(new Error("expired"));

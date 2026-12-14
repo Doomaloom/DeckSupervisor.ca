@@ -1,11 +1,11 @@
 import curriculum from '../curriculum/results/curriculum.json';
-import type {ResultRecord} from '../../../lib/resultsApi';
+import type {ResultRecord} from '../../../lib/api/results';
 import {toCurrentRecords} from '../curriculum/results/translate';
 import {levelName,levelPassed,type Outcome} from '../curriculum/progression/outcome';
 
-export type CardPage='outside'|'inside';
-export type CardRect={x:number;y:number;w:number;h:number};
-export type CardPoint={page:CardPage;x:number;y:number;highlight?:CardRect};
+type CardPage='outside'|'inside';
+type CardRect={x:number;y:number;w:number;h:number};
+type CardPoint={page:CardPage;x:number;y:number;highlight?:CardRect};
 export type ReportCardMap={
  level:string;images:Record<CardPage,string>;source?:{pdf:string;outsidePage:number;insidePage:number};
  fields:Partial<Record<'participant'|'instructor'|'date'|'session',CardPoint>>;
@@ -26,7 +26,7 @@ const criterionIds=Object.keys(curriculum.criteria as Record<string,string>),ski
 export const levelSkills=(levelId:string)=>skillIds.filter(id=>id.startsWith(`${levelId}:`));
 const skillCriteria=(skillId:string)=>criterionIds.filter(id=>id.startsWith(`${skillId}:`));
 
-export type ReportCardMarks={ticked:Set<string>;completeSkills:Set<string>;levelComplete:boolean};
+type ReportCardMarks={ticked:Set<string>;completeSkills:Set<string>;levelComplete:boolean};
 /**
  * Accepted, nondeleted attempts of the given (current) curriculum version decide the ticks; previous-version attempts
  * count through translation (idempotent for records that were already translated). A criterion is ticked once it was
@@ -56,7 +56,7 @@ const levelKey=(level:string)=>level.toLowerCase().replace(/[^a-z0-9]/g,'');
  * With a `nextLevel` override: its box when the card prints one for that level, otherwise its name written below the card's boxes
  * (one and a half box spacings under the last box, level with the boxes' left edge) and no box ticked. Cards with no boxes print nothing.
  */
-export function nextLevelMark(map:ReportCardMap,levelComplete:boolean,outcome?:Outcome):{box?:ReportCardMap['nextLevel'][number];text?:CardPoint&{level:string;name:string}}{
+function nextLevelMark(map:ReportCardMap,levelComplete:boolean,outcome?:Outcome):{box?:ReportCardMap['nextLevel'][number];text?:CardPoint&{level:string;name:string}}{
  if(!outcome?.nextLevel)return {box:recommendedNextLevel(map,levelPassed(levelComplete,outcome))};
  const box=map.nextLevel.find(o=>levelKey(o.level)===levelKey(outcome.nextLevel!));
  if(box)return {box};
@@ -81,14 +81,14 @@ const at=(p:CardPoint)=>`left:${p.x}%;top:${p.y}%`;
  */
 const linkedTicked=(b:NonNullable<ReportCardMap['extraBoxes']>[number],ticked:Set<string>)=>!!b.ticksWith?.length&&(b.match==='any'?b.ticksWith.some(id=>ticked.has(id)):b.ticksWith.every(id=>ticked.has(id)));
 /** A skill heading stays highlighted until every one of its criteria printed on the card is ticked (or, with none printed, the skill is complete). */
-export function skillAchieved(map:ReportCardMap,skillId:string,marks:ReportCardMarks){
+function skillAchieved(map:ReportCardMap,skillId:string,marks:ReportCardMarks){
  const onCard=Object.keys(map.criteria).filter(id=>id.startsWith(`${skillId}:`));
  return onCard.length?onCard.every(id=>marks.ticked.has(id)):marks.completeSkills.has(skillId);
 }
 /** What a printed card contains. `frontPage` false leaves out the outside page (inside pages only); `checkMarks` false prints no ticks (criteria, linked boxes, next level box or written next level); `highlight` marks what is not achieved yet. The name/instructor/date/session fields always print on the pages that are printed. */
 /** Adjustment for printing onto pre-printed cards: moves each side's marks (mm; right and down are positive) and stretches them across the width about the centre (percent, 100 = none). */
 export type ReportCardAlign={frontX:number;frontY:number;insideX:number;insideY:number;stretch:number};
-export type ReportCardContent={frontPage?:boolean;checkMarks?:boolean;highlight?:boolean;align?:ReportCardAlign};
+type ReportCardContent={frontPage?:boolean;checkMarks?:boolean;highlight?:boolean;align?:ReportCardAlign};
 export function buildReportCardHtml(cards:ReportCardPrint[],{paper,imageBase,title,highlight=false,frontPage=true,checkMarks=true,align}:{paper:ReportCardPaper;imageBase:string;title:string}&ReportCardContent){
  const num=(v:number)=>Number.isFinite(v)?v:0;
  const sheetStyle=(side:CardPage)=>{

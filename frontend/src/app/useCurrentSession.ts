@@ -5,8 +5,8 @@ import {
     getCurrentSessionId,
     loadSessions,
     onCurrentSessionChanged,
-} from "../lib/sessionStorage";
-import { onStorageScopeChanged } from "../lib/storageScope";
+} from "../lib/storage/sessionStorage";
+import { onStorageScopeChanged } from "../lib/storage/storageScope";
 
 export type SessionRecord = {
     id: string;

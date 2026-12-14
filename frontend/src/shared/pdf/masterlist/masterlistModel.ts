@@ -1,6 +1,6 @@
 import type { MasterlistAlphabeticalNameBasis, MasterlistFormatOptions, MasterlistPdfRequest, MasterlistRoster, } from "../types";
 
-export type MasterlistRow =
+type MasterlistRow =
     | { kind: "data"; cells: string[] }
     | { kind: "time" | "course" | "alphabetical"; label: string };
 

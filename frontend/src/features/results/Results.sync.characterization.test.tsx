@@ -1,4 +1,4 @@
-// Characterization tests: pin CURRENT Results read/write sync behaviour against the REAL lib/resultsApi and a mocked global fetch:
+// Characterization tests: pin CURRENT Results read/write sync behaviour against the REAL lib/api/results and a mocked global fetch:
 // per-class reads (order, concurrency, partial failure), receipt handling, attendance taps, refusals, late responses and restarts.
 // Results.audit.test.tsx already pins happy paths, single rejections, rapid taps on one day and conflict resolution; this file
 // pins the edges those leave open. Printing is out of scope here.
@@ -12,13 +12,13 @@ import { classes, session, students } from "../../test/deviceExportFixtures";
 import { buildCourses, type ExportCourse } from "../decksupervisor/DeviceExport/services/exportPackage";
 import { courseSourceId, studentMatchKey } from "../decksupervisor/DeviceExport/services/resultRegistry";
 import { installLocalStorage } from "../../test/storage";
-import { setStorageScope } from "../../lib/storageScope";
-import type { ResultRecord, ResultRegistry, Results } from "../../lib/resultsApi";
+import { setStorageScope } from "../../lib/storage/storageScope";
+import type { ResultRecord, ResultRegistry, Results } from "../../lib/api/results";
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn() }));
 vi.mock("../decksupervisor/DeviceExport/services/loadExportCourses", () => ({ loadExportCourses: mocks.roster }));
 
-// Literal user-facing texts, written out here on purpose (not imported from lib/resultsApi).
+// Literal user-facing texts, written out here on purpose (not imported from lib/api/results).
 const UNAVAILABLE = "Results could not be reached right now. Try again in a moment.";
 const FORBIDDEN = "You do not have access to results for this session. If you teach in it, results appear after your supervisor exports its classes to a tablet.";
 const EXPIRED = "Your sign-in has expired. Sign in again.";

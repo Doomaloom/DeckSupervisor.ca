@@ -6,9 +6,9 @@ import {buildCourses,buildPackage,newRegistry,type ExportCourse,type ExportRegis
 import {loadRegistry,saveRegistry} from './exportStorage';
 import {session,classes,students} from '../../../../test/deviceExportFixtures';
 import {installLocalStorage} from '../../../../test/storage';
-import {setStorageScope} from '../../../../lib/storageScope';
+import {setStorageScope} from '../../../../lib/storage/storageScope';
 const mocks=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),classes:vi.fn()}));
-vi.mock('../../../../lib/resultsApi',()=>({fetchResultRegistry:mocks.get,putResultRegistry:mocks.put,fetchResultClasses:mocks.classes}));
+vi.mock('../../../../lib/api/results',()=>({fetchResultRegistry:mocks.get,putResultRegistry:mocks.put,fetchResultClasses:mocks.classes}));
 let courses:ExportCourse[],a:ExportCourse,b:ExportCourse;
 const A=courseSourceId(session.id,'004201'),B=courseSourceId(session.id,'004203');
 beforeEach(()=>{vi.stubGlobal('crypto',webcrypto);installLocalStorage();localStorage.clear();setStorageScope('registry-audit');courses=buildCourses(session,classes,students);a=courses.find(c=>c.code==='004201')!;b=courses.find(c=>c.code==='004203')!;mocks.get.mockReset().mockResolvedValue(null);mocks.put.mockReset().mockResolvedValue({});mocks.classes.mockReset().mockResolvedValue({classes:courses.map(c=>({id:`class-${c.code}`,code:c.code,instructorId:`instructor-${c.instructor}`}))});});

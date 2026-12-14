@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // the mobile menu (open/close/Escape/focus/closing on navigation), the popout shell contents, the profile-completion
 // prompt and the notice banner rendering.
 // Mocked boundaries: the auth context value (useAuth) and global fetch. Everything else is real.
-import { showAppNotice } from "../../lib/appNotice";
+import { showAppNotice } from "../../lib/browser/appNotice";
 import { auth, type AuthValue, authState, installFetch, mockedUseAuth, renderShell } from "./__fixtures__/layoutShell";
 
 vi.mock("../AuthContext", () => ({ useAuth: () => mockedUseAuth() }));

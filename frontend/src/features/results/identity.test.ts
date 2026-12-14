@@ -4,7 +4,7 @@ import {resolveLocalIdentities,localNamesFromPackage} from './identity';
 import {studentMatchKey,courseSourceId} from '../decksupervisor/DeviceExport/services/resultRegistry';
 import {buildCourses} from '../decksupervisor/DeviceExport/services/exportPackage';
 import {session,classes,students} from '../../test/deviceExportFixtures';
-import type {ResultRegistry} from '../../lib/resultsApi';
+import type {ResultRegistry} from '../../lib/api/results';
 beforeEach(()=>vi.stubGlobal('crypto',webcrypto));
 it('recovers unchanged IDs and requires review for spelling/contact changes, duplicates and transfers',async()=>{
  const courses=buildCourses(session,classes,students),c=courses[0],person=c.students[0],sourceId=courseSourceId(session.id,c.code),matchKey=await studentMatchKey(sourceId,person);

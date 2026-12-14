@@ -4,14 +4,14 @@ import { useAuth } from "../../../app/AuthContext";
 
 import { acceptTeamInvite, declineTeamInvite, fetchAccountData, } from "../../../lib/serverApi";
 
-export type InviteEntry = {
+type InviteEntry = {
     id: string;
     team_id: string;
     status: string;
     teams?: { name: string } | null;
 };
 
-export type MembershipEntry = {
+type MembershipEntry = {
     team_id: string;
     role: string;
     teams?: { name: string } | null;
