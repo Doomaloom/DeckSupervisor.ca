@@ -6,7 +6,7 @@ import {
     locationToKey,
     normalizeLocation,
     normalizeLocationMatch,
-} from "./useFullTimeSchematicView";
+} from "../utils/fullTimeSchematicSessions";
 
 const student = (
     code: string,
