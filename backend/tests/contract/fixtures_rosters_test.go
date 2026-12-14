@@ -246,12 +246,16 @@ func TestRostersSchematicMakerSpillsToDisk(t *testing.T) {
 			{"threshold_plus_1", threshold + 1, true},
 		} {
 			t.Run(c.name, func(t *testing.T) {
-				target := StartCurrentTarget(t, NewFake(t))
 				spill := filepath.Join(t.TempDir(), "spill")
 				if err := os.Mkdir(spill, 0o755); err != nil {
 					t.Fatal(err)
 				}
-				t.Setenv("TMPDIR", spill) // read by the handler on every request
+				fake := NewFake(t)
+				fake.Overrides = map[string]string{"TMPDIR": spill} // the server's temporary directory
+				target := tg.Factory(t, fake)
+				if target.TempDir() != spill {
+					t.Fatalf("target reports temp dir %q, want %q", target.TempDir(), spill)
+				}
 				csv := rsPaddedCSV(c.fileBytes)
 				full := rsMultipart(rsCSVFile(csv))
 				cut := strings.Index(full, csv) + len(csv) // everything up to the end of the file bytes
@@ -284,6 +288,9 @@ func TestRostersSchematicMakerSpillsToDisk(t *testing.T) {
 				req.Header.Set("Content-Type", "multipart/form-data; boundary="+rsBoundary)
 				resp, err := newClient(nil).Do(req)
 				if err != nil {
+					if strings.Contains(err.Error(), "temp files while the upload was open") {
+						globalFrozen.fatal(t, "TestRostersSchematicMakerSpillsToDisk", tg.Name, "%v", err)
+					}
 					t.Fatal(err)
 				}
 				io.Copy(io.Discard, resp.Body)
@@ -302,7 +309,7 @@ func TestRostersSchematicMakerSpillsToDisk(t *testing.T) {
 					wantLeft = 1
 				}
 				if len(left) != wantLeft {
-					t.Fatalf("%d temporary file(s) left behind after the request, want %d", len(left), wantLeft)
+					globalFrozen.fatal(t, "TestRostersSchematicMakerSpillsToDisk", tg.Name, "%d temporary file(s) left behind after the request, want %d", len(left), wantLeft)
 				}
 			})
 		}
@@ -333,10 +340,10 @@ func TestRostersJSONNullBodyAbortsConnection(t *testing.T) {
 				if err == nil {
 					raw, _ := io.ReadAll(resp.Body)
 					resp.Body.Close()
-					t.Fatalf("want a transport error (handler panic), got status %d body %q", resp.StatusCode, raw)
+					globalFrozen.fatal(t, "TestRostersJSONNullBodyAbortsConnection", tg.Name, "want a transport error (handler panic), got status %d body %q", resp.StatusCode, raw)
 				}
 				if !strings.Contains(err.Error(), "EOF") {
-					t.Fatalf("want an EOF transport error, got %v", err)
+					globalFrozen.fatal(t, "TestRostersJSONNullBodyAbortsConnection", tg.Name, "want an EOF transport error, got %v", err)
 				}
 				ops := fake.Ops()
 				want := UpstreamOp{Method: "GET", Path: "/auth/v1/user", APIKey: "anon", Bearer: "user"}

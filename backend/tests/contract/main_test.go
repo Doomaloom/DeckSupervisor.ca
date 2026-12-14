@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"testing"
@@ -16,6 +17,17 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "contract suite:", err)
 		os.Exit(2)
 	}
+	mode, err := parseFrozenMode(os.Getenv("CONTRACT_FROZEN_DEFECTS"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "contract suite:", err)
+		os.Exit(2)
+	}
+	entries, err := readFrozenEntries()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "contract suite: frozen defect registry:", err)
+		os.Exit(2)
+	}
+	globalFrozen = newFrozenCtx(mode, false, entries)
 	dir, err := os.MkdirTemp("", "contract-suite-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "contract suite: cannot create temporary directory:", err)
@@ -24,6 +36,14 @@ func TestMain(m *testing.M) {
 	os.Setenv("TMPDIR", dir)
 	suiteDir = dir
 	code := m.Run()
+	if mode == frozenReport {
+		globalFrozen.writeSummary(os.Stdout)
+		if path := os.Getenv("CONTRACT_FROZEN_REPORT"); path != "" {
+			var buf bytes.Buffer
+			globalFrozen.writeSummary(&buf)
+			_ = os.WriteFile(path, buf.Bytes(), 0o644)
+		}
+	}
 	os.RemoveAll(dir)
 	os.Exit(code)
 }

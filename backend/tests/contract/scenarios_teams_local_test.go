@@ -149,7 +149,13 @@ func checkTeamsByID(t *testing.T, run int, body []byte, want map[string]string) 
 // session lookup is the only upstream call. (PATCH /api/teams/{id} with the
 // same body does not panic; see teams_update_json_null_forwarded.)
 func TestTeamsCreateJSONNullBodyAbortsConnection(t *testing.T) {
-	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+	forEachTarget(t, func(t *testing.T, tg targetSpec) { teamsCreateNullBody(t, tg, globalFrozen) })
+}
+
+// teamsCreateNullBody is the body of the test above; the report-mode controls
+// run it against a mutant with a soft context.
+func teamsCreateNullBody(t *testing.T, tg targetSpec, fz *frozenCtx) {
+	{
 		vars := tmVars()
 		fake := NewFake(t)
 		tmNewWorld(vars).install(fake)
@@ -164,15 +170,15 @@ func TestTeamsCreateJSONNullBodyAbortsConnection(t *testing.T) {
 		if err == nil {
 			raw, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
-			t.Fatalf("want a transport error (handler panic), got status %d body %q", resp.StatusCode, raw)
+			fz.fatal(t, "TestTeamsCreateJSONNullBodyAbortsConnection", tg.Name, "want a transport error (handler panic), got status %d body %q", resp.StatusCode, raw)
 		}
 		if !strings.Contains(err.Error(), "EOF") {
-			t.Fatalf("want an EOF transport error, got %v", err)
+			fz.fatal(t, "TestTeamsCreateJSONNullBodyAbortsConnection", tg.Name, "want an EOF transport error, got %v", err)
 		}
 		ops := fake.Ops()
 		want := []UpstreamOp{{Method: "GET", Path: "/auth/v1/user", APIKey: "anon", Bearer: "user"}}
 		if len(ops) != 1 || ops[0] != want[0] {
 			t.Fatalf("upstream calls = %v, want only the session lookup", fmt.Sprint(ops))
 		}
-	})
+	}
 }

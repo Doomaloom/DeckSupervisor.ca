@@ -391,7 +391,7 @@ func TestSessionsNullBodyAbortsConnection(t *testing.T) {
 				resp, err := newClient(nil).Do(req)
 				if err == nil {
 					resp.Body.Close()
-					t.Fatalf("got status %d, want the connection to be closed without a response", resp.StatusCode)
+					globalFrozen.fatal(t, "TestSessionsNullBodyAbortsConnection", tg.Name, "got status %d, want the connection to be closed without a response", resp.StatusCode)
 				}
 				var got []string
 				for _, op := range fake.Ops() {

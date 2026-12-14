@@ -208,7 +208,9 @@ func TestPlannerPaddedParticipantIDDropsConnection(t *testing.T) {
 		for _, tc := range cases {
 			status, _, err := p.do("POST", "/api/planner-shares/"+code+"/"+tc.route, tc.body)
 			if err == nil {
-				t.Errorf("%s: got status %d, want a dropped connection (handler panics)", tc.route, status)
+				if globalFrozen.nonfatal(t, "TestPlannerPaddedParticipantIDDropsConnection", tg.Name, "%s: got status %d, want a dropped connection (handler panics)", tc.route, status) {
+					continue // the checks below describe the defective flow
+				}
 			}
 			// The write is applied before the handler panics: the version moves.
 			room := p.must("GET", "/api/planner-shares/"+code+"?participantId="+host, "", 200)
@@ -223,7 +225,7 @@ func TestPlannerPaddedParticipantIDDropsConnection(t *testing.T) {
 		}
 		status, _, err := p.do("GET", "/api/planner-shares/"+code+"?participantId="+strings.ReplaceAll(padded, " ", "%20"), "")
 		if err == nil {
-			t.Errorf("GET: got status %d, want a dropped connection", status)
+			globalFrozen.nonfatal(t, "TestPlannerPaddedParticipantIDDropsConnection", tg.Name, "GET: got status %d, want a dropped connection", status)
 		}
 	})
 }

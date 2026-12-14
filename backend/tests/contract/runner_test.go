@@ -221,14 +221,7 @@ func TestScenarios(t *testing.T) {
 		for _, s := range scenarios() {
 			s := s
 			t.Run(s.Name, func(t *testing.T) {
-				want, err := loadGolden(s)
-				if err != nil {
-					t.Fatal(err)
-				}
-				got, window, vars := runScenario(t, tg.Factory, s)
-				for _, diff := range Compare(want, Ctx{Vars: vars, Rules: s.Rules, Window: window}, got) {
-					t.Errorf("%s", diff)
-				}
+				globalFrozen.judgeScenario(t, tg.Name, s.Name, scenarioDiffs(t, tg.Factory, s))
 			})
 		}
 	})
