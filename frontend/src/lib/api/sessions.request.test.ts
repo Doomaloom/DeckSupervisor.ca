@@ -58,9 +58,15 @@ describe("writes", () => {
         expect(writes).toEqual([kind]);
     });
 
-    it("a refused write notifies nobody and keeps its error text", async () => {
+    it.each([
+        ["createSession", () => createSession({ a: 1 })],
+        ["updateSession", () => updateSession(S, {})],
+        ["deleteSession", () => deleteSession(S)],
+        ["createSessionShare", () => createSessionShare({ session_id: S })],
+        ["upsertSchematic", () => upsertSchematic(S, { codes: [], instructors: [] })],
+    ])("%s: a refused write notifies nobody and keeps its error text", async (_name, call) => {
         fetchMock.mockResolvedValueOnce(new Response("Forbidden\nnot yours", { status: 403 }));
-        await expect(updateSession(S, {})).rejects.toThrow("Forbidden\nnot yours");
+        await expect(call()).rejects.toThrow("Forbidden\nnot yours");
         expect(writes).toEqual([]);
     });
 

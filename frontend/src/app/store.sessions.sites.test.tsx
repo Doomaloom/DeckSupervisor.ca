@@ -2,7 +2,6 @@
 // the same team and session id, so nothing else makes the effect re-run). The read of A is in flight when B signs in.
 // Expected: the superseded read is ignored (no log, no error text), the loading flag clears, nothing of A is shown, and
 // the site reads again for B. Real providers, auth client and bridge against a synthetic backend; UUID ids.
-import React from "react";
 import { act, render, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -197,5 +196,16 @@ describe("list and instructor sites", () => {
         expect(handles.m.form.instructorLoadError ?? "").toBe("");
         expect(JSON.stringify(handles.m.form.editInstructors)).not.toContain("Zelda A");
         expect(superseded()).toEqual([]);
+    });
+});
+
+describe("owned sessions of the manage form", () => {
+    it("the mine read is awaited: an overlapping owned session produces the overlap warning", async () => {
+        const OTHER = "00000000-0000-4000-8000-0000000000b9";
+        backend.fake.route("GET /api/sessions/mine", () => jsonResponse({ sessions: [sessionRow("A"), { ...sessionRow("A"), id: OTHER }] }));
+        backend.fake.route(`GET /api/sessions/current/${SESSION}`, () => jsonResponse({ session: sessionRow("A"), access: { mode: "owner", allowRosterEdits: true } }));
+        backend.fake.route(`GET /api/sessions/${SESSION}/instructors`, () => jsonResponse({ instructors: [] }));
+        await mount("m", useManageSessionsLogic);
+        await waitFor(() => expect(handles.m.form.overlapWarning).not.toBe(""));
     });
 });

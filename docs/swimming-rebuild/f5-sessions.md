@@ -34,8 +34,9 @@ Identity (key) of a read: `[generation, user id (lower case), kind, ...scoping a
 
 Term and day do not change any of these requests, so they are not in a key (the team-term and day selections only choose which team or session id is asked).
 
-- Only concurrent reads are shared. When the answer arrived the entry is gone, so each mount, navigation or reselection still makes a fresh read and the server's access check runs again exactly as before (this is also how dated sharing is rechecked: see below).
-- Late answers: the sweeper (`registerIdentitySweeper`, run by the identity middleware on every real identity change) clears the map and bumps an epoch; an answer or failure of a read started before that is delivered to nobody. Each caller also keeps its own `active` flag for session or argument changes.
+- Only concurrent reads are shared. When the answer arrived the entry is gone, so each mount, navigation or reselection still makes a fresh read and the server's access check runs again exactly as before.
+- Late answers: the sweeper (`registerIdentitySweeper`, run by the identity middleware on every real identity change) clears the map and bumps an epoch; an answer or failure of a read started before that is never delivered: its waiting callers get one fixed `SupersededReadError` (message `superseded`, no server text). Every call site ignores it without log or message, clears its loading flag and the old account's rows, and re-runs for the new identity (the identity generation is in the dependency lists of the team and schematic effects; the list hooks drop another account's rows when the next read starts). Each caller also keeps its own `active` flag for session or argument changes.
+- One convention for the user id: the scope's user id is the auth client's current user (the account the cookie belongs to), else the id the caller passed, else empty. The key lower-cases it, so identical reads from different consumers share one request (test `sessionsScope.test.tsx`). Request counts change only by falling for concurrent identical reads; after an identity change the team and schematic sites read once more for the new identity (before, a superseded read left them waiting).
 - Every caller receives its own copy (`structuredClone`), so a screen mutating its rows cannot change another's.
 - Write epoch: `lib/sessionDataEvents.ts` is a dependency-free notifier. `createSession`, `updateSession`, `deleteSession`, `createSessionShare` and `upsertSchematic` call it after a SUCCESSFUL write (a refused write never notifies; a throwing listener cannot fail a write that succeeded). The loader bumps its write epoch, so a read started after the write never joins an answer that may predate it; readers already waiting still get their answer. The requests are byte-identical (pinned) and no export was added to `serverApi` (its export list is pinned by a test).
 - `useSessionLoaderScope(userId?)` (`state/api/sessionsScope.ts`) gives the effect a stable getter for the scope. The identity generation is deliberately NOT an effect dependency: an identity change alone must never start a read, the auth context catches up a moment later and its own change does.
@@ -60,7 +61,9 @@ Term and day do not change any of these requests, so they are not in a key (the 
 
 ## Date boundary (fake clock, preserved exactly)
 
-Characterized before any change (`useCurrentSession.loader.characterization.test.tsx`, last describe): with a shared session open and the Toronto date rolling over (23:59:30 to 00:00:30, ten minutes of fake time), the frontend makes no request and the screen keeps `mode: "shared"` and `shareDate`. The next read (a same-id reselection, a scope event, a remount) asks the server again and shows the refusal. There is no timer in the app and none was added. The new loader keeps that: the share date is part of the identity of a current-session and shared-today read, and entries live only while in flight (unit-tested around 23:59:59 / 00:00:01 Toronto).
+Characterized before any change (`useCurrentSession.loader.characterization.test.tsx`, last describe): with a shared session open and the Toronto date rolling over (23:59:30 to 00:00:30, ten minutes of fake time), the frontend makes no request and the screen keeps `mode: "shared"` and `shareDate`. The next read (a same-id reselection, a scope event, a remount) asks the server again and shows the refusal. There is no timer in the app and none was added. The new loader keeps that: the share date is part of the identity of a current-session and shared-today read, and entries live only while in flight (unit-tested around 23:59:59 / 00:00:01 Toronto and across the UTC midnight).
+
+**The plan's "Recheck access at date boundaries" is NOT implemented.** No timer exists today and none was added. The share date is only part of the key, so the next read after the boundary is a new read; nothing triggers that read by itself.
 
 ## Request counts, before and after (network level, real providers)
 
@@ -162,4 +165,9 @@ Log: `evidence/m3-f5-sessions/planted-faults.log`.
 - The refresh trigger is the facade's counter, not the store's revision (reason above).
 - Team sessions and a few other readers pass an empty user id: the generation already separates accounts in the app; without a store (fixtures) generation is 0.
 - Writers were not moved (reason above). The prefetch builder was not changed (reason above).
-- A stale in-flight answer never settles for the old identity's callers (they are unmounted or re-run); that is deliberate, a rejection would run their error paths.
+- A superseded read rejects with the fixed sentinel (review change; the first version never settled, which could leave a mounted loading flag stuck).
+
+## Notes for later steps
+
+- `MarkReportCardModal.test.tsx` is a further load-sensitive file (it can time out when the machine is busy), next to `Results.audit`, `Results.sync.characterization`, `isolation` and `InstructorSessionContext.characterization`.
+- The two shared loaders (this one and the teams branch's `accountLoader.ts`) are to be folded into one module by a later consolidation step. At that point `useManageSessionForm`'s direct `fetchCurrentTeams()` moves to the teams loader. Neither is done here.

@@ -93,6 +93,30 @@ describe("identity of a read", () => {
         expect([m.schematic, m.instructors, m.mine].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
     });
 
+    it("the instructors read is keyed by the session id", () => {
+        m.instructors.mockImplementation(() => new Promise(() => {}));
+        void loadSessionInstructors(scope, S1);
+        void loadSessionInstructors(scope, S2);
+        expect(m.instructors.mock.calls).toEqual([[S1], [S2]]);
+    });
+
+    it("the share date is the TORONTO date, not the UTC date (current session and shared today)", () => {
+        m.current.mockImplementation(() => new Promise(() => {}));
+        m.shared.mockImplementation(() => new Promise(() => {}));
+        // 22:00 and 23:30 Toronto on Dec 15 are Dec 16 in UTC after 05:00Z... here both UTC instants are Dec 16 and Dec 16: same Toronto day
+        vi.setSystemTime(new Date("2026-12-15T23:30:00Z")); // 18:30 Toronto, Dec 15
+        void loadCurrentSession(scope, S1);
+        void loadSharedSessionsToday(scope);
+        vi.setSystemTime(new Date("2026-12-16T04:30:00Z")); // 23:30 Toronto, Dec 15 (UTC date changed, Toronto did not)
+        void loadCurrentSession(scope, S1);
+        void loadSharedSessionsToday(scope);
+        expect([m.current.mock.calls.length, m.shared.mock.calls.length]).toEqual([1, 1]);
+        vi.setSystemTime(new Date("2026-12-16T05:00:01Z")); // 00:00 Toronto, Dec 16
+        void loadCurrentSession(scope, S1);
+        void loadSharedSessionsToday(scope);
+        expect([m.current.mock.calls.length, m.shared.mock.calls.length]).toEqual([2, 2]);
+    });
+
     it("the kinds do not share a key", () => {
         m.current.mockImplementation(() => new Promise(() => {}));
         m.schematic.mockImplementation(() => new Promise(() => {}));
