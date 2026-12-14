@@ -429,7 +429,9 @@ describe("second review: planted-fault guards", () => {
             () => "ok",
             (e: { code: string }) => e.code,
         );
-        await flush(); // sealed, write in flight
+        // real WebCrypto finishes on the event loop, not in microtasks: wait until the write is held
+        for (let i = 0; i < 400 && b.idb.putsWaiting === 0; i++) await new Promise((resolve) => setTimeout(resolve, 2));
+        expect(b.idb.putsWaiting).toBe(1);
         await t.workspace.signOut();
         b.idb.putGate = null;
         release();

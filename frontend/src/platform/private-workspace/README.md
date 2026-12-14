@@ -127,7 +127,7 @@ Citations are `file:line` in this tree. Test names are `file > name` under this 
 - Timestamps: createdAt/expiresAt are plaintext in the record and are inside the associated data. They are never reused for a re-seal unless proven by an
   authenticated decrypt (or written by this page); a record whose stored life exceeds the purpose limit is purged as tampered. A re-seal clamps expiry to
   created + the purpose limit and to the key's expiry.
-- Identifiers (work, edit, handoff, account) must be a UUID, or hex / base64url of exactly 128, 192 or 256 bits. That is a FORMAT check: it refuses names,
+- Identifiers (work, edit, handoff, account): this is a FORMAT CHECK ONLY. Callers must generate identifiers randomly; a name-like string of exactly 22, 32 or 43 allowed characters (for example `AveryAdamsAveryAdamsAv`, 22 characters) passes. Allowed: a UUID, or hex / base64url of exactly 128, 192 or 256 bits. That is a FORMAT check: it refuses names,
   addresses and short text, but it cannot prove an identifier is random. Callers must generate them randomly.
 - The coverage / permission cap survives a lock; `signOut` and `switchScope` clear it.
 - The persisted wall-clock mark is refreshed at most once a minute from `noteActivity` and from every deadline check.
@@ -156,3 +156,11 @@ Lifecycle `resume` event; Safari, Firefox and mobile behaviour of Web Locks and 
   sizes of retained pending edits, and the plaintext of anything currently unlocked in memory. They cannot read locked data without a key from the server.
 - Anyone with devtools can delete retained pending edits (or a roster); this is a loss, not a disclosure, and recovery is by reimport.
 - The associated data and the clock design are this library's own choices (see the table), not statements in the privacy document.
+- The presence lock `cob-private-workspace:live:<accountId>` puts the account ID in a lock name, so same-origin code can read it through `navigator.locks.query()`
+  (same exposure as the account ID stored in clear in the database). A `lock()` does NOT release the presence lock (a locked-but-open tab keeps its roster safe
+  from other scopes' sweeps; pinned by `review` "N10"); sign-out, scope switch and dispose release it ("N6").
+- Residual: a foreign, non-expired roster is not tracked by a timer in another scope's tab. In a long-running other-scope tab it is removed by that scope's
+  next startup sweep, by its owner's sign-out, or by its owner's own expiry timer, not exactly at expiry. It is unreadable meanwhile. A timer was not added:
+  a different scope cannot authenticate the record's timestamps, so acting on them from there would be trusting unauthenticated metadata.
+- Residual: a sibling tab's in-flight write that lands after another tab's sign-out scan persists as ciphertext until its expiry (the writing tab's own
+  sign-out guard deletes it only when that tab signs out; the next startup sweep of the owning account does not remove a live own roster).

@@ -21,6 +21,8 @@ export class FakeIndexedDbBackend {
     metaPutFault = false;
     /** When set, writes to the records store wait for it: holds a write "in flight". */
     putGate: Promise<void> | null = null;
+    /** Record writes currently held by `putGate`. */
+    putsWaiting = 0;
     /** Connections opened and not closed: a leak shows up here. */
     liveConnections = 0;
     private readonly handles: Array<{ onversionchange?: (() => void) | null; onclose?: (() => void) | null }> = [];
@@ -164,7 +166,10 @@ class FakeTransaction {
             const request = new FakeRequest<T>();
             this.pending++;
             const gate = write && name === "records" && this.backend.putGate ? this.backend.putGate : Promise.resolve();
+            const held = write && name === "records" && this.backend.putGate;
+            if (held) this.backend.putsWaiting++;
             void gate.then(() => {
+                if (held) this.backend.putsWaiting--;
                 if (write && this.mode !== "readwrite") {
                     request.error = { name: "ReadOnlyError" };
                     this.fail(request.error, request);
