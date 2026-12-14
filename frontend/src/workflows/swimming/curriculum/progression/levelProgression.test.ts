@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import curriculum from '../results/curriculum.json';
-import { LEGACY_ATTENDANCE_TEMPLATE_KEYS } from '../../../../shared/attendance-print/templateRegistry';
+import { LEGACY_ATTENDANCE_TEMPLATE_KEYS } from '../../print/attendance/templateRegistry';
 import { levelCode, levelComplete, levelResult, NEXT_LEVEL } from './levelProgression';
 
 const skillsOf = (level: string) => Object.keys(curriculum.skills as Record<string, string>).filter(id => id.startsWith(`${level}:`));

@@ -2,13 +2,13 @@ import {useEffect,useMemo,useRef,useState,type KeyboardEvent,type MutableRefObje
 import {ChevronLeftIcon,ChevronRightIcon,XMarkIcon} from '@heroicons/react/24/outline';
 import {ActionButton,Notice} from '../../general-components';
 import type {ResultRecord} from '../../lib/resultsApi';
-import {reportCardMap} from '../../shared/report-cards/reportCards';
+import {reportCardMap} from '../../workflows/swimming/report-cards/reportCards';
 import {criterionNameFor,skillNameFor,successfulByCurrentSkill} from '../../workflows/swimming/curriculum/results/translate';
 import type {FixContext} from './oddities';
 import {currentCardTicks,levelCriteria,planCardMarks,type CardMarkPlan} from './cardMarking';
 import {AttendanceDays,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
 import {levelName,outcomeLevels,outcomeOf,planOutcome,recommendedLevel,sameOutcome,type Outcome} from './outcomes';
-import {selectClass} from '../decksupervisor/Rosters/constants';
+import {selectClass} from '../../shared/components/formStyles';
 
 const boxClass='h-5 w-5 shrink-0';
 const rowClass='flex min-h-11 items-start gap-2 rounded-lg px-2 py-1 text-sm';

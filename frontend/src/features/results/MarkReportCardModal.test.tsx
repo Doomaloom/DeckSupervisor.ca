@@ -2,7 +2,7 @@ import {fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe,expect,it,vi} from 'vitest';
 const mocks=vi.hoisted(()=>({unmapped:[] as {criterionId:string;reason:string}[]}));
-vi.mock('../../shared/report-cards/reportCards',async original=>{const real=await original<typeof import('../../shared/report-cards/reportCards')>();
+vi.mock('../../workflows/swimming/report-cards/reportCards',async original=>{const real=await original<typeof import('../../workflows/swimming/report-cards/reportCards')>();
  return {...real,reportCardMap:(id:string)=>{const map=real.reportCardMap(id);return map?{...map,unmapped:mocks.unmapped}:map;}};});
 import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {MarkReportCardModal,type MarkNav,type MarkReportCardModalProps} from './MarkReportCardModal';

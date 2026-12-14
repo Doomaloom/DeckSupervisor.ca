@@ -44,7 +44,7 @@ vi.mock("./services/printApi", () => ({
     fetchBlankPdf: h.blank,
 }));
 vi.mock("../../../shared/pdf", () => ({ mergePdfs: h.merge }));
-vi.mock("../../../shared/attendance-print/printAttendanceHtml", () => ({ printAttendanceHtml: h.attendance }));
+vi.mock("../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: h.attendance }));
 
 type FakePopup = ReturnType<typeof makePopup>;
 const popups: FakePopup[] = [];

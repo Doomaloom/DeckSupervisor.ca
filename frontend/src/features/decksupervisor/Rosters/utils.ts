@@ -2,7 +2,7 @@ import { extractStartTime } from "../../../lib/time";
 import { formatLevelName } from "../../../shared/levels/formatLevelName";
 import { sanitizeLevel } from "../../../shared/levels/sanitizeLevel";
 import type { CustomRoster, Student } from "../../../types/app";
-import { LEGACY_ATTENDANCE_TEMPLATE_KEYS } from "../../../shared/attendance-print/templateRegistry";
+import { LEGACY_ATTENDANCE_TEMPLATE_KEYS } from "../../../workflows/swimming/print/attendance/templateRegistry";
 import type { RosterGroup, RosterListItem } from "./types";
 export { sanitizeLevel } from "../../../shared/levels/sanitizeLevel";
 

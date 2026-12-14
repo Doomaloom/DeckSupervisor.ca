@@ -70,7 +70,7 @@ dates continue on another sheet, whose slots number on from `[Day 15]`.
 The current catalog's OR skills remain single assessment skills; separate
 required components are never added together to invent extra earned checks.
 
-Run `npm run test:run -- src/shared/attendance-print` and
+Run `npm run test:run -- src/workflows/swimming/print/attendance` and
 `npm run test:attendance-html-visual -- completed-all`. The latter produces
 synthetic PDFs for every assessable level and a 20-swimmer class; `completed-paired` is a mixed class
 (compare it with the blank `paired` fixture).

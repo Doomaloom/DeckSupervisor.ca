@@ -6,8 +6,8 @@ import PrintUpdatesModal from "./PrintUpdatesModal.component";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), resolve: vi.fn(), load: vi.fn(), open: vi.fn(), print: vi.fn() }));
 vi.mock("../../../../lib/serverApi", () => ({ fetchRosterPrintUpdates: mocks.fetch, resolveRosterPrintUpdates: mocks.resolve }));
 vi.mock("../../../../lib/rosterPrintUpdates", () => ({ loadUploadedPrintRosters: mocks.load }));
-vi.mock("../../../../shared/attendance-print/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.open }));
-vi.mock("../../../../shared/attendance-print/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
+vi.mock("../../../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.open }));
+vi.mock("../../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
 
 const update: RosterPrintUpdate = { code: "A", roster_hash: "hash-a", revision: "revision-a", changed_at: "2026-10-08T12:00:00Z" };
 const snapshot: UploadedPrintRoster = {

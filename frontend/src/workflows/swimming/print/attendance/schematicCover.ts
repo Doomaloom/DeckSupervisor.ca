@@ -1,5 +1,5 @@
-import { buildSchematicMatrix, effectiveSchematicScale, formatSchematicTime, } from "../pdf/schematic/schematicModel";
-import type { SchematicPdfRequest } from "../pdf/types";
+import { buildSchematicMatrix, effectiveSchematicScale, formatSchematicTime, } from "../../../../shared/pdf/schematic/schematicModel";
+import type { SchematicPdfRequest } from "../../../../shared/pdf/types";
 
 function element(
     document: Document,

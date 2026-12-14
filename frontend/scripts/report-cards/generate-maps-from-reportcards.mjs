@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Rebuilds src/shared/report-cards/maps/<Level>.json from rec-tablet's report card transcriptions.
+// Rebuilds src/workflows/swimming/report-cards/maps/<Level>.json from rec-tablet's report card transcriptions.
 // Usage: node scripts/report-cards/generate-maps-from-reportcards.mjs [path/to/rec-tablet/src/workflows/swimming/curriculum/reportcards]
 // Keeps level, images, source, fields and nextLevel from the existing map; criteria, extraBoxes and skills come
 // from the transcription (new subskill/skill ids); unmapped is always empty.
@@ -11,7 +11,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
-const mapsDir=path.resolve(here,'../../src/shared/report-cards/maps');
+const mapsDir=path.resolve(here,'../../src/workflows/swimming/report-cards/maps');
 const cardsDir=path.resolve(process.argv[2]??path.resolve(here,'../../../../rec-tablet/src/workflows/swimming/curriculum/reportcards'));
 if(!fs.existsSync(cardsDir)){console.error(`Transcriptions not found: ${cardsDir}`);process.exit(1);}
 

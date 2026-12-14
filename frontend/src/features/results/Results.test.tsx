@@ -6,7 +6,7 @@ import {ResultsView} from './Results.component';
 import {session} from '../decksupervisor/DeviceExport/fixtures';
 import {installLocalStorage} from '../../test/storage';
 import {getScopedKey,setStorageScope} from '../../lib/storageScope';
-import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../shared/attendance-print/completedAttendance';
+import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../workflows/swimming/print/attendance/completedAttendance';
 const mocks=vi.hoisted(()=>({registry:vi.fn(),results:vi.fn(),grants:vi.fn(),submit:vi.fn(),resolve:vi.fn(),revoke:vi.fn(),roster:vi.fn()}));
 vi.mock('../../lib/resultsApi',async original=>({...await original<typeof import('../../lib/resultsApi')>(),fetchResultRegistry:mocks.registry,fetchResults:mocks.results,fetchResultGrants:mocks.grants,submitResult:mocks.submit,resolveResultConflict:mocks.resolve,revokeResultGrant:mocks.revoke}));
 vi.mock('../decksupervisor/DeviceExport/services/loadExportCourses',()=>({loadExportCourses:mocks.roster}));

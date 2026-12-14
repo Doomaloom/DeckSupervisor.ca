@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useCurrentSession } from "../../../../app/useCurrentSession";
 import { showAppNotice } from "../../../../lib/appNotice";
-import { openAttendancePrintWindow } from "../../../../shared/attendance-print/openAttendancePrintWindow";
+import { openAttendancePrintWindow } from "../../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 import { formatSessionDisplayName } from "../../../../shared/session/sessionLabels";
 import type { RosterGroup } from "../types";
 import { buildAttendancePrintItems } from "../utils";
@@ -40,7 +40,7 @@ export function useRosterPrint() {
 
         try {
             const { printAttendanceHtml } = await import(
-                "../../../../shared/attendance-print/printAttendanceHtml"
+                "../../../../workflows/swimming/print/attendance/printAttendanceHtml"
             );
             const jobLabel = `Attendance - ${roster.serviceName || roster.code || "Roster"
                 }`;

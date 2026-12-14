@@ -1,8 +1,8 @@
 import { buildLessonPlanMarkingDocument } from "./buildLessonPlanMarkingDocument";
 import { prepareSkillMarkingLayout } from "./prepareSkillMarkingLayout";
 import { buildCombinedSkillMarkingDocument, buildSkillMarkingDocument } from "./buildSkillMarkingDocument";
-import { curriculumLevels } from "../../workflows/swimming/curriculum/planning/lessonSkills";
-import type { InstructorClass, InstructorSession, LessonPlan } from "../../lib/serverApi";
+import { curriculumLevels } from "../../curriculum/planning/lessonSkills";
+import type { InstructorClass, InstructorSession, LessonPlan } from "../../../../lib/serverApi";
 import { prepareSchematicCoversForPrint } from "./schematicCover";
 import { buildAttendancePrintDocument } from "./buildAttendancePrintDocument";
 import completedMap from './completedPrintMap.json';

@@ -1,4 +1,4 @@
-import { touchSelectClass } from "../constants";
+import { touchSelectClass } from "../../../../shared/components/formStyles";
 
 type InstructorSelectProps = {
     value: string;

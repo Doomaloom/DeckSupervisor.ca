@@ -5,7 +5,7 @@ import {acceptedProgress} from './progress';
 import {CURRENT_CURRICULUM_VERSION as V,PREVIOUS_CURRICULUM_VERSION as OLD,successfulByCurrentSkill,toCurrentRecords} from '../../workflows/swimming/curriculum/results/translate';
 import {findOddities,type FixContext} from './oddities';
 import {currentCardTicks,planCardMarks} from './cardMarking';
-import {reportCardMarks} from '../../shared/report-cards/reportCards';
+import {reportCardMarks} from '../../workflows/swimming/report-cards/reportCards';
 import type {ResultRecord} from '../../lib/resultsApi';
 
 let n=0;

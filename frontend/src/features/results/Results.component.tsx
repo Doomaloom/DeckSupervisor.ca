@@ -13,13 +13,13 @@ import {loadRegistry,saveRegistry} from '../decksupervisor/DeviceExport/services
 import {newRegistry,type ExportCourse} from '../decksupervisor/DeviceExport/services/exportPackage';
 import {recoverRegistry,courseSourceId} from '../decksupervisor/DeviceExport/services/resultRegistry';
 import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,type LocalIdentity} from './identity';
-import {openAttendancePrintWindow} from '../../shared/attendance-print/openAttendancePrintWindow';
+import {openAttendancePrintWindow} from '../../workflows/swimming/print/attendance/openAttendancePrintWindow';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
-import type {AttendancePrintItem,CompletedPrintOptions} from '../../shared/attendance-print/types';
+import type {AttendancePrintItem,CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
 import {compareStudentNames} from '../decksupervisor/Rosters/utils';
-import {inputClass,selectClass} from '../decksupervisor/Rosters/constants';
+import {inputClass,selectClass} from '../../shared/components/formStyles';
 import {buildBatch,buildCompletedBatch,buildCompletedClass,buildReportCards,type CompletedClassInput,type PrintBatch} from './completedPrint';
-import {buildReportCardHtml,printReportCards,reportCardMap} from '../../shared/report-cards/reportCards';
+import {buildReportCardHtml,printReportCards,reportCardMap} from '../../workflows/swimming/report-cards/reportCards';
 import {RecordValue,StudentProgressModal} from './StudentProgressModal';
 import {ResultsClassCard,type ClassCardSwimmer} from './ResultsClassCard';
 import {findOddities,planOddityFix,loadIgnoredOddities,saveIgnoredOddities,type FixContext,type FixDirection,type FixPlan,type Oddity} from './oddities';
@@ -200,7 +200,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
    rosters=batch.items;
   }
   const popup=openAttendancePrintWindow(title);if(!popup)throw new Error('Allow popups to print completed sheets.');
-  const {printAttendanceHtml}=await import('../../shared/attendance-print/printAttendanceHtml');
+  const {printAttendanceHtml}=await import('../../workflows/swimming/print/attendance/printAttendanceHtml');
   const result=await printAttendanceHtml({session:buildSessionTitle(session,null),title,rosters},popup);
   if(result.status==='failed')throw result.error;if(result.status==='popup-blocked')throw new Error('Allow popups to print completed sheets.');
  }

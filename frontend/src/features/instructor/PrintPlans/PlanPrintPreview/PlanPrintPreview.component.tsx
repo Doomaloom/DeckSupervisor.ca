@@ -1,4 +1,4 @@
-import { prepareSkillMarkingLayout } from "../../../../shared/attendance-print/prepareSkillMarkingLayout";
+import { prepareSkillMarkingLayout } from "../../../../workflows/swimming/print/attendance/prepareSkillMarkingLayout";
 import { ActionButton, Notice } from "../../../../general-components";
 import { type InstructorClass, type InstructorSession } from "../../../../lib/serverApi";
 import { usePlanPrintPreviewLogic } from "./PlanPrintPreview.logic";

@@ -1,5 +1,5 @@
 import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
-import {levelSkills,reportCardMarks} from '../../shared/report-cards/reportCards';
+import {levelSkills,reportCardMarks} from '../../workflows/swimming/report-cards/reportCards';
 import type {ResultOperation,ResultRecord} from '../../lib/resultsApi';
 import {TIMED_SKILLS,attemptSucceeds,distanceCriterion,planCriteriaChanges,timeMetCriterion,type FixContext} from './oddities';
 import type {ResultPayload} from '../../lib/resultsApi';

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { LessonRow } from "../../../lib/serverApi";
-import { activities, activityText } from "../../../features/instructor/ActivityLibrary/activityLibrary";
+import type { LessonRow } from "../../../../lib/serverApi";
+import { activities, activityText } from "../../../../features/instructor/ActivityLibrary/activityLibrary";
 import { printedPlanRows } from "./lessonPlanContent";
 const drill = activities.find((activity) => activity.title === "Front crawl: Torpedo kicking")!;
 const second = activities.find((activity) => activity.title === "Front crawl: Side kicking")!;

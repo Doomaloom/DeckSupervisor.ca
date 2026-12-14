@@ -40,7 +40,7 @@ const pdf = vi.hoisted(() => ({
         filename: "lesson-plans.pdf",
     }),
 }));
-vi.mock("../../../shared/pdf/lessonPlan/generateLessonPlanPdf", () => pdf);
+vi.mock("../../../workflows/swimming/print/lesson-plan/generateLessonPlanPdf", () => pdf);
 const sessions = ["a", "b"].map((id) => ({
     id,
     session_day: "Monday",

@@ -1,5 +1,5 @@
-import type { InstructorClass, InstructorSession, LessonPlan, } from "../../../lib/serverApi";
-import { renderPdfArtifact } from "../renderPdf";
+import type { InstructorClass, InstructorSession, LessonPlan, } from "../../../../lib/serverApi";
+import { renderPdfArtifact } from "../../../../shared/pdf/renderPdf";
 import { LessonPlanDocument, LessonPlansDocument } from "./LessonPlanDocument";
 export function generateLessonPlanPdf(
     session: InstructorSession,

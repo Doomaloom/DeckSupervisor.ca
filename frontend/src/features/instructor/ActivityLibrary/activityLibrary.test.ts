@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { textSegments } from "../../../shared/pdf/lessonPlan/LessonPlanDocument";
+import { textSegments } from "../../../workflows/swimming/print/lesson-plan/LessonPlanDocument";
 import { activities, activityCategories, activityText, filterActivities, librarySkills, } from "./activityLibrary";
 
 it("contains the reviewed source inventory with valid skill links and bounded lesson text", () => {

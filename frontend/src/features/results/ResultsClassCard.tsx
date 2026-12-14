@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {ChartBarIcon,PencilSquareIcon,PrinterIcon} from '@heroicons/react/24/outline';
-import {selectClass} from '../decksupervisor/Rosters/constants';
+import {selectClass} from '../../shared/components/formStyles';
 import {WEB_MARKING_ENABLED} from './cardMarking';
 
 export type ClassCardSwimmer={enrollmentId:string;name:string;active:boolean;present:number;absent:number;mastered:number;attendance:(date:string)=>'present'|'absent'|'unmarked';
