@@ -39,7 +39,7 @@ type OwnedSessionRow = Array<{
     session_end_time24: string | null;
 }>[number];
 
-function buildAssignedInstructorMap(day: string) {
+export function buildAssignedInstructorMap(day: string) {
     const map = new Map<string, string>();
     (getInstructorCoursesForDay(day)?.instructors ?? []).forEach((entry) => {
         const name = entry.name.trim();
@@ -56,7 +56,7 @@ function buildAssignedInstructorMap(day: string) {
     return map;
 }
 
-function applyAssignedInstructorsToRosters(
+export function applyAssignedInstructorsToRosters(
     day: string,
     rosters: ClassRoster[],
 ) {
@@ -75,7 +75,7 @@ function applyAssignedInstructorsToRosters(
     });
 }
 
-function getRemovedCodeDependencyMessage(
+export function getRemovedCodeDependencyMessage(
     day: string,
     sessionId: string,
     isGuest: boolean,
@@ -168,7 +168,7 @@ export function restoreEditedStudentLevels(
     });
 }
 
-function refreshImportedSessionDataForSession(
+export function refreshImportedSessionDataForSession(
     sessionId: string,
     target: CsvReconcileTarget,
 ) {
