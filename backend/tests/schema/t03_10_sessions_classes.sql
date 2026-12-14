@@ -123,9 +123,9 @@ select t_support.denies($$truncate public.sessions cascade$$, '42501', 't03_sche
 select t_support.denies($$truncate public.session_instructors cascade$$, '42501', 't03_schedule_no_truncate session instructors are never truncated', 'never truncated');
 select t_support.denies($$truncate public.classes cascade$$, '42501', 't03_schedule_no_truncate classes are never truncated', 'never truncated');
 
--- ---- default deny until the policies of 0150 exist ----------------------------------------------------
+-- ---- default deny: anon has no privilege, authenticated writes are closed ----------------------------------------------------
 select t_support.as_user(t_support.uid(2));
-select t_support.denies($$select * from public.sessions$$, '42501', 't03_default_deny an authenticated programmer has no table privilege on sessions yet', 'permission denied');
+select t_support.denies($$insert into public.sessions (program_id, centre_id) values (t_support.id('swimming'), t_support.id('cedar'))$$, '42501', 't03_default_deny an authenticated programmer has no insert privilege on sessions (writes go through the RPCs)', 'permission denied');
 select t_support.as_anon();
 select t_support.denies($$select * from public.classes$$, '42501', 't03_default_deny anon has no privilege on classes', 'permission denied');
 select t_support.as_owner();
