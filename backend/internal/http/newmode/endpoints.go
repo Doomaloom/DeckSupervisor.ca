@@ -26,7 +26,10 @@ type server struct {
 
 func (s *server) register(r *mux.Router) {
 	// Replacing a legacy route keeps its path and method: the handler is swapped in Install via own.
-	replace := map[string]http.HandlerFunc{"/api/account": s.account, "/api/profile": s.updateProfile,
+	replace := map[string]http.HandlerFunc{
+		"/api/instructor/sessions":                     s.instructorSessions,
+		"/api/instructor/sessions/{sessionId}/classes": s.instructorClasses,
+		"/api/account":                                 s.account, "/api/profile": s.updateProfile,
 		"/api/auth/sign-in": s.signIn, "/api/auth/sign-up": s.signUp}
 	_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
 		if tpl, err := route.GetPathTemplate(); err == nil {
@@ -304,4 +307,30 @@ func (s *server) revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noContent(w)
+}
+
+func (s *server) instructorSessions(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	rows, err := authz.InstructorSessions(r.Context(), c, c.User.ID)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"sessions": rows})
+}
+
+func (s *server) instructorClasses(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	rows, err := authz.InstructorClasses(r.Context(), c, c.User.ID, routeparams.Param(r, "sessionId"))
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"classes": rows})
 }
