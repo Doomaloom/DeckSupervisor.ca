@@ -221,10 +221,68 @@ select t_support.eq((
     'public.save_lesson_plan a',
     'public.save_schematic a',
     'public.unlink_session_instructor a',
+    -- M5-4 content, reports, totals, print baselines and notes (0200-0299): 57 functions
+    'app_private.can_manage_template s',
+    'app_private.can_read_reports s',
+    'app_private.can_read_template s',
+    'app_private.can_set_count s',
+    'app_private.can_write_note s',
+    'app_private.class_details_ok as',
+    'app_private.can_supervise_class s',
+    'app_private.centre_in_family s',
+    'app_private.content_no_truncate ',
+    'app_private.content_rows_immutable ',
+    'app_private.count_sets_guard ',
+    'app_private.counts_guard ',
+    'app_private.criteria_ok ',
+    'app_private.curriculum_versions_guard ',
+    'app_private.enrolments_guard ',
+    'app_private.entry_linked_to s',
+    'app_private.form_map_ok ',
+    'app_private.group_members_guard ',
+    'app_private.groups_guard ',
+    'app_private.level_text_ok ',
+    'app_private.me_can_manage_template as',
+    'app_private.me_can_open_supervisor as',
+    'app_private.me_can_read_reports as',
+    'app_private.me_can_read_template as',
+    'app_private.me_can_supervise_class as',
+    'app_private.me_entry_linked as',
+    'app_private.print_baselines_guard ',
+    'app_private.print_updates_guard ',
+    'app_private.report_answers_ok ',
+    'app_private.report_choices_ok ',
+    'app_private.report_drafts_guard ',
+    'app_private.report_field_ok ',
+    'app_private.report_fields_ok ',
+    'app_private.report_submissions_no_delete ',
+    'app_private.report_submissions_scope ',
+    'app_private.report_templates_guard ',
+    'app_private.report_template_versions_immutable ',
+    'app_private.report_value_ok ',
+    'app_private.session_notes_guard ',
+    'app_private.template_matches_session s',
+    'public.add_session_note a',
+    'public.create_report_template a',
+    'public.delete_custom_roster_group a',
+    'public.delete_report_submission a',
+    'public.delete_session_note a',
+    'public.publish_report_template a',
+    'public.register_enrolments s',
+    'public.replace_report_card_counts a',
+    'public.resolve_print_updates a',
+    'public.save_custom_roster_group a',
+    'public.save_report_template_draft a',
+    'public.set_class_level a',
+    'public.set_enrolment_level a',
+    'public.set_report_card_count a',
+    'public.submit_report a',
+    'public.sync_print_baselines a',
+    'public.update_session_note a',
     'public.update_session a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  167::bigint, 't01_catalog function count 167 = contract 44 + 3 recovery functions + 36 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
+  224::bigint, 't01_catalog function count 224 (167 before the content block plus its 57) = contract 44 + 3 recovery functions + 36 helper, wrapper and trigger functions (added: my_staff_record, two regular-list RPCs; the contract lists none of them)');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (
@@ -239,7 +297,7 @@ select t_support.check(not exists (select 1 from pg_proc p where p.pronamespace 
 -- No object belongs to a framework auth/session store: only the contract's tables exist.
 select t_support.eq((select count(*) from pg_class c where c.relnamespace in ('public'::regnamespace, 'app_private'::regnamespace)
   and c.relkind = 'r' and c.relname ~ '(session|token|refresh|identit)' and c.relname not in
-  ('staff_identity_links', 'staff_identity_link_holds', 'identity_import_runs', 'sessions', 'session_instructors')), 0::bigint,
+  ('staff_identity_links', 'staff_identity_link_holds', 'identity_import_runs', 'sessions', 'session_instructors', 'session_notes')), 0::bigint,
   't01_catalog no framework auth/session tables in the application schema');
 
 rollback;
