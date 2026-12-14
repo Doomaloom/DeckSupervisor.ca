@@ -26,7 +26,8 @@ import { useCurrentTerm } from "../useCurrentTerm";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 import { resolveCustomRosters } from "../../lib/api/customRosters";
 import { cleanupLegacyInstructorPdfCache } from "../../lib/cache/migrations/legacyInstructorPdfCacheCleanup";
-import { fetchSchematic } from "../../lib/serverApi";
+import { loadSchematic } from "../../state/api/schematicsLoader";
+import { useSessionLoaderScope } from "../../state/api/sessionsScope";
 import { onStorageScopeChanged } from "../../lib/storage/storageScope";
 import {
     getCustomRosterDayKey,
@@ -56,6 +57,7 @@ function Layout({ children }: LayoutProps) {
         signOut,
         user,
     } = useAuth();
+    const scopeOf = useSessionLoaderScope(user?.id);
     const { requestCsvFile } = useCsvImportFlow();
     const { loading: currentSessionLoading, session: currentSession } =
         useCurrentSession();
@@ -222,7 +224,7 @@ function Layout({ children }: LayoutProps) {
             let storedLayout: StoredCourseLayout | null = null;
             if (user) {
                 try {
-                    const response = await fetchSchematic(sessionId);
+                    const response = await loadSchematic(scopeOf(), sessionId);
                     if (!active) {
                         return;
                     }

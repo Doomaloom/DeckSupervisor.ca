@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useCurrentTeam } from "../../../../app/useCurrentTeam";
 import { useCurrentTerm } from "../../../../app/useCurrentTerm";
 import { getExtractedClassesForScope, onExtractedClassesUpdated, } from "../../../../lib/storage/extractedClassesStorage";
-import { fetchSchematics, fetchTeamSessions } from "../../../../lib/serverApi";
+import { loadSchematics as readSchematics } from "../../../../state/api/schematicsLoader";
+import { loadTeamSessions as readTeamSessions } from "../../../../state/api/sessionsLoader";
+import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { getStudentsForDay, onStudentsUpdated } from "../../../../lib/storage/storage";
 import { dayNames, SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../../shared/schedule/constants";
 import { buildTimeLabels, timeToMinutes } from "../../../../shared/schedule/time";
@@ -22,6 +24,7 @@ export function useFullTimeSchematicView(enabled: boolean) {
     const [schematicsBySession, setSchematicsBySession] = useState<
         Map<string, SchematicPayload>
     >(new Map());
+    const scopeOf = useSessionLoaderScope();
     const [loadingSessions, setLoadingSessions] = useState(false);
     const [loadingSchematics, setLoadingSchematics] = useState(false);
     const [selectedDay, setSelectedDay] = useState("");
@@ -51,7 +54,8 @@ export function useFullTimeSchematicView(enabled: boolean) {
         const loadSessions = async () => {
             setLoadingSessions(true);
             try {
-                const response = await fetchTeamSessions(
+                const response = await readTeamSessions(
+                    scopeOf(),
                     currentTeamId,
                     "id,created_by,session_day,session_season,session_year,start_date,location,source_locations,updated_at",
                 );
@@ -240,7 +244,7 @@ export function useFullTimeSchematicView(enabled: boolean) {
         const loadSchematics = async () => {
             setLoadingSchematics(true);
             try {
-                const response = await fetchSchematics(sessionIds);
+                const response = await readSchematics(scopeOf(), sessionIds);
                 if (!active) {
                     return;
                 }

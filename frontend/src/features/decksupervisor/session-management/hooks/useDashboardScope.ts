@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { TeamRecord } from "../../../../app/useCurrentTeam";
 import type { CurrentTerm } from "../../../../app/useCurrentTerm";
 import { createTermKey } from "../../../../app/useCurrentTerm";
-import { fetchTeamSessions } from "../../../../lib/serverApi";
+import { loadTeamSessions as readTeamSessions } from "../../../../state/api/sessionsLoader";
+import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import { SESSION_SEASON_OPTIONS, type TeamTermSessionRow } from "../types";
 import { buildFullTimeSessionTerms, buildFullTimeTermYears, filterTermsForYear, findDefaultTermForYear, } from "../utils/sessionCollections";
@@ -30,6 +31,7 @@ export function useDashboardScope({
     clearCurrentTerm,
     resetCurrentSessionScope,
 }: UseDashboardScopeParams) {
+    const scopeOf = useSessionLoaderScope();
     const [teamTermSessions, setTeamTermSessions] = useState<
         TeamTermSessionRow[]
     >([]);
@@ -119,7 +121,8 @@ export function useDashboardScope({
         const loadTeamSessions = async () => {
             setTeamTermSessionsLoading(true);
             try {
-                const response = await fetchTeamSessions(
+                const response = await readTeamSessions(
+                    scopeOf(),
                     currentTeamId,
                     "id,session_season,session_year,start_date",
                 );

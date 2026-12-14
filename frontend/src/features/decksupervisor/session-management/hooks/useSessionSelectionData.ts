@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetchMySessions, fetchSharedSessionsToday, } from "../../../../lib/serverApi";
+import { loadMySessions, loadSharedSessionsToday } from "../../../../state/api/sessionsLoader";
+import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { loadSessions } from "../../../../lib/storage/sessionStorage";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import type { DbSessionEntry, SharedSessionEntry } from "../types";
@@ -18,6 +19,7 @@ export function useSessionSelectionData({
     scopeVersion,
     activePanel,
 }: UseSessionSelectionDataParams) {
+    const scopeOf = useSessionLoaderScope(user?.id);
     const [dbSessions, setDbSessions] = useState<DbSessionEntry[]>([]);
     const [sharedSessions, setSharedSessions] = useState<SharedSessionEntry[]>(
         [],
@@ -35,7 +37,7 @@ export function useSessionSelectionData({
             return;
         }
         const loadSessionsFromDb = async () => {
-            const data = await fetchMySessions();
+            const data = await loadMySessions(scopeOf());
             setDbSessions((data.sessions ?? []) as DbSessionEntry[]);
         };
         void loadSessionsFromDb();
@@ -47,7 +49,7 @@ export function useSessionSelectionData({
         }
         const loadShared = async () => {
             const today = getTorontoDate();
-            const data = await fetchSharedSessionsToday();
+            const data = await loadSharedSessionsToday(scopeOf());
             setSharedSessions(
                 (data.sharedSessions ?? []).filter(
                     (item: SharedSessionEntry) => item.share_date === today,

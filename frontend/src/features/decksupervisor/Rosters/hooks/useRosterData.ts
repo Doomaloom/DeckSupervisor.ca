@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";
-import { fetchSchematic } from "../../../../lib/serverApi";
+import { loadSchematic as readSchematic } from "../../../../state/api/schematicsLoader";
+import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { getInstructorsForDay, getStudentsForDay, onStudentsUpdated, setInstructorsForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import type { Student } from "../../../../types/app";
 import { buildRosterGroups } from "../utils";
@@ -56,6 +57,7 @@ export function useRosterData(
     sessionId?: string,
     isGuest?: boolean,
 ) {
+    const scopeOf = useSessionLoaderScope();
     const [students, setStudents] = useState<Student[]>([]);
     const [remoteSchematic, setRemoteSchematic] = useState<
         RemoteSchematicData | null
@@ -81,7 +83,7 @@ export function useRosterData(
         }
         let active = true;
         const loadSchematic = async () => {
-            const response = await fetchSchematic(sessionId);
+            const response = await readSchematic(scopeOf(), sessionId);
             if (!active) {
                 return;
             }

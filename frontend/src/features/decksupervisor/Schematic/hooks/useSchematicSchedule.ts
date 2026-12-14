@@ -3,7 +3,9 @@ import { useCurrentSession } from "../../../../app/useCurrentSession";
 import { showAppNotice } from "../../../../lib/browser/appNotice";
 import { getExtractedClassesForSession, onExtractedClassesBySessionUpdated, } from "../../../../lib/storage/extractedClassesStorage";
 import { invalidateCachedSchematicPdfs } from "../../../../lib/cache/printPdfCache";
-import { fetchSchematic, upsertSchematic } from "../../../../lib/serverApi";
+import { upsertSchematic } from "../../../../lib/serverApi";
+import { loadSchematic } from "../../../../state/api/schematicsLoader";
+import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { getScheduleForDay, getStudentsForDay, onStudentsUpdated, setInstructorCoursesForDay, setInstructorsForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import { SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../../shared/schedule/constants";
 import { buildTimeLabels } from "../../../../shared/schedule/time";
@@ -17,6 +19,7 @@ import { useSchematicBoard } from "./useSchematicBoard";
 export function useSchematicSchedule(selectedDay: string | null) {
     const { access, session: currentSession, sessionId, loading } =
         useCurrentSession();
+    const scopeOf = useSessionLoaderScope();
     const [students, setStudents] = useState<Student[]>([]);
     const [extractedClasses, setExtractedClasses] = useState<ExtractedClass[]>(
         [],
@@ -143,7 +146,7 @@ export function useSchematicSchedule(selectedDay: string | null) {
         }
         let active = true;
         const loadRemote = async () => {
-            const response = await fetchSchematic(sessionId);
+            const response = await loadSchematic(scopeOf(), sessionId);
             if (!active) {
                 return;
             }

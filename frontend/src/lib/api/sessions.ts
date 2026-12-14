@@ -1,4 +1,5 @@
 import { request } from "../http/request";
+import { notifySessionDataWritten } from "../sessionDataEvents";
 import type { AccountProfile } from "./teams";
 
 export function fetchCurrentSession(sessionId: string) {
@@ -29,7 +30,12 @@ export function fetchMySessions() {
     return request<{ sessions: any[] }>("/api/sessions/mine");
 }
 export function createSession(body: Record<string, unknown>) {
-    return request<{ session: any }>("/api/sessions", { method: "POST", body });
+    return request<{ session: any }>("/api/sessions", { method: "POST", body }).then((
+        response,
+    ) => {
+        notifySessionDataWritten("session");
+        return response;
+    });
 }
 export function updateSession(
     sessionId: string,
@@ -41,11 +47,17 @@ export function updateSession(
             method: "PATCH",
             body,
         },
-    );
+    ).then((response) => {
+        notifySessionDataWritten("session");
+        return response;
+    });
 }
 export function deleteSession(sessionId: string) {
     return request<void>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
         method: "DELETE",
+    }).then((response) => {
+        notifySessionDataWritten("session");
+        return response;
     });
 }
 export function fetchSharedSessionsToday() {
@@ -63,7 +75,12 @@ export function fetchTeamSessions(teamId: string, select?: string) {
     );
 }
 export function createSessionShare(body: Record<string, unknown>) {
-    return request<void>("/api/session-shares", { method: "POST", body });
+    return request<void>("/api/session-shares", { method: "POST", body }).then((
+        response,
+    ) => {
+        notifySessionDataWritten("share");
+        return response;
+    });
 }
 export function searchLinkableProfiles(sessionId: string, query: string) {
     const params = new URLSearchParams({ q: query });

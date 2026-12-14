@@ -6,7 +6,9 @@ import { createTermKey, formatTermLabel, useCurrentTerm, } from "../../../app/us
 
 import { getYearFromDate } from "../../../shared/session/sessionLabels";
 
-import { fetchTeamSessions } from "../../../lib/serverApi";
+import { loadTeamSessions } from "../../../state/api/sessionsLoader";
+
+import { useSessionLoaderScope } from "../../../state/api/sessionsScope";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
@@ -53,6 +55,7 @@ export function useFullTimerToolsLogic() {
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const [lastFilename, setLastFilename] = useState<string | null>(null);
+    const scopeOf = useSessionLoaderScope();
     const [teamSessions, setTeamSessions] = useState<TeamSessionRow[]>([]);
     const [sessionsLoading, setSessionsLoading] = useState(false);
 
@@ -65,7 +68,8 @@ export function useFullTimerToolsLogic() {
         const load = async () => {
             setSessionsLoading(true);
             try {
-                const response = await fetchTeamSessions(
+                const response = await loadTeamSessions(
+                    scopeOf(),
                     currentTeamId,
                     "id,session_season,session_year,start_date",
                 );

@@ -84,17 +84,18 @@ describe("duplicate reads on a cold load (signed in at start)", () => {
             await settle();
             for (const name of names) expect(shown[name]).toMatchObject({ location: "POOL-A", mode: "owner", loading: false });
             // CHARACTERIZATION: one read per consumer (and per effect run); nothing is shared
-            expect(reads().length).toBe(names.length);
+            // F5: one shared read for all consumers (before the loader: names.length reads)
+            expect(reads().length).toBe(1);
             expect(new Set(reads())).toEqual(new Set([`/api/sessions/current/${A.sessionId}`]));
         });
     }
 
-    it("StrictMode: still one read per consumer (the first auth answer arrives after the effects settled)", async () => {
+    it("StrictMode: one read for both consumers (before the loader: 2)", async () => {
         backend.setServerUser(A);
         await mount(["layout", "page"], { strict: true });
         await waitFor(() => expect(shown.layout?.location).toBe("POOL-A"));
         await settle();
-        expect(reads().length).toBe(2);
+        expect(reads().length).toBe(1) // F5: was 2;
     });
 });
 
@@ -125,10 +126,10 @@ describe("navigation and reselection", () => {
         await act(async () => { await auth!.signIn(A.email, "correct-horse"); });
         await waitFor(() => expect(shown.page?.location).toBe("POOL-A"));
         await settle();
-        expect(reads().length).toBe(2);
+        expect(reads().length).toBe(1) // F5: was 2;
     });
 
-    it("same-id reselection reads once per mounted consumer; a scope event does too", async () => {
+    it("same-id reselection reads once for all mounted consumers", async () => {
         backend.setServerUser(A);
         await mount(["layout", "page"]);
         await waitFor(() => expect(shown.page?.location).toBe("POOL-A"));
@@ -136,12 +137,12 @@ describe("navigation and reselection", () => {
         const before = reads().length;
         await act(async () => { setCurrentSessionId(A.sessionId); });
         await settle();
-        expect(reads().length - before).toBe(2);
+        expect(reads().length - before).toBe(1) // F5: was 2 (one per consumer);
     });
 });
 
 describe("same-user token refresh", () => {
-    it("a refresh that returns the same user is read again per consumer (the effect depends on the user object)", async () => {
+    it("a refresh that returns the same user is read again, once for all consumers (the effect depends on the user object)", async () => {
         backend.setServerUser(A);
         await mount(["layout", "page"]);
         await waitFor(() => expect(shown.page?.location).toBe("POOL-A"));
@@ -149,7 +150,7 @@ describe("same-user token refresh", () => {
         const before = reads().length;
         await act(async () => { await refreshSession(); });
         await settle();
-        expect(reads().length - before).toBe(2);
+        expect(reads().length - before).toBe(1) // F5: was 2 (one per consumer);
     });
 });
 

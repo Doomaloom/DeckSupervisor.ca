@@ -117,27 +117,27 @@ describe("manage page (layout consumer plus the manage form)", () => {
             mine: count("/api/sessions/mine"),
             instructors: count("/instructors"),
         };
-        expect({ detail: table.detail, mine: table.mine, instructors: table.instructors }).toEqual({ detail: 2, mine: 1, instructors: 1 });
+        expect({ detail: table.detail, mine: table.mine, instructors: table.instructors }).toEqual({ detail: 1, mine: 1, instructors: 1 }) // F5: detail was 2;
     });
 
-    it("after a same-id reselection (what a save does) the detail is read once per consumer, the lists are not read", async () => {
+    it("after a same-id reselection (what a save does) the detail is read once for all consumers, the lists are not read", async () => {
         await mount(<><Layoutish /><Manage /></>);
         await waitFor(() => expect(handles.manage!.form.currentSession?.id).toBe(A.sessionId));
         await settle();
         const before = { detail: count("/api/sessions/current/"), mine: count("/api/sessions/mine"), instructors: count("/instructors") };
         await act(async () => { setCurrentSessionId(A.sessionId); });
         await settle();
-        expect({ detail: count("/api/sessions/current/") - before.detail, mine: count("/api/sessions/mine") - before.mine, instructors: count("/instructors") - before.instructors }).toEqual({ detail: 2, mine: 0, instructors: 0 });
+        expect({ detail: count("/api/sessions/current/") - before.detail, mine: count("/api/sessions/mine") - before.mine, instructors: count("/instructors") - before.instructors }).toEqual({ detail: 1, mine: 0, instructors: 0 }) // F5: detail was 2;
     });
 
-    it("a storage scope event (the Dashboard/Manage refresh) rereads the detail per consumer and the owned list once", async () => {
+    it("a storage scope event (the Dashboard/Manage refresh) rereads the detail once and the owned list once", async () => {
         await mount(<><Layoutish /><Manage /></>);
         await waitFor(() => expect(handles.manage!.form.currentSession?.id).toBe(A.sessionId));
         await settle();
         const before = { detail: count("/api/sessions/current/"), mine: count("/api/sessions/mine"), instructors: count("/instructors") };
         await act(async () => { setStorageScope("user-a"); });
         await settle();
-        expect({ detail: count("/api/sessions/current/") - before.detail, mine: count("/api/sessions/mine") - before.mine, instructors: count("/instructors") - before.instructors }).toEqual({ detail: 2, mine: 1, instructors: 0 });
+        expect({ detail: count("/api/sessions/current/") - before.detail, mine: count("/api/sessions/mine") - before.mine, instructors: count("/instructors") - before.instructors }).toEqual({ detail: 1, mine: 1, instructors: 0 }) // F5: detail was 2;
     });
 });
 
@@ -146,6 +146,6 @@ describe("schematic read of the Schematic hook", () => {
         await mount(<><Layoutish /><Schedule /></>);
         await waitFor(() => expect(count(`/api/schematics/${A.sessionId}`)).toBeGreaterThan(0));
         await settle();
-        expect({ detail: count("/api/sessions/current/"), schematic: count("/api/schematics/") }).toEqual({ detail: 2, schematic: 1 });
+        expect({ detail: count("/api/sessions/current/"), schematic: count("/api/schematics/") }).toEqual({ detail: 1, schematic: 1 }) // F5: detail was 2;
     });
 });

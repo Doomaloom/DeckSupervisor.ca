@@ -7,7 +7,9 @@ import { createTermKey } from "../../../../app/useCurrentTerm";
 import { getCsvImportDatasetForSession } from "../../../../lib/storage/csvImportDatasetStorage";
 import { type CsvReconcileTarget, deriveCsvDataForSession, } from "../../../../shared/rosters/csvImportReconcile";
 import { getExtractedClassesForScope, getExtractedClassesForSession, } from "../../../../lib/storage/extractedClassesStorage";
-import { type AccountProfile, deleteSession, fetchCurrentTeams, fetchMySessions, fetchSessionInstructors, type SessionInstructor, updateSession, } from "../../../../lib/serverApi";
+import { type AccountProfile, deleteSession, fetchCurrentTeams, type SessionInstructor, updateSession, } from "../../../../lib/serverApi";
+import { loadMySessions, loadSessionInstructors } from "../../../../state/api/sessionsLoader";
+import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
 import { clearCurrentSessionId, loadSessions, saveSessions, setCurrentSessionId, } from "../../../../lib/storage/sessionStorage";
 import { getScheduleForDay, getStudentsForDay, setInstructorCoursesForDay, setInstructorsForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import { formatSessionTermLabel, getYearFromDate, resolveSessionYear, } from "../../../../shared/session/sessionLabels";
@@ -56,6 +58,7 @@ export function useManageSessionForm({
 }: UseManageSessionFormParams) {
     const navigate = useNavigate();
     const { isGuest, user } = useAuth();
+    const scopeOf = useSessionLoaderScope(user?.id);
     const { teams, loading: teamsLoading } = useCurrentTeam();
     const { session: currentSessionRecord, access } = useCurrentSession();
     const [editSessionDay, setEditSessionDay] = useState("");
@@ -252,7 +255,7 @@ export function useManageSessionForm({
         let active = true;
         setInstructorsLoadedFor("");
         setInstructorLoadError("");
-        fetchSessionInstructors(currentSessionId).then((response) => {
+        loadSessionInstructors(scopeOf(), currentSessionId).then((response) => {
             if (active) {
                 setEditInstructors(response.instructors);
                 setInstructorsLoadedFor(currentSessionId);
@@ -312,7 +315,7 @@ export function useManageSessionForm({
         let active = true;
         const loadOwnedSessions = async () => {
             try {
-                const response = await fetchMySessions();
+                const response = await loadMySessions(scopeOf());
                 if (!active) {
                     return;
                 }

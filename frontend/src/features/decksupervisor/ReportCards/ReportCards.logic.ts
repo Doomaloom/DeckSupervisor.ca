@@ -13,7 +13,9 @@ import { applySchematicAssignments, getSessionTermLabel, type SavedSchematicAssi
 
 import { applyPersistedLevelEdits, fetchRosterLevelEdits, fetchRosterStudentEdits, hashStudentNames, } from "../../../lib/api/rosterEdits";
 
-import { fetchReportCardTotals, fetchSchematic } from "../../../lib/serverApi";
+import { fetchReportCardTotals } from "../../../lib/serverApi";
+import { loadSchematic } from "../../../state/api/schematicsLoader";
+import { useSessionLoaderScope } from "../../../state/api/sessionsScope";
 
 import { useDay } from "../../../app/DayContext";
 
@@ -24,6 +26,7 @@ import type { Student } from "../../../types/app";
 import { buildEmployeeReportCardSummaries, buildStudentReportCardSummary, } from "./utils";
 
 export function useReportCardsLogic() {
+    const scopeOf = useSessionLoaderScope();
     const { selectedDay } = useDay();
     const { accountType, isGuest, user } = useAuth();
     const { access, session: currentSession, sessionId } = useCurrentSession();
@@ -172,7 +175,7 @@ export function useReportCardsLogic() {
         }
         let active = true;
         setSchematic(null);
-        fetchSchematic(sessionId).then((response) => {
+        loadSchematic(scopeOf(), sessionId).then((response) => {
             if (active) {
                 setSchematic({
                     sessionId,

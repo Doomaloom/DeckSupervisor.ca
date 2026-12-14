@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "./AuthContext";
-import { fetchCurrentSession } from "../lib/serverApi";
+import { loadCurrentSession } from "../state/api/sessionsLoader";
+import { useSessionStoreView } from "../state/api/sessionsScope";
 import {
     getCurrentSessionId,
     loadSessions,
@@ -38,8 +39,18 @@ export function useCurrentSession() {
         allowRosterEdits: false,
     });
     const [loading, setLoading] = useState(true);
-    const [sessionId, setSessionId] = useState(() => getCurrentSessionId());
+    const [facadeSessionId, setSessionId] = useState(() => getCurrentSessionId());
     const [refreshKey, setRefreshKey] = useState(0);
+    // Readers of the session channel go through the store selection once it is ready (identity resolved and the
+    // storage scope's selections read). Until then, and whenever the store cannot represent the selection
+    // (none, unrepresentable), the facade's own value serves, as before. The store follows the same two events
+    // the facade listens to, so the values agree; the refresh trigger stays the facade's counter, bumped by the
+    // same events (a same-id reselection included). A trigger taken from the store's revision would also fire
+    // at the unloaded to loaded steps of a sign-in, which never started a read.
+    const store = useSessionStoreView();
+    const sessionId = store.ready && store.session.kind === "selected" ? store.session.id : facadeSessionId;
+    const generationRef = useRef(store.generation);
+    generationRef.current = store.generation;
 
     useEffect(() => {
         const unsubscribe = onCurrentSessionChanged((id) => {
@@ -111,7 +122,10 @@ export function useCurrentSession() {
             }
 
             try {
-                const data = await fetchCurrentSession(sessionId);
+                const data = await loadCurrentSession(
+                    { generation: generationRef.current, userId: user.id },
+                    sessionId,
+                );
                 if (!active) {
                     return;
                 }
