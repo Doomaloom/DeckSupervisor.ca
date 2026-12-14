@@ -25,7 +25,6 @@ import {
     fetchCsvAnalyze,
     fetchSchematic,
 } from "../lib/serverApi";
-import { formatSessionDisplayName } from "../shared/session/sessionLabels";
 import { normalizeSessionLocations } from "../shared/session/sourceLocations";
 import {
     getInstructorsForDay,
@@ -122,20 +121,6 @@ function buildInstructorUploadConfig(day: string): InstructorEntry[] {
         result.push({ name, codes });
     }
     return result;
-}
-
-function getCandidateLabel(candidate: CsvSessionCandidate) {
-    const sessionLabel = formatSessionDisplayName({
-        sessionDay: candidate.dayOfWeek,
-        sessionSeason: candidate.sessionSeason,
-        sessionYear: candidate.sessionYear,
-        startDate: candidate.startDate,
-        sessionStartTime24: candidate.sessionStartTime24,
-        sessionEndTime24: candidate.sessionEndTime24,
-        fallback: "",
-    });
-    const location = candidate.location.trim();
-    return [sessionLabel, location].filter(Boolean).join(" | ");
 }
 
 function getCandidateExtractedClasses(
