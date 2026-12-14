@@ -48,7 +48,7 @@ func TestBackgroundTrafficNeverKeepsSession(t *testing.T) {
 		{"planner share poll", "GET", "/api/planner-shares/abc123"},
 		{"planner share heartbeat", "POST", "/api/planner-shares/abc123/heartbeat"},
 		{"planner share create", "POST", "/api/planner-shares"},
-		{"501 stub", "GET", "/api/teams/current"},
+		{"501 stub", "GET", "/api/teams/example/invitable-profiles"},
 		{"501 stub unsafe", "POST", "/api/sessions"},
 		{"retained pure route", "POST", "/api/session-planner/analyze"},
 	}

@@ -27,6 +27,19 @@ type server struct {
 func (s *server) register(r *mux.Router) {
 	// Replacing a legacy route keeps its path and method: the handler is swapped in Install via own.
 	replace := map[string]http.HandlerFunc{
+		"/api/teams/current":               s.teamList("current"),
+		"/api/teams/member":                s.teamList("member"),
+		"/api/teams/owned":                 s.teamList("owned"),
+		"/api/teams":                       s.createTeam,
+		"/api/teams/{id}":                  s.updateTeam,
+		"/api/teams/{id}/details":          s.teamDetails,
+		"/api/teams/{id}/invites":          s.createInvite,
+		"/api/teams/{id}/members":          s.teamMembers,
+		"/api/teams/{id}/members/{userId}": s.removeTeamMember,
+		"/api/team-invites/{id}/accept":    s.respondToInvite("accept"),
+		"/api/team-invites/{id}/decline":   s.respondToInvite("decline"),
+		"/api/team-invites/{id}/revoke":    s.respondToInvite("revoke"),
+
 		"/api/instructor/sessions":                     s.instructorSessions,
 		"/api/instructor/sessions/{sessionId}/classes": s.instructorClasses,
 		"/api/account":                                 s.account, "/api/profile": s.updateProfile,
@@ -133,7 +146,12 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 	if len(rows) > 0 {
 		profile = &rows[0]
 	}
-	ok(w, http.StatusOK, map[string]any{"profile": profile, "capabilities": caps})
+	invites, memberships, err := authz.AccountTeams(r.Context(), c, c.User.ID)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"profile": profile, "capabilities": caps, "invites": invites, "memberships": memberships})
 }
 
 func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
