@@ -144,18 +144,35 @@ try {
             id: `changed-${i}`,
             level: student.name === "Harrold" ? "Splash2A" : student.level,
         }));
+    // The app adopted the legacy studentsByDay seed into session-scoped storage
+    // on first load, so later roster changes go to studentsBySession[session][day].
+    const adopted = await page.evaluate(() => ({
+        legacy: sessionStorage.getItem("cob:guest:studentsByDay"),
+        scoped: JSON.parse(
+            sessionStorage.getItem("cob:guest:studentsBySession") || "{}",
+        ),
+    }));
+    assert.equal(adopted.legacy, null);
+    assert.equal(
+        adopted.scoped[session.id]?.[session.session_day]?.length,
+        students.length,
+    );
     const updateRoster = async (rows) => {
-        await page.evaluate((rows) => {
+        await page.evaluate(({ rows, day, sessionId }) => {
+            const all = JSON.parse(
+                sessionStorage.getItem("cob:guest:studentsBySession") || "{}",
+            );
+            all[sessionId] = { ...(all[sessionId] ?? {}), [day]: rows };
             sessionStorage.setItem(
-                "cob:guest:studentsByDay",
-                JSON.stringify({ Fr: rows }),
+                "cob:guest:studentsBySession",
+                JSON.stringify(all),
             );
             window.dispatchEvent(
                 new CustomEvent("cob:guest:students-updated", {
-                    detail: { day: "Fr" },
+                    detail: { day, sessionId },
                 }),
             );
-        }, rows);
+        }, { rows, day: session.session_day, sessionId: session.id });
         await page.getByText("Loading classes and saved assignments…").waitFor({
             state: "hidden",
         });
