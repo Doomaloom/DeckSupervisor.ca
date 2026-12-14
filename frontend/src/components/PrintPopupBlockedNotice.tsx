@@ -1,4 +1,3 @@
-import React from "react";
 import { downloadBlob, openPdfPreview } from "../lib/browserPrint";
 
 type PrintPopupBlockedNoticeProps = {
