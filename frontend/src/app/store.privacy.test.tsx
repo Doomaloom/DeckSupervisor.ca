@@ -80,7 +80,7 @@ beforeEach(() => {
     sessionStorage.clear();
     setStorageScope("guest");
     backend = createAccountBackend([PRIVATE]);
-    recorder = createStoreRecorder();
+    recorder = createStoreRecorder({ markers: [PRIVATE.id, PRIVATE.email] });
     store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
     recorder.attach(store);
     log = [];
@@ -105,6 +105,10 @@ describe("no private marker reaches the store, its actions, its cache keys or th
         // ... and the store, its actions and the console do not
         expect(recorder.scan()).toEqual({});
         expect(store.getState().auth).toEqual({ status: "authenticated", generation: 1, capabilities: { instructor: false, supervisor: false } });
+        // the user id and the session user's email appear in no action, snapshot, cache key or console line
+        expect(JSON.stringify(recorder.actions)).not.toContain(PRIVATE.id);
+        expect(recorder.snapshots.join("\n")).not.toContain(PRIVATE.id);
+        expect(recorder.snapshots.join("\n")).not.toContain(PRIVATE.email);
     });
 
     it("failed sign-in whose error text carries every marker", async () => {
@@ -175,6 +179,17 @@ describe("no private marker reaches the store, its actions, its cache keys or th
 });
 
 describe("positive controls: the scanner finds a deliberately placed marker on every channel", () => {
+    it("the signed-in user's id and email count as markers on every channel", () => {
+        store.dispatch({ type: "auth/resolved", payload: { status: "authenticated", userId: PRIVATE.id } });
+        store.dispatch({ type: "leak/email", payload: PRIVATE.email });
+        console.warn(`signed in as ${PRIVATE.id}`);
+        const found = recorder.scan();
+        expect(Object.keys(found).some((k) => k.startsWith("action[") && k.endsWith("auth/resolved"))).toBe(true);
+        expect(Object.keys(found).some((k) => k.startsWith("state["))).toBe(false); // reducers drop unknown fields
+        expect(Object.keys(found).some((k) => k.startsWith("console["))).toBe(true);
+        expect(JSON.stringify(found)).toContain(PRIVATE.id.toLowerCase());
+    });
+
     it("action payload, meta and error", () => {
         store.dispatch({ type: "leak/payload", payload: { who: MARKERS.name } });
         store.dispatch({ type: "leak/meta", payload: 1, meta: { arg: MARKERS.email } });
@@ -187,7 +202,7 @@ describe("positive controls: the scanner finds a deliberately placed marker on e
 
     it("state snapshots", () => {
         const leaky = createAppStore(
-            { selection: { status: "loaded", sessionId: MARKERS.name, teamId: "", termKey: "", day: "", revisions: { scope: 0, session: 0, team: 0, term: 0 } } },
+            { selection: { status: "loaded", sessionId: MARKERS.name, teamId: "", termKey: "", day: "", unrepresentable: { session: false, team: false, term: false, day: false }, revisions: { scope: 0, session: 0, team: 0, term: 0 } } },
             { extraMiddleware: [recorder.middleware] },
         );
         recorder.attach(leaky);

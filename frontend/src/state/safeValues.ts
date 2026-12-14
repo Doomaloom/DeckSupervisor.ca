@@ -9,7 +9,8 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Ids made in the browser when randomUUID is unavailable: `<epoch ms>-<hex>`.
 const LOCAL_ID = /^\d{10,14}-[0-9a-f]{1,16}$/i;
-const TERM_KEY = /^[a-z]{3,12}-\d{4}$/;
+// The grammar of `parseTermKey` in app/useCurrentTerm.ts (letters, a hyphen, four digits). A test pins the two together.
+const TERM_KEY = /^[a-z]+-\d{4}$/i;
 const WEEKDAYS = new Set([
     "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
     "mon", "tue", "wed", "thu", "fri", "sat", "sun",
@@ -29,6 +30,18 @@ export function safeTermKey(value: unknown): string {
 export function safeDay(value: unknown): string {
     return typeof value === "string" && WEEKDAYS.has(value.toLowerCase()) ? value : "";
 }
+
+/** A guarded value and whether a non-empty input was refused (selected, but not representable in the store). */
+export type Checked = { value: string; rejected: boolean };
+
+function check(guard: (value: unknown) => string, input: unknown): Checked {
+    const value = guard(input);
+    const empty = input === undefined || input === null || input === "";
+    return { value, rejected: value === "" && !empty };
+}
+export const checkId = (input: unknown) => check(safeId, input);
+export const checkTermKey = (input: unknown) => check(safeTermKey, input);
+export const checkDay = (input: unknown) => check(safeDay, input);
 
 export function safeFlag(value: unknown): boolean {
     return value === true;

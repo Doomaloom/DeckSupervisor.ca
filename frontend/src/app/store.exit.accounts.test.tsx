@@ -88,7 +88,7 @@ beforeEach(async () => {
     setStorageScope("guest");
     storage.writes.length = 0;
     backend = createAccountBackend([A, B]);
-    recorder = createStoreRecorder();
+    recorder = createStoreRecorder({ markers: [A.id, B.id, A.email, B.email] });
     store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
     recorder.attach(store);
     log = [];
@@ -249,7 +249,7 @@ describe("rejected login and provider outage", () => {
         expect(recorder.scan()).toEqual({});
     });
 
-    it("an outage while signed in keeps the identity: a failed refresh is not an identity change", async () => {
+    it("a failed explicit session check (refreshSession, the bootstrap path) is treated by the client as sign-out: the store follows it once", async () => {
         await mount(false);
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
         await waitFor(() => expect(store.getState().auth.generation).toBe(1));
@@ -257,7 +257,7 @@ describe("rejected login and provider outage", () => {
         await act(async () => {
             await refreshSession().catch(() => {});
         });
-        // the client treats a failed session check as signed out (existing behaviour): the store follows the client, once
+        // bootstrap path: refreshFromCookie signs out on any failure. The background path is pinned in store.exit.refresh.test.ts.
         expect(store.getState().auth.status).toBe("guest");
         expect(store.getState().auth.generation).toBe(2);
         backend.setOutage(false);

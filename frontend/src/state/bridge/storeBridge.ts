@@ -8,7 +8,7 @@ import {
     getCurrentSessionId,
     onCurrentSessionChanged,
 } from "../../lib/storage/sessionStorage";
-import { onStorageScopeChanged } from "../../lib/storage/storageScope";
+import { getStorageScope, onStorageScopeChanged } from "../../lib/storage/storageScope";
 import {
     getCurrentTeamId,
     onCurrentTeamChanged,
@@ -48,6 +48,8 @@ export type BridgeSources = {
     onTeamChanged: (listener: (id: string) => void) => Unsubscribe;
     onTermChanged: (listener: (key: string) => void) => Unsubscribe;
     onInstructorDraft: (listener: (dirty: boolean) => void) => Unsubscribe;
+    /** The storage scope in force ("guest" or the user id). Used to tell whether a restart may read selections. */
+    currentScope: () => string;
     readSelections: () => {
         sessionId: string;
         teamId: string;
@@ -71,6 +73,7 @@ export const browserBridgeSources: BridgeSources = {
         window.addEventListener("instructor-draft", handler);
         return () => window.removeEventListener("instructor-draft", handler);
     },
+    currentScope: getStorageScope,
     readSelections: () => ({
         sessionId: getCurrentSessionId(),
         teamId: getCurrentTeamId(),
@@ -83,30 +86,53 @@ export type BridgeHandle = {
     stop: () => void;
     /** Events ignored because they arrived while the bridge itself was dispatching. Must stay 0. */
     suppressedReentrantEvents: () => number;
+    /** Callbacks that threw and were contained. Debug counter only: nothing about the error is kept or printed. */
+    containedFaults: () => number;
 };
 
-type Entry = { owners: number; stop: () => void; suppressed: () => number };
+type Entry = { owners: number; stop: () => void; suppressed: () => number; faults: () => number };
 const active = new WeakMap<object, Entry>();
+/** The last user id a bridge saw for a store (null: guest). Kept here, outside the store, so a restart can compare. */
+const lastSeenUser = new WeakMap<object, string | null>();
+
+const noopHandle = (): BridgeHandle => ({
+    stop: () => {},
+    suppressedReentrantEvents: () => 0,
+    containedFaults: () => 0,
+});
 
 /**
  * Starts the one-way mirror from the existing setters' events into the store.
  *
+ * - Isolation: nothing the bridge does may break its host. Every listener, every start-up read and
+ *   every dispatch is wrapped; a throw is counted (`containedFaults`) and otherwise ignored: no
+ *   error text, no value, no console output, and the store stays as it was. A throwing listener
+ *   therefore cannot abort `authClient`'s notify loop or a layout effect.
  * - One bridge per store: starting again for the same store shares the running one (reference
  *   counted); the listeners are removed when the last owner stops. React StrictMode's
  *   mount, unmount, mount therefore ends with exactly one set of listeners.
- * - The identity (user id) is held in a closure, never in the store. A change of that id,
- *   including guest to account and back, dispatches `identityChanged` once. The first answer
- *   dispatches `authResolved`. A refresh for the same user dispatches nothing.
- * - Starting on a store an earlier run already filled (StrictMode remount) dispatches only what
- *   differs from what the store holds. A user change while the bridge was stopped is not detectable
- *   beyond guest versus account.
- * - Selections are re-read from storage on every scope event. The mirrored events carry their
- *   value in the event detail, which is mirrored as is.
+ * - The identity (user id) is held outside the store. A change of that id, including guest to
+ *   account and back, dispatches `identityChanged` once. The first answer dispatches
+ *   `authResolved`. A refresh for the same user dispatches nothing.
+ * - Restart: the last seen user id of that store is compared with the client's current one. Any
+ *   difference (A to B, A to guest to B while stopped) is one identity change. Selections are
+ *   re-read only when the storage scope already matches the new identity; otherwise the scope
+ *   event that follows loads them.
+ * - The bridge never writes: no storage setter, no event, no auth call.
+ * - Selections are re-read from storage on every scope event.
  */
 export function startStoreBridge(
     store: BridgeStore,
     sources: BridgeSources = browserBridgeSources,
 ): BridgeHandle {
+    try {
+        return start(store, sources);
+    } catch {
+        return noopHandle();
+    }
+}
+
+function start(store: BridgeStore, sources: BridgeSources): BridgeHandle {
     const existing = active.get(store);
     if (existing) {
         existing.owners += 1;
@@ -115,6 +141,14 @@ export function startStoreBridge(
 
     let dispatching = false;
     let suppressed = 0;
+    let faults = 0;
+    const contain = (fn: () => void) => {
+        try {
+            fn();
+        } catch {
+            faults += 1;
+        }
+    };
     const emit = (action: UnknownAction) => {
         if (dispatching) {
             suppressed += 1;
@@ -123,6 +157,8 @@ export function startStoreBridge(
         dispatching = true;
         try {
             store.dispatch(action);
+        } catch {
+            faults += 1;
         } finally {
             dispatching = false;
         }
@@ -133,7 +169,7 @@ export function startStoreBridge(
             suppressed += 1;
             return;
         }
-        fn(...args);
+        contain(() => fn(...args));
     };
 
     // undefined: no answer yet. null: guest. string: the signed-in user's id (kept out of the store).
@@ -142,57 +178,80 @@ export function startStoreBridge(
         const status = userId ? "authenticated" : "guest";
         if (identity === undefined) {
             identity = userId;
+            lastSeenUser.set(store, userId);
             emit(authResolved(status));
             return;
         }
         if (identity === userId) return;
         identity = userId;
+        lastSeenUser.set(store, userId);
         emit(identityChanged(status));
     };
 
     const loadSelections = () =>
         emit(scopeSelectionsLoaded(sources.readSelections()));
 
-    const unsubscribers = [
-        sources.onAuthUserChanged(guarded(applyAuth)),
-        sources.onScopeChanged(guarded(loadSelections)),
-        sources.onSessionChanged(guarded((id: string) => emit(sessionSelected(id)))),
-        sources.onTeamChanged(guarded((id: string) => emit(teamSelected(id)))),
-        sources.onTermChanged(guarded((key: string) => emit(termSelected(key)))),
-        sources.onInstructorDraft(
-            guarded((dirty: boolean) => emit(instructorDraftDirtyChanged(dirty))),
-        ),
-    ];
+    const unsubscribers: Array<() => void> = [];
+    const subscribe = (register: () => () => void) =>
+        contain(() => {
+            unsubscribers.push(register());
+        });
+    subscribe(() => sources.onAuthUserChanged(guarded(applyAuth)));
+    subscribe(() => sources.onScopeChanged(guarded(loadSelections)));
+    subscribe(() => sources.onSessionChanged(guarded((id: string) => emit(sessionSelected(id)))));
+    subscribe(() => sources.onTeamChanged(guarded((id: string) => emit(teamSelected(id)))));
+    subscribe(() => sources.onTermChanged(guarded((key: string) => emit(termSelected(key)))));
+    subscribe(() =>
+        sources.onInstructorDraft(guarded((dirty: boolean) => emit(instructorDraftDirtyChanged(dirty))))
+    );
 
     // Catch up with what already happened before the bridge started. A restart on a store that an
     // earlier run already filled (React StrictMode, remount) must not repeat what the store knows.
-    const initialUser = sources.currentAuthUserId();
-    const known = store.getState().auth.status;
-    if (known === "unresolved") {
-        if (initialUser) applyAuth(initialUser);
-    } else {
-        identity = initialUser;
-        if ((known === "authenticated") !== Boolean(initialUser)) {
-            emit(identityChanged(initialUser ? "authenticated" : "guest"));
+    contain(() => {
+        const initialUser = sources.currentAuthUserId();
+        const known = store.getState().auth.status;
+        const seen = lastSeenUser.get(store);
+        let changed = false;
+        if (known === "unresolved") {
+            if (initialUser) applyAuth(initialUser);
+        } else {
+            identity = initialUser;
+            lastSeenUser.set(store, initialUser);
+            const differs = seen === undefined
+                ? (known === "authenticated") !== Boolean(initialUser)
+                : seen !== initialUser;
+            if (differs) {
+                changed = true;
+                emit(identityChanged(initialUser ? "authenticated" : "guest"));
+            }
         }
-    }
-    const current = sources.readSelections();
-    const mirrored = store.getState().selection;
-    if (
-        mirrored.status !== "loaded" ||
-        mirrored.sessionId !== current.sessionId ||
-        mirrored.teamId !== current.teamId ||
-        mirrored.termKey !== current.termKey ||
-        mirrored.day !== current.day
-    ) {
-        emit(scopeSelectionsLoaded(current));
-    }
+        // After an identity change the selections are blank: read them only if the scope already
+        // belongs to the new identity, otherwise the scope event that follows does it.
+        if (changed && sources.currentScope() !== (initialUser ?? "guest")) return;
+        const action = scopeSelectionsLoaded(sources.readSelections());
+        const p = action.payload;
+        const mirrored = store.getState().selection;
+        if (
+            mirrored.status !== "loaded" ||
+            mirrored.sessionId !== p.sessionId ||
+            mirrored.teamId !== p.teamId ||
+            mirrored.termKey !== p.termKey ||
+            mirrored.day !== p.day ||
+            mirrored.unrepresentable.session !== p.unrepresentable.session ||
+            mirrored.unrepresentable.team !== p.unrepresentable.team ||
+            mirrored.unrepresentable.term !== p.unrepresentable.term ||
+            mirrored.unrepresentable.day !== p.unrepresentable.day
+        ) {
+            emit(action);
+        }
+    });
 
     const entry: Entry = {
         owners: 1,
         suppressed: () => suppressed,
+        faults: () => faults,
         stop: () => {
-            for (const unsubscribe of unsubscribers) unsubscribe();
+            for (const unsubscribe of unsubscribers) contain(unsubscribe);
         },
     };
     active.set(store, entry);
@@ -203,12 +262,17 @@ function makeHandle(store: object, entry: Entry): BridgeHandle {
     let stopped = false;
     return {
         suppressedReentrantEvents: entry.suppressed,
+        containedFaults: entry.faults,
         stop: () => {
             if (stopped) return;
             stopped = true;
             entry.owners -= 1;
             if (entry.owners === 0) {
-                entry.stop();
+                try {
+                    entry.stop();
+                } catch {
+                    // contained
+                }
                 active.delete(store);
             }
         },

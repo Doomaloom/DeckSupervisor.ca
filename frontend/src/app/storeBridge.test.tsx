@@ -94,6 +94,7 @@ function fakeSources() {
         return () => live[name].delete(listener);
     };
     let user: string | null = null;
+    let scope: string | undefined;
     const selections = { sessionId: "", teamId: "", termKey: "", day: "" };
     const sources: BridgeSources = {
         currentAuthUserId: () => user,
@@ -103,6 +104,7 @@ function fakeSources() {
         onTeamChanged: subscribe("team") as BridgeSources["onTeamChanged"],
         onTermChanged: subscribe("term") as BridgeSources["onTermChanged"],
         onInstructorDraft: subscribe("draft") as BridgeSources["onInstructorDraft"],
+        currentScope: () => scope ?? user ?? "guest",
         readSelections: () => ({ ...selections }),
     };
     const emit = (name: string, ...args: unknown[]) =>
@@ -112,6 +114,7 @@ function fakeSources() {
         emit,
         selections,
         setUser: (next: string | null) => (user = next),
+        setScope: (next: string | undefined) => (scope = next),
         counts: () => Object.fromEntries(Object.entries(live).map(([k, v]) => [k, v.size])),
     };
 }
