@@ -418,7 +418,7 @@ the local owner does.
 
 Versioned curriculum, report card forms and maps; session report templates with drafts and immutable
 versions; report submissions; per-session report card totals; opaque enrolments, custom roster groups and
-level edits; print baselines and pending print updates; session notes. 20 tables, 22 RPCs. Every time test
+level edits; print baselines and pending print updates; session notes. 20 tables, 17 RPCs. Every time test
 goes through `app_private.clock()`; every refusal of authority is the uniform `42501 not allowed` (an unknown
 id looks exactly like an id the caller may not touch); `40001` is a stale revision, `55000` a state that no
 longer allows it (archived session, empty template, a limit, an inactive class), `22023` an invalid argument
