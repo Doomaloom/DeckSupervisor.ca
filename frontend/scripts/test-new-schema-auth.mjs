@@ -407,16 +407,47 @@ const lookupDeniedWrongContext = await progClient.request(
 );
 assert.equal(lookupDeniedWrongContext.status, 403);
 
-// Revocation by appointing programmer while responsible succeeds
-const revokeRes = await progClient.request(`/api/appointments/supervisors/${designationId}/revoke`, {
-    method: "POST",
-    body: { reason: "ended" },
-});
-assert.equal(revokeRes.status, 204, `revoke designation failed: ${revokeRes.raw}`);
-
-const supAfterRevoke = await supClient.request("/api/account");
-assert.equal(supAfterRevoke.status, 200);
-assert.deepEqual(supAfterRevoke.json.capabilities.designations, []);
+// Exercise the scheduling RPCs under the appointed supervisor's claims.
+const asSupervisor = `
+    begin;
+    set local role authenticated;
+    set local request.jwt.claims = '{"sub":"${supId}","role":"authenticated"}';
+`;
+const sessionId = psql(`${asSupervisor}
+    select public.create_session('{"program_id":"${SWIMMING_PROGRAM_ID}","centre_id":"${CENTRE_ID}",
+        "season":"Winter","year":2040,"start_date":"2040-01-01","end_date":"2040-03-31",
+        "weekday":6,"start_time":"09:00","end_time":"12:00"}');
+    commit;
+`);
+const [linked, other] = psql(`${asSupervisor}
+    select id from public.replace_session_instructors('${sessionId}',
+        '[{"display_name":"Jordan","position":0},{"display_name":"Other","position":1}]', 1)
+    order by position;
+    commit;
+`).split("\n");
+psql(`${asSupervisor}
+    select public.link_session_instructor('${sessionId}', '${linked}', '${instructorId}');
+    select id from public.replace_classes('${sessionId}', '[
+        {"code":"QA101","level":"Swimmer 1","session_instructor_id":"${linked}","start_time":"10:00","end_time":"10:30"},
+        {"code":"QA102","level":"Swimmer 2","session_instructor_id":"${other}","start_time":"10:00","end_time":"10:30"}]');
+    commit;
+`);
+const classesPath = `/api/instructor/sessions/${sessionId}/classes`;
+const readClasses = async (client) => {
+    const res = await client.request(classesPath);
+    assert.equal(res.status, 200, res.raw);
+    return res.json.classes.map(c => c.code);
+};
+const visibleCodes = () => psql(`
+    begin;
+    set local role authenticated;
+    set local request.jwt.claims = '{"sub":"${instructorId}","role":"authenticated"}';
+    select code from public.classes where session_id = '${sessionId}' order by code;
+    commit;
+`);
+assert.equal(visibleCodes(), "QA101");
+assert.deepEqual(await readClasses(instructorClient), ["QA101"]);
+assert.deepEqual(await readClasses(progClient), []);
 
 // Direct gateway boundary checks: app_private.* refused, public tables + SQLSTATE mapping work
 const instBearer = await gatewayToken(instructorEmail, PASSWORD);
@@ -472,7 +503,6 @@ summary.appointmentMatrix = {
     programmerToProgrammer: 403,
     programmerToSupervisor: 200,
     supervisorToSupervisor: 403,
-    revokedByAppointingProgrammer: 204,
     targetedLookupScoped: true,
     appPrivateRefused: [appPrivateRpc.status, appPrivateTable.status, appPrivateProfileHdr.status],
 };
@@ -521,10 +551,25 @@ try {
 
     // Navigate to /instructor and /account under strict zero console/page error monitoring.
     strictErrorsArmed = true;
-    await page.goto(`${VITE_URL}/instructor`);
-    const heading = await page.getByRole("heading", { level: 1 }).innerText();
-    assert.equal(heading, "Instructor access unavailable");
-    assert.equal(page.url(), `${VITE_URL}/instructor`);
+    const classURL = `${VITE_URL}/instructor/my-classes?session=${sessionId}`;
+    await page.goto(classURL);
+    await page.getByText("QA101", { exact: true }).waitFor();
+    assert.equal(await page.getByText("QA102", { exact: true }).count(), 0);
+    assert.equal(page.url(), classURL);
+    psql(`${asSupervisor}
+        select public.unlink_session_instructor('${sessionId}', '${linked}');
+        commit;
+    `);
+    assert.equal(visibleCodes(), "");
+    assert.deepEqual(await readClasses(instructorClient), []);
+    const [afterUnlink] = await Promise.all([
+        page.waitForResponse(r => r.url().endsWith("/api/instructor/sessions")),
+        page.reload(),
+    ]);
+    assert.equal(afterUnlink.status(), 200);
+    assert.deepEqual((await afterUnlink.json()).sessions, []);
+    await page.getByRole("link", { name: "Choose a session", exact: true }).waitFor();
+    assert.equal(await page.getByText("QA101", { exact: true }).count(), 0);
 
     await page.goto(`${VITE_URL}/account`);
     await page.getByRole("heading", { name: "Account", exact: true, level: 2 }).waitFor();
@@ -551,6 +596,7 @@ try {
     assert.equal(reloadedData.profile.preferred_location, newLocation);
     assert.equal(await page.getByPlaceholder("First name", { exact: true }).inputValue(), "Jordan");
     assert.equal(await page.getByPlaceholder("Last name", { exact: true }).inputValue(), "Swimmer");
+    assert.equal(await page.getByPlaceholder("Default work location", { exact: true }).inputValue(), newLocation);
     assert.equal(
         psql(`select preferred_location from public.profiles where id = '${instructorId}';`),
         newLocation,
@@ -570,8 +616,8 @@ try {
 
     summary.browserCheck = {
         signedInViaUi: true,
-        instructorViewRendered: false,
-        instructorHeading: heading,
+        linkedClassRendered: true,
+        unlinkRemovedAccess: true,
         preferredLocationPersisted: newLocation,
         unexpectedConsoleErrors: unexpectedConsoleErrors.length,
         unexpectedErrorResponses: unexpectedErrorResponses.length,
@@ -581,6 +627,18 @@ try {
 } finally {
     await browser.close();
 }
+
+// Revocation by appointing programmer while responsible succeeds
+const revokeRes = await progClient.request(`/api/appointments/supervisors/${designationId}/revoke`, {
+    method: "POST",
+    body: { reason: "ended" },
+});
+assert.equal(revokeRes.status, 204, `revoke designation failed: ${revokeRes.raw}`);
+
+const supAfterRevoke = await supClient.request("/api/account");
+assert.equal(supAfterRevoke.status, 200);
+assert.deepEqual(supAfterRevoke.json.capabilities.designations, []);
+summary.appointmentMatrix.revokedByAppointingProgrammer = revokeRes.status;
 
 // 6. Negative control: tampered decksupervisor_session cookie rejected with 401 and clears cookies
 assert.equal((await instructorClient.request("/api/account")).status, 200);

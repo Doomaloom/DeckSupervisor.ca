@@ -44,7 +44,7 @@ The wrapper applies a temporary Go build overlay to bind the candidate to
 loopback. It leaves the production entry point unchanged and disables Vite
 .env loading. Run one instance at a time using the ports above.
 
-The browser test checks sign-in and profile persistence. It currently confirms
-the legacy SPA shows "Instructor access unavailable" at /instructor because
-it expects profile.account_type, absent in DATA_VERSION=2. Update this assertion
-when the SPA consumes capabilities.roles.
+The browser test checks sign-in, a directly linked Swimming class and profile
+persistence. A second class in the same session stays hidden. After unlinking,
+the API returns no classes and the browser reload finds no assigned session.
+The schedule fixture uses the supervisor’s database role and claims.
