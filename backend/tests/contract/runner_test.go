@@ -1,20 +1,38 @@
 package contract
 
 import (
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
-// Request is a scenario's one HTTP call. Path is sent verbatim, so probes such
-// as "//api/health" reach the server unchanged.
+// Request is one HTTP call. Path is sent verbatim, so probes such as
+// "//api/health" reach the server unchanged. Path, header values and body may
+// hold {{VAR:name}} (a scenario or captured run value) and {{RUN}} (a six-digit
+// number unique to this run in this process, for per-run emails).
 type Request struct {
 	Method string
 	Path   string
 	Header map[string]string
 	Body   string
+	// WantBodyLen, when non-zero, fails the scenario unless the expanded body has
+	// exactly this many bytes. Size-limit scenarios use it to prove their padding.
+	WantBodyLen int
+}
+
+// Step is a request that runs before the scenario's compared request. Its
+// status is asserted (not frozen in a golden); Capture copies the value of a
+// Set-Cookie of that name into a run value usable as {{VAR:name}} later.
+type Step struct {
+	Request
+	WantStatus int
+	// Capture maps a run value name to the cookie name whose value to keep.
+	Capture map[string]string
 }
 
 // Scenario is one named case. Its expectation lives in testdata/golden/<Family>/<Name>.json.
@@ -28,51 +46,134 @@ type Scenario struct {
 	// Vars are run values (tokens) that must never appear in a golden: the
 	// writer replaces them with {{VAR:name}} and the comparer substitutes them back.
 	Vars map[string]string
+	// Env overrides process environment for this scenario only, after the
+	// standard Supabase variables (for example AUTH_RECOVERY_KEY, or an empty
+	// SUPABASE_URL to model missing configuration).
+	Env map[string]string
 	// Upstream registers the fake Auth/PostgREST responses this scenario expects.
 	Upstream func(f *Fake)
-	Request  Request
+	// Before are requests sent first, in order, over the same fake and target.
+	// Upstream operations of every step and of Request are recorded together.
+	Before  []Step
+	Request Request
+	// IsolateClientIP sends this scenario's requests from a loopback address
+	// unique to the run (127.x.y.z, Linux). Use it when the handler keeps
+	// process-global per-IP state such as the recovery rate limiter, so scenarios
+	// never share counters; combine with {{RUN}} in per-email keys.
+	IsolateClientIP bool
+	// UpstreamFields records the JSON field names of every upstream request body
+	// (UpstreamOp.Fields). Off by default so goldens written before it still match.
+	UpstreamFields bool
 	// Gen and Rules form the per-scenario allowlist of generated values.
 	Gen   []Gen
 	Rules map[string]GenRule
 }
 
-// client never follows redirects, keeps no cookies and does not decompress, so
-// scenarios see exactly what the server sent.
-var client = &http.Client{
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	Transport:     &http.Transport{DisableCompression: true, DisableKeepAlives: true},
-	Timeout:       20 * time.Second,
+// newClient never follows redirects, keeps no cookies and does not
+// decompress, so scenarios see exactly what the server sent.
+func newClient(localIP net.IP) *http.Client {
+	transport := &http.Transport{DisableCompression: true, DisableKeepAlives: true}
+	if localIP != nil {
+		dialer := &net.Dialer{LocalAddr: &net.TCPAddr{IP: localIP}}
+		transport.DialContext = dialer.DialContext
+	}
+	return &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport:     transport,
+		Timeout:       20 * time.Second,
+	}
 }
 
-// runScenario starts a fresh fake and target, performs the request and returns
-// what was observed.
-func runScenario(t *testing.T, factory TargetFactory, s Scenario) (Observed, Window) {
+var runCounter atomic.Uint32
+
+// expand substitutes {{RUN}} and {{VAR:name}}.
+func expand(s, run string, vars map[string]string) string {
+	return substituteVars(strings.ReplaceAll(s, "{{RUN}}", run), vars)
+}
+
+func send(t *testing.T, c *http.Client, baseURL string, r Request, run string, vars map[string]string) *http.Response {
 	t.Helper()
+	body := expand(r.Body, run, vars)
+	if r.WantBodyLen != 0 && len(body) != r.WantBodyLen {
+		t.Fatalf("scenario bug: request body is %d bytes, want %d", len(body), r.WantBodyLen)
+	}
+	req, err := http.NewRequest(r.Method, baseURL+expand(r.Path, run, vars), strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range r.Header {
+		req.Header.Set(name, expand(value, run, vars))
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func cookieValue(h http.Header, name string) (string, bool) {
+	value, found := "", false
+	for _, ck := range (&http.Response{Header: h}).Cookies() {
+		if ck.Name == name && ck.Value != "" {
+			value, found = ck.Value, true
+		}
+	}
+	return value, found
+}
+
+// runScenario starts a fresh fake and target, performs the Before steps and the
+// request and returns what was observed for the request, plus the run values
+// (scenario Vars, captured cookies, values the fake recorded) in force.
+func runScenario(t *testing.T, factory TargetFactory, s Scenario) (Observed, Window, map[string]string) {
+	t.Helper()
+	n := runCounter.Add(1)
+	run := fmt.Sprintf("%06d", n)
+	var localIP net.IP
+	if s.IsolateClientIP {
+		id := n + 1 // never 127.0.0.1
+		localIP = net.IPv4(127, byte(id>>16), byte(id>>8), byte(id))
+	}
+	c := newClient(localIP)
+
 	fake := NewFake(t)
+	fake.Overrides = s.Env
+	fake.RecordFields = s.UpstreamFields
 	if s.Upstream != nil {
 		s.Upstream(fake)
 	}
 	target := factory(t, fake)
 
-	req, err := http.NewRequest(s.Request.Method, target.BaseURL()+s.Request.Path, strings.NewReader(s.Request.Body))
-	if err != nil {
-		t.Fatal(err)
+	vars := map[string]string{}
+	for k, v := range s.Vars {
+		vars[k] = v
 	}
-	for name, value := range s.Request.Header {
-		req.Header.Set(name, value)
+	for i, step := range s.Before {
+		resp := send(t, c, target.BaseURL(), step.Request, run, vars)
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != step.WantStatus {
+			t.Fatalf("before step %d (%s %s): status %d, want %d", i+1, step.Method, step.Path, resp.StatusCode, step.WantStatus)
+		}
+		for name, cookie := range step.Capture {
+			value, ok := cookieValue(resp.Header, cookie)
+			if !ok {
+				t.Fatalf("before step %d: no Set-Cookie %q to capture as %s", i+1, cookie, name)
+			}
+			vars[name] = value
+		}
 	}
 	window := Window{Start: time.Now()}
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := send(t, c, target.BaseURL(), s.Request, run, vars)
 	body, err := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
 	window.End = time.Now()
-	return Observed{Status: resp.StatusCode, Header: resp.Header, Body: body, Upstream: fake.Ops()}, window
+	for k, v := range fake.Vars() {
+		vars[k] = v
+	}
+	return Observed{Status: resp.StatusCode, Header: resp.Header, Body: body, Upstream: fake.Ops()}, window, vars
 }
 
 func TestScenarios(t *testing.T) {
@@ -85,8 +186,8 @@ func TestScenarios(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				got, window := runScenario(t, factory, s)
-				for _, diff := range Compare(want, Ctx{Vars: s.Vars, Rules: s.Rules, Window: window}, got) {
+				got, window, vars := runScenario(t, factory, s)
+				for _, diff := range Compare(want, Ctx{Vars: vars, Rules: s.Rules, Window: window}, got) {
 					t.Errorf("%s", diff)
 				}
 			})

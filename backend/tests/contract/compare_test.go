@@ -58,6 +58,7 @@ var namedHeaders = []string{
 	"Access-Control-Allow-Headers",
 	"Access-Control-Expose-Headers",
 	"Access-Control-Max-Age",
+	"Retry-After",
 }
 
 // GenRule is the allowlist entry for one generated value: Pattern says what
@@ -219,7 +220,12 @@ func Compare(want Golden, c Ctx, got Observed) []string {
 		diffs = append(diffs, matchTemplate("body", wantBody, string(got.Body), c)...)
 	}
 
-	diffs = append(diffs, CompareUpstream(want.Upstream, got.Upstream)...)
+	wantOps := make([]UpstreamOp, len(want.Upstream))
+	for i, op := range want.Upstream {
+		op.Query = substituteVars(op.Query, c.Vars)
+		wantOps[i] = op
+	}
+	diffs = append(diffs, CompareUpstream(wantOps, got.Upstream)...)
 	return diffs
 }
 
@@ -318,9 +324,10 @@ func toGolden(scenario string, obs Observed, vars map[string]string, gens []Gen)
 		}
 		return s
 	}
-	g := Golden{Scenario: scenario, Status: obs.Status, Headers: map[string][]string{}, SetCookies: []string{}, Upstream: obs.Upstream}
-	if g.Upstream == nil {
-		g.Upstream = []UpstreamOp{}
+	g := Golden{Scenario: scenario, Status: obs.Status, Headers: map[string][]string{}, SetCookies: []string{}, Upstream: []UpstreamOp{}}
+	for _, op := range obs.Upstream {
+		op.Query = generalize(op.Query)
+		g.Upstream = append(g.Upstream, op)
 	}
 	for _, name := range namedHeaders {
 		for _, v := range obs.Header.Values(name) {

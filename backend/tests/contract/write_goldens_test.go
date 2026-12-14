@@ -19,8 +19,8 @@ func TestHelperWriteGoldens(t *testing.T) {
 	for _, s := range scenarios() {
 		s := s
 		t.Run(s.Name, func(t *testing.T) {
-			obs, _ := runScenario(t, StartCurrentTarget, s)
-			raw, err := json.MarshalIndent(toGolden(s.Name, obs, s.Vars, s.Gen), "", "  ")
+			obs, _, vars := runScenario(t, StartCurrentTarget, s)
+			raw, err := json.MarshalIndent(toGolden(s.Name, obs, vars, s.Gen), "", "  ")
 			if err != nil {
 				t.Fatal(err)
 			}
