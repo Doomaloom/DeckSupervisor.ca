@@ -43,9 +43,10 @@ describe("request counts (original values in comments where the migration change
         await app.ready();
         await settle();
         expect(countsOf("GET /api/account", "GET /api/teams/current")).toEqual({
-            // before the migration: account 2 (the two overlapping profile reads are now one request)
+            // before the migration: account 2 and current teams 4 (the overlapping profile reads and the
+            // reads of two hook instances are now one request each)
             "GET /api/account": 1,
-            "GET /api/teams/current": 4,
+            "GET /api/teams/current": 2,
         });
         app.view.unmount();
     });
@@ -57,9 +58,10 @@ describe("request counts (original values in comments where the migration change
         await app.ready();
         await settle();
         expect(countsOf("GET /api/account", "GET /api/teams/current")).toEqual({
-            // before the migration: account 2 (the two overlapping profile reads are now one request)
+            // before the migration: account 2 and current teams 4 (the overlapping profile reads and the
+            // reads of two hook instances are now one request each)
             "GET /api/account": 1,
-            "GET /api/teams/current": 4,
+            "GET /api/teams/current": 2,
         });
         app.view.unmount();
     });

@@ -386,16 +386,19 @@ describe("mount effects, listeners and timers", () => {
         view.unmount();
         const signed = installFetch({ "/api/teams/current": { teams: [] } });
         renderShell("/", auth.partTime());
-        await waitFor(() => expect(signed.calls).toHaveLength(2));
-        expect(signed.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /api/teams/current", "GET /api/teams/current"]);
+        // F5: the two hook instances of the shell now share one request (was two GETs)
+        await waitFor(() => expect(signed.calls).toHaveLength(1));
+        await act(async () => undefined);
+        expect(signed.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /api/teams/current"]);
     });
 
     it("under StrictMode a signed-in mount issues the (aborted) team request once more per owner, i.e. four GETs, none else", async () => {
         const signed = installFetch({ "/api/teams/current": { teams: [] } });
         renderShell("/", auth.partTime(), { strict: true });
-        await waitFor(() => expect(signed.calls.length).toBeGreaterThanOrEqual(4));
+        // F5: concurrent identical reads are one request (was four GETs)
+        await waitFor(() => expect(signed.calls.length).toBeGreaterThanOrEqual(1));
         await act(async () => undefined);
-        expect(signed.calls.map((c) => `${c.method} ${c.path}`)).toEqual(Array(4).fill("GET /api/teams/current"));
+        expect(signed.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /api/teams/current"]);
     });
 
     it("asks the browser to delete the legacy PDF cache database once per mount (twice under StrictMode: no idempotency guard on the effect)", () => {

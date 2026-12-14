@@ -57,10 +57,7 @@ export function useCurrentTeam() {
 
             setLoading(true);
             try {
-                // `fresh`: this read is NOT joined with another hook instance's read, so the request count of the
-                // shell is exactly what it was (three pinned layout tests count the duplicate loads).
-                // Removing the option deduplicates the concurrent loads; see docs/swimming-rebuild/f5-teams.md.
-                const data = await readCurrentTeams(user.id, { fresh: true });
+                const data = await readCurrentTeams(user.id);
                 if (!active) {
                     return;
                 }
