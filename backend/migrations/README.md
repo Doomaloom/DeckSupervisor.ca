@@ -479,7 +479,8 @@ with the actor as subject (scope: program, centre, session ids only; never a key
   creation while still holding the supervisor tools, and at any time whoever passes `can_manage_session` for the
   session (even when the session is archived, as a privacy removal); a report whose author lost the tools can
   be read and deleted, never edited, by the session's manager. Audit rows hold ids only (`report_submitted`,
-  `report_edited`, `report_deleted`). A report is never deleted by anything else (a trigger refuses it).
+  `report_edited`, `report_deleted`). An author who is not a manager cannot reach an archived session's report at
+  all (the tools end with the archive), so the delete function has no separate archived refusal. A report is never deleted by anything else (a trigger refuses it).
 * Totals. `replace_report_card_counts` and `set_report_card_count` as in the contract; a covering SUPERVISOR
   substitute may set one entry's total only while supervisor coverage is in force for EVERY active class of the
   entry; an entry of another session is the uniform denial.
@@ -491,12 +492,18 @@ with the actor as subject (scope: program, centre, session ids only; never a key
   report answers and notes stay an owner decision, and staff must be told not to identify participants.
 * `delete_custom_roster_group` is allowed in an archived session (removing roster-derived data is cleanup, not
   a new write); saving is refused. A bad payload on any group id answers `22023` whether or not the id exists;
-  a valid payload on another owner's group is the uniform denial.
+  a valid payload on another owner's group is the uniform denial. Residual signal, accepted: with a valid
+  payload, another owner's group id answers `42501` while a random id creates a new group, so an id's existence
+  can be probed; it is only reachable by a caller who already holds authority in that session.
 * Print baselines. `roster_hash` is a client-computed hash of a class's roster CONTENTS; it is derived from
   participant names, so it is sensitive (never logged, never in an audit row) and awaits the same owner decision
   as every other name-derived hash: until then it is a change indicator only, never a key, joined on nothing.
   `class_details` holds only code, level, pool, weekday, start and end time, capacity, registered and waitlist
-  (`class_details_ok`, no names). `sync_print_baselines(p_session, p_classes, p_empty_hash default null)` is the
+  (`class_details_ok`, no names; values use the narrow set `A-Za-z0-9 +/.-`, at most 40 characters, and no
+  seven-digit run). The database cannot tell a code from a name, so `sync_print_baselines` refuses (`22023`) a
+  `code`, `level`, `pool`, `weekday`, `start_time` or `end_time` that differs from the class row (or the session's
+  weekday); `capacity`, `registered` and `waitlist` have no column and keep only their shape check. The Go API
+  must send class values taken from `classes`, never from an import file. `sync_print_baselines(p_session, p_classes, p_empty_hash default null)` is the
   contract's two-argument RPC plus one trailing argument: the client's hash of an empty roster, required when a
   class that has a baseline is absent from the upload (it becomes empty and is queued). `resolve_print_updates`
   removes a pending update only when the revision matches. Both need the supervisor tools of the session, are
@@ -506,8 +513,9 @@ with the actor as subject (scope: program, centre, session ids only; never a key
 * Session notes. Types general, recognition, feedback, coaching, todo; body at most 2000 characters without
   email or phone text; at most 200 per session. Insert: the supervisor tools, or an instructor of a class of the
   session (their own notes; an overseeing programmer who only oversees does not write). Read: the author, and the
-  session's manager. Update and delete: the author only, and only while still holding that access. An archived
-  session refuses every write. `subject_staff_id` must be a staff record that belongs to the session (a linked
+  session's manager. Update: the author only, while still holding that access. Delete: the author while still holding it, or
+  whoever manages the session, at any time including an archived session (privacy removal). An archived
+  session refuses every other write. `subject_staff_id` must be a staff record that belongs to the session (a linked
   instructor entry, or the responsible supervisor's designation); any other staff id is the uniform denial.
 * Foreign keys into earlier blocks are `ON DELETE RESTRICT` except where the contract says cascade (print
   baselines with their class, print updates with their baseline, notes with their session); the only other
