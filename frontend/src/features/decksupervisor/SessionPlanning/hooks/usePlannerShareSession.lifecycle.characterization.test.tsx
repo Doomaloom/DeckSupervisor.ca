@@ -2,7 +2,8 @@
 // Complements usePlannerShareSession.polling.characterization.test.tsx (cadence, failures, leave, close, the
 // poll-after-mutation overwrite) with: enter/leave/rejoin, code change, stale completions of joins and
 // mutations, account switch, equal-version ordering and what reaches the local planner store.
-// Every behaviour marked KNOWN DEFECT (plan: Planner fixes) is wrong and pinned as it is; the fix commits flip them.
+// Every behaviour marked KNOWN DEFECT (plan: Planner fixes) was wrong and was pinned as it was; each fix commit flips its
+// tests in this file (commit "fix(planner): ..." names the row). A flipped test no longer carries the marker.
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { StrictMode } from "react";
@@ -78,6 +79,8 @@ beforeEach(() => {
         getItem: (k: string) => store.get(k) ?? null,
         setItem: (k: string, v: string) => { writes.push(k); store.set(k, v); },
         removeItem: (k: string) => { store.delete(k); },
+        get length() { return store.size; },
+        key: (i: number) => [...store.keys()][i] ?? null,
     });
     [navigate, setDataset, setError, loadLocalDataset].forEach((fn) => fn.mockClear());
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -147,8 +150,8 @@ describe("enter, leave, rejoin", () => {
     });
 });
 
-describe("code change", () => {
-    it("another code: the old loop stops, a late answer of the old room is ignored, the new room is polled once on its own cadence", async () => {
+describe("code change (row 1: a new generation per room and participant)", () => {
+    it("another code: the old loop stops, a late answer of the old room is ignored, the new room is polled with its own participant id on its own cadence", async () => {
         member("ABC123", "guest-1");
         member("XYZ789", "guest-7");
         const { result, rerender } = mount("?share=abc123");
@@ -157,62 +160,63 @@ describe("code change", () => {
         await flush();
         expect(calls.map((c) => c.url)).toEqual([
             "/api/planner-shares/ABC123?participantId=guest-1",
-            // the participant id state still belongs to the old code for one render: the new code is first
-            // polled with the OLD participant id (see KNOWN DEFECT below), then with the stored one.
-            "/api/planner-shares/XYZ789?participantId=guest-1",
             "/api/planner-shares/XYZ789?participantId=guest-7",
         ]);
         await respond(0, json({ session: shareSession({ marker: "old-room" }) }));
         expect(markers()).not.toContain("old-room");
         expect(vi.getTimerCount()).toBe(1);
         expect(result.current.shareCode).toBe("XYZ789");
+        await tick(4000);
+        expect(pollsOf("XYZ789")).toHaveLength(2);
+        expect(pollsOf("ABC123")).toHaveLength(1);
     });
 
-    // KNOWN DEFECT (plan: Planner fixes): the first poll of the new code carries the previous room's participant id.
-    it("KNOWN DEFECT (plan: Planner fixes): the new code is polled with the previous code's participant id before its own is loaded", async () => {
+    it("a code without a stored participant of its own is never polled with the previous room's id", async () => {
         member("ABC123", "guest-1");
-        member("XYZ789", "guest-7");
-        const { rerender } = mount("?share=abc123");
-        await flush();
-        rerender({ s: "?share=xyz789" });
-        await flush();
-        expect(pollsOf("XYZ789").map((c) => c.url)).toContain("/api/planner-shares/XYZ789?participantId=guest-1");
-    });
-
-    it("the refusal of that mixed-up first poll is ignored (its loop was cancelled), so the new room's stored membership survives", async () => {
-        member("ABC123", "guest-1");
-        member("XYZ789", "guest-7");
         const { result, rerender } = mount("?share=abc123");
         await flush();
+        await respond(0, json({ session: shareSession({ marker: "abc" }) }));
         rerender({ s: "?share=xyz789" });
         await flush();
-        // call 1 is XYZ789 with guest-1 (not a member there): the server refuses it
-        await respond(1, text("participant not found", 401));
-        expect(result.current.shareParticipantId).toBe("guest-7");
-        // the stale-id loop was cancelled when the id changed, so the refusal is ignored today
-        expect(setError).not.toHaveBeenCalledWith("participant not found");
-        expect(store.get("plannerShareParticipant:XYZ789")).toBe("guest-7");
+        await tick(12000);
+        expect(pollsOf("XYZ789")).toEqual([]);
+        expect(result.current.shareParticipantId).toBe("");
+        expect(result.current.isSharedMode).toBe(false);
+        expect(result.current.shareSession).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
     });
 
-    // KNOWN DEFECT (plan: Planner fixes)
-    it("KNOWN DEFECT (plan: Planner fixes): a join that completes after the code changed stores the old room's participant id as the new room's and shows the old room", async () => {
+    it("a join that completes after the code changed keeps its own membership in storage but neither shows the old room nor lends its participant id to the new code", async () => {
         const { result, rerender } = mount("?share=abc123");
         let joining: Promise<void> = Promise.resolve();
         act(() => { joining = result.current.joinSharedPlanner(); });
         rerender({ s: "?share=xyz789" });
         await act(async () => { calls[0].resolve(json({ participantId: "guest-2", session: shareSession({ marker: "abc-room" }) })); await joining; });
-        expect(markers()).toContain("abc-room");
-        expect(result.current.shareSession?.code).toBe("ABC123");
+        expect(markers()).not.toContain("abc-room");
+        expect(result.current.shareSession).toBeNull();
         expect(result.current.shareCode).toBe("XYZ789");
-        // the participant id of ABC123 is now the id of the page showing XYZ789
-        expect(result.current.shareParticipantId).toBe("guest-2");
+        expect(result.current.shareParticipantId).toBe("");
         expect(store.get("plannerShareParticipant:ABC123")).toBe("guest-2");
+        expect(store.has("plannerShareParticipant:XYZ789")).toBe(false);
+        expect(setError).not.toHaveBeenCalled();
+        expect(result.current.isSharingBusy).toBe(false);
+        await tick(8000);
+        expect(pollsOf("XYZ789")).toEqual([]);
+    });
+
+    it("a join that fails after the code changed shows nothing", async () => {
+        const { result, rerender } = mount("?share=abc123");
+        let joining: Promise<void> = Promise.resolve();
+        act(() => { joining = result.current.joinSharedPlanner(); });
+        rerender({ s: "?share=xyz789" });
+        await act(async () => { calls[0].resolve(text("planner share not found", 404)); await joining; });
+        expect(setError).not.toHaveBeenCalled();
+        expect(result.current.isSharingBusy).toBe(false);
     });
 });
 
 describe("stale completions after leaving", () => {
-    // KNOWN DEFECT (plan: Planner fixes)
-    it("KNOWN DEFECT (plan: Planner fixes): a details save that completes after leave puts the session back and replaces the restored local dataset with the shared one", async () => {
+    it("a details save that completes after leave changes nothing: no session, no dataset, no error", async () => {
         store.set("plannerShareParticipant:ABC123", "host-1");
         const { result } = mount();
         await flush();
@@ -223,15 +227,61 @@ describe("stale completions after leaving", () => {
         act(() => { leaving = result.current.leaveSharedPlannerSession(); });
         await act(async () => { calls[2].resolve(new Response(null, { status: 204 })); await leaving; });
         expect(result.current.shareSession).toBeNull();
-        expect(setDataset).toHaveBeenLastCalledWith(null);
+        const datasetCalls = setDataset.mock.calls.length;
+        const errorCalls = setError.mock.calls.length;
         await act(async () => { calls[1].resolve(json({ session: shareSession({ marker: "late-save", version: 2 }) })); await saving; });
-        expect(result.current.shareSession?.version).toBe(2);
-        expect(setDataset).toHaveBeenLastCalledWith(dataset("late-save"));
-        expect(setError).toHaveBeenLastCalledWith("");
+        expect(result.current.shareSession).toBeNull();
+        expect(setDataset).toHaveBeenCalledTimes(datasetCalls);
+        expect(setError).toHaveBeenCalledTimes(errorCalls);
+        expect(result.current.isSharingBusy).toBe(false);
     });
 
-    // KNOWN DEFECT (plan: Planner fixes)
-    it("KNOWN DEFECT (plan: Planner fixes): page level: a move saved before leaving completes after it; the shared dataset becomes the page dataset and the next local edit writes it into the LOCAL planner store", async () => {
+    it("a details save that completes while the leave request is still pending changes nothing (leave starts the new generation at once)", async () => {
+        store.set("plannerShareParticipant:ABC123", "host-1");
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession() }));
+        let saving: Promise<void> = Promise.resolve();
+        act(() => { saving = result.current.saveSharedDetails(); });
+        let leaving: Promise<void> = Promise.resolve();
+        act(() => { leaving = result.current.leaveSharedPlannerSession(); });
+        const datasetCalls = setDataset.mock.calls.length;
+        await act(async () => { calls[1].resolve(json({ session: shareSession({ marker: "early-save", version: 2 }) })); await saving; });
+        expect(setDataset).toHaveBeenCalledTimes(datasetCalls);
+        await act(async () => { calls[2].resolve(new Response(null, { status: 204 })); await leaving; });
+        expect(markers()).not.toContain("early-save");
+        expect(result.current.shareSession).toBeNull();
+    });
+
+    it("a details save that FAILS after leave shows no error", async () => {
+        store.set("plannerShareParticipant:ABC123", "host-1");
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession() }));
+        let saving: Promise<void> = Promise.resolve();
+        act(() => { saving = result.current.saveSharedDetails(); });
+        let leaving: Promise<void> = Promise.resolve();
+        act(() => { leaving = result.current.leaveSharedPlannerSession(); });
+        await act(async () => { calls[2].resolve(new Response(null, { status: 204 })); await leaving; });
+        const errorCalls = setError.mock.calls.length;
+        await act(async () => { calls[1].resolve(text("participant not found", 401)); await saving; });
+        expect(setError).toHaveBeenCalledTimes(errorCalls);
+    });
+
+    it("a close that fails after the code changed shows no error; a close that succeeds in the current view still clears it", async () => {
+        store.set("plannerShareParticipant:ABC123", "host-1");
+        const { result, rerender } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession() }));
+        let closing: Promise<void> = Promise.resolve();
+        act(() => { closing = result.current.stopSharing(); });
+        rerender({ s: "?share=xyz789" });
+        const errorCalls = setError.mock.calls.length;
+        await act(async () => { calls[1].resolve(text("closing failed", 500)); await closing; });
+        expect(setError).toHaveBeenCalledTimes(errorCalls);
+    });
+
+    it("page level: a move saved before leaving completes after it; the shared dataset never becomes the page dataset and nothing is written into the LOCAL planner store", async () => {
         member();
         const wrapper = ({ children }: { children: ReactNode }) => (
             <MemoryRouter initialEntries={["/?share=abc123"]}>{children}</MemoryRouter>
@@ -252,31 +302,75 @@ describe("stale completions after leaving", () => {
             calls[1].resolve(json({ session: shareSession({ dataset: datasetWithClass("SHARED-DATA", { plannedMoveType: "new_time", plannedMoveTime: "6:00 PM" }), version: 2 }) }));
             await moving;
         });
-        // the late answer put the shared dataset into the local view ...
-        expect(result.current.dataset?.sourceFileName).toBe("SHARED-DATA");
-        // ... and the next local edit persists it in the local planner store
+        // the late answer is dropped: the page stays on the (empty) local view
+        expect(result.current.dataset).toBeNull();
         await act(async () => { await result.current.setClassStatus("A", "pending_cancellation" as never); });
-        const stored = [...store.entries()].find(([k]) => k.endsWith("sessionPlannerDataset"));
-        expect(stored?.[1]).toContain("SHARED-DATA");
+        expect(writes.filter((k) => k.endsWith("sessionPlannerDataset"))).toEqual([]);
+        expect([...store.values()].some((v) => v.includes("SHARED-DATA"))).toBe(false);
     });
 });
 
-describe("account switch", () => {
-    // KNOWN DEFECT (plan: Planner fixes)
-    it("KNOWN DEFECT (plan: Planner fixes): an identity change (registry sweep) leaves the room, its participant id, the session and the poll loop in place", async () => {
+describe("account switch (row 1: the identity registry ends the room view)", () => {
+    it("an identity change drops the room, the stored participant ids and the shared dataset, and stops the poll loop", async () => {
         member();
+        member("OTHER9", "guest-5");
         const { result } = mount();
         await flush();
         await respond(0, json({ session: shareSession({ marker: "account-a" }) }));
-        sweepOnIdentityChange();
+        expect(result.current.isSharedMode).toBe(true);
+        act(() => { sweepOnIdentityChange(); });
         await flush();
-        expect(result.current.shareSession?.dataset.sourceFileName).toBe("account-a");
-        expect(result.current.shareParticipantId).toBe("guest-1");
-        expect(store.get("plannerShareParticipant:ABC123")).toBe("guest-1");
-        await tick(4000);
-        expect(pollsOf("ABC123")).toHaveLength(2);
-        // the next poll goes out with account A's participant id
-        expect(calls[1].url).toBe("/api/planner-shares/ABC123?participantId=guest-1");
+        expect(result.current.shareSession).toBeNull();
+        expect(result.current.shareParticipantId).toBe("");
+        expect(result.current.shareNotice).toBe("");
+        expect(result.current.isSharedMode).toBe(false);
+        expect(store.has("plannerShareParticipant:ABC123")).toBe(false);
+        expect(store.has("plannerShareParticipant:OTHER9")).toBe(false);
+        expect(setDataset).toHaveBeenLastCalledWith(null);
+        expect(vi.getTimerCount()).toBe(0);
+        await tick(12000);
+        expect(pollsOf("ABC123")).toHaveLength(1);
+    });
+
+    it("an answer of account A's poll that arrives after the switch changes nothing", async () => {
+        member();
+        const { result } = mount();
+        await flush();
+        act(() => { sweepOnIdentityChange(); });
+        await respond(0, json({ session: shareSession({ marker: "account-a" }) }));
+        expect(markers()).not.toContain("account-a");
+        expect(result.current.shareSession).toBeNull();
+    });
+
+    it("a write and a join of account A that complete after the switch change nothing and store nothing", async () => {
+        store.set("plannerShareParticipant:ABC123", "host-1");
+        const { result } = mount();
+        await flush();
+        await respond(0, json({ session: shareSession() }));
+        let saving: Promise<void> = Promise.resolve();
+        act(() => { saving = result.current.saveSharedDetails(); });
+        act(() => { sweepOnIdentityChange(); });
+        await flush();
+        const datasetCalls = setDataset.mock.calls.length;
+        await act(async () => { calls[1].resolve(json({ session: shareSession({ marker: "late", version: 2 }) })); await saving; });
+        expect(result.current.shareSession).toBeNull();
+        expect(setDataset).toHaveBeenCalledTimes(datasetCalls);
+        let joining: Promise<void> = Promise.resolve();
+        act(() => { joining = result.current.joinSharedPlanner(); });
+        act(() => { sweepOnIdentityChange(); });
+        await act(async () => { calls[2].resolve(json({ participantId: "guest-9", session: shareSession({ marker: "join-a" }) })); await joining; });
+        expect(markers()).not.toContain("join-a");
+        expect(store.has("plannerShareParticipant:ABC123")).toBe(false);
+        expect(result.current.shareParticipantId).toBe("");
+    });
+
+    it("a view that is not in a room keeps its local dataset on an identity change (only the room state is reset)", async () => {
+        mount("?share=abc123");
+        await flush();
+        setDataset.mockClear();
+        act(() => { sweepOnIdentityChange(); });
+        await flush();
+        expect(setDataset).not.toHaveBeenCalled();
     });
 });
 
@@ -295,8 +389,7 @@ describe("version and ordering of poll answers", () => {
         expect(result.current.shareSession?.participants).toHaveLength(2);
     });
 
-    // KNOWN DEFECT (plan: Planner fixes)
-    it("KNOWN DEFECT (plan: Planner fixes): the version is not kept per room: a new room starting at 1 is applied after a room at 9 only because nothing is compared at all", async () => {
+    it("a new room starting at version 1 is applied after a room that reached 9 (the version belongs to the room view)", async () => {
         member("ABC123", "guest-1");
         member("XYZ789", "guest-7");
         const { result, rerender } = mount("?share=abc123");
@@ -304,7 +397,7 @@ describe("version and ordering of poll answers", () => {
         await respond(0, json({ session: shareSession({ version: 9 }) }));
         rerender({ s: "?share=xyz789" });
         await flush();
-        await respond(2, json({ session: shareSession({ code: "XYZ789", marker: "new-room", version: 1 }) }));
+        await respond(1, json({ session: shareSession({ code: "XYZ789", marker: "new-room", version: 1 }) }));
         expect(result.current.shareSession?.version).toBe(1);
         expect(markers().at(-1)).toBe("new-room");
     });

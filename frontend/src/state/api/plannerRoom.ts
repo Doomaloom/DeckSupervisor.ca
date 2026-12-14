@@ -10,6 +10,9 @@
  * every interval tick (today with no guard against overlap). It is moved out of the hook unchanged.
  */
 
+import { removeStoredItem } from "../../lib/storage/browserStorage";
+import { registerIdentitySweeper } from "../identityCleanup";
+
 export const ROOM_POLL_INTERVAL_MS = 4000;
 
 export type RoomPollHandlers<T> = {
@@ -43,3 +46,70 @@ export function startRoomPoll<T>({ read, onResult, onFailure }: RoomPollHandlers
         window.clearInterval(intervalId);
     };
 }
+
+/**
+ * Generations. A generation names one (room code, participant) view of the room; entering, leaving,
+ * closing, rejoining, a code change and an identity change each start a new one. A completion that
+ * captured an older generation (a join, a write, a poll, an error) is stale and must change nothing.
+ */
+export function createGenerationCounter() {
+    let value = 0;
+    return {
+        next: () => {
+            value += 1;
+            return value;
+        },
+        /** Capture the current generation; the returned function tells whether it is still current. */
+        capture: () => {
+            const captured = value;
+            return () => value === captured;
+        },
+    };
+}
+
+const PARTICIPANT_KEY_PREFIX = "plannerShareParticipant:";
+
+/**
+ * Identity epoch. A real identity change (F3 registry) ends every room view: the stored participant ids
+ * belong to the previous account and are removed, and mounted hooks reset their room state.
+ */
+let identityEpoch = 0;
+const epochListeners = new Set<() => void>();
+
+export function getRoomIdentityEpoch() {
+    return identityEpoch;
+}
+
+export function subscribeRoomIdentityEpoch(listener: () => void) {
+    epochListeners.add(listener);
+    return () => {
+        epochListeners.delete(listener);
+    };
+}
+
+function clearStoredParticipantIds() {
+    if (typeof window === "undefined") {
+        return;
+    }
+    try {
+        const storage = window.sessionStorage;
+        const keys: string[] = [];
+        for (let index = 0; index < storage.length; index += 1) {
+            const key = storage.key(index);
+            if (key?.startsWith(PARTICIPANT_KEY_PREFIX)) {
+                keys.push(key);
+            }
+        }
+        keys.forEach((key) => removeStoredItem(key));
+    } catch {
+        // storage unavailable or not enumerable: nothing to clear
+    }
+}
+
+registerIdentitySweeper(() => {
+    identityEpoch += 1;
+    clearStoredParticipantIds();
+    for (const listener of epochListeners) {
+        listener();
+    }
+});

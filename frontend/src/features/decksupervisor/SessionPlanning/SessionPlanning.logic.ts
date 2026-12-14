@@ -33,6 +33,7 @@ export function useSessionPlanningLogic() {
 
     const {
         applySharedSession,
+        captureShareGeneration,
         isPopout,
         isSharedMode,
         isShareHost,
@@ -142,6 +143,7 @@ export function useSessionPlanningLogic() {
         if (!dataset) {
             return;
         }
+        const isCurrent = captureShareGeneration();
         try {
             if (shareCode && shareParticipantId) {
                 const response = await updatePlannerShareClassStatus(
@@ -152,6 +154,9 @@ export function useSessionPlanningLogic() {
                         status,
                     },
                 );
+                if (!isCurrent()) {
+                    return;
+                }
                 applySharedSession(response.session);
             } else {
                 persistLocalDataset(
@@ -161,6 +166,9 @@ export function useSessionPlanningLogic() {
             setError("");
             setStatusMessage("");
         } catch (statusError) {
+            if (!isCurrent()) {
+                return;
+            }
             setError(
                 statusError instanceof Error
                     ? statusError.message
@@ -173,12 +181,16 @@ export function useSessionPlanningLogic() {
         if (!dataset) {
             return;
         }
+        const isCurrent = captureShareGeneration();
         try {
             if (shareCode && shareParticipantId) {
                 const response = await updatePlannerShareClassLanes(shareCode, {
                     participantId: shareParticipantId,
                     classLaneIndexes: laneIndexes,
                 });
+                if (!isCurrent()) {
+                    return;
+                }
                 applySharedSession(response.session);
             } else {
                 persistLocalDataset(
@@ -188,6 +200,9 @@ export function useSessionPlanningLogic() {
             setError("");
             setStatusMessage("");
         } catch (laneError) {
+            if (!isCurrent()) {
+                return;
+            }
             setError(
                 laneError instanceof Error
                     ? laneError.message
@@ -207,6 +222,7 @@ export function useSessionPlanningLogic() {
         if (!dataset) {
             return;
         }
+        const isCurrent = captureShareGeneration();
         try {
             if (shareCode && shareParticipantId) {
                 const response = await updatePlannerShareClassMove(shareCode, {
@@ -217,6 +233,9 @@ export function useSessionPlanningLogic() {
                     plannedMoveTargetClassKey:
                         update.plannedMoveTargetClassKey ?? "",
                 });
+                if (!isCurrent()) {
+                    return;
+                }
                 applySharedSession(response.session);
             } else {
                 persistLocalDataset(
@@ -226,6 +245,9 @@ export function useSessionPlanningLogic() {
             setError("");
             setStatusMessage("");
         } catch (moveError) {
+            if (!isCurrent()) {
+                return;
+            }
             setError(
                 moveError instanceof Error
                     ? moveError.message
@@ -241,6 +263,7 @@ export function useSessionPlanningLogic() {
         if (!dataset) {
             return;
         }
+        const isCurrent = captureShareGeneration();
         try {
             if (shareCode && shareParticipantId) {
                 const response = await updatePlannerShareClassMetadata(
@@ -251,6 +274,9 @@ export function useSessionPlanningLogic() {
                         barcodeCancelledAt: update.barcodeCancelledAt ?? "",
                     },
                 );
+                if (!isCurrent()) {
+                    return;
+                }
                 applySharedSession(response.session);
             } else {
                 persistLocalDataset(
@@ -260,6 +286,9 @@ export function useSessionPlanningLogic() {
             setError("");
             setStatusMessage("");
         } catch (metadataError) {
+            if (!isCurrent()) {
+                return;
+            }
             setError(
                 metadataError instanceof Error
                     ? metadataError.message
@@ -275,6 +304,7 @@ export function useSessionPlanningLogic() {
         if (!dataset) {
             return;
         }
+        const isCurrent = captureShareGeneration();
         try {
             if (shareCode && shareParticipantId) {
                 const response = await updatePlannerShareCallRecord(shareCode, {
@@ -282,6 +312,9 @@ export function useSessionPlanningLogic() {
                     participantRecordId: participantId,
                     update,
                 });
+                if (!isCurrent()) {
+                    return;
+                }
                 applySharedSession(response.session);
             } else {
                 persistLocalDataset(
@@ -291,6 +324,9 @@ export function useSessionPlanningLogic() {
             setError("");
             setStatusMessage("");
         } catch (recordError) {
+            if (!isCurrent()) {
+                return;
+            }
             setError(
                 recordError instanceof Error
                     ? recordError.message
@@ -383,6 +419,7 @@ export function useSessionPlanningLogic() {
             return;
         }
 
+        const isCurrent = captureShareGeneration();
         try {
             const importedState = parsePlannerSaveState(await file.text());
             const localRestoreResult = applyPlannerSaveState(
@@ -399,6 +436,9 @@ export function useSessionPlanningLogic() {
                     participantId: shareParticipantId,
                     ...plannerSaveStateToSharePayload(importedState),
                 });
+                if (!isCurrent()) {
+                    return;
+                }
                 applySharedSession(response.session);
             } else {
                 persistLocalDataset(localRestoreResult.dataset);
@@ -420,6 +460,9 @@ export function useSessionPlanningLogic() {
             setStatusMessage(summary);
             setIsInfoPanelOpen(true);
         } catch (loadError) {
+            if (!isCurrent()) {
+                return;
+            }
             setStatusMessage("");
             setError(
                 loadError instanceof Error
