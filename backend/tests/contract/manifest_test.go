@@ -263,3 +263,187 @@ func TestCoverageReport(t *testing.T) {
 	}
 	t.Logf("covered %d of %d pairs", total, len(loadManifest(t)))
 }
+
+// ---- coverage soundness ----
+
+// reviewedFloors is the one reviewed table of how many pairs each family
+// covers. A coverage file's own "floor" must equal it and equal the number of
+// pairs the file claims, so pairs cannot be dropped silently: removing one
+// needs a change to the claim, the file's floor and this table, in one commit
+// a reviewer sees. Raise the numbers when a family covers more.
+var reviewedFloors = map[string]int{
+	"auth":     8,
+	"core":     1,
+	"imports":  9,
+	"planner":  13,
+	"results":  16,
+	"rosters":  12,
+	"sessions": 11,
+	"staff":    14,
+	"teams":    16,
+}
+
+// successExceptions lists the pairs that have no scenario with a 2xx or 3xx
+// golden, with the stateful test that covers their success path instead. A
+// device share's success needs a real room, so the room's id, host token and
+// codes are read from earlier responses at run time (see resCase).
+var successExceptions = map[string]string{
+	"POST /api/device-shares":                "TestResultsLive",
+	"POST /api/device-shares/redeem":         "TestResultsLive",
+	"POST /api/device-shares/{id}/heartbeat": "TestResultsLive",
+	"POST /api/device-shares/{id}/close":     "TestResultsLive",
+}
+
+func TestCoverageFloorsAreReviewed(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range loadCoverage(t) {
+		seen[c.Family] = true
+		want, ok := reviewedFloors[c.Family]
+		switch {
+		case !ok:
+			t.Errorf("family %s has a coverage file but no entry in reviewedFloors", c.Family)
+		case c.Floor != want || len(c.Pairs) != want:
+			t.Errorf("family %s: floor %d, %d claimed pairs, reviewedFloors says %d; all three must agree", c.Family, c.Floor, len(c.Pairs), want)
+		}
+	}
+	for family := range reviewedFloors {
+		if !seen[family] {
+			t.Errorf("reviewedFloors lists family %s which has no coverage file", family)
+		}
+	}
+}
+
+// The union of claimed pairs is exactly the frozen inventory: nothing missing,
+// nothing extra, nothing claimed twice.
+func TestClaimedPairsEqualFrozenInventory(t *testing.T) {
+	claimed := map[string]bool{}
+	for _, c := range loadCoverage(t) {
+		for pair := range c.Pairs {
+			claimed[pair] = true
+		}
+	}
+	missing, extra := diffSets(frozenPairs(t), claimed)
+	for _, p := range missing {
+		t.Errorf("inventory pair claimed by no family: %s", p)
+	}
+	for _, p := range extra {
+		t.Errorf("claimed pair is not in the frozen inventory: %s", p)
+	}
+	if len(claimed) != 100 {
+		t.Errorf("%d pairs claimed, want 100", len(claimed))
+	}
+}
+
+// pathMatchesTemplate reports whether a concrete request path matches a route
+// template such as /api/device-shares/{id}/close. A {param} segment matches
+// one non-empty segment; the query string is ignored; every other segment must
+// be equal.
+func pathMatchesTemplate(template, path string) bool {
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path = path[:i]
+	}
+	want, got := strings.Split(template, "/"), strings.Split(path, "/")
+	if len(want) != len(got) {
+		return false
+	}
+	for i := range want {
+		if strings.HasPrefix(want[i], "{") && strings.HasSuffix(want[i], "}") {
+			if got[i] == "" {
+				return false
+			}
+		} else if want[i] != got[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestPathTemplateMatching(t *testing.T) {
+	for _, c := range []struct {
+		template, path string
+		ok             bool
+	}{
+		{"/api/health", "/api/health", true},
+		{"/api/health", "/api/health/", false},
+		{"/api/health", "//api/health", false},
+		{"/api/health", "/api/health?x=1", true},
+		{"/api/planner-shares/{code}/join", "/api/planner-shares/{{VAR:CODE}}/join", true},
+		{"/api/planner-shares/{code}/join", "/api/planner-shares//join", false},
+		{"/api/planner-shares/{code}/join", "/api/planner-shares/ABC/join/extra", false},
+		{"/api/planner-shares/{code}/join", "/api/planner-shares/ABC/leave", false},
+		{"/api/planner-shares/{code}", "/api/planner-shares/ABC/join", false},
+	} {
+		if got := pathMatchesTemplate(c.template, c.path); got != c.ok {
+			t.Errorf("pathMatchesTemplate(%q, %q) = %v, want %v", c.template, c.path, got, c.ok)
+		}
+	}
+}
+
+// For every claimed pair, at least one of its scenarios must really exercise
+// it: the compared (final) request has the pair's method and a path matching
+// its template. A scenario named for a pair it never calls proves nothing.
+func TestClaimedScenariosExerciseTheirPair(t *testing.T) {
+	byName := map[string]Scenario{}
+	for _, s := range scenarios() {
+		byName[s.Name] = s
+	}
+	for _, c := range loadCoverage(t) {
+		for pair, names := range c.Pairs {
+			method, template, _ := strings.Cut(pair, " ")
+			hit := false
+			for _, name := range names {
+				if s, ok := byName[name]; ok && s.Request.Method == method && pathMatchesTemplate(template, s.Request.Path) {
+					hit = true
+				}
+			}
+			if !hit {
+				t.Errorf("coverage %s: no scenario named for %s sends that method to a matching path as its compared request (%v)", c.Family, pair, names)
+			}
+		}
+	}
+}
+
+// Every pair has a scenario whose golden is a success (2xx or 3xx), or is in
+// successExceptions with the stateful test that covers its success path.
+func TestEveryPairHasASuccessPath(t *testing.T) {
+	byName := map[string]Scenario{}
+	for _, s := range scenarios() {
+		byName[s.Name] = s
+	}
+	var sources strings.Builder
+	files, _ := filepath.Glob("*_test.go")
+	for _, f := range files {
+		raw, _ := os.ReadFile(f)
+		sources.Write(raw)
+	}
+	claimed := map[string]bool{}
+	for _, c := range loadCoverage(t) {
+		for pair, names := range c.Pairs {
+			claimed[pair] = true
+			success := false
+			for _, name := range names {
+				s, ok := byName[name]
+				if !ok {
+					continue
+				}
+				if g, err := loadGolden(s); err == nil && g.Status >= 200 && g.Status < 400 {
+					success = true
+				}
+			}
+			test, excepted := successExceptions[pair]
+			switch {
+			case success && excepted:
+				t.Errorf("%s now has a 2xx/3xx golden: remove it from successExceptions", pair)
+			case !success && !excepted:
+				t.Errorf("%s has no scenario with a 2xx/3xx golden and no entry in successExceptions", pair)
+			case excepted && !strings.Contains(sources.String(), "func "+test+"("):
+				t.Errorf("successExceptions names %s for %s, which does not exist", test, pair)
+			}
+		}
+	}
+	for pair := range successExceptions {
+		if !claimed[pair] {
+			t.Errorf("successExceptions lists %s which no family claims", pair)
+		}
+	}
+}
