@@ -219,6 +219,6 @@ applicable student names. Missing plans cannot be
 printed and printing never creates a plan. The browser print dialog supports
 printing or saving as PDF, using the same workflow as attendance sheets.
 
-Run the instructor PrintPlans and shared attendance-print Vitest tests, then
+Run the instructor PrintPlans and Swimming attendance print Vitest tests, then
 `npm run test:attendance-html-visual -- marking-all` from `frontend` to generate
 synthetic marking fixtures for visual inspection.

@@ -15,8 +15,8 @@ import type { ResultRecord, ResultRegistry, Results } from "../../lib/resultsApi
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn(), popup: vi.fn(), print: vi.fn(), cards: vi.fn() }));
 vi.mock("../decksupervisor/DeviceExport/services/loadExportCourses", () => ({ loadExportCourses: mocks.roster }));
-vi.mock("../../shared/attendance-print/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.popup }));
-vi.mock("../../shared/attendance-print/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
+vi.mock("../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.popup }));
+vi.mock("../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
 vi.mock("../../shared/report-cards/reportCards", async (original) => {
     const real = await original<typeof import("../../shared/report-cards/reportCards")>();
     const map = {

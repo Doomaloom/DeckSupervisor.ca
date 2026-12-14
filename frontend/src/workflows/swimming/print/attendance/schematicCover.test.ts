@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildSchematicCoverElement, prepareSchematicCoversForPrint } from "./schematicCover";
-import type { SchematicPdfRequest } from "../pdf/types";
+import type { SchematicPdfRequest } from "../../../../shared/pdf/types";
 
 const request: SchematicPdfRequest = {
     instructors: ["Alex"],

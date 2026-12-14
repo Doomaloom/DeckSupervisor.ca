@@ -1,7 +1,7 @@
-import sansBold from "../pdf/fonts/LiberationSans-Bold.ttf?url";
-import sansRegular from "../pdf/fonts/LiberationSans-Regular.ttf?url";
-import serifBold from "../pdf/fonts/LiberationSerif-Bold.ttf?url";
-import serifRegular from "../pdf/fonts/LiberationSerif-Regular.ttf?url";
+import sansBold from "../../../../shared/pdf/fonts/LiberationSans-Bold.ttf?url";
+import sansRegular from "../../../../shared/pdf/fonts/LiberationSans-Regular.ttf?url";
+import serifBold from "../../../../shared/pdf/fonts/LiberationSerif-Bold.ttf?url";
+import serifRegular from "../../../../shared/pdf/fonts/LiberationSerif-Regular.ttf?url";
 import compatibilityCss from "./attendanceCompatibility.css?inline";
 import { buildSchematicCoverElement } from "./schematicCover";
 import { extractAttendanceTemplateSections, fillAttendanceRoster, } from "./templateDom";

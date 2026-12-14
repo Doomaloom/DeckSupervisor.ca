@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { curriculumLevels } from "../../workflows/swimming/curriculum/planning/lessonSkills";
-import type { InstructorClass, InstructorSession, LessonPlan } from "../../lib/serverApi";
+import { curriculumLevels } from "../../curriculum/planning/lessonSkills";
+import type { InstructorClass, InstructorSession, LessonPlan } from "../../../../lib/serverApi";
 import { buildCombinedSkillMarkingDocument, buildSkillMarkingDocument, markingColumns } from "./buildSkillMarkingDocument";
 
 const level = curriculumLevels.find((entry) => entry.id === "LittleSplash1")!;

@@ -1,7 +1,7 @@
-import type { InstructorClass, InstructorSession, LessonPlan } from "../../lib/serverApi";
-import { plannedSkillSubskills } from "../../workflows/swimming/curriculum/planning/lessonSkills";
-import { lessonPlanHeading, printedPlanRows, textSegments } from "../pdf/lessonPlan/lessonPlanContent";
-import { sessionLabel } from "../session/instructorSessionLabels";
+import type { InstructorClass, InstructorSession, LessonPlan } from "../../../../lib/serverApi";
+import { plannedSkillSubskills } from "../../curriculum/planning/lessonSkills";
+import { lessonPlanHeading, printedPlanRows, textSegments } from "../../../../shared/pdf/lessonPlan/lessonPlanContent";
+import { sessionLabel } from "../../../../shared/session/instructorSessionLabels";
 import { buildSkillMarkingDocument } from "./buildSkillMarkingDocument";
 import type { AttendancePrintStudent } from "./types";
 

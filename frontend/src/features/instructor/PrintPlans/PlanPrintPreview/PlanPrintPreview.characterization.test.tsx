@@ -16,10 +16,10 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("../../../../lib/serverApi", () => ({ fetchLessonPlan: m.fetchPlan }));
 vi.mock("../../../../shared/pdf/lessonPlan/generateLessonPlanPdf", () => ({ generateLessonPlanPdf: m.single, generateCombinedLessonPlanPdf: m.combined }));
-vi.mock("../../../../shared/attendance-print/buildSkillMarkingDocument", () => ({ buildCombinedSkillMarkingDocument: m.marking }));
-vi.mock("../../../../shared/attendance-print/buildLessonPlanMarkingDocument", () => ({ buildLessonPlanMarkingDocument: m.interleaved }));
+vi.mock("../../../../workflows/swimming/print/attendance/buildSkillMarkingDocument", () => ({ buildCombinedSkillMarkingDocument: m.marking }));
+vi.mock("../../../../workflows/swimming/print/attendance/buildLessonPlanMarkingDocument", () => ({ buildLessonPlanMarkingDocument: m.interleaved }));
 vi.mock("../loadMarkingStudents", () => ({ loadMarkingStudents: m.students }));
-vi.mock("../../../../shared/attendance-print/printAttendanceHtml", () => ({ printPreparedAttendanceDocument: m.printPrepared }));
+vi.mock("../../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printPreparedAttendanceDocument: m.printPrepared }));
 
 const session = { id: "s1", session_day: "Mo", weeks: ["2026-10-05"] } as never;
 const courseA = { id: "c1", code: "A", level: "Splash 1" } as never;

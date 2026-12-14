@@ -6,7 +6,7 @@ import { LEGACY_ATTENDANCE_TEMPLATE_KEYS, loadAttendanceTemplate, } from "./temp
 const compatibilityCss = readFileSync(
     resolve(
         process.cwd(),
-        "src/shared/attendance-print/attendanceCompatibility.css",
+        "src/workflows/swimming/print/attendance/attendanceCompatibility.css",
     ),
     "utf8",
 );

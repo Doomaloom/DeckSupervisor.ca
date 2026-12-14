@@ -31,7 +31,7 @@ const item = (template: string): AttendancePrintItem => ({
 });
 
 const compatibilityCss = readFileSync(
-    resolve(process.cwd(), "src/shared/attendance-print/attendanceCompatibility.css"),
+    resolve(process.cwd(), "src/workflows/swimming/print/attendance/attendanceCompatibility.css"),
     "utf8",
 );
 

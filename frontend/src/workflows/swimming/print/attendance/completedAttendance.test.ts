@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import planningLevels from '../../workflows/swimming/curriculum/planning/lessonSkills.json';
+import planningLevels from '../../curriculum/planning/lessonSkills.json';
 import { buildAttendancePrintDocument } from './buildAttendancePrintDocument';
 import { ATTENDANCE_STROKE, COMPLETED_PRINT_CURRICULUM_VERSION, earnedChecks } from './completedAttendance';
 import manifest from './completedPrintMap.json';
-import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
+import curriculum from '../../curriculum/results/curriculum.json';
 import { LEGACY_ATTENDANCE_TEMPLATE_KEYS, loadAttendanceTemplate } from './templateRegistry';
 import { extractAttendanceTemplateSections } from './templateDom';
 import type { AttendancePrintRoster } from './types';

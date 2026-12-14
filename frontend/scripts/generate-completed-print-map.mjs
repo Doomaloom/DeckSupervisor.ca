@@ -5,7 +5,7 @@ const catalog = JSON.parse(await readFile(new URL('../rec-tablet/src/workflows/s
 const clean = value => value.replace(/\s+/g, ' ').trim();
 const levels = {};
 for (const level of catalog.levels) {
-    const html = await readFile(new URL(`frontend/src/shared/attendance-print/templates/${level.id}.html`, root), 'utf8');
+    const html = await readFile(new URL(`frontend/src/workflows/swimming/print/attendance/templates/${level.id}.html`, root), 'utf8');
     const document = new JSDOM(html).window.document;
     const cells = [...document.querySelector('#student-rows').children];
     const numbered = cells.map((cell, cellIndex) => ({ cellIndex, heading: clean(cell.textContent) })).filter(cell => /^\d+[a-z]?\s*\./i.test(cell.heading));
@@ -16,4 +16,4 @@ for (const level of catalog.levels) {
         return { ...cell, skillIds: [skill.id], aggregation: 'all' };
     });
 }
-await writeFile(new URL('frontend/src/shared/attendance-print/completedPrintMap.json', root), JSON.stringify({ curriculumVersion: catalog.version, levels }, null, 2) + '\n');
+await writeFile(new URL('frontend/src/workflows/swimming/print/attendance/completedPrintMap.json', root), JSON.stringify({ curriculumVersion: catalog.version, levels }, null, 2) + '\n');

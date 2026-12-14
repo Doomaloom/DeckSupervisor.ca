@@ -76,7 +76,7 @@ export type AttendancePrintPage = {
 };
 
 export type AttendanceSchematicCoverOptions = {
-    request: import("../pdf/types").SchematicPdfRequest;
+    request: import("../../../../shared/pdf/types").SchematicPdfRequest;
     highlightEachInstructor?: boolean;
     blankBack?: boolean;
 };
