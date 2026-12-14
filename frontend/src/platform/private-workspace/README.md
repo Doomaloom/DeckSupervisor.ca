@@ -71,7 +71,7 @@ Citations are `file:line` in this tree. Test names are `file > name` under this 
 | Sign-out summary, then clear names, keys, previews; keep only encrypted pending edits with opaque IDs | DEC D30 and Q3, PRIV:51, PRIV:56 | `signout` > "sign-out" (5 tests) |
 | Another account can neither see nor replay; same account recovers within the window; none after 24 h | PRIV:56, PRIV:73 (tests 4), DEC Q3 acceptance | `signout` > "account switch", "returning after sign-out" |
 | Guest: memory only, nothing persisted, no pending edits, handoffs or recovery | DEC D28, PRIV:46, FE:13 | `startup` > "guest mode" (5 tests) |
-| Storage failure: memory only, typed warning, never plaintext, warning retrievable later | PRIV:58 | `startup` > "storage failure" (6 tests) |
+| Storage failure: memory only, typed warning, never plaintext, warning retrievable later | PRIV:58 | `startup` > "storage failure" (7 tests) |
 | No data in Redux: handles and snapshots only; no private field in anything exported | DEC D20, FE:134, F3 "Allowed data" | `privacy` > "API-visible values contain no private field" |
 | No logging, no private values in errors; self-contained module | task rules, PRIV:42 | `privacy` > "every error is a code, never content", "module boundaries" (3 tests) |
 
