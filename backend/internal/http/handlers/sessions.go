@@ -8,6 +8,7 @@ import (
 
 	"cob-aquatics/internal/http/routeparams"
 	supabasesvc "cob-aquatics/internal/services/supabase"
+	"cob-aquatics/internal/sessionlocation"
 )
 
 func (h *API) CurrentSession(w http.ResponseWriter, r *http.Request) {
@@ -40,7 +41,7 @@ func (h *API) CurrentSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row := rows[0]
-	row.SourceLocations = effectiveSessionSourceLocations(row.Location, row.SourceLocations)
+	row.SourceLocations = sessionlocation.EffectiveSourceLocations(row.Location, row.SourceLocations)
 
 	access := map[string]any{"mode": "none", "allowRosterEdits": false}
 	if row.CreatedBy == profile.ID {
@@ -90,7 +91,7 @@ func (h *API) MySessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for index := range rows {
-		rows[index].SourceLocations = effectiveSessionSourceLocations(rows[index].Location, rows[index].SourceLocations)
+		rows[index].SourceLocations = sessionlocation.EffectiveSourceLocations(rows[index].Location, rows[index].SourceLocations)
 	}
 	writeJSON(w, map[string]any{"sessions": rows})
 }
@@ -162,7 +163,7 @@ func (h *API) CreateSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	normalizeSessionPayloadLocations(payload)
+	sessionlocation.NormalizePayload(payload)
 	payload["created_by"] = profile.ID
 	serviceClient, err := h.clients.Service()
 	if err != nil {
@@ -216,7 +217,7 @@ func (h *API) UpdateSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
-	normalizeSessionPayloadLocations(payload)
+	sessionlocation.NormalizePayload(payload)
 	reportCardSync, _ := payload["report_card_sync"].(map[string]any)
 	delete(payload, "report_card_sync")
 

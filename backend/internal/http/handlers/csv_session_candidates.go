@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	supabasesvc "cob-aquatics/internal/services/supabase"
+	"cob-aquatics/internal/sessionlocation"
 	"cob-aquatics/tasks"
 )
 
@@ -214,7 +215,7 @@ func buildCSVSessionCandidates(extractedSessions []tasks.ExtractedSession, sessi
 			candidates = append(candidates, csvSessionCandidate{
 				SessionKey:         extractedSession.SessionKey,
 				SourceSessionKeys:  []string{extractedSession.SessionKey},
-				RawLocations:       normalizeSessionLocations([]string{extractedSession.Location}),
+				RawLocations:       sessionlocation.NormalizeAll([]string{extractedSession.Location}),
 				DayOfWeek:          extractedSession.DayOfWeek,
 				SessionSeason:      extractedSession.SessionSeason,
 				SessionYear:        extractedSession.SessionYear,
@@ -241,7 +242,7 @@ func buildCSVSessionCandidates(extractedSessions []tasks.ExtractedSession, sessi
 			next := csvSessionCandidate{
 				SessionKey:         matchedRow.ID,
 				SourceSessionKeys:  []string{extractedSession.SessionKey},
-				RawLocations:       normalizeSessionLocations([]string{extractedSession.Location}),
+				RawLocations:       sessionlocation.NormalizeAll([]string{extractedSession.Location}),
 				DayOfWeek:          extractedSession.DayOfWeek,
 				SessionSeason:      extractedSession.SessionSeason,
 				SessionYear:        extractedSession.SessionYear,
@@ -273,7 +274,7 @@ func buildCSVSessionCandidates(extractedSessions []tasks.ExtractedSession, sessi
 	}
 
 	for _, groupedCandidate := range grouped {
-		groupedCandidate.RawLocations = normalizeSessionLocations(groupedCandidate.RawLocations)
+		groupedCandidate.RawLocations = sessionlocation.NormalizeAll(groupedCandidate.RawLocations)
 		sort.Strings(groupedCandidate.SourceSessionKeys)
 		sort.Strings(groupedCandidate.CourseCodes)
 		candidates = append(candidates, *groupedCandidate)
@@ -311,7 +312,7 @@ func matchCSVSessionCandidateRow(bucket *csvCandidateBucket, sessions []sessionR
 	exactMatches := make([]sessionRow, 0, len(sessions))
 	legacyMatches := make([]sessionRow, 0, 1)
 	candidateSeason := strings.ToLower(strings.TrimSpace(bucket.sessionSeason))
-	candidateLocation := normalizeSessionLocationKey(bucket.location)
+	candidateLocation := sessionlocation.NormalizeKey(bucket.location)
 	for _, session := range sessions {
 		sessionSeason := strings.ToLower(strings.TrimSpace(csvStringValue(session.SessionSeason)))
 		if strings.TrimSpace(session.SessionDay) != bucket.dayOfWeek {
@@ -363,7 +364,7 @@ func buildCSVMatchedSession(match sessionRow, userID string) *csvMatchedSession 
 			"start_date":           match.StartDate,
 			"end_date":             match.EndDate,
 			"location":             match.Location,
-			"source_locations":     effectiveSessionSourceLocations(match.Location, match.SourceLocations),
+			"source_locations":     sessionlocation.EffectiveSourceLocations(match.Location, match.SourceLocations),
 			"session_start_time24": match.SessionStartTime24,
 			"session_end_time24":   match.SessionEndTime24,
 			"instructors":          match.Instructors,
@@ -373,8 +374,8 @@ func buildCSVMatchedSession(match sessionRow, userID string) *csvMatchedSession 
 
 func sortSessionRowsForMatch(rows []sessionRow) {
 	sort.Slice(rows, func(i, j int) bool {
-		leftCombined := len(effectiveSessionSourceLocations(rows[i].Location, rows[i].SourceLocations)) > 1
-		rightCombined := len(effectiveSessionSourceLocations(rows[j].Location, rows[j].SourceLocations)) > 1
+		leftCombined := len(sessionlocation.EffectiveSourceLocations(rows[i].Location, rows[i].SourceLocations)) > 1
+		rightCombined := len(sessionlocation.EffectiveSourceLocations(rows[j].Location, rows[j].SourceLocations)) > 1
 		if leftCombined != rightCombined {
 			return leftCombined
 		}
@@ -388,8 +389,8 @@ func sortSessionRowsForMatch(rows []sessionRow) {
 }
 
 func sessionIncludesRawLocation(session sessionRow, candidateLocation string) bool {
-	for _, sourceLocation := range effectiveSessionSourceLocations(session.Location, session.SourceLocations) {
-		if normalizeSessionLocationKey(sourceLocation) == candidateLocation {
+	for _, sourceLocation := range sessionlocation.EffectiveSourceLocations(session.Location, session.SourceLocations) {
+		if sessionlocation.NormalizeKey(sourceLocation) == candidateLocation {
 			return true
 		}
 	}

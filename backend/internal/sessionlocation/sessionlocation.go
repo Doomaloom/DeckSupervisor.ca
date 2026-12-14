@@ -1,16 +1,19 @@
-package handlers
+// Package sessionlocation holds the pure rules for session location values:
+// trimming, case-insensitive de-duplication of source locations and the
+// fallback from a single location.
+package sessionlocation
 
 import "strings"
 
-func normalizeSessionLocation(value string) string {
+func Normalize(value string) string {
 	return strings.TrimSpace(value)
 }
 
-func normalizeSessionLocationKey(value string) string {
-	return strings.ToLower(normalizeSessionLocation(value))
+func NormalizeKey(value string) string {
+	return strings.ToLower(Normalize(value))
 }
 
-func normalizeSessionLocations(values []string) []string {
+func NormalizeAll(values []string) []string {
 	if len(values) == 0 {
 		return []string{}
 	}
@@ -18,11 +21,11 @@ func normalizeSessionLocations(values []string) []string {
 	seen := make(map[string]struct{}, len(values))
 	result := make([]string, 0, len(values))
 	for _, value := range values {
-		trimmed := normalizeSessionLocation(value)
+		trimmed := Normalize(value)
 		if trimmed == "" {
 			continue
 		}
-		key := normalizeSessionLocationKey(trimmed)
+		key := NormalizeKey(trimmed)
 		if _, exists := seen[key]; exists {
 			continue
 		}
@@ -32,7 +35,7 @@ func normalizeSessionLocations(values []string) []string {
 	return result
 }
 
-func sessionPayloadSourceLocations(payload map[string]any) []string {
+func PayloadSourceLocations(payload map[string]any) []string {
 	raw, exists := payload["source_locations"]
 	if !exists || raw == nil {
 		return nil
@@ -54,31 +57,31 @@ func sessionPayloadSourceLocations(payload map[string]any) []string {
 	}
 }
 
-func normalizeSessionPayloadLocations(payload map[string]any) {
+func NormalizePayload(payload map[string]any) {
 	location, _ := payload["location"].(string)
-	location = normalizeSessionLocation(location)
+	location = Normalize(location)
 	if location == "" {
 		payload["location"] = nil
 	} else {
 		payload["location"] = location
 	}
 
-	sourceLocations := normalizeSessionLocations(sessionPayloadSourceLocations(payload))
+	sourceLocations := NormalizeAll(PayloadSourceLocations(payload))
 	if len(sourceLocations) == 0 && location != "" {
 		sourceLocations = []string{location}
 	}
 	payload["source_locations"] = sourceLocations
 }
 
-func effectiveSessionSourceLocations(location *string, sourceLocations []string) []string {
-	normalized := normalizeSessionLocations(sourceLocations)
+func EffectiveSourceLocations(location *string, sourceLocations []string) []string {
+	normalized := NormalizeAll(sourceLocations)
 	if len(normalized) > 0 {
 		return normalized
 	}
 	if location == nil {
 		return []string{}
 	}
-	trimmed := normalizeSessionLocation(*location)
+	trimmed := Normalize(*location)
 	if trimmed == "" {
 		return []string{}
 	}

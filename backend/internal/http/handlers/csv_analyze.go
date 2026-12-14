@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	supabasesvc "cob-aquatics/internal/services/supabase"
+	"cob-aquatics/internal/sessionlocation"
 	"cob-aquatics/tasks"
 )
 
@@ -262,7 +263,7 @@ func loadCSVAnalyzeInstructorMap(r *http.Request, client *supabasesvc.Client, ex
 		code := tasks.NormalizeEventID(row.EventID)
 		instructor := strings.TrimSpace(row.Instructor)
 		term := normalizeRequestAssignmentTerm(row.Term)
-		locationKey := normalizeSessionLocationKey(row.Location)
+		locationKey := sessionlocation.NormalizeKey(row.Location)
 		if code == "" || instructor == "" {
 			continue
 		}
@@ -324,7 +325,7 @@ func collectCSVAnalyzeTermLabels(r *http.Request, extracted *tasks.ExtractedCSVR
 func collectCSVAnalyzeLocationKeys(extracted *tasks.ExtractedCSVResult) map[string]struct{} {
 	locations := make(map[string]struct{})
 	for _, session := range extracted.Sessions {
-		key := normalizeSessionLocationKey(session.Location)
+		key := sessionlocation.NormalizeKey(session.Location)
 		if key == "" {
 			continue
 		}
