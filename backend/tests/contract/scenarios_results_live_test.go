@@ -11,10 +11,12 @@ import (
 // cases or between -count=N runs.
 
 func TestResultsLive(t *testing.T) {
-	for _, c := range resLiveCases() {
-		c := c
-		t.Run(c.Name, func(t *testing.T) { runResultsCase(t, c) })
-	}
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		for _, c := range resLiveCases() {
+			c := c
+			t.Run(c.Name, func(t *testing.T) { runResultsCase(t, tg.Factory, c) })
+		}
+	})
 }
 
 const (

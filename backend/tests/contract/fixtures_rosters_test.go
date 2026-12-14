@@ -171,57 +171,59 @@ func rsTodayCheck(value string, w Window) error {
 // fail: a changed cell, a changed fill, a renamed ZIP entry, a missing sheet and
 // a body that is not a workbook are all refused.
 func TestRostersDecodedContentControls(t *testing.T) {
-	build := func(cell string, fillColor string) []byte {
-		f := excelize.NewFile()
-		_ = f.SetCellValue("Sheet1", "A1", cell)
-		_ = f.SetCellValue("Sheet1", "B2", "kept")
-		id, _ := f.NewStyle(&excelize.Style{Fill: excelize.Fill{Type: "pattern", Color: []string{fillColor}, Pattern: 1}})
-		_ = f.SetCellStyle("Sheet1", "B2", "B2", id)
-		buf, err := f.WriteToBuffer()
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		build := func(cell string, fillColor string) []byte {
+			f := excelize.NewFile()
+			_ = f.SetCellValue("Sheet1", "A1", cell)
+			_ = f.SetCellValue("Sheet1", "B2", "kept")
+			id, _ := f.NewStyle(&excelize.Style{Fill: excelize.Fill{Type: "pattern", Color: []string{fillColor}, Pattern: 1}})
+			_ = f.SetCellStyle("Sheet1", "B2", "B2", id)
+			buf, err := f.WriteToBuffer()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return buf.Bytes()
+		}
+		base, err := rsDump(build("Splash 1", "FF0000"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return buf.Bytes()
-	}
-	base, err := rsDump(build("Splash 1", "FF0000"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Two builds of the same content differ in their raw bytes' timestamps at most,
-	// never in the decoded dump.
-	same, _ := rsDump(build("Splash 1", "FF0000"))
-	if err := rsDumpDiff(base, same); err != nil {
-		t.Fatalf("identical content must compare equal: %v", err)
-	}
-	for name, body := range map[string][]byte{
-		"changed cell value": build("Splash 2", "FF0000"),
-		"changed fill":       build("Splash 1", "00B050"),
-		"not a workbook":     []byte("plain text"),
-	} {
-		dump, err := rsDump(body)
-		if err == nil {
-			err = rsDumpDiff(base, dump)
+		// Two builds of the same content differ in their raw bytes' timestamps at most,
+		// never in the decoded dump.
+		same, _ := rsDump(build("Splash 1", "FF0000"))
+		if err := rsDumpDiff(base, same); err != nil {
+			t.Fatalf("identical content must compare equal: %v", err)
 		}
-		if err == nil {
-			t.Errorf("%s: comparison passed, want a failure", name)
+		for name, body := range map[string][]byte{
+			"changed cell value": build("Splash 2", "FF0000"),
+			"changed fill":       build("Splash 1", "00B050"),
+			"not a workbook":     []byte("plain text"),
+		} {
+			dump, err := rsDump(body)
+			if err == nil {
+				err = rsDumpDiff(base, dump)
+			}
+			if err == nil {
+				t.Errorf("%s: comparison passed, want a failure", name)
+			}
 		}
-	}
-	zipOf := func(entry string) []byte {
-		var buf bytes.Buffer
-		zw := zip.NewWriter(&buf)
-		w, _ := zw.Create(entry)
-		_, _ = w.Write(build("Splash 1", "FF0000"))
-		_ = zw.Close()
-		return buf.Bytes()
-	}
-	a, _ := rsDump(zipOf("schematic-Pool-A.xlsx"))
-	b, _ := rsDump(zipOf("schematic-Pool-B.xlsx"))
-	if a == "" || rsDumpDiff(a, b) == nil {
-		t.Errorf("renamed zip entry: comparison passed, want a failure")
-	}
-	if rsDumpDiff(a, a) != nil {
-		t.Errorf("identical zip must compare equal")
-	}
+		zipOf := func(entry string) []byte {
+			var buf bytes.Buffer
+			zw := zip.NewWriter(&buf)
+			w, _ := zw.Create(entry)
+			_, _ = w.Write(build("Splash 1", "FF0000"))
+			_ = zw.Close()
+			return buf.Bytes()
+		}
+		a, _ := rsDump(zipOf("schematic-Pool-A.xlsx"))
+		b, _ := rsDump(zipOf("schematic-Pool-B.xlsx"))
+		if a == "" || rsDumpDiff(a, b) == nil {
+			t.Errorf("renamed zip entry: comparison passed, want a failure")
+		}
+		if rsDumpDiff(a, a) != nil {
+			t.Errorf("identical zip must compare equal")
+		}
+	})
 }
 
 // TestRostersSchematicMakerSpillsToDisk proves the "32 MiB memory threshold"
@@ -232,77 +234,79 @@ func TestRostersDecodedContentControls(t *testing.T) {
 // holds exactly one leftover file for the spilled upload: the leak is a quirk of
 // the current code and is frozen here, see the comment in the test.
 func TestRostersSchematicMakerSpillsToDisk(t *testing.T) {
-	const threshold = 32 * rsMiB
-	for _, c := range []struct {
-		name      string
-		fileBytes int
-		wantSpill bool
-	}{
-		{"threshold_minus_1", threshold - 1, false},
-		{"threshold", threshold, false},
-		{"threshold_plus_1", threshold + 1, true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			target := StartCurrentTarget(t, NewFake(t))
-			spill := filepath.Join(t.TempDir(), "spill")
-			if err := os.Mkdir(spill, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("TMPDIR", spill) // read by the handler on every request
-			csv := rsPaddedCSV(c.fileBytes)
-			full := rsMultipart(rsCSVFile(csv))
-			cut := strings.Index(full, csv) + len(csv) // everything up to the end of the file bytes
-			pr, pw := io.Pipe()
-			go func() {
-				_, _ = pw.Write([]byte(full[:cut]))
-				// wait for the spill file (spill) or a short grace period (no spill)
-				deadline := time.Now().Add(10 * time.Second)
-				if !c.wantSpill {
-					deadline = time.Now().Add(500 * time.Millisecond)
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		const threshold = 32 * rsMiB
+		for _, c := range []struct {
+			name      string
+			fileBytes int
+			wantSpill bool
+		}{
+			{"threshold_minus_1", threshold - 1, false},
+			{"threshold", threshold, false},
+			{"threshold_plus_1", threshold + 1, true},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				target := StartCurrentTarget(t, NewFake(t))
+				spill := filepath.Join(t.TempDir(), "spill")
+				if err := os.Mkdir(spill, 0o755); err != nil {
+					t.Fatal(err)
 				}
-				for time.Now().Before(deadline) {
-					if entries, _ := os.ReadDir(spill); len(entries) > 0 {
-						break
+				t.Setenv("TMPDIR", spill) // read by the handler on every request
+				csv := rsPaddedCSV(c.fileBytes)
+				full := rsMultipart(rsCSVFile(csv))
+				cut := strings.Index(full, csv) + len(csv) // everything up to the end of the file bytes
+				pr, pw := io.Pipe()
+				go func() {
+					_, _ = pw.Write([]byte(full[:cut]))
+					// wait for the spill file (spill) or a short grace period (no spill)
+					deadline := time.Now().Add(10 * time.Second)
+					if !c.wantSpill {
+						deadline = time.Now().Add(500 * time.Millisecond)
 					}
-					time.Sleep(10 * time.Millisecond)
+					for time.Now().Before(deadline) {
+						if entries, _ := os.ReadDir(spill); len(entries) > 0 {
+							break
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+					seen, _ := os.ReadDir(spill)
+					if (len(seen) > 0) != c.wantSpill {
+						pw.CloseWithError(fmt.Errorf("temp files while the upload was open: %d, spill wanted: %v", len(seen), c.wantSpill))
+						return
+					}
+					_, _ = pw.Write([]byte(full[cut:]))
+					pw.Close()
+				}()
+				req, err := http.NewRequest("POST", target.BaseURL()+"/api/schematic-maker", pr)
+				if err != nil {
+					t.Fatal(err)
 				}
-				seen, _ := os.ReadDir(spill)
-				if (len(seen) > 0) != c.wantSpill {
-					pw.CloseWithError(fmt.Errorf("temp files while the upload was open: %d, spill wanted: %v", len(seen), c.wantSpill))
-					return
+				req.Header.Set("Content-Type", "multipart/form-data; boundary="+rsBoundary)
+				resp, err := newClient(nil).Do(req)
+				if err != nil {
+					t.Fatal(err)
 				}
-				_, _ = pw.Write([]byte(full[cut:]))
-				pw.Close()
-			}()
-			req, err := http.NewRequest("POST", target.BaseURL()+"/api/schematic-maker", pr)
-			if err != nil {
-				t.Fatal(err)
-			}
-			req.Header.Set("Content-Type", "multipart/form-data; boundary="+rsBoundary)
-			resp, err := newClient(nil).Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			io.Copy(io.Discard, resp.Body)
-			resp.Body.Close()
-			if resp.StatusCode != 200 {
-				t.Fatalf("status %d, want 200", resp.StatusCode)
-			}
-			// QUIRK (frozen): the temporary file of a spilled upload is NEVER removed. net/http
-			// removes MultipartForm files only for the request it created; the router hands the
-			// handler a copy (gorilla/mux WithContext), the handler parses the form on the copy,
-			// and nothing calls RemoveAll. Every upload over the threshold leaks one file in TMPDIR.
-			time.Sleep(200 * time.Millisecond)
-			left, _ := os.ReadDir(spill)
-			wantLeft := 0
-			if c.wantSpill {
-				wantLeft = 1
-			}
-			if len(left) != wantLeft {
-				t.Fatalf("%d temporary file(s) left behind after the request, want %d", len(left), wantLeft)
-			}
-		})
-	}
+				io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+				if resp.StatusCode != 200 {
+					t.Fatalf("status %d, want 200", resp.StatusCode)
+				}
+				// QUIRK (frozen): the temporary file of a spilled upload is NEVER removed. net/http
+				// removes MultipartForm files only for the request it created; the router hands the
+				// handler a copy (gorilla/mux WithContext), the handler parses the form on the copy,
+				// and nothing calls RemoveAll. Every upload over the threshold leaks one file in TMPDIR.
+				time.Sleep(200 * time.Millisecond)
+				left, _ := os.ReadDir(spill)
+				wantLeft := 0
+				if c.wantSpill {
+					wantLeft = 1
+				}
+				if len(left) != wantLeft {
+					t.Fatalf("%d temporary file(s) left behind after the request, want %d", len(left), wantLeft)
+				}
+			})
+		}
+	})
 }
 
 // TestRostersJSONNullBodyAbortsConnection freezes a crash: POST /api/roster-edits/level
@@ -312,32 +316,34 @@ func TestRostersSchematicMakerSpillsToDisk(t *testing.T) {
 // The session lookup is the only upstream call. (POST /api/roster-edits/class decodes
 // into a struct and answers 400 instead; see re_class_json_null_is_missing_fields.)
 func TestRostersJSONNullBodyAbortsConnection(t *testing.T) {
-	for _, path := range []string{"/api/roster-edits/level", "/api/roster-edits/student"} {
-		t.Run(path, func(t *testing.T) {
-			vars := rsVars()
-			fake := NewFake(t)
-			rsNewWorld(vars).install(fake)
-			target := StartCurrentTarget(t, fake)
-			req, err := http.NewRequest("POST", target.BaseURL()+path, strings.NewReader("null"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Cookie", "decksupervisor_access_token="+vars["OWNER"])
-			resp, err := newClient(nil).Do(req)
-			if err == nil {
-				raw, _ := io.ReadAll(resp.Body)
-				resp.Body.Close()
-				t.Fatalf("want a transport error (handler panic), got status %d body %q", resp.StatusCode, raw)
-			}
-			if !strings.Contains(err.Error(), "EOF") {
-				t.Fatalf("want an EOF transport error, got %v", err)
-			}
-			ops := fake.Ops()
-			want := UpstreamOp{Method: "GET", Path: "/auth/v1/user", APIKey: "anon", Bearer: "user"}
-			if len(ops) != 1 || ops[0] != want {
-				t.Fatalf("upstream calls = %v, want only the session lookup", fmt.Sprint(ops))
-			}
-		})
-	}
+	forEachTarget(t, func(t *testing.T, tg targetSpec) {
+		for _, path := range []string{"/api/roster-edits/level", "/api/roster-edits/student"} {
+			t.Run(path, func(t *testing.T) {
+				vars := rsVars()
+				fake := NewFake(t)
+				rsNewWorld(vars).install(fake)
+				target := tg.Factory(t, fake)
+				req, err := http.NewRequest("POST", target.BaseURL()+path, strings.NewReader("null"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Cookie", "decksupervisor_access_token="+vars["OWNER"])
+				resp, err := newClient(nil).Do(req)
+				if err == nil {
+					raw, _ := io.ReadAll(resp.Body)
+					resp.Body.Close()
+					t.Fatalf("want a transport error (handler panic), got status %d body %q", resp.StatusCode, raw)
+				}
+				if !strings.Contains(err.Error(), "EOF") {
+					t.Fatalf("want an EOF transport error, got %v", err)
+				}
+				ops := fake.Ops()
+				want := UpstreamOp{Method: "GET", Path: "/auth/v1/user", APIKey: "anon", Bearer: "user"}
+				if len(ops) != 1 || ops[0] != want {
+					t.Fatalf("upstream calls = %v, want only the session lookup", fmt.Sprint(ops))
+				}
+			})
+		}
+	})
 }

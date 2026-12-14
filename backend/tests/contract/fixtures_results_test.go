@@ -235,7 +235,7 @@ func resExpiresIn(d time.Duration) func(string, Window) error {
 var resRoomPattern = regexp.MustCompile(`^\{"id":"([0-9a-f]{48})","hostToken":"([0-9a-f]{64})"`)
 
 // resExpandHost lets a step name a captured room: {{VAR:name}} is substituted by expand().
-func runResultsCase(t *testing.T, c resCase) {
+func runResultsCase(t *testing.T, factory TargetFactory, c resCase) {
 	t.Helper()
 	n := runCounter.Add(1)
 	run := fmt.Sprintf("%06d", n)
@@ -247,7 +247,7 @@ func runResultsCase(t *testing.T, c resCase) {
 	if c.Upstream != nil {
 		c.Upstream(fake)
 	}
-	target := StartCurrentTarget(t, fake)
+	target := factory(t, fake)
 	vars := map[string]string{}
 	for k, v := range c.Vars {
 		vars[k] = v
