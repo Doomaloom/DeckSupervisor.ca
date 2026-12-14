@@ -112,6 +112,10 @@ func TestAbsoluteLimitEndsSessionDespiteActivity(t *testing.T) {
 			if r := b.do("GET", "/api/staff/link", nil); r.Status != 200 {
 				t.Fatalf("one millisecond before the absolute limit: %d", r.Status)
 			}
+			// A background refresh near the end must not move the start either.
+			if r := b.do("GET", "/api/auth/session", nil); r.Status != 200 {
+				t.Fatalf("refresh before the limit: %d", r.Status)
+			}
 			clk.Advance(time.Millisecond) // exactly 12 h, with activity a moment ago
 			expectExpired(t, b, "absolute", b.do("GET", "/api/staff/link", nil))
 		})
