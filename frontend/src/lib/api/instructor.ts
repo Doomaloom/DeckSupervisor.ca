@@ -24,11 +24,9 @@ export type InstructorClass = {
     start_time: string;
     end_time: string;
 };
-// `signal` is optional: a call without it sends exactly the request it always did.
-export function fetchInstructorSessions(signal?: AbortSignal) {
+export function fetchInstructorSessions() {
     return request<{ sessions: InstructorSession[] }>(
         "/api/instructor/sessions",
-        signal ? { signal } : undefined,
     );
 }
 export function fetchInstructorClasses(sessionId: string) {

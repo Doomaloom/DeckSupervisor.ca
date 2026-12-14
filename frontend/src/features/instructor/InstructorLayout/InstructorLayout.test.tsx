@@ -1,4 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { customRender } from "../../../test/render";
+import { readyStore } from "../../../test/readyStore";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import InstructorLayout from "./InstructorLayout.component";
@@ -14,12 +16,13 @@ beforeEach(() => {
     auth.workflowCapabilities = { instructor: true, supervisor: true };
 });
 it("offers six instructor destinations and an authorized return above logout", () => {
-    render(
+    customRender(
         <MemoryRouter>
             <InstructorLayout>
                 <p>Class content</p>
             </InstructorLayout>
         </MemoryRouter>,
+        { store: readyStore() },
     );
     expect(screen.getByRole("link", { name: "My Classes" })).toHaveAttribute(
         "href",
@@ -39,23 +42,25 @@ it("offers six instructor destinations and an authorized return above logout", (
 });
 it("denies workflows when the account lacks capability", () => {
     auth.workflowCapabilities = { instructor: false, supervisor: false };
-    render(
+    customRender(
         <MemoryRouter>
             <InstructorLayout>
                 <p>Private class content</p>
             </InstructorLayout>
         </MemoryRouter>,
+        { store: readyStore() },
     );
     expect(screen.queryByText("Private class content")).not.toBeInTheDocument();
     expect(screen.getByText("Instructor access unavailable")).toBeVisible();
 });
 it("shows a phone bar with the page name and a toggling menu", () => {
-    render(
+    customRender(
         <MemoryRouter initialEntries={["/instructor/my-classes"]}>
             <InstructorLayout>
                 <p>Class content</p>
             </InstructorLayout>
         </MemoryRouter>,
+        { store: readyStore() },
     );
     expect(screen.getByText("Instructor • My Classes")).toBeInTheDocument();
     const button = screen.getByRole("button", { name: "Open menu" });

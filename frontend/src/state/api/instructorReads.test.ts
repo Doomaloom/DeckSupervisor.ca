@@ -3,9 +3,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sweepOnIdentityChange } from "../identityCleanup";
 import { MARKERS } from "../../test/storeRecorder";
-import { loadInstructorClasses, pendingInstructorClassReads, StaleInstructorRead } from "./instructorClasses";
+import { loadInstructorClasses, loadInstructorSessions, pendingInstructorReads, StaleInstructorRead } from "./instructorReads";
 
-const api = vi.hoisted(() => ({ fetchInstructorClasses: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchInstructorClasses: vi.fn(), fetchInstructorSessions: vi.fn() }));
 vi.mock("../../lib/serverApi", () => api);
 
 const S = "00000000-0000-4000-8000-0000000000A1";
@@ -31,7 +31,7 @@ describe("instructor classes loader", () => {
     });
     it("keeps nothing after the request settles: the next read asks again", async () => {
         await loadInstructorClasses(0, S);
-        expect(pendingInstructorClassReads()).toBe(0);
+        expect(pendingInstructorReads()).toBe(0);
         await loadInstructorClasses(0, S);
         expect(api.fetchInstructorClasses).toHaveBeenCalledTimes(2);
     });
@@ -61,11 +61,30 @@ describe("instructor classes loader", () => {
         await expect(old).rejects.toBeInstanceOf(StaleInstructorRead);
         expect(await next).toEqual({ classes: [] });
         expect(api.fetchInstructorClasses).toHaveBeenCalledTimes(2);
-        expect(pendingInstructorClassReads()).toBe(0);
+        expect(pendingInstructorReads()).toBe(0);
     });
     it("a synchronous throw of the service is a rejection, not an exception", async () => {
         api.fetchInstructorClasses.mockReset().mockImplementation(() => { throw new Error("boom"); });
         await expect(loadInstructorClasses(0, S)).rejects.toThrow("boom");
-        expect(pendingInstructorClassReads()).toBe(0);
+        expect(pendingInstructorReads()).toBe(0);
+    });
+
+    it("the sessions read: concurrent reads share one request with their own copies, nothing is kept, a stale answer or failure is the marker", async () => {
+        const session = { id: "s", session_day: "Monday", session_season: null, session_year: null, location: MARKERS.freeText, start_date: null, end_date: null, weeks: [] };
+        api.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions: [session] });
+        const [a, b] = await Promise.all([loadInstructorSessions(0), loadInstructorSessions(0)]);
+        expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(1);
+        a[0].location = "edited";
+        expect(b[0].location).toBe(MARKERS.freeText);
+        expect(pendingInstructorReads()).toBe(0);
+        const hold = deferred<unknown>();
+        api.fetchInstructorSessions.mockReset().mockImplementationOnce(() => hold.promise);
+        const old = loadInstructorSessions(0);
+        sweepOnIdentityChange();
+        hold.reject(new Error(`Failed ${MARKERS.token}`));
+        await expect(old).rejects.toBeInstanceOf(StaleInstructorRead);
+        expect(pendingInstructorReads()).toBe(0);
+        api.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions: "x" });
+        await expect(loadInstructorSessions(1)).rejects.toThrow("Unable to load sessions");
     });
 });

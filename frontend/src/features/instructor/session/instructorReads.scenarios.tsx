@@ -44,10 +44,12 @@ export function defineInstructorReadScenarios(name: string, ctx: Context) {
         level: "Splash 1", start_time: "09:00:00", end_time: "09:30:00",
     });
     let state: ReturnType<typeof useInstructorSession>;
+    const renders: string[] = [];
     let navigateTo: (to: string) => void = () => {};
 
     function Probe() {
         state = useInstructorSession();
+        renders.push(`${state.sessionId}|${state.loading ? "busy" : "idle"}|${state.classes.length}`);
         const navigate = useNavigate();
         navigateTo = (to) => navigate(to);
         return (
@@ -157,6 +159,19 @@ export function defineInstructorReadScenarios(name: string, ctx: Context) {
             await act(async () => late.resolve({ classes: [{ ...course(ids.a), code: "STALE-A" }] }));
             expect(text()).toBe(`ready|${ids.b}|idle||code-${ids.b.slice(-2)}`);
             expect(api.fetchInstructorClasses.mock.calls).toEqual([[ids.a], [ids.b]]);
+        });
+
+        it("the classes of a session never flash as 'loaded and empty': no render has the session selected, loading off and no classes before its list arrived", async () => {
+            const hold = deferred<{ classes: unknown[] }>();
+            api.fetchInstructorClasses.mockReset().mockImplementationOnce(() => hold.promise);
+            sessionStorage.setItem("instructor-session:user-a", ids.a);
+            renders.length = 0;
+            mount();
+            await waitFor(() => expect(api.fetchInstructorClasses).toHaveBeenCalledTimes(1));
+            expect(renders.filter((r) => r.startsWith(`${ids.a}|`))).not.toContain(`${ids.a}|idle|0`);
+            await act(async () => hold.resolve({ classes: [course(ids.a)] }));
+            await waitFor(() => expect(renders.at(-1)).toBe(`${ids.a}|idle|1`));
+            expect(renders.filter((r) => r.startsWith(`${ids.a}|`))).not.toContain(`${ids.a}|idle|0`);
         });
 
         it("a late class FAILURE of the previous session is never shown either", async () => {

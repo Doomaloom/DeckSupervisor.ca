@@ -1,4 +1,6 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { customRender } from "../../../test/render";
+import { readyStore } from "../../../test/readyStore";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT instructor-session:<userId> persistence (session storage, unscoped, per user).
@@ -60,12 +62,13 @@ function Probe() {
     return <div data-testid="state">{state.sessionsLoading ? "loading" : "ready"}|{state.sessionId}</div>;
 }
 async function mount(path = "/") {
-    render(
+    customRender(
         <MemoryRouter initialEntries={[path]}>
             <InstructorSessionProvider>
                 <Probe />
             </InstructorSessionProvider>
         </MemoryRouter>,
+        { store: readyStore() },
     );
     await waitFor(() => expect(screen.getByTestId("state").textContent).toMatch(/^ready/));
 }
@@ -134,12 +137,13 @@ describe("instructor-session:<userId>", () => {
     it("nothing is written while the session list is still loading or when it fails to load", async () => {
         api.fetchInstructorSessions.mockReset().mockRejectedValue(new Error("offline"));
         session.values.set("instructor-session:user-a", "s1");
-        render(
+        customRender(
             <MemoryRouter>
                 <InstructorSessionProvider>
                     <Probe />
                 </InstructorSessionProvider>
             </MemoryRouter>,
+            { store: readyStore() },
         );
         await waitFor(() => expect(screen.getByTestId("state").textContent).toMatch(/^ready/));
         expect(session.writes()).toEqual([]);

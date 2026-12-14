@@ -29,8 +29,7 @@ function useSessionState() {
         if (reads.key === "wait") return;
         let active = true;
         setSessionError("");
-        const read = reads.sessions();
-        read.promise.then((list) => {
+        reads.sessions().then((list) => {
             if (!active) return;
             setSessions(list);
             setSessionId((current) => {
@@ -49,7 +48,6 @@ function useSessionState() {
         });
         return () => {
             active = false;
-            read.release();
         };
     }, [user!.id, retry, reads.key]);
 

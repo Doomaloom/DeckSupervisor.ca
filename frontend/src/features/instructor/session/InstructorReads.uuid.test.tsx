@@ -1,5 +1,5 @@
 // F5 (instructor reads), the migrated path: the same scenarios as InstructorReads.characterization.test.tsx, now with
-// a ready store (so the sessions list goes through the RTK Query endpoint and the classes through the shared loader),
+// a ready store (so both reads go through the shared loader outside the store),
 // UUID ids, and the one intended difference: under StrictMode the duplicated reads are shared.
 import { Provider } from "react-redux";
 import { act } from "@testing-library/react";
@@ -37,8 +37,5 @@ defineInstructorReadScenarios("ready store, UUID ids", {
     },
     // Mount, cleanup, mount: the sessions read is shared (one request), the classes read starts once.
     strict: { sessions: 1, classes: 1 },
-    sessionsArgs: (args) => {
-        expect(args).toHaveLength(1);
-        expect(args[0]).toBeInstanceOf(AbortSignal);
-    },
+    sessionsArgs: (args) => expect(args).toEqual([]),
 });
