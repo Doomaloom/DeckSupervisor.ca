@@ -21,6 +21,7 @@ create function t_sl.send(p_key text, p_sender integer, p_recipient integer, p_c
 returns void language plpgsql as $$
 declare v_h uuid; v_ref text; v_session uuid;
 begin
+  perform t_support.as_owner();
   select c.session_id into v_session from public.classes c where c.id = t_support.id(p_classes[1]);
   perform t_support.as_user(t_support.uid(p_sender));
   select h.handoff_id, h.ref into v_h, v_ref from public.prepare_handoff(v_session,

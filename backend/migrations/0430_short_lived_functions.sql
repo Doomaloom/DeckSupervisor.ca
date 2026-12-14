@@ -382,7 +382,7 @@ begin
     v_reason := null;
     if h.shift_id is not null and exists (select 1 from public.shifts sh where sh.id = h.shift_id and sh.cancelled_at is not null) then
       v_reason := 'shift_cancelled';
-    elsif not app_private.account_usable(h.sender_account_id) or not app_private.account_usable(h.recipient_account_id) then
+    elsif not app_private.account_confirmed(h.sender_account_id) or not app_private.account_confirmed(h.recipient_account_id) then
       v_reason := 'account_disabled';
     elsif not exists (select 1 from app_private.handoff_standing(h.sender_account_id, h.session_id, v_classes, v_now)) then
       v_reason := case when h.sender_basis_kind = 'coverage' then 'coverage_cancelled' else 'sender_authority_ended' end;
