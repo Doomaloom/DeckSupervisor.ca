@@ -10,7 +10,7 @@ func plJoinScenarios() []Scenario {
 		for k, v := range signedVars {
 			s.Vars[k] = v
 		}
-		s.Upstream = plScript(s.Vars, providerUserOK)
+		s.Upstream = providerUserOK
 		return s
 	}
 	closeStep := plStep(plRoute("close", by("HOST", "")), 204)

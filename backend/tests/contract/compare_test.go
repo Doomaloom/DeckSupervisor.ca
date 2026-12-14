@@ -20,6 +20,9 @@ type Observed struct {
 	Header   http.Header
 	Body     []byte
 	Upstream []UpstreamOp
+	// Problems are failures found while observing (for example a captured
+	// value of the wrong shape); Compare reports each as a difference.
+	Problems []string
 }
 
 // Golden is the checked-in expectation for one scenario. Strings may hold
@@ -179,6 +182,7 @@ func firstDifference(want, got string, exact bool) string {
 // observed exchange, each naming the surface that differs. Empty means equal.
 func Compare(want Golden, c Ctx, got Observed) []string {
 	var diffs []string
+	diffs = append(diffs, got.Problems...)
 	if want.Status != got.Status {
 		diffs = append(diffs, fmt.Sprintf("status: want %d, got %d", want.Status, got.Status))
 	}
