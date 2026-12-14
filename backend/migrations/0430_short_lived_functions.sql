@@ -13,11 +13,25 @@
 -- Statement-independent wall time plus the same test offset as app_private.clock(). clock() is
 -- now() (the start of the transaction) and would judge a call that waited on a row lock as of
 -- before the wait. clock_now() is volatile and moves while a transaction runs.
+-- Test freeze: when app_private.clock_freeze.frozen is true (a row only the owner can touch, like the
+-- offset table) clock_now() returns clock() itself, a fixed instant per transaction, so a boundary
+-- assertion in a long test transaction cannot drift by the seconds the test has been running.
+create table app_private.clock_freeze (
+  id integer primary key check (id = 1),
+  frozen boolean not null default false
+);
+insert into app_private.clock_freeze (id, frozen) values (1, false);
+alter table app_private.clock_freeze enable row level security;
+alter table app_private.clock_freeze force row level security;
+revoke all on app_private.clock_freeze from public, anon, authenticated, service_role;
+
 create function app_private.clock_now() returns timestamptz
   language sql volatile security definer set search_path = ''
 as $$
-  select pg_catalog.clock_timestamp()
-    + coalesce((select o.offset_seconds from app_private.clock_offset o where o.id = 1), 0) * interval '1 second'
+  select case when coalesce((select f.frozen from app_private.clock_freeze f where f.id = 1), false)
+              then app_private.clock()
+              else pg_catalog.clock_timestamp()
+    + coalesce((select o.offset_seconds from app_private.clock_offset o where o.id = 1), 0) * interval '1 second' end
 $$;
 
 create function app_private.deny() returns void
@@ -401,11 +415,11 @@ $$;
 
 -- ---- invalidation and purge ---------------------------------------------------------------------------------
 -- Re-tests the outstanding handoffs that a change can affect against the live predicates and
--- revokes the ones that fail. Scope: handoffs of the given sessions, of the given shifts, or with a
+-- revokes the ones that fail. Scope: handoffs of the given sessions, or with a
 -- sender or recipient among the given accounts (p_all: every one, for the scheduled run). The rows
 -- are locked by id, which serialises with claims and cancels. A revoked handoff stays revoked
 -- (handoffs_no_revival). The event of a revocation carries no actor: nobody "did" it, a rule did.
-create function app_private.revalidate_handoffs(p_sessions uuid[], p_accounts uuid[], p_shifts uuid[], p_all boolean default false)
+create function app_private.revalidate_handoffs(p_sessions uuid[], p_accounts uuid[], p_all boolean default false)
   returns integer
   language plpgsql security definer set search_path = ''
 as $$
@@ -414,7 +428,7 @@ declare
 begin
   for h in select x.* from public.handoffs x
            where x.claimed_at is null and x.revoked_at is null
-             and (p_all or x.session_id = any (p_sessions) or x.shift_id = any (p_shifts)
+             and (p_all or x.session_id = any (p_sessions)
                   or x.sender_account_id = any (p_accounts) or x.recipient_account_id = any (p_accounts))
            order by x.id for update loop
     v_now := app_private.clock_now();                 -- after the lock
@@ -471,7 +485,7 @@ create function app_private.invalidate_handoffs() returns trigger
   language plpgsql security definer set search_path = ''
 as $$
 declare
-  v_s uuid[] := '{}'::uuid[]; v_a uuid[] := '{}'::uuid[]; v_sh uuid[] := '{}'::uuid[];
+  v_s uuid[] := '{}'::uuid[]; v_a uuid[] := '{}'::uuid[]; v_all boolean := false;
 begin
   case tg_table_name
     when 'sessions' then
@@ -479,37 +493,28 @@ begin
     when 'classes' then
       v_s := array[new.session_id];
     when 'session_instructors' then
-      v_s := array[new.session_id, old.session_id]; v_a := array[new.account_id, old.account_id];
+      v_s := array[new.session_id, old.session_id];
     when 'staff_identity_links' then
-      v_a := array[new.account_id];
+      -- a duty holder's account decides what the SUBSTITUTE's coverage is worth, so the scope of an
+      -- account change is not just that account: the full pass (rare events)
+      v_all := true;
     when 'staff' then
-      select coalesce(pg_catalog.array_agg(l.account_id), '{}') into v_a from public.staff_identity_links l where l.staff_id = new.id;
+      v_all := true;   -- see staff_identity_links
     when 'staff_roles' then
       select coalesce(pg_catalog.array_agg(l.account_id), '{}') into v_a from public.staff_identity_links l where l.staff_id = new.staff_id;
-      select coalesce(pg_catalog.array_agg(s.id), '{}') into v_s from public.sessions s where s.supervisor_designation_id = new.id;
     when 'shifts' then
-      v_sh := array[new.id];
       select coalesce(pg_catalog.array_agg(distinct c.session_id), '{}') into v_s
         from public.meetings m join public.classes c on c.id = m.class_id where m.shift_id = new.id;
     when 'duties' then
-      v_sh := array[new.shift_id];
       select coalesce(pg_catalog.array_agg(distinct c.session_id), '{}') into v_s
         from public.meetings m join public.classes c on c.id = m.class_id where m.shift_id = new.shift_id;
-      select coalesce(pg_catalog.array_agg(l.account_id), '{}') into v_a
-        from public.staff_roles r join public.staff_identity_links l on l.staff_id = r.staff_id
-        where r.id = new.designation_id;
-      v_a := v_a || coalesce((select pg_catalog.array_agg(si.account_id) from public.session_instructors si
-                              where si.id = new.session_instructor_id and si.account_id is not null), '{}');
     when 'coverage_requests' then
       v_a := array[new.arranger_account_id, new.substitute_account_id];
-      select coalesce(pg_catalog.array_agg(distinct c.session_id), '{}') into v_s
-        from public.duties d join public.meetings m on m.shift_id = d.shift_id join public.classes c on c.id = m.class_id
-        where d.id = new.duty_id;
     else
       perform app_private.deny();
   end case;
-  perform app_private.revalidate_handoffs(v_s, v_a, v_sh);
-  perform app_private.revalidate_roster_keys(v_s, v_a);
+  perform app_private.revalidate_handoffs(v_s, v_a, v_all);
+  perform app_private.revalidate_roster_keys(v_s, v_a, v_all);
   return null;
 end
 $$;
@@ -523,10 +528,16 @@ create function app_private.invalidate_handoffs_auth() returns trigger
 as $$
 begin
   begin
-    perform app_private.revalidate_handoffs('{}'::uuid[], array[new.id], '{}'::uuid[]);
-    perform app_private.revalidate_roster_keys('{}'::uuid[], array[new.id]);
+    -- the full pass: a banned or unconfirmed duty holder also ends the substitute's coverage
+    perform app_private.revalidate_handoffs('{}'::uuid[], '{}'::uuid[], true);
+    perform app_private.revalidate_roster_keys('{}'::uuid[], '{}'::uuid[], true);
   exception when others then
-    null;
+    -- recorded, ids only (the account id, never the error text); if that fails too, still swallowed
+    begin
+      perform app_private.write_audit(null, 'handoff_invalidation_failed', 'account', new.id, '{}'::jsonb, 'failed');
+    exception when others then
+      null;
+    end;
   end;
   return null;
 end
@@ -536,7 +547,7 @@ create function public.revoke_invalid_handoffs() returns integer
   language sql security definer set search_path = ''
 as $$
   select r.n from (select app_private.revalidate_roster_keys('{}'::uuid[], '{}'::uuid[], true) as k,
-                          app_private.revalidate_handoffs('{}'::uuid[], '{}'::uuid[], '{}'::uuid[], true) as n) r
+                          app_private.revalidate_handoffs('{}'::uuid[], '{}'::uuid[], true) as n) r
 $$;
 
 -- Removes expired ciphertext and keys independent of any claim; every read re-checks expiry, so
@@ -550,7 +561,7 @@ declare
   v_keys integer := 0; v_cts integer := 0; v_rows integer := 0;
 begin
   perform app_private.revalidate_roster_keys('{}'::uuid[], '{}'::uuid[], true);
-  perform app_private.revalidate_handoffs('{}'::uuid[], '{}'::uuid[], '{}'::uuid[], true);
+  perform app_private.revalidate_handoffs('{}'::uuid[], '{}'::uuid[], true);
   v_now := app_private.clock_now();   -- after the handoff locks of the pass above: a purge that waited behind a claim judges expiry when it got them
   -- drafts: no content within 5 minutes; expired and never claimed
   for h in select x.id, x.session_id, x.content_stored_at, x.expires_at from public.handoffs x

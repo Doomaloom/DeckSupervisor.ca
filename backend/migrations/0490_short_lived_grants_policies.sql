@@ -23,7 +23,7 @@ create policy handoff_events_select on public.handoff_events for select to authe
 revoke all on function
   app_private.deny(), app_private.write_handoff_event(uuid, uuid, text, text, uuid),
   app_private.handoff_standing(uuid, uuid, uuid[], timestamptz), app_private.work_classes(uuid, uuid),
-  app_private.clock_now(), app_private.revalidate_handoffs(uuid[], uuid[], uuid[], boolean),
+  app_private.clock_now(), app_private.revalidate_handoffs(uuid[], uuid[], boolean),
   app_private.revalidate_roster_keys(uuid[], uuid[], boolean), app_private.invalidate_handoffs(),
   app_private.invalidate_handoffs_auth(),
   public.issue_workspace_key(text, uuid, uuid, timestamptz), public.release_workspace_key(text, text),
