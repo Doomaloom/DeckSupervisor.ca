@@ -94,3 +94,16 @@ export function expectNoMarkers(text: string): string[] {
     }
     return found;
 }
+
+/** Advance time in small steps with real activity in between, so only the limit under test can end the session. */
+export async function advanceActive(browser: FakeBrowser, tabs: Tab[], totalMs: number, stepMs = 5 * 60_000): Promise<void> {
+    let left = totalMs;
+    for (const t of tabs) if (t.workspace.getState() === "unlocked") t.workspace.noteActivity();
+    while (left > 0) {
+        const step = Math.min(left, stepMs);
+        await browser.clock.advance(step);
+        left -= step;
+        if (left > 0) for (const t of tabs) t.workspace.noteActivity();
+    }
+    await flush();
+}

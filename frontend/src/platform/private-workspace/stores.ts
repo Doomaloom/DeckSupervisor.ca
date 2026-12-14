@@ -31,7 +31,9 @@ export type Validation =
 const PURPOSES: readonly string[] = ["roster", "pending_edits", "handoff"];
 const isText = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
 const isTime = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
-const isBytes = (v: unknown): v is Bytes => v instanceof Uint8Array && v.byteLength > 0;
+// Duck-typed on purpose: a structured clone may come from another realm (iframe, jsdom) where instanceof fails.
+const isBytes = (v: unknown): v is Bytes =>
+    ArrayBuffer.isView(v) && Object.prototype.toString.call(v) === "[object Uint8Array]" && v.byteLength > 0;
 
 /** Structural check only: authenticity is proven at open time by the authentication tag. */
 export function validateRecord(raw: unknown): Validation {
@@ -76,7 +78,7 @@ export interface RecordStore {
     delete(key: string): Promise<void>;
     entries(): Promise<Array<[string, unknown]>>;
     getMeta(name: string): Promise<unknown>;
-    setMeta(name: string, value: number): Promise<void>;
+    setMeta(name: string, value: number | null): Promise<void>;
     clear(): Promise<void>;
     close(): void;
 }
@@ -102,8 +104,9 @@ export class MemoryStore implements RecordStore {
     async getMeta(name: string): Promise<unknown> {
         return this.meta.get(name);
     }
-    async setMeta(name: string, value: number): Promise<void> {
-        this.meta.set(name, value);
+    async setMeta(name: string, value: number | null): Promise<void> {
+        if (value === null) this.meta.delete(name);
+        else this.meta.set(name, value);
     }
     async clear(): Promise<void> {
         this.records.clear();
@@ -194,10 +197,11 @@ export class IndexedDbStore implements RecordStore {
     async getMeta(name: string): Promise<unknown> {
         return wrap(this.tx("readonly", META).objectStore(META).get(name), "io");
     }
-    async setMeta(name: string, value: number): Promise<void> {
+    async setMeta(name: string, value: number | null): Promise<void> {
         const tx = this.tx("readwrite", META);
         const finished = done(tx);
-        tx.objectStore(META).put(value, name);
+        if (value === null) tx.objectStore(META).delete(name);
+        else tx.objectStore(META).put(value, name);
         await finished;
     }
     async clear(): Promise<void> {

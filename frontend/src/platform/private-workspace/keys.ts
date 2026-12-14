@@ -153,8 +153,11 @@ export class MemoryKeyProvider implements KeyProvider {
         this.keys.clear();
     }
 
+    /** Roster and pending-edit keys belong to one account; a handoff key is shared by sender and claiming recipient. */
     private id(request: KeyRequest): string {
-        return JSON.stringify([request.schemaEpoch, request.purpose, request.workId]);
+        return request.purpose === "handoff"
+            ? JSON.stringify([request.schemaEpoch, request.purpose, request.workId])
+            : JSON.stringify([request.schemaEpoch, request.purpose, request.workId, request.accountId]);
     }
 
     private guard(accountId: string): void {

@@ -61,6 +61,7 @@ interface Tracked {
 }
 
 const SWEEP_LOCK = "cob-private-workspace:sweep";
+const SIGN_OUT_MARKER = "signOutPurge";
 const OPAQUE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const GUEST_ACCOUNT = "guest";
 
@@ -105,6 +106,7 @@ export class PrivateWorkspace {
     private readonly clearHooks = new Set<() => void>();
     private readonly inflight = new Set<Promise<unknown>>();
     private disposed = false;
+    private lastPurgeFailed = false;
     private unsubscribePage: (() => void) | null = null;
 
     constructor(options: WorkspaceOptions) {
@@ -145,7 +147,7 @@ export class PrivateWorkspace {
 
     storageKind(): StorageKind {
         if (this.state === "unavailable") return "none";
-        return this.primary && !this.degraded ? "indexeddb" : "memory";
+        return this.primary && !this.degraded && this.scope?.kind !== "guest" ? "indexeddb" : "memory";
     }
 
     /** Plain serialisable status: codes, counts and booleans only. Safe for shared state. */
@@ -204,6 +206,11 @@ export class PrivateWorkspace {
             this.unsubscribePage ??= this.env.page.subscribe(() => this.enforce());
             await this.openStorage();
             await this.withSweepLock(() => this.sweep());
+            if (this.scope?.kind === "guest") {
+                // A guest only purges what earlier sessions left behind; it never writes a record.
+                this.primary?.close();
+                this.primary = null;
+            }
             this.scheduleExpiry();
         } catch {
             // Never leave the service half-prepared: nothing readable, nothing writable.
@@ -222,7 +229,7 @@ export class PrivateWorkspace {
     }
 
     private async openStorage(): Promise<void> {
-        if (this.scope?.kind === "guest" || this.persistence === "memory") return;
+        if (this.persistence === "memory") return;
         if (!this.env.indexedDB) {
             this.warn("storage-unavailable", "unsupported");
             return;
@@ -270,6 +277,7 @@ export class PrivateWorkspace {
             this.guard.mergeHighWater(witness);
         }
         const account = this.scope?.kind === "account" ? this.scope.accountId : null;
+        const afterFailedSignOut = (await store.getMeta(SIGN_OUT_MARKER).catch(() => undefined)) === 1;
         const doomed: Array<{ key: string; reason: PurgeReason; purpose: Purpose | "unknown" }> = [];
         for (const { key, result } of parsed) {
             if (rolledBack) {
@@ -292,6 +300,8 @@ export class PrivateWorkspace {
                 doomed.push({ key, reason: "foreign-epoch", purpose });
             } else if (record.expiresAtWall - this.guard.wall() <= 0) {
                 doomed.push({ key, reason: "expired", purpose });
+            } else if (purpose !== "pending_edits" && afterFailedSignOut) {
+                doomed.push({ key, reason: "sign-out", purpose });
             } else if (purpose !== "pending_edits" && record.accountId !== account) {
                 // Roster and handoff bytes never outlive their own account's session context. Another
                 // account's encrypted pending edits stay isolated until their own expiry (D30).
@@ -301,6 +311,7 @@ export class PrivateWorkspace {
             }
         }
         await this.deleteFromStores(doomed);
+        if (afterFailedSignOut && !this.lastPurgeFailed) await store.setMeta(SIGN_OUT_MARKER, null).catch(() => undefined);
         if (rolledBack) this.guard.resetTo(rawWall);
         await this.persistHighWater();
     }
@@ -680,7 +691,14 @@ export class PrivateWorkspace {
         for (const [key, t] of this.tracked) {
             if (t.purpose !== "pending_edits") doomed.push({ key, purpose: t.purpose });
         }
-        await this.withSweepLock(() => this.deleteFromStores(doomed.map((d) => ({ ...d, reason: "sign-out" as const }))));
+        await this.withSweepLock(async () => {
+            // If a deletion fails, this marker makes the next start purge every roster and handoff record.
+            await this.primary?.setMeta(SIGN_OUT_MARKER, 1).catch(() => undefined);
+            await this.deleteFromStores(doomed.map((d) => ({ ...d, reason: "sign-out" as const })));
+            if (!this.warningCodes.includes("purge-failed") || !this.lastPurgeFailed) {
+                await this.primary?.setMeta(SIGN_OUT_MARKER, null).catch(() => undefined);
+            }
+        });
         this.scope = null;
         this.preparePromise = null;
         await this.persistHighWater();
@@ -849,7 +867,7 @@ export class PrivateWorkspace {
     }
 
     private async writeRecord(key: string, record: StoredRecord): Promise<void> {
-        if (this.primary && !this.degraded) {
+        if (this.primary && !this.degraded && this.scope?.kind !== "guest") {
             try {
                 await this.primary.put(key, record);
                 return;
@@ -913,6 +931,11 @@ export class PrivateWorkspace {
         }
         if (raw === undefined) return null;
         const result = validateRecord(raw);
+        if (result.kind === "ok" && storageKeyOf(result.record) !== key) {
+            // A value moved to another slot: the slot binding is broken even if the bytes are intact.
+            await this.retire([{ key, purpose: result.record.purpose }], "integrity-failure");
+            fail("integrity-failure");
+        }
         if (result.kind !== "ok" || result.record.schemaEpoch !== this.epoch || result.record.accountId !== this.accountId()) {
             await this.deleteFromStores([{ key, reason: result.kind === "ok" ? "foreign-scope" : result.kind === "corrupt" ? "corrupt" : "unknown-version", purpose: "unknown" }]);
             this.forgetKey(key);
@@ -942,6 +965,10 @@ export class PrivateWorkspace {
             if (result.kind !== "ok") continue;
             const r = result.record;
             if (r.purpose !== purpose || r.accountId !== account || r.schemaEpoch !== this.epoch) continue;
+            if (storageKeyOf(r) !== key) {
+                void this.retire([{ key, purpose }], "integrity-failure"); // a value moved to another slot
+                continue;
+            }
             if (this.tracked.has(key) && this.remaining(key) <= 0) continue;
             if (!this.tracked.has(key)) {
                 if (r.expiresAtWall - this.guard.wall() <= 0) continue;
@@ -988,6 +1015,7 @@ export class PrivateWorkspace {
                     failed = true;
                 }
             }
+            this.lastPurgeFailed = failed;
             if (failed) this.warn("purge-failed");
             for (const c of counts.values()) this.emit({ type: "purged", reason: c.reason, purpose: c.purpose, count: c.count });
         })();
@@ -1021,7 +1049,7 @@ export class PrivateWorkspace {
     }
 
     private async persistHighWater(): Promise<void> {
-        if (!this.primary || this.degraded) return;
+        if (!this.primary || this.degraded || this.scope?.kind === "guest") return;
         try {
             await this.primary.setMeta("highWater", this.guard.highWaterMark());
         } catch {

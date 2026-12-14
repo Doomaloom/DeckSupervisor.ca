@@ -17,7 +17,12 @@ export class FakeIndexedDbBackend {
     readonly databases = new Map<string, { version: number; stores: Map<string, Map<string, unknown>> }>();
     openFault: Fault = null;
     putFault: Fault = null;
+    deleteFault: boolean = false;
     openCount = 0;
+    puts = 0;
+    deletes = 0;
+    /** When set, open() waits for it: lets a test observe the service while prepare() is pending. */
+    openGate: Promise<void> | null = null;
 
     factory(): IDBFactory {
         return new FakeFactory(this) as unknown as IDBFactory;
@@ -72,7 +77,7 @@ class FakeFactory {
 
     open(name: string, version = 1) {
         const request = new FakeRequest<unknown>();
-        queueMicrotask(() => {
+        void (this.backend.openGate ?? Promise.resolve()).then(() => {
             this.backend.openCount++;
             const fault = this.backend.openFault;
             if (fault === "blocked") {
@@ -140,7 +145,13 @@ class FakeTransaction {
                     this.fail(request.error, request);
                     return;
                 }
-                request.result = work();
+                try {
+                    request.result = work();
+                } catch (error) {
+                    request.error = { name: (error as { name?: string }).name ?? "UnknownError" };
+                    this.fail(request.error, request);
+                    return;
+                }
                 request.onsuccess?.();
                 this.settle();
             });
@@ -152,9 +163,17 @@ class FakeTransaction {
             getAllKeys: () => run(() => [...rows.keys()], false),
             put: (value: unknown, key: string) => {
                 const copy = structuredClone(value);
-                return run(() => void rows.set(key, copy), true);
+                return run(() => {
+                    if (name === "records") this.backend.puts++;
+                    rows.set(key, copy);
+                }, true);
             },
-            delete: (key: string) => run(() => void rows.delete(key), true),
+            delete: (key: string) =>
+                run(() => {
+                    if (this.backend.deleteFault) throw Object.assign(new Error("fail"), { name: "UnknownError" });
+                    this.backend.deletes++;
+                    rows.delete(key);
+                }, true),
             clear: () => run(() => rows.clear(), true),
         };
     }
