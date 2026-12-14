@@ -1,0 +1,28 @@
+{
+  "scenario": "res_device_results_snapshot_payload_shape",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"schemaVersion\":1,\"records\":[{\"operationId\":\"op-0001\",\"sessionId\":\"20000000-0000-4000-8000-0000000000a1\",\"datasetId\":\"decksupervisor:80000000-0000-4000-8000-000000000001\",\"classId\":\"30000000-0000-4000-8000-0000000000c1\",\"enrollmentId\":\"enrollment-a\",\"recordId\":\"attendance:enrollment-a:2026-10-05\",\"kind\":\"attendance\",\"action\":\"upsert\",\"baseRevision\":0,\"lessonDate\":\"2026-10-05\",\"curriculumVersion\":\"v1\",\"payload\":{\"status\":\"present\"},\"revision\":1,\"deleted\":false,\"success\":false,\"updatedAt\":\"2026-10-05T14:00:00Z\"}],\"conflicts\":[{\"id\":\"40000000-0000-4000-8000-0000000000d1\",\"operation\":{\"operationId\":\"op-0002\",\"recordId\":\"attendance:enrollment-a:2026-10-05\"},\"current\":{\"revision\":1},\"resolved\":false}],\"history\":[{\"recordId\":\"attendance:enrollment-a:2026-10-05\",\"revision\":1,\"record\":{\"status\":\"present\"}}]}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_snapshot",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "p_token"
+    }
+  ]
+}

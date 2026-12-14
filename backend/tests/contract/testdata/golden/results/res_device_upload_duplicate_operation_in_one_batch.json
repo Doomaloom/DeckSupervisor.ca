@@ -1,0 +1,36 @@
+{
+  "scenario": "res_device_upload_duplicate_operation_in_one_batch",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"receipts\":[{\"operationId\":\"op-dup\",\"status\":\"accepted\",\"revision\":1},{\"operationId\":\"op-dup\",\"status\":\"already_accepted\",\"revision\":1}],\"schemaVersion\":1}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    },
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_apply",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "op,p_session,p_token"
+    }
+  ]
+}

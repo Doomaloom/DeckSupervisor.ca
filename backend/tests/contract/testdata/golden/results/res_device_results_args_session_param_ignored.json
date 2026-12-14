@@ -1,0 +1,28 @@
+{
+  "scenario": "res_device_results_args_session_param_ignored",
+  "status": 200,
+  "headers": {
+    "Cache-Control": [
+      "no-store, private"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "Vary": [
+      "Origin"
+    ]
+  },
+  "setCookies": [],
+  "body": "{\"p_token\":\"{{VAR:DEVTOKEN}}\"}\n",
+  "bodyEncoding": "text",
+  "upstream": [
+    {
+      "method": "POST",
+      "path": "/rest/v1/rpc/result_snapshot",
+      "query": "",
+      "apikey": "service",
+      "bearer": "none",
+      "fields": "p_token"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "scenario": "res_share_redeem_ignores_session_cookies_and_makes_no_upstream_call",
+  "status": 404,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "shared device session not found\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

@@ -1,0 +1,19 @@
+{
+  "scenario": "res_share_heartbeat_unknown_id_ignores_cookies",
+  "status": 404,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "shared device session not found\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}

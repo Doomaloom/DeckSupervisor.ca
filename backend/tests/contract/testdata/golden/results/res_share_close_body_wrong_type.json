@@ -1,0 +1,19 @@
+{
+  "scenario": "res_share_close_body_wrong_type",
+  "status": 400,
+  "headers": {
+    "Content-Type": [
+      "text/plain; charset=utf-8"
+    ],
+    "Vary": [
+      "Origin"
+    ],
+    "X-Content-Type-Options": [
+      "nosniff"
+    ]
+  },
+  "setCookies": [],
+  "body": "Invalid request body\n",
+  "bodyEncoding": "text",
+  "upstream": []
+}
