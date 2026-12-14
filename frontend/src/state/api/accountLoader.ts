@@ -12,14 +12,13 @@ import { registerIdentitySweeper } from "../identityCleanup";
  *
  * Keys are `<userId>|<resource>[|<argument>]`. The user id keeps one account from ever joining
  * another account's read, with or without a store. The id lives only in this module's memory for the
- * life of the request. A real identity change (the F3 registry) empties the map and moves the epoch,
- * so callers can drop an answer that was started under an earlier identity.
+ * life of the request. A real identity change (the F3 registry) empties the map, so a new sign-in never
+ * joins a read started under an earlier identity. Dropping the late answer itself is the callers' job.
  */
 
 type Entry = { promise: Promise<unknown> };
 
 const inFlight = new Map<string, Entry>();
-let epoch = 0;
 const invalidationListeners = new Set<(resource: string) => void>();
 
 export type SharedReadOptions = {
@@ -64,9 +63,6 @@ export function sharedRead<T>(key: string, load: () => Promise<T>, options: Shar
     return entry.promise as Promise<T>;
 }
 
-/** Moves with every real identity change. A caller that captured it before a read compares it after. */
-export const sharedEpoch = () => epoch;
-
 /**
  * A write changed what `resource` of this account holds: reads that are in flight are no longer
  * joinable (they may carry the old state), and every mounted reader of the resource is told to read again.
@@ -90,10 +86,9 @@ export function onSharedInvalidated(listener: (resource: string) => void) {
     return () => void invalidationListeners.delete(listener);
 }
 
-/** Test and identity hook: forget every in-flight read and move the epoch. Listeners stay (mounted views own them). */
+/** Test and identity hook: forget every in-flight read. Listeners stay (mounted views own them). */
 export function resetSharedReads() {
     inFlight.clear();
-    epoch += 1;
 }
 
 registerIdentitySweeper(resetSharedReads);

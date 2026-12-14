@@ -316,7 +316,7 @@ describe("same-user refresh, outage, unmount", () => {
 });
 
 describe("refresh after changes (plan F5)", () => {
-    it("a created team makes every mounted team list reload once; saved locations too", async () => {
+    it("a created team makes the mounted team lists reload (the exact once-per-write pins are in teams.refresh.test.tsx)", async () => {
         setup();
         backend.setServerUser(A);
         backend.fake.route("POST /api/teams", async () => jsonResponse({ team: { id: "00000000-0000-4000-8000-0000000000d9", name: "NEW-TEAM", available_locations: [] } }));

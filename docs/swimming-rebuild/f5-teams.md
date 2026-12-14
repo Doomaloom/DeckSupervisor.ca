@@ -23,7 +23,7 @@ The F3 "Allowed data" table is the authority: RTK Query takes only reviewed ids,
 
 | File | Change |
 |---|---|
-| `frontend/src/state/api/accountLoader.ts` (new) | The shared account-scoped loader. `sharedRead(key, load, { fresh? })` joins an identical read that is in flight (one request, the same value or the same error object for every caller), removes the entry before any caller continues (a read started from a continuation is a new request), keeps nothing after it settles. Keys are `<userId>|<resource>[|<argument>]`: another account never joins. `invalidateShared(userId, resource)` makes in-flight reads of the resource unjoinable and tells subscribers. A real identity change (F3 `registerIdentitySweeper`) empties the map and moves `sharedEpoch()`. No store, no log, no retry, no error rewriting, no abort (see deviations). |
+| `frontend/src/state/api/accountLoader.ts` (new) | The shared account-scoped loader. `sharedRead(key, load, { fresh? })` joins an identical read that is in flight (one request, the same value or the same error object for every caller), removes the entry before any caller continues (a read started from a continuation is a new request), keeps nothing after it settles. Keys are `<userId>|<resource>[|<argument>]`: another account never joins. `invalidateShared(userId, resource)` makes in-flight reads of the resource unjoinable and tells subscribers. A real identity change (F3 `registerIdentitySweeper`) empties the map, so a new sign-in never joins a read begun under an earlier identity. No store, no log, no retry, no error rewriting, no abort (see deviations). |
 | `frontend/src/state/api/account.ts` (new) | `readAccountData(userId, { fresh? })`, `invalidateAccountData(userId)`. |
 | `frontend/src/state/api/teams.ts` (new) | `readCurrentTeams`, `readOwnedTeams`, `readMemberTeams`, `readTeamDetails(userId, teamId)`, `readTeamMembers(userId, teamId)`, `invalidateTeams(userId, ...resources)`, `onCurrentTeamsInvalidated`. The classification above is its header comment. |
 | `frontend/src/state/api/accountCapabilities.ts` (new) | `deriveWorkflowCapabilities(user, profile)` and the hook `useCapabilitySync(flags)`. |
@@ -66,7 +66,7 @@ Measured with the real `AuthProvider`, `DayProvider`, store bridge, `useCurrentT
 
 Where the 2 remaining current-team reads of the cold load come from: the hook adopts a first team into storage, its id changes, and each instance reloads (the "reconcile with the list" behaviour of `useCurrentTeam`). Those two overlap and are one request. The wave itself is existing behaviour and is kept: sequential reads are never cached.
 
-The dedupe of the shell's current-team reads is the single last commit `feat: deduplicate concurrent current-team reads of the shell's hook instances`. It is the only commit that edits existing tests (three request-count assertions in two layout tests). Reverting that one commit restores the old counts and keeps everything else. See "Existing tests edited".
+The dedupe of the shell's current-team reads is commit 4e3b00f (`feat: deduplicate concurrent current-team reads of the shell's hook instances`). `git log` on the two layout test files shows that this is the only commit on the branch that edits them (the layout request-count assertions). History caveat, checked with `git log --follow -p`: commit 92ca8e1 already enabled the dedupe and 110fc56 did not touch it, so those two commits leave the three layout tests red; c74d160 switched the shell's read to `fresh` (no edit to any test) and made them green again, and 4e3b00f switched it back and edited the tests. A bisect through 92ca8e1 and 110fc56 therefore sees three failing layout tests. 4e3b00f also removes the `fresh` option from `useCurrentTeam`, so reverting that one commit restores both the separate reads and the old test counts (the state of c74d160). See "Existing tests edited".
 
 ## Refresh after changes (plan F5 row 1)
 
@@ -125,7 +125,7 @@ Proposal: log a fixed message only (or `error.name`), never the object, because 
 | File | Lines | Change | Reason |
 |---|---|---|---|
 | `app/store.privacy.test.tsx` | 107-108 | Expected `auth.capabilities` after sign-in: `{false,false}` to `{true,true}`, with a comment | F3 pinned "no source wired"; this step wires it (task requirement). The profile is still not in the store, and the same test still scans for markers. |
-| `app/layout/Layout.effects.characterization.test.tsx` | 387-393, 396-399 | Expected team requests: 2 to 1, and 4 (StrictMode) to 1 | Plan F5 dedupe of concurrent identical reads. Only in the last, separately revertable commit. |
+| `app/layout/Layout.effects.characterization.test.tsx` | 387-393, 396-399 | Expected team requests: 2 to 1, and 4 (StrictMode) to 1 | Plan F5 dedupe of concurrent identical reads. Only in 4e3b00f (see the history caveat above). |
 | `app/layout/Layout.sessionContext.characterization.test.tsx` | 204-213 | Expected team requests: 2 to 1, 4 to 2 | Same. |
 
 No existing test gained or lost anything else; no fixture changed. These are assertion changes, which the common brief forbids unless licensed: they are licensed by the plan lines above but are listed here for the coordinator to accept or revert.
@@ -135,7 +135,7 @@ No existing test gained or lost anything else; no fixture changed. These are ass
 | Change | Plan line |
 |---|---|
 | Overlapping identical reads of account and current teams are one request | F5 intro: "request deduplication"; task: deduplicate concurrent identical reads. |
-| Account page and Team page drop an answer that arrives after an account switch or unmount | F5 intro: "stale-response protection"; brief: "a late answer is never shown". |
+| Account page and Team page drop an answer that arrives after an account switch or unmount. **User-visible bug fix:** before, the Account page showed the previous account's invitations and memberships, and the Team page briefly showed the previous account's owned teams, after an account switch with a slow read | F5 intro: "stale-response protection"; brief: "a late answer is never shown". |
 | Accept invitation also reloads every current-team list | F5 row 1: "refresh affected lists, membership, permissions and invitations after changes". |
 | Create team and update locations make every `useCurrentTeam` reload | same |
 | `auth.capabilities` follows the profile | F3/F4 open item, task. |

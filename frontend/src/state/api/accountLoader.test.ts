@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sweepOnIdentityChange } from "../identityCleanup";
-import { invalidateShared, onSharedInvalidated, resetSharedReads, sharedEpoch, sharedInFlightCount, sharedKey, sharedRead } from "./accountLoader";
+import { invalidateShared, onSharedInvalidated, resetSharedReads, sharedInFlightCount, sharedKey, sharedRead } from "./accountLoader";
 
 const gate = <T,>() => {
     let release!: (v: T) => void;
@@ -71,12 +71,10 @@ describe("shared account-scoped loader", () => {
         expect(sharedInFlightCount()).toBe(0);
     });
 
-    it("an identity change empties the map and moves the epoch (through the F3 registry)", () => {
+    it("an identity change empties the map (through the F3 registry)", () => {
         void sharedRead(key, () => new Promise(() => {}));
-        const before = sharedEpoch();
         sweepOnIdentityChange();
         expect(sharedInFlightCount()).toBe(0);
-        expect(sharedEpoch()).toBe(before + 1);
         const load = vi.fn(async () => "x");
         void sharedRead(key, load);
         expect(load).toHaveBeenCalledTimes(1);
