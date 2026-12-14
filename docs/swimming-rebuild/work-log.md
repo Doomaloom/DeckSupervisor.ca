@@ -38,6 +38,7 @@ Coordinator record for the seven-milestone assignment in [the agent handoff](../
 | B · PDF comparison | `sr/m1-pdf-compare` | `scripts/pdf-parity/compare-pdfs.sh`, new `test-compare-pdfs.sh` and `gen-synthetic-pdf.py` | `8a87a07` `6635c27` | `c3d4c3f` | 37 synthetic cases pass after merge. Pages are enumerated numerically; missing or extra documents and pages, failed commands and unreadable metrics all fail. Thresholds, resolution and filter unchanged. Attendance default still exits 46 with no extra or missing documents. |
 | QA provider error mapping | `sr/m1-qa-provider-403` | `backend/tests/instructor-qa/provider.py`, `frontend/scripts/test-results-browser.mjs` | `8de67f6` `ec16d7d` | `f89441a` | Provider maps SQLSTATE to status from the PostgREST error table. The Results check requires exactly 403 and the fixed refusal text again. All three QA commands passed twice in the worker tree; round trip exit 0 after merge. Negative control fails as expected. |
 | Splash Private correction | `sr/m1-splash-private` | `templates/SplashPrivate.html`, new `splashPrivatePrint.test.ts` | `3eb6beb` `6d64a96` | `6d53d59` | Independent reviewer accepted with notes. Two runs identical. Front differs from before only in the removed strip at the bottom. Back text equals the template text in order; ink margins 0.34 in left, 0.35 right, 0.28 top, 0.42 bottom. The other 44 pages, paired, odd, covers and both all-template jobs unchanged. Evidence: `evidence/m1-splash-review/`. |
+| Print reference | `sr/m1-print-reference` | `frontend/test-fixtures/pdf-parity/reference/`, `scripts/pdf-parity/compare-print-reference.sh`, one script line in `frontend/package.json` | `62ca860` `4669aab` | `5659992` | 64 PDFs, 133 pages, seven targets, each rendered twice identically and equal to the reviewed renders. After merge `npm run test:print-reference` exits 0: all seven match; historical comparison still 46 failures, reported separately. The visual thresholds miss a one-word change, so the new command also compares page text exactly. `marking-all` is 8 pages, not 14 as an earlier line here said. |
 
 ### Starting results at `2894e6a` (browser and round trip)
 
@@ -91,7 +92,9 @@ Evidence is in `.swimming-worktrees/evidence/baseline-static/`.
 | B1 roster edits, print updates, schematics | `sr/m2-contract-rosters` | rosters family files | `f2e30b7` `133a9bd` | `16c07bb` | 12 pairs, 683 goldens, decoded workbook and archive comparison; 91 of 100 in total after merge. `f2e30b7` does not pass alone. |
 | Contract suite temporary directory | coordinator | `backend/tests/contract/main_test.go` | `0f7ba37` | direct | Suite now runs in a private temporary directory removed afterwards. Before this, each run left about 75 MB of spilled uploads in the system temporary directory; 2.1 GB of such files from this run's tests were deleted. |
 | F0 printing | `sr/m2-f0-printing` | Ten new test files | `9987a3b` `fc8c21e` `f6cf6a0` `73558f6` `c37567d` `bd69973` | `d6bdd7e` | 171 tests. tsc 0, Vitest 1711 in 184 files after merge. `fc8c21e` had a type error fixed by `f6cf6a0`. |
-| Running | `sr/m2-contract-imports`, `sr/m2-f0-edits`, `sr/m1-print-reference`, `sr/m2-baseline-record`, `sr/m4-b2-toolchain` | | | | |
+| B1 imports, custom rosters, instructor | `sr/m2-contract-imports` | imports family files | `d23ff2c` `2642452` `7eafeb9` `68a5410` `76650a6` | `6feeb83` | 9 pairs, 709 goldens. **100 of 100 pairs covered**, about 3,950 goldens. |
+| F0 edits and sync | `sr/m2-f0-edits` | Five new test files | `a59868c` `ca666a3` `461c6fd` `c377a53` `91a5bbf` `40009bc` `b0b0935` | `970fd02` | 179 tests. tsc 0, Vitest 1891 in 189 files after merge. |
+| Baseline record | `sr/m2-baseline-record` running | | | | |
 
 ### Follow-up from the logging fix
 
@@ -155,6 +158,28 @@ Notes from the review of the corrected back, none blocking under D34:
 - A paired job containing a Splash Private back was not rendered; no fixture exists. It was unreviewed before the change as well.
 - The new unit test pins the cause (no shift, fixed table width, right padding) but cannot detect clipping. The visual reference is the real check.
 - Not tested on a physical printer or in another browser.
+
+### Integrated verification at `970fd02`
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| `tsc --noEmit` | 0 errors | background run after merge |
+| Vitest | 1891 passed in 189 files, none skipped | same |
+| `go build`, `go vet`, `go test -count=1 ./...` | pass at `6feeb83` | |
+| Contract suite three times in one process | pass | `evidence/integration/contract-100-count3.log` |
+| `go test -race -count=1 ./...` | pass, 12 packages, no races | `evidence/integration/contract-100-race.log` |
+| Coverage report | 100 of 100 pairs, nine families | |
+| Print reference | all seven targets match | `evidence/integration/print-reference-after-merge.log` |
+| QA browser and round trip commands | last run at `f89441a` (round trip) and `cbb3c22` (all three); rerun due at milestone close | |
+
+### More behaviour frozen by the last F0 and B1 work
+
+- Both import routes are public or guest-usable and return names and phone numbers. `analyzeCSV` parses the upload before checking sign-in. `DELETE /api/custom-rosters/resolve` reaches the delete handler with `resolve` as the roster ID. A non-owner custom roster delete returns 204. (Milestones 4 and 5; D7 moves parsing to the browser)
+- `GET /api/instructor/sessions/{id}/classes` panics on a null class row from upstream. (Milestone 4)
+- Lesson plan autosave is 100 ms after the last edit; unmounting inside that window drops the edit; there is no automatic retry. (Milestone 3 or 6, with a test)
+- A retried results write after a lost answer is a new operation with a new ID at base revision 0, so the server cannot treat it as a replay. A class re-read can hide a later tap until the next refresh. A results load is all or nothing. A 403 on refresh leaves earlier data on screen. (Milestone 6; these bear on the results acceptance cases)
+- A slow custom roster load can overwrite a newer saved list. A swimmer name with no letters or digits shows as saved but sends nothing. A class level change overwrites a swimmer edit confirmed just before it in the cache. (Milestone 6)
+- Switching accounts leaves the previous account's names in browser storage under its own scoped key; the new account does not read them. (Milestone 5 privacy lifecycle decides clearing)
 
 ## Coordinator decisions made without the owner
 
