@@ -1,5 +1,6 @@
 // Run via `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-b1.mjs`.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash, webcrypto } from "node:crypto";
 import {
     CAMPS_PROGRAM_ID, CEDAR_CENTRE_ID, SWIMMING_PROGRAM_ID, VITE_URL, api, browserWrite,
@@ -233,6 +234,19 @@ try {
         upload.click(),
     ]);
     await fileChooser.setFiles({ name: rosterFilename, mimeType: "text/csv", buffer: Buffer.from(csv) });
+    await supvUi.page.getByText(rosterName, { exact: true }).waitFor();
+    await supvUi.page.getByRole("link", { name: "Print", exact: true }).click();
+    await supvUi.page.getByRole("button", { name: "Print Masterlist", exact: true }).click();
+    const preview = supvUi.page.locator('iframe[src^="blob:"]');
+    await preview.waitFor();
+    const pdfBytes = await preview.evaluate(async (element) =>
+        Array.from(new Uint8Array(await (await fetch(element.src)).arrayBuffer())),
+    );
+    const pdfText = execFileSync("pdftotext", ["-", "-"], { input: Buffer.from(pdfBytes), encoding: "utf8" });
+    assert.ok(pdfText.includes(rosterName), "masterlist preview must contain the imported participant");
+    assert.ok(pdfText.includes(rosterPhone), "masterlist preview must contain the imported contact");
+    await supvUi.page.getByRole("button", { name: "Close", exact: true }).click();
+    await supvUi.page.getByRole("link", { name: "Rosters", exact: true }).click();
     await supvUi.page.getByText(rosterName, { exact: true }).waitFor();
     assert.ok(requests.some((req) => new URL(req.url).pathname === `/api/classes/${classId}/enrolments` && req.method === "POST"), "upload must register enrolment hashes");
     assert.equal(requests.filter((req) => new URL(req.url).pathname === "/api/analyzeCSV").length, 0);

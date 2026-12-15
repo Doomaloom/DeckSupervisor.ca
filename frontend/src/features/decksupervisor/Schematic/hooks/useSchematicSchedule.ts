@@ -17,7 +17,7 @@ import { buildCourses } from "../utils/courses";
 import type { StoredCourseLayout } from "../utils/layout";
 import { useSchematicBoard } from "./useSchematicBoard";
 
-export function useSchematicSchedule(selectedDay: string | null) {
+export function useSchematicSchedule(selectedDay: string | null, enabled = true) {
     const { access, session: currentSession, sessionId, loading } =
         useCurrentSession();
     const scopeOf = useSessionLoaderScope();
@@ -142,7 +142,7 @@ export function useSchematicSchedule(selectedDay: string | null) {
     );
 
     useEffect(() => {
-        if (access.mode === "guest" || !sessionId || !currentSession) {
+        if (!enabled || access.mode === "guest" || !sessionId || !currentSession) {
             setRemoteSchedule(null);
             return;
         }
@@ -181,7 +181,7 @@ export function useSchematicSchedule(selectedDay: string | null) {
         return () => {
             active = false;
         };
-    }, [access.mode, currentSession, generation, sessionId]);
+    }, [access.mode, currentSession, generation, sessionId, enabled]);
 
     const storedLayout = access.mode === "guest"
         ? getScheduleForDay(selectedDay ?? "")
