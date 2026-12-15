@@ -250,6 +250,7 @@ try {
     await supvUi.page.getByText(rosterName, { exact: true }).waitFor();
     assert.ok(requests.some((req) => new URL(req.url).pathname === `/api/classes/${classId}/enrolments` && req.method === "POST"), "upload must register enrolment hashes");
     assert.equal(requests.filter((req) => new URL(req.url).pathname === "/api/analyzeCSV").length, 0);
+    assert.equal(requests.filter((req) => new URL(req.url).pathname === `/api/schematics/${session.id}`).length, 0, "ordinary masterlist must not request the legacy schematic");
     for (const req of requests) {
         for (const secret of [rosterName, rosterPhone, rosterFilename]) {
             assert.ok(!`${req.url} ${req.body}`.includes(secret), `private roster data sent to ${new URL(req.url).pathname}`);

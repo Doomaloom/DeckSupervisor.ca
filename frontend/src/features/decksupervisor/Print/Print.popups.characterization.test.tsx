@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
         scheduleStartMinutes: 0,
     },
     session: { id: "session-a", session_day: "Mo", session_season: "Fall", session_year: 2026, start_date: "2026-09-07", end_date: "2026-10-26", instructors: [] } as unknown,
+    newSchema: false,
+    scheduleCalls: [] as boolean[],
     notice: vi.fn(),
     cache: vi.fn(),
     schematic: vi.fn(),
@@ -29,12 +31,12 @@ const h = vi.hoisted(() => ({
     attendance: vi.fn(),
 }));
 
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ profile: { first_name: "  Dana " }, isGuest: true }) }));
+vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ profile: { first_name: "  Dana " }, isGuest: true, capabilities: h.newSchema ? {} : undefined }) }));
 vi.mock("../../../app/DayContext", () => ({ useDay: () => ({ selectedDay: h.day }) }));
 vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ session: h.session }) }));
 vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("./hooks/useSessionInstructors", () => ({ useSessionInstructors: () => h.instructors }));
-vi.mock("../Schematic/hooks/useSchematicSchedule", () => ({ useSchematicSchedule: () => h.schedule }));
+vi.mock("../Schematic/hooks/useSchematicSchedule", () => ({ useSchematicSchedule: (_day: string, enabled: boolean) => { h.scheduleCalls.push(enabled); return h.schedule; } }));
 vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: h.notice }));
 vi.mock("../../../lib/cache/printPdfCache", () => ({ ensureCachedSchematicPdf: h.cache }));
 vi.mock("./services/printApi", () => ({
@@ -96,6 +98,8 @@ beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     sessionStorage.clear();
     h.events.length = 0;
+    h.newSchema = false;
+    h.scheduleCalls.length = 0;
     popups.length = 0;
     blobCounter = 0;
     h.day = "Mo";
@@ -140,6 +144,16 @@ beforeEach(() => {
 afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+});
+
+it("loads the standalone Day 1 schematic while an ordinary masterlist skips it", () => {
+    h.newSchema = true;
+    const { result } = renderHook(() => usePrintLogic());
+    act(() => { result.current.setActiveModal("masterlist"); });
+    expect(h.scheduleCalls.at(-1)).toBe(false);
+    expect(result.current.day1Options.schematicCoverPage).toBe(false);
+    act(() => { result.current.setActiveModal("day1"); });
+    expect(h.scheduleCalls.at(-1)).toBe(true);
 });
 
 const openCalls = () => (window.open as unknown as ReturnType<typeof vi.fn>).mock.calls;
