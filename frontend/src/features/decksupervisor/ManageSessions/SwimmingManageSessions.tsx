@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useDay } from "../../../app/DayContext";
-import { getCurrentSessionId, setCurrentSessionId } from "../../../lib/storage/sessionStorage";
+import { getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import {
     ActionButton,
     Card,
@@ -1098,7 +1098,11 @@ export default function SwimmingManageSessions({
     const [loadError, setLoadError] = useState("");
     const [listRevision, setListRevision] = useState(0);
 
-    const [selectedId, setSelectedId] = useState(urlSessionId);
+    const [selectedId, setSelectedId] = useState(() => urlSessionId || getCurrentSessionId());
+    useEffect(() => onCurrentSessionChanged((id) => {
+        setSelectedId(id);
+        setSearchParams(id ? { session: id } : {});
+    }), [setSearchParams]);
     const [showCreate, setShowCreate] = useState(urlNew);
     const [createDraft, setCreateDraft] = useState<SessionDraft>(() => emptyDraft([]));
     const [createBusy, setCreateBusy] = useState(false);
