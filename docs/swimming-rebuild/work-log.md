@@ -507,3 +507,34 @@ Run `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-auth.mjs` w
 ### Remaining scope
 
 Continue the account, Teams and staff screens and the management APIs in A1. R014 and R015 cover the direct-link portion of A2a only. Substitution access, management writes, private workspace integration, the remaining workflow ports and the integrated rollback rehearsal are outstanding. The version 2 gateway and fake Auth are local fixtures. No hosted provider, email delivery or real tablet was exercised. Keep the default compatibility mode in place. Do not roll out this checkpoint. For local rollback, stop the disposable stack and run the old stack against its original database. No new work is copied back.
+
+## Milestone 6, Batch A1 (Modules 1, 2, 3), 14 December 2026
+
+Completed Batch A1 integration on `swimming-rebuild` (coordinator wiring commit `7bc33ac`):
+
+| Step / Module | Branch / Commit | Summary & Test Coverage |
+| --- | --- | --- |
+| Caller-scoped Teams & account APIs (Modules 1, 2) | `sr/a1-teams-api` (`c8dc345`), merged at `b368e57` | New-mode routes & authz (`teams.go`), `postgrest.py` projections, `authz-qa/teams_test.go`. |
+| Scoped staff management & regular lists (Module 3) | `sr/a1-staff-api` (`97163b0`), merged at `f88f786` | `0901_staff_management.sql` (`team_member_names`, `my_pending_team_names`, `staff_lists`, `list_appointments`), `authz/staff.go`, `newmode/staff.go`, `t01_80_staff_management.sql`. |
+| Staff management & appointment UI (Module 3) | `sr/a1-staff-ui` (`a9a8a91`), merged at `fea3758` | `features/decksupervisor/Staff/{Staff,Admin,Directory,Controls}.tsx`, `lib/api/staff.ts`, `Staff.test.tsx`. |
+| Coordinator integration, `/staff`, `SwimmingTeams`, E2E QA | `7bc33ac` | `routes.tsx` (`/staff` route + `StaffRoute` gate), `Layout.tsx` capability nav/label, `AuthContext.tsx` & `accountCapabilities.ts`, `SwimmingTeams.tsx` + `SwimmingTeams.test.tsx`, `routes.characterization.test.tsx` (`25` routes + `/staff` access gates), `serverApi.characterization.test.ts` (`lookupTeamAccount`, `staffApi`), `t07_30_team_names.sql`, `gateway.py` team/hold projections, `test-new-schema-auth.mjs` (removed `/api/teams/*` 501 exemption), `test-new-schema-a1.mjs` (UI + API + DB denials, D22 revocation, cross-program Camps isolation). |
+
+### Inventory updates (Batch A1)
+
+| # | Module | New Module / Entry Points | Owner | Tests | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Accounts and profiles | `AuthContext.tsx`, `accountCapabilities.ts`, `shared/pages/{SignIn,Account}`, `newmode/{signin,endpoints}.go` | A1 | `test-new-schema-auth.mjs`, `test-new-schema-a1.mjs`, `authz-qa` | Verified (local fake Auth + new schema) |
+| 2 | Teams and invitations | `Team.component.tsx` -> `SwimmingTeams.tsx`, `lib/api/teams.ts`, `newmode/teams.go`, `authz/teams.go` | A1 | `SwimmingTeams.test.tsx`, `teams_test.go`, `t07_30_team_names.sql`, `test-new-schema-a1.mjs` | Verified (local PG + Go + Chromium) |
+| 3 | Staff directory & appointments | `features/decksupervisor/Staff/*` (`/staff`), `lib/api/staff.ts`, `newmode/staff.go`, `authz/staff.go`, `0901_staff_management.sql` | A1 | `Staff.test.tsx`, `routes.characterization.test.tsx`, `staff_test.go`, `t01_80_staff_management.sql`, `test-new-schema-a1.mjs` | Verified (local PG + Go + Chromium) |
+
+### Verification at `7bc33ac`
+
+- `cd backend && go build ./... && go vet ./... && go test -count=1 ./...`: all packages passed (`authz`, `http`, `newmode`, `authz-qa`, `contract`, etc.).
+- `cd frontend && ./node_modules/.bin/tsc --noEmit`: 0 errors.
+- `cd frontend && npm run check:deps`: exit 0 (`749` files, `3,003` edges, `0` new, `0` disappeared).
+- `cd frontend && npm run test:run -- --maxWorkers=4`: `274` files passed, `2,935` passed, `5` skipped (sandbox `../rec-tablet`); those 3 `rec-tablet`-dependent files (`lessonSkills.test.ts`, `translate.test.ts`, `completedAttendance.audit.test.ts`) ran outside sandbox: `3` files, `62` passed, `0` skipped (`2,940` total passed across the suite, `0` skipped).
+- `cd frontend && npm run build`: succeeded (`49` dist assets).
+- `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-auth.mjs` (outside sandbox): exit 0.
+- `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-a1.mjs` (outside sandbox): exit 0 (Instructor UI/API/DB denials, Central Admin staff/links/holds/programmer scopes, Swimming Programmer directory search/designation/regular lists/Teams/invites, Instructor invite decline/accept/leave without email exposure, Camps cross-program isolation, D22 former-programmer revocation denial + admin revocation).
+- `bash scripts/test-schema.sh --skip-negative-controls`: `44` migration files, `44` test files, `5,590` checks passed, `0` failed.
+
