@@ -17,9 +17,11 @@ export function buildPrivatePackage(sessionId: string, instructorId: string, cla
         if (entries.length !== 1) throw new Error(`Class ${cls.code} is not registered for this instructor in Results.`);
         const registered = entries[0];
         const ids = new Set<string>();
+        const sourceIds = new Set<string>();
         const swimmers = registered.swimmers.filter(s => s.active !== false).map(identity => {
-            if (!identity.enrollmentId || !identity.sourceId || ids.has(identity.enrollmentId)) throw new Error(`Class ${cls.code} has ambiguous Results identities.`);
+            if (!identity.enrollmentId || !identity.sourceId || ids.has(identity.enrollmentId) || sourceIds.has(identity.sourceId)) throw new Error(`Class ${cls.code} has ambiguous Results identities.`);
             ids.add(identity.enrollmentId);
+            sourceIds.add(identity.sourceId);
             const matches = roster.filter(s => s.class_id === cls.id && s.enrolment_id === identity.enrollmentId && !s.waitlist);
             if (matches.length !== 1 || !matches[0].name.trim()) throw new Error(`Resolve the private roster for class ${cls.code} before sharing.`);
             return { sourceId: identity.sourceId, name: matches[0].name.trim(), ...(matches[0].level?.trim() ? { level: matches[0].level.trim() } : {}) };
