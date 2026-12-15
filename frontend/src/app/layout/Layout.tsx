@@ -41,6 +41,7 @@ import {
 import { prefetchSchematicPdfs } from "../../features/decksupervisor/Print/services/printCachePrefetch";
 import type { StoredCourseLayout } from "../../features/decksupervisor/Schematic/utils/layout";
 import AppNoticeBanner from "./AppNoticeBanner";
+import { ContextualHelp } from "../../shared/tutorials/ContextualHelp";
 import { SwimmingSessionPicker } from "./SwimmingSessionPicker";
 
 type LayoutProps = {
@@ -480,7 +481,8 @@ function Layout({ children }: LayoutProps) {
                         </button>
                     </div>
                 ) : null}
-                    <div className="flex min-h-0 flex-1">{children}</div>
+                    {user && !isGuest && <ContextualHelp key={user.id} path={location.pathname} />}
+                <div className="flex min-h-0 flex-1">{children}</div>
                 </main>
 
                 {needsProfile
@@ -838,6 +840,7 @@ function Layout({ children }: LayoutProps) {
                         </button>
                     </div>
                 ) : null}
+                {user && !isGuest && <ContextualHelp key={user.id} path={location.pathname} />}
                 <div className="flex min-h-0 flex-1">{children}</div>
             </main>
 
