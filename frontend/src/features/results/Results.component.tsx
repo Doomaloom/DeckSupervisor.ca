@@ -52,9 +52,11 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv,ne
  // Guards of every read below (account, role, session, dataset, assignment, class): see state/api/resultsReads.ts. Holds no data.
  const guardRef=useRef<ResultsReadGuard|null>(null);if(!guardRef.current)guardRef.current=new ResultsReadGuard({supervisor,sessionId:session.id},ownClassIds);
  const guard=guardRef.current;guard.configure({supervisor,sessionId:session.id},ownClassIds);
+ const privateEpoch=useRef(0);
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
  function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
  async function refresh(ticket=guard.begin()){
+  const epoch=privateEpoch.current;
   const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor&&!newMode?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
   const r=all&&ownClassIds?{...all,courses:all.courses.filter(c=>ownClassIds.includes(c.classId))}:all;
   // A class revoked while this load was on its way is not shown (see state/api/resultsReads.ts).
@@ -66,7 +68,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv,ne
   if(r&&newMode){const roster=await loadRostersFromWorkspace({sessionId:session.id,workspace});resolved=resolvePrivateIdentities(roster?.students??[],r);if(!resolved.length)warning=workspace.isLocked?'Unlock the private workspace to view names.':'Import or receive this session’s roster to view names.';}
   if(r&&!newMode){try{const courses=await loadExportCourses(session,!supervisor);if(supervisor)await recoverRegistry(session.id,courses);resolved=await resolveLocalIdentities(session.id,courses,r)}catch(e){warning=`Load this session’s class package below to resolve names. ${errorMessage(e)}`;}
    try{const saved=savedPackages();for(const pkg of saved.reverse()){const imported=localNamesFromPackage(pkg,r);resolved=[...resolved,...imported.filter(i=>!resolved.some(j=>j.enrollmentId===i.enrollmentId))];}}catch{warning='Saved local names could not be matched. Load a current class package.';}}
-  if(!mounted.current||!guard.claim(ticket))return;setRegistry(shown(r));setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
+  if(!mounted.current||!guard.claim(ticket)||(newMode&&epoch!==privateEpoch.current))return;setRegistry(shown(r));setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
  }
  useEffect(()=>{mounted.current=true;const ticket=guard.begin();void refresh(ticket).catch(e=>{if(mounted.current&&guard.live(ticket)&&guard.isLatest(ticket))setError(errorMessage(e))}).finally(()=>{if(mounted.current&&guard.isLatest(ticket))setBusy(false)});return()=>{mounted.current=false}},[session.id,supervisor,newMode,workspace.isLocked]);
  // Printing changes nothing on the server, so it skips the reload that follows every other action.
@@ -122,7 +124,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv,ne
   if(lastSupervisor.current===supervisor)return;lastSupervisor.current=supervisor;
   dataRef.current=null;registryRef.current=null;setRegistry(null);setData(null);setGrants([]);setIdentities([]);setRosterWarning('');setOpen(null);setMarking(null);setPrintFor(null);setBusy(true);
  },[supervisor]);
- useEffect(()=>workspace.onClear(()=>{if(!newMode)return;setIdentities([]);setOpen(null);setMarking(null);setPrintFor(null);}),[workspace.onClear,newMode]);
+ useEffect(()=>workspace.onClear(()=>{if(!newMode)return;privateEpoch.current++;setIdentities([]);setOpen(null);setMarking(null);setPrintFor(null);}),[workspace.onClear,newMode]);
  // Reset on revocation: a class that leaves the instructor's assigned classes disappears from the view at once, with what was read for it.
  const assignedKey=assignmentKey(ownClassIds),lastAssigned=useRef(assignedKey);
  useEffect(()=>{
