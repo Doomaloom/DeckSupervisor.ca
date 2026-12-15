@@ -4,6 +4,7 @@ import { usePrivateWorkspace } from '../../../app/PrivateWorkspaceContext';
 import { sessionsApi, schematicsV2Api, type SchematicAssignmentV2 } from '../../../lib/serverApi';
 import { resultRequest } from '../../../lib/api/results';
 import { loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
+import { TermReportCardTotals } from './TermReportCardTotals';
 
 type Count = { sessionInstructorId: string; count: number };
 type Snapshot = { revision: number; counts: Count[] };
@@ -121,5 +122,6 @@ export function SessionReportCardCounts() {
                 {snapshot.counts.length === 0 && <p>No booked students.</p>}
             </>}
         </>}
+        <TermReportCardTotals sessionId={id} revision={snapshot?.revision} />
     </section>;
 }
