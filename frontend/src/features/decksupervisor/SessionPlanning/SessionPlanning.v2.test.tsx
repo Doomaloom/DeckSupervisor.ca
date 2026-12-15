@@ -263,7 +263,10 @@ it("lock invalidates an in-flight v2 share creation", async () => {
     const data = result.current.dataset!;
     let finish!: (response: unknown) => void;
     mocks.create.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    act(() => result.current.setShareDisplayName("Private host"));
+    act(() => {
+        result.current.setShareDisplayName("Private host");
+        result.current.setShareAllowedAccountIds(["previous-account"]);
+    });
     let pending!: Promise<void>;
     act(() => { pending = result.current.startSharing(); });
     mocks.workspace.isLocked = true;
@@ -273,6 +276,7 @@ it("lock invalidates an in-flight v2 share creation", async () => {
     expect(result.current.dataset).toBeNull();
     expect(result.current.shareSession).toBeNull();
     expect(result.current.shareDisplayName).toBe("");
+    expect(result.current.shareAllowedAccountIds).toEqual([]);
     expect(storage.has("plannerShareDisplayName")).toBe(false);
     expect(storage.has("plannerShareParticipant:SHARE9")).toBe(false);
 });
@@ -319,6 +323,16 @@ it("lock stops polling and ignores an in-flight shared dataset", async () => {
     expect(result.current.dataset).toBeNull();
     expect(result.current.shareSession).toBeNull();
     expect(storage.has("plannerShareParticipant:SHARE9")).toBe(false);
+});
+
+it("clears allowed share accounts on identity change", () => {
+    const { result, rerender } = renderHook(() => useSessionPlanningLogic(), {
+        wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>,
+    });
+    act(() => result.current.setShareAllowedAccountIds(["previous-account"]));
+    mocks.auth = { ...mocks.auth, user: { id: "next-user" } };
+    rerender();
+    expect(result.current.shareAllowedAccountIds).toEqual([]);
 });
 
 describe("mergePlannerDatasetsV2 (FD-09)", () => {

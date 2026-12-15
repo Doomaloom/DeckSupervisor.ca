@@ -201,6 +201,7 @@ export function usePlannerShareSession({
         setShareNotice("");
         setIsReconnecting(false);
         setShareConflict(false);
+        setShareAllowedAccountIds([]);
     }, [generations, shareStorageKey]);
 
     useEffect(() => {
@@ -328,6 +329,7 @@ export function usePlannerShareSession({
         setShareNotice("");
         setIsReconnecting(false);
         setShareConflict(false);
+        setShareAllowedAccountIds([]);
         latestVersionRef.current = 0;
         if (wasInRoom) {
             setDataset(null);
