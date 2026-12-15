@@ -60,6 +60,9 @@ func (s *server) registerTablet(r *mux.Router) {
 	r.HandleFunc("/api/handoffs/{id}/tablet-approval", s.startTablet).Methods("POST")
 	r.HandleFunc("/api/handoffs/{id}/tablet-approval", s.tabletStatus).Methods("GET")
 	r.HandleFunc("/api/handoffs/{id}/tablet-approval/confirm", s.confirmTablet).Methods("POST")
+	r.HandleFunc("/api/tablet/{secret}/api/device-shares/redeem", s.redeemTablet).Methods("POST")
+	r.HandleFunc("/api/tablet/{secret}/api/device-results", s.tabletResults).Methods("GET")
+	r.HandleFunc("/api/tablet/{secret}/api/device-results/upload", s.tabletResults).Methods("POST")
 }
 func (s *server) tabletParty(w http.ResponseWriter, r *http.Request) (string, *authz.HandoffStatus, bool) {
 	c, ok := s.caller(w, r)
@@ -74,9 +77,10 @@ func (s *server) tabletParty(w http.ResponseWriter, r *http.Request) (string, *a
 	}
 	var rows []struct {
 		Recipient string `json:"recipient_account_id"`
+		Kind      string `json:"kind"`
 	}
-	err = c.Get(r.Context(), "/rest/v1/handoffs", url.Values{"id": {"eq." + id}, "select": {"recipient_account_id"}, "limit": {"1"}}, &rows)
-	if err != nil || len(rows) != 1 || rows[0].Recipient != c.User.ID || status.Status != "pending" || !status.ContentStored {
+	err = c.Get(r.Context(), "/rest/v1/handoffs", url.Values{"id": {"eq." + id}, "select": {"recipient_account_id,kind"}, "limit": {"1"}}, &rows)
+	if err != nil || len(rows) != 1 || rows[0].Recipient != c.User.ID || rows[0].Kind != "device_package" || status.Status != "pending" || !status.ContentStored {
 		fail(w, authz.ErrNotAllowed)
 		return "", nil, false
 	}
@@ -175,13 +179,13 @@ func (s *server) startTablet(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.ErrInvalid)
 		return
 	}
-	code, expires, e := s.tablet.Issue(env)
+	code, secret, expires, e := s.tablet.Issue(env)
 	if e != nil {
 		fail(w, authz.ErrUnavailable)
 		return
 	}
 	s.tabletPending[status.ID] = tabletApproval{code, recipient, expires}
-	okJSON := map[string]any{"code": code, "expires_at": expires}
+	okJSON := map[string]any{"code": code, "expires_at": expires, "server_path": "/api/tablet/" + secret}
 	okResponse(w, 201, okJSON)
 }
 
@@ -238,7 +242,7 @@ func (s *server) redeemTablet(w http.ResponseWriter, r *http.Request) {
 	if e != nil {
 		ip = r.RemoteAddr
 	}
-	attempt, ch, e := s.tablet.Begin(input.Code, ip)
+	attempt, ch, e := s.tablet.Begin(input.Code, routeparams.Param(r, "secret"), ip)
 	if e != nil {
 		if e == tabletrendezvous.ErrLimited {
 			http.Error(w, "Too many attempts", 429)
@@ -279,24 +283,21 @@ func (s *server) redeemTablet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unavailable", 503)
 		return
 	}
-	var result struct {
+	var preview struct {
 		Handoff    string `json:"handoff_id"`
 		Key        string `json:"content_key"`
 		Ciphertext string `json:"ciphertext"`
-		Grant      struct {
-			ExpiresAt string `json:"expiresAt"`
-		} `json:"grant"`
 	}
-	if e = c.RPC(r.Context(), "approve_tablet_handoff", map[string]any{"p_ref": env.Ref, "p_body": body, "p_recipient": env.Recipient, "p_handoff": env.Handoff}, &result); e != nil || result.Handoff != env.Handoff {
+	if e = c.RPC(r.Context(), "preview_tablet_handoff", map[string]any{"p_ref": env.Ref, "p_recipient": env.Recipient, "p_handoff": env.Handoff}, &preview); e != nil || preview.Handoff != env.Handoff {
 		http.Error(w, "Not found", 404)
 		return
 	}
-	key, e := base64.StdEncoding.DecodeString(result.Key)
+	key, e := base64.StdEncoding.DecodeString(preview.Key)
 	if e != nil {
 		http.Error(w, "Unavailable", 502)
 		return
 	}
-	ciphertext, e := base64.StdEncoding.DecodeString(result.Ciphertext)
+	ciphertext, e := base64.StdEncoding.DecodeString(preview.Ciphertext)
 	if e != nil {
 		http.Error(w, "Unavailable", 502)
 		return
@@ -319,6 +320,16 @@ func (s *server) redeemTablet(w http.ResponseWriter, r *http.Request) {
 	pkg, e := validateTabletPackage(plain, env.Binding)
 	if e != nil {
 		http.Error(w, "Unavailable", 502)
+		return
+	}
+	var result struct {
+		Handoff string `json:"handoff_id"`
+		Grant   struct {
+			ExpiresAt string `json:"expiresAt"`
+		} `json:"grant"`
+	}
+	if e = c.RPC(r.Context(), "approve_tablet_handoff", map[string]any{"p_ref": env.Ref, "p_body": body, "p_recipient": env.Recipient, "p_handoff": env.Handoff}, &result); e != nil || result.Handoff != env.Handoff {
+		http.Error(w, "Not found", 404)
 		return
 	}
 	delete(body, "uploadHash")
@@ -528,4 +539,25 @@ func safeTabletWorkout(v any) bool {
 		}
 	}
 	return true
+}
+
+// The prefix selects a pairing attempt only. After pairing, bearer grants alone
+// authorize Results; the prefix remains routable across API restarts.
+func (s *server) tabletResults(w http.ResponseWriter, r *http.Request) {
+	if !tabletRef.MatchString(routeparams.Param(r, "secret")) {
+		http.Error(w, "Not found", 404)
+		return
+	}
+	clone := r.Clone(r.Context())
+	u := *r.URL
+	clone.URL = &u
+	if r.Method == "GET" {
+		clone.URL.Path = "/api/device-results"
+	} else {
+		clone.URL.Path = "/api/device-results/upload"
+	}
+	s.api.Results(w, clone)
+}
+func (s *server) retiredTabletRedeem(w http.ResponseWriter, r *http.Request) {
+	http.Error(w, "Not found", 404)
 }

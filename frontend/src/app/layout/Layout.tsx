@@ -481,7 +481,6 @@ function Layout({ children }: LayoutProps) {
                         </button>
                     </div>
                 ) : null}
-                    {user && !isGuest && <ContextualHelp key={user.id} path={location.pathname} />}
                 <div className="flex min-h-0 flex-1">{children}</div>
                 </main>
 

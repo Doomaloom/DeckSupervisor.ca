@@ -3,22 +3,42 @@ begin;
 \ir fixtures/schedule_world.sql
 \ir fixtures/shortlived_world.sql
 \ir fixtures/results_world.sql
+create function t_sl.send_device(p_key text, p_sender integer, p_recipient integer, p_classes text[], p_content bytea default '\x0102030405'::bytea)
+returns void language plpgsql as $$
+declare v_h uuid; v_ref text; v_session uuid;
+begin
+  perform t_support.as_owner();
+  select c.session_id into v_session from public.classes c where c.id = t_support.id(p_classes[1]);
+  perform t_support.as_user(t_support.uid(p_sender));
+  select h.handoff_id, h.ref into v_h, v_ref from public.prepare_device_handoff(v_session,
+    (select array_agg(t_support.id(x)) from unnest(p_classes) x), t_support.uid(p_recipient)) h;
+  perform public.issue_handoff_key(v_h);
+  perform public.store_handoff_content(v_h, p_content);
+  insert into t_support.ids values ('h_' || p_key, v_h);
+  insert into t_sl.refs values (p_key, v_ref);
+end $$;
 select t_sl.freeze(true);
 select t_sched.world();
 select t_sched.at('2040-01-07 10:00');
 select t_res.act('2');
 select t_res.put(jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')))));
 select t_support.as_owner();
-select t_sl.send('device',7,5,array['cA']);
-select t_sl.send('mismatch',7,5,array['cA']);
-select t_sl.send('revoked',7,5,array['cA']);
-select t_sl.send('badmint',7,5,array['cA']);
+select t_sl.send_device('device',7,5,array['cA']);
+select t_sl.send_device('mismatch',7,5,array['cA']);
+select t_sl.send_device('revoked',7,5,array['cA']);
+select t_sl.send_device('badmint',7,5,array['cA']);
 create function pg_temp.binding() returns jsonb language sql as $$
  select jsonb_build_object('datasetId',t_res.ds(),'instructorId',t_res.ins(1),
    'uploadHash',encode(sha256(convert_to('audit-upload-device','UTF8')),'hex'),
    'readHash',encode(sha256(convert_to('audit-read-device','UTF8')),'hex'),
    'courses',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')))))
 $$;
+select t_res.act('7');
+select t_res.refused($$select public.claim_handoff(t_sl.ref('device'))$$,'ordinary names claim cannot consume a device handoff');
+select t_res.act('postgres');
+select t_sl.send('names',7,5,array['cA']);
+select t_res.act('service');
+select t_res.refused($$select public.approve_tablet_handoff(t_sl.ref('names'),pg_temp.binding(),t_support.uid(5),t_support.id('h_names'))$$,'device approval cannot consume names handoff');
 select t_res.act('7');
 select t_support.denies($$select public.approve_tablet_handoff(t_sl.ref('device'),pg_temp.binding(),t_support.uid(5),t_support.id('h_device'))$$,'42501','authenticated client cannot bypass live approval','permission denied');
 select t_res.act('service');

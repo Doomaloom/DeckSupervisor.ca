@@ -121,6 +121,13 @@ say "2. NEW databases (scripts/db-build.sh, auth stub, same auth.users rows as t
 start_pg new "$new_port"
 new_db swimtest_new_a
 new_db swimtest_new_b
+seed_snapshot() { # exact seeded forms and maps, captured before any import
+  local db=$1 dir=$2 table
+  for table in report_card_forms report_card_form_maps; do
+    newpsql -d "$db" -At -c "select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]'::jsonb)::text from public.$table t" >"$dir/seed.$table.json"
+  done
+}
+seed_snapshot swimtest_new_b "$work"
 printf 'built swimtest_new_a and swimtest_new_b: %s migrations each, %s auth.users rows, 0 profiles before the import\n' \
   "$(newpsql -d swimtest_new_b -At -c 'select count(*) from app_private.schema_migrations')" "$(newpsql -d swimtest_new_b -At -c 'select count(*) from auth.users')"
 
@@ -269,6 +276,7 @@ PY
 control_cycle() { # db tag  -- main, follow-up, two replays (driver exit codes are recorded, not fatal), then the new-database checks
   local db=$1 t=$2; shift 2
   local cwork="$work/ctl-$t"; mkdir -p "$cwork"
+  seed_snapshot "$db" "$cwork"
   local w="$work"; work="$cwork"
   set +e
   drive "$db" "A.main0" "$links" st-main.json "$@" >/dev/null 2>&1; drive "$db" "A.follow0" "$follow" st-follow.json "$@" >/dev/null 2>&1

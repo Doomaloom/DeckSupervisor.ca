@@ -41,7 +41,7 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 			io.WriteString(w, `{"id":"`+account+`"}`)
 		case "/rest/v1/handoffs":
 			if strings.Contains(r.URL.RawQuery, "recipient_account_id") {
-				io.WriteString(w, `[{"recipient_account_id":"`+account+`"}]`)
+				io.WriteString(w, `[{"recipient_account_id":"`+account+`","kind":"device_package"}]`)
 			} else {
 				io.WriteString(w, `[{"id":"`+handoff+`","session_id":"`+session+`","created_at":"`+now.Format(time.RFC3339)+`","expires_at":"`+now.Add(time.Minute).Format(time.RFC3339)+`","content_stored_at":"`+now.Format(time.RFC3339)+`"}]`)
 			}
@@ -51,7 +51,7 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 			io.WriteString(w, `null`)
 		case "/rest/v1/rpc/result_registry":
 			io.WriteString(w, `{"datasetId":"dataset","courses":[{"sourceId":"course","classId":"`+class+`","instructorId":"00000000-0000-4000-8000-000000000499","lessonDates":["2026-10-05"],"swimmers":[{"sourceId":"student","enrollmentId":"00000000-0000-4000-8000-000000000498","active":true,"matchKeys":["secret-hmac"]}]}]}`)
-		case "/rest/v1/rpc/approve_tablet_handoff":
+		case "/rest/v1/rpc/preview_tablet_handoff", "/rest/v1/rpc/approve_tablet_handoff":
 			io.WriteString(w, `{"handoff_id":"`+handoff+`","content_key":"`+base64.StdEncoding.EncodeToString(key)+`","ciphertext":"`+base64.StdEncoding.EncodeToString(ct)+`","grant":{"expiresAt":"2027-01-01T00:00:00Z"}}`)
 		default:
 			t.Errorf("unexpected %s", r.URL.Path)
@@ -70,7 +70,7 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 	s := &server{api: api, tablet: store, tabletPending: map[string]tabletApproval{}}
 	r := mux.NewRouter()
 	s.registerTablet(r)
-	r.HandleFunc("/api/device-shares/redeem", s.redeemTablet).Methods("POST")
+
 	call := func(method, path, body string, auth bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		if auth {
@@ -90,13 +90,16 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 	}
 	var issued struct {
 		Code string `json:"code"`
+		Path string `json:"server_path"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &issued)
 	if w = call("POST", path+"/confirm", `{"attempt_id":"guess"}`, true); w.Code != 404 {
 		t.Fatalf("approved without tablet: %d", w.Code)
 	}
 	done := make(chan *httptest.ResponseRecorder, 1)
-	go func() { done <- call("POST", "/api/device-shares/redeem", `{"code":"`+issued.Code+`"}`, false) }()
+	go func() {
+		done <- call("POST", issued.Path+"/api/device-shares/redeem", `{"code":"`+issued.Code+`"}`, false)
+	}()
 	var pending struct {
 		Pending bool   `json:"pending"`
 		Attempt string `json:"attempt_id"`
@@ -119,7 +122,7 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"uploadToken"`)) || bytes.Contains(w.Body.Bytes(), []byte("secret-hmac")) {
 		t.Fatalf("redeem: %d %s", w.Code, w.Body)
 	}
-	if w = call("POST", "/api/device-shares/redeem", `{"code":"`+issued.Code+`"}`, false); w.Code != 404 {
+	if w = call("POST", issued.Path+"/api/device-shares/redeem", `{"code":"`+issued.Code+`"}`, false); w.Code != 404 {
 		t.Fatalf("reused: %d", w.Code)
 	}
 }
