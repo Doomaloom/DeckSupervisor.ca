@@ -98,7 +98,7 @@ func TestEveryRouteIsClassified(t *testing.T) {
 		}
 	}
 	// 166 route pairs, including the tablet approval methods.
-	want := map[newmode.Mode]int{newmode.Replaced: 73, newmode.Added: 64, newmode.Retained: 18, newmode.Stub: 11}
+	want := map[newmode.Mode]int{newmode.Replaced: 74, newmode.Added: 64, newmode.Retained: 18, newmode.Stub: 10}
 	for m, n := range want {
 		if counts[m] != n {
 			t.Errorf("mode %d: %d pairs, want %d (%v)", m, counts[m], n, counts)

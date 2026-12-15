@@ -458,7 +458,7 @@ func TestLegacyRoutesNotServedInNewMode(t *testing.T) {
 		t.Run(st, func(t *testing.T) {
 			srv := startApp(t, st, serverOpts{})
 			b := signedIn(t, srv.URL, "plain")
-			for _, p := range []string{"/api/teams/example/invitable-profiles", "/api/session-reports", "/api/sessions/example/device-lesson-plans"} {
+			for _, p := range []string{"/api/teams/example/invitable-profiles", "/api/session-reports"} {
 				if r := b.do("GET", p, nil); r.Status != 501 || r.Body != `{"error":"not_available_in_new_schema_mode"}`+"\n" {
 					t.Fatalf("%s: %d %s", p, r.Status, r.Body)
 				}
