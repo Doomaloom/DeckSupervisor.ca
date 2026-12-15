@@ -50,16 +50,19 @@ type plannerParticipant struct {
 }
 
 type plannerShareV2 struct {
-	code              string
-	creatorAccountID  string
-	hostParticipantID string
-	allowedAccountIDs []string
-	allowedSet        map[string]bool
-	shareURL          string
-	expiresAt         time.Time
-	version           int
-	dataset           map[string]any
-	participants      map[string]*plannerParticipant
+	code                string
+	creatorAccountID    string
+	hostParticipantID   string
+	allowedAccountIDs   []string
+	allowedSet          map[string]bool
+	shareURL            string
+	locationOverrides   map[string]string
+	callbackPhoneNumber string
+	ccEmail             string
+	expiresAt           time.Time
+	version             int
+	dataset             map[string]any
+	participants        map[string]*plannerParticipant
 }
 
 type plannerV2Store struct {
@@ -138,9 +141,12 @@ func (s *server) plannerCreate(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 		var body struct {
-			Dataset           map[string]any `json:"dataset"`
-			DisplayName       string         `json:"displayName"`
-			AllowedAccountIDs []string       `json:"allowedAccountIds"`
+			Dataset             map[string]any    `json:"dataset"`
+			DisplayName         string            `json:"displayName"`
+			AllowedAccountIDs   []string          `json:"allowedAccountIds"`
+			LocationOverrides   map[string]string `json:"locationOverrides"`
+			CallbackPhoneNumber string            `json:"callbackPhoneNumber"`
+			CCEmail             string            `json:"ccEmail"`
 		}
 		if !decodeLimit(w, r, &body, false, plannerCreateMaxBytes) {
 			return
@@ -159,11 +165,22 @@ func (s *server) plannerCreate(st *plannerV2Store) http.HandlerFunc {
 			fail(w, authz.ErrInvalid)
 			return
 		}
+		locOverrides, okLoc := validateLocationOverrides(body.LocationOverrides)
+		if !okLoc {
+			fail(w, authz.ErrInvalid)
+			return
+		}
+		if !validShortOptional(body.CallbackPhoneNumber, 64) || !validShortOptional(body.CCEmail, 254) {
+			fail(w, authz.ErrInvalid)
+			return
+		}
 		if !validateDatasetOpaqueIDs(body.Dataset) {
 			fail(w, authz.ErrInvalid)
 			return
 		}
-		if datasetHasContactFields(body.Dataset) {
+		cbPhone := strings.TrimSpace(body.CallbackPhoneNumber)
+		ccEmail := strings.TrimSpace(body.CCEmail)
+		if datasetHasRestrictedData(body.Dataset) || cbPhone != "" || ccEmail != "" {
 			if _, err := authz.RequirePlannerOrMakerAuthority(r.Context(), c); err != nil {
 				fail(w, authz.Map(err))
 				return
@@ -206,15 +223,18 @@ func (s *server) plannerCreate(st *plannerV2Store) http.HandlerFunc {
 		shareURL := origin + "/session-planning?share=" + code
 		storedDataset := clonePlannerMap(body.Dataset)
 		sh := &plannerShareV2{
-			code:              code,
-			creatorAccountID:  c.User.ID,
-			hostParticipantID: participantID,
-			allowedAccountIDs: allowedList,
-			allowedSet:        allowedSet,
-			shareURL:          shareURL,
-			expiresAt:         now.Add(plannerShareTTL),
-			version:           1,
-			dataset:           storedDataset,
+			code:                code,
+			creatorAccountID:    c.User.ID,
+			hostParticipantID:   participantID,
+			allowedAccountIDs:   allowedList,
+			allowedSet:          allowedSet,
+			shareURL:            shareURL,
+			locationOverrides:   locOverrides,
+			callbackPhoneNumber: cbPhone,
+			ccEmail:             ccEmail,
+			expiresAt:           now.Add(plannerShareTTL),
+			version:             1,
+			dataset:             storedDataset,
 			participants: map[string]*plannerParticipant{
 				participantID: {
 					id:          participantID,
@@ -227,16 +247,21 @@ func (s *server) plannerCreate(st *plannerV2Store) http.HandlerFunc {
 		}
 		st.shares[code] = sh
 		outDataset := clonePlannerMap(sh.dataset)
+		outLoc := cloneLocationOverridesMap(sh.locationOverrides)
 		st.mu.Unlock()
 
 		w.Header().Set("Cache-Control", "no-store")
 		ok(w, http.StatusCreated, map[string]any{
-			"code":              code,
-			"participantId":     participantID,
-			"version":           1,
-			"dataset":           outDataset,
-			"shareUrl":          shareURL,
-			"allowedAccountIds": allowedList,
+			"code":                code,
+			"participantId":       participantID,
+			"hostParticipantId":   participantID,
+			"version":             1,
+			"dataset":             outDataset,
+			"shareUrl":            shareURL,
+			"allowedAccountIds":   allowedList,
+			"locationOverrides":   outLoc,
+			"callbackPhoneNumber": cbPhone,
+			"ccEmail":             ccEmail,
 		})
 	}
 }
@@ -297,14 +322,22 @@ func (s *server) plannerJoin(st *plannerV2Store) http.HandlerFunc {
 			lastSeenAt:  now,
 		}
 		ver := sh.version
+		hostPID := sh.hostParticipantID
 		ds := clonePlannerMap(sh.dataset)
+		outLoc := cloneLocationOverridesMap(sh.locationOverrides)
+		cbPhone := sh.callbackPhoneNumber
+		ccEmail := sh.ccEmail
 		st.mu.Unlock()
 
 		w.Header().Set("Cache-Control", "no-store")
 		ok(w, http.StatusOK, map[string]any{
-			"participantId": participantID,
-			"version":       ver,
-			"dataset":       ds,
+			"participantId":       participantID,
+			"hostParticipantId":   hostPID,
+			"version":             ver,
+			"dataset":             ds,
+			"locationOverrides":   outLoc,
+			"callbackPhoneNumber": cbPhone,
+			"ccEmail":             ccEmail,
 		})
 	}
 }
@@ -355,13 +388,21 @@ func (s *server) plannerGet(st *plannerV2Store) http.HandlerFunc {
 		}
 		p.lastSeenAt = now
 		ver := sh.version
+		hostPID := sh.hostParticipantID
+		outLoc := cloneLocationOverridesMap(sh.locationOverrides)
+		cbPhone := sh.callbackPhoneNumber
+		ccEmail := sh.ccEmail
 		if hasSince && sinceVersion == ver {
 			st.mu.Unlock()
 			w.Header().Set("Cache-Control", "no-store")
 			ok(w, http.StatusOK, map[string]any{
-				"version":   ver,
-				"dataset":   nil,
-				"unchanged": true,
+				"hostParticipantId":   hostPID,
+				"version":             ver,
+				"dataset":             nil,
+				"unchanged":           true,
+				"locationOverrides":   outLoc,
+				"callbackPhoneNumber": cbPhone,
+				"ccEmail":             ccEmail,
 			})
 			return
 		}
@@ -370,8 +411,12 @@ func (s *server) plannerGet(st *plannerV2Store) http.HandlerFunc {
 
 		w.Header().Set("Cache-Control", "no-store")
 		ok(w, http.StatusOK, map[string]any{
-			"version": ver,
-			"dataset": ds,
+			"hostParticipantId":   hostPID,
+			"version":             ver,
+			"dataset":             ds,
+			"locationOverrides":   outLoc,
+			"callbackPhoneNumber": cbPhone,
+			"ccEmail":             ccEmail,
 		})
 	}
 }
@@ -559,7 +604,7 @@ func (s *server) applyShareMutation(
 	w http.ResponseWriter,
 	code, participantID, accountID string,
 	expectedVersion int,
-	mutate func(ds map[string]any) *authz.Error,
+	mutate func(sh *plannerShareV2) *authz.Error,
 ) {
 	now := st.api.Now().UTC()
 	st.mu.Lock()
@@ -582,7 +627,7 @@ func (s *server) applyShareMutation(
 		writePlannerConflict(w, currentVer)
 		return
 	}
-	if err := mutate(sh.dataset); err != nil {
+	if err := mutate(sh); err != nil {
 		st.mu.Unlock()
 		fail(w, err)
 		return
@@ -590,13 +635,21 @@ func (s *server) applyShareMutation(
 	sh.version++
 	p.lastSeenAt = now
 	ver := sh.version
+	hostPID := sh.hostParticipantID
 	ds := clonePlannerMap(sh.dataset)
+	outLoc := cloneLocationOverridesMap(sh.locationOverrides)
+	cbPhone := sh.callbackPhoneNumber
+	ccEmail := sh.ccEmail
 	st.mu.Unlock()
 
 	w.Header().Set("Cache-Control", "no-store")
 	ok(w, http.StatusOK, map[string]any{
-		"version": ver,
-		"dataset": ds,
+		"hostParticipantId":   hostPID,
+		"version":             ver,
+		"dataset":             ds,
+		"locationOverrides":   outLoc,
+		"callbackPhoneNumber": cbPhone,
+		"ccEmail":             ccEmail,
 	})
 }
 
@@ -661,8 +714,8 @@ func (s *server) plannerClassStatus(st *plannerV2Store) http.HandlerFunc {
 			}
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(ds map[string]any) *authz.Error {
-			if !updateClassesInDataset(ds, func(classKey string, cls map[string]any) {
+		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+			if !updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if stVal, exists := merged[classKey]; exists {
 					cls["planningStatus"] = strings.TrimSpace(stVal)
 				}
@@ -725,15 +778,17 @@ func (s *server) plannerClassLanes(st *plannerV2Store) http.HandlerFunc {
 			}
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(ds map[string]any) *authz.Error {
-			updateClassesInDataset(ds, func(classKey string, cls map[string]any) {
+		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+			if !updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if lane, exists := lanes[classKey]; exists {
 					if lane < 0 {
 						lane = 0
 					}
 					cls["laneIndex"] = lane
 				}
-			})
+			}) {
+				return authz.ErrInvalid
+			}
 			return nil
 		})
 	}
@@ -790,9 +845,9 @@ func (s *server) plannerClassMove(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(ds map[string]any) *authz.Error {
+		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			found := false
-			updateClassesInDataset(ds, func(classKey string, cls map[string]any) {
+			updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if classKey != body.ClassKey {
 					return
 				}
@@ -851,9 +906,9 @@ func (s *server) plannerClassMetadata(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(ds map[string]any) *authz.Error {
+		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			found := false
-			updateClassesInDataset(ds, func(classKey string, cls map[string]any) {
+			updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if classKey != body.ClassKey {
 					return
 				}
@@ -911,8 +966,8 @@ func (s *server) plannerCallRecord(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(ds map[string]any) *authz.Error {
-			mergeCallRecordIntoDataset(ds, recordID, patch)
+		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+			mergeCallRecordIntoDataset(sh.dataset, recordID, patch)
 			return nil
 		})
 	}
@@ -979,22 +1034,32 @@ func (s *server) plannerDetails(st *plannerV2Store) http.HandlerFunc {
 			}
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(ds map[string]any) *authz.Error {
+		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			if locOverrides != nil {
-				existing, _ := ds["locationOverrides"].(map[string]any)
+				if sh.locationOverrides == nil {
+					sh.locationOverrides = map[string]string{}
+				}
+				existing, _ := sh.dataset["locationOverrides"].(map[string]any)
 				if existing == nil {
 					existing = map[string]any{}
 				}
 				for k, v := range locOverrides {
-					existing[strings.TrimSpace(k)] = strings.TrimSpace(v)
+					tk := strings.TrimSpace(k)
+					tv := strings.TrimSpace(v)
+					sh.locationOverrides[tk] = tv
+					existing[tk] = tv
 				}
-				ds["locationOverrides"] = existing
+				sh.dataset["locationOverrides"] = existing
 			}
 			if cbPhone != nil {
-				ds["callbackPhoneNumber"] = strings.TrimSpace(*cbPhone)
+				tv := strings.TrimSpace(*cbPhone)
+				sh.callbackPhoneNumber = tv
+				sh.dataset["callbackPhoneNumber"] = tv
 			}
 			if ccEmail != nil {
-				ds["ccEmail"] = strings.TrimSpace(*ccEmail)
+				tv := strings.TrimSpace(*ccEmail)
+				sh.ccEmail = tv
+				sh.dataset["ccEmail"] = tv
 			}
 			return nil
 		})
@@ -1035,12 +1100,16 @@ func (s *server) plannerSaveState(st *plannerV2Store) http.HandlerFunc {
 		needsElevated := len(body.CallRecords) > 0 ||
 			(body.CallbackPhoneNumber != nil && strings.TrimSpace(*body.CallbackPhoneNumber) != "") ||
 			(body.CCEmail != nil && strings.TrimSpace(*body.CCEmail) != "") ||
-			(body.Dataset != nil && datasetHasContactFields(body.Dataset))
+			(body.Dataset != nil && datasetHasRestrictedData(body.Dataset))
 		if needsElevated {
 			if _, err := authz.RequirePlannerOrMakerAuthority(r.Context(), c); err != nil {
 				fail(w, authz.Map(err))
 				return
 			}
+		}
+		if _, okLoc := validateLocationOverrides(body.LocationOverrides); !okLoc {
+			fail(w, authz.ErrInvalid)
+			return
 		}
 		if body.Dataset != nil {
 			if !validSaveStateDatasetKeys(body.Dataset) || !validateDatasetOpaqueIDs(body.Dataset) {
@@ -1082,7 +1151,8 @@ func (s *server) plannerSaveState(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(ds map[string]any) *authz.Error {
+		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+			ds := sh.dataset
 			if body.Dataset != nil {
 				for k, v := range body.Dataset {
 					ds[k] = clonePlannerAny(v)
@@ -1119,22 +1189,30 @@ func (s *server) plannerSaveState(st *plannerV2Store) http.HandlerFunc {
 				mergeCallRecordIntoDataset(ds, recordID, &p)
 			}
 			if body.LocationOverrides != nil {
+				if sh.locationOverrides == nil {
+					sh.locationOverrides = map[string]string{}
+				}
 				existing, _ := ds["locationOverrides"].(map[string]any)
 				if existing == nil {
 					existing = map[string]any{}
 				}
 				for k, v := range body.LocationOverrides {
-					if strings.TrimSpace(k) != "" {
-						existing[strings.TrimSpace(k)] = strings.TrimSpace(v)
-					}
+					tk := strings.TrimSpace(k)
+					tv := strings.TrimSpace(v)
+					sh.locationOverrides[tk] = tv
+					existing[tk] = tv
 				}
 				ds["locationOverrides"] = existing
 			}
 			if body.CallbackPhoneNumber != nil {
-				ds["callbackPhoneNumber"] = strings.TrimSpace(*body.CallbackPhoneNumber)
+				tv := strings.TrimSpace(*body.CallbackPhoneNumber)
+				sh.callbackPhoneNumber = tv
+				ds["callbackPhoneNumber"] = tv
 			}
 			if body.CCEmail != nil {
-				ds["ccEmail"] = strings.TrimSpace(*body.CCEmail)
+				tv := strings.TrimSpace(*body.CCEmail)
+				sh.ccEmail = tv
+				ds["ccEmail"] = tv
 			}
 			return nil
 		})
@@ -1347,21 +1425,18 @@ func validateDatasetOpaqueIDs(ds map[string]any) bool {
 			if !ok {
 				return false
 			}
+			hasID := false
 			for _, idKey := range []string{"id", "participantId", "studentId", "swimmerId", "participant_id", "student_id", "swimmer_id"} {
 				if val, has := obj[idKey]; has && val != nil {
 					s, ok := val.(string)
 					if !ok || !validOpaqueID(s) {
 						return false
 					}
+					hasID = true
 				}
 			}
-			for _, labelKey := range []string{"label", "name", "displayName"} {
-				if val, has := obj[labelKey]; has && val != nil {
-					s, ok := val.(string)
-					if !ok || (s != "" && !validOpaqueID(s)) {
-						return false
-					}
-				}
+			if !hasID {
+				return false
 			}
 		}
 	}
@@ -1428,8 +1503,7 @@ func walkOpaqueKeys(v any) bool {
 	case map[string]any:
 		for k, child := range node {
 			switch k {
-			case "participantId", "studentId", "swimmerId", "participant_id", "student_id", "swimmer_id",
-				"participantLabel", "studentLabel", "swimmerLabel":
+			case "participantId", "studentId", "swimmerId", "participant_id", "student_id", "swimmer_id":
 				if child != nil {
 					s, ok := child.(string)
 					if !ok || !validOpaqueID(s) {
@@ -1475,11 +1549,34 @@ func isContactKey(key string) bool {
 	return false
 }
 
+func isNonEmptyContactValue(v any) bool {
+	if v == nil {
+		return false
+	}
+	switch val := v.(type) {
+	case string:
+		return strings.TrimSpace(val) != ""
+	case []any:
+		return len(val) > 0
+	case map[string]any:
+		return len(val) > 0
+	default:
+		return true
+	}
+}
+
+func datasetHasRestrictedData(ds map[string]any) bool {
+	if rawCR, ok := ds["callRecords"].(map[string]any); ok && len(rawCR) > 0 {
+		return true
+	}
+	return datasetHasContactFields(ds)
+}
+
 func datasetHasContactFields(v any) bool {
 	switch node := v.(type) {
 	case map[string]any:
 		for k, child := range node {
-			if isContactKey(k) {
+			if isContactKey(k) && isNonEmptyContactValue(child) {
 				return true
 			}
 			if datasetHasContactFields(child) {
@@ -1494,6 +1591,26 @@ func datasetHasContactFields(v any) bool {
 		}
 	}
 	return false
+}
+
+func validateLocationOverrides(in map[string]string) (map[string]string, bool) {
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		tk := strings.TrimSpace(k)
+		if tk == "" || !validShortValue(v, 200) {
+			return nil, false
+		}
+		out[tk] = strings.TrimSpace(v)
+	}
+	return out, true
+}
+
+func cloneLocationOverridesMap(in map[string]string) map[string]string {
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }
 
 func clonePlannerMap(m map[string]any) map[string]any {

@@ -136,12 +136,10 @@ func cleanPlannerDatasetJSON() string {
 			"participantIds": ["swimmer-a1", "00000000-0000-4000-8000-000000000001"]
 		}],
 		"participants": [
-			{"id": "swimmer-a1", "classKey": "Mo|09:00|Swimmer1|Cedar"},
-			{"id": "00000000-0000-4000-8000-000000000001", "label": "P-002"}
+			{"id": "swimmer-a1", "name": "Alice Swimmer", "phone": "", "email": "", "classKey": "Mo|09:00|Swimmer1|Cedar"},
+			{"id": "00000000-0000-4000-8000-000000000001", "name": "Bob Swimmer", "label": "Bob Swimmer"}
 		],
-		"callRecords": {
-			"swimmer-a1": {"participantId": "swimmer-a1", "classKey": "Mo|09:00|Swimmer1|Cedar", "status": "not_started", "emailSentAt": ""}
-		}
+		"callRecords": {}
 	}`
 }
 
@@ -173,14 +171,15 @@ func TestPlannerGuest401OnAllRoutes(t *testing.T) {
 func TestPlannerCreateOpaqueIDsContactChecksShareURLAndCap(t *testing.T) {
 	h := mountPlannerServer(t)
 
-	// Opaque ID validation -> 400 on whitespace, @, or >=7 consecutive digits.
+	// Opaque ID validation -> 400 on missing ID, whitespace, @, or >=7 consecutive digits in IDs.
+	// Note: participants[].name / label / displayName with spaces is allowed (CSV-imported datasets).
 	badDatasets := []string{
+		`{"dataset":{"participants":[{"name":"Alice Swimmer"}]}}`,
 		`{"dataset":{"participants":[{"id":"Jane Doe"}]}}`,
 		`{"dataset":{"participants":[{"id":"jane@example.com"}]}}`,
 		`{"dataset":{"participants":[{"id":"4165550100"}]}}`,
-		`{"dataset":{"participants":[{"id":"p1","label":"Jane Doe"}]}}`,
-		`{"dataset":{"students":[{"id":"stu-1","name":"4165550100"}]}}`,
-		`{"dataset":{"swimmers":[{"id":"sw-1","label":"sw@pool.ca"}]}}`,
+		`{"dataset":{"students":[{"id":"stu-1","studentId":"4165550100"}]}}`,
+		`{"dataset":{"swimmers":[{"id":"sw-1","swimmerId":"sw@pool.ca"}]}}`,
 		`{"dataset":{"classes":[{"classKey":"c1","participantIds":["John Smith"]}]}}`,
 		`{"dataset":{"classes":[{"classKey":"c1","waitingParticipantIds":["5551234"]}]}}`,
 		`{"dataset":{"callRecords":{"alice@example.com":{"participantId":"p1"}}}}`,
@@ -192,21 +191,30 @@ func TestPlannerCreateOpaqueIDsContactChecksShareURLAndCap(t *testing.T) {
 		}
 	}
 
-	// Contact fields rejected with 403 for plain instructor.
+	// Non-empty contact fields, non-empty callRecords, or top-level callbackPhoneNumber/ccEmail rejected with 403 for plain instructor.
 	for _, body := range []string{
 		`{"dataset":{"participants":[{"id":"p1","phone":"416-555-0100"}]}}`,
 		`{"dataset":{"participants":[{"id":"p1","email":"parent@example.com"}]}}`,
 		`{"dataset":{"participants":[{"id":"p1","address":"123 Main St"}]}}`,
 		`{"dataset":{"callbackPhoneNumber":"416-555-0100"}}`,
+		`{"dataset":{"participants":[{"id":"p1"}],"callRecords":{"p1":{"participantId":"p1","status":"not_started"}}}}`,
+		`{"dataset":` + cleanPlannerDatasetJSON() + `,"callbackPhoneNumber":"416-555-0100"}`,
+		`{"dataset":` + cleanPlannerDatasetJSON() + `,"ccEmail":"coord@example.test"}`,
 	} {
 		w := doPlannerReq(h.router, "POST", "/api/planner-shares", body, "creator")
 		if w.Code != http.StatusForbidden {
-			t.Errorf("instructor contact dataset = %d (%s), want 403", w.Code, w.Body.String())
+			t.Errorf("instructor restricted share = %d (%s), want 403", w.Code, w.Body.String())
 		}
 	}
 
-	// Valid clean dataset succeeds for instructor, builds shareUrl strictly from ALLOWED_ORIGINS[0] (ignoring spoofed Origin header).
-	createBody := `{"dataset":` + cleanPlannerDatasetJSON() + `,"displayName":"Instructor A","allowedAccountIds":["` + plannerCollabID + `"]}`
+	// Invalid locationOverrides on create -> 400.
+	if w := doPlannerReq(h.router, "POST", "/api/planner-shares", `{"dataset":`+cleanPlannerDatasetJSON()+`,"locationOverrides":{"Cedar":""}}`, "creator"); w.Code != http.StatusBadRequest {
+		t.Fatalf("empty locationOverride = %d, want 400", w.Code)
+	}
+
+	// Valid clean dataset (including participants[].name with spaces and empty phone/email) succeeds for instructor,
+	// accepts locationOverrides, and builds shareUrl strictly from ALLOWED_ORIGINS[0].
+	createBody := `{"dataset":` + cleanPlannerDatasetJSON() + `,"displayName":"Instructor A","allowedAccountIds":["` + plannerCollabID + `"],"locationOverrides":{"Cedar":"Cedar Community Pool"}}`
 	w := doPlannerReq(h.router, "POST", "/api/planner-shares", createBody, "creator", "Origin", "https://evil.attacker.test")
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create clean = %d %s", w.Code, w.Body.String())
@@ -215,18 +223,25 @@ func TestPlannerCreateOpaqueIDsContactChecksShareURLAndCap(t *testing.T) {
 		t.Fatalf("Cache-Control = %q", w.Header().Get("Cache-Control"))
 	}
 	var created struct {
-		Code              string         `json:"code"`
-		ParticipantID     string         `json:"participantId"`
-		Version           int            `json:"version"`
-		Dataset           map[string]any `json:"dataset"`
-		ShareURL          string         `json:"shareUrl"`
-		AllowedAccountIDs []string       `json:"allowedAccountIds"`
+		Code                string            `json:"code"`
+		ParticipantID       string            `json:"participantId"`
+		HostParticipantID   string            `json:"hostParticipantId"`
+		Version             int               `json:"version"`
+		Dataset             map[string]any    `json:"dataset"`
+		ShareURL            string            `json:"shareUrl"`
+		AllowedAccountIDs   []string          `json:"allowedAccountIds"`
+		LocationOverrides   map[string]string `json:"locationOverrides"`
+		CallbackPhoneNumber string            `json:"callbackPhoneNumber"`
+		CCEmail             string            `json:"ccEmail"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if len(created.Code) != 6 || created.Version != 1 || created.ParticipantID == "" {
+	if len(created.Code) != 6 || created.Version != 1 || created.ParticipantID == "" || created.HostParticipantID != created.ParticipantID {
 		t.Fatalf("unexpected created = %+v", created)
+	}
+	if created.LocationOverrides["Cedar"] != "Cedar Community Pool" {
+		t.Fatalf("locationOverrides = %+v", created.LocationOverrides)
 	}
 	if created.ShareURL != plannerConfiguredOrig+"/session-planning?share="+created.Code {
 		t.Fatalf("shareUrl = %q, want prefix %q", created.ShareURL, plannerConfiguredOrig)
@@ -235,9 +250,42 @@ func TestPlannerCreateOpaqueIDsContactChecksShareURLAndCap(t *testing.T) {
 		t.Fatalf("shareUrl leaked request Origin: %q", created.ShareURL)
 	}
 
-	// Supervisor designation CAN create share with contact fields.
+	// Supervisor designation CAN create share with CSV participant names, contact fields, callbackPhoneNumber, and ccEmail.
 	h.setCap(plannerCreatorID, `{"accountId":"`+plannerCreatorID+`","emailConfirmed":true,"roles":[],"designations":[{"programId":"`+httpProgID+`"}]}`)
-	for i := 2; i <= 5; i++ {
+	supBody := `{"dataset":{"participants":[{"id":"p1","name":"Alice Swimmer","phone":"416-555-0100","email":"alice@example.test"}],"callRecords":{"p1":{"participantId":"p1","status":"not_started"}}},"locationOverrides":{"Main":"Main Pool"},"callbackPhoneNumber":"416-555-0199","ccEmail":"desk@example.test"}`
+	supW := doPlannerReq(h.router, "POST", "/api/planner-shares", supBody, "creator")
+	if supW.Code != http.StatusCreated {
+		t.Fatalf("supervisor create with contact+name = %d %s", supW.Code, supW.Body.String())
+	}
+	var supCreated struct {
+		Code                string            `json:"code"`
+		ParticipantID       string            `json:"participantId"`
+		HostParticipantID   string            `json:"hostParticipantId"`
+		LocationOverrides   map[string]string `json:"locationOverrides"`
+		CallbackPhoneNumber string            `json:"callbackPhoneNumber"`
+		CCEmail             string            `json:"ccEmail"`
+	}
+	_ = json.Unmarshal(supW.Body.Bytes(), &supCreated)
+	if supCreated.CallbackPhoneNumber != "416-555-0199" || supCreated.CCEmail != "desk@example.test" || supCreated.LocationOverrides["Main"] != "Main Pool" {
+		t.Fatalf("supervisor top-level fields = %+v", supCreated)
+	}
+	// GET returns top-level hostParticipantId, locationOverrides, callbackPhoneNumber, ccEmail.
+	getSup := doPlannerReq(h.router, "GET", "/api/planner-shares/"+supCreated.Code+"?participantId="+supCreated.ParticipantID, "", "creator")
+	if getSup.Code != http.StatusOK {
+		t.Fatalf("GET sup share = %d %s", getSup.Code, getSup.Body.String())
+	}
+	var gotSup struct {
+		HostParticipantID   string            `json:"hostParticipantId"`
+		LocationOverrides   map[string]string `json:"locationOverrides"`
+		CallbackPhoneNumber string            `json:"callbackPhoneNumber"`
+		CCEmail             string            `json:"ccEmail"`
+	}
+	_ = json.Unmarshal(getSup.Body.Bytes(), &gotSup)
+	if gotSup.HostParticipantID != supCreated.ParticipantID || gotSup.CallbackPhoneNumber != "416-555-0199" || gotSup.CCEmail != "desk@example.test" || gotSup.LocationOverrides["Main"] != "Main Pool" {
+		t.Fatalf("GET top-level fields = %+v", gotSup)
+	}
+
+	for i := 3; i <= 5; i++ {
 		cw := doPlannerReq(h.router, "POST", "/api/planner-shares", `{"dataset":{"participants":[{"id":"p1","phone":"416-555-0100"}]}}`, "creator")
 		if cw.Code != http.StatusCreated {
 			t.Fatalf("create #%d = %d %s", i, cw.Code, cw.Body.String())
@@ -352,14 +400,21 @@ func TestPlannerJoinGetMutationsConflictAndLifecycle(t *testing.T) {
 	if crw.Code != http.StatusForbidden {
 		t.Fatalf("creator using collab participantId = %d, want 403", crw.Code)
 	}
-	crw = doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/call-record", `{"participantId":"`+created.ParticipantID+`","version":5,"participantRecordId":"swimmer-a1","update":{"status":"called"}}`, "creator")
-	if crw.Code != http.StatusOK || !strings.Contains(crw.Body.String(), `"version":6`) || !strings.Contains(crw.Body.String(), `"classKey":"Mo|09:00|Swimmer1|Cedar"`) {
+	crw = doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/call-record", `{"participantId":"`+created.ParticipantID+`","version":5,"participantRecordId":"swimmer-a1","update":{"status":"called","classKey":"Mo|09:00|Swimmer1|Cedar"}}`, "creator")
+	if crw.Code != http.StatusOK || !strings.Contains(crw.Body.String(), `"version":6`) || !strings.Contains(crw.Body.String(), `"classKey":"Mo|09:00|Swimmer1|Cedar"`) || !strings.Contains(crw.Body.String(), `"hostParticipantId":"`+created.ParticipantID+`"`) {
 		t.Fatalf("programmer call-record = %d %s", crw.Code, crw.Body.String())
 	}
+	crw2 := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/call-record", `{"participantId":"`+created.ParticipantID+`","version":6,"participantRecordId":"swimmer-a1","update":{"notes":"left vm"}}`, "creator")
+	if crw2.Code != http.StatusOK || !strings.Contains(crw2.Body.String(), `"version":7`) || !strings.Contains(crw2.Body.String(), `"status":"called"`) || !strings.Contains(crw2.Body.String(), `"notes":"left vm"`) {
+		t.Fatalf("partial call-record merge = %d %s", crw2.Code, crw2.Body.String())
+	}
 
-	// save-state partial merge without clearing existing fields.
-	ssw := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/save-state", `{"participantId":"`+joined.ParticipantID+`","version":6,"classStatuses":{"Mo|09:00|Swimmer1|Cedar":"pending_cancellation"}}`, "collab")
-	if ssw.Code != http.StatusOK || !strings.Contains(ssw.Body.String(), `"version":7`) || !strings.Contains(ssw.Body.String(), `"laneIndex":3`) {
+	// save-state validates locationOverrides (400 if empty value) and partial-merges without clearing existing fields.
+	if w := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/save-state", `{"participantId":"`+joined.ParticipantID+`","version":7,"locationOverrides":{"Cedar":""}}`, "collab"); w.Code != http.StatusBadRequest {
+		t.Fatalf("save-state invalid locationOverrides = %d, want 400", w.Code)
+	}
+	ssw := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/save-state", `{"participantId":"`+joined.ParticipantID+`","version":7,"classStatuses":{"Mo|09:00|Swimmer1|Cedar":"pending_cancellation"}}`, "collab")
+	if ssw.Code != http.StatusOK || !strings.Contains(ssw.Body.String(), `"version":8`) || !strings.Contains(ssw.Body.String(), `"laneIndex":3`) || !strings.Contains(ssw.Body.String(), `"Cedar":"Cedar Pool"`) {
 		t.Fatalf("save-state = %d %s", ssw.Code, ssw.Body.String())
 	}
 
