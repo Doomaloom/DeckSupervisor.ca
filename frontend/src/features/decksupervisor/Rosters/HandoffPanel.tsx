@@ -560,7 +560,7 @@ export default function HandoffPanel({
                     {previewClasses.length > 0 && (
                         <div aria-label="Handoff preview" className="rounded-lg border border-secondary/20 p-3 text-sm">
                             <p className="font-semibold">Fields to share</p>
-                            <p>Session ID: {sessionId}</p>
+                            <p>Payload version: 1 · Session ID: {sessionId}</p>
                             {previewClasses.map((cls) => (
                                 <div key={cls.class_id} className="mt-2">
                                     <p>Class ID: {cls.class_id} · Code: {cls.code} · Level: {cls.level}{cls.time && ` · Time: ${cls.time}`}{cls.day && ` · Day: ${cls.day}`}</p>
