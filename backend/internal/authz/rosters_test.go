@@ -77,6 +77,7 @@ const (
 	rostGrp2    = "00000000-0000-4000-8000-000000000182"
 	rostReq1    = "00000000-0000-4000-8000-000000000191"
 	rostRev1    = "00000000-0000-4000-8000-0000000001a1"
+	rostTeam1   = "00000000-0000-4000-8000-0000000001b1"
 )
 
 func TestMatchSessionsPermittedOnly(t *testing.T) {
@@ -126,20 +127,22 @@ func TestMatchSessionsPermittedOnly(t *testing.T) {
 				// sess3: linked instructor or covering substitute only (centre3, no matching designation) -> MUST be filtered out!
 				// sess4: expired supervisor designation -> MUST be filtered out!
 				return `[
-					{"id":"` + rostSess1 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre1 + `","season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1},
-					{"id":"` + rostSess2 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre2 + `","season":"FALL","year":2026,"start_date":"2026-09-01","end_date":"2026-11-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","supervisor_designation_id":"` + rostDes1 + `","revision":1},
+					{"id":"` + rostSess1 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre1 + `","team_id":"` + rostTeam1 + `","season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1},
+					{"id":"` + rostSess2 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre2 + `","team_id":null,"season":"FALL","year":2026,"start_date":"2026-09-01","end_date":"2026-11-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","supervisor_designation_id":"` + rostDes1 + `","revision":1},
 					{"id":"` + rostSess3 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre3 + `","season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":1,"start_time":"17:00:00","end_time":"19:00:00","revision":1},
 					{"id":"` + rostSess4 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre3 + `","season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":2,"start_time":"17:00:00","end_time":"19:00:00","supervisor_designation_id":"` + rostDesExp + `","revision":1}
 				]`, nil
+			case "/rest/v1/centres":
+				return `[{"id":"` + rostCentre1 + `","name":"Cedar"},{"id":"` + rostCentre2 + `","name":"Maple"}]`, nil
 			case "/rest/v1/classes":
-				// cls1 has active inst1; cls2 references inactive/missing inst2 -> instructor_id nil.
+				// cls1 has active inst1; cls2 references inactive/missing inst2 -> session_instructor_id nil.
 				return `[
 					{"id":"` + rostCls1 + `","session_id":"` + rostSess1 + `","code":"101","level":"Swimmer 1","session_instructor_id":"` + rostInst1 + `","start_time":"09:00:00","end_time":"09:30:00","active":true},
 					{"id":"` + rostCls2 + `","session_id":"` + rostSess2 + `","code":"102","level":"Swimmer 2","session_instructor_id":"` + rostInst2 + `","start_time":"10:00:00","end_time":"10:30:00","active":true}
 				]`, nil
 			case "/rest/v1/session_instructors":
 				instSelect = q.Get("select")
-				return `[{"id":"` + rostInst1 + `","session_id":"` + rostSess1 + `","active":true}]`, nil
+				return `[{"id":"` + rostInst1 + `","session_id":"` + rostSess1 + `","display_name":"Coach A","active":true}]`, nil
 			}
 			t.Fatalf("unexpected get %s", path)
 			return "", nil
@@ -157,14 +160,26 @@ func TestMatchSessionsPermittedOnly(t *testing.T) {
 	if len(got) != 2 || got[0].ID != rostSess1 || got[1].ID != rostSess2 {
 		t.Fatalf("unexpected matched sessions: %+v", got)
 	}
+	if got[0].ProgramID != rostProg || got[0].CentreID != rostCentre1 || got[0].CentreName != "Cedar" ||
+		got[0].TeamID == nil || *got[0].TeamID != rostTeam1 ||
+		got[0].StartDate == nil || *got[0].StartDate != "2026-04-01" ||
+		got[0].EndDate == nil || *got[0].EndDate != "2026-06-01" {
+		t.Fatalf("sess1 metadata mismatch: %+v", got[0])
+	}
+	if got[1].CentreName != "Maple" || got[1].TeamID != nil || len(got[1].Instructors) != 0 {
+		t.Fatalf("sess2 metadata mismatch: %+v", got[1])
+	}
+	if len(got[0].Instructors) != 1 || got[0].Instructors[0].ID != rostInst1 || got[0].Instructors[0].DisplayName != "Coach A" {
+		t.Fatalf("sess1 instructors = %+v", got[0].Instructors)
+	}
 	if got[0].TermLabel != "Spring 2026" || got[1].TermLabel != "Fall 2026" {
 		t.Fatalf("term labels = %q, %q", got[0].TermLabel, got[1].TermLabel)
 	}
-	if len(got[0].Classes) != 1 || got[0].Classes[0].InstructorID == nil || *got[0].Classes[0].InstructorID != rostInst1 {
+	if len(got[0].Classes) != 1 || got[0].Classes[0].SessionInstructorID == nil || *got[0].Classes[0].SessionInstructorID != rostInst1 {
 		t.Fatalf("sess1 classes = %+v", got[0].Classes)
 	}
-	if len(got[1].Classes) != 1 || got[1].Classes[0].InstructorID != nil {
-		t.Fatalf("sess2 classes expected nil instructor_id, got %+v", got[1].Classes)
+	if len(got[1].Classes) != 1 || got[1].Classes[0].SessionInstructorID != nil {
+		t.Fatalf("sess2 classes expected nil session_instructor_id, got %+v", got[1].Classes)
 	}
 }
 

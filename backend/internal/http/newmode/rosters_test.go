@@ -224,11 +224,13 @@ func TestRostersEndToEndHTTPHandlers(t *testing.T) {
 		case "/rest/v1/rpc/my_capabilities":
 			_, _ = io.WriteString(w, `{"accountId":"`+rostHTTPAcc+`","roles":[{"role":"programmer","programId":"`+rostHTTPProg+`","scopes":[{"centreId":"`+rostHTTPCentre+`"}]}],"designations":[]}`)
 		case "/rest/v1/sessions":
-			_, _ = io.WriteString(w, `[{"id":"`+rostHTTPSess+`","program_id":"`+rostHTTPProg+`","centre_id":"`+rostHTTPCentre+`","season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1}]`)
+			_, _ = io.WriteString(w, `[{"id":"`+rostHTTPSess+`","program_id":"`+rostHTTPProg+`","centre_id":"`+rostHTTPCentre+`","team_id":null,"season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1}]`)
+		case "/rest/v1/centres":
+			_, _ = io.WriteString(w, `[{"id":"`+rostHTTPCentre+`","name":"Cedar"}]`)
 		case "/rest/v1/classes":
 			_, _ = io.WriteString(w, `[{"id":"`+rostHTTPCls+`","session_id":"`+rostHTTPSess+`","code":"101","level":"Swimmer 1","session_instructor_id":"`+rostHTTPInst+`","start_time":"09:00:00","end_time":"09:30:00","active":true}]`)
 		case "/rest/v1/session_instructors":
-			_, _ = io.WriteString(w, `[{"id":"`+rostHTTPInst+`","session_id":"`+rostHTTPSess+`","active":true}]`)
+			_, _ = io.WriteString(w, `[{"id":"`+rostHTTPInst+`","session_id":"`+rostHTTPSess+`","display_name":"Coach A","active":true}]`)
 		case "/rest/v1/roster_class_level_edits":
 			_, _ = io.WriteString(w, `[{"class_id":"`+rostHTTPCls+`","level":"Swimmer 2"}]`)
 		case "/rest/v1/roster_enrolment_level_edits":
@@ -275,7 +277,11 @@ func TestRostersEndToEndHTTPHandlers(t *testing.T) {
 		}
 	})
 
-	if w := doRostersReq(r, "GET", "/api/sessions/match?programId="+rostHTTPProg, "", true); w.Code != 200 || !strings.Contains(w.Body.String(), `"term_label":"Spring 2026"`) {
+	if w := doRostersReq(r, "GET", "/api/sessions/match?programId="+rostHTTPProg, "", true); w.Code != 200 ||
+		!strings.Contains(w.Body.String(), `"term_label":"Spring 2026"`) ||
+		!strings.Contains(w.Body.String(), `"centre_name":"Cedar"`) ||
+		!strings.Contains(w.Body.String(), `"session_instructor_id":"`+rostHTTPInst+`"`) ||
+		!strings.Contains(w.Body.String(), `"display_name":"Coach A"`) {
 		t.Fatalf("sessions/match = %d %s", w.Code, w.Body.String())
 	}
 	if w := doRostersReq(r, "GET", "/api/roster-edits?sessionId="+rostHTTPSess, "", true); w.Code != 200 || !strings.Contains(w.Body.String(), `"enrolments":[`) {
@@ -344,5 +350,113 @@ func TestRostersEndToEndHTTPHandlers(t *testing.T) {
 	}
 	if w := doRostersReq(r, "DELETE", "/api/request-assignments/"+rostHTTPReq, "", true); w.Code != 403 {
 		t.Fatalf("empty DELETE request-assignments = %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRegisterRostersReplacesLegacyRoutesAndRetiresEndpoints(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/auth/v1/user":
+			_, _ = io.WriteString(w, `{"id":"`+rostHTTPAcc+`","email":"user@example.invalid"}`)
+		case "/rest/v1/request_assignments":
+			switch r.Method {
+			case http.MethodGet:
+				_, _ = io.WriteString(w, `[]`)
+			case http.MethodPost:
+				w.WriteHeader(http.StatusCreated)
+				_, _ = io.WriteString(w, `[{"id":"`+rostHTTPReq+`","program_id":"`+rostHTTPProg+`","centre_id":"`+rostHTTPCentre+`","event_id":"101","term":"Spring 2026","instructor_label":"Alex","created_by_account_id":"`+rostHTTPAcc+`","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]`)
+			case http.MethodPatch:
+				_, _ = io.WriteString(w, `[{"id":"`+rostHTTPReq+`","program_id":"`+rostHTTPProg+`","centre_id":"`+rostHTTPCentre+`","event_id":"101","term":"Spring 2026","instructor_label":"Sam","created_by_account_id":"`+rostHTTPAcc+`","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]`)
+			case http.MethodDelete:
+				_, _ = io.WriteString(w, `[{"id":"`+rostHTTPReq+`"}]`)
+			}
+		case "/rest/v1/custom_roster_groups":
+			_, _ = io.WriteString(w, `[{"id":"`+rostHTTPGrp+`","session_id":"`+rostHTTPSess+`","owner_account_id":"`+rostHTTPAcc+`","label":"Lane 1","weekday":6,"revision":1}]`)
+		case "/rest/v1/roster_class_level_edits", "/rest/v1/roster_enrolment_level_edits", "/rest/v1/classes":
+			_, _ = io.WriteString(w, `[]`)
+		case "/rest/v1/rpc/set_class_level", "/rest/v1/rpc/set_enrolment_level", "/rest/v1/rpc/sync_print_baselines", "/rest/v1/rpc/resolve_print_updates", "/rest/v1/rpc/delete_custom_roster_group":
+			w.WriteHeader(http.StatusNoContent)
+		case "/rest/v1/rpc/save_custom_roster_group":
+			_, _ = io.WriteString(w, `"`+rostHTTPGrp+`"`)
+		case "/rest/v1/custom_roster_group_classes", "/rest/v1/custom_roster_members":
+			_, _ = io.WriteString(w, `[]`)
+		default:
+			t.Fatalf("unexpected upstream %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+
+	env := map[string]string{
+		"SUPABASE_URL":      upstream.URL,
+		"SUPABASE_ANON_KEY": "anon-key",
+	}
+	api := handlers.NewAPI(handlers.Deps{
+		Config: config.FromLookup(func(k string) (string, bool) {
+			v, ok := env[k]
+			return v, ok
+		}),
+	})
+	s := &server{api: api}
+	r := mux.NewRouter()
+
+	legacyDummy := func(w http.ResponseWriter, req *http.Request) {
+		t.Fatalf("legacy route shadowed newmode handler: %s %s", req.Method, req.URL.Path)
+	}
+	// Pre-register the exact legacy router.go routes before registerRosters(r).
+	r.HandleFunc("/api/request-assignments", legacyDummy).Methods("GET")
+	r.HandleFunc("/api/request-assignments", legacyDummy).Methods("POST")
+	r.HandleFunc("/api/request-assignments/{id}", legacyDummy).Methods("PATCH")
+	r.HandleFunc("/api/request-assignments/{id}", legacyDummy).Methods("DELETE")
+	r.HandleFunc("/api/sessions/{sessionId}/roster-hashes", legacyDummy).Methods("POST")
+	r.HandleFunc("/api/sessions/{sessionId}/print-updates", legacyDummy).Methods("GET")
+	r.HandleFunc("/api/sessions/{sessionId}/print-updates/resolve", legacyDummy).Methods("POST")
+	r.HandleFunc("/api/roster-edits", legacyDummy).Methods("GET")
+	r.HandleFunc("/api/roster-edits/level", legacyDummy).Methods("POST")
+	r.HandleFunc("/api/roster-edits/student", legacyDummy).Methods("POST")
+	r.HandleFunc("/api/roster-edits/student", legacyDummy).Methods("DELETE")
+	r.HandleFunc("/api/roster-edits/class", legacyDummy).Methods("POST")
+	r.HandleFunc("/api/custom-rosters", legacyDummy).Methods("POST")
+	r.HandleFunc("/api/custom-rosters/resolve", legacyDummy).Methods("POST")
+	r.HandleFunc("/api/custom-rosters/{id}", legacyDummy).Methods("DELETE")
+
+	s.registerRosters(r)
+
+	// Retired endpoints must answer 404 (not legacyDummy, not 200/501).
+	for _, tc := range []struct{ method, path string }{
+		{"POST", "/api/roster-edits/class"},
+		{"POST", "/api/custom-rosters/resolve"},
+		{"DELETE", "/api/custom-rosters/resolve"},
+	} {
+		w := doRostersReq(r, tc.method, tc.path, "", true)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s %s = %d, want 404 (%s)", tc.method, tc.path, w.Code, w.Body.String())
+		}
+	}
+
+	// All replaced legacy routes must hit the newmode handlers instead of legacyDummy.
+	for _, tc := range []struct {
+		method, path, body string
+		wantStatus         int
+	}{
+		{"GET", "/api/request-assignments", "", 200},
+		{"POST", "/api/request-assignments", `{"program_id":"` + rostHTTPProg + `","centre_id":"` + rostHTTPCentre + `","event_id":"101","term":"Spring 2026","instructor_label":"Alex"}`, 201},
+		{"PATCH", "/api/request-assignments/" + rostHTTPReq, `{"instructor_label":"Sam"}`, 200},
+		{"DELETE", "/api/request-assignments/" + rostHTTPReq, "", 204},
+		{"GET", "/api/roster-edits?sessionId=" + rostHTTPSess, "", 200},
+		{"POST", "/api/roster-edits/level", `{"class_id":"` + rostHTTPCls + `","level":"Swimmer 1"}`, 204},
+		{"POST", "/api/roster-edits/student", `{"class_id":"` + rostHTTPCls + `","enrolment_id":"` + rostHTTPEnr + `","level":"Swimmer 1"}`, 204},
+		{"DELETE", "/api/roster-edits/student?classId=" + rostHTTPCls + "&enrolmentId=" + rostHTTPEnr, "", 204},
+		{"DELETE", "/api/roster-edits/class?classId=" + rostHTTPCls, "", 204},
+		{"GET", "/api/sessions/" + rostHTTPSess + "/print-updates", "", 200},
+		{"POST", "/api/sessions/" + rostHTTPSess + "/roster-hashes", `{"classes":[]}`, 204},
+		{"POST", "/api/sessions/" + rostHTTPSess + "/print-updates/resolve", `{"updates":[]}`, 204},
+		{"POST", "/api/custom-rosters", `{"id":"` + rostHTTPGrp + `","session_id":"` + rostHTTPSess + `","label":"Lane 1","class_ids":["` + rostHTTPCls + `"],"enrolment_ids":[],"expected_revision":0}`, 200},
+		{"DELETE", "/api/custom-rosters/" + rostHTTPGrp + "?expected_revision=1", "", 204},
+	} {
+		w := doRostersReq(r, tc.method, tc.path, tc.body, true)
+		if w.Code != tc.wantStatus {
+			t.Fatalf("%s %s = %d, want %d (%s)", tc.method, tc.path, w.Code, tc.wantStatus, w.Body.String())
+		}
 	}
 }

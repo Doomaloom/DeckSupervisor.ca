@@ -46,26 +46,39 @@ type RestCaller interface {
 	Delete(ctx context.Context, path string, query url.Values, prefer string, out any) error
 }
 
+// MatchInstructor is an active instructor entry for a matched session (no PII/email).
+type MatchInstructor struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
 // MatchClass is one active class in a schedule match response (no PII).
 type MatchClass struct {
-	ID           string  `json:"id"`
-	Code         string  `json:"code"`
-	Level        string  `json:"level"`
-	StartTime    string  `json:"start_time"`
-	EndTime      string  `json:"end_time"`
-	InstructorID *string `json:"instructor_id"`
+	ID                  string  `json:"id"`
+	Code                string  `json:"code"`
+	Level               string  `json:"level"`
+	StartTime           string  `json:"start_time"`
+	EndTime             string  `json:"end_time"`
+	SessionInstructorID *string `json:"session_instructor_id"`
 }
 
 // MatchSession is one unarchived session the caller oversees or supervises.
 type MatchSession struct {
-	ID        string       `json:"id"`
-	Weekday   int          `json:"weekday"`
-	StartTime string       `json:"start_time"`
-	EndTime   string       `json:"end_time"`
-	Season    *string      `json:"season"`
-	Year      *int         `json:"year"`
-	TermLabel string       `json:"term_label"`
-	Classes   []MatchClass `json:"classes"`
+	ID          string            `json:"id"`
+	ProgramID   string            `json:"program_id"`
+	CentreID    string            `json:"centre_id"`
+	CentreName  string            `json:"centre_name"`
+	TeamID      *string           `json:"team_id"`
+	StartDate   *string           `json:"start_date"`
+	EndDate     *string           `json:"end_date"`
+	Weekday     int               `json:"weekday"`
+	StartTime   string            `json:"start_time"`
+	EndTime     string            `json:"end_time"`
+	Season      *string           `json:"season"`
+	Year        *int              `json:"year"`
+	TermLabel   string            `json:"term_label"`
+	Instructors []MatchInstructor `json:"instructors"`
+	Classes     []MatchClass      `json:"classes"`
 }
 
 func formatTermLabel(season *string, year *int) string {
@@ -127,6 +140,7 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 
 	permitted := make([]Session, 0, len(sessRows))
 	sessionIDs := make([]string, 0, len(sessRows))
+	centreSet := map[string]bool{}
 	for _, s := range sessRows {
 		if s.ArchivedAt != nil {
 			continue
@@ -136,9 +150,26 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 		}
 		permitted = append(permitted, s)
 		sessionIDs = append(sessionIDs, s.ID)
+		if s.CentreID != "" {
+			centreSet[s.CentreID] = true
+		}
 	}
 	if len(permitted) == 0 {
 		return []MatchSession{}, nil
+	}
+
+	centreNames := map[string]string{}
+	if len(centreSet) > 0 {
+		centres, err := scheduleRows[TeamCentre](ctx, c, "centres", "id", slices.Sorted(uniqueKeys(centreSet)), url.Values{
+			"select": {"id,name"},
+			"order":  {"id"},
+		})
+		if err != nil {
+			return nil, Map(err)
+		}
+		for _, ct := range centres {
+			centreNames[ct.ID] = ct.Name
+		}
 	}
 
 	classes, err := scheduleRows[SessionClass](ctx, c, "classes", "session_id", sessionIDs, url.Values{
@@ -151,12 +182,13 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 	}
 
 	type instRow struct {
-		ID        string `json:"id"`
-		SessionID string `json:"session_id"`
-		Active    bool   `json:"active"`
+		ID          string `json:"id"`
+		SessionID   string `json:"session_id"`
+		DisplayName string `json:"display_name"`
+		Active      bool   `json:"active"`
 	}
 	instructors, err := scheduleRows[instRow](ctx, c, "session_instructors", "session_id", sessionIDs, url.Values{
-		"select": {"id,session_id,active"},
+		"select": {"id,session_id,display_name,active"},
 		"active": {"eq.true"},
 		"order":  {"position,id"},
 	})
@@ -165,6 +197,7 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 	}
 
 	activeInstBySess := make(map[string]map[string]bool, len(permitted))
+	instBySess := make(map[string][]MatchInstructor, len(permitted))
 	for _, inst := range instructors {
 		if !inst.Active {
 			continue
@@ -173,6 +206,10 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 			activeInstBySess[inst.SessionID] = map[string]bool{}
 		}
 		activeInstBySess[inst.SessionID][inst.ID] = true
+		instBySess[inst.SessionID] = append(instBySess[inst.SessionID], MatchInstructor{
+			ID:          inst.ID,
+			DisplayName: inst.DisplayName,
+		})
 	}
 
 	classesBySess := make(map[string][]MatchClass, len(permitted))
@@ -186,12 +223,12 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 			instID = &v
 		}
 		classesBySess[cl.SessionID] = append(classesBySess[cl.SessionID], MatchClass{
-			ID:           cl.ID,
-			Code:         cl.Code,
-			Level:        cl.Level,
-			StartTime:    cl.StartTime,
-			EndTime:      cl.EndTime,
-			InstructorID: instID,
+			ID:                  cl.ID,
+			Code:                cl.Code,
+			Level:               cl.Level,
+			StartTime:           cl.StartTime,
+			EndTime:             cl.EndTime,
+			SessionInstructorID: instID,
 		})
 	}
 
@@ -201,15 +238,35 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 		if cls == nil {
 			cls = []MatchClass{}
 		}
+		insts := instBySess[s.ID]
+		if insts == nil {
+			insts = []MatchInstructor{}
+		}
+		var startDate, endDate *string
+		if s.StartDate != "" {
+			v := s.StartDate
+			startDate = &v
+		}
+		if s.EndDate != "" {
+			v := s.EndDate
+			endDate = &v
+		}
 		out = append(out, MatchSession{
-			ID:        s.ID,
-			Weekday:   s.Weekday,
-			StartTime: s.StartTime,
-			EndTime:   s.EndTime,
-			Season:    s.Season,
-			Year:      s.Year,
-			TermLabel: formatTermLabel(s.Season, s.Year),
-			Classes:   cls,
+			ID:          s.ID,
+			ProgramID:   s.ProgramID,
+			CentreID:    s.CentreID,
+			CentreName:  centreNames[s.CentreID],
+			TeamID:      s.TeamID,
+			StartDate:   startDate,
+			EndDate:     endDate,
+			Weekday:     s.Weekday,
+			StartTime:   s.StartTime,
+			EndTime:     s.EndTime,
+			Season:      s.Season,
+			Year:        s.Year,
+			TermLabel:   formatTermLabel(s.Season, s.Year),
+			Instructors: insts,
+			Classes:     cls,
 		})
 	}
 	return out, nil
