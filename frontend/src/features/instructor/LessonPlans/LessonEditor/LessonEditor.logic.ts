@@ -45,7 +45,8 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const [retry, setRetry] = useState(0);
-    const active = useRef(true);
+    const generation = useRef(0);
+    const revision = useRef<number | undefined>(undefined);
     const persistableRows = useMemo(() => rowsForSave(rows), [rows]);
     const content = useMemo(() =>
         planContent(persistableRows, assignedLevel ? null : curriculumLevel || null),
@@ -63,14 +64,16 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         }
     }, [blocker]);
     useEffect(() => {
-        active.current = true;
+        const currentGeneration = ++generation.current;
         let current = true;
+        setSaving(false);
         setLoading(true);
         setError("");
         fetchLessonPlan(sessionId, classId, week).then((r) => {
             if (current) {
                 const loadedRows = (r.plan?.rows || []).map(withDefaultWorkout);
                 const loadedLevel = r.plan?.curriculum_level || "";
+                revision.current = r.revision ?? r.plan?.revision;
                 setRows(loadedRows);
                 setCurriculumLevel(loadedLevel);
                 setSavedContent(planContent(rowsForSave(loadedRows), assignedLevel ? null : loadedLevel || null));
@@ -85,7 +88,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         });
         return () => {
             current = false;
-            active.current = false;
+            if (generation.current === currentGeneration) generation.current++;
         };
     }, [sessionId, classId, week, retry, assignedLevel]);
     useEffect(() => {
@@ -108,6 +111,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
     }, [dirty]);
     useEffect(() => {
         if (loading || saving || error || !dirty) return;
+        const saveGeneration = generation.current;
         const timer = window.setTimeout(async () => {
             setSaving(true);
             try {
@@ -115,27 +119,29 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
                     rows: LessonRow[];
                     curriculum_level: string | null;
                 };
-                await saveLessonPlan(
+                const result = await saveLessonPlan(
                     sessionId,
                     classId,
                     week,
                     snapshot.rows,
                     snapshot.curriculum_level,
+                    revision.current,
                 );
-                if (active.current) {
+                if (generation.current === saveGeneration) {
+                    revision.current = result.plan.revision;
                     setSavedContent(content);
                     setMissing(false);
                 }
             } catch (e) {
                 // A failure for content that has since been edited is stale:
                 // leave the error unset so the newest content is saved next.
-                if (active.current && latestContent.current === content) {
+                if (generation.current === saveGeneration && latestContent.current === content) {
                     setError(e instanceof Error
                         ? e.message
                         : "Autosave failed.");
                 }
             } finally {
-                if (active.current) setSaving(false);
+                if (generation.current === saveGeneration) setSaving(false);
             }
         }, 100);
         return () => window.clearTimeout(timer);

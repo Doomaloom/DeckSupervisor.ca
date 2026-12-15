@@ -2,7 +2,7 @@ import type { LessonPlan } from "../serverApi";
 import { getStorageScope, onStorageScopeChanged } from "../storage/storageScope";
 import { registerIdentitySweeper } from "../../state/identityCleanup";
 
-type PlanResponse = { plan: LessonPlan | null };
+type PlanResponse = { plan: LessonPlan | null; revision?: number };
 type Entry = {
     value?: PlanResponse;
     expiresAt: number;

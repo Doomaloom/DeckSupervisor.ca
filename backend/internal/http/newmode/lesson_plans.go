@@ -1,0 +1,93 @@
+package newmode
+
+import (
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"strconv"
+	"time"
+
+	"cob-aquatics/internal/authz"
+	"cob-aquatics/internal/curriculum"
+	"cob-aquatics/internal/http/routeparams"
+	"cob-aquatics/internal/lessonplan"
+	"github.com/gorilla/mux"
+)
+
+const lessonPlanPath = "/api/instructor/sessions/{sessionId}/classes/{classId}/plans/{week}"
+
+var lessonUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+func (s *server) registerLessonPlans(r *mux.Router) {
+	found := false
+	_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
+		if path, err := route.GetPathTemplate(); err == nil && path == lessonPlanPath {
+			route.HandlerFunc(s.lessonPlan)
+			found = true
+		}
+		return nil
+	})
+	if !found {
+		r.HandleFunc(lessonPlanPath, s.lessonPlan).Methods("GET", "PUT")
+	}
+}
+
+func (s *server) lessonPlan(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	session, class, week := routeparams.Param(r, "sessionId"), routeparams.Param(r, "classId"), routeparams.Param(r, "week")
+	date, err := time.Parse("2006-01-02", week)
+	if !lessonUUID.MatchString(session) || !lessonUUID.MatchString(class) || err != nil || date.Format("2006-01-02") != week {
+		fail(w, authz.ErrInvalid)
+		return
+	}
+	args := map[string]any{"p_session": session, "p_class": class, "p_week": week}
+	rpc := "read_lesson_plan"
+	if r.Method == http.MethodPut {
+		var body struct {
+			Rows            []lessonplan.Row `json:"rows"`
+			CurriculumLevel *string          `json:"curriculum_level"`
+		}
+		if !decodeLimit(w, r, &body, false, 3<<20) {
+			return
+		}
+		if body.Rows == nil || len(body.Rows) > 200 || (body.CurriculumLevel != nil && !curriculum.SupportsLevel(*body.CurriculumLevel)) {
+			fail(w, authz.ErrInvalid)
+			return
+		}
+		for _, row := range body.Rows {
+			if lessonplan.RowError(row) != "" {
+				fail(w, authz.ErrInvalid)
+				return
+			}
+		}
+		revision, err := strconv.Atoi(r.Header.Get("X-Lesson-Plan-Revision"))
+		if err != nil || revision < 0 {
+			fail(w, authz.ErrInvalid)
+			return
+		}
+		args["p_rows"], args["p_curriculum_level"], args["p_expected_revision"] = body.Rows, body.CurriculumLevel, revision
+		rpc = "write_lesson_plan"
+	} else if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	var plan json.RawMessage
+	if err := c.RPC(r.Context(), rpc, args, &plan); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	if len(plan) == 0 || string(plan) == "null" {
+		plan = json.RawMessage("null")
+	}
+	ok(w, http.StatusOK, map[string]any{"plan": plan, "revision": func() int {
+		var p struct {
+			Revision int `json:"revision"`
+		}
+		_ = json.Unmarshal(plan, &p)
+		return p.Revision
+	}()})
+}

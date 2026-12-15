@@ -135,7 +135,7 @@ var Routes = map[string]RouteInfo{
 	"/api/device-shares/redeem":         {Stub, false},
 	"/api/device-shares/{id}/close":     {Stub, false},
 	"/api/device-shares/{id}/heartbeat": {Stub, false},
-	"/api/instructor/sessions/{sessionId}/classes/{classId}/plans/{week}": {Stub, false},
+	"/api/instructor/sessions/{sessionId}/classes/{classId}/plans/{week}": {Replaced, true},
 	"/api/report-cards/sync":                        {Stub, false},
 	"/api/report-cards/totals":                      {Stub, false},
 	"/api/request-assignments":                      {Replaced, true},
