@@ -17,3 +17,10 @@ it('blocks a different change while the first result is unknown', async () => {
     await expect(write.send([operation], async () => { throw new Error('network'); })).rejects.toThrow();
     await expect(write.send([{ ...operation, payload: { status: 'absent' } }], async () => ({ receipts: [] }))).rejects.toThrow('unknown result');
 });
+
+it('does not accept duplicate or unknown receipt IDs as a complete answer', async () => {
+    const { receiptsMatch } = await import('./uncertainWrite');
+    const ops = [{ operationId: 'a' }, { operationId: 'b' }] as ResultOperation[];
+    expect(receiptsMatch(ops, [{ operationId: 'a', status: 'accepted', revision: 1 }, { operationId: 'a', status: 'accepted', revision: 1 }])).toBe(false);
+    expect(receiptsMatch(ops, [{ operationId: 'a', status: 'accepted', revision: 1 }, { operationId: 'c', status: 'accepted', revision: 1 }])).toBe(false);
+});
