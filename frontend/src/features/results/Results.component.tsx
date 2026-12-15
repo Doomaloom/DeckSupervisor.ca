@@ -1,6 +1,7 @@
 import {acceptedProgress} from './progress';
 import {errorMessage,OutcomeRefused} from './resultsErrors';
 import {resultsByClass} from './resultsByClass';
+import {UncertainResultWrite} from './uncertainWrite';
 import {usePhone} from './usePhone';
 import type {PrintFor,ClassView} from './resultsTypes';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -58,7 +59,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  // Guards of every read below (account, role, session, dataset, assignment, class): see state/api/resultsReads.ts. Holds no data.
  const guardRef=useRef<ResultsReadGuard|null>(null);if(!guardRef.current)guardRef.current=new ResultsReadGuard({supervisor,sessionId:session.id},ownClassIds);
  const guard=guardRef.current;guard.configure({supervisor,sessionId:session.id},ownClassIds);
- const privateEpoch=useRef(0);
+ const privateEpoch=useRef(0);const uncertainWrite=useRef(new UncertainResultWrite());
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
  function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
  async function refresh(ticket=guard.begin()){
@@ -112,7 +113,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   return out;
  },[registry,records,identities]);
  const swimmersFor=(c:ClassView):ClassCardSwimmer[]=>byName(c.course.swimmers,s=>s.enrollmentId).map(s=>({enrollmentId:s.enrollmentId,name:nameFor(s.enrollmentId),active:s.active!==false,present:attendanceTotals.get(s.enrollmentId)?.present??0,absent:attendanceTotals.get(s.enrollmentId)?.absent??0,mastered:[...(progress.get(s.enrollmentId)?.values()??[])].filter(n=>n>=3).length,hasMarks:markedSwimmers.has(`${c.course.classId}:${s.enrollmentId}`),unmarkable:!canMark(s.enrollmentId),noCard:noCardReason(s.enrollmentId),outcome:describeOutcome(outcomeOf(records,s.enrollmentId)),attendance:date=>attendanceFor(s.enrollmentId,date)}));
- async function submit(operation:api.ResultOperation,message?:boolean){const receipt=(await api.submitResult(session.id,operation)).receipts[0];if(!receipt||!['accepted','already_accepted','pending_review'].includes(receipt.status))throw new Error(receipt?.reason||'Correction rejected');if(message!==false)setNotice(receipt.status==='pending_review'?'Correction requires supervisor review.':'Saved as a new revision.');return receipt.status;}
+ async function submit(operation:api.ResultOperation,message?:boolean){const receipt=(await (newMode?uncertainWrite.current.send([operation],ops=>api.submitResults(session.id,ops)):api.submitResult(session.id,operation))).receipts[0];if(!receipt||!['accepted','already_accepted','pending_review'].includes(receipt.status))throw new Error(receipt?.reason||'Correction rejected');if(message!==false)setNotice(receipt.status==='pending_review'?'Correction requires supervisor review.':'Saved as a new revision.');return receipt.status;}
  async function correction(record:api.ResultRecord,payload:api.ResultPayload,action:'upsert'|'delete'='upsert'){
   const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=record;
   await submit({...old,operationId:crypto.randomUUID(),baseRevision:revision,action,payload});
@@ -160,7 +161,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   else operation={operationId:crypto.randomUUID(),sessionId:session.id,datasetId:reg.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}};
   const ticket=guard.beginClass(course.classId,reg.datasetId);
   let receipt:api.ResultReceipt|undefined;
-  try{receipt=(await api.submitResult(session.id,operation)).receipts[0];}
+  try{receipt=(await (newMode?uncertainWrite.current.send([operation],ops=>api.submitResults(session.id,ops)):api.submitResult(session.id,operation))).receipts[0];}
   catch(e){if(e instanceof api.ResultRequestError&&e.status===409)await refreshClass(course.classId).catch(()=>{});throw e;}
   if(receipt?.status==='pending_review'){await refreshClass(course.classId).catch(()=>{});return 'review';}
   if(!receipt||!['accepted','already_accepted'].includes(receipt.status)){await refreshClass(course.classId).catch(()=>{});throw new Error(receipt?.reason==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:receipt?.reason==='unauthorized_or_invalid'?'not allowed or no longer valid':receipt?.reason||'Attendance was not saved');}
@@ -275,8 +276,8 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   const fine=['accepted','already_accepted','pending_review'];
   let receipts:api.ResultReceipt[];
   // A 409 is reloaded by run(); any other failure may still have saved part of the request, so show what is really saved.
-  try{receipts=(await api.submitResults(session.id,plan.operations)).receipts;}
-  catch(e){if(!(e instanceof api.ResultRequestError&&e.status===409))await refreshClass(classId).catch(()=>{});throw e;}
+  try{receipts=(await (newMode?uncertainWrite.current.send(plan.operations,ops=>api.submitResults(session.id,ops)):api.submitResults(session.id,plan.operations))).receipts;}
+  catch(e){if(!newMode&&!(e instanceof api.ResultRequestError&&e.status===409))await refreshClass(classId).catch(()=>{});throw e;}
   await refreshClass(classId);
   const refused=receipts.filter(r=>!fine.includes(r.status));
   // Only the override refused (not an outage): say so plainly; the popup puts the override back to what is saved.
