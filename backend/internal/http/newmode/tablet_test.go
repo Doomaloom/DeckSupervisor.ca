@@ -41,7 +41,7 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 			io.WriteString(w, `{"id":"`+account+`"}`)
 		case "/rest/v1/handoffs":
 			if strings.Contains(r.URL.RawQuery, "recipient_account_id") {
-				io.WriteString(w, `[{"recipient_account_id":"`+account+`"}]`)
+				io.WriteString(w, `[{"recipient_account_id":"`+account+`","kind":"device_package"}]`)
 			} else {
 				io.WriteString(w, `[{"id":"`+handoff+`","session_id":"`+session+`","created_at":"`+now.Format(time.RFC3339)+`","expires_at":"`+now.Add(time.Minute).Format(time.RFC3339)+`","content_stored_at":"`+now.Format(time.RFC3339)+`"}]`)
 			}
@@ -51,7 +51,7 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 			io.WriteString(w, `null`)
 		case "/rest/v1/rpc/result_registry":
 			io.WriteString(w, `{"datasetId":"dataset","courses":[{"sourceId":"course","classId":"`+class+`","instructorId":"00000000-0000-4000-8000-000000000499","lessonDates":["2026-10-05"],"swimmers":[{"sourceId":"student","enrollmentId":"00000000-0000-4000-8000-000000000498","active":true,"matchKeys":["secret-hmac"]}]}]}`)
-		case "/rest/v1/rpc/approve_tablet_handoff":
+		case "/rest/v1/rpc/preview_tablet_handoff", "/rest/v1/rpc/approve_tablet_handoff":
 			io.WriteString(w, `{"handoff_id":"`+handoff+`","content_key":"`+base64.StdEncoding.EncodeToString(key)+`","ciphertext":"`+base64.StdEncoding.EncodeToString(ct)+`","grant":{"expiresAt":"2027-01-01T00:00:00Z"}}`)
 		default:
 			t.Errorf("unexpected %s", r.URL.Path)

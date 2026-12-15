@@ -109,7 +109,7 @@ func TestD1TabletRestartRetry(t *testing.T) {
 		Ref string `json:"ref"`
 		Key string `json:"content_key"`
 	}
-	_ = json.Unmarshal([]byte(call(sup, "POST", "handoffs", map[string]any{"session_id": sid, "class_ids": []string{class}, "recipient_account_id": W.accounts["pt1"], "field_scope": "roster_names"}, 201)), &h)
+	_ = json.Unmarshal([]byte(call(sup, "POST", "handoffs", map[string]any{"session_id": sid, "class_ids": []string{class}, "recipient_account_id": W.accounts["pt1"], "field_scope": "roster_names", "kind": "device_package"}, 201)), &h)
 	key, e := base64.StdEncoding.DecodeString(h.Key)
 	if e != nil {
 		t.Fatal(e)

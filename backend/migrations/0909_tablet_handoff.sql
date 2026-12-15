@@ -115,7 +115,7 @@ begin
  if not app_private.result_is_service() or p_recipient is null or p_handoff is null or p_ref is null or p_ref !~ '^[0-9a-f]{64}$' or jsonb_typeof(p_body) is distinct from 'object' then perform app_private.deny(); end if;
  perform pg_catalog.set_config('request.jwt.claims', jsonb_build_object('sub',p_recipient::text,'role','authenticated')::text, true);
  select * into h from public.handoffs where ref_hash=pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p_ref,'UTF8')),'hex');
- if not found or h.id is distinct from p_handoff or h.recipient_account_id is distinct from auth.uid() then perform app_private.deny(); end if;
+ if not found or h.kind <> 'device_package' or h.id is distinct from p_handoff or h.recipient_account_id is distinct from auth.uid() then perform app_private.deny(); end if;
  select array_agg(class_id order by class_id) into classes from public.handoff_classes where handoff_id=h.id;
  if classes is null or jsonb_typeof(p_body->'courses') is distinct from 'array' then perform app_private.deny(); end if;
  select array_agg(distinct app_private.uuid_or_null(x->>'classId') order by app_private.uuid_or_null(x->>'classId')) into body_classes from jsonb_array_elements(p_body->'courses') x;
@@ -124,7 +124,7 @@ begin
  -- Results writers acquire session/chain locks before touching handoff rows.
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(h.session_id::text,0));
  perform app_private.result_lock_chain(h.session_id,classes,array[h.sender_account_id,h.recipient_account_id]);
- select * into claim from public.claim_handoff(p_ref);
+ select * into claim from app_private.claim_device_handoff(p_ref);
  if claim.handoff_id is distinct from h.id then perform app_private.deny(); end if;
  ct := public.read_handoff_content(h.id);
  grant_info := app_private.tablet_mint_bound(h.session_id,h.sender_account_id,body);

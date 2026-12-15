@@ -181,6 +181,7 @@ type CreateHandoffInput struct {
 	ClassIDs           []string    `json:"class_ids"`
 	RecipientAccountID string      `json:"recipient_account_id"`
 	FieldScope         Opt[string] `json:"field_scope"`
+	Kind               Opt[string] `json:"kind"`
 }
 
 // CreatedHandoff is the response of POST /api/handoffs.
@@ -208,12 +209,25 @@ func PrepareAndIssueHandoff(ctx context.Context, c Caller, in CreateHandoffInput
 		}
 	}
 
+	rpc := "prepare_handoff"
+	if in.Kind.Set {
+		if in.Kind.Val == nil {
+			return nil, ErrInvalid
+		}
+		switch *in.Kind.Val {
+		case "names":
+		case "device_package":
+			rpc = "prepare_device_handoff"
+		default:
+			return nil, ErrInvalid
+		}
+	}
 	var prepRows []struct {
 		HandoffID string `json:"handoff_id"`
 		Ref       string `json:"ref"`
 		ExpiresAt string `json:"expires_at"`
 	}
-	if err := c.RPC(ctx, "prepare_handoff", map[string]any{
+	if err := c.RPC(ctx, rpc, map[string]any{
 		"p_session":   in.SessionID,
 		"p_class_ids": in.ClassIDs,
 		"p_recipient": in.RecipientAccountID,
