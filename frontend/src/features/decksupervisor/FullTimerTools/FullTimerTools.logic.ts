@@ -1,14 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 
+import { useAuth } from "../../../app/AuthContext";
+
 import { useCurrentTeam } from "../../../app/useCurrentTeam";
 
 import { createTermKey, formatTermLabel, useCurrentTerm, } from "../../../app/useCurrentTerm";
 
+import {
+    buildCsvHeaderIndex,
+    getCsvHeaderValue,
+    hasAnyCsvHeader,
+    parseCsvText,
+} from "../../../shared/csv/csvUtils";
+
 import { getYearFromDate } from "../../../shared/session/sessionLabels";
+
+import { managesSwimming } from "../../../state/api/accountCapabilities";
 
 import { isSupersededRead, loadTeamSessions } from "../../../state/api/sessionsLoader";
 
 import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
+
+import {
+    type SchematicMakerClassInputV2,
+    schematicMakerV2Api,
+} from "../../../lib/api/schematicsV2";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
@@ -42,7 +58,83 @@ function toTitleCase(value: string) {
     }
     return value.slice(0, 1).toUpperCase() + value.slice(1).toLowerCase();
 }
+function useOptionalAuth() {
+    try {
+        return useAuth();
+    } catch {
+        return null;
+    }
+}
+
+function parseNonNegativeIntOrZero(value: string): number {
+    const parsed = Number.parseInt(value.trim(), 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export function parseSchematicMakerCsv(text: string): SchematicMakerClassInputV2[] {
+    const rows = parseCsvText(text);
+    if (rows.length === 0) {
+        throw new Error("The schematic maker CSV is empty.");
+    }
+    const headerIndex = buildCsvHeaderIndex(rows[0]);
+    const requiredGroups: Array<[string, string[]]> = [
+        ["GroupName", ["GroupName", "label", "ServiceName", "ActivityName"]],
+        ["ID", ["ID", "code", "CourseCode"]],
+        ["MainFacility", ["MainFacility", "location", "Facility"]],
+        ["Day", ["Day", "DayOfTheWeek"]],
+        ["Starts", ["Starts", "start"]],
+        ["Ends", ["Ends", "end"]],
+    ];
+    const missing = requiredGroups
+        .filter(([, aliases]) => !hasAnyCsvHeader(headerIndex, aliases))
+        .map(([label]) => label);
+    if (missing.length > 0) {
+        throw new Error(`Missing required columns: ${missing.join(", ")}`);
+    }
+
+    const classes: SchematicMakerClassInputV2[] = [];
+    for (let index = 1; index < rows.length; index += 1) {
+        const row = rows[index];
+        if (row.every((cell) => cell.trim() === "")) {
+            continue;
+        }
+        classes.push({
+            code: getCsvHeaderValue(row, headerIndex, ["ID", "code", "CourseCode"]),
+            label: getCsvHeaderValue(row, headerIndex, [
+                "GroupName",
+                "label",
+                "ServiceName",
+                "ActivityName",
+            ]),
+            location: getCsvHeaderValue(row, headerIndex, [
+                "MainFacility",
+                "location",
+                "Facility",
+            ]),
+            start: getCsvHeaderValue(row, headerIndex, ["Starts", "start"]),
+            end: getCsvHeaderValue(row, headerIndex, ["Ends", "end"]),
+            capacity: parseNonNegativeIntOrZero(
+                getCsvHeaderValue(row, headerIndex, ["Max", "capacity", "MaximumCapacity"]),
+            ),
+            registered: parseNonNegativeIntOrZero(
+                getCsvHeaderValue(row, headerIndex, ["RegTotal", "registered", "Booked"]),
+            ),
+        });
+    }
+    if (classes.length === 0) {
+        throw new Error("No class rows found in CSV.");
+    }
+    return classes;
+}
+
 export function useFullTimerToolsLogic() {
+    const auth = useOptionalAuth();
+    const capabilities = auth?.capabilities;
+    const isV2 = capabilities !== undefined;
+    const canUseFullTimerTools =
+        !isV2 ||
+        managesSwimming(capabilities) ||
+        Boolean(auth?.workflowCapabilities?.supervisor);
     const {
         teams,
         currentTeam,
@@ -214,6 +306,13 @@ export function useFullTimerToolsLogic() {
     };
 
     const handleGenerate = async () => {
+        if (!canUseFullTimerTools) {
+            showAppNotice(
+                "Full-Timer Tools are restricted to supervisors and swimming programmers.",
+                "error",
+            );
+            return;
+        }
         if (!selectedFile) {
             showAppNotice(
                 "Please upload the schematic maker CSV file.",
@@ -224,27 +323,37 @@ export function useFullTimerToolsLogic() {
 
         setIsGenerating(true);
         try {
-            const formData = new FormData();
-            formData.append("csv_file", selectedFile);
+            let blob: Blob;
+            let filename: string;
+            if (isV2) {
+                const csvText = await selectedFile.text();
+                const classes = parseSchematicMakerCsv(csvText);
+                const result = await schematicMakerV2Api.generate(classes);
+                blob = result.blob;
+                filename = result.filename;
+            } else {
+                const formData = new FormData();
+                formData.append("csv_file", selectedFile);
 
-            const response = await fetch("/api/schematic-maker", {
-                method: "POST",
-                body: formData,
-            });
+                const response = await fetch("/api/schematic-maker", {
+                    method: "POST",
+                    body: formData,
+                });
 
-            if (!response.ok) {
-                const message = await response.text();
-                throw new Error(
-                    message || "Failed to generate schematic maker workbook.",
-                );
+                if (!response.ok) {
+                    const message = await response.text();
+                    throw new Error(
+                        message || "Failed to generate schematic maker workbook.",
+                    );
+                }
+
+                blob = await response.blob();
+                const contentDisposition =
+                    response.headers.get("Content-Disposition") ??
+                    "";
+                const match = /filename="?([^";]+)"?/i.exec(contentDisposition);
+                filename = match?.[1] ?? "schematic-maker-output.zip";
             }
-
-            const blob = await response.blob();
-            const contentDisposition =
-                response.headers.get("Content-Disposition") ??
-                "";
-            const match = /filename=\"?([^\";]+)\"?/i.exec(contentDisposition);
-            const filename = match?.[1] ?? "schematic-maker-output.zip";
 
             const blobUrl = window.URL.createObjectURL(blob);
             const link = document.createElement("a");
@@ -268,6 +377,8 @@ export function useFullTimerToolsLogic() {
 
     return {
         view: "ready" as const,
+        isV2,
+        canUseFullTimerTools,
         currentTeamId,
         setCurrentTeamId,
         clearCurrentTerm,

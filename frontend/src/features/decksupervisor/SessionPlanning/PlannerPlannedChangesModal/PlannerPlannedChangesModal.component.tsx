@@ -8,6 +8,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
         return null;
     }
     const {
+        canManageCallRecords,
         onClose,
         groups,
         dataset,
@@ -130,13 +131,15 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                                 <p className="font-semibold">
                                                     {participant.name}
                                                 </p>
-                                                <p className="text-sm text-secondary/70">
-                                                    {participant.phone ||
-                                                        "No phone"}{" "}
-                                                    {participant.email
-                                                        ? `• ${participant.email}`
-                                                        : ""}
-                                                </p>
+                                                {canManageCallRecords ? (
+                                                    <p className="text-sm text-secondary/70">
+                                                        {participant.phone ||
+                                                            "No phone"}{" "}
+                                                        {participant.email
+                                                            ? `• ${participant.email}`
+                                                            : ""}
+                                                    </p>
+                                                ) : null}
                                             </div>
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <span className="rounded-full border border-secondary/20 bg-bg px-3 py-1 text-sm font-semibold">
@@ -144,56 +147,60 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                                         callRecord.status
                                                     ]}
                                                 </span>
-                                                <button
-                                                    type="button"
-                                                    className="rounded-2xl border border-secondary/20 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-secondary/5 max-lg:min-h-11"
-                                                    onClick={() =>
-                                                        onOpenEmailDraft(
-                                                            participant,
-                                                            group.plannerClass,
-                                                            callRecord,
-                                                        )}
-                                                >
-                                                    Email Draft
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${callRecord.emailSentAt
-                                                        ? "bg-sky-100 text-sky-900"
-                                                        : "border border-secondary/20 bg-bg text-secondary"
-                                                        }`}
-                                                    onClick={() =>
-                                                        void onToggleEmailSent(
-                                                            participant.id,
-                                                            !Boolean(
-                                                                callRecord
-                                                                    .emailSentAt,
-                                                            ),
-                                                        )}
-                                                >
-                                                    {callRecord.emailSentAt
-                                                        ? "Email Sent"
-                                                        : "Mark Email Sent"}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${callRecord.completedAt
-                                                        ? "bg-emerald-100 text-emerald-900"
-                                                        : "bg-primary text-accent"
-                                                        }`}
-                                                    onClick={() =>
-                                                        void onToggleComplete(
-                                                            participant.id,
-                                                            !Boolean(
-                                                                callRecord
-                                                                    .completedAt,
-                                                            ),
-                                                        )}
-                                                >
-                                                    {callRecord.completedAt
-                                                        ? "Complete"
-                                                        : "Mark Complete"}
-                                                </button>
+                                                {canManageCallRecords ? (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="rounded-2xl border border-secondary/20 bg-bg px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-secondary/5 max-lg:min-h-11"
+                                                            onClick={() =>
+                                                                onOpenEmailDraft(
+                                                                    participant,
+                                                                    group.plannerClass,
+                                                                    callRecord,
+                                                                )}
+                                                        >
+                                                            Email Draft
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${callRecord.emailSentAt
+                                                                ? "bg-sky-100 text-sky-900"
+                                                                : "border border-secondary/20 bg-bg text-secondary"
+                                                                }`}
+                                                            onClick={() =>
+                                                                void onToggleEmailSent(
+                                                                    participant.id,
+                                                                    !Boolean(
+                                                                        callRecord
+                                                                            .emailSentAt,
+                                                                    ),
+                                                                )}
+                                                        >
+                                                            {callRecord.emailSentAt
+                                                                ? "Email Sent"
+                                                                : "Mark Email Sent"}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${callRecord.completedAt
+                                                                ? "bg-emerald-100 text-emerald-900"
+                                                                : "bg-primary text-accent"
+                                                                }`}
+                                                            onClick={() =>
+                                                                void onToggleComplete(
+                                                                    participant.id,
+                                                                    !Boolean(
+                                                                        callRecord
+                                                                            .completedAt,
+                                                                    ),
+                                                                )}
+                                                        >
+                                                            {callRecord.completedAt
+                                                                ? "Complete"
+                                                                : "Mark Complete"}
+                                                        </button>
+                                                    </>
+                                                ) : null}
                                             </div>
                                         </div>
 
@@ -233,7 +240,8 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                             )
                                             : null}
 
-                                        {callRecord.status ===
+                                        {canManageCallRecords &&
+                                        callRecord.status ===
                                             "accepted_alternative"
                                             ? (
                                                 <div className="mt-3 rounded-2xl border border-secondary/20 bg-bg p-4">

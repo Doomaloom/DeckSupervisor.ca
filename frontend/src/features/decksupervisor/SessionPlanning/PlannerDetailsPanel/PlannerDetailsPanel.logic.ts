@@ -9,6 +9,7 @@ import { dayNames } from "../utils/plannerPresentation";
 export type PlannerDetailsPanelProps = {
     alternatives: PlannerAlternativeGroups;
     bookedParticipants: PlannerParticipant[];
+    canManageCallRecords?: boolean;
     dataset: PlannerDataset | null;
     isInfoPanelOpen: boolean;
     selectedClass: PlannerClass | null;
@@ -54,6 +55,7 @@ export function userenderAlternativeSectionLogic(title: string, options: Planner
 export function usePlannerDetailsPanelLogic({
     alternatives,
     bookedParticipants,
+    canManageCallRecords = true,
     dataset,
     isInfoPanelOpen,
     selectedClass,
@@ -85,6 +87,7 @@ export function usePlannerDetailsPanelLogic({
     ];
     return {
         view: "ready" as const,
+        canManageCallRecords,
         selectedClass,
         dataset,
         setIsInfoPanelOpen,

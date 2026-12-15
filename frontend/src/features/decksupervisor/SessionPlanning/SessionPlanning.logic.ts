@@ -2,11 +2,39 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useLocation, useNavigate } from "react-router-dom";
 
+import { useAuth } from "../../../app/AuthContext";
+
+import { managesSwimming } from "../../../state/api/accountCapabilities";
+
 import type { PlannerCallRecordUpdate, PlannerCallStatus, PlannerClass, PlannerClassStatus, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord, PlannerShareSession } from "../../../types/planner";
 
-import { applyPlannerSaveState, buildPlannerSaveState, getPlannerMoveTargetLabel, loadPlannerDataset, mergePlannerDatasets, parsePlannerSaveState, plannerSaveStateToSharePayload, plannerSaveStateToText, savePlannerDataset, updatePlannerCallRecord, updatePlannerClassLanes, updatePlannerClassMetadata, updatePlannerClassMove, updatePlannerClassStatus, } from "./planner";
+import {
+    analyzeSessionPlannerCsvFiles,
+    applyPlannerSaveState,
+    buildPlannerSaveState,
+    getPlannerMoveTargetLabel,
+    loadPlannerDataset,
+    mergePlannerDatasets,
+    mergePlannerDatasetsV2,
+    parsePlannerSaveState,
+    plannerSaveStateToSharePayload,
+    plannerSaveStateToText,
+    savePlannerDataset,
+    updatePlannerCallRecord,
+    updatePlannerClassLanes,
+    updatePlannerClassMetadata,
+    updatePlannerClassMove,
+    updatePlannerClassStatus,
+} from "./planner";
+
+import {
+    plannerSharesV2Api,
+    type PlannerShareV2MutationResponse,
+} from "../../../lib/api/plannerV2";
 
 import { applyPlannerShareSaveState, fetchSessionPlannerAnalyze, updatePlannerShareCallRecord, updatePlannerShareClassLanes, updatePlannerShareClassMetadata, updatePlannerShareClassMove, updatePlannerShareClassStatus, } from "../../../lib/serverApi";
+
+import { isConflictError } from "../session-management/utils/swimmingSessions";
 
 import { usePlannerShareSession } from "./hooks/usePlannerShareSession";
 
@@ -14,9 +42,24 @@ import { usePlannerViewModel } from "./hooks/usePlannerViewModel";
 
 import { openPlannerEmailDraft } from "./utils/plannerEmailDraft";
 
+function useOptionalAuth() {
+    try {
+        return useAuth();
+    } catch {
+        return null;
+    }
+}
+
 export function useSessionPlanningLogic() {
     const navigate = useNavigate();
     const location = useLocation();
+    const auth = useOptionalAuth();
+    const capabilities = auth?.capabilities;
+    const isV2 = capabilities !== undefined;
+    const canManageCallRecords =
+        !isV2 ||
+        managesSwimming(capabilities) ||
+        Boolean(auth?.workflowCapabilities?.supervisor);
 
     const [dataset, setDataset] = useState<PlannerDataset | null>(null);
     const [error, setError] = useState("");
@@ -33,14 +76,21 @@ export function useSessionPlanningLogic() {
 
     const {
         applySharedSession,
+        applySharedV2Response,
         captureShareGeneration,
         runSharedWrite,
+        currentShareVersion,
         isPopout,
         isSharedMode,
         isShareHost,
         isSharingBusy,
+        shareConflict,
+        markShareConflict,
+        syncSharedPlanner,
         joinSharedPlanner,
         leaveSharedPlannerSession,
+        shareAllowedAccountIds,
+        setShareAllowedAccountIds,
         shareCode,
         shareDisplayName,
         shareLocationOverrides,
@@ -64,6 +114,7 @@ export function useSessionPlanningLogic() {
         setDataset,
         setError,
         loadLocalDataset: loadPlannerDataset,
+        capabilities,
     });
 
     useEffect(() => {
@@ -108,12 +159,19 @@ export function useSessionPlanningLogic() {
     ) => {
         try {
             setStatusMessage("Analyzing activity summary and roster...");
-            const response = await fetchSessionPlannerAnalyze(
-                activitySummaryFile,
-                rosterFile,
-            );
+            const response = isV2
+                ? await analyzeSessionPlannerCsvFiles(
+                    activitySummaryFile,
+                    rosterFile,
+                )
+                : await fetchSessionPlannerAnalyze(
+                    activitySummaryFile,
+                    rosterFile,
+                );
             const nextDataset = mergeWithCurrent && dataset
-                ? mergePlannerDatasets(dataset, response.dataset)
+                ? (isV2
+                    ? mergePlannerDatasetsV2(dataset, response.dataset)
+                    : mergePlannerDatasets(dataset, response.dataset))
                 : response.dataset;
             persistLocalDataset(nextDataset);
             setError("");
@@ -138,7 +196,9 @@ export function useSessionPlanningLogic() {
     };
 
     const applySharedMutation = async (
-        task: () => Promise<{ session: PlannerShareSession }>,
+        task: () => Promise<
+            { session: PlannerShareSession } | PlannerShareV2MutationResponse
+        >,
         fallbackError: string,
     ) => {
         try {
@@ -146,10 +206,21 @@ export function useSessionPlanningLogic() {
             if (!outcome.applied) {
                 return;
             }
-            applySharedSession(outcome.value.session);
+            if ("session" in outcome.value) {
+                applySharedSession(outcome.value.session);
+            } else {
+                applySharedV2Response(outcome.value);
+            }
             setError("");
             setStatusMessage("");
         } catch (mutationError) {
+            if (isV2 && isConflictError(mutationError)) {
+                markShareConflict();
+                setError(
+                    "Shared planner changed elsewhere (409). Sync latest changes and try again.",
+                );
+                return;
+            }
             setError(
                 mutationError instanceof Error
                     ? mutationError.message
@@ -168,11 +239,18 @@ export function useSessionPlanningLogic() {
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
                 () =>
-                    updatePlannerShareClassStatus(shareCode, {
-                        participantId: shareParticipantId,
-                        classKey,
-                        status,
-                    }),
+                    isV2
+                        ? plannerSharesV2Api.classStatus(shareCode, {
+                            participantId: shareParticipantId,
+                            version: currentShareVersion,
+                            classKey,
+                            status,
+                        })
+                        : updatePlannerShareClassStatus(shareCode, {
+                            participantId: shareParticipantId,
+                            classKey,
+                            status,
+                        }),
                 "Failed to update class status.",
             );
             return;
@@ -191,10 +269,16 @@ export function useSessionPlanningLogic() {
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
                 () =>
-                    updatePlannerShareClassLanes(shareCode, {
-                        participantId: shareParticipantId,
-                        classLaneIndexes: laneIndexes,
-                    }),
+                    isV2
+                        ? plannerSharesV2Api.classLanes(shareCode, {
+                            participantId: shareParticipantId,
+                            version: currentShareVersion,
+                            classLaneIndexes: laneIndexes,
+                        })
+                        : updatePlannerShareClassLanes(shareCode, {
+                            participantId: shareParticipantId,
+                            classLaneIndexes: laneIndexes,
+                        }),
                 "Failed to update planner columns.",
             );
             return;
@@ -220,14 +304,24 @@ export function useSessionPlanningLogic() {
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
                 () =>
-                    updatePlannerShareClassMove(shareCode, {
-                        participantId: shareParticipantId,
-                        classKey,
-                        plannedMoveType: update.plannedMoveType ?? "",
-                        plannedMoveTime: update.plannedMoveTime ?? "",
-                        plannedMoveTargetClassKey:
-                            update.plannedMoveTargetClassKey ?? "",
-                    }),
+                    isV2
+                        ? plannerSharesV2Api.classMove(shareCode, {
+                            participantId: shareParticipantId,
+                            version: currentShareVersion,
+                            classKey,
+                            plannedMoveType: update.plannedMoveType ?? "",
+                            plannedMoveTime: update.plannedMoveTime ?? "",
+                            plannedMoveTargetClassKey:
+                                update.plannedMoveTargetClassKey ?? "",
+                        })
+                        : updatePlannerShareClassMove(shareCode, {
+                            participantId: shareParticipantId,
+                            classKey,
+                            plannedMoveType: update.plannedMoveType ?? "",
+                            plannedMoveTime: update.plannedMoveTime ?? "",
+                            plannedMoveTargetClassKey:
+                                update.plannedMoveTargetClassKey ?? "",
+                        }),
                 "Failed to update planned move.",
             );
             return;
@@ -249,11 +343,18 @@ export function useSessionPlanningLogic() {
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
                 () =>
-                    updatePlannerShareClassMetadata(shareCode, {
-                        participantId: shareParticipantId,
-                        classKey,
-                        barcodeCancelledAt: update.barcodeCancelledAt ?? "",
-                    }),
+                    isV2
+                        ? plannerSharesV2Api.classMetadata(shareCode, {
+                            participantId: shareParticipantId,
+                            version: currentShareVersion,
+                            classKey,
+                            barcodeCancelledAt: update.barcodeCancelledAt ?? "",
+                        })
+                        : updatePlannerShareClassMetadata(shareCode, {
+                            participantId: shareParticipantId,
+                            classKey,
+                            barcodeCancelledAt: update.barcodeCancelledAt ?? "",
+                        }),
                 "Failed to update class metadata.",
             );
             return;
@@ -269,17 +370,24 @@ export function useSessionPlanningLogic() {
         participantId: string,
         update: PlannerCallRecordUpdate,
     ) => {
-        if (!dataset) {
+        if (!dataset || !canManageCallRecords) {
             return;
         }
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
                 () =>
-                    updatePlannerShareCallRecord(shareCode, {
-                        participantId: shareParticipantId,
-                        participantRecordId: participantId,
-                        update,
-                    }),
+                    isV2
+                        ? plannerSharesV2Api.callRecord(shareCode, {
+                            participantId: shareParticipantId,
+                            version: currentShareVersion,
+                            participantRecordId: participantId,
+                            update,
+                        })
+                        : updatePlannerShareCallRecord(shareCode, {
+                            participantId: shareParticipantId,
+                            participantRecordId: participantId,
+                            update,
+                        }),
                 "Failed to update call record.",
             );
             return;
@@ -292,6 +400,9 @@ export function useSessionPlanningLogic() {
     };
 
     const startCall = async (participantId: string) => {
+        if (!canManageCallRecords) {
+            return;
+        }
         setCallScriptMode("live");
         setActiveCallParticipantId(participantId);
         await setCallRecord(participantId, { status: "called" });
@@ -391,16 +502,30 @@ export function useSessionPlanningLogic() {
             setSelectedClassKey(importedState.selection.selectedClassKey);
 
             if (shareCode && shareParticipantId) {
-                const outcome = await runSharedWrite(() =>
-                    applyPlannerShareSaveState(shareCode, {
-                        participantId: shareParticipantId,
-                        ...plannerSaveStateToSharePayload(importedState),
-                    })
-                );
-                if (!outcome.applied) {
-                    return;
+                if (isV2) {
+                    const outcome = await runSharedWrite(() =>
+                        plannerSharesV2Api.saveState(shareCode, {
+                            participantId: shareParticipantId,
+                            version: currentShareVersion,
+                            ...plannerSaveStateToSharePayload(importedState),
+                        })
+                    );
+                    if (!outcome.applied) {
+                        return;
+                    }
+                    applySharedV2Response(outcome.value);
+                } else {
+                    const outcome = await runSharedWrite(() =>
+                        applyPlannerShareSaveState(shareCode, {
+                            participantId: shareParticipantId,
+                            ...plannerSaveStateToSharePayload(importedState),
+                        })
+                    );
+                    if (!outcome.applied) {
+                        return;
+                    }
+                    applySharedSession(outcome.value.session);
                 }
-                applySharedSession(outcome.value.session);
             } else {
                 persistLocalDataset(localRestoreResult.dataset);
             }
@@ -425,6 +550,13 @@ export function useSessionPlanningLogic() {
                 return;
             }
             setStatusMessage("");
+            if (isV2 && isConflictError(loadError)) {
+                markShareConflict();
+                setError(
+                    "Shared planner changed elsewhere (409). Sync latest changes and try again.",
+                );
+                return;
+            }
             setError(
                 loadError instanceof Error
                     ? loadError.message
@@ -585,12 +717,18 @@ export function useSessionPlanningLogic() {
 
     return {
         view: "ready" as const,
+        isV2,
+        canManageCallRecords,
         dataset,
         error,
         isPopout,
         isSharedMode,
         isShareHost,
         isSharingBusy,
+        shareConflict,
+        syncSharedPlanner,
+        shareAllowedAccountIds,
+        setShareAllowedAccountIds,
         shareCode,
         shareDisplayName,
         shareLocationOverrides,

@@ -15,6 +15,7 @@ type PlannedChangeGroup = {
 };
 
 export type PlannerPlannedChangesModalProps = {
+    canManageCallRecords?: boolean;
     dataset: PlannerDataset;
     groups: PlannedChangeGroup[];
     onClose: () => void;
@@ -55,6 +56,7 @@ export const statusLabels: Record<PlannerCallStatus, string> = {
     accepted_alternative: "Accepted alternative",
 };
 export function usePlannerPlannedChangesModalLogic({
+    canManageCallRecords = true,
     dataset,
     groups,
     onClose,
@@ -81,6 +83,7 @@ export function usePlannerPlannedChangesModalLogic({
 
     return {
         view: "ready" as const,
+        canManageCallRecords,
         onClose,
         groups,
         dataset,

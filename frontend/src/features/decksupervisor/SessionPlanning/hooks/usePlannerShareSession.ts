@@ -1,9 +1,22 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Location, NavigateFunction } from "react-router-dom";
 import { getStoredItem, removeStoredItem, setStoredItem, } from "../../../../lib/storage/browserStorage";
-import { closePlannerShare, createPlannerShare, fetchPlannerShare, joinPlannerShare, leavePlannerShare, updatePlannerShareDetails, } from "../../../../lib/serverApi";
+import {
+    plannerSharesV2Api,
+    type PlannerShareV2Meta,
+} from "../../../../lib/api/plannerV2";
+import {
+    type AccountCapabilities,
+    closePlannerShare,
+    createPlannerShare,
+    fetchPlannerShare,
+    joinPlannerShare,
+    leavePlannerShare,
+    updatePlannerShareDetails,
+} from "../../../../lib/serverApi";
 import { createRoomSyncCoordinator, getRoomIdentityEpoch, isTransientRoomFailure, readWithHttpStatus, startRoomPoll, subscribeRoomIdentityEpoch } from "../../../../state/api/plannerRoom";
 import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
+import { isConflictError } from "../../session-management/utils/swimmingSessions";
 
 const SHARE_NAME_STORAGE_KEY = "plannerShareDisplayName";
 const SHARE_LOCATION_OVERRIDES_STORAGE_KEY = "plannerShareLocationOverrides";
@@ -17,7 +30,32 @@ type UsePlannerShareSessionArgs = {
     setDataset: (dataset: PlannerDataset | null) => void;
     setError: (error: string) => void;
     loadLocalDataset: () => PlannerDataset | null;
+    capabilities?: AccountCapabilities;
 };
+
+type PlannerShareV2Payload = PlannerShareV2Meta & {
+    version: number;
+    dataset?: PlannerDataset;
+    unchanged?: boolean;
+    participantId?: string;
+};
+
+function isTransientShareV2Failure(error: unknown): boolean {
+    if (isTransientRoomFailure(error)) {
+        return true;
+    }
+    const status = (error as { status?: unknown } | null)?.status;
+    if (typeof status === "number") {
+        return status === 429 || (status >= 500 && status < 600);
+    }
+    if (error instanceof TypeError) {
+        return true;
+    }
+    if (error instanceof Error) {
+        return /network|fetch|timeout|abort|connection/i.test(error.message);
+    }
+    return false;
+}
 
 export function usePlannerShareSession({
     location,
@@ -26,7 +64,9 @@ export function usePlannerShareSession({
     setDataset,
     setError,
     loadLocalDataset,
+    capabilities,
 }: UsePlannerShareSessionArgs) {
+    const isV2 = capabilities !== undefined;
     const searchParams = useMemo(() => new URLSearchParams(location.search), [
         location.search,
     ]);
@@ -45,6 +85,13 @@ export function usePlannerShareSession({
         setParticipant({ code, id });
     };
     const generations = useRef(createRoomSyncCoordinator()).current;
+    const latestVersionRef = useRef(0);
+    const pollTokenRef = useRef(0);
+    const shareSessionRef = useRef<PlannerShareSession | null>(null);
+    shareSessionRef.current = shareSession;
+    const datasetRef = useRef<PlannerDataset | null>(null);
+    datasetRef.current = dataset;
+
     const identityEpoch = useSyncExternalStore(
         subscribeRoomIdentityEpoch,
         getRoomIdentityEpoch,
@@ -55,9 +102,11 @@ export function usePlannerShareSession({
     >({});
     const [sharePhoneNumber, setSharePhoneNumber] = useState("");
     const [shareCcEmail, setShareCcEmail] = useState("");
+    const [shareAllowedAccountIds, setShareAllowedAccountIds] = useState<string[]>([]);
     const [shareNotice, setShareNotice] = useState("");
     const [isReconnecting, setIsReconnecting] = useState(false);
     const [isSharingBusy, setIsSharingBusy] = useState(false);
+    const [shareConflict, setShareConflict] = useState(false);
 
     const isSharedMode = Boolean(
         shareCode && shareParticipantId && shareSession,
@@ -71,12 +120,73 @@ export function usePlannerShareSession({
 
     const applySharedSession = (session: PlannerShareSession) => {
         generations.recordAppliedVersion(session.version);
+        latestVersionRef.current = Math.max(latestVersionRef.current, session.version);
+        setShareConflict(false);
         setShareSession(session);
         setDataset(session.dataset);
         if (session.hostParticipantId !== shareParticipantId) {
             setShareLocationOverrides(session.locationOverrides);
             setSharePhoneNumber(session.callbackPhoneNumber);
             setShareCcEmail(session.ccEmail);
+        }
+    };
+
+    const applySharedV2Response = (
+        response: PlannerShareV2Payload,
+        fallbackCode: string = shareCode,
+        fallbackParticipantId: string = shareParticipantId,
+        isCreator = false,
+    ) => {
+        const previous = shareSessionRef.current;
+        const resolvedDataset = response.dataset ?? previous?.dataset ?? datasetRef.current;
+        if (!resolvedDataset) {
+            return;
+        }
+        const resolvedCode = (response.code ?? previous?.code ?? fallbackCode).trim().toUpperCase();
+        const resolvedSession: PlannerShareSession = {
+            code: resolvedCode,
+            shareUrl:
+                response.shareUrl ??
+                previous?.shareUrl ??
+                `${typeof window !== "undefined" ? window.location.origin : ""}${location.pathname}?share=${encodeURIComponent(resolvedCode)}`,
+            hostParticipantId:
+                response.hostParticipantId ??
+                previous?.hostParticipantId ??
+                (isCreator ? fallbackParticipantId : ""),
+            locationOverrides:
+                response.locationOverrides ??
+                previous?.locationOverrides ??
+                shareLocationOverrides,
+            callbackPhoneNumber:
+                response.callbackPhoneNumber ??
+                previous?.callbackPhoneNumber ??
+                sharePhoneNumber,
+            ccEmail:
+                response.ccEmail ??
+                previous?.ccEmail ??
+                shareCcEmail,
+            expiresAt:
+                response.expiresAt ??
+                previous?.expiresAt ??
+                new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+            participants: response.participants ?? previous?.participants ?? [],
+            dataset: resolvedDataset,
+            version: response.version,
+        };
+        generations.recordAppliedVersion(response.version);
+        latestVersionRef.current = response.version;
+        setShareConflict(false);
+        setShareSession(resolvedSession);
+        if (!response.unchanged && response.dataset) {
+            setDataset(response.dataset);
+        }
+        if (
+            resolvedSession.hostParticipantId &&
+            resolvedSession.hostParticipantId !== fallbackParticipantId
+        ) {
+            setShareLocationOverrides(resolvedSession.locationOverrides);
+            setSharePhoneNumber(resolvedSession.callbackPhoneNumber);
+            setShareCcEmail(resolvedSession.ccEmail);
         }
     };
 
@@ -178,6 +288,9 @@ export function usePlannerShareSession({
     // A new generation for every (room, participant, identity): completions of an older one change nothing.
     useEffect(() => {
         generations.next();
+        latestVersionRef.current = 0;
+        pollTokenRef.current += 1;
+        setShareConflict(false);
     }, [shareCode, shareParticipantId, identityEpoch, generations]);
 
     const seenIdentityEpoch = useRef(identityEpoch);
@@ -192,6 +305,8 @@ export function usePlannerShareSession({
         setShareSession(null);
         setShareNotice("");
         setIsReconnecting(false);
+        setShareConflict(false);
+        latestVersionRef.current = 0;
         if (wasInRoom) {
             setDataset(null);
         }
@@ -201,6 +316,56 @@ export function usePlannerShareSession({
     useEffect(() => {
         if (!shareCode || !shareParticipantId) {
             return;
+        }
+        if (isV2) {
+            return startRoomPoll({
+                read: async () => {
+                    const token = ++pollTokenRef.current;
+                    const response = await readWithHttpStatus(() =>
+                        plannerSharesV2Api.poll(
+                            shareCode,
+                            shareParticipantId,
+                            latestVersionRef.current,
+                        )
+                    );
+                    return { token, response };
+                },
+                versionOf: (entry) => entry.response?.version,
+                epoch: generations.currentEpoch(),
+                isTransientFailure: isTransientShareV2Failure,
+                onResult: ({ token, response }) => {
+                    if (token !== pollTokenRef.current) {
+                        return;
+                    }
+                    if (response.version < latestVersionRef.current) {
+                        return;
+                    }
+                    setIsReconnecting(false);
+                    applySharedV2Response(response, shareCode, shareParticipantId);
+                    setError("");
+                },
+                onFailure: (shareError, { transient }) => {
+                    if (transient) {
+                        setIsReconnecting(true);
+                        const detail = shareError instanceof Error && shareError.message
+                            ? ` (${shareError.message})`
+                            : "";
+                        setError(
+                            `Connection interrupted — reconnecting to shared planner...${detail}`,
+                        );
+                        return;
+                    }
+                    setIsReconnecting(false);
+                    setShareSession(null);
+                    removeStoredItem(shareStorageKey);
+                    setShareParticipantId("");
+                    setError(
+                        shareError instanceof Error
+                            ? shareError.message
+                            : "Failed to load shared planner.",
+                    );
+                },
+            });
         }
         return startRoomPoll({
             read: () => readWithHttpStatus(() => fetchPlannerShare(shareCode, shareParticipantId)),
@@ -234,7 +399,7 @@ export function usePlannerShareSession({
                 );
             },
         });
-    }, [shareCode, shareParticipantId, shareStorageKey, setError]);
+    }, [isV2, shareCode, shareParticipantId, shareStorageKey, setError]);
 
     const syncQueryParams = (nextShareCode: string) => {
         const nextParams = new URLSearchParams(location.search);
@@ -262,6 +427,40 @@ export function usePlannerShareSession({
         const epochAtCall = getRoomIdentityEpoch();
         try {
             const nextDisplayName = shareDisplayName.trim() || "Host";
+            if (isV2) {
+                const response = await plannerSharesV2Api.create({
+                    dataset,
+                    displayName: nextDisplayName,
+                    allowedAccountIds: shareAllowedAccountIds,
+                    locationOverrides: shareLocationOverrides,
+                    callbackPhoneNumber: sharePhoneNumber.trim(),
+                    ccEmail: shareCcEmail.trim(),
+                });
+                if (!isCurrent()) {
+                    if (epochAtCall === getRoomIdentityEpoch()) {
+                        setStoredItem(
+                            `plannerShareParticipant:${response.code}`,
+                            response.participantId,
+                        );
+                    }
+                    return;
+                }
+                setStoredItem(SHARE_NAME_STORAGE_KEY, nextDisplayName);
+                setStoredItem(
+                    `plannerShareParticipant:${response.code}`,
+                    response.participantId,
+                );
+                setShareParticipantId(response.participantId, response.code);
+                applySharedV2Response(
+                    response,
+                    response.code,
+                    response.participantId,
+                    true,
+                );
+                syncQueryParams(response.code);
+                setError("");
+                return;
+            }
             const response = await createPlannerShare({
                 dataset,
                 displayName: nextDisplayName,
@@ -311,6 +510,33 @@ export function usePlannerShareSession({
         const epochAtCall = getRoomIdentityEpoch();
         try {
             const nextDisplayName = shareDisplayName.trim() || "Guest";
+            if (isV2) {
+                const response = await plannerSharesV2Api.join(joiningCode, {
+                    displayName: nextDisplayName,
+                });
+                if (!isCurrent()) {
+                    if (epochAtCall === getRoomIdentityEpoch()) {
+                        setStoredItem(
+                            `plannerShareParticipant:${joiningCode}`,
+                            response.participantId,
+                        );
+                    }
+                    return;
+                }
+                setStoredItem(SHARE_NAME_STORAGE_KEY, nextDisplayName);
+                setStoredItem(
+                    `plannerShareParticipant:${joiningCode}`,
+                    response.participantId,
+                );
+                setShareParticipantId(response.participantId);
+                applySharedV2Response(
+                    response,
+                    joiningCode,
+                    response.participantId,
+                );
+                setError("");
+                return;
+            }
             const response = await joinPlannerShare(joiningCode, {
                 displayName: nextDisplayName,
             });
@@ -355,9 +581,13 @@ export function usePlannerShareSession({
         setIsSharingBusy(true);
         generations.next();
         try {
-            await leavePlannerShare(shareCode, {
-                participantId: shareParticipantId,
-            });
+            if (isV2) {
+                await plannerSharesV2Api.leave(shareCode, shareParticipantId);
+            } else {
+                await leavePlannerShare(shareCode, {
+                    participantId: shareParticipantId,
+                });
+            }
         } catch (shareError) {
             console.error("Failed to leave shared planner", shareError);
         } finally {
@@ -366,6 +596,8 @@ export function usePlannerShareSession({
             setShareSession(null);
             setShareNotice("");
             setIsReconnecting(false);
+            setShareConflict(false);
+            latestVersionRef.current = 0;
             syncQueryParams("");
             setDataset(loadLocalDataset());
             setIsSharingBusy(false);
@@ -379,9 +611,13 @@ export function usePlannerShareSession({
         setIsSharingBusy(true);
         const isCurrent = generations.capture();
         try {
-            await closePlannerShare(shareCode, {
-                participantId: shareParticipantId,
-            });
+            if (isV2) {
+                await plannerSharesV2Api.close(shareCode, shareParticipantId);
+            } else {
+                await closePlannerShare(shareCode, {
+                    participantId: shareParticipantId,
+                });
+            }
             if (!isCurrent()) {
                 return;
             }
@@ -391,6 +627,8 @@ export function usePlannerShareSession({
             setShareSession(null);
             setShareNotice("");
             setIsReconnecting(false);
+            setShareConflict(false);
+            latestVersionRef.current = 0;
             syncQueryParams("");
             setDataset(loadLocalDataset());
         } catch (shareError) {
@@ -416,6 +654,23 @@ export function usePlannerShareSession({
         }
         setIsSharingBusy(true);
         try {
+            if (isV2) {
+                const outcome = await generations.runWrite(() =>
+                    plannerSharesV2Api.details(shareCode, {
+                        participantId: shareParticipantId,
+                        version: shareSession.version ?? latestVersionRef.current,
+                        locationOverrides: shareLocationOverrides,
+                        callbackPhoneNumber: sharePhoneNumber.trim(),
+                        ccEmail: shareCcEmail.trim(),
+                    })
+                );
+                if (!outcome.applied) {
+                    return;
+                }
+                applySharedV2Response(outcome.value, shareCode, shareParticipantId);
+                setError("");
+                return;
+            }
             const outcome = await generations.runWrite(() =>
                 updatePlannerShareDetails(shareCode, {
                     participantId: shareParticipantId,
@@ -430,6 +685,13 @@ export function usePlannerShareSession({
             applySharedSession(outcome.value.session);
             setError("");
         } catch (shareError) {
+            if (isV2 && isConflictError(shareError)) {
+                setShareConflict(true);
+                setError(
+                    "Shared planner changed elsewhere (409). Sync latest changes and try again.",
+                );
+                return;
+            }
             setError(
                 shareError instanceof Error
                     ? shareError.message
@@ -440,17 +702,57 @@ export function usePlannerShareSession({
         }
     };
 
+    const syncSharedPlanner = async () => {
+        if (!isV2 || !shareCode || !shareParticipantId) {
+            return;
+        }
+        setIsSharingBusy(true);
+        const isCurrent = generations.capture();
+        try {
+            const token = ++pollTokenRef.current;
+            const response = await plannerSharesV2Api.poll(
+                shareCode,
+                shareParticipantId,
+                0,
+            );
+            if (!isCurrent() || token !== pollTokenRef.current) {
+                return;
+            }
+            setIsReconnecting(false);
+            applySharedV2Response(response, shareCode, shareParticipantId);
+            setError("");
+        } catch (syncError) {
+            if (!isCurrent()) {
+                return;
+            }
+            setError(
+                syncError instanceof Error
+                    ? syncError.message
+                    : "Failed to sync shared planner.",
+            );
+        } finally {
+            setIsSharingBusy(false);
+        }
+    };
+
     return {
         applySharedSession,
+        applySharedV2Response,
         captureShareGeneration: generations.capture,
         runSharedWrite: generations.runWrite,
+        currentShareVersion: shareSession?.version ?? latestVersionRef.current,
         isPopout,
         isReconnecting,
         isSharedMode,
         isShareHost,
         isSharingBusy,
+        shareConflict,
+        markShareConflict: () => setShareConflict(true),
+        syncSharedPlanner,
         joinSharedPlanner,
         leaveSharedPlannerSession,
+        shareAllowedAccountIds,
+        setShareAllowedAccountIds,
         shareCode,
         shareDisplayName,
         shareLocationOverrides,

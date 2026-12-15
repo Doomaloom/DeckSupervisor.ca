@@ -2,6 +2,7 @@ import { seasonOptions, useFullTimerToolsLogic } from "./FullTimerTools.logic";
 function FullTimerToolsPage() {
     const viewModel = useFullTimerToolsLogic();
     const {
+        canUseFullTimerTools,
         currentTeamId,
         setCurrentTeamId,
         clearCurrentTerm,
@@ -46,7 +47,19 @@ function FullTimerToolsPage() {
                 </div>
             </div>
 
-            <section className="flex flex-col gap-4">
+            {!canUseFullTimerTools
+                ? (
+                    <div
+                        role="alert"
+                        className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md"
+                    >
+                        <p className="text-sm font-semibold text-secondary">
+                            Full-Timer Tools are restricted to supervisors and swimming programmers.
+                        </p>
+                    </div>
+                )
+                : (
+                    <section className="flex flex-col gap-4">
                 <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary/70">
                         Full Timer View Scope
@@ -230,6 +243,7 @@ function FullTimerToolsPage() {
                     </div>
                 </div>
             </section>
+                )}
 
             <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
                 <h3 className="text-lg font-semibold">Next Tools</h3>
