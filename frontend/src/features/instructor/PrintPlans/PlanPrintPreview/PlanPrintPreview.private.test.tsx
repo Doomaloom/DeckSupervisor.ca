@@ -27,3 +27,11 @@ it('refuses classes that are no longer assigned',async()=>{
  const {result}=renderHook(()=>usePlanPrintPreviewLogic({session,courses,week:'2026-09-01',combined:true,marking:true}));
  await waitFor(()=>expect(result.current.error).toMatch(/access changed/)); expect(result.current.canPrint).toBe(false);
 });
+it('clears the preview immediately when the selected class changes',async()=>{
+ m.assigned.mockResolvedValue({classes:[{id:'c'}]});m.confirmed.mockResolvedValue({enrolmentIds:['e']});m.roster.mockResolvedValue({students:[{class_id:'c',enrolment_id:'e',name:'Private Name',waitlist:false}]});m.marking.mockImplementation(doc);
+ const {result,rerender}=renderHook(({chosen})=>usePlanPrintPreviewLogic({session,courses:chosen,week:'2026-09-01',combined:true,marking:true}),{initialProps:{chosen:courses}});
+ await waitFor(()=>expect(result.current.canPrint).toBe(true));
+ m.assigned.mockImplementation(()=>new Promise(()=>{}));
+ rerender({chosen:[{id:'other',code:'102',level:'Splash 1'} as never]});
+ expect(result.current.canPrint).toBe(false);expect(result.current.previewHtml).toBeNull();
+});
