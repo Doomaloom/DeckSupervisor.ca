@@ -154,6 +154,7 @@ export function useSessionPlanningLogic() {
         const changedIdentity = identity.current !== auth?.user?.id;
         identity.current = auth?.user?.id;
         if (changedIdentity || (!legacy && workspace.isLocked)) {
+            if (changedIdentity) clearPrivateShare();
             importGeneration.current += 1;
             setDataset(null);
             setActiveCallParticipantId("");
