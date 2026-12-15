@@ -28,6 +28,7 @@ const EXPORTED_FUNCTIONS = [
     "fetchCurrentSession",
     "fetchCurrentTeams",
     "fetchDeviceLessonPlans",
+    "fetchFreshLessonPlan",
     "fetchInstructorClasses",
     "fetchInstructorSessions",
     "fetchLessonPlan",
