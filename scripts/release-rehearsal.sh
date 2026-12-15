@@ -42,17 +42,12 @@ info() { say "INFO    $*"; }
 chk() { local ok=$1; shift; if [[ $ok == 0 ]]; then pass "$*"; else fail "$*"; fi; }
 
 T=$(mktemp -d /tmp/b5-rehearsal.XXXXXX)
-tmp_existed=0; [[ -e $repo/tmp ]] && tmp_existed=1
-built_images=() pulled_images=() containers=()
+built_images=() containers=()
 cleanup() {
  for c in "${containers[@]:-}"; do [[ -n $c ]] && podman rm -f "$c" >/dev/null 2>&1; done
  for i in "${built_images[@]:-}"; do [[ -n $i ]] && podman rmi -f "$i" >/dev/null 2>&1; done
- for i in "${pulled_images[@]:-}"; do [[ -n $i ]] && podman rmi -f "$i" >/dev/null 2>&1; done
- podman image prune -f >/dev/null 2>&1 || true
  if [[ -n $keep ]]; then mkdir -p "$keep" && cp -r "$T"/. "$keep"/ 2>/dev/null; fi
  rm -rf -- "$T"
- # gate output folders created under the (git-ignored) repo tmp/ by this run only
- if (( ! tmp_existed )); then rm -rf -- "$repo/tmp"; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -143,7 +138,7 @@ elif [[ $engine == podman ]]; then
  [[ -n $had_base ]] && info "7 base images already present, they are kept: $had_base"
  declare -A idig isize
  for pair in legacy:backend/Dockerfile candidate:backend/Dockerfile.candidate; do
-  n=${pair%%:*}; df=${pair#*:}; tag=localhost/b5rehearsal-$n:run
+  n=${pair%%:*}; df=${pair#*:}; tag=localhost/b5rehearsal-$n:run-$$
   built_images+=("$tag")
   t0=$SECONDS
   (cd "$repo" && podman build -q -f "$df" -t "$tag" . ) > "$T/image-$n.build.log" 2>&1
@@ -166,10 +161,6 @@ elif [[ $engine == podman ]]; then
   el=$(python3 -c "print(round($t1-$t0,2))")
   [[ $st == exited* ]]; chk $? "7 image $n: SIGTERM stops the container (as PID 1): $st after $el s"
   podman rm -f "$cname" >/dev/null 2>&1
- done
- for b in docker.io/library/golang:1.27.4-bookworm docker.io/library/debian:bookworm-slim; do
-  short=${b#docker.io/library/}
-  if ! grep -q "$short" <<<"$had_base"; then pulled_images+=("$b"); fi
  done
 fi
 
