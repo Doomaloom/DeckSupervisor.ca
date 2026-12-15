@@ -155,6 +155,10 @@ export function useSessionPlanningLogic() {
             importGeneration.current += 1;
             setDataset(null);
             setActiveCallParticipantId("");
+            setShareDisplayName("");
+            setShareLocationOverrides({});
+            setSharePhoneNumber("");
+            setShareCcEmail("");
         }
     }, [auth?.user?.id, workspace.isLocked, legacy]);
 
@@ -162,6 +166,10 @@ export function useSessionPlanningLogic() {
         importGeneration.current += 1;
         setDataset(null);
         setActiveCallParticipantId("");
+        setShareDisplayName("");
+        setShareLocationOverrides({});
+        setSharePhoneNumber("");
+        setShareCcEmail("");
     }), [workspace.onClear, workspace.workspace]);
 
     const persistLocalDataset = (nextDataset: PlannerDataset) => {
@@ -502,11 +510,13 @@ export function useSessionPlanningLogic() {
         }
 
         const isCurrent = captureShareGeneration();
+        const generation = importGeneration.current;
         try {
-            const importedState = parsePlannerSaveState(await file.text());
-            if (!isCurrent()) {
+            const text = await file.text();
+            if (!isCurrent() || generation !== importGeneration.current) {
                 return;
             }
+            const importedState = parsePlannerSaveState(text);
             const localRestoreResult = applyPlannerSaveState(
                 dataset,
                 importedState,
@@ -525,7 +535,7 @@ export function useSessionPlanningLogic() {
                             ...plannerSaveStateToSharePayload(importedState),
                         })
                     );
-                    if (!outcome.applied) {
+                    if (!outcome.applied || generation !== importGeneration.current) {
                         return;
                     }
                     applySharedV2Response(outcome.value);
@@ -536,7 +546,7 @@ export function useSessionPlanningLogic() {
                             ...plannerSaveStateToSharePayload(importedState),
                         })
                     );
-                    if (!outcome.applied) {
+                    if (!outcome.applied || generation !== importGeneration.current) {
                         return;
                     }
                     applySharedSession(outcome.value.session);
@@ -561,7 +571,7 @@ export function useSessionPlanningLogic() {
             setStatusMessage(summary);
             setIsInfoPanelOpen(true);
         } catch (loadError) {
-            if (!isCurrent()) {
+            if (!isCurrent() || generation !== importGeneration.current) {
                 return;
             }
             setStatusMessage("");

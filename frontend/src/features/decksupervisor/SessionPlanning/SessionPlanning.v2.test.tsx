@@ -41,7 +41,10 @@ const mocks = vi.hoisted(() => ({
     leave: vi.fn(),
     close: vi.fn(),
     fetchSessionPlannerAnalyze: vi.fn(),
+    workspace: { isLocked: false, workspace: null, onClear: () => () => {} },
 }));
+
+vi.mock("../../../app/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => mocks.workspace }));
 
 vi.mock("../../../app/AuthContext", () => ({
     useAuth: () => mocks.auth,
@@ -137,6 +140,7 @@ let storage: Map<string, string>;
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.workspace.isLocked = false;
     storage = new Map();
     vi.stubGlobal("sessionStorage", {
         getItem: (k: string) => storage.get(k) ?? null,
@@ -203,6 +207,49 @@ describe("SessionPlanning v2 browser CSV import & opaque IDs (FD-08)", () => {
         expect(id).not.toContain("905-555-0199");
         expect(id).not.toContain("91001");
     });
+});
+
+it("does not read or write legacy planner contact preferences in v2", async () => {
+    storage.set("plannerShareDisplayName", "Legacy Name");
+    storage.set("plannerSharePhoneNumber", "555-0199");
+    storage.set("plannerShareCcEmail", "legacy@example.test");
+    storage.set("plannerShareLocationOverrides", '{"pool":"Legacy Pool"}');
+    const { result } = renderHook(() => useSessionPlanningLogic(), {
+        wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>,
+    });
+    expect(result.current.shareDisplayName).toBe("");
+    expect(result.current.sharePhoneNumber).toBe("");
+    expect(result.current.shareCcEmail).toBe("");
+    expect(result.current.shareLocationOverrides).toEqual({});
+    act(() => {
+        result.current.setShareDisplayName("Current Name");
+        result.current.setSharePhoneNumber("555-0111");
+        result.current.setShareCcEmail("current@example.test");
+    });
+    expect(storage.get("plannerShareCcEmail")).toBe("legacy@example.test");
+    expect(storage.get("plannerSharePhoneNumber")).toBe("555-0199");
+});
+
+it("ignores a planner state file read that completes after lock", async () => {
+    const { result, rerender } = renderHook(() => useSessionPlanningLogic(), {
+        wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>,
+    });
+    await act(async () => result.current.handlePlannerImport(
+        new File([[ACTIVITY_HEADER, buildActivityRow("91001", "Splash 1", 1, 0)].join("\n")], "activity.csv"),
+        new File([[ROSTER_HEADER, buildRosterRow("91001", "Splash 1", 1, "Doe, Jane", "Booked", "905-555-0199", "jane@example.com")].join("\n")], "roster.csv"), false,
+    ));
+    expect(result.current.dataset).not.toBeNull();
+    let finish!: (value: string) => void;
+    const delayed = new File([], "state.json");
+    delayed.text = () => new Promise(resolve => { finish = resolve; });
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.loadPlannerState(delayed); });
+    mocks.workspace.isLocked = true;
+    rerender();
+    act(() => finish("invalid state"));
+    await act(async () => pending);
+    expect(result.current.dataset).toBeNull();
+    expect(result.current.error).toBe("");
 });
 
 describe("mergePlannerDatasetsV2 (FD-09)", () => {

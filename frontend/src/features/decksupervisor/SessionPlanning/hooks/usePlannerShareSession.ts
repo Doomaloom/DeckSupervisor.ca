@@ -190,6 +190,7 @@ export function usePlannerShareSession({
     };
 
     useEffect(() => {
+        if (isV2) return;
         const storedName = getStoredItem(SHARE_NAME_STORAGE_KEY);
         if (storedName) {
             setShareDisplayName(storedName);
@@ -220,32 +221,36 @@ export function usePlannerShareSession({
         if (storedCcEmail) {
             setShareCcEmail(storedCcEmail);
         }
-    }, []);
+    }, [isV2]);
 
     useEffect(() => {
+        if (isV2) return;
         if (shareDisplayName.trim()) {
             setStoredItem(SHARE_NAME_STORAGE_KEY, shareDisplayName.trim());
         }
-    }, [shareDisplayName]);
+    }, [isV2, shareDisplayName]);
 
     useEffect(() => {
+        if (isV2) return;
         setStoredItem(
             SHARE_LOCATION_OVERRIDES_STORAGE_KEY,
             JSON.stringify(shareLocationOverrides),
         );
-    }, [shareLocationOverrides]);
+    }, [isV2, shareLocationOverrides]);
 
     useEffect(() => {
+        if (isV2) return;
         if (sharePhoneNumber.trim()) {
             setStoredItem(SHARE_PHONE_STORAGE_KEY, sharePhoneNumber.trim());
         }
-    }, [sharePhoneNumber]);
+    }, [isV2, sharePhoneNumber]);
 
     useEffect(() => {
+        if (isV2) return;
         if (shareCcEmail.trim()) {
             setStoredItem(SHARE_CC_EMAIL_STORAGE_KEY, shareCcEmail.trim());
         }
-    }, [shareCcEmail]);
+    }, [isV2, shareCcEmail]);
 
     useEffect(() => {
         if (!shareSession || !shareParticipantId) {

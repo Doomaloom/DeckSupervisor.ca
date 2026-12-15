@@ -98,6 +98,17 @@ export function parseSchematicMakerCsv(text: string): SchematicMakerClassInputV2
         if (row.every((cell) => cell.trim() === "")) {
             continue;
         }
+        const requiredValues = [
+            getCsvHeaderValue(row, headerIndex, ["ID", "code", "CourseCode"]),
+            getCsvHeaderValue(row, headerIndex, ["GroupName", "label", "ServiceName", "ActivityName"]),
+            getCsvHeaderValue(row, headerIndex, ["MainFacility", "location", "Facility"]),
+            getCsvHeaderValue(row, headerIndex, ["Day", "DayOfTheWeek"]),
+            getCsvHeaderValue(row, headerIndex, ["Starts", "start"]),
+            getCsvHeaderValue(row, headerIndex, ["Ends", "end"]),
+        ];
+        if (requiredValues.some(value => !value.trim())) {
+            throw new Error(`Missing required values in row ${index + 1}.`);
+        }
         classes.push({
             code: getCsvHeaderValue(row, headerIndex, ["ID", "code", "CourseCode"]),
             label: getCsvHeaderValue(row, headerIndex, [
@@ -130,7 +141,7 @@ export function parseSchematicMakerCsv(text: string): SchematicMakerClassInputV2
 export function useFullTimerToolsLogic() {
     const auth = useOptionalAuth();
     const capabilities = auth?.capabilities;
-    const isV2 = capabilities !== undefined;
+    const isV2 = capabilities !== undefined || Boolean(auth?.user && auth.profile?.id !== auth.user.id);
     const canUseFullTimerTools =
         !isV2 ||
         managesSwimming(capabilities) ||
@@ -364,8 +375,7 @@ export function useFullTimerToolsLogic() {
             link.remove();
             window.URL.revokeObjectURL(blobUrl);
             setLastFilename(filename);
-        } catch (error) {
-            console.error(error);
+        } catch {
             showAppNotice(
                 "Unable to generate the schematic maker output. Please try again.",
                 "error",

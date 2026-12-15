@@ -133,6 +133,8 @@ export function useRequestsLogic() {
             setRequestsFile(null);
             setRosterFile(null);
             setAnalysis(null);
+            setStatus("");
+            setError("");
         }
     }, [useNewSchema, workspace.isLocked, auth?.user?.id]);
 
@@ -141,6 +143,8 @@ export function useRequestsLogic() {
         setRequestsFile(null);
         setRosterFile(null);
         setAnalysis(null);
+        setStatus("");
+        setError("");
     }), [workspace.onClear, workspace.workspace]);
 
     useEffect(() => {
@@ -285,6 +289,10 @@ export function useRequestsLogic() {
         if (!file) {
             return;
         }
+        if (useNewSchema && workspace.isLocked) {
+            setError("Unlock workspace before importing.");
+            return;
+        }
 
         setError("");
         const generation = privateGeneration.current;
@@ -312,6 +320,10 @@ export function useRequestsLogic() {
 
     const handleRosterUpload = async (file: File | null) => {
         if (!file) {
+            return;
+        }
+        if (useNewSchema && workspace.isLocked) {
+            setError("Unlock workspace before importing.");
             return;
         }
 
