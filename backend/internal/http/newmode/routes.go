@@ -158,7 +158,7 @@ var Routes = map[string]RouteInfo{
 	"/api/session-notes/{id}":                       {Replaced, true},
 	"/api/session-reports":                          {Stub, false},
 	"/api/session-reports/{id}":                     {Stub, false},
-	"/api/sessions/{sessionId}/device-lesson-plans": {Stub, false},
+	"/api/sessions/{sessionId}/device-lesson-plans": {Replaced, true},
 	"/api/sessions/{sessionId}/instructor-assignments/{assignmentId}":  {Stub, false},
 	"/api/sessions/{sessionId}/print-updates":                          {Replaced, true},
 	"/api/sessions/{sessionId}/print-updates/resolve":                  {Replaced, true},
