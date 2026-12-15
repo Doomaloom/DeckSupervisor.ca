@@ -31,7 +31,7 @@ This review covers website revision `69061f9`. Production records and settings w
 | --- | --- |
 | [Sessions](../../backend/supabase_tables_update.sql) can have several location labels and no Team. | Distinguish pools within a centre from separate centres. |
 | [Session instructors](../../backend/supabase_session_instructors.sql) can lack accounts. [Shares](../../backend/supabase_schema_reconcile.sql) identify a session, date and recipient. | A dated share alone cannot identify the original duty or lessons covered. |
-| [SyncReportCards](../../backend/internal/http/handlers/app_data.go#L533) clears rows by label, weekday, author and Team before inserting replacements. | Both Saturday sessions can match that deletion. The [database trial](backend.md#two-sessions-on-the-same-weekday) illustrates the key collision. |
+| [SyncReportCards](../../backend/internal/http/handlers/report_cards.go#L38) clears rows by label, weekday, author and Team before inserting replacements. | Both Saturday sessions can match that deletion. The [database trial](backend.md#two-sessions-on-the-same-weekday) illustrates the key collision. |
 
 ## Proposed relationships
 

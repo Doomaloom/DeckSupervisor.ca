@@ -123,14 +123,14 @@ One screen can combine several modules. Of the 29 candidates, 25 look broadly re
 
 The program keeps the template in its original scope when the programmer leaves. A successor can make a draft from the published version. Publishing changes creates a new version. Reopening or printing an older submission uses its original field order, labels, choices and answers.
 
-**Report cards** describe one participant's progress. Swimming already uses [level-specific maps](../../frontend/src/shared/report-cards/README.md) to place marks on scanned forms. Parent and Tot levels share one printed form but use separate maps. Each program would supply its own PDFs and mappings. Printing could handle the batch without knowing which box means a skill is complete.
+**Report cards** describe one participant's progress. Swimming already uses [level-specific maps](../../frontend/src/workflows/swimming/report-cards/README.md) to place marks on scanned forms. Parent and Tot levels share one printed form but use separate maps. Each program would supply its own PDFs and mappings. Printing could handle the batch without knowing which box means a skill is complete.
 
 ## State and API ownership
 
 [D20](decisions.md#q4-state-management) selects Redux Toolkit for shared state. Use a single store in the application shell. Let modules register their own slices and reviewed queries through their public interfaces.
 
 - **Shared state** coordinates reviewed selections, permissions for display and save indicators. No new persistent Redux store is proposed.
-- **Modules** define their API operations and own updates. For example, Attendance would submit a mark through the [Results API](../../frontend/src/lib/resultsApi.ts) and use the receipt to update Results. The two screens should never submit the same edit independently.
+- **Modules** define their API operations and own updates. For example, Attendance would submit a mark through the [Results API](../../frontend/src/lib/api/results.ts) and use the receipt to update Results. The two screens should never submit the same edit independently.
 - **Components** own temporary interactions such as focus and open menus. Keep confidential data in separate, scoped services, outside Redux state, actions, query metadata, logs and diagnostics. [D29–D31](decisions.md#q3-locks-outages-and-retention) set separate limits for roster recovery, pending edits and handoffs.
 
 **First integration.** Load print-update status for one session through RTK Query. Allow only reviewed class codes, change indicators, revisions and timestamps. Join the roster privately when printing. Test simultaneous readers, stale replies, logout and failed requests. Migrate other shared resources one at a time. Keep one owner per resource and preserve existing cache behaviour or document a deliberate change.

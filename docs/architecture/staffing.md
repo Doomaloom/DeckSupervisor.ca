@@ -29,7 +29,7 @@ Under [D21](decisions.md#q7-identity-and-sign-in-policy), each of these actions 
 
 **Example.** Jo has no Team. A deck supervisor links Jo to two classes in the schedule. Jo can use those classes even after declining a Team invitation. If the supervisor unlinks Jo, access through that link ends. Jo retains the account, personal work and unrelated assignments.
 
-This preserves the distinction between [Manage Session](../../frontend/src/shared/session-management/hooks/useManageSessionForm.ts), the [independent instructor search](../../backend/supabase_instructor.sql#L81-L97) and [Team invitations](../../backend/supabase_invite_rpc.sql). Use targeted account lookup for linking or inviting. A public account does not automatically appear in the citywide part-time directory.
+This preserves the distinction between [Manage Session](../../frontend/src/features/decksupervisor/session-management/hooks/useManageSessionForm.ts), the [independent instructor search](../../backend/supabase_instructor.sql#L81-L97) and [Team invitations](../../backend/supabase_invite_rpc.sql). Use targeted account lookup for linking or inviting. A public account does not automatically appear in the citywide part-time directory.
 
 **Revocation under D22.** Record which programmer designated a supervisor and the management assignment used. That programmer may revoke the designation only while still responsible. A central admin may revoke it even after the original programmer leaves. Other programmers can end assignments they control. A citywide revocation ends affected supervisor access, flags upcoming shifts for replacement and preserves the history, instructor duties and Teams.
 

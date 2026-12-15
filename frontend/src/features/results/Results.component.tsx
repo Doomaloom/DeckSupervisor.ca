@@ -7,10 +7,12 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Card,PageShell,ActionButton,Notice,Select} from '../../general-components';
 import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
 import {useAuth} from '../../app/AuthContext';
+import {usePrivateWorkspace} from '../../app/PrivateWorkspaceContext';
 import * as api from '../../lib/api/results';
 import {getScopedKey} from '../../lib/storage/storageScope';
 import {loadExportCourses,loadRegistry,saveRegistry,newRegistry,recoverRegistry,courseSourceId,type ExportCourse} from './adapters/deviceExport';
-import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,type LocalIdentity} from './identity';
+import {loadRostersFromWorkspace} from './privateRoster';
+import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,resolvePrivateIdentities,type LocalIdentity} from './identity';
 import {openAttendancePrintWindow} from '../../workflows/swimming/print/attendance/openAttendancePrintWindow';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {AttendancePrintItem,CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
@@ -34,11 +36,12 @@ import {ResultsReadGuard,assignmentKey,snapshotWithout,withoutClasses} from '../
 /** New marks, attendance and fixes save in the current curriculum version; older results are translated when read (see translate.ts). */
 const V=CURRENT_CURRICULUM_VERSION;
 export function SupervisorResults(){
- const {session,loading}=useCurrentSession();const {isGuest,user}=useAuth();
- return <PageShell>{isGuest?<Notice>Guest packages are import-only. Sign in to review submitted results.</Notice>:loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${session.id}`} session={session} supervisor/>:<p>Select a session to view results.</p>}</PageShell>;
+ const {session,loading}=useCurrentSession();const {isGuest,user,capabilities}=useAuth();
+ return <PageShell>{isGuest?<Notice>Guest packages are import-only. Sign in to review submitted results.</Notice>:loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${session.id}`} session={session} supervisor newMode={!!capabilities}/>:<p>Select a session to view results.</p>}</PageShell>;
 }
 /** `ownClassIds` narrows the page to those classes: the Instructor view passes the classes linked to the signed-in account, so a supervisor in Instructor view sees only their own. */
-export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{session:SessionRecord;supervisor?:boolean;ownClassIds?:string[];/** Starts the roster CSV upload into this session (Instructor view); `done` is called once the roster is loaded. */onUploadCsv?:(done:()=>void)=>void}){
+export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv,newMode=false}:{session:SessionRecord;supervisor?:boolean;ownClassIds?:string[];newMode?:boolean;/** Starts the roster CSV upload into this session (Instructor view); `done` is called once the roster is loaded. */onUploadCsv?:(done:()=>void)=>void}){
+ const workspace=usePrivateWorkspace();
  const [registry,setRegistry]=useState<api.ResultRegistry|null>(null),[data,setData]=useState<api.Results|null>(null);
  const [identities,setIdentities]=useState<LocalIdentity[]>([]),[grants,setGrants]=useState<api.ResultGrant[]>([]);
  const [instructorFilter,setInstructorFilter]=useState(''),[serviceFilter,setServiceFilter]=useState(''),[search,setSearch]=useState('');
@@ -52,7 +55,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
  function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
  async function refresh(ticket=guard.begin()){
-  const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
+  const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor&&!newMode?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
   const r=all&&ownClassIds?{...all,courses:all.courses.filter(c=>ownClassIds.includes(c.classId))}:all;
   // A class revoked while this load was on its way is not shown (see state/api/resultsReads.ts).
   const shown=(x:api.ResultRegistry|null)=>{const drop=guard.revoked(ticket);return x&&drop.size?{...x,courses:withoutClasses(x.courses,drop)}:x;};
@@ -60,18 +63,19 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
   // Results only exist for registered classes, so load them class by class (see resultsByClass).
   const d=r?await resultsByClass(session.id,[...new Set(r.courses.map(c=>c.classId))]):{schemaVersion:1 as const,records:[],conflicts:[],history:[]};
   let resolved:LocalIdentity[]=[],warning='';
-  if(r){try{const courses=await loadExportCourses(session,!supervisor);if(supervisor)await recoverRegistry(session.id,courses);resolved=await resolveLocalIdentities(session.id,courses,r)}catch(e){warning=`Load this session’s class package below to resolve names. ${errorMessage(e)}`;}
+  if(r&&newMode){const roster=await loadRostersFromWorkspace({sessionId:session.id,workspace});resolved=resolvePrivateIdentities(roster?.students??[],r);if(!resolved.length)warning=workspace.isLocked?'Unlock the private workspace to view names.':'Import or receive this session’s roster to view names.';}
+  if(r&&!newMode){try{const courses=await loadExportCourses(session,!supervisor);if(supervisor)await recoverRegistry(session.id,courses);resolved=await resolveLocalIdentities(session.id,courses,r)}catch(e){warning=`Load this session’s class package below to resolve names. ${errorMessage(e)}`;}
    try{const saved=savedPackages();for(const pkg of saved.reverse()){const imported=localNamesFromPackage(pkg,r);resolved=[...resolved,...imported.filter(i=>!resolved.some(j=>j.enrollmentId===i.enrollmentId))];}}catch{warning='Saved local names could not be matched. Load a current class package.';}}
   if(!mounted.current||!guard.claim(ticket))return;setRegistry(shown(r));setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
  }
- useEffect(()=>{mounted.current=true;const ticket=guard.begin();void refresh(ticket).catch(e=>{if(mounted.current&&guard.live(ticket)&&guard.isLatest(ticket))setError(errorMessage(e))}).finally(()=>{if(mounted.current&&guard.isLatest(ticket))setBusy(false)});return()=>{mounted.current=false}},[session.id,supervisor]);
+ useEffect(()=>{mounted.current=true;const ticket=guard.begin();void refresh(ticket).catch(e=>{if(mounted.current&&guard.live(ticket)&&guard.isLatest(ticket))setError(errorMessage(e))}).finally(()=>{if(mounted.current&&guard.isLatest(ticket))setBusy(false)});return()=>{mounted.current=false}},[session.id,supervisor,newMode,workspace.isLocked]);
  // Printing changes nothing on the server, so it skips the reload that follows every other action.
- async function run(action:()=>Promise<void>,reload=true){if(working.current)return;working.current=true;setBusy(true);setError('');setNotice('');let ticket=guard.begin();try{await action();if(reload)await refresh(ticket)}catch(e){const current=guard.live(ticket)&&guard.isLatest(ticket);if(mounted.current&&current)setError(errorMessage(e));if(e instanceof api.ResultRequestError&&e.status===409&&current){ticket=guard.begin();await refresh(ticket).catch(()=>{})}}finally{working.current=false;if(mounted.current&&guard.isLatest(ticket))setBusy(false)}}
+ async function run(action:()=>Promise<void>,reload=true){if(working.current)return;working.current=true;setBusy(true);setError('');setNotice('');let ticket=guard.begin();try{await action();if(reload)await refresh(ticket)}catch(e){const current=guard.live(ticket)&&guard.isLatest(ticket);if(mounted.current&&current){setError(errorMessage(e));if(newMode&&e instanceof api.ResultRequestError&&(e.status===401||e.status===403)){setRegistry(null);setData(null);setIdentities([]);setOpen(null);setMarking(null);setPrintFor(null);}}if(e instanceof api.ResultRequestError&&e.status===409&&current){ticket=guard.begin();await refresh(ticket).catch(()=>{})}}finally{working.current=false;if(mounted.current&&guard.isLatest(ticket))setBusy(false)}}
  const localFor=(id:string)=>{const matches=identities.filter(i=>i.enrollmentId===id);return matches.length===1?matches[0]:undefined};
  const nameFor=(id:string)=>localFor(id)?.name??`Unresolved student (${id.slice(0,8)})`;
  // List swimmers in the blank-sheet order so row N is the same swimmer on blank and completed sheets.
  const byName=<T,>(items:T[],enrollmentId:(item:T)=>string)=>items.map(item=>({item,name:nameFor(enrollmentId(item))})).sort(compareStudentNames).map(({item})=>item);
- const infoBySource=useMemo(()=>{const map=new Map<string,ExportCourse>();for(const i of identities){const key=courseSourceId(session.id,i.course.code);if(!map.has(key))map.set(key,i.course);}return map;},[identities,session.id]);
+ const infoBySource=useMemo(()=>{const map=new Map<string,ExportCourse>();for(const i of identities){const key=newMode?registry?.courses.find(c=>c.swimmers.some(s=>s.enrollmentId===i.enrollmentId))?.sourceId:courseSourceId(session.id,i.course.code);if(!key)continue;if(!map.has(key))map.set(key,i.course);}return map;},[identities,session.id,newMode,registry]);
  const classes:ClassView[]=(registry?.courses??[]).map(course=>{const info=infoBySource.get(course.sourceId),code=info?.code??course.sourceId.split(':course:').pop()??course.sourceId;
   return {course,info,code,serviceName:info?.name??'',title:info?`${info.name} : ${info.startTime}`:`Class ${code}`,instructor:info?.instructor||session.instructors.find(i=>i.id===course.instructorId)?.name||'Unassigned'};})
   .sort((a,b)=>(a.info?.startTime??'').localeCompare(b.info?.startTime??'')||a.code.localeCompare(b.code));
@@ -118,6 +122,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
   if(lastSupervisor.current===supervisor)return;lastSupervisor.current=supervisor;
   dataRef.current=null;registryRef.current=null;setRegistry(null);setData(null);setGrants([]);setIdentities([]);setRosterWarning('');setOpen(null);setMarking(null);setPrintFor(null);setBusy(true);
  },[supervisor]);
+ useEffect(()=>workspace.onClear(()=>{if(!newMode)return;setIdentities([]);setOpen(null);setMarking(null);setPrintFor(null);}),[workspace.onClear,newMode]);
  // Reset on revocation: a class that leaves the instructor's assigned classes disappears from the view at once, with what was read for it.
  const assignedKey=assignmentKey(ownClassIds),lastAssigned=useRef(assignedKey);
  useEffect(()=>{
@@ -143,13 +148,14 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
   let operation:api.ResultOperation;
   if(existing){const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=existing;operation={...old,operationId:crypto.randomUUID(),baseRevision:revision,action:'upsert',payload:{status}};}
   else operation={operationId:crypto.randomUUID(),sessionId:session.id,datasetId:reg.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}};
+  const ticket=guard.beginClass(course.classId,reg.datasetId);
   let receipt:api.ResultReceipt|undefined;
   try{receipt=(await api.submitResult(session.id,operation)).receipts[0];}
   catch(e){if(e instanceof api.ResultRequestError&&e.status===409)await refreshClass(course.classId).catch(()=>{});throw e;}
   if(receipt?.status==='pending_review'){await refreshClass(course.classId).catch(()=>{});return 'review';}
   if(!receipt||!['accepted','already_accepted'].includes(receipt.status)){await refreshClass(course.classId).catch(()=>{});throw new Error(receipt?.reason==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:receipt?.reason==='unauthorized_or_invalid'?'not allowed or no longer valid':receipt?.reason||'Attendance was not saved');}
   const d=dataRef.current;
-  if(d&&mounted.current){const saved:api.ResultRecord={...operation,revision:receipt.revision>operation.baseRevision?receipt.revision:operation.baseRevision+1,deleted:false,success:existing?.success??false,updatedAt:new Date().toISOString()};const next={...d,records:[...d.records.filter(r=>r.recordId!==recordId),saved]};dataRef.current=next;setData(next);}
+  if(d&&mounted.current&&guard.admitsClassRead(ticket,registryRef.current&&{datasetId:registryRef.current.datasetId,classIds:registryRef.current.courses.map(c=>c.classId)})){const saved:api.ResultRecord={...operation,revision:receipt.revision>operation.baseRevision?receipt.revision:operation.baseRevision+1,deleted:false,success:existing?.success??false,updatedAt:new Date().toISOString()};const next={...d,records:[...d.records.filter(r=>r.recordId!==recordId),saved]};dataRef.current=next;setData(next);}
   return 'saved';
  }
  // Taps on one day are sent one after the other, each with the revision the previous one produced; taps that arrive meanwhile are folded into one send of the latest choice.
@@ -302,10 +308,10 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
    <ActionButton className="max-lg:min-h-11 max-md:order-2" disabled={busy} onClick={()=>void run(async()=>{})}>Refresh submissions</ActionButton>
    {onUploadCsv&&<ActionButton className="max-lg:min-h-11 max-md:order-1 max-md:min-h-12 max-md:text-base" variant="primary" disabled={busy} onClick={()=>onUploadCsv(()=>{void run(async()=>{}).then(()=>{if(mounted.current)setNotice('Roster loaded.')})})}>Upload CSV</ActionButton>}
    {/* Without a roster upload of its own (the supervisor page), a phone shows the package picker as a full-width button: the picker itself is invisible on top of it. */}
-   {onUploadCsv?<label className="flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:hidden"><span>Load local class package to resolve names (stays in this browser)</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (stays in this browser)" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>
-   :<label className={`flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:relative max-md:order-1 max-md:min-h-12 max-md:items-center max-md:justify-center max-md:rounded-2xl max-md:bg-primary max-md:text-base max-md:text-white ${busy||!registry?'max-md:opacity-60':''}`}><span className="max-md:hidden">Load local class package to resolve names (stays in this browser)</span><span aria-hidden="true" className="md:hidden">Upload CSV</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (stays in this browser)" className="max-md:absolute max-md:inset-0 max-md:h-full max-md:w-full max-md:cursor-pointer max-md:opacity-0" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>}
+   {!newMode&&(onUploadCsv?<label className="flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:hidden"><span>Load local class package to resolve names (stays in this browser)</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (stays in this browser)" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>
+   :<label className={`flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:relative max-md:order-1 max-md:min-h-12 max-md:items-center max-md:justify-center max-md:rounded-2xl max-md:bg-primary max-md:text-base max-md:text-white ${busy||!registry?'max-md:opacity-60':''}`}><span className="max-md:hidden">Load local class package to resolve names (stays in this browser)</span><span aria-hidden="true" className="md:hidden">Upload CSV</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (stays in this browser)" className="max-md:absolute max-md:inset-0 max-md:h-full max-md:w-full max-md:cursor-pointer max-md:opacity-0" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>)}
   </div>
-  {!registry?<p>{busy?'Loading classes…':'No registered tablet identities yet. Start authenticated sharing in Device Exports.'}</p>:<>
+  {!registry?<p>{busy?'Loading classes…':newMode?'No classes available for this session.':'No registered tablet identities yet. Start authenticated sharing in Device Exports.'}</p>:<>
    <div data-component="results-filters-bar" className={`grid min-w-0 gap-4 rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md md:grid-cols-3 md:p-6${supervisor?'':' max-md:hidden'}`}>
     <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold">Instructor<select className={`${selectClass} max-lg:text-base`} value={instructorFilter} onChange={e=>setInstructorFilter(e.target.value)}><option value="">All instructors</option>{instructorOptions.map(i=><option key={i} value={i}>{i}</option>)}</select></label>
     <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold">Service name<select className={`${selectClass} max-lg:text-base`} value={serviceFilter} onChange={e=>setServiceFilter(e.target.value)}><option value="">All services</option>{serviceOptions.map(s=><option key={s} value={s}>{s}</option>)}</select></label>
@@ -325,12 +331,12 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv}:{
      onAttendance={(enrollmentId,date,status)=>void run(()=>attendance(c.course,enrollmentId,date,status))}/>)}
    </div>
    {supervisor&&<>
-    <h3 className="text-xl font-semibold">Identity reconciliation</h3><p>Unchanged entries recover automatically. Confirm spelling or contact changes. A transfer creates a new enrollment in its destination class; earlier results stay in the original class.</p>
+    {!newMode&&<><h3 className="text-xl font-semibold">Identity reconciliation</h3><p>Unchanged entries recover automatically. Confirm spelling or contact changes. A transfer creates a new enrollment in its destination class; earlier results stay in the original class.</p>
     {identities.filter(i=>!i.enrollmentId).map((i,index)=><div key={`${i.matchKey}:${index}`} className="border p-3"><p>{i.course.code}: {i.name} — unresolved</p>{i.ambiguous?<p>Indistinguishable duplicate. Correct the source roster before reconciling.</p>:<><Select className="max-lg:text-base" aria-label={`Identity for ${i.name}`} value={choices[i.matchKey]??''} onChange={e=>setChoices({...choices,[i.matchKey]:e.target.value})}><option value="">Choose identity</option><option value="new">New student or transfer: new enrollment</option>{registry.courses.find(c=>c.sourceId===courseSourceId(session.id,i.course.code))?.swimmers.map(s=><option key={s.enrollmentId} value={s.enrollmentId}>Same student: {nameFor(s.enrollmentId)} [{s.sourceId.slice(0,8)}]</option>)}</Select><ActionButton className="max-lg:min-h-11" disabled={busy} onClick={()=>void run(()=>reconcile(i))}>Confirm reconciliation</ActionButton></>}</div>)}
-    <h3 className="text-xl font-semibold">Conflicts requiring review</h3>
+    </>}<h3 className="text-xl font-semibold">Conflicts requiring review</h3>
     {unresolvedConflicts.length===0&&<p>No conflicts to review.</p>}
     {unresolvedConflicts.map(c=><article key={c.id} className="rounded-2xl border-2 border-secondary/20 p-3"><p>{codeFor(c.operation.classId)} · {nameFor(c.operation.enrollmentId)} · {c.operation.lessonDate}</p><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div><h4>Current accepted</h4><RecordValue value={c.current}/><ActionButton className="max-lg:min-h-11" disabled={busy} onClick={()=>void run(async()=>{await api.resolveResultConflict(session.id,c.id,'current',c.current?.revision??0)})}>Keep current</ActionButton></div><div><h4>Incoming submission</h4><RecordValue value={c.operation}/><ActionButton className="max-lg:min-h-11" disabled={busy} onClick={()=>void run(async()=>{await api.resolveResultConflict(session.id,c.id,'incoming',c.current?.revision??0)})}>Accept incoming</ActionButton></div></div></article>)}
-    <h3 className="text-xl font-semibold">Tablet access grants</h3>{grants.map(g=><div key={g.id}><span>{session.instructors.find(i=>i.id===g.instructorId)?.name??g.instructorId} · expires {g.expiresAt} · {g.revoked?'Revoked':'Active'}</span><ActionButton className="max-lg:min-h-11" disabled={busy||g.revoked} onClick={()=>void run(async()=>{await api.revokeResultGrant(session.id,g.id)})}>Revoke access</ActionButton></div>)}
+    {!newMode&&<><h3 className="text-xl font-semibold">Tablet access grants</h3>{grants.map(g=><div key={g.id}><span>{session.instructors.find(i=>i.id===g.instructorId)?.name??g.instructorId} · expires {g.expiresAt} · {g.revoked?'Revoked':'Active'}</span><ActionButton className="max-lg:min-h-11" disabled={busy||g.revoked} onClick={()=>void run(async()=>{await api.revokeResultGrant(session.id,g.id)})}>Revoke access</ActionButton></div>)}</>}
    </>}
   </>}
   </div>
