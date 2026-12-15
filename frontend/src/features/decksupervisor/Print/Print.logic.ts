@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "../../../app/AuthContext";
+import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { loadRostersFromWorkspace } from "../Rosters/v2RosterSync";
+import type { Student } from "../../../types/app";
 import { canPrintMasterlist } from "../masterlist/permissions";
 
 import { useDay } from "../../../app/DayContext";
@@ -54,10 +57,27 @@ type BlockedPrintJob = {
     retry: () => void;
 };
 export function usePrintLogic() {
-    const { profile, isGuest, capabilities, workflowCapabilities } = useAuth();
+    const { profile, isGuest, capabilities, workflowCapabilities, loading } = useAuth();
     const { selectedDay } = useDay();
     const { session: currentSession, access } = useCurrentSession();
     const { currentTerm } = useCurrentTerm();
+    const workspace = usePrivateWorkspace();
+    const useNewSchema = loading || capabilities !== undefined;
+    const authorizedMasterlist = !loading && canPrintMasterlist({ capabilities, workflowCapabilities, sessionAccessMode: access?.mode ?? null, sheetKind: "masterlist" });
+    const [privateRoster, setPrivateRoster] = useState<{ sessionId: string; students: Student[] } | null>(null);
+    useEffect(() => {
+        const sessionId = currentSession?.id;
+        if (!useNewSchema || !authorizedMasterlist || workspace.isLocked || !sessionId) { setPrivateRoster(null); return; }
+        let active = true;
+        setPrivateRoster(null);
+        void loadRostersFromWorkspace({ sessionId, workspace }).then((payload) => {
+            if (active) setPrivateRoster({ sessionId, students: payload?.students ?? [] });
+        }).catch(() => { if (active) setPrivateRoster(null); });
+        return () => { active = false; };
+    }, [useNewSchema, authorizedMasterlist, workspace.isLocked, workspace.state, workspace.listRosterHandles, workspace.loadRoster, currentSession?.id]);
+    const printStudents = useMemo(() => useNewSchema
+        ? (workspace.isLocked || !authorizedMasterlist || privateRoster?.sessionId !== currentSession?.id ? [] : (privateRoster?.students ?? []).filter((student) => student.day === selectedDay))
+        : undefined, [useNewSchema, workspace.isLocked, authorizedMasterlist, privateRoster, currentSession?.id, selectedDay]);
     const [activeInfo, setActiveInfo] = useState<PrintOptionKey | null>(null);
     const [activeModal, setActiveModal] = useState<PrintOptionKey | null>(null);
     const instructorNames = useSessionInstructors(
@@ -164,7 +184,7 @@ export function usePrintLogic() {
     // them here too so sheets printed straight after an upload match Rosters.
     const rosterSessionId = currentSession?.id ?? getCurrentSessionId();
     useEffect(() => {
-        if (!selectedDay || !rosterSessionId || isGuest) {
+        if (!selectedDay || !rosterSessionId || isGuest || useNewSchema) {
             return;
         }
         let active = true;
@@ -178,10 +198,10 @@ export function usePrintLogic() {
         return () => {
             active = false;
         };
-    }, [isGuest, rosterSessionId, selectedDay]);
+    }, [isGuest, rosterSessionId, selectedDay, useNewSchema]);
 
     useEffect(() => {
-        if (activeModal !== "masterlist") {
+        if (activeModal !== "masterlist" || !authorizedMasterlist || (useNewSchema && workspace.isLocked)) {
             setIsMasterlistPreviewLoading(false);
             setMasterlistPreviewError(null);
             setMasterlistPreviewUrl((current) => {
@@ -209,6 +229,8 @@ export function usePrintLogic() {
             session: currentSession,
             term: currentTerm,
             options: masterlistFormatOptions,
+            studentsOverride: printStudents,
+            customRostersOverride: useNewSchema ? [] : undefined,
         });
 
         if (!body) {
@@ -270,6 +292,7 @@ export function usePrintLogic() {
         currentTerm,
         masterlistFormatOptions,
         selectedDay,
+        authorizedMasterlist, useNewSchema, workspace.isLocked, printStudents,
     ]);
 
     useEffect(() => {
@@ -750,12 +773,12 @@ export function usePrintLogic() {
     };
 
     const buildRosterGroupsForDay = (day: string) => {
-        const students = getStudentsForDay(
+        const students = printStudents ?? getStudentsForDay(
             day,
             currentSession?.id ?? getCurrentSessionId(),
         );
         const rosterGroups = buildRosterGroups(students);
-        if (!day) {
+        if (!day || useNewSchema) {
             return rosterGroups;
         }
         const customDayKey = getCustomRosterDayKey(
@@ -968,13 +991,7 @@ export function usePrintLogic() {
 
     const handlePrintMasterlist = async () => {
         if (
-            capabilities !== undefined &&
-            !canPrintMasterlist({
-                capabilities,
-                workflowCapabilities,
-                sessionAccessMode: access?.mode ?? null,
-                sheetKind: "masterlist",
-            })
+            !authorizedMasterlist
         ) {
             showAppNotice(
                 "Masterlist printing is restricted to supervisors and programmers.",
@@ -1009,6 +1026,8 @@ export function usePrintLogic() {
                 session: currentSession,
                 term: currentTerm,
                 options: masterlistFormatOptions,
+                studentsOverride: printStudents,
+                customRostersOverride: useNewSchema ? [] : undefined,
             });
             if (!masterlistBody) {
                 throw new Error("No roster data found for the selected day.");
@@ -1088,13 +1107,7 @@ export function usePrintLogic() {
 
     const buildDay1MasterlistBlob = async () => {
         if (
-            capabilities !== undefined &&
-            !canPrintMasterlist({
-                capabilities,
-                workflowCapabilities,
-                sessionAccessMode: access?.mode ?? null,
-                sheetKind: "masterlist",
-            })
+            !authorizedMasterlist
         ) {
             throw new Error(
                 "Masterlist printing is restricted to supervisors and programmers.",
@@ -1111,6 +1124,8 @@ export function usePrintLogic() {
             sessionId: getCurrentSessionId(),
             session: currentSession,
             term: currentTerm,
+            studentsOverride: printStudents,
+            customRostersOverride: useNewSchema ? [] : undefined,
             options: day1Options.customMasterlistFormat
                 ? masterlistFormatOptions
                 : getFormatOptions(),
