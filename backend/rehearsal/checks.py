@@ -116,7 +116,7 @@ LATER_BLOCK_TABLES = [  # tables of later blocks (M5-3..M5-6): zero rows when th
     "custom_roster_members", "roster_class_level_edits", "roster_enrolment_level_edits",
     "print_baselines", "print_updates", "session_notes", "result_datasets", "result_courses",
     "result_enrollments", "result_grants", "result_records", "result_history", "result_operations",
-    "result_conflicts", "report_card_forms", "report_card_form_maps", "report_templates",
+    "result_conflicts", "report_templates",
     "report_template_drafts", "report_template_versions", "report_submissions", "report_card_count_sets",
     "report_card_counts", "workspace_keys", "handoffs", "handoff_classes", "handoff_keys",
     "handoff_content", "handoff_events",
@@ -263,6 +263,10 @@ def check_new(a):
           "roles: no role was revoked or re-granted by the rehearsal")
     check(db.scalar("select consumed_at is null from public.admin_setup where id = 1") == "t",
           "roles: the one-time central admin setup is untouched (no central admin came from the import)")
+    for t in ("report_card_forms", "report_card_form_maps"):
+        actual = db.scalar("select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]'::jsonb)::text from public.%s t" % t)
+        expected = read(os.path.join(work, "seed.%s.json" % t)).strip()
+        check(actual == expected, "seed unchanged: public.%s matches pristine schema" % t, "seed rows differ from pristine schema")
     for t in INSTRUCTOR_ONLY_TABLES + LATER_BLOCK_TABLES:
         exists = db.scalar("select to_regclass('public.%s') is not null" % t) == "t"
         label = "zero rows inherited: public.%s" % t
@@ -272,7 +276,7 @@ def check_new(a):
             n = db.scalar("select count(*) from public.%s" % t)
             check(n == "0", label, "%s rows" % n)
     for t in sorted(r[0] for r in db.q("select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")):
-        if t in FOUNDATION_TABLES or t in INSTRUCTOR_ONLY_TABLES or t in LATER_BLOCK_TABLES:
+        if t in FOUNDATION_TABLES or t in INSTRUCTOR_ONLY_TABLES or t in LATER_BLOCK_TABLES or t in ("report_card_forms", "report_card_form_maps"):
             continue
         n = db.scalar("select count(*) from public.%s" % t)
         check(n == "0", "zero rows inherited: public.%s (table outside the foundation set)" % t, "%s rows" % n)
@@ -288,7 +292,7 @@ def check_new(a):
           "baseline: the baseline step grants no appointment and no scope")
     bl = db.q("select baseline_done, (baseline_counts ->> 'accounts')::int from public.identity_import_runs where status = 'complete'")
     check(bl and all(r[0] == "t" for r in bl) and summ[(D, "main0")]["baseline_accounts"] == int(n_accounts)
-          and summ[(D, "main0")]["baseline_profiles_created"] + 6 == int(n_accounts) and summ[(D, "main_r1")]["baseline_profiles_created"] == 0,
+          and summ[(D, "main0")].get("baseline_profiles_created", -100) + 6 == int(n_accounts) and summ[(D, "main_r1")].get("baseline_profiles_created") == 0,
           "baseline: every completed run finished the step; the first run created the 6 profiles the import did not link, a replay created none",
           "%s %s" % (bl, summ[(D, "main0")]))
     check(link_of(db, 8) is None and db.scalar("select count(*) from public.account_roles where account_id = '%s'" % ACC(8)) in ("0", "1")
