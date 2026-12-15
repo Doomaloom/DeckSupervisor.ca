@@ -27,7 +27,8 @@ export function buildPrivatePackage(sessionId: string, instructorId: string, cla
             return { sourceId: identity.sourceId, name: matches[0].name.trim(), ...(matches[0].level?.trim() ? { level: matches[0].level.trim() } : {}) };
         });
         if (roster.some(s => s.class_id === cls.id && !s.waitlist && (!s.enrolment_id || !ids.has(s.enrolment_id)))) throw new Error(`Reconcile the active roster for class ${cls.code} in Results before sharing.`);
-        return { sourceId: registered.sourceId, name: cls.name, level: cls.level, startTime: startTime(cls.startTime), location: cls.location, lessonDates: parseDates(registered.lessonDates.join('\n')), swimmers };
+        parseDates(registered.lessonDates.join('\n'));
+        return { sourceId: registered.sourceId, name: cls.name, level: cls.level, startTime: startTime(cls.startTime), location: cls.location, lessonDates: [...registered.lessonDates], swimmers };
     });
     return { schemaVersion: 1 as const, kind: 'rec-tablet-classes' as const, datasetId: registry.datasetId, instructor: selected[0].instructor, courses };
 }

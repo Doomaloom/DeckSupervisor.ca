@@ -4,6 +4,7 @@ import { sessionsApi } from '../../../lib/serverApi';
 import { fetchResultRegistry, type ResultRegistry } from '../../../lib/api/results';
 import { loadRostersFromWorkspace, type PrivateStudent } from '../../../shared/rosters/privateRoster';
 import { buildPrivatePackage, type PrivateExportClass } from './services/buildPrivatePackage';
+import { TabletHandoff } from './TabletHandoff';
 
 export function PrivateExport({ sessionId }: { sessionId: string }) {
     const workspace = usePrivateWorkspace();
@@ -36,7 +37,7 @@ export function PrivateExport({ sessionId }: { sessionId: string }) {
         <label>Instructor <select value={instructor} onChange={event => setInstructor(event.target.value)}><option value="">Choose an instructor</option>{instructors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
         {previewError && <p role="alert">{previewError}</p>}
         {preview && <section aria-label="Tablet package preview"><h3>Fields in this package</h3><pre className="whitespace-pre-wrap break-all">{JSON.stringify(preview, null, 2)}</pre></section>}
-        <p>Tablet delivery is unavailable until a live request can be approved by the named recipient.</p>
+        <TabletHandoff key={`${sessionId}:${instructor}`} sessionId={sessionId} pkg={preview} classIds={classes.filter(c => c.instructorId === instructor).map(c => c.id)} />
         </>}
     </main>;
 }

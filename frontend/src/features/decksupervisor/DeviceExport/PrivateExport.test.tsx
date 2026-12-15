@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PrivateExport } from './PrivateExport';
-const mocks = vi.hoisted(() => ({ clear: () => {}, current: vi.fn(), registry: vi.fn(), roster: vi.fn(), workspace: { isLocked: false, accountId: 'account', workspace: {}, onClear: (fn: () => void) => { mocks.clear = fn; return () => {}; } } }));
+const mocks = vi.hoisted(() => ({ clear: () => {}, clears: [] as Array<() => void>, current: vi.fn(), registry: vi.fn(), roster: vi.fn(), workspace: { isLocked: false, accountId: 'account', workspace: {}, onClear: (fn: () => void) => { mocks.clears.push(fn); mocks.clear = () => mocks.clears.forEach(clear => clear()); return () => { mocks.clears = mocks.clears.filter(clear => clear !== fn); }; } } }));
 vi.mock('../../../app/PrivateWorkspaceContext', () => ({ usePrivateWorkspace: () => mocks.workspace }));
 vi.mock('../../../lib/serverApi', async (original) => ({ ...await original<typeof import('../../../lib/serverApi')>(), sessionsApi: { current: mocks.current } }));
 vi.mock('../../../lib/api/results', () => ({ fetchResultRegistry: mocks.registry }));
@@ -18,7 +18,7 @@ it('previews the exact private package and clears it on lock', async () => {
  await userEvent.selectOptions(screen.getByRole('combobox'), 'teacher');
  expect(screen.getByLabelText('Tablet package preview')).toHaveTextContent('Private Name');
  expect(screen.getByLabelText('Tablet package preview')).not.toHaveTextContent('private contact');
- expect(screen.getByText(/delivery is unavailable/)).toBeVisible();
+ expect(screen.getByLabelText('Tablet delivery')).toBeVisible();
  const { act } = await import('@testing-library/react');
  act(() => mocks.clear());
  expect(screen.queryByLabelText('Tablet package preview')).toBeNull();
