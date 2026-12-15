@@ -30,6 +30,9 @@ import {
 import { fetchAccountData, workspaceKeysApi } from "../lib/serverApi";
 import type { RequestError } from "../lib/http/request";
 import { useAuth } from "./AuthContext";
+import type { ClassRoster } from "../types/app";
+import { onCurrentTeamChanged } from "../lib/storage/teamStorage";
+import { onStorageScopeChanged } from "../lib/storage/storageScope";
 
 export const PRIVATE_WORKSPACE_SCHEMA_EPOCH = "2";
 
@@ -77,6 +80,13 @@ function mapKeyApiError(error: unknown): WorkspaceError {
     return new WorkspaceError("key-denied");
 }
 
+const classSessions = new Map<string, string>();
+
+// Register only opaque IDs; key material remains in the workspace.
+export function registerWorkspaceClass(sessionId: string, classId: string): void {
+    classSessions.set(classId, sessionId);
+}
+
 export function createWorkspaceKeyProvider(options?: {
     onVerifyAccess?: (accountId: string) => Promise<void>;
 }): KeyProvider {
@@ -102,7 +112,8 @@ export function createWorkspaceKeyProvider(options?: {
             try {
                 const response = await workspaceKeysApi.issue({
                     kind: req.purpose,
-                    session_id: req.workId,
+                    session_id: classSessions.get(req.workId) ?? req.workId,
+                    ...(classSessions.has(req.workId) ? { class_id: req.workId } : {}),
                 });
                 const expiresAtWall = Date.parse(response.expires_at);
                 if (!Number.isFinite(expiresAtWall)) {
@@ -180,6 +191,8 @@ export type PrivateWorkspaceContextValue = {
     countdowns: Countdowns;
     storageFailureWarning: string | null;
     pendingEditsSummary: PendingEditsSummary;
+    localTeamRoster: { teamId: string; classes: ClassRoster[] } | null;
+    setLocalTeamRoster: (value: { teamId: string; classes: ClassRoster[] } | null) => void;
     unlock: (options?: { permissionEndsAtWall?: number | null }) => Promise<RecordHandle[]>;
     lockNow: (reason?: LockReason) => void;
     prepareSignOut: () => SignOutSummary;
@@ -247,6 +260,8 @@ function createFallbackWorkspaceContext(): PrivateWorkspaceContextValue {
         countdowns: EMPTY_COUNTDOWNS,
         storageFailureWarning: null,
         pendingEditsSummary: EMPTY_PENDING_SUMMARY,
+        localTeamRoster: null,
+        setLocalTeamRoster: () => {},
         unlock: async () => [],
         lockNow: () => {
             records.clear();
@@ -366,6 +381,14 @@ export function PrivateWorkspaceProvider({
         crossTab: false,
         warnings: [],
     });
+    const [localTeamRoster, setLocalTeamRoster] = useState<{ teamId: string; classes: ClassRoster[] } | null>(null);
+    useEffect(() => {
+        const unsubscribe = onCurrentTeamChanged((teamId) => {
+            setLocalTeamRoster((current) => current?.teamId === teamId ? current : null);
+        });
+        const unsubscribeScope = onStorageScopeChanged(() => setLocalTeamRoster(null));
+        return () => { unsubscribe(); unsubscribeScope(); };
+    }, []);
     const [countdowns, setCountdowns] = useState<Countdowns>(EMPTY_COUNTDOWNS);
     const [pendingEditsSummary, setPendingEditsSummary] =
         useState<PendingEditsSummary>(EMPTY_PENDING_SUMMARY);
@@ -397,6 +420,7 @@ export function PrivateWorkspaceProvider({
             persistence: scope.kind === "guest" ? "memory" : persistence,
         });
         workspaceRef.current = ws;
+        setLocalTeamRoster(null);
 
         const updateSnapshot = () => {
             if (!active) return;
@@ -409,6 +433,7 @@ export function PrivateWorkspaceProvider({
             if (!active) return;
             updateSnapshot();
             if (event.type === "locked" || event.type === "purged") {
+                setLocalTeamRoster(null);
                 void syncPendingSummary(ws);
             }
         });
@@ -512,6 +537,7 @@ export function PrivateWorkspaceProvider({
     }, []);
 
     const completeSignOut = useCallback(async (): Promise<SignOutResult> => {
+        setLocalTeamRoster(null);
         const ws = workspaceRef.current;
         if (!ws) {
             return {
@@ -540,6 +566,7 @@ export function PrivateWorkspaceProvider({
             isGuest: boolean;
             keyProvider?: KeyProvider;
         }): Promise<WorkspaceState> => {
+            setLocalTeamRoster(null);
             const ws = workspaceRef.current;
             if (!ws) throw new WorkspaceError("not-ready");
             if (next.keyProvider) {
@@ -668,6 +695,8 @@ export function PrivateWorkspaceProvider({
             countdowns,
             storageFailureWarning,
             pendingEditsSummary,
+            localTeamRoster,
+            setLocalTeamRoster,
             unlock,
             lockNow,
             prepareSignOut,
@@ -686,6 +715,7 @@ export function PrivateWorkspaceProvider({
         }),
         [
             activeAccountId,
+            localTeamRoster,
             completeSignOut,
             countdowns,
             discardRecord,

@@ -145,6 +145,15 @@ describe("HandoffPanel", () => {
         await user.type(screen.getByLabelText("Recipient Email"), "pat@example.com");
         await user.click(screen.getByRole("button", { name: "Lookup" }));
         expect(await screen.findByText(/Substitute Pat/)).toBeVisible();
+        await user.type(screen.getByLabelText("Recipient Account ID"), "x");
+        expect(screen.queryByText(/Substitute Pat/)).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Lookup" }));
+        expect(await screen.findByText(/Substitute Pat/)).toBeVisible();
+        await user.type(screen.getByLabelText("Recipient Email"), "x");
+        expect(screen.getByLabelText("Recipient Account ID")).toHaveValue("");
+        expect(screen.queryByText(/Substitute Pat/)).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Lookup" }));
+        expect(await screen.findByText(/Substitute Pat/)).toBeVisible();
 
         await user.click(screen.getByRole("checkbox"));
         await user.click(screen.getByRole("button", { name: "Prepare Handoff" }));

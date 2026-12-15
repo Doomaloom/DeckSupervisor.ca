@@ -9,6 +9,7 @@ import { FakeIndexedDbBackend } from "../platform/private-workspace/testing/fake
 import { installRecordingWebStorage } from "../platform/private-workspace/testing/fakeWebStorage";
 import {
     createWorkspaceKeyProvider,
+    registerWorkspaceClass,
     PRIVATE_WORKSPACE_SCHEMA_EPOCH,
     PrivateWorkspaceProvider,
     usePrivateWorkspace,
@@ -64,6 +65,32 @@ describe("PrivateWorkspaceContext", () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+    });
+
+    it("issues a class-scoped key for a partial assignment", async () => {
+        const classId = "00000000-0000-4000-8000-000000003001";
+        registerWorkspaceClass(WORK_SESSION, classId);
+        vi.mocked(workspaceKeysApi.issue).mockResolvedValue({
+            key_ref: "key", key: toBase64(makeRandomBytes()), expires_at: new Date(Date.now() + 60000).toISOString(),
+        });
+        const provider = createWorkspaceKeyProvider();
+        await provider.create({ accountId: ACCOUNT_A, workId: classId, purpose: "roster", schemaEpoch: "2" });
+        expect(workspaceKeysApi.issue).toHaveBeenCalledWith({ kind: "roster", session_id: WORK_SESSION, class_id: classId });
+    });
+
+    it("clears the shared local Team roster on lock", async () => {
+        const { result } = renderHook(() => usePrivateWorkspace(), {
+            wrapper: ({ children }: { children: React.ReactNode }) => (
+                <PrivateWorkspaceProvider isGuest={true} env={{ clock, crypto: webcrypto as unknown as Crypto, indexedDB: idb.factory(), createChannel: null, locks: null }}>
+                    {children}
+                </PrivateWorkspaceProvider>
+            ),
+        });
+        await waitFor(() => expect(result.current.state).toBe("unlocked"));
+        act(() => result.current.setLocalTeamRoster({ teamId: "team", classes: [] }));
+        expect(result.current.localTeamRoster?.teamId).toBe("team");
+        act(() => result.current.lockNow());
+        await waitFor(() => expect(result.current.localTeamRoster).toBeNull());
     });
 
     it("does not crash when usePrivateWorkspace is called outside a provider", async () => {
