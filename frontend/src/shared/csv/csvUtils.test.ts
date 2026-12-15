@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
     buildCsvHeaderIndex,
+    computeClassRosterHash,
+    computeEmptyRosterHash,
+    deriveStudentMatchKey,
     getCsvHeaderValue,
     hasAnyCsvHeader,
+    matchLocalCsvToSessions,
     normalizeCsvHeader,
     parseCsvText,
+    parseRosterCsvLocal,
 } from "./csvUtils";
 
 describe("csvUtils", () => {
@@ -76,5 +81,84 @@ describe("csvUtils", () => {
                 stripNonAlphanumeric: true,
             }),
         ).toBe("");
+    });
+});
+
+describe("localRosterCsv helpers", () => {
+    it("parses roster CSV locally without server calls and normalizes names and leading zeros", () => {
+        const csv = [
+            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone,AttendeeStatus,Age",
+            '00101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Main Pool,"Smith, Alice",416-555-0100,Confirmed,7',
+            '00101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Main Pool,"Doe, Bob",416-555-0101,Waiting,8',
+        ].join("\n");
+
+        const parsed = parseRosterCsvLocal(csv);
+        expect(parsed.rosters).toHaveLength(1);
+        expect(parsed.rosters[0].code).toBe("101");
+        expect(parsed.rosters[0].day).toBe("Sa");
+        expect(parsed.rosters[0].time).toBe("09:00-09:30");
+        expect(parsed.rosters[0].students).toEqual([
+            expect.objectContaining({ name: "Alice Smith", waitlist: false, age: "7" }),
+            expect.objectContaining({ name: "Bob Doe", waitlist: true, age: "8" }),
+        ]);
+        expect(parsed.defaultTerm).toBe("Fall 2026");
+        expect(parsed.candidates).toHaveLength(1);
+        expect(parsed.candidates[0].sessionSeason).toBe("Fall");
+        expect(parsed.candidates[0].sessionYear).toBe(2026);
+    });
+
+    it("rejects empty, header-only, or malformed CSVs with descriptive errors", () => {
+        expect(() => parseRosterCsvLocal("   ")).toThrow(/empty/i);
+        expect(() => parseRosterCsvLocal("EventID,EventTime\n")).toThrow(/no roster rows/i);
+        expect(() => parseRosterCsvLocal("Foo,Bar\n1,2\n")).toThrow(/EventID and EventTime/i);
+    });
+
+    it("derives deterministic 64-hex client match keys regardless of casing/punctuation", async () => {
+        const k1 = await deriveStudentMatchKey({ name: "Smith, Alice", phone: "(416) 555-0100" });
+        const k2 = await deriveStudentMatchKey({ name: "alice   smith", phone: "4165550100" });
+        const k3 = await deriveStudentMatchKey({ name: "Bob Doe", phone: "4165550100" });
+        expect(k1).toMatch(/^[0-9a-f]{64}$/);
+        expect(k1).toBe(k2);
+        expect(k1).not.toBe(k3);
+    });
+
+    it("matches local candidates to server session summaries without sending participant names", () => {
+        const csv = [
+            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName",
+            "101,Swimmer 1,Tuesday,17:00 - 17:30,From 2026-09-08 to 2026-11-10,Loafer's Lake,Alice Smith",
+        ].join("\n");
+        const parsed = parseRosterCsvLocal(csv);
+        const matched = matchLocalCsvToSessions(parsed.candidates, [
+            {
+                id: "sess-1",
+                program_id: "prog-1",
+                centre_id: "centre-1",
+                centre_name: "Loafer's Lake",
+                season: "Fall",
+                year: 2026,
+                weekday: 2,
+                start_date: "2026-09-08",
+                end_date: "2026-11-10",
+                start_time: "17:00",
+                end_time: "19:00",
+            },
+        ]);
+        expect(matched[0].matchedSession?.id).toBe("sess-1");
+    });
+
+    it("computes order-independent 64-hex class roster hashes", async () => {
+        const h1 = await computeClassRosterHash([
+            { name: "Alice Smith", level: "Swimmer 1", waitlist: false },
+            { name: "Bob Doe", level: "Swimmer 1", waitlist: true },
+        ]);
+        const h2 = await computeClassRosterHash([
+            { name: "bob   doe", level: "swimmer 1", waitlist: true },
+            { name: "alice smith", level: "swimmer 1", waitlist: false },
+        ]);
+        const empty = await computeEmptyRosterHash();
+        expect(h1).toMatch(/^[0-9a-f]{64}$/);
+        expect(h1).toBe(h2);
+        expect(empty).toMatch(/^[0-9a-f]{64}$/);
+        expect(empty).not.toBe(h1);
     });
 });

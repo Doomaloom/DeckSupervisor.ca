@@ -1,0 +1,268 @@
+import {
+    enrolmentsApi,
+    printUpdatesV2Api,
+    type PrintBaselineClassV2,
+    sanitizePrintClassDetails,
+} from "../../../lib/api/rosters";
+import type { PrivateWorkspaceContextValue } from "../../../app/PrivateWorkspaceContext";
+import type { RecordHandle } from "../../../platform/private-workspace";
+import {
+    computeClassRosterHash,
+    computeEmptyRosterHash,
+    deriveStudentMatchKey,
+    normalizeEventId,
+} from "../../../shared/csv/csvUtils";
+import type { ClassRoster, Student } from "../../../types/app";
+import type { EnrolmentReviewBannerItem, V2RosterStudent } from "./types";
+
+const MAX_ENROLMENT_BATCH = 200;
+
+export type V2ServerClassMeta = {
+    id: string;
+    code: string;
+    level?: string;
+    start_time?: string;
+    end_time?: string;
+    pool_id?: string | null;
+    session_instructor_id?: string;
+};
+
+export type V2StoredRosterPayload = {
+    sessionId: string;
+    updatedAt: number;
+    students: V2RosterStudent[];
+    reviewItems?: EnrolmentReviewBannerItem[];
+};
+
+export function isValidCustomRosterLabel(label: string): boolean {
+    const trimmed = label.trim();
+    if (!trimmed || trimmed.length > 60) {
+        return false;
+    }
+    return /[A-Za-z0-9]/.test(trimmed);
+}
+
+function normalizeTimeHHMM(value: string | undefined): string | undefined {
+    if (!value) return undefined;
+    const match = /^([01][0-9]|2[0-3]):[0-5][0-9]/.exec(value.trim());
+    return match ? match[0] : undefined;
+}
+
+export async function registerRostersInWorkspace(params: {
+    sessionId: string;
+    rosters: ClassRoster[];
+    serverClasses: V2ServerClassMeta[];
+    workspace: Pick<PrivateWorkspaceContextValue, "putRoster" | "isLocked">;
+    syncPrintHashes?: boolean;
+}): Promise<{
+    students: V2RosterStudent[];
+    reviewItems: EnrolmentReviewBannerItem[];
+    handle: RecordHandle | null;
+}> {
+    const {
+        sessionId,
+        rosters,
+        serverClasses,
+        workspace,
+        syncPrintHashes = true,
+    } = params;
+
+    const classByCode = new Map<string, V2ServerClassMeta>();
+    for (const cls of serverClasses) {
+        const norm = normalizeEventId(cls.code);
+        if (norm) classByCode.set(norm, cls);
+    }
+
+    const students: V2RosterStudent[] = [];
+    const reviewItems: EnrolmentReviewBannerItem[] = [];
+    const baselineClasses: PrintBaselineClassV2[] = [];
+
+    for (const roster of rosters) {
+        const normCode = normalizeEventId(roster.code);
+        const serverClass = classByCode.get(normCode);
+        const keyedStudents = await Promise.all(
+            roster.students.map(async (student, index) => {
+                const matchKey = await deriveStudentMatchKey({
+                    name: student.name,
+                    phone: student.phone,
+                });
+                return { student, index, matchKey };
+            }),
+        );
+
+        const enrolmentByKey = new Map<string, string>();
+        const duplicateCounts = new Map<string, number>();
+        for (const item of keyedStudents) {
+            duplicateCounts.set(
+                item.matchKey,
+                (duplicateCounts.get(item.matchKey) ?? 0) + 1,
+            );
+        }
+
+        if (serverClass && keyedStudents.length > 0) {
+            const keys = keyedStudents.map((item) => item.matchKey);
+            for (let i = 0; i < keys.length; i += MAX_ENROLMENT_BATCH) {
+                const chunk = keys.slice(i, i + MAX_ENROLMENT_BATCH);
+                const registered = await enrolmentsApi.register(serverClass.id, chunk);
+                for (const row of registered.enrolments ?? []) {
+                    if (row.enrolment_id) {
+                        enrolmentByKey.set(row.match_key, row.enrolment_id);
+                    }
+                }
+                for (const rev of registered.review ?? []) {
+                    const candidateNames = keyedStudents
+                        .filter((item) => item.matchKey === rev.match_key)
+                        .map((item) => item.student.name);
+                    reviewItems.push({
+                        classId: serverClass.id,
+                        code: roster.code,
+                        matchKey: rev.match_key,
+                        reason: rev.reason || "duplicate_key",
+                        candidateNames,
+                    });
+                }
+            }
+        }
+
+        for (const { student, index, matchKey } of keyedStudents) {
+            const isDup = (duplicateCounts.get(matchKey) ?? 0) > 1;
+            const enrolmentId = isDup ? undefined : enrolmentByKey.get(matchKey);
+            students.push({
+                id: enrolmentId ?? `${roster.code}-${index}-${matchKey.slice(0, 12)}`,
+                service_name: roster.serviceName,
+                code: roster.code,
+                day: roster.day,
+                time: roster.time,
+                location: roster.location,
+                schedule: roster.schedule,
+                name: student.name,
+                phone: student.phone,
+                age: student.age,
+                instructor: student.instructor || roster.instructor,
+                level: student.level || roster.serviceName,
+                registered_level: student.level || roster.serviceName,
+                waitlist: Boolean(student.waitlist),
+                class_id: serverClass?.id,
+                enrolment_id: enrolmentId,
+                match_key: matchKey,
+            });
+        }
+
+        if (serverClass && syncPrintHashes) {
+            const rosterHash = await computeClassRosterHash(roster.students);
+            const registeredCount = roster.students.filter((s) => !s.waitlist).length;
+            const waitlistCount = roster.students.filter((s) => Boolean(s.waitlist)).length;
+            baselineClasses.push({
+                class_id: serverClass.id,
+                hash_version: 1,
+                roster_hash: rosterHash,
+                class_details: sanitizePrintClassDetails({
+                    code: serverClass.code,
+                    level: serverClass.level,
+                    start_time: normalizeTimeHHMM(serverClass.start_time),
+                    end_time: normalizeTimeHHMM(serverClass.end_time),
+                    registered: registeredCount,
+                    waitlist: waitlistCount,
+                }),
+            });
+        }
+    }
+
+    if (syncPrintHashes && baselineClasses.length > 0) {
+        const emptyHash = await computeEmptyRosterHash();
+        await printUpdatesV2Api.syncHashes(sessionId, baselineClasses, emptyHash);
+    }
+
+    let handle: RecordHandle | null = null;
+    if (!workspace.isLocked) {
+        handle = await workspace.putRoster(sessionId, {
+            sessionId,
+            updatedAt: Date.now(),
+            students,
+            reviewItems,
+        } satisfies V2StoredRosterPayload);
+    }
+
+    return { students, reviewItems, handle };
+}
+
+export async function loadRostersFromWorkspace(params: {
+    sessionId: string;
+    workspace: Pick<
+        PrivateWorkspaceContextValue,
+        "isLocked" | "listRosterHandles" | "loadRoster"
+    >;
+}): Promise<V2StoredRosterPayload | null> {
+    const { sessionId, workspace } = params;
+    if (workspace.isLocked) {
+        return null;
+    }
+    const handles = await workspace.listRosterHandles();
+    const matching = handles.filter((h) => h.workId === sessionId);
+    if (matching.length === 0) {
+        return null;
+    }
+    let latest: V2StoredRosterPayload | null = null;
+    for (const handle of matching) {
+        try {
+            const payload = await workspace.loadRoster<V2StoredRosterPayload>(handle);
+            if (
+                payload &&
+                Array.isArray(payload.students) &&
+                (!latest || (payload.updatedAt ?? 0) >= (latest.updatedAt ?? 0))
+            ) {
+                latest = payload;
+            }
+        } catch {
+            // Skip unreadable or revoked handles cleanly
+        }
+    }
+    return latest;
+}
+
+export function applyV2LevelEditsToStudents(
+    students: V2RosterStudent[],
+    classEdits: Array<{ class_id: string; level: string }>,
+    enrolmentEdits: Array<{ class_id: string; enrolment_id: string; level: string }>,
+): Student[] {
+    if (students.length === 0) return students;
+    const classLevelById = new Map<string, string>();
+    for (const edit of classEdits) {
+        if (edit.class_id && edit.level) {
+            classLevelById.set(edit.class_id, edit.level);
+        }
+    }
+    const studentLevelByKey = new Map<string, string>();
+    for (const edit of enrolmentEdits) {
+        if (edit.class_id && edit.enrolment_id && edit.level) {
+            studentLevelByKey.set(`${edit.class_id}:${edit.enrolment_id}`, edit.level);
+        }
+    }
+    let changed = false;
+    const next = students.map((student) => {
+        const classId = student.class_id;
+        const enrolmentId = student.enrolment_id;
+        const classLevel = classId ? classLevelById.get(classId) : undefined;
+        const enrolmentLevel =
+            classId && enrolmentId
+                ? studentLevelByKey.get(`${classId}:${enrolmentId}`)
+                : undefined;
+        const registeredLevel = student.registered_level || student.level || student.service_name;
+        const resolvedLevel = enrolmentLevel ?? classLevel ?? registeredLevel;
+        if (
+            student.level === resolvedLevel &&
+            student.class_level === classLevel &&
+            student.registered_level === registeredLevel
+        ) {
+            return student;
+        }
+        changed = true;
+        return {
+            ...student,
+            level: resolvedLevel,
+            registered_level: registeredLevel,
+            class_level: classLevel,
+        };
+    });
+    return changed ? next : students;
+}

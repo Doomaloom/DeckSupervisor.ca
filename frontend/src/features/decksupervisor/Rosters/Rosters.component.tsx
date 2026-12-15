@@ -1,3 +1,95 @@
+import { useRef } from "react";
+
+import HandoffPanel from "./HandoffPanel";
+import type { EnrolmentReviewBannerItem } from "./types";
+import type { PrivateWorkspaceContextValue } from "../../../app/PrivateWorkspaceContext";
+
+function PrivateWorkspaceStatusBanner({
+    workspace,
+}: {
+    workspace: PrivateWorkspaceContextValue;
+}) {
+    if (!workspace.isLocked && !workspace.storageFailureWarning && workspace.pendingEditsSummary.count === 0) {
+        return null;
+    }
+
+    return (
+        <div
+            data-component="private-workspace-banner"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-card border-2 border-secondary/30 bg-bg p-4 text-secondary shadow-sm"
+        >
+            <div className="flex flex-col gap-1 text-sm">
+                {workspace.isLocked ? (
+                    <p className="font-semibold">
+                        Private workspace is locked. Unlock to view or import participant names.
+                    </p>
+                ) : null}
+                {workspace.storageFailureWarning ? (
+                    <p className="text-xs text-danger">{workspace.storageFailureWarning}</p>
+                ) : null}
+                {workspace.pendingEditsSummary.count > 0 ? (
+                    <p className="text-xs text-secondary/75">
+                        {workspace.pendingEditsSummary.count} encrypted pending edit
+                        {workspace.pendingEditsSummary.count === 1 ? "" : "s"} retained locally.
+                    </p>
+                ) : null}
+            </div>
+            {workspace.isLocked ? (
+                <button
+                    type="button"
+                    className="rounded-xl bg-secondary px-4 py-2 text-sm font-semibold text-accent"
+                    onClick={() => void workspace.unlock()}
+                >
+                    Unlock Private Workspace
+                </button>
+            ) : null}
+        </div>
+    );
+}
+
+function DuplicateKeyReviewBanner({
+    items,
+    onDismiss,
+}: {
+    items: EnrolmentReviewBannerItem[];
+    onDismiss: (matchKey: string) => void;
+}) {
+    if (items.length === 0) {
+        return null;
+    }
+    return (
+        <div
+            role="status"
+            data-component="enrolment-review-banner"
+            className="flex flex-col gap-2 rounded-card border-2 border-danger/40 bg-bg p-4 text-secondary shadow-sm"
+        >
+            <p className="text-sm font-semibold text-danger">
+                Manual Review Required: Duplicate Enrolment Match Keys ({items.length})
+            </p>
+            <ul className="flex flex-col gap-2 text-sm">
+                {items.map((item) => (
+                    <li
+                        key={`${item.classId}-${item.matchKey}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-secondary/20 bg-accent px-3 py-2"
+                    >
+                        <span>
+                            Class <strong>{item.code}</strong> ({item.reason}):{" "}
+                            {item.candidateNames.join(", ") || item.matchKey.slice(0, 12)}
+                        </span>
+                        <button
+                            type="button"
+                            className="rounded-lg border border-secondary/30 px-2 py-1 text-xs font-semibold"
+                            onClick={() => onDismiss(item.matchKey)}
+                        >
+                            Mark Resolved
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
 import FullTimeSchedule from "./FullTimeSchedule/FullTimeSchedule.component";
 
 import FullTimeRostersPanel from "../Schematic/FullTimeRostersPanel/FullTimeRostersPanel.component";
@@ -19,8 +111,13 @@ import PrintPopupBlockedNotice from "../../../components/PrintPopupBlockedNotice
 import { useRostersLogic } from "./Rosters.logic";
 function RostersPage() {
     const viewModel = useRostersLogic();
+    const localCsvInputRef = useRef<HTMLInputElement | null>(null);
     if (viewModel.view === "fullTime") {
         const {
+            useNewSchema,
+            workspace,
+            enrolmentReviewItems,
+            dismissReviewItem,
             fullTimeUploadInputRef,
             handleFullTimeRosterUpload,
             fullTimeViewTab,
@@ -80,6 +177,15 @@ function RostersPage() {
                         Rosters
                     </h2>
                 </header>
+                {useNewSchema ? (
+                    <>
+                        <PrivateWorkspaceStatusBanner workspace={workspace} />
+                        <DuplicateKeyReviewBanner
+                            items={enrolmentReviewItems}
+                            onDismiss={dismissReviewItem}
+                        />
+                    </>
+                ) : null}
                 <div className="rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md md:p-6">
                     <div
                         role="group"
@@ -199,6 +305,17 @@ function RostersPage() {
         );
     }
     const {
+        useNewSchema,
+        workspace,
+        sessionId,
+        enrolmentReviewItems,
+        dismissReviewItem,
+        showHandoffPanel,
+        setShowHandoffPanel,
+        handoffClasses,
+        handleHandoffClaimed,
+        handleLocalRosterUpload,
+        localUploadBusy,
         activeTab,
         setActiveTab,
         blockedPrintJob,
@@ -232,11 +349,57 @@ function RostersPage() {
             data-component="rosters-page"
             className="mx-auto flex w-full max-w-6xl flex-col gap-6"
         >
-            <header>
+            <header className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-2xl font-semibold text-secondary">
                     Rosters
                 </h2>
+                {useNewSchema && sessionId ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <input
+                            ref={localCsvInputRef}
+                            type="file"
+                            accept=".csv"
+                            className="hidden"
+                            onChange={(e) => {
+                                void handleLocalRosterUpload(e.target.files?.[0] ?? null);
+                                e.target.value = "";
+                            }}
+                        />
+                        <button
+                            type="button"
+                            className="rounded-2xl border-2 border-secondary/30 bg-accent px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary disabled:opacity-50"
+                            disabled={workspace.isLocked || localUploadBusy}
+                            onClick={() => localCsvInputRef.current?.click()}
+                        >
+                            {localUploadBusy ? "Importing..." : "Import Roster CSV"}
+                        </button>
+                        <button
+                            type="button"
+                            className="rounded-2xl border-2 border-secondary/30 bg-accent px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary"
+                            onClick={() => setShowHandoffPanel((open) => !open)}
+                        >
+                            {showHandoffPanel ? "Hide Handoff" : "Roster Handoff"}
+                        </button>
+                    </div>
+                ) : null}
             </header>
+
+            {useNewSchema ? (
+                <>
+                    <PrivateWorkspaceStatusBanner workspace={workspace} />
+                    <DuplicateKeyReviewBanner
+                        items={enrolmentReviewItems}
+                        onDismiss={dismissReviewItem}
+                    />
+                    {showHandoffPanel && sessionId ? (
+                        <HandoffPanel
+                            sessionId={sessionId}
+                            classes={handoffClasses}
+                            onClaimedRoster={handleHandoffClaimed}
+                        />
+                    ) : null}
+                </>
+            ) : null}
 
             <RostersTabs activeTab={activeTab} onChange={setActiveTab} />
             <div className="flex flex-col gap-6">

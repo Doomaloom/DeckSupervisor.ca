@@ -7,6 +7,7 @@ import { showAppNotice } from "../../../../lib/browser/appNotice";
 import type { CustomRoster } from "../../../../types/app";
 
 import type { RosterGroup } from "../types";
+import { isValidCustomRosterLabel } from "../v2RosterSync";
 
 export type CustomRostersPanelProps = {
     rosters: RosterGroup[];
@@ -143,6 +144,10 @@ export function useCustomRostersPanelLogic({
     const handleCreateCustomRoster = () => {
         if (!newLevel) {
             showAppNotice("Please select a level for the new class.", "error");
+            return;
+        }
+        if (!isValidCustomRosterLabel(newLevel)) {
+            showAppNotice("Enter a valid custom roster name containing letters or numbers.", "error");
             return;
         }
         if (selectedSourceCodes.length === 0) {
