@@ -580,3 +580,18 @@ The A1 and A2a integrations were already committed. The A2a synthetic Chromium, 
 | B3, notes, report builder and X5 | `339f5bb`, `bad8376` | Install production handlers. Align version, revision and draft reads. Refuse stale submissions. Keep late results from crossing sessions. Restrict family templates to applicable sessions. Print one authorized saved report in isolation. |
 
 The two first-pass reviews found blockers in both batches. The first combined database snapshot also exposed two SQL fault tests that could no longer find their target conditions after the submission change. The revised version keeps the targets and locks the template during submission. The repeated content checks caught all 126 planted faults and passed all 35 concurrency checks.
+
+## Current round handoff, 15 December 2026
+
+Local review branch through `5075c7e`. All four recovered worker tips and the print work at `704b092` are ancestors. The combined implementation at `6be1876` includes `470332f` and `1cb7f68`. No hosted changes.
+
+| Batch | Entry points and owners | Evidence and remaining scope |
+| --- | --- | --- |
+| A2b, module 5 | Supervisor and instructor CoveragePage, instructor session context, coverage and instructor reads. coverage_code committed `079ce8f` and `673cb91`. | Acceptance refreshes the mounted instructor workspace. Mixed assignments lose temporary work at the earliest applicable deadline. The journey checked timed access, replacement, revocation and audit scope. Covered attendance, marks and class printing still depend on C1 and D1. |
+| B3, modules 13 and 14 | Staff Notes, reports, session access and dashboard. reports_code committed `6cf6298`. | Instructor and supervisor windows are separate. Scheduled expiry closes the applicable views. Earlier revocation is enforced on the next API request without push to idle tabs. The journey checked note isolation, V1 and V2 publication, stale writes, and fresh saved V1 content in an isolated print frame. Physical output was outside this check. |
+
+journeys added `b4f715e`. A2a, A2b and B3 passed against `4e65556` with these scripts, disposable PostgreSQL, synthetic Auth and Chromium. The frontend suite passed 3,000 tests in 281 files. The subsequent integration correction `9c7be44` removed a stale snake-case fallback and moved two legacy 501 probes off the now-live notes endpoint. Both Go probes and all 10 coverage component tests passed again.
+
+Migration 0904 adds caller-specific coverage windows. The first 47-migration run found a fixture assuming a particular session was first. The corrected positive run passed 5,594 checks in 44 test files including upgrade and replay. Keep the fault-injection results separate from that rerun.
+
+All 393 deliberate fault checks, the concurrency checks and upgrades passed in the initial run. Its only failed file was the fixture above. A single uninterrupted full rerun after correcting the fixture remains outstanding. Final Go build, vet and tests passed, as did TypeScript, dependency checks and the frontend production build with a bundle size warning. Git ancestry and whitespace checks passed.
