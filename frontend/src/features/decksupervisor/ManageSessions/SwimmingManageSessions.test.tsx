@@ -1,7 +1,8 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getCurrentSessionId, setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import { DayProvider } from "../../../app/DayContext";
 import { customRender } from "../../../test/render";
 import ManageSessionsPage from "./ManageSessions.component";
@@ -91,6 +92,7 @@ function renderPage(initialEntry = "/manage-sessions") {
 
 describe("SwimmingManageSessions", () => {
     beforeEach(() => {
+        sessionStorage.clear();
         Object.values(mocks).forEach((fn) => fn.mockReset());
         mocks.readCurrentTeams.mockResolvedValue({ teams: [] });
     });
@@ -172,6 +174,33 @@ describe("SwimmingManageSessions", () => {
             end_time: "11:00",
         });
         expect(await screen.findByText("Revision 1")).toBeInTheDocument();
+    });
+
+    it("keeps the current session and follows selection changes from outside the page", async () => {
+        const user = userEvent.setup();
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        const other = { ...baseSession, id: "sess-2", centre_name: "Lake", revision: 4 };
+        mocks.mine.mockResolvedValue({ centres: [], sessions: [baseSession, other] });
+        mocks.current.mockImplementation(async (id: string) => ({ session: id === "sess-2" ? other : baseSession, access: { mode: "responsible" }, instructors: [], classes: [], pools: [] }));
+        setCurrentSessionId("sess-2");
+        renderPage();
+        await screen.findByText("Revision 4");
+        expect(getCurrentSessionId()).toBe("sess-2");
+        act(() => setCurrentSessionId("sess-1"));
+        await screen.findByText("Revision 3");
+        await user.click(screen.getByRole("button", { name: "Save session" }));
+        expect(mocks.update).toHaveBeenCalledWith("sess-1", expect.anything());
+    });
+
+    it("prefers an explicit URL session over the previous selection", async () => {
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        const other = { ...baseSession, id: "sess-2", revision: 4 };
+        mocks.mine.mockResolvedValue({ centres: [], sessions: [baseSession, other] });
+        mocks.current.mockResolvedValue({ session: baseSession, access: { mode: "responsible" }, instructors: [], classes: [], pools: [] });
+        setCurrentSessionId("sess-2");
+        renderPage("/manage-sessions?session=sess-1");
+        await screen.findByText("Revision 3");
+        expect(getCurrentSessionId()).toBe("sess-1");
     });
 
     it("updates session with expected_revision, handles 409 stale revision, and archives with confirm", async () => {
