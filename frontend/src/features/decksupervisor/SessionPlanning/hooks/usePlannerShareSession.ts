@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Location, NavigateFunction } from "react-router-dom";
 import { getStoredItem, removeStoredItem, setStoredItem, } from "../../../../lib/storage/browserStorage";
 import {
@@ -30,6 +30,7 @@ type UsePlannerShareSessionArgs = {
     loadLocalDataset: () => PlannerDataset | null;
     capabilities?: AccountCapabilities;
     isV2?: boolean;
+    privateLocked?: boolean;
 };
 
 type PlannerShareV2Payload = PlannerShareV2Meta & {
@@ -65,6 +66,7 @@ export function usePlannerShareSession({
     loadLocalDataset,
     capabilities,
     isV2 = capabilities !== undefined,
+    privateLocked = false,
 }: UsePlannerShareSessionArgs) {
     const searchParams = useMemo(() => new URLSearchParams(location.search), [
         location.search,
@@ -189,6 +191,22 @@ export function usePlannerShareSession({
         }
     };
 
+    const clearPrivateShare = useCallback(() => {
+        generations.next();
+        pollTokenRef.current += 1;
+        latestVersionRef.current = 0;
+        if (shareStorageKey) removeStoredItem(shareStorageKey);
+        setParticipant({ code: "", id: "" });
+        setShareSession(null);
+        setShareNotice("");
+        setIsReconnecting(false);
+        setShareConflict(false);
+    }, [generations, shareStorageKey]);
+
+    useEffect(() => {
+        if (isV2 && privateLocked) clearPrivateShare();
+    }, [isV2, privateLocked, clearPrivateShare]);
+
     useEffect(() => {
         if (isV2) return;
         const storedName = getStoredItem(SHARE_NAME_STORAGE_KEY);
@@ -272,7 +290,7 @@ export function usePlannerShareSession({
     }, [isReconnecting, shareParticipantId, shareSession]);
 
     useEffect(() => {
-        if (!shareStorageKey) {
+        if (!shareStorageKey || (isV2 && privateLocked)) {
             setShareParticipantId("");
             setShareSession(null);
             setIsReconnecting(false);
@@ -287,7 +305,7 @@ export function usePlannerShareSession({
         if (storedParticipantId) {
             setShareParticipantId(storedParticipantId);
         }
-    }, [shareStorageKey, shareCode]);
+    }, [shareStorageKey, shareCode, isV2, privateLocked]);
 
     // A new generation for every (room, participant, identity): completions of an older one change nothing.
     useEffect(() => {
@@ -318,7 +336,7 @@ export function usePlannerShareSession({
     }, [identityEpoch]);
 
     useEffect(() => {
-        if (!shareCode || !shareParticipantId) {
+        if (!shareCode || !shareParticipantId || (isV2 && privateLocked)) {
             return;
         }
         if (isV2) {
@@ -403,7 +421,7 @@ export function usePlannerShareSession({
                 );
             },
         });
-    }, [isV2, shareCode, shareParticipantId, shareStorageKey, setError]);
+    }, [isV2, privateLocked, shareCode, shareParticipantId, shareStorageKey, setError]);
 
     const syncQueryParams = (nextShareCode: string) => {
         const nextParams = new URLSearchParams(location.search);
@@ -423,7 +441,7 @@ export function usePlannerShareSession({
     };
 
     const startSharing = async () => {
-        if (!dataset) {
+        if (!dataset || (isV2 && privateLocked)) {
             return;
         }
         setIsSharingBusy(true);
@@ -441,15 +459,8 @@ export function usePlannerShareSession({
                     ccEmail: shareCcEmail.trim(),
                 });
                 if (!isCurrent()) {
-                    if (epochAtCall === getRoomIdentityEpoch()) {
-                        setStoredItem(
-                            `plannerShareParticipant:${response.code}`,
-                            response.participantId,
-                        );
-                    }
                     return;
                 }
-                setStoredItem(SHARE_NAME_STORAGE_KEY, nextDisplayName);
                 setStoredItem(
                     `plannerShareParticipant:${response.code}`,
                     response.participantId,
@@ -505,7 +516,7 @@ export function usePlannerShareSession({
     };
 
     const joinSharedPlanner = async () => {
-        if (!shareCode) {
+        if (!shareCode || (isV2 && privateLocked)) {
             return;
         }
         setIsSharingBusy(true);
@@ -519,15 +530,8 @@ export function usePlannerShareSession({
                     displayName: nextDisplayName,
                 });
                 if (!isCurrent()) {
-                    if (epochAtCall === getRoomIdentityEpoch()) {
-                        setStoredItem(
-                            `plannerShareParticipant:${joiningCode}`,
-                            response.participantId,
-                        );
-                    }
                     return;
                 }
-                setStoredItem(SHARE_NAME_STORAGE_KEY, nextDisplayName);
                 setStoredItem(
                     `plannerShareParticipant:${joiningCode}`,
                     response.participantId,
@@ -742,6 +746,7 @@ export function usePlannerShareSession({
     return {
         applySharedSession,
         applySharedV2Response,
+        clearPrivateShare,
         captureShareGeneration: generations.capture,
         runSharedWrite: generations.runWrite,
         currentShareVersion: shareSession?.version ?? latestVersionRef.current,
