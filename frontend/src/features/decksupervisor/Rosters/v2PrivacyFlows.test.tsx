@@ -387,7 +387,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         });
         vi.mocked(enrolmentsApi.register).mockImplementation(async (_id, keys) => ({
             enrolments: keys.map((k, idx) => ({ match_key: k, enrolment_id: `enr-${idx}` })),
-            review: [],
+            review: keys.map((k) => ({ match_key: k, reason: "duplicate_key" })),
         }));
 
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
@@ -413,8 +413,39 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(workspaceKeysApi.issue).toHaveBeenCalledWith({ kind: "roster", session_id: SESSION_ID });
         expect(enrolmentsApi.register).toHaveBeenCalledWith(CLASS_ID, expect.any(Array));
         expect(result.current.workspace.localTeamRoster?.classes).toHaveLength(1);
+        vi.mocked(window.confirm).mockReturnValue(false);
+        await act(async () => {
+            if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);
+        });
+        expect(result.current.workspace.localTeamRoster?.classes).toHaveLength(1);
+        if (result.current.view === "fullTime") expect(result.current.enrolmentReviewItems[0]?.candidateNames).toContain("Alice Secret");
+        act(() => result.current.workspace.lockNow());
+        await waitFor(() => {
+            if (result.current.view === "fullTime") expect(result.current.enrolmentReviewItems).toEqual([]);
+        });
         expect(storage.session.writes).toBe(0);
         expect(storage.local.writes).toBe(0);
+    });
+
+    it("rejects local CSV classes outside the active session without replacing the saved roster", async () => {
+        const roles = authState.capabilities.roles;
+        authState.capabilities.roles = [];
+        const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
+        await waitFor(() => expect(result.current.view === "partTime" && result.current.localUploadReady).toBe(true));
+        vi.mocked(enrolmentsApi.register).mockImplementation(async (_id, keys) => ({ enrolments: keys.map((key) => ({ match_key: key, enrolment_id: ENR_1 })), review: [] }));
+        const csv = (code: string) => new File([
+            `EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone\n${code},Swimmer 1,Saturday,9:00 AM - 9:30 AM,Saturday,Main Pool,Secret Swimmer,5550100`,
+        ], "roster.csv");
+        await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101")); });
+        expect(result.current.workspace.isLocked).toBe(false);
+        vi.mocked(enrolmentsApi.register).mockClear();
+        await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("999")); });
+        expect(enrolmentsApi.register).not.toHaveBeenCalled();
+        expect(showAppNotice).toHaveBeenCalledWith(expect.stringMatching(/no classes.*match/i), "error");
+        const handles = await result.current.workspace.listRosterHandles();
+        const roster = await result.current.workspace.loadRoster<{ students: Array<{ code: string }> }>(handles[0]);
+        expect(roster.students.map((student) => student.code)).toEqual(["101"]);
+        authState.capabilities.roles = roles;
     });
 
     it("discards a Team CSV if the workspace locks while the file is being read", async () => {

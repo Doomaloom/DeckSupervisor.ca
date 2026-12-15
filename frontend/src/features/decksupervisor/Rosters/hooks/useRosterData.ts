@@ -91,6 +91,7 @@ export function useRosterData(
     const [students, setStudents] = useState<Student[]>([]);
     const [reviewItems, setReviewItems] = useState<EnrolmentReviewBannerItem[]>([]);
     const [serverClasses, setServerClasses] = useState<V2ServerClassMeta[]>([]);
+    const [metadataSessionId, setMetadataSessionId] = useState<string | null>(null);
     const [v2Instructors, setV2Instructors] = useState<
         Array<{ id: string; display_name: string }>
     >([]);
@@ -151,6 +152,10 @@ export function useRosterData(
 
     // New-schema session classes & instructors metadata
     useEffect(() => {
+        setMetadataSessionId(null);
+        setServerClasses([]);
+        setV2Instructors([]);
+        setV2Access(null);
         if (!useNewSchema || !sessionId || isGuest) {
             setServerClasses([]);
             setV2Instructors([]);
@@ -181,6 +186,7 @@ export function useRosterData(
                         session_instructor_id: cls.session_instructor_id,
                     }));
                 setServerClasses(classes);
+                setMetadataSessionId(sessionId);
                 setV2Instructors(instructors);
                 setV2Access(detail.access ?? null);
 
@@ -458,8 +464,9 @@ export function useRosterData(
         instructorOptions,
         reviewItems,
         setReviewItems,
-        serverClasses,
-        v2Instructors,
-        v2Access,
+        serverClasses: metadataSessionId === sessionId ? serverClasses : [],
+        metadataSessionId,
+        v2Instructors: metadataSessionId === sessionId ? v2Instructors : [],
+        v2Access: metadataSessionId === sessionId ? v2Access : null,
     };
 }

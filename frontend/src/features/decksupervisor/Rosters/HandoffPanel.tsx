@@ -190,11 +190,16 @@ export default function HandoffPanel({
     const [status, setStatus] = useState("");
     const [nowMs, setNowMs] = useState(() => Date.now());
     const mountedRef = useRef(true);
+    const claimScope = useRef({ sessionId, accountId: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, epoch: 0 });
+    if (claimScope.current.sessionId !== sessionId || claimScope.current.accountId !== workspace.accountId || claimScope.current.locked !== workspace.isLocked || claimScope.current.workspace !== workspace.workspace) {
+        claimScope.current = { sessionId, accountId: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, epoch: claimScope.current.epoch + 1 };
+    }
 
     useEffect(() => {
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
+            claimScope.current.epoch += 1;
         };
     }, []);
 
@@ -217,11 +222,12 @@ export default function HandoffPanel({
 
     useEffect(() => {
         return workspace.onClear(() => {
+            claimScope.current.epoch += 1;
             if (mountedRef.current) {
                 clearSensitiveState();
             }
         });
-    }, [workspace]);
+    }, [workspace.onClear, workspace.workspace]);
 
     useEffect(() => {
         if (!activeHandoff) return;
@@ -352,22 +358,28 @@ export default function HandoffPanel({
         setError("");
         setStatus("");
         setClaiming(true);
+        const epoch = claimScope.current.epoch;
+        const isCurrent = () => mountedRef.current && !claimScope.current.locked && claimScope.current.epoch === epoch;
         let consumed = false;
         try {
             const claimed = await handoffsApi.claim(ref);
             consumed = true;
+            if (!isCurrent()) return;
             const { ciphertext } = await handoffsApi.readContent(claimed.handoff_id);
+            if (!isCurrent()) return;
             const payload = await decryptHandoffPayload(
                 claimed.content_key,
                 claimed.handoff_id,
                 ciphertext,
             );
+            if (!isCurrent()) return;
             const targetSessionId = payload.session_id || sessionId;
             const claimedStudents = handoffClassesToStudents(
                 payload.classes,
                 "",
             );
             for (const cls of payload.classes) {
+                if (!isCurrent()) return;
                 registerWorkspaceClass(targetSessionId, cls.class_id);
                 await workspace.putRoster(cls.class_id, {
                     sessionId: targetSessionId,
@@ -377,6 +389,7 @@ export default function HandoffPanel({
                     classes: [cls],
                 });
             }
+            if (!isCurrent()) return;
             setClaimRef("");
             setClaimedCount(payload.classes.length);
             setStatus(
@@ -384,6 +397,7 @@ export default function HandoffPanel({
             );
             onClaimedRoster?.(payload);
         } catch (err) {
+            if (!isCurrent()) return;
             setError(
                 consumed
                     ? "The handoff was claimed but could not be saved. Request a fresh handoff."
@@ -391,7 +405,7 @@ export default function HandoffPanel({
             );
             if (consumed) setClaimRef("");
         } finally {
-            setClaiming(false);
+            if (mountedRef.current) setClaiming(false);
         }
     };
 
