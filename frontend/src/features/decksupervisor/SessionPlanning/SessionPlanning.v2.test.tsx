@@ -1,0 +1,514 @@
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AccountCapabilities } from "../../../lib/serverApi";
+import { SWIMMING } from "../../../state/api/accountCapabilities";
+import { setStorageScope } from "../../../lib/storage/storageScope";
+import type { PlannerDataset, PlannerParticipant } from "../../../types/planner";
+import {
+    analyzeSessionPlannerCsvText,
+    mergePlannerDatasetsV2,
+} from "./planner";
+import { usePlannerShareSession } from "./hooks/usePlannerShareSession";
+import { useSessionPlanningLogic } from "./SessionPlanning.logic";
+import SessionPlanning from "./SessionPlanning.component";
+
+const mocks = vi.hoisted(() => ({
+    auth: {
+        user: { id: "sup-1" },
+        capabilities: {
+            accountId: "sup-1",
+            emailConfirmed: true,
+            roles: [],
+            designations: [{ programId: "00000000-0000-0000-0000-000000005001" }],
+            staffLinked: true,
+        } as AccountCapabilities,
+        workflowCapabilities: { instructor: false, supervisor: true },
+    },
+    create: vi.fn(),
+    join: vi.fn(),
+    poll: vi.fn(),
+    classStatus: vi.fn(),
+    classLanes: vi.fn(),
+    classMove: vi.fn(),
+    classMetadata: vi.fn(),
+    callRecord: vi.fn(),
+    details: vi.fn(),
+    saveState: vi.fn(),
+    heartbeat: vi.fn(),
+    leave: vi.fn(),
+    close: vi.fn(),
+    fetchSessionPlannerAnalyze: vi.fn(),
+}));
+
+vi.mock("../../../app/AuthContext", () => ({
+    useAuth: () => mocks.auth,
+}));
+
+vi.mock("../../../lib/api/plannerV2", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../lib/api/plannerV2")>();
+    return {
+        ...actual,
+        plannerSharesV2Api: {
+            create: mocks.create,
+            join: mocks.join,
+            poll: mocks.poll,
+            classStatus: mocks.classStatus,
+            classLanes: mocks.classLanes,
+            classMove: mocks.classMove,
+            classMetadata: mocks.classMetadata,
+            callRecord: mocks.callRecord,
+            details: mocks.details,
+            saveState: mocks.saveState,
+            heartbeat: mocks.heartbeat,
+            leave: mocks.leave,
+            close: mocks.close,
+        },
+    };
+});
+
+vi.mock("../../../lib/serverApi", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../lib/serverApi")>();
+    return {
+        ...actual,
+        fetchSessionPlannerAnalyze: mocks.fetchSessionPlannerAnalyze,
+    };
+});
+
+const ACTIVITY_HEADER = [
+    "GroupName", "SessionsGroupFooter", "TotalHoursGroupFooter", "MinGroupFooter", "MaxGroupFooter",
+    "RegResidentGroupFooter", "RegNonResidentGroupFooter", "RegOnlineGroupFooter", "RegAdminGroupFooter",
+    "RegGroupFooter", "AttGroupFooter", "PcTotalGroupFooter", "WaitGroupFooter", "WDOnlineGroupFooter",
+    "WDAdminGroupFooter", "WDGroupFooter", "ResidentFeeGroupFooter", "NonResidentFeeGroupFooter",
+    "FeeGroupFooter", "ResidentExtraGroupFooter", "NonResidentExtraGroupFooter", "ExtraGroupFooter",
+    "ResidentTotalGroupFooter", "NonResidentTotalGroupFooter", "TotalGroupFooter", "ActivityName", "ID",
+    "Status", "MainFacility", "Starts", "Ends", "Instructor", "MinimumAge", "MaximumAge", "Day",
+    "Sessions", "TotalHours", "Min", "Max", "Resident", "NonResident", "RegOnline", "RegAdmin",
+    "RegTotal", "PercentageFilled", "Attended", "PendingConfirmationTotal", "Waitlist", "WithdrawOnline",
+    "WithdrawAdmin", "WithdrawTotal", "ResidentFee", "NonResidentFee", "Fee", "ResidentExtra",
+    "NonResidentExtra", "Extra", "ResidentTotal", "NonResidentTotal", "Total",
+].join(",");
+
+const ROSTER_HEADER = [
+    "ServiceName", "MinimumCapacity", "MaximumCapacity", "Booked", "DayOfTheWeek", "EventName",
+    "EventTime", "EventID", "EventSchedule", "Facility", "Staff", "CalendarName", "Supervisor",
+    "EventStatus", "textBox4", "textBox12", "Alert", "ServiceRowNumber", "AttendeeName",
+    "AttendeeStatus", "AttendeePhone", "Age", "E-mail", "MedicalCondition", "ExtraFee",
+].join(",");
+
+function buildActivityRow(id: string, name: string, booked: number, waitlist = 0) {
+    const cols = new Array(60).fill("");
+    cols[0] = name;
+    cols[26] = id;
+    cols[28] = "QA Pool A - Lane 1";
+    cols[29] = "2026-09-14 04:00 PM";
+    cols[30] = "2026-12-07 04:30 PM";
+    cols[34] = "Mo";
+    cols[37] = "1";
+    cols[38] = "6";
+    cols[43] = String(booked);
+    cols[47] = String(waitlist);
+    return cols.join(",");
+}
+
+function buildRosterRow(
+    eventId: string,
+    serviceName: string,
+    booked: number,
+    attendeeName: string,
+    status: "Booked" | "Waiting",
+    phone: string,
+    email: string,
+) {
+    const cols = new Array(25).fill("");
+    cols[0] = serviceName;
+    cols[1] = "1";
+    cols[2] = "6";
+    cols[3] = String(booked);
+    cols[4] = "Mo";
+    cols[6] = "04:00 PM - 04:30 PM";
+    cols[7] = eventId;
+    cols[8] = "From 2026-09-14 to 2026-12-07";
+    cols[9] = "QA Pool A";
+    cols[18] = attendeeName.includes(",") ? `"${attendeeName}"` : attendeeName;
+    cols[19] = status;
+    cols[20] = phone;
+    cols[21] = "8";
+    cols[22] = email;
+    return cols.join(",");
+}
+
+let storage: Map<string, string>;
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    storage = new Map();
+    vi.stubGlobal("sessionStorage", {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => { storage.set(k, v); },
+        removeItem: (k: string) => { storage.delete(k); },
+    });
+    setStorageScope("sup-1");
+    mocks.auth = {
+        user: { id: "sup-1" },
+        capabilities: {
+            accountId: "sup-1",
+            emailConfirmed: true,
+            roles: [],
+            designations: [{ programId: SWIMMING }],
+            staffLinked: true,
+        },
+        workflowCapabilities: { instructor: false, supervisor: true },
+    };
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+describe("SessionPlanning v2 browser CSV import & opaque IDs (FD-08)", () => {
+    it("parses planner CSVs in-browser without calling /api/session-planner/analyze and generates opaque participant IDs", async () => {
+        const fetchSpy = vi.fn();
+        vi.stubGlobal("fetch", fetchSpy);
+
+        const activityCsv = [
+            ACTIVITY_HEADER,
+            buildActivityRow("91001", "Splash 1", 1, 0),
+        ].join("\n");
+        const rosterCsv = [
+            ROSTER_HEADER,
+            buildRosterRow("91001", "Splash 1", 1, "Doe, Jane", "Booked", "905-555-0199", "jane@example.com"),
+        ].join("\n");
+
+        const user = userEvent.setup();
+        const { container } = render(
+            <MemoryRouter>
+                <SessionPlanning />
+            </MemoryRouter>,
+        );
+
+        const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"][accept=".csv"]');
+        await user.upload(inputs[0], new File([activityCsv], "activity.csv", { type: "text/csv" }));
+        await user.upload(inputs[1], new File([rosterCsv], "roster.csv", { type: "text/csv" }));
+        await user.click(screen.getByRole("button", { name: "Load Planner" }));
+
+        expect(await screen.findByText(/Loaded 1 classes and 1 participants/)).toBeInTheDocument();
+        expect(mocks.fetchSessionPlannerAnalyze).not.toHaveBeenCalled();
+        expect(fetchSpy).not.toHaveBeenCalled();
+
+        const saved = JSON.parse(storage.get("cob:sup-1:sessionPlannerDataset")!) as PlannerDataset;
+        expect(saved.participants).toHaveLength(1);
+        const id = saved.participants[0].id;
+        expect(id).toMatch(/^sw_[0-9a-f]+$/i);
+        expect(id).not.toContain("Jane");
+        expect(id).not.toContain("Doe");
+        expect(id).not.toContain("905-555-0199");
+        expect(id).not.toContain("91001");
+    });
+});
+
+describe("mergePlannerDatasetsV2 (FD-09)", () => {
+    it("recalculates booked/waitlist counts from current registrations and drops withdrawn participants cleanly", () => {
+        const firstActivity = [
+            ACTIVITY_HEADER,
+            buildActivityRow("91001", "Splash 1", 2, 1),
+        ].join("\n");
+        const firstRoster = [
+            ROSTER_HEADER,
+            buildRosterRow("91001", "Splash 1", 2, "Alice Swimmer", "Booked", "905-555-0001", "a@example.test"),
+            buildRosterRow("91001", "Splash 1", 2, "Bob Withdrawn", "Booked", "905-555-0002", "b@example.test"),
+            buildRosterRow("91001", "Splash 1", 2, "Wait Swimmer", "Waiting", "905-555-0003", "w@example.test"),
+        ].join("\n");
+        const initial = analyzeSessionPlannerCsvText(firstActivity, "a1.csv", firstRoster, "r1.csv").dataset;
+        const alice = initial.participants.find((p) => p.name === "Alice Swimmer") as PlannerParticipant;
+        const bob = initial.participants.find((p) => p.name === "Bob Withdrawn") as PlannerParticipant;
+        initial.callRecords[alice.id] = { ...initial.callRecords[alice.id], status: "reached", notes: "Confirmed" };
+        initial.classes[0].planningStatus = "pending_cancellation";
+
+        // Second CSV: Bob withdrew, Carol joined, Wait Swimmer moved to Booked
+        const secondActivity = [
+            ACTIVITY_HEADER,
+            buildActivityRow("91001", "Splash 1", 3, 0),
+        ].join("\n");
+        const secondRoster = [
+            ROSTER_HEADER,
+            buildRosterRow("91001", "Splash 1", 3, "Alice Swimmer", "Booked", "905-555-0001", "a@example.test"),
+            buildRosterRow("91001", "Splash 1", 3, "Wait Swimmer", "Booked", "905-555-0003", "w@example.test"),
+            buildRosterRow("91001", "Splash 1", 3, "Carol New", "Booked", "905-555-0004", "c@example.test"),
+        ].join("\n");
+        const incoming = analyzeSessionPlannerCsvText(secondActivity, "a2.csv", secondRoster, "r2.csv").dataset;
+
+        const merged = mergePlannerDatasetsV2(initial, incoming);
+        const mergedClass = merged.classes[0];
+        expect(mergedClass.planningStatus).toBe("pending_cancellation");
+        expect(mergedClass.bookedCount).toBe(3);
+        expect(mergedClass.waitlistCount).toBe(0);
+        expect(mergedClass.participantIds).toHaveLength(3);
+        expect(mergedClass.waitingParticipantIds).toHaveLength(0);
+        expect(merged.participants.map((p) => p.name)).toEqual([
+            "Alice Swimmer",
+            "Carol New",
+            "Wait Swimmer",
+        ]);
+        // Alice kept her original opaque ID and call record; Bob was dropped cleanly
+        expect(merged.callRecords[alice.id]).toMatchObject({ status: "reached", notes: "Confirmed" });
+        expect(merged.callRecords[bob.id]).toBeUndefined();
+    });
+});
+
+describe("SessionPlanning v2 share sync, stale poll guard, transient failures & 409 (FD-07)", () => {
+    it("ignores stale/older poll responses and keeps participant active across transient network errors", async () => {
+        vi.useFakeTimers();
+        storage.set("plannerShareParticipant:ROOM01", "part-1");
+        const datasetV2: PlannerDataset = {
+            sourceFileName: "v2.csv",
+            importedAt: "2026-09-14T00:00:00Z",
+            sessions: [],
+            classes: [],
+            participants: [],
+            callRecords: {},
+        };
+        const datasetV1: PlannerDataset = {
+            ...datasetV2,
+            sourceFileName: "v1-stale.csv",
+        };
+
+        mocks.poll
+            .mockResolvedValueOnce({ version: 2, dataset: datasetV2, code: "ROOM01" })
+            .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+            .mockResolvedValueOnce({ version: 1, dataset: datasetV1, code: "ROOM01" });
+
+        const setDataset = vi.fn();
+        const setError = vi.fn();
+        const { result } = renderHook(() =>
+            usePlannerShareSession({
+                location: { pathname: "/", search: "?share=ROOM01", hash: "", state: null, key: "k" } as never,
+                navigate: vi.fn(),
+                dataset: null,
+                setDataset,
+                setError,
+                loadLocalDataset: () => null,
+                capabilities: mocks.auth.capabilities,
+            }),
+        );
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(mocks.poll).toHaveBeenCalledWith("ROOM01", "part-1", 0);
+        expect(result.current.isSharedMode).toBe(true);
+        expect(result.current.currentShareVersion).toBe(2);
+
+        // Next poll hits transient TypeError: participant stays active!
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(4000);
+        });
+        expect(result.current.isSharedMode).toBe(true);
+        expect(result.current.isReconnecting).toBe(true);
+        expect(result.current.shareParticipantId).toBe("part-1");
+        expect(storage.get("plannerShareParticipant:ROOM01")).toBe("part-1");
+
+        // Backoff poll returns stale version 1 < 2 -> ignored, dataset stays v2
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(8000);
+        });
+        expect(setDataset).toHaveBeenCalledTimes(1);
+        expect(setDataset).toHaveBeenCalledWith(datasetV2);
+    });
+
+    it("passes allowedAccountIds on create and handles 409 conflict with Sync Latest recovery", async () => {
+        const ds: PlannerDataset = {
+            sourceFileName: "plan.csv",
+            importedAt: "2026-09-14T00:00:00Z",
+            sessions: [],
+            classes: [
+                {
+                    classKey: "c1",
+                    eventId: "91001",
+                    sessionKey: "s1",
+                    serviceName: "Splash 1",
+                    dayOfWeek: "Mo",
+                    eventTime: "04:00 PM - 04:30 PM",
+                    facility: "Pool A",
+                    sessionSeason: "Fall",
+                    sessionYear: 2026,
+                    minimumCapacity: 1,
+                    maximumCapacity: 6,
+                    bookedCount: 1,
+                    waitlistCount: 0,
+                    participantIds: [],
+                    waitingParticipantIds: [],
+                    laneIndex: 0,
+                    planningStatus: "active",
+                    plannedMoveType: "",
+                    plannedMoveTime: "",
+                    plannedMoveTargetClassKey: "",
+                    barcodeCancelledAt: "",
+                },
+            ],
+            participants: [],
+            callRecords: {},
+        };
+        storage.set("cob:sup-1:sessionPlannerDataset", JSON.stringify(ds));
+        mocks.create.mockResolvedValue({
+            code: "SHARE9",
+            participantId: "host-1",
+            version: 1,
+            dataset: ds,
+            shareUrl: "https://example.test/?share=SHARE9",
+            allowedAccountIds: ["acc-a", "acc-b"],
+        });
+        mocks.poll.mockResolvedValue({
+            version: 3,
+            dataset: ds,
+            code: "SHARE9",
+        });
+        mocks.classStatus.mockRejectedValueOnce(
+            Object.assign(new Error("conflict"), { status: 409 }),
+        );
+
+        const { result } = renderHook(() => useSessionPlanningLogic(), {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <MemoryRouter initialEntries={["/"]}>{children}</MemoryRouter>
+            ),
+        });
+
+        await waitFor(() => expect(result.current.dataset).not.toBeNull());
+        act(() => result.current.setShareAllowedAccountIds(["acc-a", "acc-b"]));
+        await act(async () => result.current.startSharing());
+        expect(mocks.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                allowedAccountIds: ["acc-a", "acc-b"],
+            }),
+        );
+
+        // Now simulate a 409 on mutation
+        storage.set("plannerShareParticipant:SHARE9", "host-1");
+        const { result: joined } = renderHook(() => useSessionPlanningLogic(), {
+            wrapper: ({ children }: { children: ReactNode }) => (
+                <MemoryRouter initialEntries={["/?share=SHARE9"]}>{children}</MemoryRouter>
+            ),
+        });
+        await waitFor(() => expect(joined.current.isSharedMode).toBe(true));
+        await act(async () => joined.current.setClassStatus("c1", "cancelled"));
+        expect(joined.current.shareConflict).toBe(true);
+        expect(joined.current.error).toContain("409");
+
+        await act(async () => joined.current.syncSharedPlanner());
+        expect(joined.current.shareConflict).toBe(false);
+        expect(joined.current.shareSession?.version).toBe(3);
+    });
+});
+
+describe("SessionPlanning v2 role-based call-record controls", () => {
+    it("hides phone and callback call-record controls for plain Instructors", async () => {
+        mocks.auth = {
+            user: { id: "inst-1" },
+            capabilities: {
+                accountId: "inst-1",
+                emailConfirmed: true,
+                roles: [{ role: "instructor", programId: null, scopes: [] }],
+                designations: [],
+                staffLinked: true,
+            },
+            workflowCapabilities: { instructor: true, supervisor: false },
+        };
+        setStorageScope("inst-1");
+        const activityCsv = [
+            ACTIVITY_HEADER,
+            buildActivityRow("91001", "Splash 1", 1, 0),
+        ].join("\n");
+        const rosterCsv = [
+            ROSTER_HEADER,
+            buildRosterRow("91001", "Splash 1", 1, "Doe, Jane", "Booked", "905-555-0199", "jane@example.com"),
+        ].join("\n");
+        const parsed = analyzeSessionPlannerCsvText(activityCsv, "a.csv", rosterCsv, "r.csv").dataset;
+        parsed.classes[0].planningStatus = "pending_cancellation";
+        storage.set("cob:inst-1:sessionPlannerDataset", JSON.stringify(parsed));
+
+        render(
+            <MemoryRouter>
+                <SessionPlanning />
+            </MemoryRouter>,
+        );
+
+        expect(
+            await screen.findByText(/Call-record and phone callback controls are restricted to supervisors and programmers/i),
+        ).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Call Parent \/ Guardian/i })).toBeNull();
+        expect(screen.queryByLabelText(/Callback phone/i)).toBeNull();
+        expect(screen.queryByText("905-555-0199")).toBeNull();
+    });
+});
+
+describe("plannerSharesV2Api HTTP contract", () => {
+    it("sends versioned mutations, sinceVersion poll, heartbeat, leave, and close requests", async () => {
+        const { plannerSharesV2Api } = await vi.importActual<
+            typeof import("../../../lib/api/plannerV2")
+        >("../../../lib/api/plannerV2");
+        const fetchMock = vi.fn().mockImplementation(
+            async () =>
+                new Response(
+                    JSON.stringify({ version: 2, dataset: { sessions: [], classes: [], participants: [], callRecords: {} } }),
+                    { status: 200, headers: { "Content-Type": "application/json" } },
+                ),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+
+        await plannerSharesV2Api.poll("ROOM01", "part-1", 4);
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            "/api/planner-shares/ROOM01?participantId=part-1&sinceVersion=4",
+            expect.objectContaining({ credentials: "include" }),
+        );
+
+        await plannerSharesV2Api.classStatus("ROOM01", {
+            participantId: "part-1",
+            version: 4,
+            classKey: "c1",
+            status: "cancelled",
+        });
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            "/api/planner-shares/ROOM01/class-status",
+            expect.objectContaining({
+                method: "POST",
+                body: JSON.stringify({
+                    participantId: "part-1",
+                    version: 4,
+                    classKey: "c1",
+                    status: "cancelled",
+                }),
+            }),
+        );
+
+        await plannerSharesV2Api.heartbeat("ROOM01", "part-1");
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            "/api/planner-shares/ROOM01/heartbeat",
+            expect.objectContaining({
+                method: "POST",
+                body: JSON.stringify({ participantId: "part-1" }),
+            }),
+        );
+
+        await plannerSharesV2Api.leave("ROOM01", "part-1");
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            "/api/planner-shares/ROOM01/leave",
+            expect.objectContaining({
+                method: "POST",
+                body: JSON.stringify({ participantId: "part-1" }),
+            }),
+        );
+
+        await plannerSharesV2Api.close("ROOM01", "part-1");
+        expect(fetchMock).toHaveBeenLastCalledWith(
+            "/api/planner-shares/ROOM01/close",
+            expect.objectContaining({
+                method: "POST",
+                body: JSON.stringify({ participantId: "part-1" }),
+            }),
+        );
+    });
+});

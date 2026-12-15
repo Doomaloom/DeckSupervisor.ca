@@ -3,12 +3,18 @@ import { useState } from "react";
 import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
 
 export type PlannerHeaderProps = {
+    isV2?: boolean;
+    canManageCallRecords?: boolean;
     dataset: PlannerDataset | null;
     error: string;
     isPopout: boolean;
     isSharedMode: boolean;
     isShareHost: boolean;
     isSharingBusy: boolean;
+    shareConflict?: boolean;
+    onSyncSharedPlanner?: () => void | Promise<void>;
+    shareAllowedAccountIds?: string[];
+    onSetShareAllowedAccountIds?: (ids: string[]) => void;
     shareCode: string;
     shareDisplayName: string;
     shareLocationOverrides: Record<string, string>;
@@ -38,12 +44,18 @@ export type PlannerHeaderProps = {
     onStopSharing: () => void | Promise<void>;
 };
 export function usePlannerHeaderLogic({
+    isV2 = false,
+    canManageCallRecords = true,
     dataset,
     error,
     isPopout,
     isSharedMode,
     isShareHost,
     isSharingBusy,
+    shareConflict = false,
+    onSyncSharedPlanner,
+    shareAllowedAccountIds = [],
+    onSetShareAllowedAccountIds,
     shareCode,
     shareDisplayName,
     shareLocationOverrides,
@@ -81,6 +93,12 @@ export function usePlannerHeaderLogic({
 
     return {
         view: "ready" as const,
+        isV2,
+        canManageCallRecords,
+        shareConflict,
+        onSyncSharedPlanner,
+        shareAllowedAccountIds,
+        onSetShareAllowedAccountIds,
         onSaveState,
         dataset,
         onLoadState,

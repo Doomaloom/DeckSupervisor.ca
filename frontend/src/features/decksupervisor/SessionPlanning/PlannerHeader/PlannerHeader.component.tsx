@@ -4,6 +4,12 @@ import { PlannerHeaderProps, usePlannerHeaderLogic } from "./PlannerHeader.logic
 function PlannerHeader(props: PlannerHeaderProps) {
     const viewModel = usePlannerHeaderLogic(props);
     const {
+        isV2,
+        canManageCallRecords,
+        shareConflict,
+        onSyncSharedPlanner,
+        shareAllowedAccountIds,
+        onSetShareAllowedAccountIds,
         onSaveState,
         dataset,
         onLoadState,
@@ -241,18 +247,42 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                             </div>
                                         )
                                         : null}
-                                    <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
-                                        Callback phone (optional)
-                                        <input
-                                            className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
-                                            value={sharePhoneNumber}
-                                            onChange={(event) =>
-                                                onSetSharePhoneNumber(
-                                                    event.target.value,
-                                                )}
-                                            placeholder="905-555-1234"
-                                        />
-                                    </label>
+                                    {canManageCallRecords
+                                        ? (
+                                            <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
+                                                Callback phone (optional)
+                                                <input
+                                                    className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
+                                                    value={sharePhoneNumber}
+                                                    onChange={(event) =>
+                                                        onSetSharePhoneNumber(
+                                                            event.target.value,
+                                                        )}
+                                                    placeholder="905-555-1234"
+                                                />
+                                            </label>
+                                        )
+                                        : null}
+                                    {isV2 && onSetShareAllowedAccountIds
+                                        ? (
+                                            <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
+                                                Allowed account IDs (optional)
+                                                <input
+                                                    aria-label="Allowed account IDs"
+                                                    className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
+                                                    value={shareAllowedAccountIds.join(", ")}
+                                                    onChange={(event) =>
+                                                        onSetShareAllowedAccountIds(
+                                                            event.target.value
+                                                                .split(/[,\s]+/)
+                                                                .map((id) => id.trim())
+                                                                .filter(Boolean),
+                                                        )}
+                                                    placeholder="account-uuid-1, account-uuid-2"
+                                                />
+                                            </label>
+                                        )
+                                        : null}
                                     <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
                                         CC email (optional)
                                         <input
@@ -428,18 +458,22 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                                         ))}
                                                     </div>
                                                 </div>
-                                                <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
-                                                    Callback phone
-                                                    <input
-                                                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
-                                                        value={sharePhoneNumber}
-                                                        onChange={(event) =>
-                                                            onSetSharePhoneNumber(
-                                                                event.target.value,
-                                                            )}
-                                                        placeholder="905-555-1234"
-                                                    />
-                                                </label>
+                                                {canManageCallRecords
+                                                    ? (
+                                                        <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
+                                                            Callback phone
+                                                            <input
+                                                                className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
+                                                                value={sharePhoneNumber}
+                                                                onChange={(event) =>
+                                                                    onSetSharePhoneNumber(
+                                                                        event.target.value,
+                                                                    )}
+                                                                placeholder="905-555-1234"
+                                                            />
+                                                        </label>
+                                                    )
+                                                    : null}
                                                 <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
                                                     CC email
                                                     <input
@@ -487,13 +521,17 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                                             .join(" | ")
                                                         : "Not provided"}
                                                 </div>
-                                                <div className="rounded-xl border border-secondary/20 bg-bg px-3 py-3 text-sm text-secondary">
-                                                    <span className="font-semibold">
-                                                        Callback phone:
-                                                    </span>{" "}
-                                                    {shareSession.callbackPhoneNumber ||
-                                                        "Not provided"}
-                                                </div>
+                                                {canManageCallRecords
+                                                    ? (
+                                                        <div className="rounded-xl border border-secondary/20 bg-bg px-3 py-3 text-sm text-secondary">
+                                                            <span className="font-semibold">
+                                                                Callback phone:
+                                                            </span>{" "}
+                                                            {shareSession.callbackPhoneNumber ||
+                                                                "Not provided"}
+                                                        </div>
+                                                    )
+                                                    : null}
                                                 <div className="rounded-xl border border-secondary/20 bg-bg px-3 py-3 text-sm text-secondary">
                                                     <span className="font-semibold">
                                                         CC email:
@@ -516,9 +554,23 @@ function PlannerHeader(props: PlannerHeaderProps) {
                 : null}
             {error
                 ? (
-                    <p className="mt-4 text-sm font-semibold text-danger">
-                        {error}
-                    </p>
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                        <p className="text-sm font-semibold text-danger">
+                            {error}
+                        </p>
+                        {shareConflict && onSyncSharedPlanner
+                            ? (
+                                <button
+                                    type="button"
+                                    className="rounded-xl border border-primary bg-bg px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary/10"
+                                    onClick={() => void onSyncSharedPlanner()}
+                                    disabled={isSharingBusy}
+                                >
+                                    Sync Latest
+                                </button>
+                            )
+                            : null}
+                    </div>
                 )
                 : null}
         </div>

@@ -16,12 +16,18 @@ import { useSessionPlanningLogic } from "./SessionPlanning.logic";
 function SessionPlanningPage() {
     const viewModel = useSessionPlanningLogic();
     const {
+        isV2,
+        canManageCallRecords,
         dataset,
         error,
         isPopout,
         isSharedMode,
         isShareHost,
         isSharingBusy,
+        shareConflict,
+        syncSharedPlanner,
+        shareAllowedAccountIds,
+        setShareAllowedAccountIds,
         shareCode,
         shareDisplayName,
         shareLocationOverrides,
@@ -99,12 +105,18 @@ function SessionPlanningPage() {
                 </h2>
             </header>
             <PlannerHeader
+                isV2={isV2}
+                canManageCallRecords={canManageCallRecords}
                 dataset={dataset}
                 error={error}
                 isPopout={isPopout}
                 isSharedMode={isSharedMode}
                 isShareHost={isShareHost}
                 isSharingBusy={isSharingBusy}
+                shareConflict={shareConflict}
+                onSyncSharedPlanner={syncSharedPlanner}
+                shareAllowedAccountIds={shareAllowedAccountIds}
+                onSetShareAllowedAccountIds={setShareAllowedAccountIds}
                 shareCode={shareCode}
                 shareDisplayName={shareDisplayName}
                 shareLocationOverrides={shareLocationOverrides}
@@ -176,6 +188,7 @@ function SessionPlanningPage() {
                         <PlannerDetailsPanel
                             alternatives={alternatives}
                             bookedParticipants={bookedParticipants}
+                            canManageCallRecords={canManageCallRecords}
                             dataset={dataset}
                             isInfoPanelOpen={isInfoPanelOpen}
                             selectedClass={selectedClass}
@@ -189,25 +202,28 @@ function SessionPlanningPage() {
                     </div>
                 )}
 
-            <PlannerCallModal
-                activeCallParticipant={activeCallParticipant}
-                activeCallRecord={activeCallRecord}
-                alternatives={alternatives}
-                callScriptMode={callScriptMode}
-                callerLocationName={callerLocationName}
-                callerName={callerName}
-                callerPhoneNumber={callerPhoneNumber}
-                plannedMoveLabel={plannedMoveLabel}
-                onClose={closeCallModal}
-                onFinishCall={finishCall}
-                onSetCallRecord={setCallRecord}
-                onSetCallScriptMode={setCallScriptMode}
-                selectedClass={selectedClass}
-            />
+            {canManageCallRecords ? (
+                <PlannerCallModal
+                    activeCallParticipant={activeCallParticipant}
+                    activeCallRecord={activeCallRecord}
+                    alternatives={alternatives}
+                    callScriptMode={callScriptMode}
+                    callerLocationName={callerLocationName}
+                    callerName={callerName}
+                    callerPhoneNumber={callerPhoneNumber}
+                    plannedMoveLabel={plannedMoveLabel}
+                    onClose={closeCallModal}
+                    onFinishCall={finishCall}
+                    onSetCallRecord={setCallRecord}
+                    onSetCallScriptMode={setCallScriptMode}
+                    selectedClass={selectedClass}
+                />
+            ) : null}
 
             {isPlannedChangesOpen && dataset
                 ? (
                     <PlannerPlannedChangesModal
+                        canManageCallRecords={canManageCallRecords}
                         dataset={dataset}
                         groups={plannedChangeGroups}
                         onClose={() => setIsPlannedChangesOpen(false)}

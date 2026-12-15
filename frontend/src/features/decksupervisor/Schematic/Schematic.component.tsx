@@ -1,9 +1,42 @@
+import { useAuth } from "../../../app/AuthContext";
+
 import { dayNames } from "../../../shared/schedule/constants";
 
 import SchematicBoard from "./SchematicBoard/SchematicBoard.component";
 
+import SwimmingSchematic from "./SwimmingSchematic";
+
 import { pageWidthForSchematic, useSchematicLogic } from "./Schematic.logic";
+
+function useOptionalAuth() {
+    try {
+        return useAuth();
+    } catch {
+        return null;
+    }
+}
+
 function SchematicPage() {
+    const auth = useOptionalAuth();
+    if (auth?.capabilities !== undefined) {
+        return (
+            <SwimmingSchematic
+                key={auth.user?.id ?? "v2"}
+                userId={auth.user?.id ?? ""}
+                capabilities={auth.capabilities}
+                workflowCapabilities={
+                    auth.workflowCapabilities ?? {
+                        instructor: false,
+                        supervisor: false,
+                    }
+                }
+            />
+        );
+    }
+    return <LegacySchematicPage />;
+}
+
+function LegacySchematicPage() {
     const viewModel = useSchematicLogic();
     if (viewModel.view === "fullTime") {
         const { fullTimeView, tabButtonClass, setSelectedDay, currentTeam, currentTerm, currentTeamId } = viewModel;

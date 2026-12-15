@@ -88,6 +88,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
         return null;
     }
     const {
+        canManageCallRecords,
         selectedClass,
         dataset,
         setIsInfoPanelOpen,
@@ -462,7 +463,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                             </div>
                         </div>
 
-                        {waitingParticipants.length > 0
+                        {waitingParticipants.length > 0 && canManageCallRecords
                             ? (
                                 <div className="rounded-2xl border border-secondary/20 bg-bg p-4">
                                     <h4 className="text-sm font-semibold uppercase tracking-[0.14em] text-secondary/70">
@@ -538,7 +539,13 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                             )
                             : null}
 
-                        {selectedClass.planningStatus === "active"
+                        {!canManageCallRecords
+                            ? (
+                                <div className="rounded-2xl border border-secondary/20 bg-bg p-4 text-sm text-secondary/75">
+                                    Call-record and phone callback controls are restricted to supervisors and programmers.
+                                </div>
+                            )
+                            : selectedClass.planningStatus === "active"
                             ? (
                                 <div className="rounded-2xl border border-secondary/20 bg-bg p-4 text-sm text-secondary/70">
                                     Mark this class as planned move, pending
