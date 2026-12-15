@@ -61,6 +61,15 @@ try {
  const printed=await popup.locator('[data-generated-attendance-row]').allTextContents();
  assert.equal(printed.length,1);assert.match(printed[0],/Synthetic Instructor Swimmer/);
  const printedHtml=await popup.content();assert.ok(!printedHtml.includes('C102'));assert.ok(!printedHtml.includes('555-'));await popup.close();
+ await card.getByRole('button',{name:'Print for C101'}).click();
+ const cardDialog=ui.page.getByRole('dialog',{name:/^Print: /});
+ await cardDialog.getByRole('tab',{name:'Report Card',exact:true}).click();
+ const formsResponse=ui.page.waitForResponse(r=>r.url().includes('/api/report-card-forms/') && r.status()===200);
+ const reportPopup=ui.context.waitForEvent('page');
+ await cardDialog.getByRole('button',{name:'Print report cards',exact:true}).click();
+ const forms=await formsResponse; const payload=await forms.json();
+ assert.equal(payload.forms[0].form_version,1);assert.equal(payload.forms[0].pdf_ref,'swimming-report-cards-v1');assert.ok(payload.forms[0].maps.some(m=>m.level==='Splash1'));
+ const report=await reportPopup;await report.waitForFunction(()=>window.__printed===true);assert.match(await report.content(),/Synthetic Instructor Swimmer/);await report.close();
  const records = await api(instructor, `/api/sessions/${session.id}/results?classId=${first.id}`);
  assert.equal(records.records.find(r=>r.kind==='attendance').payload.status,'present');
  await api(other, `/api/sessions/${session.id}/results?classId=${first.id}`, undefined, 403);

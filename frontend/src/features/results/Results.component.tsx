@@ -8,6 +8,8 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Card,PageShell,ActionButton,Notice,Select} from '../../general-components';
 import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
 import {useAuth} from '../../app/AuthContext';
+import {sessionsApi} from '../../lib/serverApi';
+import {verifiedReportCardMap} from '../../workflows/swimming/report-cards/verifiedForms';
 import {registerWorkspaceClass,usePrivateWorkspace} from '../../app/PrivateWorkspaceContext';
 import type {RecordHandle} from '../../platform/private-workspace';
 import * as api from '../../lib/api/results';
@@ -269,12 +271,22 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   setPrintReport(null);
   const printData=pre?.data??data;
   if(!registry||!printData)throw new Error('Choose a registered class.');
-  const input=(c:ClassView)=>{const base=completedInput(c,printData);return {...base,session:sessionLabel,curriculumVersion:V,swimmers:only?base.swimmers.filter(s=>s.enrollmentId===only):base.swimmers};};
+  const popup=pre?pre.popup:openAttendancePrintWindow(title);if(!popup)throw new Error('Allow popups to print report cards.');
+  try {
+  const printEpoch=privateEpoch.current;
+  let mapForLevel:((level:string)=>ReturnType<typeof reportCardMap>)|undefined;
+  if(newMode){
+   const current=await sessionsApi.current(session.id);
+   const forms=await api.fetchReportCardForms(current.session.program_id);
+   if(!mounted.current||privateEpoch.current!==printEpoch||workspace.isLocked||targets.some(c=>!guard.admits(c.course.classId)))throw new Error('The workspace or class access changed. Refresh and retry printing.');
+   mapForLevel=(level)=>verifiedReportCardMap(current.session.program_id,V,forms.forms,level);
+  }
+  const input=(c:ClassView)=>{const base=completedInput(c,printData);return {...base,session:sessionLabel,curriculumVersion:V,mapForLevel,swimmers:only?base.swimmers.filter(s=>s.enrollmentId===only):base.swimmers};};
   let cards;
   if(!batchJob){const one=input(targets[0]),built=buildReportCards(one);cards=built.items;if(built.skippedSwimmers.length)setPrintReport({items:[],printed:[one.label],skipped:[],swimmers:[{label:one.label,skipped:built.skippedSwimmers}]});}
   else{const batch=buildBatch(byInstructor(targets).map(input),buildReportCards);setPrintReport(batch);if(!batch.items.length)throw new Error('None of these classes can print yet. The reasons are listed below.');cards=batch.items;}
-  const popup=pre?pre.popup:openAttendancePrintWindow(title);if(!popup)throw new Error('Allow popups to print report cards.');
   await printReportCards(buildReportCardHtml(cards,{paper:content.paper,highlight:content.highlight,frontPage:content.frontPage,checkMarks:content.checkMarks,align:content.paper==='preprinted'?loadCardAlign():undefined,imageBase:`${window.location.origin}/report-cards/`,title}),popup);
+  } catch (error) { if (newMode) popup.close(); throw error; }
  }
  const printTargets=(p:PrintFor)=>p.kind==='batch'?classes.filter(c=>p.classIds.includes(c.course.classId)):classes.filter(c=>c.course.classId===p.classId);
  /** The popup's Print click: the print window opens inside it (before any await); the popup closes when the job went through and shows the error otherwise. */
