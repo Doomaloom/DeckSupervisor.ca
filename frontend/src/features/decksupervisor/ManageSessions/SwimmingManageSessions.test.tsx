@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DayProvider } from "../../../app/DayContext";
 import { customRender } from "../../../test/render";
 import ManageSessionsPage from "./ManageSessions.component";
 
@@ -83,7 +84,7 @@ const baseSession = {
 function renderPage(initialEntry = "/manage-sessions") {
     return customRender(
         <MemoryRouter initialEntries={[initialEntry]}>
-            <ManageSessionsPage />
+            <DayProvider><ManageSessionsPage /></DayProvider>
         </MemoryRouter>,
     );
 }
@@ -380,7 +381,7 @@ describe("SwimmingManageSessions", () => {
 
         rerender(
             <MemoryRouter initialEntries={["/manage-sessions"]}>
-                <ManageSessionsPage />
+                <DayProvider><ManageSessionsPage /></DayProvider>
             </MemoryRouter>,
         );
 
