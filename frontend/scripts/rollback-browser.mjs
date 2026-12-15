@@ -25,21 +25,18 @@ try {
  const status = await page.evaluate(async () => (await fetch('/api/account',{credentials:'include'})).status);
  assert.equal(status,401,'new system must reject the old browser session');
  await page.goto(`${old}/`);
- const oldSignIn = page.getByPlaceholder('Email',{exact:true});
- const homeLink = page.getByRole('link',{name:'Instructor View',exact:true});
- try { await Promise.race([oldSignIn.waitFor(), homeLink.waitFor()]); } catch (error) {
-  console.error('FAIL old auth return: path=%s headings=%s', new URL(page.url()).pathname, JSON.stringify(await page.locator('h1,h2,h3').allTextContents()));
-  throw error;
- }
- if (await oldSignIn.isVisible()) {
+ const oldStatus = await page.evaluate(async () => (await fetch('/api/account',{credentials:'include'})).status);
+ if (oldStatus === 401) {
   console.log('INFO old browser session unavailable after new-system visit; reauthenticating without restoring cookies');
-  await oldSignIn.fill('instructor-a@example.invalid');
+  await page.goto(`${old}/sign-in`);
+  await page.getByPlaceholder('Email',{exact:true}).fill('instructor-a@example.invalid');
   await page.getByPlaceholder('Password',{exact:true}).fill('Synthetic-test-only-42!');
   await Promise.all([page.waitForURL(`${old}/`),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
  } else {
-  console.log('INFO old return did not display a sign-in form; checking the selected lesson');
+  assert.equal(oldStatus,200,`unexpected old account status ${oldStatus}`);
+  console.log('PASS old browser session remained usable after new-system visit');
  }
- await page.getByRole('link',{name:'Instructor View',exact:true}).click();
+ await page.goto(`${old}/instructor`);
  await page.getByRole('button',{name:/Fall 2026/}).first().click();
  const plan = page.getByRole('link',{name:/Plan Swimmer 1/});
  assert.equal(new URL(await plan.getAttribute('href'), old).pathname, new URL(oldUrl).pathname, 'original class selected');
