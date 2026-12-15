@@ -8,10 +8,10 @@ export function selectPrintStudents(input: {
     sessionId?: string;
     sessionRoster: { sessionId: string; students: Student[] } | null;
     teamId: string;
-    teamRoster: { teamId: string; classes: ClassRoster[] } | null;
+    teamRoster: { teamId: string; sessionId: string; classes: ClassRoster[] } | null;
 }): Student[] {
     if (!input.authorized || input.locked) return [];
-    const students = input.teamId && input.teamRoster?.teamId === input.teamId
+    const students = input.teamId && input.sessionId && input.teamRoster?.teamId === input.teamId && input.teamRoster.sessionId === input.sessionId
         ? rosterToStudents(input.teamRoster.classes)
         : input.sessionId && input.sessionRoster?.sessionId === input.sessionId
         ? input.sessionRoster.students
