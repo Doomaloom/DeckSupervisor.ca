@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { usePrivateWorkspace } from '../../../app/PrivateWorkspaceContext';
-import { sessionsApi } from '../../../lib/api/sessions';
+import { sessionsApi } from '../../../lib/serverApi';
 import { fetchResultRegistry, type ResultRegistry } from '../../../lib/api/results';
 import { loadRostersFromWorkspace, type PrivateStudent } from '../../../shared/rosters/privateRoster';
 import { buildPrivatePackage, type PrivateExportClass } from './services/buildPrivatePackage';

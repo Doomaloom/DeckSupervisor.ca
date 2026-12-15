@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { PrivateExport } from './PrivateExport';
 const mocks = vi.hoisted(() => ({ clear: () => {}, current: vi.fn(), registry: vi.fn(), roster: vi.fn(), workspace: { isLocked: false, accountId: 'account', workspace: {}, onClear: (fn: () => void) => { mocks.clear = fn; return () => {}; } } }));
 vi.mock('../../../app/PrivateWorkspaceContext', () => ({ usePrivateWorkspace: () => mocks.workspace }));
-vi.mock('../../../lib/api/sessions', () => ({ sessionsApi: { current: mocks.current } }));
+vi.mock('../../../lib/serverApi', async (original) => ({ ...await original<typeof import('../../../lib/serverApi')>(), sessionsApi: { current: mocks.current } }));
 vi.mock('../../../lib/api/results', () => ({ fetchResultRegistry: mocks.registry }));
 vi.mock('../../../shared/rosters/privateRoster', () => ({ loadRostersFromWorkspace: mocks.roster }));
 beforeEach(() => {
