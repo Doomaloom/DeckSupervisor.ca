@@ -105,6 +105,7 @@ function SessionPlanningPage() {
                 </h2>
             </header>
             <PlannerHeader
+                key={viewModel.privateInputKey}
                 isV2={isV2}
                 canManageCallRecords={canManageCallRecords}
                 dataset={dataset}

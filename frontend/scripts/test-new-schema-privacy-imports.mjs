@@ -1,0 +1,81 @@
+// Synthetic browser imports; run with bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-privacy-imports.mjs.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { VITE_URL, seedSwimmingStaff, createSwimmingSession, launchBrowser, signInViaUi } from './new-schema-qa.mjs';
+
+const { programmer, supervisor } = await seedSwimmingStaff('privacy');
+await createSwimmingSession(supervisor);
+const browser = await launchBrowser();
+const ui = await signInViaUi(browser, programmer.email);
+const requests = [];
+ui.page.on('request', req => {
+    if (new URL(req.url()).pathname.startsWith('/api/')) requests.push({url: req.url(), body: req.postData() || ''});
+});
+const secrets = ['PRIVACYNAME', '555-0187', 'private-marker@example.test', 'PRIVATEALERT', 'PRIVATEMEDICAL', 'private-marker.csv'];
+const file = text => ({name: 'private-marker.csv', mimeType: 'text/csv', buffer: Buffer.from(text)});
+try {
+    await ui.page.goto(`${VITE_URL}/requests`);
+    await ui.page.getByRole('heading', {name: 'Instructor Request Summary'}).waitFor();
+    for (const viewport of [{width:1280,height:900}, {width:390,height:844}]) {
+        await ui.page.setViewportSize(viewport);
+        await ui.page.getByRole('button', {name:'Help with this page'}).click();
+        await ui.page.getByText('Choose the applicable session and review the available requests.').waitFor();
+        await ui.page.keyboard.press('Escape');
+        await ui.page.getByText('Choose the applicable session and review the available requests.').waitFor({state:'hidden'});
+    }
+    await ui.page.setViewportSize({width:1280,height:900});
+    const inputs = ui.page.locator('input[type=file]');
+    await inputs.nth(0).setInputFiles(file('First Name,Last Name,Instructor Requested,Day Of Week\nPRIVACYNAME,Test,Coach Alex,Saturday\n,,,Saturday'));
+    await inputs.nth(1).setInputFiles(file('EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone\nSW101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2040-01-01 to 2040-03-31,Cedar Pool,"Test, PRIVACYNAME",555-0187\n,,,,,,,PRIVATEALERT'));
+    await ui.page.getByRole('button', {name:'Build Summary'}).click();
+    await ui.page.getByText(/Matched 1 request entr/).waitFor();
+    await ui.page.goto(`${VITE_URL}/session-planning`);
+    await ui.page.getByRole('button', {name:'Unlock workspace', exact:true}).click();
+    await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).waitFor();
+    // Reuse the exact documented export headers used by the planner contract test.
+    const source = readFileSync(new URL('../src/features/decksupervisor/SessionPlanning/SessionPlanning.v2.test.tsx', import.meta.url), 'utf8');
+    const header = name => [...source.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\]\\.join`))[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+    const activity = Array(60).fill('');
+    Object.assign(activity, {0:'Swimmer 1',26:'SW101',28:'Cedar Pool',29:'2040-01-01 09:00 AM',30:'2040-03-31 09:30 AM',34:'Sa',37:'1',38:'6',43:'1',47:'0'});
+    const roster = Array(25).fill('');
+    Object.assign(roster, {0:'Swimmer 1',1:'1',2:'6',3:'1',4:'Sa',6:'09:00 AM - 09:30 AM',7:'SW101',8:'From 2040-01-01 to 2040-03-31',9:'Cedar Pool',16:'PRIVATEALERT',18:'PRIVACYNAME Test',19:'Booked',20:'555-0187',21:'8',22:'private-marker@example.test',23:'PRIVATEMEDICAL'});
+    await ui.page.locator('label').filter({hasText:'Choose Activity Summary CSV'}).locator('input[type=file]').setInputFiles(file([header('ACTIVITY_HEADER').join(','),activity.join(','),',,,BROKEN'].join('\n')));
+    await ui.page.locator('label').filter({hasText:'Choose Roster CSV'}).locator('input[type=file]').setInputFiles(file([header('ROSTER_HEADER').join(','),roster.join(','),',,,'].join('\n')));
+    await ui.page.getByRole('button', {name:'Load Planner'}).click();
+    await ui.page.getByText(/activity summary CSV row 3 has 4 columns/).waitFor({timeout:5000}).catch(async error => { console.error(await ui.page.locator('body').innerText()); throw error; });
+    await ui.page.locator('label').filter({hasText:'private-marker.csv'}).first().locator('input[type=file]').setInputFiles(file([header('ACTIVITY_HEADER').join(','),activity.join(',')].join('\n')));
+    await ui.page.getByRole('button', {name:'Load Planner'}).click();
+    await ui.page.getByText('Swimmer 1', {exact:false}).first().waitFor({timeout:5000}).catch(async error => { console.error(await ui.page.locator('body').innerText()); throw error; });
+    const storage = await ui.page.evaluate(async () => {
+        const databases = [];
+        for (const {name} of await indexedDB.databases()) {
+            if (!name) continue;
+            const db = await new Promise((resolve, reject) => {
+                const open = indexedDB.open(name);
+                open.onsuccess = () => resolve(open.result);
+                open.onerror = () => reject(open.error);
+            });
+            for (const store of db.objectStoreNames) {
+                const records = await new Promise((resolve, reject) => {
+                    const request = db.transaction(store).objectStore(store).getAll();
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+                databases.push({name, store, records});
+            }
+            db.close();
+        }
+        return JSON.stringify({local: {...localStorage}, session: {...sessionStorage}, databases});
+    });
+    for (const secret of secrets) {
+        assert.ok(!storage.includes(secret), `private marker persisted in web storage: ${secret}`);
+        for (const req of requests) assert.ok(!`${req.url} ${req.body}`.includes(secret), `private marker sent to ${new URL(req.url).pathname}: ${secret}`);
+    }
+    assert.ok(!requests.some(req => /analyzeCSV|session-planner\/analyze/.test(req.url)), 'legacy import endpoint called');
+    await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).click();
+    await ui.page.getByRole('button', {name:'Unlock workspace', exact:true}).waitFor();
+    assert.equal(await ui.page.getByText('Swimmer 1', {exact:false}).count(), 0, 'lock must clear planner data');
+    assert.equal(await ui.page.getByText('private-marker.csv', {exact:true}).count(), 0, 'lock must clear selected files');
+    ui.assertClean();
+    console.log('Requests and planner local imports passed with malformed rows and request/storage marker checks.');
+} finally { await ui.context.close(); await browser.close(); }

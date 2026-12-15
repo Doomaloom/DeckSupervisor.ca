@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../../app/AuthContext";
+import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
 
 import { managesSwimming } from "../../../state/api/accountCapabilities";
 
@@ -50,7 +51,11 @@ export function useSessionPlanningLogic() {
     const location = useLocation();
     const auth = useOptionalAuth();
     const capabilities = auth?.capabilities;
-    const isV2 = capabilities !== undefined;
+    const legacy = !auth || Boolean(auth.user && auth.profile?.id === auth.user.id && !capabilities);
+    const isV2 = !legacy;
+    const workspace = usePrivateWorkspace();
+    const importGeneration = useRef(0);
+    const identity = useRef(auth?.user?.id);
     const canManageCallRecords =
         !isV2 ||
         managesSwimming(capabilities) ||
@@ -108,16 +113,17 @@ export function useSessionPlanningLogic() {
         dataset,
         setDataset,
         setError,
-        loadLocalDataset: loadPlannerDataset,
+        loadLocalDataset: () => legacy ? loadPlannerDataset() : null,
         capabilities,
+        isV2,
     });
 
     useEffect(() => {
         if (shareCode) {
             return;
         }
-        setDataset(loadPlannerDataset());
-    }, [shareCode]);
+        setDataset(legacy ? loadPlannerDataset() : null);
+    }, [shareCode, legacy]);
 
     const {
         activeCallParticipant,
@@ -142,9 +148,25 @@ export function useSessionPlanningLogic() {
         setSelectedClassKey,
     });
 
+    useEffect(() => {
+        const changedIdentity = identity.current !== auth?.user?.id;
+        identity.current = auth?.user?.id;
+        if (changedIdentity || (!legacy && workspace.isLocked)) {
+            importGeneration.current += 1;
+            setDataset(null);
+            setActiveCallParticipantId("");
+        }
+    }, [auth?.user?.id, workspace.isLocked, legacy]);
+
+    useEffect(() => workspace.onClear(() => {
+        importGeneration.current += 1;
+        setDataset(null);
+        setActiveCallParticipantId("");
+    }), [workspace.onClear, workspace.workspace]);
+
     const persistLocalDataset = (nextDataset: PlannerDataset) => {
         setDataset(nextDataset);
-        savePlannerDataset(nextDataset);
+        if (legacy) savePlannerDataset(nextDataset);
     };
 
     const handlePlannerImport = async (
@@ -152,17 +174,14 @@ export function useSessionPlanningLogic() {
         rosterFile: File,
         mergeWithCurrent: boolean,
     ) => {
+        const generation = importGeneration.current;
+        if (!legacy && workspace.isLocked) { setError("Unlock workspace before importing."); return; }
         try {
             setStatusMessage("Analyzing activity summary and roster...");
             const response = isV2
-                ? await analyzeSessionPlannerCsvFiles(
-                    activitySummaryFile,
-                    rosterFile,
-                )
-                : await fetchSessionPlannerAnalyze(
-                    activitySummaryFile,
-                    rosterFile,
-                );
+                ? await analyzeSessionPlannerCsvFiles(activitySummaryFile, rosterFile)
+                : await fetchSessionPlannerAnalyze(activitySummaryFile, rosterFile);
+            if (generation !== importGeneration.current) return;
             const nextDataset = mergeWithCurrent && dataset
                 ? (isV2
                     ? mergePlannerDatasetsV2(dataset, response.dataset)
@@ -181,6 +200,7 @@ export function useSessionPlanningLogic() {
                 syncQueryParams("");
             }
         } catch (uploadError) {
+            if (generation !== importGeneration.current) return;
             setStatusMessage("");
             setError(
                 uploadError instanceof Error
@@ -712,6 +732,7 @@ export function useSessionPlanningLogic() {
 
     return {
         view: "ready" as const,
+        privateInputKey: `${auth?.user?.id ?? "guest"}:${workspace.isLocked}`,
         isV2,
         canManageCallRecords,
         dataset,

@@ -29,6 +29,7 @@ type UsePlannerShareSessionArgs = {
     setError: (error: string) => void;
     loadLocalDataset: () => PlannerDataset | null;
     capabilities?: AccountCapabilities;
+    isV2?: boolean;
 };
 
 type PlannerShareV2Payload = PlannerShareV2Meta & {
@@ -63,8 +64,8 @@ export function usePlannerShareSession({
     setError,
     loadLocalDataset,
     capabilities,
+    isV2 = capabilities !== undefined,
 }: UsePlannerShareSessionArgs) {
-    const isV2 = capabilities !== undefined;
     const searchParams = useMemo(() => new URLSearchParams(location.search), [
         location.search,
     ]);

@@ -74,8 +74,10 @@ function mapAssignmentV2(
 export function useRequestsLogic() {
     const auth = useOptionalAuth();
     const capabilities = auth?.capabilities;
-    const useNewSchema = capabilities !== undefined;
+    const useNewSchema = capabilities !== undefined || Boolean(auth?.user && auth.profile?.id !== auth.user.id);
     const workspace = usePrivateWorkspace();
+    const privateGeneration = useRef(0);
+    const privateIdentity = useRef(auth?.user?.id);
     const canEditAssignments = useNewSchema
         ? managesSwimming(capabilities)
         : true;
@@ -124,12 +126,22 @@ export function useRequestsLogic() {
 
     // Clear in-memory participant files when PrivateWorkspace locks in new-schema mode
     useEffect(() => {
-        if (useNewSchema && workspace.isLocked) {
+        const identityChanged = privateIdentity.current !== auth?.user?.id;
+        privateIdentity.current = auth?.user?.id;
+        if (identityChanged || (useNewSchema && workspace.isLocked)) {
+            privateGeneration.current += 1;
             setRequestsFile(null);
             setRosterFile(null);
             setAnalysis(null);
         }
-    }, [useNewSchema, workspace.isLocked]);
+    }, [useNewSchema, workspace.isLocked, auth?.user?.id]);
+
+    useEffect(() => workspace.onClear(() => {
+        privateGeneration.current += 1;
+        setRequestsFile(null);
+        setRosterFile(null);
+        setAnalysis(null);
+    }), [workspace.onClear, workspace.workspace]);
 
     useEffect(() => {
         let active = true;
@@ -275,15 +287,18 @@ export function useRequestsLogic() {
         }
 
         setError("");
+        const generation = privateGeneration.current;
         setStatus("Reading requests CSV...");
         setAnalysis(null);
 
         try {
             const text = await file.text();
             const rows = parseRequestsCsv(text);
+            if (generation !== privateGeneration.current) return;
             setRequestsFile({ file, rows });
             setStatus(`Loaded ${rows.length} request rows from ${file.name}.`);
         } catch (uploadError) {
+            if (generation !== privateGeneration.current) return;
             console.error(uploadError);
             setRequestsFile(null);
             setStatus("");
@@ -301,6 +316,7 @@ export function useRequestsLogic() {
         }
 
         setError("");
+        const generation = privateGeneration.current;
         setStatus("Processing roster/export CSV...");
         setAnalysis(null);
         setIsLoading(true);
@@ -344,6 +360,7 @@ export function useRequestsLogic() {
                 setCentreNameById(nextNameById);
                 setCentreIdByLocation(nextIdByLoc);
 
+                if (generation !== privateGeneration.current) return;
                 setRosterFile({
                     file,
                     classes: parsed.rosters,
@@ -385,6 +402,7 @@ export function useRequestsLogic() {
                     );
             });
 
+            if (generation !== privateGeneration.current) return;
             setRosterFile({
                 file,
                 classes,
@@ -393,6 +411,7 @@ export function useRequestsLogic() {
             });
             setStatus(`Loaded ${classes.length} classes from ${file.name}.`);
         } catch (uploadError) {
+            if (generation !== privateGeneration.current) return;
             console.error(uploadError);
             setRosterFile(null);
             setStatus("");
