@@ -24,7 +24,7 @@ export function PrivateExport({ sessionId }: { sessionId: string }) {
             if (!current) return;
             const instructors = new Map(data.instructors.filter(i => i.active).map(i => [i.id, i.display_name]));
             const pools = new Map(data.pools.map(p => [p.id, p.name]));
-            setClasses(data.classes.filter(c => c.active !== false && c.id && instructors.has(c.session_instructor_id)).map(c => ({ id: c.id!, code: c.code, name: c.level, level: c.level, startTime: c.start_time, location: pools.get(c.pool_id ?? '') ?? '', instructorId: c.session_instructor_id, instructor: instructors.get(c.session_instructor_id)! })));
+            setClasses(data.classes.filter(c => c.active !== false && c.id && instructors.has(c.session_instructor_id)).map(c => ({ id: c.id!, code: c.code, name: c.level, level: c.level, startTime: c.start_time.slice(0, 5), location: pools.get(c.pool_id ?? '') ?? '', instructorId: c.session_instructor_id, instructor: instructors.get(c.session_instructor_id)! })));
             setRegistry(result); setStudents(roster?.students ?? []);
         }).catch(() => { if (current) setError('Could not load the current classes, Results registry and private roster.'); });
         return () => { current = false; off(); };
