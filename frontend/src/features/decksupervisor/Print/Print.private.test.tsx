@@ -34,6 +34,8 @@ it('uses the saved v2 schematic for Day 1 and covers', async()=>{
  const {result}=renderHook(()=>usePrintLogic());
  await waitFor(()=>expect(result.current.instructorNames).toEqual(['Other','Pat']));
  act(()=>{result.current.setActiveModal('day1'); result.current.handleToggleDay1Option('schematicCoverPage');});
+ await waitFor(()=>expect(m.saved).toHaveBeenCalled());
+ await act(async()=>{});
  await act(async()=>{result.current.handlePrint();});
  await waitFor(()=>expect(m.attendance).toHaveBeenCalled());
  const request = m.pdf.mock.calls[0][0];
