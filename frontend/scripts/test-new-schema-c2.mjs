@@ -33,6 +33,34 @@ try {
     await page.getByLabel('Activity / drill 1', {exact:true}).waitFor();
     assert.equal(await page.getByLabel('Activity / drill 1', {exact:true}).inputValue(), 'Synthetic float drill');
     assert.equal(psql(`select count(*) from public.lesson_plans where class_id='${classId}' and rows::text like '%Synthetic float drill%'`), '1');
+    // Insert a real library activity and ensure its structured kind survives reload.
+    await page.getByLabel('Browse library for row 1', {exact:true}).click();
+    const library = page.getByRole('dialog', {name:'Activity Library'});
+    await library.locator('details > summary').first().click();
+    const librarySave = page.waitForResponse(r => r.url().includes('/plans/') && r.request().method()==='PUT' && r.status()===200);
+    await library.getByRole('button', {name:/^Use /}).first().click();
+    await librarySave;
+    await page.reload();
+    await page.getByText('Library activity 2', {exact:true}).waitFor();
+    assert.equal(psql(`select count(*) from public.lesson_plans where class_id='${classId}' and rows::text like '%\"kind\": \"library\"%'`), '1');
+
+    // Build a structured workout from three shipped presets and persist it.
+    await page.getByLabel('Curriculum level', {exact:true}).selectOption('Splash6');
+    await page.getByRole('button', {name:'Add activity', exact:true}).click();
+    await page.getByLabel('Skill 2', {exact:true}).selectOption('Workout 300 m 15 sec. rests; 4 x 25m back crawl with 15 sec. rests;');
+    await page.getByLabel('Use custom workout for row 2', {exact:true}).click();
+    const workout = page.getByRole('dialog', {name:'Workout builder'});
+    await workout.getByLabel('Workout title').fill('Synthetic workout');
+    for (const section of ['warm-up', 'main set', 'cool-down']) {
+        await workout.getByLabel(`Choose ${section} preset`).selectOption({index:1});
+    }
+    const workoutSave = page.waitForResponse(r => r.url().includes('/plans/') && r.request().method()==='PUT' && r.status()===200 && r.request().postData()?.includes('Synthetic workout'));
+    await workout.getByRole('button', {name:'Use workout', exact:true}).click();
+    await workoutSave;
+    await page.reload();
+    await page.getByLabel('Workout summary 2').waitFor();
+    assert.match(await page.getByLabel('Workout summary 2').innerText(), /Synthetic workout/);
+    assert.equal(psql(`select count(*) from public.lesson_plans where class_id='${classId}' and rows::text like '%Synthetic workout%'`), '1');
     await context.close();
     console.log('PASS: standalone instructor saved and reloaded a lesson plan; outsider denied');
 } finally { await browser.close(); }

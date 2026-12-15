@@ -1,6 +1,6 @@
 -- Preserve structured lesson editor content while retaining database validation.
 alter table public.lesson_plans add column curriculum_level text
-  check (curriculum_level is null or (char_length(curriculum_level) between 1 and 100 and not app_private.text_has_contact(curriculum_level)));
+  check (curriculum_level is null or curriculum_level in ('LittleSplash1','LittleSplash2','LittleSplash3','LittleSplash4','LittleSplash5','ParentandTot1','ParentandTot2','ParentandTot3','Splash1','Splash2A','Splash2B','Splash3','Splash4','Splash5','Splash6','Splash7','Splash8','Splash9','SplashFitness','TeenAdult1','TeenAdult2','TeenAdult3'));
 
 create or replace function app_private.lesson_plans_valid() returns trigger
   language plpgsql security definer set search_path = ''
