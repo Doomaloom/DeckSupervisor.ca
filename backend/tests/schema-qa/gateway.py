@@ -28,7 +28,7 @@ DEFAULT_AUTH_URL = "http://127.0.0.1:18086"
 DEFAULT_PG_PORT = 55444
 DEFAULT_PG_USER = "postgres"
 DEFAULT_PG_DB = "swimtest_qa"
-MAX_BODY = 1 << 20
+MAX_BODY = 4 << 20
 
 IDENT_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")

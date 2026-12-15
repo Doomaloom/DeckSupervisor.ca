@@ -3,6 +3,7 @@ import { ReactReduxContext } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { useDay } from "./DayContext";
+import { usePrivateWorkspace } from "./PrivateWorkspaceContext";
 import { useCurrentTeam } from "./useCurrentTeam";
 import { useCurrentTerm } from "./useCurrentTerm";
 import {
@@ -21,7 +22,23 @@ import {
     type SavedSchematicAssignments,
     syncReportCardsForDay,
 } from "../lib/api/reportCardSync";
-import { createSession } from "../lib/serverApi";
+import {
+    createSession,
+    enrolmentsApi,
+    type MatchedSessionSummary,
+    printUpdatesV2Api,
+    sanitizePrintClassDetails,
+    sessionMatchApi,
+} from "../lib/serverApi";
+import {
+    computeClassRosterHash,
+    computeEmptyRosterHash,
+    deriveStudentMatchKey,
+    matchLocalCsvToSessions,
+    normalizeEventId,
+    parseRosterCsvLocal,
+} from "../shared/csv/csvUtils";
+import { SWIMMING } from "../state/api/accountCapabilities";
 import { baseApi } from "../state/api/baseApi";
 import {
     analyzeCsvForScope,
@@ -50,6 +67,7 @@ import type {
     CsvSessionCandidate,
     ExtractedClass,
     InstructorEntry,
+    Student,
 } from "../types/app";
 import CsvSessionImportModal from "./csv-import/CsvSessionImportModal";
 import { showAppNotice } from "../lib/browser/appNotice";
@@ -164,7 +182,8 @@ export function CsvImportFlowProvider(
     { children }: { children: React.ReactNode },
 ) {
     const navigate = useNavigate();
-    const { accountType, isGuest, user } = useAuth();
+    const { accountType, isGuest, user, capabilities } = useAuth();
+    const privateWorkspace = usePrivateWorkspace();
     const { setSelectedDay } = useDay();
     const { currentTeamId } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
@@ -177,6 +196,7 @@ export function CsvImportFlowProvider(
     const opSeqRef = useRef(0);
     const analyzeAbortRef = useRef<AbortController | null>(null);
     const mountedRef = useRef(true);
+    const matchedV2SessionsRef = useRef<MatchedSessionSummary[]>([]);
 
     const resetOnIdentityChange = () => {
         opSeqRef.current += 1;
@@ -261,28 +281,54 @@ export function CsvImportFlowProvider(
         });
 
         try {
-            const response = await analyzeCsvForScope(
-                scopeOf(),
-                file,
-                accountType === "full_time" && currentTeamId
-                    ? {
-                        teamId: currentTeamId,
-                        termSeason: currentTerm?.season,
-                        termYear: currentTerm?.year,
-                    }
-                    : undefined,
-                controller.signal,
-            );
-            if (!isCurrent()) {
-                return;
+            let candidates: CsvSessionCandidate[] = [];
+            let classesBySession: Record<string, ExtractedClass[]> = {};
+            let rostersByCandidate: Record<string, ClassRoster[]> = {};
+
+            if (capabilities !== undefined && !isGuest) {
+                const csvText = await file.text();
+                if (!isCurrent()) {
+                    return;
+                }
+                const parsed = parseRosterCsvLocal(csvText);
+                const matchedResp = await sessionMatchApi.match({ programId: SWIMMING });
+                if (!isCurrent()) {
+                    return;
+                }
+                matchedV2SessionsRef.current = matchedResp.sessions ?? [];
+                candidates = matchLocalCsvToSessions(
+                    parsed.candidates,
+                    matchedResp.sessions ?? [],
+                );
+                classesBySession = parsed.classesBySession;
+                rostersByCandidate = parsed.rostersByCandidateKey;
+            } else {
+                const response = await analyzeCsvForScope(
+                    scopeOf(),
+                    file,
+                    accountType === "full_time" && currentTeamId
+                        ? {
+                            teamId: currentTeamId,
+                            termSeason: currentTerm?.season,
+                            termYear: currentTerm?.year,
+                        }
+                        : undefined,
+                    controller.signal,
+                );
+                if (!isCurrent()) {
+                    return;
+                }
+                candidates = response.candidates ?? [];
+                classesBySession = response.extracted.classesBySession ?? {};
+                rostersByCandidate = response.rostersByCandidateKey ?? {};
             }
 
             if (target) {
                 const analyzed: AnalyzedCsv = {
                     file,
-                    candidates: response.candidates ?? [],
-                    classesBySession: response.extracted.classesBySession ?? {},
-                    rostersByCandidate: response.rostersByCandidateKey ?? {},
+                    candidates,
+                    classesBySession,
+                    rostersByCandidate,
                 };
                 const own = analyzed.candidates.find((candidate) =>
                     candidate.matchedSession?.session.id === target.sessionId
@@ -312,10 +358,10 @@ export function CsvImportFlowProvider(
             setState((current) => ({
                 ...current,
                 loading: false,
-                candidates: response.candidates ?? [],
-                classesBySession: response.extracted.classesBySession ?? {},
-                rostersByCandidate: response.rostersByCandidateKey ?? {},
-                error: (response.candidates ?? []).length === 0
+                candidates,
+                classesBySession,
+                rostersByCandidate,
+                error: candidates.length === 0
                     ? "No session candidates were found in this CSV."
                     : "",
             }));
@@ -547,6 +593,107 @@ export function CsvImportFlowProvider(
 
             setCurrentSessionId(targetSession.id);
             setSelectedDay(candidate.dayOfWeek);
+
+            if (capabilities !== undefined && !isGuest) {
+                const matchedV2 = matchedV2SessionsRef.current.find(
+                    (s) => s.id === targetSession.id,
+                );
+                const serverClasses = matchedV2?.classes ?? [];
+                const classIdByCode = new Map<string, string>();
+                for (const sc of serverClasses) {
+                    classIdByCode.set(normalizeEventId(sc.code), sc.id);
+                    classIdByCode.set(sc.code.trim().toLowerCase(), sc.id);
+                }
+
+                const studentsOut: Array<
+                    Student & {
+                        class_id?: string;
+                        enrolment_id?: string;
+                        match_key?: string;
+                    }
+                > = [];
+                const baselinePayload = [];
+                for (const roster of candidateRosters) {
+                    const codeKey = normalizeEventId(roster.code);
+                    const classId = classIdByCode.get(codeKey) ??
+                        classIdByCode.get(roster.code.trim().toLowerCase());
+                    const keys = await Promise.all(
+                        roster.students.map((st) =>
+                            deriveStudentMatchKey({
+                                name: st.name,
+                                phone: st.phone,
+                            })
+                        ),
+                    );
+                    const reg = classId && keys.length > 0
+                        ? await enrolmentsApi.register(classId, keys)
+                        : { enrolments: [] };
+                    const eidByKey = new Map<string, string>();
+                    for (const e of reg.enrolments ?? []) {
+                        eidByKey.set(e.match_key, e.enrolment_id);
+                    }
+                    roster.students.forEach((st, idx) => {
+                        const key = keys[idx];
+                        const eid = eidByKey.get(key) ?? "";
+                        studentsOut.push({
+                            id: eid || `${roster.code}-${idx}-${key.slice(0, 12)}`,
+                            service_name: roster.serviceName,
+                            code: roster.code,
+                            day: roster.day,
+                            time: roster.time,
+                            location: roster.location,
+                            schedule: roster.schedule,
+                            name: st.name,
+                            phone: st.phone,
+                            age: st.age,
+                            instructor: st.instructor || roster.instructor,
+                            level: st.level || roster.serviceName,
+                            registered_level: st.level || roster.serviceName,
+                            waitlist: Boolean(st.waitlist),
+                            class_id: classId,
+                            enrolment_id: eid || undefined,
+                            match_key: key,
+                        });
+                    });
+                    if (classId) {
+                        baselinePayload.push({
+                            class_id: classId,
+                            hash_version: 1,
+                            roster_hash: await computeClassRosterHash(
+                                roster.students,
+                            ),
+                            class_details: sanitizePrintClassDetails({
+                                code: roster.code,
+                                level: roster.serviceName,
+                                time: roster.time,
+                            }),
+                        });
+                    }
+                }
+                if (baselinePayload.length > 0) {
+                    await printUpdatesV2Api.syncHashes(
+                        targetSession.id,
+                        baselinePayload,
+                        await computeEmptyRosterHash(),
+                    );
+                }
+                if (privateWorkspace.isLocked) {
+                    await privateWorkspace.unlock();
+                }
+                await privateWorkspace.putRoster(targetSession.id, {
+                    sessionId: targetSession.id,
+                    updatedAt: Date.now(),
+                    students: studentsOut,
+                });
+                closeModal();
+                showAppNotice("Roster loaded.", "info");
+                target?.onImported?.();
+                if (!target) {
+                    navigate("/rosters");
+                }
+                return;
+            }
+
             if (accountType !== "full_time") {
                 setCsvImportDatasetForSession(targetSession.id, {
                     fileName: state.file.name,

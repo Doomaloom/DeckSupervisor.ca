@@ -198,7 +198,7 @@ func (w *world) setup() error {
 	if err != nil {
 		return err
 	}
-	restURL, err := w.startListening("python3", nil, "-I", filepath.Join(w.repo, "backend/tests/authz-qa/postgrest.py"), root, pgPort, dbName, w.authURL, w.anon)
+	restURL, err := w.startListening("python3", nil, "-I", filepath.Join(w.repo, "backend/tests/authz-qa/postgrest.py"), root, pgPort, dbName, w.authURL, w.anon, w.service)
 	if err != nil {
 		return err
 	}

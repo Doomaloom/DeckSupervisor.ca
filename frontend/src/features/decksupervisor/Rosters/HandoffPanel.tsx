@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
-import { handoffsApi } from "../../../lib/api/shortLived";
-import { sessionsApi } from "../../../lib/serverApi";
+import { handoffsApi, sessionsApi } from "../../../lib/serverApi";
 import { handoffClassesToStudents } from "./v2RosterSync";
 
 export type HandoffRosterStudent = {

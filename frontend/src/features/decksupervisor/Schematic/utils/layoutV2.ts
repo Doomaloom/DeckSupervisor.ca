@@ -3,8 +3,6 @@ import type {
     SchematicLayoutV2,
     SchematicSpaceKindV2,
     SchematicSpaceV2,
-} from "../../../../lib/api/schematicsV2";
-import type {
     SwimmingClass,
     SwimmingSessionAccess,
     SwimmingSessionInstructor,

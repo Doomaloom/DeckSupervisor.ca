@@ -6,12 +6,13 @@ import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../../app/Priv
 import {
     customRostersV2Api,
     enrolmentsApi,
+    fetchCsvAnalyze,
     printUpdatesV2Api,
     rosterEditsV2Api,
     sessionMatchApi,
-} from "../../../lib/api/rosters";
+    sessionsApi,
+} from "../../../lib/serverApi";
 import { showAppNotice } from "../../../lib/browser/appNotice";
-import { fetchCsvAnalyze, sessionsApi } from "../../../lib/serverApi";
 import { MemoryKeyProvider } from "../../../platform/private-workspace";
 import { ControlledClock } from "../../../platform/private-workspace/testing/controlledClock";
 import { FakeIndexedDbBackend } from "../../../platform/private-workspace/testing/fakeIndexedDb";
@@ -66,10 +67,15 @@ vi.mock("../../../app/useCurrentTerm", () => ({
 vi.mock("../../../lib/browser/appNotice", () => ({
     showAppNotice: vi.fn(),
 }));
-vi.mock("../../../lib/api/rosters", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("../../../lib/api/rosters")>();
+vi.mock("../../../lib/serverApi", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../lib/serverApi")>();
     return {
         ...actual,
+        fetchAccountData: vi.fn(),
+        fetchCsvAnalyze: vi.fn(),
+        sessionsApi: {
+            current: vi.fn().mockResolvedValue({ session: {}, classes: [], instructors: [] }),
+        },
         enrolmentsApi: { register: vi.fn() },
         printUpdatesV2Api: { list: vi.fn(), syncHashes: vi.fn(), resolve: vi.fn() },
         rosterEditsV2Api: {
@@ -89,13 +95,6 @@ vi.mock("../../../lib/api/rosters", async (importOriginal) => {
         },
     };
 });
-vi.mock("../../../lib/serverApi", () => ({
-    fetchAccountData: vi.fn(),
-    fetchCsvAnalyze: vi.fn(),
-    sessionsApi: {
-        current: vi.fn().mockResolvedValue({ session: {}, classes: [], instructors: [] }),
-    },
-}));
 
 describe("Rosters v2 privacy & FD-39 flows", () => {
     let clock: ControlledClock;

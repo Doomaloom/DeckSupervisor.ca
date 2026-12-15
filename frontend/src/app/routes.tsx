@@ -22,18 +22,27 @@ import NotFoundPage from "../shared/pages/NotFound/NotFound.component";
 import SignInPage from "../shared/pages/SignIn/SignIn.component";
 import AccountPage from "../shared/pages/Account/Account.component";
 import Staff from "../features/decksupervisor/Staff/Staff";
-import { canManageStaff } from "../state/api/accountCapabilities";
+import { canManageStaff, managesSwimming } from "../state/api/accountCapabilities";
 import TeamPage from "../features/decksupervisor/Team/Team.component";
 import SessionPlanningPage from "../features/decksupervisor/SessionPlanning/SessionPlanning.component";
 import CoveragePage from "../features/coverage/CoveragePage";
 import { useAuth } from "./AuthContext";
 
-function RequireFullTime({ children }: { children: JSX.Element }) {
-    const { accountType, isGuest } = useAuth();
+function RequireFullTime({
+    children,
+    allowSupervisor = false,
+}: {
+    children: JSX.Element;
+    allowSupervisor?: boolean;
+}) {
+    const { accountType, isGuest, capabilities, workflowCapabilities } = useAuth();
     if (isGuest) {
         return <SignInPage />;
     }
-    if (accountType !== "full_time") {
+    const permitted = capabilities !== undefined
+        ? managesSwimming(capabilities) || (allowSupervisor && Boolean(workflowCapabilities?.supervisor))
+        : accountType === "full_time";
+    if (!permitted) {
         return (
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
                 <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
@@ -103,7 +112,7 @@ function AppRoutes() {
             <Route
                 path="/full-timer-tools"
                 element={
-                    <RequireFullTime>
+                    <RequireFullTime allowSupervisor>
                         <FullTimerToolsPage />
                     </RequireFullTime>
                 }

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { webcrypto } from "node:crypto";
 import type React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { workspaceKeysApi } from "../lib/api/shortLived";
+import { workspaceKeysApi } from "../lib/serverApi";
 import { MemoryKeyProvider } from "../platform/private-workspace";
 import { ControlledClock } from "../platform/private-workspace/testing/controlledClock";
 import { FakeIndexedDbBackend } from "../platform/private-workspace/testing/fakeIndexedDb";
@@ -14,7 +14,8 @@ import {
     usePrivateWorkspace,
 } from "./PrivateWorkspaceContext";
 
-vi.mock("../lib/api/shortLived", () => ({
+vi.mock("../lib/serverApi", () => ({
+    fetchAccountData: vi.fn(),
     workspaceKeysApi: {
         issue: vi.fn(),
         release: vi.fn(),
@@ -28,10 +29,6 @@ vi.mock("../lib/api/shortLived", () => ({
         cancel: vi.fn(),
         status: vi.fn(),
     },
-}));
-
-vi.mock("../lib/serverApi", () => ({
-    fetchAccountData: vi.fn(),
 }));
 
 const ACCOUNT_A = "00000000-0000-4000-8000-0000000000a1";

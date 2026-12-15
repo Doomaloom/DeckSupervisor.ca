@@ -30,6 +30,9 @@ function PrintPage() {
         isGuest,
         day1Options,
         masterlistFormatOptions,
+        capabilities,
+        workflowCapabilities,
+        sessionAccessMode,
         schematicScalePercent,
         blockedPrintJob,
         clearBlockedPrintJob,
@@ -115,6 +118,9 @@ function PrintPage() {
                 open={activeModal === "day1"}
                 options={day1Options}
                 formatOptions={masterlistFormatOptions}
+                capabilities={capabilities}
+                workflowCapabilities={workflowCapabilities}
+                sessionAccessMode={sessionAccessMode}
                 schematicScalePercent={schematicScalePercent}
                 scaleMin={SCHEMATIC_SCALE_MIN}
                 scaleMax={SCHEMATIC_SCALE_MAX}
@@ -162,6 +168,9 @@ function PrintPage() {
                 scaleMax={SCHEMATIC_SCALE_MAX}
                 scaleStep={SCHEMATIC_SCALE_STEP}
                 formatOptions={masterlistFormatOptions}
+                capabilities={capabilities}
+                workflowCapabilities={workflowCapabilities}
+                sessionAccessMode={sessionAccessMode}
                 notice={activeModal === "masterlist"
                     ? blockedPrintNotice
                     : null}

@@ -14,12 +14,17 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 SOCK, PGPORT, DB, AUTH, KEY = sys.argv[1:6]
+SERVICE_KEY = sys.argv[6] if len(sys.argv) > 6 else None
 assert SOCK.startswith('/tmp/') and DB.startswith('swimtest_') and PGPORT != '5432'
 TABLES = {
     'profiles', 'password_recovery_grants', 'teams', 'team_members', 'team_invites',
     'centres', 'programs', 'families', 'family_centres', 'staff_roles', 'sessions', 'session_public_fields',
     'session_instructors', 'classes', 'centre_pools', 'shifts', 'duties', 'coverage_requests',
     'coverage_meetings', 'coverage_events', 'coverage_history', 'meetings',
+    'schematics', 'request_assignments', 'enrolments',
+    'custom_roster_groups', 'custom_roster_group_classes', 'custom_roster_members',
+    'roster_class_level_edits', 'roster_enrolment_level_edits', 'print_baselines', 'print_updates',
+    'handoffs', 'handoff_classes', 'handoff_events',
 }
 
 
@@ -60,7 +65,8 @@ def status_for(code, authed=True):
 def psql(sql, claims=None):
     pre = 'begin;'
     if claims is not None:
-        pre += 'set local role authenticated;select set_config(%s,%s,true);' % (quote('request.jwt.claims'), quote(json.dumps(claims)))
+        role = 'service_role' if claims.get('role') == 'service_role' else 'authenticated'
+        pre += 'set local role %s;select set_config(%s,%s,true);' % (role, quote('request.jwt.claims'), quote(json.dumps(claims)))
     run = subprocess.run(['psql', '-X', '-h', SOCK, '-p', PGPORT, '-U', 'postgres', '-d', DB, '-v', 'ON_ERROR_STOP=1',
                           '-v', 'VERBOSITY=verbose', '-qAt', '-c', pre + sql + ';commit;'], text=True, capture_output=True)
     if run.returncode:
@@ -106,7 +112,10 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def claims(self):
-        tok = self.headers.get('Authorization', '').removeprefix('Bearer ')
+        tok = self.headers.get('Authorization', '').removeprefix('Bearer ').strip()
+        apikey = self.headers.get('apikey', '').strip()
+        if SERVICE_KEY and apikey == SERVICE_KEY and (not tok or tok == SERVICE_KEY):
+            return {'role': 'service_role'}
         if tok.count('.') != 2:
             return None
         req = urllib.request.Request(AUTH + '/auth/v1/user', headers={'Authorization': 'Bearer ' + tok, 'apikey': KEY})
@@ -166,7 +175,7 @@ class H(BaseHTTPRequestHandler):
                     out = psql('select to_jsonb(%s)' % call, claims)
                 return self.send(json.loads(out) if out else None)
             table = u.path.rsplit('/', 1)[1]
-            if table not in TABLES or self.command != 'GET':
+            if table not in TABLES:
                 return self.send({'message': 'unsupported'}, 404)
             member = q.pop('team_members.account_id', None)
             raw_q.pop('team_members.account_id', None)
@@ -194,6 +203,24 @@ class H(BaseHTTPRequestHandler):
                     elif v.startswith('in.(') and v.endswith(')'):
                         items = [x for x in v[4:-1].split(',') if x != '']
                         where.append((ident(k) + ' in (' + ','.join(quote(x) for x in items) + ')') if items else 'false')
+            prefer = self.headers.get('Prefer', '')
+            if self.command == 'POST':
+                cols_sql = ','.join(ident(k) for k in body.keys())
+                vals_sql = ','.join(format_rpc_value(v) for v in body.values())
+                sql = "with c as (insert into %s (%s) values (%s) returning *) select coalesce(jsonb_agg(to_jsonb(c)),'[]') from c" % (ident(table), cols_sql, vals_sql)
+                rows = json.loads(psql(sql, claims))
+                return self.send(rows if 'return=representation' in prefer else None, 201 if 'return=representation' in prefer else 204)
+            if self.command == 'PATCH':
+                sets = ','.join(ident(k) + '=' + format_rpc_value(v) for k, v in body.items())
+                sql = "with c as (update %s set %s%s returning *) select coalesce(jsonb_agg(to_jsonb(c)),'[]') from c" % (ident(table), sets, (' where ' + ' and '.join(where)) if where else '')
+                rows = json.loads(psql(sql, claims))
+                return self.send(rows if 'return=representation' in prefer else None, 200 if 'return=representation' in prefer else 204)
+            if self.command == 'DELETE':
+                sql = "with c as (delete from %s%s returning *) select coalesce(jsonb_agg(to_jsonb(c)),'[]') from c" % (ident(table), (' where ' + ' and '.join(where)) if where else '')
+                rows = json.loads(psql(sql, claims))
+                return self.send(rows if 'return=representation' in prefer else None, 200 if 'return=representation' in prefer else 204)
+            if self.command != 'GET':
+                return self.send({'message': 'unsupported'}, 404)
             cols = []
             for raw_col in q.get('select', '*').split(','):
                 raw_col = raw_col.strip()

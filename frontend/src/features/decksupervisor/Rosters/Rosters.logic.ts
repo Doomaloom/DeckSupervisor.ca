@@ -70,9 +70,7 @@ import { useAuth } from "../../../app/AuthContext";
 
 import { useCurrentSession } from "../../../app/useCurrentSession";
 
-import { fetchCsvAnalyze } from "../../../lib/serverApi";
-
-import { sessionMatchApi } from "../../../lib/api/rosters";
+import { fetchCsvAnalyze, sessionMatchApi } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 

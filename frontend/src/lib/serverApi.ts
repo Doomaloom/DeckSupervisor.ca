@@ -14,4 +14,10 @@ export * from "./api/printUpdates";
 export * from "./api/deviceShares";
 
 export * from "./api/staff";
+export * from "./api/coverage";
+export * from "./api/reports";
+export * from "./api/rosters";
+export * from "./api/shortLived";
+export * from "./api/schematicsV2";
+export * from "./api/plannerV2";
 export * from "./api/reports";

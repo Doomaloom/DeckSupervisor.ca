@@ -3,7 +3,7 @@ import {
     printUpdatesV2Api,
     type PrintBaselineClassV2,
     sanitizePrintClassDetails,
-} from "../../../lib/api/rosters";
+} from "../../../lib/serverApi";
 import type { PrivateWorkspaceContextValue } from "../../../app/PrivateWorkspaceContext";
 import type { RecordHandle } from "../../../platform/private-workspace";
 import {

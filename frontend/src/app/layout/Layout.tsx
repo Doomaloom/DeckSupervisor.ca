@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { canManageStaff, managesSwimming } from "../../state/api/accountCapabilities";
+import { usePrivateWorkspace } from "../PrivateWorkspaceContext";
 import {
     AdjustmentsHorizontalIcon,
     ArrowDownTrayIcon,
@@ -18,7 +20,6 @@ import {
     XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { useDay } from "../DayContext";
-import { canManageStaff } from "../../state/api/accountCapabilities";
 import { useAuth } from "../AuthContext";
 import { useCsvImportFlow } from "../CsvImportFlowContext";
 import { useCurrentSession } from "../useCurrentSession";
@@ -52,15 +53,16 @@ function Layout({ children }: LayoutProps) {
     const { selectedDay } = useDay();
     const {
         accountType,
+        isGuest,
         capabilities,
         workflowCapabilities,
         completeProfile,
-        isGuest,
         needsProfile,
         profile,
         signOut,
         user,
     } = useAuth();
+    const privateWorkspace = usePrivateWorkspace();
     const scopeOf = useSessionLoaderScope(user?.id);
     const { requestCsvFile } = useCsvImportFlow();
     const { loading: currentSessionLoading, session: currentSession } =
@@ -421,6 +423,8 @@ function Layout({ children }: LayoutProps) {
         ...(workflowCapabilities.supervisor ? standardNavItems.filter(item => item.to !== "/" && item.to !== "/account") : []),
         ...(workflowCapabilities.instructor ? [{ to: "/instructor", label: "Instructor", icon: <HomeIcon className="h-5 w-5" /> }] : []),
         ...(workflowCapabilities.instructor || workflowCapabilities.supervisor ? [{ to: "/coverage", label: "Coverage", icon: <ArrowsRightLeftIcon className="h-5 w-5" /> }] : []),
+        ...(managesSwimming(capabilities) ? [{ to: "/requests", label: "Requests", icon: <ClipboardDocumentListIcon className="h-5 w-5" /> }] : []),
+        ...((managesSwimming(capabilities) || workflowCapabilities.supervisor) ? [{ to: "/full-timer-tools", label: "Full Timer Tools", icon: <AdjustmentsHorizontalIcon className="h-5 w-5" /> }] : []),
         ...(canManageStaff(capabilities) ? [{ to: "/staff", label: "Staff", icon: <UsersIcon className="h-5 w-5" /> }] : []),
         { to: "/team", label: "Teams", icon: <UserGroupIcon className="h-5 w-5" /> },
         { to: "/account", label: "Account", icon: <UserCircleIcon className="h-5 w-5" /> },
@@ -445,6 +449,31 @@ function Layout({ children }: LayoutProps) {
                     className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6"
                 >
                     <AppNoticeBanner />
+                {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
+                    <div
+                        role="status"
+                        className="mb-4 rounded-2xl border border-amber-400 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-900"
+                    >
+                        {privateWorkspace.storageFailureWarning}
+                    </div>
+                ) : null}
+                {capabilities && !isGuest && privateWorkspace.isLocked && location.pathname === "/rosters" ? (
+                    <div
+                        role="status"
+                        className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-secondary/30 bg-accent px-4 py-2 text-xs font-semibold text-secondary"
+                    >
+                        <span>Private workspace locked. Saved rosters are hidden until unlocked.</span>
+                        <button
+                            type="button"
+                            className="rounded-xl bg-primary px-3 py-1 text-white"
+                            onClick={() => {
+                                void privateWorkspace.unlock().catch(() => {});
+                            }}
+                        >
+                            Unlock
+                        </button>
+                    </div>
+                ) : null}
                     <div className="flex min-h-0 flex-1">{children}</div>
                 </main>
 
@@ -692,6 +721,21 @@ function Layout({ children }: LayoutProps) {
                                             Instructor View
                                         </Link>
                                     )}
+                                    {capabilities && !isGuest && (
+                                        <button
+                                            type="button"
+                                            className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                                            onClick={() => {
+                                                if (privateWorkspace.isLocked) {
+                                                    void privateWorkspace.unlock().catch(() => {});
+                                                } else {
+                                                    privateWorkspace.lockNow("manual");
+                                                }
+                                            }}
+                                        >
+                                            {privateWorkspace.isLocked ? "Unlock workspace" : "Lock workspace"}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
@@ -760,6 +804,31 @@ function Layout({ children }: LayoutProps) {
                 className="flex min-h-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
             >
                 <AppNoticeBanner />
+                {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
+                    <div
+                        role="status"
+                        className="mb-4 rounded-2xl border border-amber-400 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-900"
+                    >
+                        {privateWorkspace.storageFailureWarning}
+                    </div>
+                ) : null}
+                {capabilities && !isGuest && privateWorkspace.isLocked && location.pathname === "/rosters" ? (
+                    <div
+                        role="status"
+                        className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-secondary/30 bg-accent px-4 py-2 text-xs font-semibold text-secondary"
+                    >
+                        <span>Private workspace locked. Saved rosters are hidden until unlocked.</span>
+                        <button
+                            type="button"
+                            className="rounded-xl bg-primary px-3 py-1 text-white"
+                            onClick={() => {
+                                void privateWorkspace.unlock().catch(() => {});
+                            }}
+                        >
+                            Unlock
+                        </button>
+                    </div>
+                ) : null}
                 <div className="flex min-h-0 flex-1">{children}</div>
             </main>
 

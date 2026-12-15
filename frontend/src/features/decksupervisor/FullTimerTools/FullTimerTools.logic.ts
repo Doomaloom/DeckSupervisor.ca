@@ -24,7 +24,7 @@ import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/
 import {
     type SchematicMakerClassInputV2,
     schematicMakerV2Api,
-} from "../../../lib/api/schematicsV2";
+} from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 

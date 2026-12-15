@@ -1,9 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { requestAssignmentsV2Api, sessionMatchApi } from "../../../lib/api/rosters";
-import { fetchCsvAnalyze } from "../../../lib/serverApi";
-import type { AccountCapabilities } from "../../../lib/serverApi";
+import { type AccountCapabilities, fetchCsvAnalyze, requestAssignmentsV2Api, sessionMatchApi } from "../../../lib/serverApi";
 import { SWIMMING } from "../../../state/api/accountCapabilities";
 import Requests from "./Requests.component";
 
@@ -30,10 +28,14 @@ vi.mock("../../../app/AuthContext", () => ({
     useAuth: () => authState,
 }));
 
-vi.mock("../../../lib/api/rosters", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("../../../lib/api/rosters")>();
+vi.mock("../../../lib/serverApi", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../lib/serverApi")>();
     return {
         ...actual,
+        fetchCsvAnalyze: vi.fn(),
+        createRequestAssignment: vi.fn(),
+        updateRequestAssignment: vi.fn(),
+        deleteRequestAssignment: vi.fn(),
         sessionMatchApi: { match: vi.fn() },
         requestAssignmentsV2Api: {
             list: vi.fn(),
@@ -43,13 +45,6 @@ vi.mock("../../../lib/api/rosters", async (importOriginal) => {
         },
     };
 });
-
-vi.mock("../../../lib/serverApi", () => ({
-    fetchCsvAnalyze: vi.fn(),
-    createRequestAssignment: vi.fn(),
-    updateRequestAssignment: vi.fn(),
-    deleteRequestAssignment: vi.fn(),
-}));
 
 describe("Requests v2 local matching & scoped assignments", () => {
     beforeEach(() => {

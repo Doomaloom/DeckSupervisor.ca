@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-dom/client", () => ({ createRoot: mocks.createRoot }));
 vi.mock("./App", () => ({ default: function App() { return null; } }));
 vi.mock("./AuthContext", () => ({ AuthProvider: function AuthProvider() { return null; } }));
+vi.mock("./PrivateWorkspaceContext", () => ({ PrivateWorkspaceProvider: function PrivateWorkspaceProvider() { return null; } }));
 vi.mock("./DayContext", () => ({ DayProvider: function DayProvider() { return null; } }));
 vi.mock("../lib/browser/recoverStaleDeployment", () => ({ registerStaleDeploymentRecovery: mocks.recovery }));
 
@@ -34,14 +35,15 @@ afterEach(() => {
 });
 
 describe("application root (main.tsx)", () => {
-    it("renders React.StrictMode > StoreProvider > AuthProvider > DayProvider > App into #root", async () => {
+    // B1/X1 (D5, D29–D31): PrivateWorkspaceProvider wraps DayProvider inside AuthProvider.
+    it("renders React.StrictMode > StoreProvider > AuthProvider > PrivateWorkspaceProvider > DayProvider > App into #root", async () => {
         await import("./main");
         expect(mocks.createRoot).toHaveBeenCalledTimes(1);
         expect(mocks.createRoot).toHaveBeenCalledWith(document.getElementById("root"));
         expect(mocks.render).toHaveBeenCalledTimes(1);
         const tree = mocks.render.mock.calls[0][0] as ReactElement;
         expect(tree.type).toBe(React.StrictMode);
-        expect(chain(tree).slice(1)).toEqual(["StoreProvider", "AuthProvider", "DayProvider", "App"]);
+        expect(chain(tree).slice(1)).toEqual(["StoreProvider", "AuthProvider", "PrivateWorkspaceProvider", "DayProvider", "App"]);
     });
 
     it("registers stale-deployment recovery before creating the root", async () => {

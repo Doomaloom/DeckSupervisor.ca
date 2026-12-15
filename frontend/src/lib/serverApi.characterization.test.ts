@@ -56,6 +56,7 @@ const EXPORTED_FUNCTIONS = [
     "removeTeamMember",
     "resolveRosterPrintUpdates",
     "revokeTeamInvite",
+    "sanitizePrintClassDetails",
     "saveLessonPlan",
     "searchInvitableProfiles",
     "searchLinkableProfiles",
@@ -79,7 +80,24 @@ const EXPORTED_FUNCTIONS = [
     "upsertSchematic",
 ];
 
-const EXPORTED_NAMESPACES = ["staffApi", "sessionsApi", "coverageApi", "notesApi", "reportsApi"] as const;
+const EXPORTED_NAMESPACES = [
+    "staffApi",
+    "sessionsApi",
+    "coverageApi",
+    "notesApi",
+    "reportsApi",
+    "sessionMatchApi",
+    "enrolmentsApi",
+    "rosterEditsV2Api",
+    "customRostersV2Api",
+    "printUpdatesV2Api",
+    "requestAssignmentsV2Api",
+    "workspaceKeysApi",
+    "handoffsApi",
+    "schematicsV2Api",
+    "schematicMakerV2Api",
+    "plannerSharesV2Api",
+] as const;
 
 describe("serverApi barrel", () => {
     it("exports exactly the request functions and namespaces consumers rely on", () => {

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { AuthProvider } from "./AuthContext";
 import { DayProvider } from "./DayContext";
+import { PrivateWorkspaceProvider } from "./PrivateWorkspaceContext";
 import { StoreProvider } from "./StoreProvider";
 import { createAppStore } from "./store";
 import { registerStaleDeploymentRecovery } from "../lib/browser/recoverStaleDeployment";
@@ -23,9 +24,11 @@ root.render(
     <React.StrictMode>
         <StoreProvider store={store}>
             <AuthProvider>
-                <DayProvider>
-                    <App />
-                </DayProvider>
+                <PrivateWorkspaceProvider>
+                    <DayProvider>
+                        <App />
+                    </DayProvider>
+                </PrivateWorkspaceProvider>
             </AuthProvider>
         </StoreProvider>
     </React.StrictMode>,

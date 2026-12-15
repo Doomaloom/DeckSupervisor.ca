@@ -27,8 +27,7 @@ import {
     type WorkspaceSnapshot,
     type WorkspaceState,
 } from "../platform/private-workspace";
-import { workspaceKeysApi } from "../lib/api/shortLived";
-import { fetchAccountData } from "../lib/serverApi";
+import { fetchAccountData, workspaceKeysApi } from "../lib/serverApi";
 import type { RequestError } from "../lib/http/request";
 import { useAuth } from "./AuthContext";
 
@@ -649,6 +648,13 @@ export function PrivateWorkspaceProvider({
         () => warningMessageFor(snapshot.warnings),
         [snapshot.warnings],
     );
+
+    useEffect(() => {
+        if (!auth?.registerBeforeSignOut) return;
+        return auth.registerBeforeSignOut(async () => {
+            await completeSignOut();
+        });
+    }, [auth, completeSignOut]);
 
     const value = useMemo<PrivateWorkspaceContextValue>(
         () => ({

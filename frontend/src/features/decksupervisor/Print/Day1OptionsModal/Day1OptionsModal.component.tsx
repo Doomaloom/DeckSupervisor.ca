@@ -23,6 +23,9 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
         onChangeSchematicScale,
         onResetSchematicScale,
         formatOptions,
+        capabilities,
+        workflowCapabilities,
+        sessionAccessMode,
         onChangeLayout,
         onChangeAlphabeticalNameBasis,
         onToggleFormat,
@@ -94,6 +97,10 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                                     .alphabetical_name_basis}
                                 onChangeLayout={onChangeLayout}
                                 onChangeAlphabeticalNameBasis={onChangeAlphabeticalNameBasis}
+                                capabilities={capabilities}
+                                workflowCapabilities={workflowCapabilities}
+                                sessionAccessMode={sessionAccessMode}
+                                sheetKind="masterlist"
                                 compact
                             />
                             {formatOptionItems

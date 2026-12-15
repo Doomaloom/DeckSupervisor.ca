@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 
+import type { AccountCapabilities } from "../../../../lib/serverApi";
+import type { WorkflowCapabilities } from "../../../../state/api/accountCapabilities";
 import type { BooleanFormatOptionKey, FormatOptions, MasterlistAlphabeticalNameBasis, MasterlistLayout, } from "../../../../types/app";
 
 type MasterlistExtras = {
@@ -15,6 +17,9 @@ export type MasterlistOptionsModalProps = {
     scaleMax: number;
     scaleStep: number;
     formatOptions: FormatOptions;
+    capabilities?: AccountCapabilities;
+    workflowCapabilities?: WorkflowCapabilities;
+    sessionAccessMode?: string | null;
     notice?: React.ReactNode;
     previewUrl: string | null;
     isPreviewLoading: boolean;
@@ -44,6 +49,9 @@ export function useMasterlistOptionsModalLogic({
     scaleMax,
     scaleStep,
     formatOptions,
+    capabilities,
+    workflowCapabilities,
+    sessionAccessMode,
     notice,
     previewUrl,
     isPreviewLoading,
@@ -113,6 +121,9 @@ export function useMasterlistOptionsModalLogic({
         onChangeSchematicScale,
         onResetSchematicScale,
         formatOptions,
+        capabilities,
+        workflowCapabilities,
+        sessionAccessMode,
         onChangeLayout,
         onChangeAlphabeticalNameBasis,
         onToggleFormat,

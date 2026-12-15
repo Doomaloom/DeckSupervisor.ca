@@ -30,6 +30,9 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
         onChangeSchematicScale,
         onResetSchematicScale,
         formatOptions,
+        capabilities,
+        workflowCapabilities,
+        sessionAccessMode,
         onChangeLayout,
         onChangeAlphabeticalNameBasis,
         onToggleFormat,
@@ -114,6 +117,10 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
                                 .alphabetical_name_basis}
                             onChangeLayout={onChangeLayout}
                             onChangeAlphabeticalNameBasis={onChangeAlphabeticalNameBasis}
+                            capabilities={capabilities}
+                            workflowCapabilities={workflowCapabilities}
+                            sessionAccessMode={sessionAccessMode}
+                            sheetKind="masterlist"
                             compact
                         />
                         {formatOptionItems

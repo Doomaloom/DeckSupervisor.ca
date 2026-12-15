@@ -47,10 +47,11 @@ vi.mock("../../../app/AuthContext", () => ({
     useAuth: () => mocks.auth,
 }));
 
-vi.mock("../../../lib/api/plannerV2", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("../../../lib/api/plannerV2")>();
+vi.mock("../../../lib/serverApi", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../lib/serverApi")>();
     return {
         ...actual,
+        fetchSessionPlannerAnalyze: mocks.fetchSessionPlannerAnalyze,
         plannerSharesV2Api: {
             create: mocks.create,
             join: mocks.join,
@@ -66,14 +67,6 @@ vi.mock("../../../lib/api/plannerV2", async (importOriginal) => {
             leave: mocks.leave,
             close: mocks.close,
         },
-    };
-});
-
-vi.mock("../../../lib/serverApi", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("../../../lib/serverApi")>();
-    return {
-        ...actual,
-        fetchSessionPlannerAnalyze: mocks.fetchSessionPlannerAnalyze,
     };
 });
 
@@ -495,8 +488,8 @@ describe("SessionPlanning v2 role-based call-record controls", () => {
 describe("plannerSharesV2Api HTTP contract", () => {
     it("sends versioned mutations, sinceVersion poll, heartbeat, leave, and close requests", async () => {
         const { plannerSharesV2Api } = await vi.importActual<
-            typeof import("../../../lib/api/plannerV2")
-        >("../../../lib/api/plannerV2");
+            typeof import("../../../lib/serverApi")
+        >("../../../lib/serverApi");
         const fetchMock = vi.fn().mockImplementation(
             async () =>
                 new Response(

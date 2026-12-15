@@ -1,5 +1,7 @@
 import React from "react";
 
+import type { AccountCapabilities } from "../../../../lib/serverApi";
+import type { WorkflowCapabilities } from "../../../../state/api/accountCapabilities";
 import type { BooleanFormatOptionKey, FormatOptions, MasterlistAlphabeticalNameBasis, MasterlistLayout, } from "../../../../types/app";
 
 type Day1Options = {
@@ -12,6 +14,9 @@ export type Day1OptionsModalProps = {
     open: boolean;
     options: Day1Options;
     formatOptions: FormatOptions;
+    capabilities?: AccountCapabilities;
+    workflowCapabilities?: WorkflowCapabilities;
+    sessionAccessMode?: string | null;
     schematicScalePercent: number;
     scaleMin: number;
     scaleMax: number;
@@ -33,6 +38,9 @@ export function useDay1OptionsModalLogic({
     open,
     options,
     formatOptions,
+    capabilities,
+    workflowCapabilities,
+    sessionAccessMode,
     schematicScalePercent,
     scaleMin,
     scaleMax,
@@ -65,6 +73,9 @@ export function useDay1OptionsModalLogic({
         onChangeSchematicScale,
         onResetSchematicScale,
         formatOptions,
+        capabilities,
+        workflowCapabilities,
+        sessionAccessMode,
         onChangeLayout,
         onChangeAlphabeticalNameBasis,
         onToggleFormat,

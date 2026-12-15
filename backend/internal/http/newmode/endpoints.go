@@ -53,6 +53,8 @@ func (s *server) register(r *mux.Router) {
 		"/api/session-shares":                              s.retiredRoute,
 		"/api/session-notes":                               s.sessionNoteCollection,
 		"/api/session-notes/{id}":                          s.sessionNoteByID,
+		"/api/analyzeCSV":                                  s.retiredRoute,
+		"/api/session-planner/analyze":                     s.retiredRoute,
 		"/api/account":                                     s.account, "/api/profile": s.updateProfile,
 		"/api/auth/sign-in": s.signIn, "/api/auth/sign-up": s.signUp}
 	_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
@@ -70,6 +72,10 @@ func (s *server) register(r *mux.Router) {
 	s.registerSessions(r)
 	s.registerReports(r)
 	s.registerCoverage(r)
+	s.registerRosters(r)
+	s.registerShortLived(r)
+	s.registerSchematics(r)
+	s.registerPlanner(r)
 	add("/api/staff/link", "GET", s.staffLink)
 	add("/api/accounts/lookup", "GET", s.lookup)
 	add("/api/admin/appointments/programmers", "POST", s.appointProgrammer)

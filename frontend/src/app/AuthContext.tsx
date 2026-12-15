@@ -53,6 +53,7 @@ type AuthContextValue = {
         location?: string,
     ) => Promise<boolean>;
     signOut: () => Promise<void>;
+    registerBeforeSignOut?: (hook: () => Promise<void> | void) => () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -65,6 +66,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
     const [profileResolved, setProfileResolved] = useState(false);
     const profileGeneration = useRef(0);
+    const beforeSignOutHooks = useRef(new Set<() => Promise<void> | void>());
+
+    const registerBeforeSignOut = useCallback((hook: () => Promise<void> | void) => {
+        beforeSignOutHooks.current.add(hook);
+        return () => {
+            beforeSignOutHooks.current.delete(hook);
+        };
+    }, []);
 
     const loadProfile = useCallback(async (
         activeUser: AuthUser | null,
@@ -181,6 +190,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const signOut = useCallback(async () => {
         profileGeneration.current += 1;
+        for (const hook of Array.from(beforeSignOutHooks.current)) {
+            try {
+                await hook();
+            } catch {
+                // Local cleanup/revocation must not block signing out.
+            }
+        }
         if (user) sessionStorage.removeItem(`instructor-session:${user.id}`);
         await signOutFromBackend();
         setSession(null);
@@ -216,6 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             refreshProfile,
             completeProfile,
             signOut,
+            registerBeforeSignOut,
         }),
         [
             account,
@@ -224,6 +241,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             profile,
             profileResolved,
             refreshProfile,
+            registerBeforeSignOut,
             session,
             signIn,
             signOut,

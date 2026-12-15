@@ -3,8 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
-import { handoffsApi } from "../../../lib/api/shortLived";
-import { sessionsApi } from "../../../lib/serverApi";
+import { handoffsApi, sessionsApi } from "../../../lib/serverApi";
 import { MemoryKeyProvider } from "../../../platform/private-workspace";
 import { ControlledClock } from "../../../platform/private-workspace/testing/controlledClock";
 import { FakeIndexedDbBackend } from "../../../platform/private-workspace/testing/fakeIndexedDb";
@@ -14,7 +13,11 @@ import HandoffPanel, {
 } from "./HandoffPanel";
 import { loadRostersFromWorkspace } from "./v2RosterSync";
 
-vi.mock("../../../lib/api/shortLived", () => ({
+vi.mock("../../../lib/serverApi", () => ({
+    fetchAccountData: vi.fn(),
+    sessionsApi: {
+        lookupLinkAccount: vi.fn(),
+    },
     workspaceKeysApi: {
         issue: vi.fn(),
         release: vi.fn(),
@@ -27,13 +30,6 @@ vi.mock("../../../lib/api/shortLived", () => ({
         readContent: vi.fn(),
         cancel: vi.fn(),
         status: vi.fn(),
-    },
-}));
-
-vi.mock("../../../lib/serverApi", () => ({
-    fetchAccountData: vi.fn(),
-    sessionsApi: {
-        lookupLinkAccount: vi.fn(),
     },
 }));
 

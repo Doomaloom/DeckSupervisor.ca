@@ -44,13 +44,6 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
             mine: mocks.mine,
             current: mocks.current,
         },
-    };
-});
-
-vi.mock("../../../lib/api/schematicsV2", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("../../../lib/api/schematicsV2")>();
-    return {
-        ...actual,
         schematicsV2Api: {
             ...actual.schematicsV2Api,
             get: mocks.getSchematic,
@@ -393,8 +386,8 @@ describe("Schematic v2 component", () => {
 describe("schematicsV2Api HTTP contract", () => {
     it("sends list, get, and expected_revision save requests to /api/schematics", async () => {
         const { schematicsV2Api } = await vi.importActual<
-            typeof import("../../../lib/api/schematicsV2")
-        >("../../../lib/api/schematicsV2");
+            typeof import("../../../lib/serverApi")
+        >("../../../lib/serverApi");
         const fetchMock = vi.fn().mockImplementation(
             async () =>
                 new Response(

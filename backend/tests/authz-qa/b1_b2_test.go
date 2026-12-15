@@ -1,0 +1,382 @@
+package authzqa
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
+	supvPersona, supvDesID := ensureTestSupervisor(t)
+	cedarPool := ownerQuery(t, "insert into public.centre_pools (centre_id, name) values ('"+W.ids["cedar"]+"', 'Main Pool B1') on conflict (centre_id, name) do update set active = true returning id")
+
+	for _, st := range stacks {
+		t.Run(st, func(t *testing.T) {
+			srv := startApp(t, st, serverOpts{})
+			proga := signedIn(t, srv.URL, "proga")
+			progb := signedIn(t, srv.URL, "progb")
+			supv := signedIn(t, srv.URL, supvPersona)
+			pt1 := signedIn(t, srv.URL, "pt1")
+			plain := signedIn(t, srv.URL, "plain")
+
+			call := func(b *browser, method, path string, body any, want int) string {
+				t.Helper()
+				r := b.do(method, "/api/"+path, body)
+				if r.Status != want {
+					t.Fatalf("%s %s: status %d (%s), want %d", method, path, r.Status, r.Body, want)
+				}
+				return r.Body
+			}
+
+			// 1. Setup session, instructor link, and classes.
+			sessResp := call(supv, "POST", "sessions", map[string]any{
+				"program_id": swimming, "centre_id": W.ids["cedar"],
+				"season": "Winter", "year": 2040, "weekday": 6,
+				"start_date": "2040-01-06", "end_date": "2040-03-24",
+				"start_time": "09:00", "end_time": "12:00",
+			}, 200)
+			var created struct {
+				Session struct{ ID string `json:"id"` } `json:"session"`
+			}
+			_ = json.Unmarshal([]byte(sessResp), &created)
+			sessID := created.Session.ID
+
+			instResp := call(supv, "PUT", "sessions/"+sessID+"/instructors", map[string]any{
+				"expected_revision": 1,
+				"roster":            []map[string]any{{"display_name": "Sam B1", "position": 1}},
+			}, 200)
+			var instRes struct {
+				Instructors []struct{ ID string `json:"id"` } `json:"instructors"`
+			}
+			_ = json.Unmarshal([]byte(instResp), &instRes)
+			instID := instRes.Instructors[0].ID
+
+			call(supv, "PUT", "sessions/"+sessID+"/instructors/"+instID+"/link", map[string]any{
+				"account_id": W.accounts["pt1"],
+			}, 200)
+
+			clsResp := call(supv, "PUT", "sessions/"+sessID+"/classes", map[string]any{
+				"classes": []map[string]any{{
+					"code": "SW-B1", "level": "Swimmer 1", "pool_id": cedarPool,
+					"instructor_id": instID, "start_time": "09:00", "end_time": "09:30",
+				}},
+			}, 200)
+			var clsRes struct {
+				Classes []struct{ ID string `json:"id"` } `json:"classes"`
+			}
+			_ = json.Unmarshal([]byte(clsResp), &clsRes)
+			classID := clsRes.Classes[0].ID
+			_ = supvDesID
+
+			// 2. Match sessions returns centre_name and instructors, denies linked/plain/Camps.
+			matchBody := call(supv, "GET", "sessions/match?programId="+swimming+"&centreId="+W.ids["cedar"], nil, 200)
+			if !strings.Contains(matchBody, `"centre_name":"Cedar"`) || !strings.Contains(matchBody, `"Sam B1"`) {
+				t.Fatalf("unexpected match response: %s", matchBody)
+			}
+			call(plain, "GET", "sessions/match?programId="+swimming, nil, 200) // empty list for plain
+
+			// 3. Enrolment registration (service-role HMAC), duplicate review, instructor denied.
+			call(pt1, "POST", "classes/"+classID+"/enrolments", map[string]any{"match_keys": []string{"sw-alpha"}}, 403)
+			enrBody := call(supv, "POST", "classes/"+classID+"/enrolments", map[string]any{
+				"match_keys": []string{"sw-alpha", "sw-alpha", "sw-beta"},
+			}, 200)
+			var enrRes struct {
+				Enrolments []struct {
+					MatchKey    string `json:"match_key"`
+					EnrolmentID string `json:"enrolment_id"`
+				} `json:"enrolments"`
+				Review []struct {
+					MatchKey string `json:"match_key"`
+					Reason   string `json:"reason"`
+				} `json:"review"`
+			}
+			_ = json.Unmarshal([]byte(enrBody), &enrRes)
+			if len(enrRes.Enrolments) != 1 || enrRes.Enrolments[0].MatchKey != "sw-beta" || len(enrRes.Review) != 2 {
+				t.Fatalf("unexpected enrolments result: %s", enrBody)
+			}
+			enrBeta := enrRes.Enrolments[0].EnrolmentID
+			// Idempotent reorder returns same enrolment ID for sw-beta.
+			enrBody2 := call(supv, "POST", "classes/"+classID+"/enrolments", map[string]any{
+				"match_keys": []string{"sw-beta"},
+			}, 200)
+			if !strings.Contains(enrBody2, enrBeta) {
+				t.Fatalf("reorder did not preserve enrolment id: %s", enrBody2)
+			}
+
+			// 4. Roster level edits (enrolment ID keyed, linked instructor denied, null body 400).
+			call(pt1, "POST", "roster-edits/student", map[string]any{"class_id": classID, "enrolment_id": enrBeta, "level": "Swimmer 2"}, 403)
+			call(supv, "POST", "roster-edits/student", map[string]any{"class_id": classID, "enrolment_id": enrBeta, "level": "Swimmer 2"}, 204)
+			call(supv, "POST", "roster-edits/level", map[string]any{"class_id": classID, "level": "Swimmer 3"}, 204)
+			editsBody := call(supv, "GET", "roster-edits?sessionId="+sessID, nil, 200)
+			if !strings.Contains(editsBody, "Swimmer 2") || !strings.Contains(editsBody, "Swimmer 3") {
+				t.Fatalf("expected edits in GET /api/roster-edits, got %s", editsBody)
+			}
+			call(pt1, "DELETE", "roster-edits/class", map[string]any{"class_id": classID}, 403)
+			call(supv, "DELETE", "roster-edits/class", map[string]any{"class_id": classID}, 204)
+			call(supv, "POST", "roster-edits/class", map[string]any{"class_id": classID}, 404) // retired POST
+
+			// 5. Custom rosters + FD-35 /resolve guard + 409 stale conflict.
+			groupID := "00000000-0000-4000-8000-00000000b101"
+			call(supv, "POST", "custom-rosters", map[string]any{
+				"id": groupID, "session_id": sessID, "label": "Group A",
+				"class_ids": []string{classID}, "enrolment_ids": []string{enrBeta}, "expected_revision": 0,
+			}, 200)
+			call(supv, "POST", "custom-rosters", map[string]any{
+				"id": groupID, "session_id": sessID, "label": "Stale",
+				"class_ids": []string{classID}, "enrolment_ids": []string{enrBeta}, "expected_revision": 99,
+			}, 409)
+			call(supv, "DELETE", "custom-rosters/resolve", nil, 404)
+			call(supv, "POST", "custom-rosters/resolve", nil, 404)
+			call(supv, "DELETE", "custom-rosters/"+groupID+"?expected_revision=1", nil, 204)
+
+			// 6. Print updates sync and resolve.
+			emptyH := sha256Hex("")
+			h1 := sha256Hex("v1")
+			h2 := sha256Hex("v2")
+			call(supv, "POST", "sessions/"+sessID+"/roster-hashes", map[string]any{
+				"classes": []map[string]any{{"class_id": classID, "hash_version": 1, "roster_hash": h1, "class_details": map[string]any{"code": "SW-B1"}}},
+				"empty_hash": emptyH,
+			}, 204)
+			call(supv, "POST", "sessions/"+sessID+"/roster-hashes", map[string]any{
+				"classes": []map[string]any{{"class_id": classID, "hash_version": 1, "roster_hash": h2, "class_details": map[string]any{"code": "SW-B1"}}},
+				"empty_hash": emptyH,
+			}, 204)
+			updBody := call(supv, "GET", "sessions/"+sessID+"/print-updates", nil, 200)
+			var upds struct {
+				Updates []struct {
+					ClassID  string `json:"class_id"`
+					Revision string `json:"revision"`
+				} `json:"updates"`
+			}
+			_ = json.Unmarshal([]byte(updBody), &upds)
+			if len(upds.Updates) != 1 || upds.Updates[0].ClassID != classID {
+				t.Fatalf("expected 1 print update, got %s", updBody)
+			}
+			call(supv, "POST", "sessions/"+sessID+"/print-updates/resolve", map[string]any{
+				"updates": []map[string]any{{"class_id": classID, "revision": upds.Updates[0].Revision}},
+			}, 204)
+
+			// 7. Scoped request_assignments (proga OK, progb/plain 403).
+			call(plain, "POST", "request-assignments", map[string]any{
+				"program_id": swimming, "centre_id": W.ids["cedar"], "event_id": "EV1", "term": "Winter", "instructor_label": "Sam",
+			}, 403)
+			call(progb, "POST", "request-assignments", map[string]any{
+				"program_id": swimming, "centre_id": W.ids["cedar"], "event_id": "EV1", "term": "Winter", "instructor_label": "Sam",
+			}, 403)
+			raBody := call(proga, "POST", "request-assignments", map[string]any{
+				"program_id": swimming, "centre_id": W.ids["cedar"], "event_id": "EV1", "term": "Winter", "instructor_label": "Sam",
+			}, 201)
+			var raRes struct {
+				Assignment struct{ ID string `json:"id"` } `json:"assignment"`
+			}
+			_ = json.Unmarshal([]byte(raBody), &raRes)
+			call(progb, "DELETE", "request-assignments/"+raRes.Assignment.ID, nil, 403)
+			call(proga, "PATCH", "request-assignments/"+raRes.Assignment.ID, map[string]any{"instructor_label": "Sam Two"}, 200)
+			call(proga, "DELETE", "request-assignments/"+raRes.Assignment.ID, nil, 204)
+
+			// 8. Workspace keys & explicit 15-min handoffs (bytea \x <-> base64 roundtrip).
+			wkBody := call(supv, "POST", "workspace-keys", map[string]any{
+				"kind": "roster", "session_id": sessID,
+			}, 200)
+			var wk struct {
+				Key string `json:"key"`
+			}
+			_ = json.Unmarshal([]byte(wkBody), &wk)
+			rawWK, err := base64.StdEncoding.DecodeString(wk.Key)
+			if err != nil || len(rawWK) != 32 {
+				t.Fatalf("bad workspace key base64 %q: %v", wk.Key, err)
+			}
+			relBody := call(supv, "POST", "workspace-keys/"+sessID+"/release", map[string]any{"kind": "roster"}, 200)
+			if !strings.Contains(relBody, wk.Key) {
+				t.Fatalf("released key mismatch: %s vs %s", relBody, wk.Key)
+			}
+			call(supv, "POST", "workspace-keys/revoke", map[string]any{"reason": "sign_out", "kind": "roster"}, 200)
+			call(supv, "POST", "workspace-keys/"+sessID+"/release", map[string]any{"kind": "roster"}, 403)
+
+			// Handoff supv -> linked instructor pt1 (same class).
+			call(plain, "POST", "handoffs", map[string]any{
+				"session_id": sessID, "class_ids": []string{classID}, "recipient_account_id": W.accounts["pt1"],
+			}, 403)
+			hoBody := call(supv, "POST", "handoffs", map[string]any{
+				"session_id": sessID, "class_ids": []string{classID}, "recipient_account_id": W.accounts["pt1"], "field_scope": "roster_names",
+			}, 201)
+			var ho struct {
+				HandoffID  string `json:"handoff_id"`
+				Ref        string `json:"ref"`
+				ContentKey string `json:"content_key"`
+			}
+			_ = json.Unmarshal([]byte(hoBody), &ho)
+			ctB64 := base64.StdEncoding.EncodeToString([]byte("encrypted-b1-payload"))
+			call(supv, "PUT", "handoffs/"+ho.HandoffID+"/content", map[string]any{"ciphertext": ctB64}, 204)
+			call(plain, "POST", "handoffs/claim", map[string]any{"ref": ho.Ref}, 403)
+			claimBody := call(pt1, "POST", "handoffs/claim", map[string]any{"ref": ho.Ref}, 200)
+			if !strings.Contains(claimBody, ho.ContentKey) {
+				t.Fatalf("claimed key mismatch: %s", claimBody)
+			}
+			readBody := call(pt1, "GET", "handoffs/"+ho.HandoffID+"/content", nil, 200)
+			if !strings.Contains(readBody, ctB64) {
+				t.Fatalf("read ciphertext mismatch: %s", readBody)
+			}
+			// Second claim / second content read refused!
+			call(pt1, "POST", "handoffs/claim", map[string]any{"ref": ho.Ref}, 403)
+			call(pt1, "GET", "handoffs/"+ho.HandoffID+"/content", nil, 403)
+
+			// Retired route /api/analyzeCSV returns 404.
+			call(supv, "POST", "analyzeCSV", map[string]any{}, 404)
+		})
+	}
+}
+
+func TestB2SchematicsMakerAndPlannerV2(t *testing.T) {
+	supvPersona, supvDesID := ensureTestSupervisor(t)
+	cedarPool := ownerQuery(t, "insert into public.centre_pools (centre_id, name) values ('"+W.ids["cedar"]+"', 'Main Pool B2') on conflict (centre_id, name) do update set active = true returning id")
+
+	for _, st := range stacks {
+		t.Run(st, func(t *testing.T) {
+			srv := startApp(t, st, serverOpts{})
+			supv := signedIn(t, srv.URL, supvPersona)
+			pt1 := signedIn(t, srv.URL, "pt1")
+			plain := signedIn(t, srv.URL, "plain")
+
+			call := func(b *browser, method, path string, body any, want int) string {
+				t.Helper()
+				r := b.do(method, "/api/"+path, body)
+				if r.Status != want {
+					t.Fatalf("%s %s: status %d (%s), want %d", method, path, r.Status, r.Body, want)
+				}
+				return r.Body
+			}
+
+			sessResp := call(supv, "POST", "sessions", map[string]any{
+				"program_id": swimming, "centre_id": W.ids["cedar"],
+				"season": "Winter", "year": 2040, "weekday": 6,
+				"start_date": "2040-01-06", "end_date": "2040-03-24",
+				"start_time": "10:00", "end_time": "12:00",
+			}, 200)
+			var created struct {
+				Session struct{ ID string `json:"id"` } `json:"session"`
+			}
+			_ = json.Unmarshal([]byte(sessResp), &created)
+			sessID := created.Session.ID
+
+			instResp := call(supv, "PUT", "sessions/"+sessID+"/instructors", map[string]any{
+				"expected_revision": 1,
+				"roster":            []map[string]any{{"display_name": "Sam B2", "position": 1}},
+			}, 200)
+			var instRes struct {
+				Instructors []struct{ ID string `json:"id"` } `json:"instructors"`
+			}
+			_ = json.Unmarshal([]byte(instResp), &instRes)
+			instID := instRes.Instructors[0].ID
+
+			call(supv, "PUT", "sessions/"+sessID+"/instructors/"+instID+"/link", map[string]any{
+				"account_id": W.accounts["pt1"],
+			}, 200)
+
+			clsResp := call(supv, "PUT", "sessions/"+sessID+"/classes", map[string]any{
+				"classes": []map[string]any{{
+					"code": "SW-B2", "level": "Swimmer 2", "pool_id": cedarPool,
+					"instructor_id": instID, "start_time": "10:00", "end_time": "10:30",
+				}},
+			}, 200)
+			var clsRes struct {
+				Classes []struct{ ID string `json:"id"` } `json:"classes"`
+			}
+			_ = json.Unmarshal([]byte(clsResp), &clsRes)
+			classID := clsRes.Classes[0].ID
+			_ = supvDesID
+
+			// 1. Schematics: ID-only allow-list, stale 409, linked instructor read-only (GET 200, PUT 403).
+			badLayout := map[string]any{
+				"version": 1,
+				"notes":   "Alice Swimmer",
+			}
+			call(supv, "PUT", "schematics/"+sessID, map[string]any{"data": badLayout, "expected_revision": 0}, 400)
+
+			validLayout := map[string]any{
+				"version": 1,
+				"cover":   false,
+				"assignments": []map[string]any{{
+					"instructorId": instID,
+					"classIds":     []string{classID},
+					"lane":         1,
+					"order":        0,
+				}},
+				"spaces": []map[string]any{},
+			}
+			call(supv, "PUT", "schematics/"+sessID, map[string]any{"data": validLayout, "expected_revision": 0}, 200)
+			call(supv, "PUT", "schematics/"+sessID, map[string]any{"data": validLayout, "expected_revision": 0}, 409)
+			call(pt1, "PUT", "schematics/"+sessID, map[string]any{"data": validLayout, "expected_revision": 1}, 403)
+			ptRead := call(pt1, "GET", "schematics/"+sessID, nil, 200)
+			if !strings.Contains(ptRead, instID) {
+				t.Fatalf("linked instructor missing schematic: %s", ptRead)
+			}
+			call(plain, "GET", "schematics/"+sessID, nil, 404)
+
+			// 2. Schematic Maker: auth + capability check + valid JSON output.
+			call(plain, "POST", "schematic-maker", map[string]any{
+				"classes": []map[string]any{{
+					"code": "SW-B2", "label": "Swimmer 2", "location": "Cedar", "start": "10:00", "end": "10:30", "capacity": 8, "registered": 6,
+				}},
+			}, 403)
+			call(supv, "POST", "schematic-maker", map[string]any{
+				"classes": []map[string]any{{
+					"code": "SW-B2", "label": "Swimmer 2", "location": "Cedar", "start": "10:00", "end": "10:30", "capacity": 8, "registered": 6,
+				}},
+			}, 200)
+
+			// 3. Planner Shares v2: opaque IDs, allowedAccountIds, version 409, padded ID 400, call-record 403 for plain.
+			shareBody := call(supv, "POST", "planner-shares", map[string]any{
+				"displayName":       "Supervisor",
+				"allowedAccountIds": []string{W.accounts["pt1"]},
+				"locationOverrides": map[string]string{"Cedar": "Cedar Pool"},
+				"callbackPhoneNumber": "555-0199",
+				"ccEmail":             "lead@example.test",
+				"dataset": map[string]any{
+					"participants": []map[string]any{{
+						"id": "sw_opaque_001", "name": "Synthetic Swimmer", "phone": "", "email": "",
+					}},
+					"classes": []map[string]any{{"classKey": "c1", "lane": 0}},
+				},
+			}, 201)
+			var sh struct {
+				Code              string `json:"code"`
+				ParticipantID     string `json:"participantId"`
+				HostParticipantID string `json:"hostParticipantId"`
+				ShareURL          string `json:"shareUrl"`
+			}
+			_ = json.Unmarshal([]byte(shareBody), &sh)
+			if !strings.HasPrefix(sh.ShareURL, allowedOrigin) || sh.HostParticipantID != sh.ParticipantID {
+				t.Fatalf("unexpected share create: %s", shareBody)
+			}
+			call(plain, "POST", "planner-shares/"+sh.Code+"/join", map[string]any{"displayName": "Uninvited"}, 403)
+			joinBody := call(pt1, "POST", "planner-shares/"+sh.Code+"/join", map[string]any{"displayName": "Pt1"}, 200)
+			var joined struct{ ParticipantID string `json:"participantId"` }
+			_ = json.Unmarshal([]byte(joinBody), &joined)
+
+			call(supv, "POST", "planner-shares/"+sh.Code+"/class-lanes", map[string]any{
+				"participantId": " " + sh.ParticipantID + " ", "version": 1, "classKey": "c1", "lane": 2,
+			}, 400)
+			call(supv, "POST", "planner-shares/"+sh.Code+"/class-lanes", map[string]any{
+				"participantId": sh.ParticipantID, "version": 99, "classKey": "c1", "lane": 2,
+			}, 409)
+			call(pt1, "POST", "planner-shares/"+sh.Code+"/call-record", map[string]any{
+				"participantId": joined.ParticipantID, "version": 1, "participantIdTarget": "sw_opaque_001",
+			}, 403)
+			call(supv, "POST", "planner-shares/"+sh.Code+"/class-lanes", map[string]any{
+				"participantId": sh.ParticipantID, "version": 1, "classKey": "c1", "lane": 2,
+			}, 200)
+			call(supv, "POST", "session-planner/analyze", map[string]any{}, 404)
+			_ = fmt.Sprintf("verified %s", joined.ParticipantID)
+		})
+	}
+}

@@ -7,7 +7,7 @@ import {
     setRosterClassLevel,
     upsertRosterStudentLevelEdit,
 } from "../../../../lib/api/rosterEdits";
-import { rosterEditsV2Api } from "../../../../lib/api/rosters";
+import { rosterEditsV2Api } from "../../../../lib/serverApi";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { formatLevelName } from "../../../../shared/levels/formatLevelName";
 import { invalidateRosterEdits, withRosterEditsLoaderScope } from "../../../../state/api/rosterEdits";

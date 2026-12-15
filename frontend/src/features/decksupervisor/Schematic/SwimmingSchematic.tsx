@@ -9,15 +9,13 @@ import {
     PageShell,
     Select,
 } from "../../../general-components";
+import { showAppNotice } from "../../../lib/browser/appNotice";
 import {
+    type AccountCapabilities,
     type SchematicLayoutV2,
     type SchematicRecordV2,
     type SchematicSpaceV2,
     schematicsV2Api,
-} from "../../../lib/api/schematicsV2";
-import { showAppNotice } from "../../../lib/browser/appNotice";
-import {
-    type AccountCapabilities,
     sessionsApi,
     type SwimmingCentre,
     type SwimmingClass,

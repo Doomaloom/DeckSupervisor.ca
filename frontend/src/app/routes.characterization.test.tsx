@@ -262,4 +262,54 @@ describe("route access gates", () => {
             }
         });
     });
+
+    describe("v2 capability gates on /requests and /full-timer-tools (FD-05)", () => {
+        const programmerCaps: AccountCapabilities = {
+            accountId: "u",
+            emailConfirmed: true,
+            roles: [{ role: "programmer", programId: "00000000-0000-0000-0000-000000005001", scopes: [{ centreId: "c1" }] }],
+            designations: [],
+            staffLinked: true,
+        };
+        const instructorCaps: AccountCapabilities = {
+            accountId: "u",
+            emailConfirmed: true,
+            roles: [{ role: "instructor", programId: null, scopes: [] }],
+            designations: [],
+            staffLinked: false,
+        };
+        const supervisorCaps: AccountCapabilities = {
+            accountId: "u",
+            emailConfirmed: true,
+            roles: [{ role: "instructor", programId: null, scopes: [] }],
+            designations: [{ programId: "00000000-0000-0000-0000-000000005001" }],
+            staffLinked: true,
+        };
+
+        it("allows scoped Swimming programmer on /requests and /full-timer-tools even with accountType null", () => {
+            auth.value = { ...kinds.signedInNoProfile, loading: false, accountType: null, capabilities: programmerCaps, workflowCapabilities: { instructor: false, supervisor: true } };
+            const r1 = setup("/requests");
+            expect(screen.getByText("RequestsPage")).toBeVisible();
+            r1.unmount();
+            setup("/full-timer-tools");
+            expect(screen.getByText("FullTimerToolsPage")).toBeVisible();
+        });
+
+        it("allows Swimming supervisor on /full-timer-tools but denies /requests, and denies plain Instructor on both", () => {
+            auth.value = { ...kinds.partTime, accountType: null, capabilities: supervisorCaps, workflowCapabilities: { instructor: true, supervisor: true } };
+            const s1 = setup("/full-timer-tools");
+            expect(screen.getByText("FullTimerToolsPage")).toBeVisible();
+            s1.unmount();
+            const s2 = setup("/requests");
+            expect(screen.getByRole("heading", { name: "Full-time access only" })).toBeVisible();
+            s2.unmount();
+
+            auth.value = { ...kinds.partTime, accountType: null, capabilities: instructorCaps, workflowCapabilities: { instructor: true, supervisor: false } };
+            const i1 = setup("/requests");
+            expect(screen.getByRole("heading", { name: "Full-time access only" })).toBeVisible();
+            i1.unmount();
+            setup("/full-timer-tools");
+            expect(screen.getByRole("heading", { name: "Full-time access only" })).toBeVisible();
+        });
+    });
 });

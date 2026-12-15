@@ -6,7 +6,7 @@ import { deleteCustomRoster, saveCustomRoster } from "../../../../lib/api/custom
 import {
     customRostersV2Api,
     type CustomRosterGroupV2,
-} from "../../../../lib/api/rosters";
+} from "../../../../lib/serverApi";
 import type { RequestError } from "../../../../lib/http/request";
 import {
     getCustomRosterDayKey,

@@ -1,4 +1,4 @@
-import type { MatchedSessionSummary } from "../../lib/api/rosters";
+import type { MatchedSessionSummary } from "../../lib/serverApi";
 import type {
     ClassRoster,
     CsvSessionCandidate,

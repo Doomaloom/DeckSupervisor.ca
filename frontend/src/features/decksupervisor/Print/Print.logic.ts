@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { useAuth } from "../../../app/AuthContext";
+import { canPrintMasterlist } from "../masterlist/permissions";
 
 import { useDay } from "../../../app/DayContext";
 
@@ -53,9 +54,9 @@ type BlockedPrintJob = {
     retry: () => void;
 };
 export function usePrintLogic() {
-    const { profile, isGuest } = useAuth();
+    const { profile, isGuest, capabilities, workflowCapabilities } = useAuth();
     const { selectedDay } = useDay();
-    const { session: currentSession } = useCurrentSession();
+    const { session: currentSession, access } = useCurrentSession();
     const { currentTerm } = useCurrentTerm();
     const [activeInfo, setActiveInfo] = useState<PrintOptionKey | null>(null);
     const [activeModal, setActiveModal] = useState<PrintOptionKey | null>(null);
@@ -966,6 +967,21 @@ export function usePrintLogic() {
     };
 
     const handlePrintMasterlist = async () => {
+        if (
+            capabilities !== undefined &&
+            !canPrintMasterlist({
+                capabilities,
+                workflowCapabilities,
+                sessionAccessMode: access?.mode ?? null,
+                sheetKind: "masterlist",
+            })
+        ) {
+            showAppNotice(
+                "Masterlist printing is restricted to supervisors and programmers.",
+                "error",
+            );
+            return;
+        }
         if (!selectedDay) {
             showAppNotice(
                 "Please select a day before printing the masterlist.",
@@ -1071,6 +1087,19 @@ export function usePrintLogic() {
     };
 
     const buildDay1MasterlistBlob = async () => {
+        if (
+            capabilities !== undefined &&
+            !canPrintMasterlist({
+                capabilities,
+                workflowCapabilities,
+                sessionAccessMode: access?.mode ?? null,
+                sheetKind: "masterlist",
+            })
+        ) {
+            throw new Error(
+                "Masterlist printing is restricted to supervisors and programmers.",
+            );
+        }
         if (!selectedDay) {
             throw new Error(
                 "Please select a day before printing Day 1 materials.",
@@ -1284,6 +1313,9 @@ export function usePrintLogic() {
         setInstructorCoverOrientation,
         masterlistExtras,
         masterlistPreviewUrl,
+        capabilities,
+        workflowCapabilities,
+        sessionAccessMode: access?.mode ?? null,
         isMasterlistPreviewLoading,
         masterlistPreviewError,
         handleToggleMasterlistExtra,
