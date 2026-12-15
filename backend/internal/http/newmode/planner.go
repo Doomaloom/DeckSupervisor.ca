@@ -294,6 +294,7 @@ func (s *server) plannerJoin(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
+		_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
 		now := st.api.Now().UTC()
 		st.mu.Lock()
 		st.cleanupLocked(now)
@@ -306,6 +307,11 @@ func (s *server) plannerJoin(st *plannerV2Store) http.HandlerFunc {
 		if c.User.ID != sh.creatorAccountID && !sh.allowedSet[c.User.ID] {
 			st.mu.Unlock()
 			fail(w, authz.ErrNotAllowed)
+			return
+		}
+		if authorityErr != nil && plannerShareRestricted(sh) {
+			st.mu.Unlock()
+			fail(w, authz.Map(authorityErr))
 			return
 		}
 		participantID, err := plannerRandomToken(16)
@@ -371,6 +377,7 @@ func (s *server) plannerGet(st *plannerV2Store) http.HandlerFunc {
 			sinceVersion = v
 		}
 
+		_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
 		now := st.api.Now().UTC()
 		st.mu.Lock()
 		st.cleanupLocked(now)
@@ -384,6 +391,11 @@ func (s *server) plannerGet(st *plannerV2Store) http.HandlerFunc {
 		if p == nil || p.accountID != c.User.ID {
 			st.mu.Unlock()
 			fail(w, authz.ErrNotAllowed)
+			return
+		}
+		if authorityErr != nil && plannerShareRestricted(sh) {
+			st.mu.Unlock()
+			fail(w, authz.Map(authorityErr))
 			return
 		}
 		p.lastSeenAt = now
@@ -602,10 +614,16 @@ type plannerDetailsPatch struct {
 func (s *server) applyShareMutation(
 	st *plannerV2Store,
 	w http.ResponseWriter,
+	r *http.Request,
 	code, participantID, accountID string,
 	expectedVersion int,
 	mutate func(sh *plannerShareV2) *authz.Error,
 ) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
 	now := st.api.Now().UTC()
 	st.mu.Lock()
 	st.cleanupLocked(now)
@@ -619,6 +637,11 @@ func (s *server) applyShareMutation(
 	if p == nil || p.accountID != accountID {
 		st.mu.Unlock()
 		fail(w, authz.ErrNotAllowed)
+		return
+	}
+	if authorityErr != nil && plannerShareRestricted(sh) {
+		st.mu.Unlock()
+		fail(w, authz.Map(authorityErr))
 		return
 	}
 	if expectedVersion != sh.version {
@@ -714,7 +737,7 @@ func (s *server) plannerClassStatus(st *plannerV2Store) http.HandlerFunc {
 			}
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			if !updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if stVal, exists := merged[classKey]; exists {
 					cls["planningStatus"] = strings.TrimSpace(stVal)
@@ -778,7 +801,7 @@ func (s *server) plannerClassLanes(st *plannerV2Store) http.HandlerFunc {
 			}
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			if !updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if lane, exists := lanes[classKey]; exists {
 					if lane < 0 {
@@ -845,7 +868,7 @@ func (s *server) plannerClassMove(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			found := false
 			updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if classKey != body.ClassKey {
@@ -906,7 +929,7 @@ func (s *server) plannerClassMetadata(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			found := false
 			updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if classKey != body.ClassKey {
@@ -966,7 +989,7 @@ func (s *server) plannerCallRecord(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			mergeCallRecordIntoDataset(sh.dataset, recordID, patch)
 			return nil
 		})
@@ -1017,7 +1040,7 @@ func (s *server) plannerDetails(st *plannerV2Store) http.HandlerFunc {
 			fail(w, authz.ErrInvalid)
 			return
 		}
-		if (cbPhone != nil && strings.TrimSpace(*cbPhone) != "") || (ccEmail != nil && strings.TrimSpace(*ccEmail) != "") {
+		if cbPhone != nil || ccEmail != nil {
 			if _, err := authz.RequirePlannerOrMakerAuthority(r.Context(), c); err != nil {
 				fail(w, authz.Map(err))
 				return
@@ -1034,7 +1057,7 @@ func (s *server) plannerDetails(st *plannerV2Store) http.HandlerFunc {
 			}
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			if locOverrides != nil {
 				if sh.locationOverrides == nil {
 					sh.locationOverrides = map[string]string{}
@@ -1097,9 +1120,9 @@ func (s *server) plannerSaveState(st *plannerV2Store) http.HandlerFunc {
 			fail(w, authz.ErrInvalid)
 			return
 		}
-		needsElevated := len(body.CallRecords) > 0 ||
-			(body.CallbackPhoneNumber != nil && strings.TrimSpace(*body.CallbackPhoneNumber) != "") ||
-			(body.CCEmail != nil && strings.TrimSpace(*body.CCEmail) != "") ||
+		needsElevated := body.CallRecords != nil ||
+			body.CallbackPhoneNumber != nil ||
+			body.CCEmail != nil ||
 			(body.Dataset != nil && datasetHasRestrictedData(body.Dataset))
 		if needsElevated {
 			if _, err := authz.RequirePlannerOrMakerAuthority(r.Context(), c); err != nil {
@@ -1151,7 +1174,7 @@ func (s *server) plannerSaveState(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			ds := sh.dataset
 			if body.Dataset != nil {
 				for k, v := range body.Dataset {
@@ -1565,8 +1588,12 @@ func isNonEmptyContactValue(v any) bool {
 	}
 }
 
+func plannerShareRestricted(sh *plannerShareV2) bool {
+	return sh.callbackPhoneNumber != "" || sh.ccEmail != "" || datasetHasRestrictedData(sh.dataset)
+}
+
 func datasetHasRestrictedData(ds map[string]any) bool {
-	if rawCR, ok := ds["callRecords"].(map[string]any); ok && len(rawCR) > 0 {
+	if _, ok := ds["callRecords"]; ok {
 		return true
 	}
 	return datasetHasContactFields(ds)
@@ -1576,7 +1603,7 @@ func datasetHasContactFields(v any) bool {
 	switch node := v.(type) {
 	case map[string]any:
 		for k, child := range node {
-			if isContactKey(k) && isNonEmptyContactValue(child) {
+			if isContactKey(k) {
 				return true
 			}
 			if datasetHasContactFields(child) {
