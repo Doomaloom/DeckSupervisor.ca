@@ -55,6 +55,7 @@ func (s *server) register(r *mux.Router) {
 	add := func(path, method string, h http.HandlerFunc) {
 		r.HandleFunc(path, h).Methods(method)
 	}
+	s.registerStaff(r)
 	add("/api/staff/link", "GET", s.staffLink)
 	add("/api/accounts/lookup", "GET", s.lookup)
 	add("/api/admin/appointments/programmers", "POST", s.appointProgrammer)

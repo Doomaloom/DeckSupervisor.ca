@@ -52,6 +52,7 @@ const EXPORTED_FUNCTIONS = [
     "heartbeatDeviceShare",
     "joinPlannerShare",
     "leavePlannerShare",
+    "lookupTeamAccount",
     "removeTeamMember",
     "resolveRosterPrintUpdates",
     "revokeTeamInvite",
@@ -78,14 +79,24 @@ const EXPORTED_FUNCTIONS = [
     "upsertSchematic",
 ];
 
+// Batch A1 (Modules 1-3) added the grouped `staffApi` helper object to the barrel alongside flat functions.
+const EXPORTED_NAMESPACES = ["staffApi"] as const;
+
 describe("serverApi barrel", () => {
-    it("exports exactly the request functions consumers rely on", () => {
-        expect(Object.keys(api).sort()).toEqual([...EXPORTED_FUNCTIONS].sort());
+    it("exports exactly the request functions and namespaces consumers rely on", () => {
+        expect(Object.keys(api).sort()).toEqual([...EXPORTED_FUNCTIONS, ...EXPORTED_NAMESPACES].sort());
     });
 
-    it("exports only functions", () => {
+    it("exports only functions and request namespaces", () => {
         for (const name of EXPORTED_FUNCTIONS) {
             expect(typeof (api as Record<string, unknown>)[name]).toBe("function");
+        }
+        for (const ns of EXPORTED_NAMESPACES) {
+            const obj = (api as Record<string, unknown>)[ns] as Record<string, unknown>;
+            expect(typeof obj).toBe("object");
+            for (const fn of Object.values(obj)) {
+                expect(typeof fn).toBe("function");
+            }
         }
     });
 });

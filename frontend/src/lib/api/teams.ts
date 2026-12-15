@@ -9,8 +9,16 @@ export function fetchCurrentTeams() {
         }
     >("/api/teams/current");
 }
+export type SwimmingTeam = { id: string; name: string; program_id: string; centres: string[] };
+export type TeamCentre = { id: string; name: string };
+export type TeamLookup = { id: string; display_name: string };
+export function lookupTeamAccount(teamId: string, email: string) {
+    const params = new URLSearchParams({ purpose: "team_invite", context: teamId, email });
+    return request<{ account: TeamLookup }>(`/api/accounts/lookup?${params}`);
+}
+
 export function fetchOwnedTeams() {
-    return request<{ teams: any[] }>("/api/teams/owned");
+    return request<{ teams: any[]; centres?: TeamCentre[] }>("/api/teams/owned");
 }
 export function fetchMemberTeams() {
     return request<{ teams: any[] }>("/api/teams/member");

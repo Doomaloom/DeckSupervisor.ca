@@ -3,7 +3,7 @@ import { request } from "../http/request";
 export type AccountCapabilities = {
     accountId: string;
     emailConfirmed: boolean;
-    roles: Array<{ role: string; programId: string | null; scopes: unknown[] }>;
+    roles: Array<{ role: string; programId: string | null; scopes: Array<{ centreId?: string; familyId?: string }> }>;
     designations: Array<{ programId: string }>;
     staffLinked: boolean;
 };

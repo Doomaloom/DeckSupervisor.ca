@@ -5,7 +5,18 @@ import { capabilitiesChanged } from "../slices/authSlice";
 import type { AccountCapabilities } from "../../lib/serverApi";
 
 // Screen visibility only. Each server operation still checks current grants.
-const SWIMMING = "00000000-0000-0000-0000-000000005001";
+export const SWIMMING = "00000000-0000-0000-0000-000000005001";
+export function managesSwimming(caps?: AccountCapabilities) {
+    return caps?.emailConfirmed === true && Array.isArray(caps.roles) &&
+        caps.roles.some(r => r?.role === "programmer" && r.programId === SWIMMING &&
+            Array.isArray(r.scopes) && r.scopes.length > 0);
+}
+
+export function canManageStaff(caps?: AccountCapabilities) {
+    return managesSwimming(caps) || (caps?.emailConfirmed === true && Array.isArray(caps.roles) &&
+        caps.roles.some(r => r?.role === "central_admin" && r.programId === null));
+}
+
 export type WorkflowCapabilities = { instructor: boolean; supervisor: boolean };
 
 export function deriveWorkflowCapabilities(
@@ -21,8 +32,7 @@ export function deriveWorkflowCapabilities(
         return {
             instructor: caps.roles.some(r => r?.role === "instructor" && r.programId === null),
             supervisor: caps.designations.some(d => d?.programId === SWIMMING) ||
-                caps.roles.some(r => r?.role === "programmer" && r.programId === SWIMMING &&
-                    Array.isArray(r.scopes) && r.scopes.length > 0),
+                managesSwimming(caps),
         };
     }
     // The compatibility service only supplies employment type.

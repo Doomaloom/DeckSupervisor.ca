@@ -21,6 +21,8 @@ import RequestsPage from "../features/decksupervisor/Requests/Requests.component
 import NotFoundPage from "../shared/pages/NotFound/NotFound.component";
 import SignInPage from "../shared/pages/SignIn/SignIn.component";
 import AccountPage from "../shared/pages/Account/Account.component";
+import Staff from "../features/decksupervisor/Staff/Staff";
+import { canManageStaff } from "../state/api/accountCapabilities";
 import TeamPage from "../features/decksupervisor/Team/Team.component";
 import SessionPlanningPage from "../features/decksupervisor/SessionPlanning/SessionPlanning.component";
 import { useAuth } from "./AuthContext";
@@ -48,6 +50,14 @@ function RequireFullTime({ children }: { children: JSX.Element }) {
     return children;
 }
 
+function StaffRoute() {
+    const { isGuest, loading, capabilities } = useAuth();
+    if (loading) return <p role="status">Loading account…</p>;
+    if (isGuest) return <SignInPage />;
+    if (!canManageStaff(capabilities)) return <p>Staff management is unavailable for this account.</p>;
+    return <Staff />;
+}
+
 function AppRoutes() {
     return (
         <Routes>
@@ -67,6 +77,7 @@ function AppRoutes() {
             <Route path="/instructor/print" element={<PrintPlans />} />
             <Route path="/sign-in" element={<SignInPage />} />
             <Route path="/account" element={<AccountPage />} />
+            <Route path="/staff" element={<StaffRoute />} />
             <Route path="/team" element={<TeamPage />} />
             <Route path="/" element={<DashboardPage />} />
             <Route path="/manage-sessions" element={<ManageSessionsPage />} />

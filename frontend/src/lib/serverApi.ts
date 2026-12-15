@@ -11,3 +11,5 @@ export * from "./api/schematics";
 export * from "./api/rosterLevelEdits";
 export * from "./api/printUpdates";
 export * from "./api/deviceShares";
+
+export * from "./api/staff";

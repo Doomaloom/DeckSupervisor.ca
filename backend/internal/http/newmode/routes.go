@@ -29,8 +29,15 @@ type RouteInfo struct {
 
 // Routes is the classification table, next to the route inventory (router.go).
 var Routes = map[string]RouteInfo{
-	// served by this task
-	"/api/account": {Replaced, true}, "/api/profile": {Replaced, true},
+	"/api/admin/staff":                             {Added, true},
+	"/api/admin/staff/{staffId}/link":              {Added, true},
+	"/api/admin/staff-links/{linkId}/retire":       {Added, true},
+	"/api/admin/staff-link-holds":                  {Added, true},
+	"/api/admin/staff-link-holds/{holdId}/resolve": {Added, true},
+	"/api/staff/search":                            {Added, true},
+	"/api/staff/{staffId}/regular-lists":           {Added, true},
+	"/api/appointments":                            {Added, true},
+	"/api/account":                                 {Replaced, true}, "/api/profile": {Replaced, true},
 	"/api/staff/link": {Added, true}, "/api/accounts/lookup": {Added, true},
 	"/api/admin/appointments/programmers":          {Added, true},
 	"/api/admin/appointments/programmers/{id}/end": {Added, true},

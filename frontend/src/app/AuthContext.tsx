@@ -35,6 +35,7 @@ export type Profile = {
 };
 
 type AuthContextValue = {
+    capabilities?: AccountCapabilities;
     workflowCapabilities: { instructor: boolean; supervisor: boolean };
     session: BrowserSession | null;
     user: AuthUser | null;
@@ -197,6 +198,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const value = useMemo<AuthContextValue>(
         () => ({
+            capabilities: account?.capabilities?.accountId === user?.id && profile?.id === user?.id
+                ? account?.capabilities : undefined,
             workflowCapabilities,
             session,
             user,
@@ -215,6 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             signOut,
         }),
         [
+            account,
             completeProfile,
             loading,
             profile,

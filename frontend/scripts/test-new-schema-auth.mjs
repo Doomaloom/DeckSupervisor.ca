@@ -524,21 +524,13 @@ try {
     page.on("response", (res) => {
         if (!strictErrorsArmed) return;
         const urlPath = new URL(res.url()).pathname;
-        // /api/teams/* routes are intentional 501 stubs in DATA_VERSION=2 until ported.
-        if (res.status() >= 400 && !(res.status() === 501 && urlPath.startsWith("/api/teams"))) {
+        if (res.status() >= 400) {
             unexpectedErrorResponses.push(`${res.status()} ${urlPath}`);
         }
     });
     page.on("console", (msg) => {
         if (!strictErrorsArmed || msg.type() !== "error") return;
-        const text = msg.text();
-        if (
-            text.includes("status of 501 (Not Implemented)") ||
-            text.includes("not_available_in_new_schema_mode")
-        ) {
-            return;
-        }
-        unexpectedConsoleErrors.push(text);
+        unexpectedConsoleErrors.push(msg.text());
     });
 
     await page.goto(`${VITE_URL}/sign-in`);

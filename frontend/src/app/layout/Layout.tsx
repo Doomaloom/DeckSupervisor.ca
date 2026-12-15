@@ -18,6 +18,7 @@ import {
     XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { useDay } from "../DayContext";
+import { canManageStaff } from "../../state/api/accountCapabilities";
 import { useAuth } from "../AuthContext";
 import { useCsvImportFlow } from "../CsvImportFlowContext";
 import { useCurrentSession } from "../useCurrentSession";
@@ -51,6 +52,8 @@ function Layout({ children }: LayoutProps) {
     const { selectedDay } = useDay();
     const {
         accountType,
+        capabilities,
+        workflowCapabilities,
         completeProfile,
         isGuest,
         needsProfile,
@@ -284,7 +287,9 @@ function Layout({ children }: LayoutProps) {
     const displayName = profile?.first_name
         ? `${profile.first_name} ${profile.last_name}`.trim()
         : profile?.email ?? user?.email ?? "Guest";
-    const accountLabel = accountType === "full_time"
+    const accountLabel = capabilities
+        ? canManageStaff(capabilities) ? "Staff management" : workflowCapabilities.supervisor ? "Supervisor" : "Instructor"
+        : accountType === "full_time"
         ? "Full-time"
         : user
         ? "Part-time"
@@ -410,7 +415,13 @@ function Layout({ children }: LayoutProps) {
         },
     ];
 
-    const navItems = accountType === "full_time"
+    const navItems = capabilities ? [
+        ...(workflowCapabilities.instructor ? [{ to: "/instructor", label: "Instructor", icon: <HomeIcon className="h-5 w-5" /> }] : []),
+        ...(workflowCapabilities.supervisor ? standardNavItems.filter(item => item.to !== "/account") : []),
+        ...(canManageStaff(capabilities) ? [{ to: "/staff", label: "Staff", icon: <UsersIcon className="h-5 w-5" /> }] : []),
+        { to: "/team", label: "Teams", icon: <UserGroupIcon className="h-5 w-5" /> },
+        { to: "/account", label: "Account", icon: <UserCircleIcon className="h-5 w-5" /> },
+    ] : accountType === "full_time"
         ? fullTimeNavItems
         : standardNavItems;
 

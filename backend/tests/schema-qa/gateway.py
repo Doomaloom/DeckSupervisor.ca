@@ -437,7 +437,38 @@ class Gateway:
         if not self.public_relation_exists(table):
             raise RestError(404, "42P01", f'relation "public.{table}" does not exist')
 
+        # Fixed PostgREST relationship shapes used by the Team reads. All
+        # subqueries execute in the caller's transaction with the same RLS.
+        projection_override = None
+        extra = []
+        query = query.copy()
+        selection = query.get("select", [""])[0]
+        team_fields = "id,name,program_id,team_centres(centre_id,centres(name))"
+        member_fields = team_fields + ",team_members!inner(account_id)"
+        if method == "GET" and table == "teams" and selection in (team_fields, member_fields):
+            projection_override = """id, name, program_id,
+                (select coalesce(jsonb_agg(jsonb_build_object('centre_id', tc.centre_id,
+                    'centres', jsonb_build_object('name', c.name)) order by tc.centre_id), '[]')
+                 from public.team_centres tc join public.centres c on c.id = tc.centre_id
+                 where tc.team_id = teams.id) as team_centres"""
+            if selection == member_fields:
+                match = query.pop("team_members.account_id", [])
+                if len(match) != 1 or not match[0].startswith("eq.") or not UUID_RE.fullmatch(match[0][3:]):
+                    raise RestError(400, "PGRST100", "expected one member account")
+                member = quote_lit(match[0][3:])
+                extra.append(f"exists (select 1 from public.team_members m where m.team_id = teams.id and m.account_id = {member})")
+        elif method == "GET" and table == "team_members" and selection == "team_id,role,teams(name)":
+            projection_override = """team_id, role,
+                (select jsonb_build_object('name', t.name) from public.teams t
+                 where t.id = team_members.team_id) as teams"""
+        elif method == "GET" and table == "staff_identity_link_holds" and selection == "id,reason,createdAt:created_at":
+            projection_override = 'id, reason, created_at as "createdAt"'
+        if method == "GET" and table == "family_centres" and query.get("or") == ["(effective_to.is.null,effective_to.gt.now)"]:
+            query.pop("or")
+            extra.append("(effective_to is null or effective_to > now())")
         where = self.build_filters(query)
+        if extra:
+            where += (" and " if where else " where ") + " and ".join(extra)
         rel = f"public.{quote_ident(table)}"
         prefer_tokens = {
             tok.strip().lower()
@@ -450,7 +481,9 @@ class Gateway:
         try:
             if method == "GET":
                 select_raw = query.get("select", ["*"])[0].strip()
-                if select_raw == "*" or select_raw == "":
+                if projection_override:
+                    projection = projection_override
+                elif select_raw == "*" or select_raw == "":
                     projection = "*"
                 else:
                     cols = [quote_ident(c.strip()) for c in select_raw.split(",") if c.strip()]

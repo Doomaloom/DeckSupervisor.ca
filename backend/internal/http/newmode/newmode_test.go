@@ -40,8 +40,8 @@ func TestDefaultModeInventoryUnchangedAndNewModeAdds(t *testing.T) {
 	}
 	nm := httpapi.NewRouterFor(handlers.NewAPI(handlers.Deps{Config: src(map[string]string{
 		"DATA_VERSION": "2", "ALLOWED_ORIGINS": "https://app.example.test", "SESSION_ENVELOPE_KEY": "cTdacjEhbVB4OUx3MyNUbjVWYjgmS2MySGQ0Rmc2SnM="})}))
-	if count(nm) != 108 {
-		t.Fatalf("new mode has %d pairs, want 100 + 8", count(nm))
+	if count(nm) != 117 {
+		t.Fatalf("new mode has %d pairs, want 100 + 17", count(nm))
 	}
 }
 
@@ -72,7 +72,7 @@ func newModeAPI() *handlers.API {
 		"DATA_VERSION": "2", "ALLOWED_ORIGINS": "https://app.example.test", "SESSION_ENVELOPE_KEY": "cTdacjEhbVB4OUx3MyNUbjVWYjgmS2MySGQ0Rmc2SnM="})})
 }
 
-// Every one of the 100 legacy pairs and the 8 new ones has a class: a new route
+// Every one of the 100 legacy pairs and the 17 new ones has a class: a new route
 // without an entry fails here (and is a fixed 501 and never activity until listed).
 func TestEveryRouteIsClassified(t *testing.T) {
 	r := httpapi.NewRouterFor(newModeAPI())
@@ -97,8 +97,8 @@ func TestEveryRouteIsClassified(t *testing.T) {
 			t.Errorf("newmode.Routes lists %s, which is not a route", tpl)
 		}
 	}
-	// 100 legacy pairs: 18 replaced, 22 retained, 60 stubs; 8 added.
-	want := map[newmode.Mode]int{newmode.Replaced: 18, newmode.Added: 8, newmode.Retained: 22, newmode.Stub: 60}
+	// 100 legacy pairs: 18 replaced, 22 retained, 60 stubs; 17 added.
+	want := map[newmode.Mode]int{newmode.Replaced: 18, newmode.Added: 17, newmode.Retained: 22, newmode.Stub: 60}
 	for m, n := range want {
 		if counts[m] != n {
 			t.Errorf("mode %d: %d pairs, want %d (%v)", m, counts[m], n, counts)

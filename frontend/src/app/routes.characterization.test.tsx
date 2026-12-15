@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Expected paths, outcomes and gates are literals read from the code; the real AppRoutes is imported only to render it.
 import AppRoutes from "./routes";
 
-type Auth = { isGuest: boolean; accountType: string | null; loading: boolean; user: { id: string } | null; workflowCapabilities: { instructor: boolean; supervisor: boolean } };
+import type { AccountCapabilities } from "../lib/serverApi";
+
+type Auth = { isGuest: boolean; accountType: string | null; loading: boolean; user: { id: string } | null; capabilities?: AccountCapabilities; workflowCapabilities: { instructor: boolean; supervisor: boolean } };
 const auth = vi.hoisted(() => ({ value: null as unknown as Auth }));
 vi.mock("./AuthContext", () => ({ useAuth: () => auth.value }));
 const page = vi.hoisted(() => (name: string) => ({ default: () => <p>{name}</p> }));
@@ -30,6 +32,7 @@ vi.mock("../features/decksupervisor/FullTimerTools/FullTimerTools.component", ()
 vi.mock("../features/decksupervisor/Requests/Requests.component", () => page("RequestsPage"));
 vi.mock("../shared/pages/SignIn/SignIn.component", () => page("SignInPage"));
 vi.mock("../shared/pages/Account/Account.component", () => page("AccountPage"));
+vi.mock("../features/decksupervisor/Staff/Staff", () => page("Staff"));
 vi.mock("../features/decksupervisor/Team/Team.component", () => page("TeamPage"));
 vi.mock("../features/decksupervisor/SessionPlanning/SessionPlanning.component", () => page("SessionPlanningPage"));
 vi.mock("../features/results/Results.component", () => ({ SupervisorResults: () => <p>SupervisorResults</p> }));
@@ -63,6 +66,8 @@ const inventory: Record<string, string> = {
     "/instructor/print": "PrintPlans",
     "/sign-in": "SignInPage",
     "/account": "AccountPage",
+    // A1 (D3, D13, D22, Q20): /staff gated by StaffRoute (central_admin or Swimming programmer with scope).
+    "/staff": "Staff",
     "/team": "TeamPage",
     "/": "DashboardPage",
     "/manage-sessions": "ManageSessionsPage",
@@ -78,6 +83,7 @@ const inventory: Record<string, string> = {
     "/full-timer-tools": "FullTimerToolsPage",
 };
 const fullTimeOnly = ["/requests", "/full-timer-tools"];
+const staffOnly = ["/staff"];
 const expectedPaths = [...Object.keys(inventory), "*"];
 
 function setup(url: string) {
@@ -109,7 +115,8 @@ describe("route inventory", () => {
         const extra = found.filter((p) => !expectedPaths.includes(p as string));
         expect({ missing, extra }, "a route was added, removed or renamed in AppRoutes").toEqual({ missing: [], extra: [] });
         expect(new Set(found).size).toBe(found.length);
-        expect(found).toHaveLength(24);
+        // 25 routes: 24 baseline paths + /staff (A1: D3, D13, D22, Q20).
+        expect(found).toHaveLength(25);
     });
 
     it("has no index routes, nested routes or redirects", () => {
@@ -129,7 +136,7 @@ describe("route inventory", () => {
 });
 
 describe("route access gates", () => {
-    const open = Object.keys(inventory).filter((p) => !fullTimeOnly.includes(p));
+    const open = Object.keys(inventory).filter((p) => !fullTimeOnly.includes(p) && !staffOnly.includes(p));
 
     describe.each(Object.keys(kinds))("caller kind %s", (kind) => {
         it.each(open)("%s renders its page without any gate", (path) => {
@@ -204,5 +211,50 @@ describe("route access gates", () => {
     it("passes the literal title 'Attendance' to the instructor attendance page", () => {
         setup("/instructor/attendance");
         expect(screen.getByText("Attendance title=Attendance")).toBeVisible();
+    });
+
+    describe("/staff access gate", () => {
+        it("shows loading status while auth is loading", () => {
+            auth.value = kinds.loading;
+            setup("/staff");
+            expect(screen.getByText("Loading account…")).toBeVisible();
+            expect(screen.queryByText("Staff")).toBeNull();
+        });
+
+        it("shows SignInPage to guests", () => {
+            auth.value = kinds.guest;
+            setup("/staff");
+            expect(screen.getByText("SignInPage")).toBeVisible();
+            expect(screen.queryByText("Staff")).toBeNull();
+        });
+
+        it("denies plain instructors, unconfirmed programmers, Camps programmers, and supervisors without programmer role", () => {
+            const deniedCaps: AccountCapabilities[] = [
+                { accountId: "u", emailConfirmed: true, roles: [{ role: "instructor", programId: null, scopes: [] }], designations: [], staffLinked: false },
+                { accountId: "u", emailConfirmed: false, roles: [{ role: "programmer", programId: "00000000-0000-0000-0000-000000005001", scopes: [{ centreId: "c1" }] }], designations: [], staffLinked: true },
+                { accountId: "u", emailConfirmed: true, roles: [{ role: "programmer", programId: "00000000-0000-0000-0000-000000005002", scopes: [{ centreId: "c1" }] }], designations: [], staffLinked: true },
+                { accountId: "u", emailConfirmed: true, roles: [{ role: "instructor", programId: null, scopes: [] }], designations: [{ programId: "00000000-0000-0000-0000-000000005001" }], staffLinked: true },
+            ];
+            for (const capabilities of deniedCaps) {
+                auth.value = { ...kinds.partTime, capabilities };
+                const { unmount } = setup("/staff");
+                expect(screen.getByText("Staff management is unavailable for this account.")).toBeVisible();
+                expect(screen.queryByText("Staff")).toBeNull();
+                unmount();
+            }
+        });
+
+        it("allows confirmed central_admin and scoped Swimming programmer", () => {
+            const allowedCaps: AccountCapabilities[] = [
+                { accountId: "u", emailConfirmed: true, roles: [{ role: "central_admin", programId: null, scopes: [] }], designations: [], staffLinked: false },
+                { accountId: "u", emailConfirmed: true, roles: [{ role: "programmer", programId: "00000000-0000-0000-0000-000000005001", scopes: [{ centreId: "c1" }] }], designations: [], staffLinked: true },
+            ];
+            for (const capabilities of allowedCaps) {
+                auth.value = { ...kinds.fullTime, capabilities };
+                const { unmount } = setup("/staff");
+                expect(screen.getByText("Staff")).toBeVisible();
+                unmount();
+            }
+        });
     });
 });
