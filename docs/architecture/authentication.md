@@ -16,7 +16,7 @@ Under [D11](decisions.md#q6-database-strategy), only accounts and verified staff
 
 ## What the review establishes
 
-At `69061f9`, 12 focused frontend tests and 21 Go service and handler tests passed with local fixtures. The disposable PostgreSQL permissions and rollback suite also passed. They cover [background refresh](../../frontend/src/lib/authClient.test.ts), [provider outages](../../backend/internal/http/handlers/auth_outage_test.go), [sign-out](../../backend/internal/http/handlers/auth_test.go) and [recovery](../../backend/internal/http/handlers/recovery_test.go). The review did not inspect production. NIST and [OWASP ASVS 5.0](https://owasp.org/www-project-application-security-verification-standard/) provide benchmarks for [Q7](decisions.md#q7-identity-and-sign-in-policy). City requirements still need confirmation.
+At `69061f9`, 12 focused frontend tests and 21 Go service and handler tests passed with local fixtures. The disposable PostgreSQL permissions and rollback suite also passed. They cover [background refresh](../../frontend/src/lib/auth/authClient.test.ts), [provider outages](../../backend/internal/http/handlers/auth_outage_test.go), [sign-out](../../backend/internal/http/handlers/auth_test.go) and [recovery](../../backend/internal/http/handlers/recovery_test.go). The review did not inspect production. NIST and [OWASP ASVS 5.0](https://owasp.org/www-project-application-security-verification-standard/) provide benchmarks for [Q7](decisions.md#q7-identity-and-sign-in-policy). City requirements still need confirmation.
 
 **Before a future rollout, verify the hosted configuration.** The local branch uses isolated fixtures and records hosted settings as unverified. Check registration against D12. Record confirmation requirements, password rules, enabled factors, token and session lifetimes, rate limits, reset templates and allowed redirects. Compare deployed database policies with the SQL in this repository. Keep secrets out of the record.
 
@@ -24,7 +24,7 @@ At `69061f9`, 12 focused frontend tests and 21 Go service and handler tests pass
 
 The [sign-in form](../../frontend/src/shared/pages/SignIn/SignIn.component.tsx) offers email and password registration and sign-in. [Go](../../backend/internal/http/handlers/auth.go) sends credentials to Supabase and returns user and expiry details to JavaScript. The [authentication service](../../backend/internal/services/auth/service.go) checks the user with Supabase and can refresh the session. It sets HttpOnly, SameSite=Lax cookies, with Secure conditional on HTTPS detection.
 
-The refresh cookie gets another 30 days when reissued. An [open tab](../../frontend/src/lib/authClient.ts) schedules a session check after access expiry, even if the user walked away. [Supabase inactivity](https://supabase.com/docs/guides/auth/sessions) measures time between refreshes. An unattended tab can therefore keep a session alive.
+The refresh cookie gets another 30 days when reissued. An [open tab](../../frontend/src/lib/auth/authClient.ts) schedules a session check after access expiry, even if the user walked away. [Supabase inactivity](https://supabase.com/docs/guides/auth/sessions) measures time between refreshes. An unattended tab can therefore keep a session alive.
 
 | Risk | Proposed change and acceptance check |
 | --- | --- |

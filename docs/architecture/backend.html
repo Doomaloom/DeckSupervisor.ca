@@ -103,9 +103,9 @@
 </tbody>
 </table>
 </div><p>The <a href="../../fly.toml">Fly configuration</a> enables suspension. <a href="https://fly.io/legal/security-questionnaire/">Fly documents encrypted snapshots of suspended memory</a>. This matters when setting retention rules for temporary rooms. The application cannot infer a precise physical deletion time from a room's expiry timer.</p>
-<p>One exception to the usual user-scoped database calls is <a href="../../backend/internal/http/handlers/app_data.go">session creation</a>. Go identifies the creator and checks membership or ownership for a selected Team before using a privileged database client. That check matters because <a href="https://supabase.com/docs/guides/database/postgres/row-level-security#bypassing-row-level-security">service-role requests can bypass RLS</a>.</p>
+<p>One exception to the usual user-scoped database calls is <a href="../../backend/internal/http/handlers/sessions.go#L143">session creation</a>. Go identifies the creator and checks membership or ownership for a selected Team before using a privileged database client. That check matters because <a href="https://supabase.com/docs/guides/database/postgres/row-level-security#bypassing-row-level-security">service-role requests can bypass RLS</a>.</p>
 <h2 id="registration-and-role-changes">Registration and role changes<a class="anchor" href="#registration-and-role-changes" aria-label="Link to Registration and role changes">#</a></h2>
-<p>Today <a href="../../backend/supabase_tables.sql#L8">profiles</a> default to <code>part_time</code>. The <a href="../../backend/internal/http/handlers/app_data.go#L91-L129">account response</a> sets both workflow flags for both employment types. Those flags describe available screens. They cannot establish who appointed a supervisor or where a programmer works.</p>
+<p>Today <a href="../../backend/supabase_tables.sql#L8">profiles</a> default to <code>part_time</code>. The <a href="../../backend/internal/http/handlers/account.go#L13">account response</a> sets both workflow flags for both employment types. Those flags describe available screens. They cannot establish who appointed a supervisor or where a programmer works.</p>
 <p><strong>Contract for D12–D15.</strong> Apply these rules when the new staffing and identity services replace the old Team model.</p>
 <ol>
 <li><strong>Register.</strong> Provision Instructor once per account, including on a retry. Keep employment, roles, staff IDs and management assignments outside the <a href="https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html">editable profile fields</a>. A person's preferred location confers no authority.</li>
@@ -132,7 +132,7 @@
 <tbody>
 <tr>
 <td data-label="Action">Count report cards</td>
-<td data-label="Data exchanged and behaviour to preserve">Replace <a href="../../frontend/src/lib/reportCardSync.ts">booked student rows</a> with counts by instructor and session context. Apply saved schematic assignments, exclude the waitlist and block replacement if anyone lacks an instructor. Validate scope and counts together. An empty class and an incomplete assignment need different responses.</td>
+<td data-label="Data exchanged and behaviour to preserve">Replace <a href="../../frontend/src/lib/api/reportCardSync.ts">booked student rows</a> with counts by instructor and session context. Apply saved schematic assignments, exclude the waitlist and block replacement if anyone lacks an instructor. Validate scope and counts together. An empty class and an incomplete assignment need different responses.</td>
 </tr>
 <tr>
 <td data-label="Action">Queue print changes</td>
@@ -155,7 +155,7 @@
 </div><p>For each action, the API should <a href="https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html#validate-the-permissions-on-every-request">check access on every request</a>, reject fields outside the contract and scope writes to the authorized session. With counts and hashes alone, Go cannot independently recount students or recompute changes. Compare both implementations on synthetic rosters before accepting that tradeoff.</p>
 <h2 id="proposed-access-and-recovery-checks">Proposed access and recovery checks<a class="anchor" href="#proposed-access-and-recovery-checks" aria-label="Link to Proposed access and recovery checks">#</a></h2>
 <h3 id="two-sessions-on-the-same-weekday">Two sessions on the same weekday<a class="anchor" href="#two-sessions-on-the-same-weekday" aria-label="Link to Two sessions on the same weekday">#</a></h3>
-<p>The <a href="../../backend/internal/http/handlers/app_data.go#L533">current totals update</a> clears a group of rows by author, term label, weekday and Team before saving counts. The <a href="../../backend/supabase_tables.sql">unique index</a> adds instructor name. Neither includes the session ID.</p>
+<p>The <a href="../../backend/internal/http/handlers/report_cards.go#L38">current totals update</a> clears a group of rows by author, term label, weekday and Team before saving counts. The <a href="../../backend/supabase_tables.sql">unique index</a> adds instructor name. Neither includes the session ID.</p>
 <p>In an isolated PostgreSQL trial using the <a href="../../backend/tests/rls_bootstrap.sql">repository fixtures</a>, Saturday lessons at 09:00 and 13:00 were distinct sessions. The two counts below shared a term, author, Team and instructor.</p>
 <div class="table-wrap"><table>
 <thead>
