@@ -41,6 +41,7 @@ frontend/.vite/
 frontend/.cache/
 
 backend/bin/
+/backend/server
 backend/tmp/
 
 old_app/node_modules/

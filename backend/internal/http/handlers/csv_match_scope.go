@@ -8,65 +8,7 @@ import (
 
 	"cob-aquatics/internal/csvmatch"
 	supabasesvc "cob-aquatics/internal/services/supabase"
-	"cob-aquatics/tasks"
 )
-
-func (h *API) CSVSessionCandidates(w http.ResponseWriter, r *http.Request) {
-	client, err := h.clients.FromRequest(r)
-	if err != nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-
-	profile, err := loadOrCreateProfile(r, client)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	file, _, err := r.FormFile("csv_file")
-	if err != nil {
-		http.Error(w, "No file uploaded", http.StatusBadRequest)
-		return
-	}
-	defer file.Close()
-
-	extracted, err := tasks.ExtractClassesFromCSV(file)
-	if err != nil {
-		http.Error(w, "Error extracting classes from CSV", http.StatusBadRequest)
-		return
-	}
-
-	termSeason := strings.TrimSpace(r.FormValue("termSeason"))
-	termYear := 0
-	if rawYear := strings.TrimSpace(r.FormValue("termYear")); rawYear != "" {
-		if parsedYear, parseErr := strconv.Atoi(rawYear); parseErr == nil && parsedYear > 0 {
-			termYear = parsedYear
-		}
-	}
-
-	if profile.AccountType == "full_time" {
-		if strings.TrimSpace(r.FormValue("teamId")) == "" {
-			http.Error(w, "Missing team id", http.StatusBadRequest)
-			return
-		}
-		if termSeason != "" && termYear > 0 {
-			extracted = csvmatch.FilterClassesByTerm(extracted, termSeason, termYear)
-		}
-	}
-
-	scopeSessions, err := loadCSVMatchScopeSessions(r, client, profile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	candidates := csvmatch.BuildCandidates(extracted.Sessions, scopeSessions, profile.ID)
-	writeJSON(w, map[string]any{
-		"sessions":         candidates,
-		"classesBySession": extracted.ClassesBySession,
-	})
-}
 
 func loadCSVMatchScopeSessions(r *http.Request, client *supabasesvc.Client, profile *profileRow) ([]sessionRow, error) {
 	if profile.AccountType == "full_time" {
