@@ -1,5 +1,5 @@
 import { EmptyState, PageShell } from "../../../general-components";
-import { ExportSession } from "./ExportSession/ExportSession.component";
+import { PrivateExport } from "./PrivateExport";
 
 import { Link } from "react-router-dom";
 
@@ -27,16 +27,5 @@ export default function DeviceExportPage() {
             </PageShell>
         );
     }
-    const { scope, sessionId, session, isGuest, generation, userId } = viewModel;
-    return (
-        <ExportSession
-            key={`${generation}:${scope}:${sessionId}`}
-            session={session}
-            isGuest={isGuest}
-            scope={scope}
-            generation={generation}
-            userId={userId}
-        />
-    );
+    return <PrivateExport key={`${viewModel.generation}:${viewModel.scope}:${viewModel.sessionId}`} sessionId={viewModel.sessionId} />;
 }
-
