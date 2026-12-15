@@ -123,6 +123,8 @@ function useSessionState() {
         } else sessionStorage.removeItem(`instructor-session:${user!.id}`);
     }, [sessionId, user!.id, sessionsLoading, sessionError]);
 
+    const session = sessions.find((item) => item.id === sessionId);
+    const selectedDeadline = session?.windowEnd;
     useEffect(() => {
         let active = true;
         setClasses([]);
@@ -133,7 +135,8 @@ function useSessionState() {
         }
         setClassesLoading(true);
         reads.classes(sessionId, accessRevision).then((list) => {
-            if (active && currentAccessRevision.current === accessRevision) {
+            const expired = selectedDeadline && Date.now() >= Date.parse(selectedDeadline);
+            if (active && currentAccessRevision.current === accessRevision && !expired) {
                 setClasses(list);
                 setClassesForSession(sessionId);
                 setClassesLoading(false);
@@ -149,7 +152,7 @@ function useSessionState() {
         return () => {
             active = false;
         };
-    }, [sessionId, sessionsLoading, sessionError, accessRevision, reads.key]);
+    }, [sessionId, sessionsLoading, sessionError, accessRevision, reads.key, selectedDeadline]);
 
     function selectSession(id: string) {
         if (id === sessionId || !sessions.some((s) => s.id === id)) return;
@@ -173,7 +176,7 @@ function useSessionState() {
         error: sessionError || classError,
         selectSession,
         refresh: () => setRetry((v) => v + 1),
-        session: sessions.find((s) => s.id === sessionId),
+        session,
     };
 }
 

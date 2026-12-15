@@ -1189,6 +1189,7 @@ function CoverageWorkspace({
         };
     }, [isSupervisor, isInstructor, userId, detailTick]);
 
+    const selectedDeadline = sessions.find((session) => session.id === selectedSessionId)?.windowEnd;
     useEffect(() => {
         if (!selectedSessionId || sessionsTick !== detailTick) {
             setSessionDetail(undefined);
@@ -1204,7 +1205,8 @@ function CoverageWorkspace({
         coverageApi
             .sessionShifts(selectedSessionId)
             .then((res) => {
-                if (!active || accessEpoch.current !== epoch) return;
+                const expired = selectedDeadline && Date.now() >= Date.parse(selectedDeadline);
+                if (!active || accessEpoch.current !== epoch || expired) return;
                 setSessionDetail(res);
             })
             .catch((err) => {
@@ -1219,7 +1221,7 @@ function CoverageWorkspace({
         return () => {
             active = false;
         };
-    }, [selectedSessionId, userId, detailTick, sessionsTick]);
+    }, [selectedSessionId, userId, detailTick, sessionsTick, selectedDeadline]);
 
     const loadHistory = useCallback(
         async (isStillActive: () => boolean) => {
