@@ -75,6 +75,7 @@ func (s *server) register(r *mux.Router) {
 	s.registerRosters(r)
 	s.registerShortLived(r)
 	s.registerSchematics(r)
+	s.registerLessonPlans(r)
 	s.registerPlanner(r)
 	add("/api/staff/link", "GET", s.staffLink)
 	add("/api/accounts/lookup", "GET", s.lookup)
