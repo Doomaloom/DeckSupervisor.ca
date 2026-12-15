@@ -26,13 +26,22 @@ try {
     if (await page.getByLabel('Curriculum level', {exact:true}).count()) await page.getByLabel('Curriculum level', {exact:true}).selectOption('Splash1');
     await page.getByLabel('Skill 1', {exact:true}).selectOption({index:1});
     await page.getByLabel('Custom activity for row 1', {exact:true}).click();
-    const saved = page.waitForResponse(r => r.url().includes('/plans/') && r.request().method()==='PUT' && r.status()===200);
+    const saved = page.waitForResponse(r => r.url().includes('/plans/') && r.request().method()==='PUT' && r.status()===200 && r.request().postData()?.includes('Synthetic float drill'));
     await page.getByLabel('Activity / drill 1', {exact:true}).fill('Synthetic float drill');
     await saved;
     await page.reload();
     await page.getByLabel('Activity / drill 1', {exact:true}).waitFor();
     assert.equal(await page.getByLabel('Activity / drill 1', {exact:true}).inputValue(), 'Synthetic float drill');
     assert.equal(psql(`select count(*) from public.lesson_plans where class_id='${classId}' and rows::text like '%Synthetic float drill%'`), '1');
+    // The documented direct API supports body revisions and rejects stale writes.
+    const direct = await page.evaluate(async path => {
+        const read = await fetch(path, { credentials: 'include' }).then(r => r.json());
+        const stale = await fetch(path, { method: 'PUT', credentials: 'include', headers: {'Content-Type':'application/json'}, body: JSON.stringify({rows: [], expected_revision: 0}) });
+        return { read, stale: stale.status };
+    }, path);
+    assert.ok(Array.isArray(direct.read.rows));
+    assert.ok(direct.read.revision > 0);
+    assert.equal(direct.stale, 409);
     // Insert a real library activity and ensure its structured kind survives reload.
     await page.getByLabel('Browse library for row 1', {exact:true}).click();
     const library = page.getByRole('dialog', {name:'Activity Library'});

@@ -48,8 +48,9 @@ func (s *server) lessonPlan(w http.ResponseWriter, r *http.Request) {
 	rpc := "read_lesson_plan"
 	if r.Method == http.MethodPut {
 		var body struct {
-			Rows            []lessonplan.Row `json:"rows"`
-			CurriculumLevel *string          `json:"curriculum_level"`
+			Rows             []lessonplan.Row `json:"rows"`
+			CurriculumLevel  *string          `json:"curriculum_level"`
+			ExpectedRevision *int             `json:"expected_revision"`
 		}
 		if !decodeLimit(w, r, &body, false, 3<<20) {
 			return
@@ -64,8 +65,19 @@ func (s *server) lessonPlan(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		revision, err := strconv.Atoi(r.Header.Get("X-Lesson-Plan-Revision"))
-		if err != nil || revision < 0 {
+		revision := -1
+		if body.ExpectedRevision != nil {
+			revision = *body.ExpectedRevision
+		}
+		if raw := r.Header.Get("X-Lesson-Plan-Revision"); raw != "" {
+			header, err := strconv.Atoi(raw)
+			if err != nil || (body.ExpectedRevision != nil && header != revision) {
+				fail(w, authz.ErrInvalid)
+				return
+			}
+			revision = header
+		}
+		if revision < 0 {
 			fail(w, authz.ErrInvalid)
 			return
 		}
@@ -93,7 +105,16 @@ func (s *server) lessonPlan(w http.ResponseWriter, r *http.Request) {
 	if len(plan) == 0 || string(plan) == "null" {
 		plan = json.RawMessage("null")
 	}
-	ok(w, http.StatusOK, map[string]any{"plan": plan, "revision": func() int {
+	var rows json.RawMessage
+	var decoded struct {
+		Rows json.RawMessage `json:"rows"`
+	}
+	_ = json.Unmarshal(plan, &decoded)
+	rows = decoded.Rows
+	if len(rows) == 0 {
+		rows = json.RawMessage("[]")
+	}
+	ok(w, http.StatusOK, map[string]any{"plan": plan, "rows": rows, "revision": func() int {
 		var p struct {
 			Revision int `json:"revision"`
 		}
