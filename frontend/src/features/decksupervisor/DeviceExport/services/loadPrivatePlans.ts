@@ -18,6 +18,7 @@ export async function loadPrivatePlans(sessionId: string, instructorId: string, 
                 return { skill: row.skill, activity: row.activity, location: row.location, duration: row.duration,
                     ...(row.equipment ? { equipment: row.equipment } : {}),
                     ...(row.activities ? { activities: row.activities.map(a => ({ kind: a.kind, text: a.text })) } : {}),
+                    ...(row.workout ? { workout: { version: row.workout.version, title: row.workout.title, sections: Object.fromEntries((['warmUp', 'mainSet', 'coolDown'] as const).map(section => [section, row.workout!.sections[section].map(set => ({ repetitions: set.repetitions, distance: set.distance, activity: set.activity, notes: set.notes, ...(set.timing ? { timing: { kind: set.timing.kind, seconds: set.timing.seconds } } : {}) }))])) } } : {}),
                     ...(skill ? { skillId: skill.id } : {}) };
             }) };
         }));
