@@ -9,7 +9,7 @@ vi.mock('../../../lib/api/results', () => ({ fetchResultRegistry: mocks.registry
 vi.mock('../../../shared/rosters/privateRoster', () => ({ loadRostersFromWorkspace: mocks.roster }));
 beforeEach(() => {
  mocks.plan.mockReset().mockResolvedValue({plan:{curriculum_level:null,rows:[{skill:'Float',activity:'Practice',location:'Pool',duration:5}]}});
- mocks.current.mockResolvedValue({ instructors: [{id:'teacher', display_name:'Pat', active:true}], pools: [], classes: [{id:'class', code:'101', level:'Swimmer 1', start_time:'09:00', session_instructor_id:'teacher', active:true}] });
+ mocks.current.mockResolvedValue({ instructors: [{id:'teacher', display_name:'Pat', active:true}], pools: [], classes: [{id:'class', code:'101', level:'Swimmer 1', start_time:'09:00:00', session_instructor_id:'teacher', active:true}] });
  mocks.registry.mockResolvedValue({schemaVersion:1,sessionId:'session',datasetId:'dataset',courses:[{classId:'class',sourceId:'course',instructorId:'teacher',lessonDates:['2026-09-01'],swimmers:[{sourceId:'swimmer',enrollmentId:'enrolment',matchKey:'opaque'}]}]});
  mocks.roster.mockResolvedValue({ students: [{class_id:'class',enrolment_id:'enrolment',name:'Private Name',level:'Swimmer 1',phone:'private contact'}] });
 });
