@@ -448,8 +448,7 @@ describe("unmount and switching with a dirty draft", () => {
         expect(puts()).toHaveLength(0);
     });
 
-    // characterization: current behaviour, see report
-    it("without a remount, a save from the OLD class that settles after the switch is applied to the NEW class: it marks c1's content as saved, so c2 looks dirty and is written unprompted", async () => {
+    it("ignores an old class save that settles after switching classes", async () => {
         mount(false);
         await ready();
         await edit({ duration: 10 });
@@ -462,9 +461,8 @@ describe("unmount and switching with a dirty draft", () => {
         expect(puts()).toHaveLength(1);
         await respond(1, json(planBody("c1")));
         await tick(100);
-        expect(puts()).toHaveLength(2);
-        expect(puts()[1].url).toContain("/classes/c2/");
-        expect(JSON.parse(String(puts()[1].init?.body)).rows[0].activity).toBe("Other class");
+        expect(puts()).toHaveLength(1);
+        expect(logic.rows[0].activity).toBe("Other class");
     });
 
     it("the production component keys the editor by session:class:week; keyed, the same sequence writes nothing to c2", async () => {
