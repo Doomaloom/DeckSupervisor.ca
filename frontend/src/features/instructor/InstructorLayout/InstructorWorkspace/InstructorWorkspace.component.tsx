@@ -1,11 +1,13 @@
 import { ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
 import { type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { usePrivateWorkspace } from "../../../../app/PrivateWorkspaceContext";
 import { Card, PageShell } from "../../../../general-components";
 import { sessionLabel } from "../../session/useInstructorClasses";
 import { useInstructorWorkspaceLogic } from "./InstructorWorkspace.logic";
 
 export function InstructorWorkspace(props: { children: ReactNode }) {
+    const workspace = usePrivateWorkspace();
     const viewModel = useInstructorWorkspaceLogic(props);
     const {
         state,
@@ -198,6 +200,9 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                     "Discard unsaved lesson plan changes and log out?",
                                 )
                             ) return;
+                            if (workspace.prepareSignOut().pendingEditsRetained && !window.confirm(
+                                "Signing out clears locally stored names. Pending edits remain encrypted for up to 24 hours and must be reviewed before saving. Continue?",
+                            )) return;
                             setMenuOpen(false);
                             await signOut();
                             navigate("/sign-in");
