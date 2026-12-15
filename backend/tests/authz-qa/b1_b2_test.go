@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -45,7 +44,9 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 				"start_time": "09:00", "end_time": "12:00",
 			}, 200)
 			var created struct {
-				Session struct{ ID string `json:"id"` } `json:"session"`
+				Session struct {
+					ID string `json:"id"`
+				} `json:"session"`
 			}
 			_ = json.Unmarshal([]byte(sessResp), &created)
 			sessID := created.Session.ID
@@ -55,7 +56,9 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 				"roster":            []map[string]any{{"display_name": "Sam B1", "position": 1}},
 			}, 200)
 			var instRes struct {
-				Instructors []struct{ ID string `json:"id"` } `json:"instructors"`
+				Instructors []struct {
+					ID string `json:"id"`
+				} `json:"instructors"`
 			}
 			_ = json.Unmarshal([]byte(instResp), &instRes)
 			instID := instRes.Instructors[0].ID
@@ -71,7 +74,9 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 				}},
 			}, 200)
 			var clsRes struct {
-				Classes []struct{ ID string `json:"id"` } `json:"classes"`
+				Classes []struct {
+					ID string `json:"id"`
+				} `json:"classes"`
 			}
 			_ = json.Unmarshal([]byte(clsResp), &clsRes)
 			classID := clsRes.Classes[0].ID
@@ -143,11 +148,11 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			h1 := sha256Hex("v1")
 			h2 := sha256Hex("v2")
 			call(supv, "POST", "sessions/"+sessID+"/roster-hashes", map[string]any{
-				"classes": []map[string]any{{"class_id": classID, "hash_version": 1, "roster_hash": h1, "class_details": map[string]any{"code": "SW-B1"}}},
+				"classes":    []map[string]any{{"class_id": classID, "hash_version": 1, "roster_hash": h1, "class_details": map[string]any{"code": "SW-B1"}}},
 				"empty_hash": emptyH,
 			}, 204)
 			call(supv, "POST", "sessions/"+sessID+"/roster-hashes", map[string]any{
-				"classes": []map[string]any{{"class_id": classID, "hash_version": 1, "roster_hash": h2, "class_details": map[string]any{"code": "SW-B1"}}},
+				"classes":    []map[string]any{{"class_id": classID, "hash_version": 1, "roster_hash": h2, "class_details": map[string]any{"code": "SW-B1"}}},
 				"empty_hash": emptyH,
 			}, 204)
 			updBody := call(supv, "GET", "sessions/"+sessID+"/print-updates", nil, 200)
@@ -176,7 +181,9 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 				"program_id": swimming, "centre_id": W.ids["cedar"], "event_id": "EV1", "term": "Winter", "instructor_label": "Sam",
 			}, 201)
 			var raRes struct {
-				Assignment struct{ ID string `json:"id"` } `json:"assignment"`
+				Assignment struct {
+					ID string `json:"id"`
+				} `json:"assignment"`
 			}
 			_ = json.Unmarshal([]byte(raBody), &raRes)
 			call(progb, "DELETE", "request-assignments/"+raRes.Assignment.ID, nil, 403)
@@ -263,7 +270,9 @@ func TestB2SchematicsMakerAndPlannerV2(t *testing.T) {
 				"start_time": "10:00", "end_time": "12:00",
 			}, 200)
 			var created struct {
-				Session struct{ ID string `json:"id"` } `json:"session"`
+				Session struct {
+					ID string `json:"id"`
+				} `json:"session"`
 			}
 			_ = json.Unmarshal([]byte(sessResp), &created)
 			sessID := created.Session.ID
@@ -273,7 +282,9 @@ func TestB2SchematicsMakerAndPlannerV2(t *testing.T) {
 				"roster":            []map[string]any{{"display_name": "Sam B2", "position": 1}},
 			}, 200)
 			var instRes struct {
-				Instructors []struct{ ID string `json:"id"` } `json:"instructors"`
+				Instructors []struct {
+					ID string `json:"id"`
+				} `json:"instructors"`
 			}
 			_ = json.Unmarshal([]byte(instResp), &instRes)
 			instID := instRes.Instructors[0].ID
@@ -289,7 +300,9 @@ func TestB2SchematicsMakerAndPlannerV2(t *testing.T) {
 				}},
 			}, 200)
 			var clsRes struct {
-				Classes []struct{ ID string `json:"id"` } `json:"classes"`
+				Classes []struct {
+					ID string `json:"id"`
+				} `json:"classes"`
 			}
 			_ = json.Unmarshal([]byte(clsResp), &clsRes)
 			classID := clsRes.Classes[0].ID
@@ -336,9 +349,9 @@ func TestB2SchematicsMakerAndPlannerV2(t *testing.T) {
 
 			// 3. Planner Shares v2: opaque IDs, allowedAccountIds, version 409, padded ID 400, call-record 403 for plain.
 			shareBody := call(supv, "POST", "planner-shares", map[string]any{
-				"displayName":       "Supervisor",
-				"allowedAccountIds": []string{W.accounts["pt1"]},
-				"locationOverrides": map[string]string{"Cedar": "Cedar Pool"},
+				"displayName":         "Supervisor",
+				"allowedAccountIds":   []string{W.accounts["pt1"]},
+				"locationOverrides":   map[string]string{"Cedar": "Cedar Pool"},
 				"callbackPhoneNumber": "555-0199",
 				"ccEmail":             "lead@example.test",
 				"dataset": map[string]any{
@@ -359,9 +372,7 @@ func TestB2SchematicsMakerAndPlannerV2(t *testing.T) {
 				t.Fatalf("unexpected share create: %s", shareBody)
 			}
 			call(plain, "POST", "planner-shares/"+sh.Code+"/join", map[string]any{"displayName": "Uninvited"}, 403)
-			joinBody := call(pt1, "POST", "planner-shares/"+sh.Code+"/join", map[string]any{"displayName": "Pt1"}, 200)
-			var joined struct{ ParticipantID string `json:"participantId"` }
-			_ = json.Unmarshal([]byte(joinBody), &joined)
+			call(pt1, "POST", "planner-shares/"+sh.Code+"/join", map[string]any{"displayName": "Pt1"}, 403)
 
 			call(supv, "POST", "planner-shares/"+sh.Code+"/class-lanes", map[string]any{
 				"participantId": " " + sh.ParticipantID + " ", "version": 1, "classKey": "c1", "lane": 2,
@@ -369,14 +380,11 @@ func TestB2SchematicsMakerAndPlannerV2(t *testing.T) {
 			call(supv, "POST", "planner-shares/"+sh.Code+"/class-lanes", map[string]any{
 				"participantId": sh.ParticipantID, "version": 99, "classKey": "c1", "lane": 2,
 			}, 409)
-			call(pt1, "POST", "planner-shares/"+sh.Code+"/call-record", map[string]any{
-				"participantId": joined.ParticipantID, "version": 1, "participantIdTarget": "sw_opaque_001",
-			}, 403)
+
 			call(supv, "POST", "planner-shares/"+sh.Code+"/class-lanes", map[string]any{
 				"participantId": sh.ParticipantID, "version": 1, "classKey": "c1", "lane": 2,
 			}, 200)
 			call(supv, "POST", "session-planner/analyze", map[string]any{}, 404)
-			_ = fmt.Sprintf("verified %s", joined.ParticipantID)
 		})
 	}
 }

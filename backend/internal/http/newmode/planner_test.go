@@ -413,7 +413,10 @@ func TestPlannerJoinGetMutationsConflictAndLifecycle(t *testing.T) {
 	if w := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/save-state", `{"participantId":"`+joined.ParticipantID+`","version":7,"locationOverrides":{"Cedar":""}}`, "collab"); w.Code != http.StatusBadRequest {
 		t.Fatalf("save-state invalid locationOverrides = %d, want 400", w.Code)
 	}
-	ssw := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/save-state", `{"participantId":"`+joined.ParticipantID+`","version":7,"classStatuses":{"Mo|09:00|Swimmer1|Cedar":"pending_cancellation"}}`, "collab")
+	if denied := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/save-state", `{"participantId":"`+joined.ParticipantID+`","version":7,"classStatuses":{"Mo|09:00|Swimmer1|Cedar":"pending_cancellation"}}`, "collab"); denied.Code != http.StatusForbidden {
+		t.Fatalf("instructor mutation after restricted data = %d, want 403", denied.Code)
+	}
+	ssw := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/save-state", `{"participantId":"`+created.ParticipantID+`","version":7,"classStatuses":{"Mo|09:00|Swimmer1|Cedar":"pending_cancellation"}}`, "creator")
 	if ssw.Code != http.StatusOK || !strings.Contains(ssw.Body.String(), `"version":8`) || !strings.Contains(ssw.Body.String(), `"laneIndex":3`) || !strings.Contains(ssw.Body.String(), `"Cedar":"Cedar Pool"`) {
 		t.Fatalf("save-state = %d %s", ssw.Code, ssw.Body.String())
 	}
@@ -478,5 +481,62 @@ func TestPlannerJoinRateLimitAndRouterIsolation(t *testing.T) {
 	wLimited := doPlannerReq(h1.router, "POST", "/api/planner-shares/ZZZZZZ/join", `{}`, "stranger")
 	if wLimited.Code != http.StatusTooManyRequests {
 		t.Fatalf("join over limit = %d, want 429", wLimited.Code)
+	}
+}
+
+func TestPlannerCurrentAuthorityAndEmptyContactWrites(t *testing.T) {
+	h := mountPlannerServer(t)
+	create := doPlannerReq(h.router, "POST", "/api/planner-shares", `{"dataset":`+cleanPlannerDatasetJSON()+`,"allowedAccountIds":["`+plannerCollabID+`"],"callbackPhoneNumber":"","ccEmail":""}`, "creator")
+	if create.Code != http.StatusCreated {
+		t.Fatalf("clean create: %d %s", create.Code, create.Body.String())
+	}
+	var share struct {
+		Code          string `json:"code"`
+		ParticipantID string `json:"participantId"`
+	}
+	_ = json.Unmarshal(create.Body.Bytes(), &share)
+	join := doPlannerReq(h.router, "POST", "/api/planner-shares/"+share.Code+"/join", `{}`, "collab")
+	if join.Code != http.StatusOK {
+		t.Fatalf("clean join: %d %s", join.Code, join.Body.String())
+	}
+	var participant struct {
+		ParticipantID string `json:"participantId"`
+	}
+	_ = json.Unmarshal(join.Body.Bytes(), &participant)
+	path := "/api/planner-shares/" + share.Code
+	for _, patch := range []string{
+		`{"callbackPhoneNumber":""}`, `{"ccEmail":""}`, `{"details":{"callbackPhoneNumber":""}}`,
+	} {
+		body := `{"participantId":"` + participant.ParticipantID + `","version":1,` + patch[1:]
+		if w := doPlannerReq(h.router, "POST", path+"/details", body, "collab"); w.Code != http.StatusForbidden {
+			t.Fatalf("empty details %s: %d", patch, w.Code)
+		}
+	}
+	for _, patch := range []string{`{"callRecords":{}}`, `{"callbackPhoneNumber":""}`, `{"ccEmail":""}`, `{"dataset":{"participants":[{"id":"swimmer-a1","phone":""}]}}`, `{"dataset":{"callRecords":{}}}`} {
+		body := `{"participantId":"` + participant.ParticipantID + `","version":1,` + patch[1:]
+		if w := doPlannerReq(h.router, "POST", path+"/save-state", body, "collab"); w.Code != http.StatusForbidden {
+			t.Fatalf("empty save-state %s: %d", patch, w.Code)
+		}
+	}
+	elevated := `{"accountId":"` + plannerCreatorID + `","emailConfirmed":true,"roles":[{"role":"programmer","programId":"` + httpProgID + `","scopes":[{"centreId":"` + httpCentreID + `"}]}],"designations":[]}`
+	h.setCap(plannerCreatorID, elevated)
+	update := doPlannerReq(h.router, "POST", path+"/details", `{"participantId":"`+share.ParticipantID+`","version":1,"callbackPhoneNumber":"555-0100"}`, "creator")
+	if update.Code != http.StatusOK {
+		t.Fatalf("authorized write: %d %s", update.Code, update.Body.String())
+	}
+	for _, since := range []string{"", "&sinceVersion=2"} {
+		if w := doPlannerReq(h.router, "GET", path+"?participantId="+participant.ParticipantID+since, "", "collab"); w.Code != http.StatusForbidden {
+			t.Fatalf("restricted poll %q: %d", since, w.Code)
+		}
+	}
+	if w := doPlannerReq(h.router, "POST", path+"/join", `{}`, "collab"); w.Code != http.StatusForbidden {
+		t.Fatalf("restricted join: %d", w.Code)
+	}
+	if w := doPlannerReq(h.router, "POST", path+"/class-status", `{"participantId":"`+participant.ParticipantID+`","version":2,"classKey":"Mo|09:00|Swimmer1|Cedar","status":"cancelled"}`, "collab"); w.Code != http.StatusForbidden {
+		t.Fatalf("restricted mutation: %d", w.Code)
+	}
+	h.setCap(plannerCreatorID, `{"accountId":"`+plannerCreatorID+`","emailConfirmed":true,"roles":[{"role":"instructor","scopes":[]}],"designations":[]}`)
+	if w := doPlannerReq(h.router, "GET", path+"?participantId="+share.ParticipantID+"&sinceVersion=2", "", "creator"); w.Code != http.StatusForbidden {
+		t.Fatalf("revoked poll: %d", w.Code)
 	}
 }
