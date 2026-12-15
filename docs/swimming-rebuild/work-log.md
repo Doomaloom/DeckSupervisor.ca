@@ -595,3 +595,25 @@ journeys added `b4f715e`. A2a, A2b and B3 passed against `4e65556` with these sc
 Migration 0904 adds caller-specific coverage windows. The first 47-migration run found a fixture assuming a particular session was first. The corrected positive run passed 5,594 checks in 44 test files including upgrade and replay. Keep the fault-injection results separate from that rerun.
 
 All 393 deliberate fault checks, the concurrency checks and upgrades passed in the initial run. Its only failed file was the fixture above. A single uninterrupted full rerun after correcting the fixture remains outstanding. Final Go build, vet and tests passed, as did TypeScript, dependency checks and the frontend production build with a bundle size warning. Git ancestry and whitespace checks passed.
+
+## B1 and B2 integration, 15 December 2026
+
+The four worker branches were merged locally through `d2a9d2a`. Checkpoint `d9d1d18` preserved 42 modified files and three untracked test files from the interrupted integration. GPT-6.3 Astra reviewed the changes and GPT-6.1 Terra implemented fixes in separate worktrees.
+
+| Scope | Entry points and commits | Verification |
+| --- | --- | --- |
+| B1, modules 8–10 and 15 | Private workspace, CSV, Rosters, Requests and HandoffPanel. `b2f5464`, `fe1d291`, `63f0052` | Class-scoped handoff keys, matched classes, active scope checks on late imports and claims, local Team cache and guarded session recovery. A consumed handoff requires a new transfer if local saving fails. |
+| B2, modules 11–12 and 16–17 | Planner, Schematics, Full Timer tools and Print. `afe061c`, `61ac975`, `ff4503e`, `14b2cb3`, `a5d74af` | Current contact authority on reads and writes, including unchanged polls and explicit clears. Empty creation fields remain valid. Masterlists and Day 1 select authorized private session data or an in-memory roster matching Team and session. |
+| Browser and compatibility | `d0ad7c9`, `cad8e97`, `cfefdbb` | The schematic test waits for the active new-schema view. Planner assertions cover restricted reads and contact clears. Account scope accepts PostgreSQL UUID syntax without relaxing work or edit token validation. |
+
+The uninterrupted database rerun passed all 6,133 checks in 47 migrations and 44 test files, including fault injection, upgrades and replay. RLS rollback, device export and activity library checks passed. The three legacy browser journeys passed after the account-ID fix, including instructor links and tablet results after restart. New-schema Auth, A1, A2a, A2b and B3 passed during integration. Go build, vet and the uncached Go suite passed after the planner correction. These checks used disposable local services and synthetic records.
+
+The original B1 browser test opened Rosters without selecting a file. Testing a real synthetic CSV exposed two integration gaps. The shared Swimming session picker now follows the authorized selection in Manage Sessions and targets the same session for editing and archiving (`7983798`, `11a43f1`, `59f16ac`). Handoff lookup and preparation are invalidated when the account, session or lock state changes (`8e816d1`). First writes now request an authorized key directly (`1fe465d`). Missing keys and unauthorized releases both return 403, so waiting for 404 prevented first writes. Reads still require release. The live issuance function reuses existing keys without extending their expiry.
+
+### Integration result through d533c3a
+
+The lock render removes the private roster subtree immediately (`d4c9f7a`). The B1 journey (`972f620`, `4a7fbbf`) selected a real synthetic CSV in Chromium, confirmed enrolment registration, checked API URLs and bodies for the participant, phone and filename, and inspected a local masterlist PDF for the expected participant and phone. Returning to Rosters restored the name, locking removed it immediately and sign-out revoked keys. Ordinary masterlists no longer request an unused schematic (`7a9c27b`). Day 1 still requests the standalone schematic when its cover is disabled (`817a560`).
+
+The full frontend run at `d9e6eda` passed 3,064 tests in 294 files. Auth, A1, A2a, A2b and B3 passed again there. B2 passed with the masterlist change. After the Day 1 correction, 60 print tests, the expanded B1 journey, TypeScript, dependency checks and production build passed. The build retains a large-chunk warning. All three Terra branch tips are ancestors. No hosted operations were performed.
+
+Remaining work includes C1 and C2, D1 and D2, and M7. Verify new-schema schematic covers against the print reference in D1 because they still use the existing layout reader. The ordinary masterlist PDF test does not establish physical output or full print parity. Retain the broader four-import privacy sweep and cross-program acceptance checks for integrated verification. Keep rollout local until the synthetic identity-only cutover and rollback rehearsal and owner approval.
