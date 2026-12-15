@@ -323,10 +323,12 @@ select t_support.eq((
     -- M5-7 policy seal (0900)
     'app_private.definer_exposure_audit ','app_private.grants_audit ',
     'app_private.migration_order_check ','app_private.policy_audit ',
-    'public.coverage_duty_actions a','public.coverage_work a','public.my_session_coverage_windows a'
+    'public.coverage_duty_actions a','public.coverage_work a','public.my_session_coverage_windows a',
+    'public.read_lesson_plan a','public.write_lesson_plan a',
+    'public.read_result_roster a','public.replace_result_roster a','public.report_card_totals a','public.read_report_card_forms a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  298::bigint, 't01_catalog function count 298 including A1 and A2b functions');
+  304::bigint, 't01_catalog function count 304 including C1 and C2 functions');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

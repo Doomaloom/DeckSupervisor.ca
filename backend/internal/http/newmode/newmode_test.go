@@ -40,8 +40,8 @@ func TestDefaultModeInventoryUnchangedAndNewModeAdds(t *testing.T) {
 	}
 	nm := httpapi.NewRouterFor(handlers.NewAPI(handlers.Deps{Config: src(map[string]string{
 		"DATA_VERSION": "2", "ALLOWED_ORIGINS": "https://app.example.test", "SESSION_ENVELOPE_KEY": "cTdacjEhbVB4OUx3MyNUbjVWYjgmS2MySGQ0Rmc2SnM="})}))
-	if count(nm) != 156 {
-		t.Fatalf("new mode has %d pairs, want 100 + 56", count(nm))
+	if count(nm) != 159 {
+		t.Fatalf("new mode has %d pairs, want 100 + 59", count(nm))
 	}
 }
 
@@ -97,8 +97,8 @@ func TestEveryRouteIsClassified(t *testing.T) {
 			t.Errorf("newmode.Routes lists %s, which is not a route", tpl)
 		}
 	}
-	// 156 route pairs. PUT .../instructors and DELETE .../roster-edits/class share Replaced templates.
-	want := map[newmode.Mode]int{newmode.Replaced: 69, newmode.Added: 54, newmode.Retained: 18, newmode.Stub: 15}
+	// 156 route pairs, including both methods of the lesson-plan route.
+	want := map[newmode.Mode]int{newmode.Replaced: 72, newmode.Added: 57, newmode.Retained: 18, newmode.Stub: 12}
 	for m, n := range want {
 		if counts[m] != n {
 			t.Errorf("mode %d: %d pairs, want %d (%v)", m, counts[m], n, counts)

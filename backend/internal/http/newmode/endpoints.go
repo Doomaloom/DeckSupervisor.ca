@@ -51,6 +51,7 @@ func (s *server) register(r *mux.Router) {
 		"/api/sessions/{sessionId}/linkable-profiles":      s.retiredRoute,
 		"/api/session-shares/today":                        s.retiredRoute,
 		"/api/session-shares":                              s.retiredRoute,
+		"/api/report-cards/totals":                         s.reportCardTotals,
 		"/api/sessions/{sessionId}/result-identities":      s.resultsRegistry,
 		"/api/session-notes":                               s.sessionNoteCollection,
 		"/api/session-notes/{id}":                          s.sessionNoteByID,
@@ -76,6 +77,7 @@ func (s *server) register(r *mux.Router) {
 	s.registerRosters(r)
 	s.registerShortLived(r)
 	s.registerSchematics(r)
+	s.registerLessonPlans(r)
 	s.registerPlanner(r)
 	s.registerResults(r)
 	add("/api/staff/link", "GET", s.staffLink)
