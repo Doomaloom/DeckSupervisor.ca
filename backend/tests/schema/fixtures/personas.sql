@@ -47,7 +47,7 @@ begin
   -- Populate both readable form tables so a missing SELECT policy cannot
   -- pass simply because a test table is empty.
   insert into public.report_card_forms (program_id, form_version, pdf_ref, curriculum_version_id)
-  values (t_support.id('swimming'), 1, 'sha256:0123abcd', '00000000-0000-4000-8000-000000005102')
+  values (t_support.id('swimming'), 99, 'sha256:0123abcd', '00000000-0000-4000-8000-000000005102')
   returning id into v_form;
   insert into public.report_card_form_maps values
     (v_form, 'ParentandTot2', '{"level":"ParentandTot2","fields":{},"criteria":{}}');

@@ -6,25 +6,70 @@ const { supervisor, instructor } = await seedSwimmingStaff('c2');
 const outsider = await signUp('c2-outsider@example.test', 'Other', 'Instructor');
 const session = await createSwimmingSession(supervisor);
 await linkSwimmingClasses(supervisor, session, instructor, [{ code:'A', start_time:'09:00', end_time:'09:30' }]);
+await api(supervisor, `/api/sessions/${session.id}/shifts`, { method: 'POST', body: { dates: ['2040-01-07'] } });
 const classId = psql(`select id from public.classes where session_id = '${session.id}' and code = 'A'`);
+const curriculum = await api(instructor, '/api/curriculum/00000000-0000-0000-0000-000000005001?version=templates-b50c7f987e101b7e');
+assert.equal(curriculum.version, 'templates-b50c7f987e101b7e');
+assert.ok(curriculum.skills.length > 0);
 const path = `/api/instructor/sessions/${session.id}/classes/${classId}/plans/2040-01-07`;
 assert.equal((await outsider.client.request(path)).status, 403);
+const auth = await fetch('http://127.0.0.1:18086/auth/v1/token?grant_type=password', {method:'POST',headers:{'Content-Type':'application/json','apikey':process.env.QA_ANON_KEY},body:JSON.stringify({email:instructor.email,password:'Synthetic-test-only-42!'})}).then(r=>r.json());
+const probe = await fetch(`${process.env.QA_GATEWAY_URL}/rest/v1/rpc/read_lesson_plan`, {method:'POST',headers:{'Content-Type':'application/json','apikey':process.env.QA_ANON_KEY,authorization:`Bearer ${auth.access_token}`},body:JSON.stringify({p_session:session.id,p_class:classId,p_week:'2040-01-07'})});
+if (!probe.ok) throw new Error(`gateway plan read ${probe.status}: ${await probe.text()}`);
 const browser = await launchBrowser();
 try {
     const { context, page } = await signInViaUi(browser, instructor.email);
     await page.goto(`${VITE_URL}/instructor`);
     await page.getByRole('button', {name:/Winter 2040/}).first().click();
     await page.getByRole('link', {name:/Plan Swimmer 1/}).first().click();
-    await page.getByRole('button', {name:'Add activity', exact:true}).click();
+    try { await page.getByRole('button', {name:'Add activity', exact:true}).click({timeout:10000}); } catch (error) { console.error('PAGE:', (await page.locator('body').innerText()).slice(0,3000)); throw error; }
+    if (await page.getByLabel('Curriculum level', {exact:true}).count()) await page.getByLabel('Curriculum level', {exact:true}).selectOption('Splash1');
     await page.getByLabel('Skill 1', {exact:true}).selectOption({index:1});
     await page.getByLabel('Custom activity for row 1', {exact:true}).click();
-    const saved = page.waitForResponse(r => r.url().includes('/plans/') && r.request().method()==='PUT' && r.status()===200);
+    const saved = page.waitForResponse(r => r.url().includes('/plans/') && r.request().method()==='PUT' && r.status()===200 && r.request().postData()?.includes('Synthetic float drill'));
     await page.getByLabel('Activity / drill 1', {exact:true}).fill('Synthetic float drill');
     await saved;
     await page.reload();
     await page.getByLabel('Activity / drill 1', {exact:true}).waitFor();
     assert.equal(await page.getByLabel('Activity / drill 1', {exact:true}).inputValue(), 'Synthetic float drill');
     assert.equal(psql(`select count(*) from public.lesson_plans where class_id='${classId}' and rows::text like '%Synthetic float drill%'`), '1');
+    // The documented direct API supports body revisions and rejects stale writes.
+    const direct = await page.evaluate(async path => {
+        const read = await fetch(path, { credentials: 'include' }).then(r => r.json());
+        const stale = await fetch(path, { method: 'PUT', credentials: 'include', headers: {'Content-Type':'application/json'}, body: JSON.stringify({rows: [], expected_revision: 0}) });
+        return { read, stale: stale.status };
+    }, path);
+    assert.ok(Array.isArray(direct.read.rows));
+    assert.ok(direct.read.revision > 0);
+    assert.equal(direct.stale, 409);
+    // Insert a real library activity and ensure its structured kind survives reload.
+    await page.getByLabel('Browse library for row 1', {exact:true}).click();
+    const library = page.getByRole('dialog', {name:'Activity Library'});
+    await library.locator('details > summary').first().click();
+    const librarySave = page.waitForResponse(r => r.url().includes('/plans/') && r.request().method()==='PUT' && r.status()===200);
+    await library.getByRole('button', {name:/^Use /}).first().click();
+    await librarySave;
+    await page.reload();
+    await page.getByText('Library activity 2', {exact:true}).waitFor();
+    assert.equal(psql(`select count(*) from public.lesson_plans where class_id='${classId}' and rows::text like '%\"kind\": \"library\"%'`), '1');
+
+    // Build a structured workout from three shipped presets and persist it.
+    await page.getByLabel('Curriculum level', {exact:true}).selectOption('Splash6');
+    await page.getByRole('button', {name:'Add activity', exact:true}).click();
+    await page.getByLabel('Skill 2', {exact:true}).selectOption('Workout 300 m 15 sec. rests; 4 x 25m back crawl with 15 sec. rests;');
+    await page.getByLabel('Use custom workout for row 2', {exact:true}).click();
+    const workout = page.getByRole('dialog', {name:'Workout builder'});
+    await workout.getByLabel('Workout title').fill('Synthetic workout');
+    for (const section of ['warm-up', 'main set', 'cool-down']) {
+        await workout.getByLabel(`Choose ${section} preset`).selectOption({index:1});
+    }
+    const workoutSave = page.waitForResponse(r => r.url().includes('/plans/') && r.request().method()==='PUT' && r.status()===200 && r.request().postData()?.includes('Synthetic workout'));
+    await workout.getByRole('button', {name:'Use workout', exact:true}).click();
+    await workoutSave;
+    await page.reload();
+    await page.getByLabel('Workout summary 2').waitFor();
+    assert.match(await page.getByLabel('Workout summary 2').innerText(), /Synthetic workout/);
+    assert.equal(psql(`select count(*) from public.lesson_plans where class_id='${classId}' and rows::text like '%Synthetic workout%'`), '1');
     await context.close();
     console.log('PASS: standalone instructor saved and reloaded a lesson plan; outsider denied');
 } finally { await browser.close(); }

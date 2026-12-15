@@ -1,6 +1,7 @@
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
+import { getStorageScope } from "../../../../lib/storage/storageScope";
 import { fetchLessonPlan, type LessonRow, saveLessonPlan, } from "../../../../lib/serverApi";
 import { rowActivities, rowsForSave, planContent, withDefaultWorkout } from "./lessonRows";
 import { curriculumLevels, defaultWorkoutText, findCurriculumLevel, isWorkoutSkill, } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
@@ -47,6 +48,8 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
     const [retry, setRetry] = useState(0);
     const generation = useRef(0);
     const revision = useRef<number | undefined>(undefined);
+    const contextKey = JSON.stringify([sessionId, classId, week]);
+    const pending = useRef<{ key: string; dirty: boolean; content: string; error: string; discard: boolean; revision?: number; inflight?: Promise<number | undefined>; sent?: string } | null>(null);
     const persistableRows = useMemo(() => rowsForSave(rows), [rows]);
     const content = useMemo(() =>
         planContent(persistableRows, assignedLevel ? null : curriculumLevel || null),
@@ -55,16 +58,25 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
     const dirty = !loading && content !== savedContent;
     const latestContent = useRef(content);
     latestContent.current = content;
+    if (pending.current?.key === contextKey) {
+        pending.current.dirty = dirty;
+        pending.current.content = content;
+        pending.current.error = error;
+    }
     const blocker = useBlocker(dirty);
     useEffect(() => {
         if (blocker.state === "blocked") {
             if (window.confirm("Discard unsaved lesson plan changes?")) {
+                if (pending.current) pending.current.discard = true;
                 blocker.proceed();
             } else blocker.reset();
         }
     }, [blocker]);
     useEffect(() => {
         const currentGeneration = ++generation.current;
+        const ownerScope = getStorageScope();
+        const context = { key: contextKey, dirty: false, content: "", error: "", discard: false } as NonNullable<typeof pending.current>;
+        pending.current = context;
         let current = true;
         setSaving(false);
         setLoading(true);
@@ -74,6 +86,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
                 const loadedRows = (r.plan?.rows || []).map(withDefaultWorkout);
                 const loadedLevel = r.plan?.curriculum_level || "";
                 revision.current = r.revision ?? r.plan?.revision;
+                context.revision = revision.current;
                 setRows(loadedRows);
                 setCurriculumLevel(loadedLevel);
                 setSavedContent(planContent(rowsForSave(loadedRows), assignedLevel ? null : loadedLevel || null));
@@ -88,6 +101,18 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         });
         return () => {
             current = false;
+            if (getStorageScope() === ownerScope && !context.discard && context.dirty && !context.error && context.content !== context.sent) {
+                const snapshot = JSON.parse(context.content) as { rows: LessonRow[]; curriculum_level: string | null };
+                const flush = async () => {
+                    try {
+                        const expected = context.inflight ? await context.inflight : context.revision;
+                        if (getStorageScope() !== ownerScope) return;
+                        await saveLessonPlan(sessionId, classId, week, snapshot.rows, snapshot.curriculum_level,
+                            ...(expected === undefined ? [] : [expected]));
+                    } catch { /* Keep the originating context isolated; the server rejected or lost this write. */ }
+                };
+                void flush();
+            }
             if (generation.current === currentGeneration) generation.current++;
         };
     }, [sessionId, classId, week, retry, assignedLevel]);
@@ -119,16 +144,24 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
                     rows: LessonRow[];
                     curriculum_level: string | null;
                 };
-                const result = await saveLessonPlan(
+                const context = pending.current;
+                const operation = saveLessonPlan(
                     sessionId,
                     classId,
                     week,
                     snapshot.rows,
                     snapshot.curriculum_level,
-                    revision.current,
+                    ...(revision.current === undefined ? [] : [revision.current]),
                 );
+                if (context && context.key === contextKey) {
+                    context.sent = content;
+                    context.inflight = operation.then(result => result?.plan?.revision);
+                    void context.inflight.catch(() => {});
+                }
+                const result = await operation;
                 if (generation.current === saveGeneration) {
-                    revision.current = result.plan.revision;
+                    revision.current = result?.plan?.revision;
+                    if (context) context.revision = revision.current;
                     setSavedContent(content);
                     setMissing(false);
                 }
