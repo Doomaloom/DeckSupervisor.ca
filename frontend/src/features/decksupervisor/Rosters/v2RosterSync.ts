@@ -243,31 +243,42 @@ export async function loadRostersFromWorkspace(params: {
         return null;
     }
     const handles = await workspace.listRosterHandles();
-    const matching = handles.filter((h) => h.workId === sessionId);
-    if (matching.length === 0) {
-        return null;
-    }
     let latest: V2StoredRosterPayload | null = null;
-    for (const handle of matching) {
+    const byClass = new Map<string, V2StoredRosterPayload>();
+    for (const handle of handles) {
         try {
             const payload = await workspace.loadRoster<V2StoredRosterPayload>(handle);
-            if (!payload) continue;
+            if (!payload || payload.sessionId !== sessionId) continue;
             const resolvedStudents = Array.isArray(payload.students)
                 ? payload.students
                 : Array.isArray(payload.classes)
                 ? handoffClassesToStudents(payload.classes)
                 : null;
-            if (
-                resolvedStudents &&
-                (!latest || (payload.updatedAt ?? 0) >= (latest.updatedAt ?? 0))
-            ) {
-                latest = { ...payload, students: resolvedStudents };
+            if (!resolvedStudents) continue;
+            const normalized = { ...payload, students: resolvedStudents };
+            if (handle.workId === sessionId) {
+                if (!latest || (payload.updatedAt ?? 0) >= (latest.updatedAt ?? 0)) latest = normalized;
+            } else {
+                const previous = byClass.get(handle.workId);
+                if (!previous || (payload.updatedAt ?? 0) >= (previous.updatedAt ?? 0)) byClass.set(handle.workId, normalized);
             }
         } catch {
-            // Skip unreadable or revoked handles cleanly
+            // Revoked or unrelated class records are not readable.
         }
     }
-    return latest;
+    if (!latest && byClass.size === 0) return null;
+    const classes = [...byClass.values()];
+    const overridden = new Set(byClass.keys());
+    return {
+        sessionId,
+        updatedAt: Math.max(latest?.updatedAt ?? 0, ...classes.map((p) => p.updatedAt ?? 0)),
+        ...latest,
+        students: [
+            ...(latest?.students ?? []).filter((student) => !student.class_id || !overridden.has(student.class_id)),
+            ...classes.flatMap((p) => p.students),
+        ],
+        classes: [...(latest?.classes ?? []).filter((cls) => !overridden.has(cls.class_id)), ...classes.flatMap((p) => p.classes ?? [])],
+    };
 }
 
 export function applyV2LevelEditsToStudents(
