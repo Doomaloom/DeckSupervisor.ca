@@ -89,6 +89,19 @@ describe("prepare() and the state machine", () => {
         expect(await t.workspace.listHandles("roster")).toHaveLength(0);
     });
 
+    it("issues a key for a new write but never replaces a denied key while reading", async () => {
+        const b = new FakeBrowser();
+        const t = await b.openUnlocked();
+        const release = vi.spyOn(b.provider, "release").mockRejectedValue(new Error("denied"));
+        await t.workspace.putRoster(WORK_1, sampleRoster());
+        expect(b.provider.calls.create).toBe(1);
+        expect(release).not.toHaveBeenCalled();
+        t.workspace.lock();
+        await expect(t.workspace.unlock()).rejects.toBeTruthy();
+        expect(release).toHaveBeenCalled();
+        expect(b.provider.calls.create).toBe(1);
+    });
+
     it("an account scope without a key provider is refused at construction", () => {
         expect(() => new PrivateWorkspace({ scope: { kind: "account", accountId: ACCOUNT_A }, schemaEpoch: "e" })).toThrowError(expect.objectContaining({ code: "invalid-argument" }));
     });
