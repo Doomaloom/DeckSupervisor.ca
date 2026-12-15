@@ -53,6 +53,11 @@ export type LessonPlan = {
     updated_at: string;
     revision?: number;
 };
+export function fetchFreshLessonPlan(session: string, classId: string, week: string) {
+    return request<{ plan: LessonPlan | null; revision?: number }>(
+        `/api/instructor/sessions/${encodeURIComponent(session)}/classes/${encodeURIComponent(classId)}/plans/${encodeURIComponent(week)}`,
+    );
+}
 export function fetchLessonPlan(
     session: string,
     classId: string,
