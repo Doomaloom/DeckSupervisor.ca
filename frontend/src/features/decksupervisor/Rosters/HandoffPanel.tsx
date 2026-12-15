@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
 import { handoffsApi } from "../../../lib/api/shortLived";
 import { sessionsApi } from "../../../lib/serverApi";
+import { handoffClassesToStudents } from "./v2RosterSync";
 
 export type HandoffRosterStudent = {
     enrolment_id?: string;
@@ -27,6 +28,7 @@ export type HandoffPayload = {
 export type HandoffPanelProps = {
     sessionId: string;
     classes: HandoffRosterClass[];
+    defaultDay?: string;
     onClaimedRoster?: (payload: HandoffPayload) => void;
 };
 
@@ -163,6 +165,7 @@ function formatRemainingCountdown(expiresAtIso: string, nowMs: number): string {
 export default function HandoffPanel({
     sessionId,
     classes,
+    defaultDay = "",
     onClaimedRoster,
 }: HandoffPanelProps) {
     const workspace = usePrivateWorkspace();
@@ -359,10 +362,15 @@ export default function HandoffPanel({
                 ciphertext,
             );
             const targetSessionId = payload.session_id || sessionId;
+            const claimedStudents = handoffClassesToStudents(
+                payload.classes,
+                defaultDay,
+            );
             await workspace.putRoster(targetSessionId, {
                 sessionId: targetSessionId,
                 updatedAt: Date.now(),
                 handoffId: claimed.handoff_id,
+                students: claimedStudents,
                 classes: payload.classes,
             });
             setClaimRef("");

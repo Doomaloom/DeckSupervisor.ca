@@ -207,7 +207,7 @@ export type PrintBaselineClassV2 = {
 
 export type PrintUpdateV2 = {
     class_id: string;
-    roster_hash: string;
+    code: string;
     revision: string;
     changed_at: string;
 };

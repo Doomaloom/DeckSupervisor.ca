@@ -307,6 +307,7 @@ function RostersPage() {
     const {
         useNewSchema,
         workspace,
+        selectedDay,
         sessionId,
         enrolmentReviewItems,
         dismissReviewItem,
@@ -395,6 +396,7 @@ function RostersPage() {
                         <HandoffPanel
                             sessionId={sessionId}
                             classes={handoffClasses}
+                            defaultDay={selectedDay}
                             onClaimedRoster={handleHandoffClaimed}
                         />
                     ) : null}

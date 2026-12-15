@@ -12,6 +12,7 @@ import HandoffPanel, {
     decryptHandoffPayload,
     encryptHandoffPayload,
 } from "./HandoffPanel";
+import { loadRostersFromWorkspace } from "./v2RosterSync";
 
 vi.mock("../../../lib/api/shortLived", () => ({
     workspaceKeysApi: {
@@ -236,5 +237,87 @@ describe("HandoffPanel", () => {
             }),
         );
         expect(screen.getByLabelText("Handoff Reference Code")).toHaveValue("");
+    });
+
+    it("persists claimed handoff rosters in PrivateWorkspace students shape across lock/unlock", async () => {
+        const user = userEvent.setup();
+        const contentKey = randomKeyBase64();
+        const refHex = "c".repeat(64);
+        const memKeys = new MemoryKeyProvider(
+            () => clock.wallNow(),
+            (bytes) => webcrypto.getRandomValues(bytes),
+        );
+
+        const sealed = await encryptHandoffPayload(contentKey, HANDOFF_ID, {
+            version: 1,
+            session_id: SESSION_ID,
+            classes: [
+                {
+                    class_id: CLASS_ID,
+                    code: "102",
+                    level: "Swimmer 2",
+                    time: "10:00-10:30",
+                    students: [{ enrolment_id: "enr-2", name: "Reloaded Swimmer", level: "Swimmer 2" }],
+                },
+            ],
+        });
+
+        vi.mocked(handoffsApi.claim).mockResolvedValue({
+            handoff_id: HANDOFF_ID,
+            content_key: contentKey,
+            expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+        });
+        vi.mocked(handoffsApi.readContent).mockResolvedValue({ ciphertext: sealed });
+
+        let wsCtx!: ReturnType<typeof usePrivateWorkspace>;
+        function CaptureWs() {
+            wsCtx = usePrivateWorkspace();
+            return null;
+        }
+
+        render(
+            <PrivateWorkspaceProvider
+                accountId={ACCOUNT_B}
+                isGuest={false}
+                keyProvider={memKeys}
+                autoUnlock={true}
+                env={{
+                    clock,
+                    crypto: webcrypto as unknown as Crypto,
+                    indexedDB: idb.factory(),
+                    createChannel: null,
+                    locks: null,
+                }}
+            >
+                <CaptureWs />
+                <HandoffPanel sessionId={SESSION_ID} classes={[]} defaultDay="Sa" />
+            </PrivateWorkspaceProvider>,
+        );
+
+        await waitFor(() =>
+            expect(screen.getByLabelText("Handoff Reference Code")).not.toBeDisabled()
+        );
+
+        await user.type(screen.getByLabelText("Handoff Reference Code"), refHex);
+        await user.click(screen.getByRole("button", { name: "Claim Handoff" }));
+        expect(await screen.findByText(/Claimed encrypted handoff for 1 class/)).toBeVisible();
+
+        // Simulate lock + unlock (reload re-read)
+        act(() => wsCtx.lockNow("manual"));
+        await act(async () => {
+            await wsCtx.unlock();
+        });
+
+        const reloaded = await loadRostersFromWorkspace({
+            sessionId: SESSION_ID,
+            workspace: wsCtx,
+        });
+        expect(reloaded?.students).toHaveLength(1);
+        expect(reloaded?.students[0]).toMatchObject({
+            name: "Reloaded Swimmer",
+            class_id: CLASS_ID,
+            enrolment_id: "enr-2",
+            day: "Sa",
+        });
     });
 });

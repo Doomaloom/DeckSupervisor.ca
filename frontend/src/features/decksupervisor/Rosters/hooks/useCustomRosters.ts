@@ -341,27 +341,29 @@ export function useCustomRosters(
                             return;
                         }
                         const v2Roster = roster as V2CustomRoster;
-                        const classIds = v2Roster.class_ids ?? Array.from(
+                        const computedClassIds = Array.from(
                             new Set(
                                 roster.sourceCodes
                                     .map((c) => classIdByCode.get(c))
                                     .filter((id): id is string => Boolean(id)),
                             ),
                         );
-                        const enrolmentIds = v2Roster.enrolment_ids ?? Array.from(
+                        const classIds =
+                            computedClassIds.length > 0
+                                ? computedClassIds
+                                : (v2Roster.class_ids ?? []);
+                        const enrolmentIds = Array.from(
                             new Set(
                                 roster.studentIds
                                     .map((id) => enrolmentIdByStudentId.get(id) ?? id)
                                     .filter((id): id is string => Boolean(id)),
                             ),
                         );
-                        const instructorId =
-                            v2Roster.session_instructor_id ??
-                            (roster.instructor
-                                ? instructorIdByNameRef.current.get(
-                                    roster.instructor.trim().toLowerCase(),
-                                ) ?? null
-                                : null);
+                        const instructorId = roster.instructor
+                            ? instructorIdByNameRef.current.get(
+                                roster.instructor.trim().toLowerCase(),
+                            ) ?? null
+                            : null;
                         const saved = await customRostersV2Api.save({
                             id: roster.id,
                             session_id: sessionId,
@@ -416,6 +418,8 @@ export function useCustomRosters(
                     }
                     return;
                 }
+                setCustomRosters(previous);
+                customRostersRef.current = previous;
                 console.error("Failed to save v2 custom rosters", error);
                 showAppNotice(
                     "Your custom roster was not saved. Check your connection and try again.",

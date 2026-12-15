@@ -27,12 +27,52 @@ export type V2ServerClassMeta = {
     session_instructor_id?: string;
 };
 
+export type HandoffClassSnapshot = {
+    class_id: string;
+    code: string;
+    level: string;
+    time?: string;
+    students: Array<{
+        enrolment_id?: string;
+        name: string;
+        level: string;
+        waitlist?: boolean;
+    }>;
+};
+
 export type V2StoredRosterPayload = {
     sessionId: string;
     updatedAt: number;
     students: V2RosterStudent[];
     reviewItems?: EnrolmentReviewBannerItem[];
+    handoffId?: string;
+    classes?: HandoffClassSnapshot[];
 };
+
+export function handoffClassesToStudents(
+    classes: HandoffClassSnapshot[],
+    defaultDay = "",
+): V2RosterStudent[] {
+    return classes.flatMap((cls) =>
+        cls.students.map((student, index) => ({
+            id: student.enrolment_id ?? `${cls.code}-${index}`,
+            service_name: cls.level,
+            code: cls.code,
+            day: defaultDay,
+            time: cls.time ?? "",
+            location: "",
+            schedule: defaultDay,
+            name: student.name,
+            phone: "",
+            instructor: "",
+            level: student.level || cls.level,
+            registered_level: student.level || cls.level,
+            waitlist: Boolean(student.waitlist),
+            class_id: cls.class_id,
+            enrolment_id: student.enrolment_id,
+        }))
+    );
+}
 
 export function isValidCustomRosterLabel(label: string): boolean {
     const trimmed = label.trim();
@@ -109,7 +149,12 @@ export async function registerRostersInWorkspace(params: {
                         enrolmentByKey.set(row.match_key, row.enrolment_id);
                     }
                 }
+                const seenReviewKeys = new Set<string>();
                 for (const rev of registered.review ?? []) {
+                    if (seenReviewKeys.has(rev.match_key)) {
+                        continue;
+                    }
+                    seenReviewKeys.add(rev.match_key);
                     const candidateNames = keyedStudents
                         .filter((item) => item.matchKey === rev.match_key)
                         .map((item) => item.student.name);
@@ -206,12 +251,17 @@ export async function loadRostersFromWorkspace(params: {
     for (const handle of matching) {
         try {
             const payload = await workspace.loadRoster<V2StoredRosterPayload>(handle);
+            if (!payload) continue;
+            const resolvedStudents = Array.isArray(payload.students)
+                ? payload.students
+                : Array.isArray(payload.classes)
+                ? handoffClassesToStudents(payload.classes)
+                : null;
             if (
-                payload &&
-                Array.isArray(payload.students) &&
+                resolvedStudents &&
                 (!latest || (payload.updatedAt ?? 0) >= (latest.updatedAt ?? 0))
             ) {
-                latest = payload;
+                latest = { ...payload, students: resolvedStudents };
             }
         } catch {
             // Skip unreadable or revoked handles cleanly

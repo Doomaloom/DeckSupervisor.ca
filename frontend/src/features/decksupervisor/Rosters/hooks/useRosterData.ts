@@ -3,7 +3,7 @@ import { useAuth } from "../../../../app/AuthContext";
 import { usePrivateWorkspace } from "../../../../app/PrivateWorkspaceContext";
 import { applyPersistedLevelEdits, hashStudentNames } from "../../../../lib/api/rosterEdits";
 import { rosterEditsV2Api } from "../../../../lib/api/rosters";
-import { sessionsApi } from "../../../../lib/serverApi";
+import { sessionsApi, type SwimmingSessionAccess } from "../../../../lib/serverApi";
 import { loadRosterEdits } from "../../../../state/api/rosterEdits";
 import { isSupersededRead } from "../../../../state/api/sessionsLoader";
 import { loadSchematic as readSchematic } from "../../../../state/api/schematicsLoader";
@@ -95,6 +95,7 @@ export function useRosterData(
     const [v2Instructors, setV2Instructors] = useState<
         Array<{ id: string; display_name: string }>
     >([]);
+    const [v2Access, setV2Access] = useState<SwimmingSessionAccess | null>(null);
     const [remoteSchematic, setRemoteSchematic] = useState<
         RemoteSchematicData | null
     >(null);
@@ -145,13 +146,14 @@ export function useRosterData(
         return () => {
             active = false;
         };
-    }, [sessionId, useNewSchema, workspace, workspace.isLocked, workspace.state]);
+    }, [sessionId, useNewSchema, workspace.isLocked, workspace.state, workspace.listRosterHandles, workspace.loadRoster]);
 
     // New-schema session classes & instructors metadata
     useEffect(() => {
         if (!useNewSchema || !sessionId || isGuest) {
             setServerClasses([]);
             setV2Instructors([]);
+            setV2Access(null);
             return;
         }
         let active = true;
@@ -179,6 +181,7 @@ export function useRosterData(
                     }));
                 setServerClasses(classes);
                 setV2Instructors(instructors);
+                setV2Access(detail.access ?? null);
 
                 const byCode = new Map<string, string>();
                 const classIdByCode = new Map<string, string>();
@@ -216,6 +219,7 @@ export function useRosterData(
                 if (active) {
                     setServerClasses([]);
                     setV2Instructors([]);
+                    setV2Access(null);
                 }
             });
         return () => {
@@ -455,5 +459,6 @@ export function useRosterData(
         setReviewItems,
         serverClasses,
         v2Instructors,
+        v2Access,
     };
 }

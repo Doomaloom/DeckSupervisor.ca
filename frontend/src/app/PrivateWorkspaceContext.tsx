@@ -35,7 +35,7 @@ import { useAuth } from "./AuthContext";
 export const PRIVATE_WORKSPACE_SCHEMA_EPOCH = "2";
 
 const OPAQUE_ID =
-    /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{32}|[0-9a-f]{48}|[0-9a-f]{64}|[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/i;
+    /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32}|[0-9a-f]{48}|[0-9a-f]{64}|[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/i;
 
 export function isOpaqueWorkspaceId(value: string | null | undefined): value is string {
     return typeof value === "string" && OPAQUE_ID.test(value);

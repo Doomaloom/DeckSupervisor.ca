@@ -78,7 +78,7 @@ import { showAppNotice } from "../../../lib/browser/appNotice";
 
 import { trackMatchedSessionRosters } from "../../../lib/api/rosterPrintUpdates";
 
-import { SWIMMING } from "../../../state/api/accountCapabilities";
+import { managesSwimming, SWIMMING } from "../../../state/api/accountCapabilities";
 
 import {
     matchLocalCsvToSessions,
@@ -91,6 +91,7 @@ import { convertClassRosterToItem, emptyFullTimeRequestDraft, type FullTimeReque
 import type { HandoffPayload } from "./HandoffPanel";
 
 import {
+    handoffClassesToStudents,
     loadRostersFromWorkspace,
     registerRostersInWorkspace,
     type V2StoredRosterPayload,
@@ -119,6 +120,9 @@ export function useRostersLogic() {
     const isGuest = auth?.isGuest ?? true;
     const user = auth?.user ?? null;
     const useNewSchema = auth?.capabilities !== undefined;
+    const isFullTimeView =
+        accountType === "full_time" ||
+        (useNewSchema && managesSwimming(auth?.capabilities));
     const workspace = usePrivateWorkspace();
     const { access, sessionId } = useCurrentSession();
     const { currentTeam, currentTeamId } = useCurrentTeam();
@@ -158,6 +162,7 @@ export function useRostersLogic() {
         setReviewItems,
         serverClasses,
         v2Instructors,
+        v2Access,
     } = useRosterData(
         selectedDay ?? "",
         sessionId ?? undefined,
@@ -227,8 +232,27 @@ export function useRostersLogic() {
         setSearchQuery,
         filteredRosters,
     } = useRosterFilters(sortedRosterItems);
-    const canEditRosters = isGuest || access.mode === "owner" ||
-        access.allowRosterEdits;
+    const effectiveAccessMode = useNewSchema
+        ? (v2Access?.mode ?? (access.mode as string))
+        : access.mode;
+    const canEditRosters = useNewSchema
+        ? Boolean(
+            isGuest ||
+                effectiveAccessMode === "responsible" ||
+                effectiveAccessMode === "oversight" ||
+                effectiveAccessMode === "owner" ||
+                (effectiveAccessMode === "covering" &&
+                    (v2Access
+                        ? Boolean(v2Access.supervisorWindowEnd)
+                        : Boolean(
+                            access.allowRosterEdits ||
+                                auth?.workflowCapabilities?.supervisor,
+                        ))) ||
+                (effectiveAccessMode !== "linked" &&
+                    effectiveAccessMode !== "covering" &&
+                    access.allowRosterEdits),
+        )
+        : isGuest || access.mode === "owner" || Boolean(access.allowRosterEdits);
     const {
         handleClassLevelChange,
         handleSetAllToLevel,
@@ -291,7 +315,7 @@ export function useRostersLogic() {
 
     // Load full-time rosters: PrivateWorkspace in new-schema mode, fullTimeStorage in legacy mode
     useEffect(() => {
-        if (accountType !== "full_time" || !currentTeamId) {
+        if (!isFullTimeView || !currentTeamId) {
             setFullTimeRosterClasses([]);
             setFullTimeRosterFileName("");
             return;
@@ -340,10 +364,10 @@ export function useRostersLogic() {
             setFullTimeRosterClasses([]);
             setFullTimeRosterFileName("");
         }
-    }, [accountType, currentTeamId, useNewSchema, workspace, workspace.isLocked]);
+    }, [currentTeamId, isFullTimeView, useNewSchema, workspace.isLocked, workspace.listRosterHandles, workspace.loadRoster]);
 
     useEffect(() => {
-        if (accountType !== "full_time" || !currentTeamId) {
+        if (!isFullTimeView || !currentTeamId) {
             setFullTimeInstructorAssignments({});
             setFullTimeRequestEntries([]);
             return;
@@ -380,7 +404,7 @@ export function useRostersLogic() {
         setFullTimeRequestEntries(
             loadFullTimeRequestEntries(currentTeamId, fullTimeTermKey),
         );
-    }, [accountType, currentTeamId, fullTimeTermKey, useNewSchema, workspace, workspace.isLocked]);
+    }, [currentTeamId, fullTimeTermKey, isFullTimeView, useNewSchema, workspace.isLocked, workspace.listRosterHandles, workspace.loadRoster]);
 
     const fullTimeRosterItems = useMemo(
         () => fullTimeRosterClasses.map(convertClassRosterToItem),
@@ -725,24 +749,9 @@ export function useRostersLogic() {
     };
 
     const handleHandoffClaimed = (payload: HandoffPayload) => {
-        const claimedStudents: V2RosterStudent[] = payload.classes.flatMap((cls) =>
-            cls.students.map((student, index) => ({
-                id: student.enrolment_id ?? `${cls.code}-${index}`,
-                service_name: cls.level,
-                code: cls.code,
-                day: selectedDay ?? "",
-                time: cls.time ?? "",
-                location: "",
-                schedule: selectedDay ?? "",
-                name: student.name,
-                phone: "",
-                instructor: "",
-                level: student.level || cls.level,
-                registered_level: student.level || cls.level,
-                waitlist: Boolean(student.waitlist),
-                class_id: cls.class_id,
-                enrolment_id: student.enrolment_id,
-            }))
+        const claimedStudents = handoffClassesToStudents(
+            payload.classes,
+            selectedDay ?? "",
         );
         if (claimedStudents.length > 0) {
             setStudents(claimedStudents);
@@ -1174,7 +1183,7 @@ export function useRostersLogic() {
         return Array.from(byClass.values());
     }, [students]);
 
-    if (accountType === "full_time") {
+    if (isFullTimeView) {
         return {
             view: "fullTime" as const,
             useNewSchema,
@@ -1249,6 +1258,7 @@ export function useRostersLogic() {
         view: "partTime" as const,
         useNewSchema,
         workspace,
+        selectedDay: selectedDay ?? "",
         sessionId: sessionId ?? "",
         enrolmentReviewItems: reviewItems,
         dismissReviewItem,
