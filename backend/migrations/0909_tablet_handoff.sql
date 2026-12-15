@@ -133,3 +133,12 @@ begin
 end $$;
 revoke all on function public.approve_tablet_handoff(text,jsonb,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.approve_tablet_handoff(text,jsonb,uuid) to service_role;
+
+do $$
+declare definition text:=pg_catalog.pg_get_functiondef('app_private.grants_audit()'::regprocedure);
+ marker constant text:='expected_fn_grants(object, grantee, privilege) as ('||chr(10)||'    values';
+begin
+ if strpos(definition,marker)=0 then raise exception 'cannot locate grant allow-list'; end if;
+ execute replace(definition,marker,marker||$grants$
+ ('public.approve_tablet_handoff','service_role','EXECUTE'),$grants$);
+end $$;
