@@ -95,12 +95,15 @@ export const notesApi = {
 export const reportsApi = {
     templates: (
         programId?: string,
-        scope?: { centreId?: string; familyId?: string },
+        scope?: { centreId?: string; familyId?: string; sessionId?: string; templateId?: string; versionNo?: number },
     ) => {
         const params = new URLSearchParams();
         if (programId) params.set("programId", programId);
         if (scope?.centreId) params.set("centreId", scope.centreId);
         if (scope?.familyId) params.set("familyId", scope.familyId);
+        if (scope?.sessionId) params.set("sessionId", scope.sessionId);
+        if (scope?.templateId) params.set("templateId", scope.templateId);
+        if (scope?.versionNo) params.set("versionNo", String(scope.versionNo));
         const query = params.toString();
         return request<{ templates: ReportTemplate[] }>(
             query ? `/api/report-templates?${query}` : "/api/report-templates",
@@ -114,10 +117,12 @@ export const reportsApi = {
                 body,
             }),
         ),
-    getDraft: (id: string) =>
-        request<ReportTemplateDraft>(
-            `/api/report-templates/${encodeURIComponent(id)}/draft`,
-        ),
+    getDraft: async (templateId: string): Promise<ReportTemplateDraft> => {
+        const { templates } = await reportsApi.templates(undefined, { templateId });
+        const draft = templates[0]?.draft;
+        if (!draft) throw new Error("The report draft is unavailable.");
+        return draft;
+    },
     saveDraft: (
         id: string,
         expectedRevision: number,
@@ -125,13 +130,13 @@ export const reportsApi = {
     ) =>
         notifyWrite(
             "reports",
-            request<{ revision: number }>(
+            request<{ draft_revision: number }>(
                 `/api/report-templates/${encodeURIComponent(id)}/draft`,
                 {
                     method: "PUT",
                     body: { expected_revision: expectedRevision, fields },
                 },
-            ),
+            ).then(({ draft_revision }) => ({ revision: draft_revision })),
         ),
     publish: (id: string, expectedRevision: number) =>
         notifyWrite(
@@ -144,14 +149,19 @@ export const reportsApi = {
                 },
             ),
         ),
-    getVersion: (id: string, versionNo: number) =>
-        request<ReportTemplateVersion>(
-            `/api/report-templates/${encodeURIComponent(id)}/versions/${versionNo}`,
-        ),
-    submissions: (sessionId: string) =>
-        request<{ submissions: ReportSubmission[] }>(
-            `/api/report-submissions?${new URLSearchParams({ sessionId }).toString()}`,
-        ),
+    getVersion: async (templateId: string, versionNo: number): Promise<ReportTemplateVersion> => {
+        const { templates } = await reportsApi.templates(undefined, { templateId, versionNo });
+        const version = templates[0]?.versions?.find((entry) => entry.version_no === versionNo);
+        if (!version) throw new Error("The published report version is unavailable.");
+        return version;
+    },
+    submissions: (sessionId: string, id?: string) => {
+        const params = new URLSearchParams({ sessionId });
+        if (id) params.set("id", id);
+        return request<{ submissions: ReportSubmission[] }>(`/api/report-submissions?${params}`, {
+            cache: "no-store",
+        });
+    },
     submit: (body: CreateReportSubmissionInput) =>
         notifyWrite(
             "reports",

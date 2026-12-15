@@ -13,3 +13,4 @@ export * from "./api/printUpdates";
 export * from "./api/deviceShares";
 
 export * from "./api/staff";
+export * from "./api/reports";

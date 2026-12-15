@@ -1,7 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ActionButton, Card, Notice } from "../../general-components";
 import { ReportFieldInputs } from "./ReportFieldInputs";
+import { ReportPrintButton } from "./ReportPrintButton";
 import type {
+    CreateReportSubmissionInput,
     ReportAnswers,
     ReportAnswerValue,
     ReportSubmission,
@@ -20,18 +22,14 @@ export type ReportSubmissionFormProps = {
     submission?: ReportSubmission | null;
     readOnly?: boolean;
     canDelete?: boolean;
-    onSubmit?: (body: {
-        session_id: string;
-        template_id: string;
-        answers: ReportAnswers;
-    }) => Promise<unknown>;
+    onSubmit?: (body: CreateReportSubmissionInput) => Promise<unknown>;
     onUpdate?: (
         submissionId: string,
         body: { answers: ReportAnswers; expected_revision: number },
     ) => Promise<unknown>;
     onDelete?: (submission: ReportSubmission) => Promise<unknown>;
     onReloadConflict?: () => Promise<void> | void;
-    onPrint?: (submission: ReportSubmission) => void;
+    onPrint?: () => Promise<{ submission: ReportSubmission; version: ReportTemplateVersion }>;
     submitLabel?: string;
 };
 
@@ -118,6 +116,7 @@ export function ReportSubmissionForm({
                 await onSubmit({
                     session_id: sessionId,
                     template_id: targetTemplateId,
+                    expected_version_no: activeVersion.version_no,
                     answers: validation.payload,
                 });
                 setAnswers(buildInitialAnswers(fields));
@@ -127,7 +126,9 @@ export function ReportSubmissionForm({
             if (isReportConflictError(error)) {
                 setConflictDetected(true);
                 setStatusError(
-                    "This report changed on the server (stale revision). Reload to view the latest revision before saving.",
+                    submission
+                        ? "This report changed on the server (stale revision). Reload to view the latest revision before saving."
+                        : "This template has a new published version. Reload the report before submitting.",
                 );
             } else {
                 setStatusError(
@@ -172,18 +173,16 @@ export function ReportSubmissionForm({
                 </div>
                 {submission && (
                     <div className="flex flex-wrap gap-2">
-                        <ActionButton
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                                if (onPrint) onPrint(submission);
-                                else if (typeof window !== "undefined" && typeof window.print === "function") {
-                                    window.print();
-                                }
-                            }}
-                        >
-                            Print Report
-                        </ActionButton>
+                        {onPrint && (
+                            <ReportPrintButton
+                                sessionId={sessionId}
+                                templateId={submission.template_id}
+                                submissionId={submission.id}
+                                versionNo={submission.version_no}
+                                onPrint={onPrint}
+                                disabled={saving}
+                            />
+                        )}
                         {canDelete && onDelete && (
                             <ActionButton
                                 size="sm"

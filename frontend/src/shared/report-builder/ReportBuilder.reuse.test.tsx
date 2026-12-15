@@ -412,6 +412,7 @@ describe("X5: Shared Report Builder reuse & version immutability", () => {
             expect(onCampsSubmit).toHaveBeenCalledWith({
                 session_id: "camp-sess-1",
                 template_id: campsTplId,
+            expected_version_no: 1,
                 answers: {
                     campfire_readiness: "ready",
                     cabin_notes: "Bunks tidy, trails dry.",

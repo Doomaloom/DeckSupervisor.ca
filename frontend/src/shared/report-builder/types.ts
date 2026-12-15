@@ -79,6 +79,8 @@ export type ReportTemplate = {
     author_account_id?: string | null;
     created_at?: string;
     scope?: ReportTemplateScope;
+    draft?: ReportTemplateDraft;
+    versions?: ReportTemplateVersion[];
     published_version?: ReportTemplateVersion | null;
 };
 
@@ -111,6 +113,8 @@ export type ReportSubmission = {
     revision: number;
     created_at: string;
     updated_at: string;
+    title?: string;
+    fields?: ReportField[];
     version?: ReportTemplateVersion | null;
     template_title?: string | null;
 };
@@ -125,6 +129,7 @@ export type CreateReportTemplateInput = {
 export type CreateReportSubmissionInput = {
     session_id: string;
     template_id: string;
+    expected_version_no: number;
     answers: ReportAnswers;
 };
 

@@ -8,7 +8,7 @@ import {
     Select,
     TextInput,
 } from "../../general-components";
-import { request } from "../../lib/http/request";
+import { reportsApi } from "../../lib/serverApi";
 import { ReportFieldInputs } from "./ReportFieldInputs";
 import type {
     ReportAnswers,
@@ -56,45 +56,14 @@ const BUILDER_FIELD_TYPES: Array<{ value: ReportFieldType; label: string }> = [
     { value: "table", label: "Table" },
 ];
 
-function createDefaultTransport(): ReportTemplateTransport {
-    return {
-        listTemplates: (programId) => {
-            const params = new URLSearchParams({ programId });
-            return request<{ templates: ReportTemplate[] }>(
-                `/api/report-templates?${params.toString()}`,
-            );
-        },
-        createTemplate: (body) =>
-            request<{ template: ReportTemplate }>("/api/report-templates", {
-                method: "POST",
-                body,
-            }),
-        getDraft: (templateId) =>
-            request<{ revision: number; fields: ReportField[] }>(
-                `/api/report-templates/${encodeURIComponent(templateId)}/draft`,
-            ),
-        saveDraft: (templateId, expectedRevision, fields) =>
-            request<{ revision: number }>(
-                `/api/report-templates/${encodeURIComponent(templateId)}/draft`,
-                {
-                    method: "PUT",
-                    body: { expected_revision: expectedRevision, fields },
-                },
-            ),
-        publish: (templateId, expectedRevision) =>
-            request<{ version_no: number }>(
-                `/api/report-templates/${encodeURIComponent(templateId)}/publish`,
-                {
-                    method: "POST",
-                    body: { expected_revision: expectedRevision },
-                },
-            ),
-        getVersion: (templateId, versionNo) =>
-            request<ReportTemplateVersion>(
-                `/api/report-templates/${encodeURIComponent(templateId)}/versions/${versionNo}`,
-            ),
-    };
-}
+const defaultTransport: ReportTemplateTransport = {
+    listTemplates: (programId) => reportsApi.templates(programId),
+    createTemplate: (body) => reportsApi.createTemplate(body),
+    getDraft: (id) => reportsApi.getDraft(id),
+    saveDraft: (id, revision, fields) => reportsApi.saveDraft(id, revision, fields),
+    publish: (id, revision) => reportsApi.publish(id, revision),
+    getVersion: (id, version) => reportsApi.getVersion(id, version),
+};
 
 function parseChoicesText(raw: string): ReportFieldChoice[] {
     const lines = raw
@@ -127,7 +96,7 @@ export function ReportTemplateBuilder({
     transport,
     onTemplatesChanged,
 }: ReportTemplateBuilderProps) {
-    const api = useMemo(() => transport ?? createDefaultTransport(), [transport]);
+    const api = useMemo(() => transport ?? defaultTransport, [transport]);
 
     const [templates, setTemplates] = useState<ReportTemplate[]>([]);
     const [loadingTemplates, setLoadingTemplates] = useState(true);

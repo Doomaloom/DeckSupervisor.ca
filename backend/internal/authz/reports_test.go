@@ -246,7 +246,7 @@ func TestReportTemplatesScopeValidationAndAssembly(t *testing.T) {
 		t.Fatalf("ReportTemplates bad program = %v", err)
 	}
 
-	// Assembly: versions sorted ascending even when returned unsorted; draft nil for supervisor.
+	// The list requests just the latest version; no draft is visible to the supervisor.
 	m := &sessMock{
 		getFn: func(path string, q url.Values) (string, error) {
 			switch path {
@@ -258,6 +258,9 @@ func TestReportTemplatesScopeValidationAndAssembly(t *testing.T) {
 			case "/rest/v1/report_template_drafts":
 				return `[]`, nil
 			case "/rest/v1/report_template_versions":
+				if q.Get("template_id") != "eq."+repTplID || q.Get("version_no") != "eq.2" {
+					t.Fatalf("latest version query = %v", q)
+				}
 				return `[{"template_id":"` + repTplID + `","version_no":2,"title":"Pool Safety","fields":[{"id":"q2","type":"text","label":"Q2"}],"published_at":"2040-01-03T00:00:00Z"},{"template_id":"` + repTplID + `","version_no":1,"title":"Pool Safety","fields":[{"id":"q1","type":"text","label":"Q1"}],"published_at":"2040-01-02T00:00:00Z"}]`, nil
 			}
 			t.Fatalf("unexpected get %s", path)
@@ -268,14 +271,20 @@ func TestReportTemplatesScopeValidationAndAssembly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tpls) != 1 || tpls[0].Draft != nil || len(tpls[0].Versions) != 2 || tpls[0].Versions[0].VersionNo != 1 || tpls[0].Versions[1].VersionNo != 2 {
+	if len(tpls) != 1 || tpls[0].Draft != nil || len(tpls[0].Versions) != 1 || tpls[0].Versions[0].VersionNo != 2 {
 		t.Fatalf("assembled templates = %+v", tpls)
 	}
 
 	// Manager sees draft when returned by RLS.
-	m.getFn = func(path string, _ url.Values) (string, error) {
+	m.getFn = func(path string, q url.Values) (string, error) {
 		switch path {
 		case "/rest/v1/report_templates":
+			if q.Get("centre_id") != "" {
+				return `[]`, nil
+			}
+			if q.Get("family_id") != "" && q.Get("family_id") != "eq."+repFamilyID {
+				t.Fatalf("family query = %v", q)
+			}
 			return `[{"id":"` + repTplID + `","program_id":"` + repProgID + `","centre_id":null,"family_id":"` + repFamilyID + `","title":"North Report","latest_version_no":0,"created_at":"2040-01-01T00:00:00Z"}]`, nil
 		case "/rest/v1/report_template_drafts":
 			return `[{"template_id":"` + repTplID + `","revision":3,"fields":[],"updated_at":"2040-01-04T00:00:00Z"}]`, nil
@@ -292,15 +301,15 @@ func TestReportTemplatesScopeValidationAndAssembly(t *testing.T) {
 		t.Fatalf("manager templates = %+v", mgrTpls)
 	}
 
-	filtered, err := FilterReportTemplates(mgrTpls, "", repFamilyID)
+	filtered, err := ReportTemplatesFiltered(ctx, m, ReportTemplateFilter{FamilyID: repFamilyID})
 	if err != nil || len(filtered) != 1 {
 		t.Fatalf("filter family = %+v, %v", filtered, err)
 	}
-	filteredCentre, err := FilterReportTemplates(mgrTpls, repCentreID, "")
+	filteredCentre, err := ReportTemplatesFiltered(ctx, m, ReportTemplateFilter{CentreID: repCentreID})
 	if err != nil || len(filteredCentre) != 0 {
 		t.Fatalf("filter centre = %+v, %v", filteredCentre, err)
 	}
-	if _, err := FilterReportTemplates(mgrTpls, repCentreID, repFamilyID); err != ErrInvalid {
+	if _, err := ReportTemplatesFiltered(ctx, m, ReportTemplateFilter{CentreID: repCentreID, FamilyID: repFamilyID}); err != ErrInvalid {
 		t.Fatalf("filter both = %v", err)
 	}
 }
@@ -442,7 +451,7 @@ func TestReportSubmissionsBindExactVersionFields(t *testing.T) {
 		t.Fatalf("sub[1] did not keep V1 fields: %+v", subs[1])
 	}
 
-	// SubmitReport validates inputs, passes nil p_submission/p_expected_revision, and reads back bound fields.
+	// SubmitReport passes the displayed version and reads back its bound fields.
 	noCall := &sessMock{
 		rpcFn: func(name string, _ map[string]any) (string, error) {
 			t.Fatalf("unexpected rpc %s", name)
@@ -460,15 +469,16 @@ func TestReportSubmissionsBindExactVersionFields(t *testing.T) {
 		},
 		getFn: m.getFn,
 	}
-	if _, err := SubmitReport(ctx, noCall, SubmitReportInput{SessionID: repSessionID, TemplateID: repTplID, Answers: json.RawMessage(`[]`)}); err != ErrInvalid {
+	if _, err := SubmitReport(ctx, noCall, SubmitReportInput{SessionID: repSessionID, TemplateID: repTplID, ExpectedVersionNo: 1, Answers: json.RawMessage(`[]`)}); err != ErrInvalid {
 		t.Fatalf("SubmitReport array answers = %v", err)
 	}
 	createdSub, err := SubmitReport(ctx, submitMock, SubmitReportInput{
-		SessionID:  repSessionID,
-		TemplateID: repTplID,
-		Answers:    json.RawMessage(`{"summary":"ok"}`),
+		SessionID:         repSessionID,
+		TemplateID:        repTplID,
+		ExpectedVersionNo: 1,
+		Answers:           json.RawMessage(`{"summary":"ok"}`),
 	})
-	if err != nil || createdSub.ID != repSub1ID || string(createdSub.Fields) != v1Fields || submitArgs["p_submission"] != nil || submitArgs["p_expected_revision"] != nil {
+	if err != nil || createdSub.ID != repSub1ID || string(createdSub.Fields) != v1Fields || submitArgs["p_submission"] != nil || submitArgs["p_expected_revision"] != 1 {
 		t.Fatalf("SubmitReport = %+v, args = %+v, err = %v", createdSub, submitArgs, err)
 	}
 

@@ -15,23 +15,23 @@ import (
 )
 
 const (
-	sessionNoteColumns     = "id,session_id,author_account_id,note_type,body,done,subject_staff_id,created_at,updated_at"
-	reportTemplateColumns  = "id,program_id,centre_id,family_id,title,latest_version_no,created_at"
-	reportDraftColumns     = "template_id,revision,fields,updated_at"
-	reportVersionColumns   = "template_id,version_no,title,fields,published_by_account_id,published_at"
-	reportSubmissionCols   = "id,session_id,template_id,version_no,author_account_id,answers,revision,created_at,updated_at"
-	maxNoteBodyRunes       = 2000
-	maxTemplateTitleRunes  = 200
-	maxReportFieldsCount   = 100
-	maxReportFieldsBytes   = 262144
-	maxReportAnswersBytes  = 65536
-	maxFieldLabelRunes     = 200
-	maxFieldHelpRunes      = 500
-	maxChoicesCount        = 30
-	minChoicesCount        = 2
-	maxTableColumns        = 10
-	maxTableRows           = 50
-	maxNumberBound         = 1_000_000_000.0
+	sessionNoteColumns    = "id,session_id,author_account_id,note_type,body,done,subject_staff_id,created_at,updated_at"
+	reportTemplateColumns = "id,program_id,centre_id,family_id,title,latest_version_no,created_at"
+	reportDraftColumns    = "template_id,revision,fields,updated_at"
+	reportVersionColumns  = "template_id,version_no,title,fields,published_by_account_id,published_at"
+	reportSubmissionCols  = "id,session_id,template_id,version_no,author_account_id,answers,revision,created_at,updated_at"
+	maxNoteBodyRunes      = 2000
+	maxTemplateTitleRunes = 200
+	maxReportFieldsCount  = 100
+	maxReportFieldsBytes  = 262144
+	maxReportAnswersBytes = 65536
+	maxFieldLabelRunes    = 200
+	maxFieldHelpRunes     = 500
+	maxChoicesCount       = 30
+	minChoicesCount       = 2
+	maxTableColumns       = 10
+	maxTableRows          = 50
+	maxNumberBound        = 1_000_000_000.0
 )
 
 var (
@@ -137,9 +137,10 @@ type ReportSubmission struct {
 
 // SubmitReportInput is the allow-listed payload for submitting a new session report.
 type SubmitReportInput struct {
-	SessionID  string          `json:"session_id"`
-	TemplateID string          `json:"template_id"`
-	Answers    json.RawMessage `json:"answers"`
+	SessionID         string          `json:"session_id"`
+	TemplateID        string          `json:"template_id"`
+	ExpectedVersionNo int             `json:"expected_version_no"`
+	Answers           json.RawMessage `json:"answers"`
 }
 
 // UpdateSubmissionInput is the allow-listed payload for updating an existing report submission.
@@ -296,19 +297,53 @@ func enrichNoteAuthors(ctx context.Context, c Caller, notes []SessionNote) error
 	return nil
 }
 
-// ReportTemplates lists visible templates (optionally filtered by programID) with drafts and published versions.
+type ReportTemplateFilter struct {
+	ProgramID  string
+	CentreID   string
+	FamilyID   string
+	SessionID  string
+	TemplateID string
+	VersionNo  int
+}
+
+// ReportTemplates lists visible templates with their drafts and latest published snapshots.
 func ReportTemplates(ctx context.Context, c Caller, programID string) ([]ReportTemplate, error) {
+	return ReportTemplatesFiltered(ctx, c, ReportTemplateFilter{ProgramID: programID})
+}
+
+func ReportTemplatesFiltered(ctx context.Context, c Caller, filter ReportTemplateFilter) ([]ReportTemplate, error) {
+	for _, id := range []string{filter.ProgramID, filter.CentreID, filter.FamilyID, filter.SessionID, filter.TemplateID} {
+		if id != "" && !validID(id) {
+			return nil, ErrInvalid
+		}
+	}
+	if filter.CentreID != "" && filter.FamilyID != "" ||
+		filter.SessionID != "" && (filter.CentreID != "" || filter.FamilyID != "" || filter.VersionNo != 0) ||
+		filter.VersionNo < 0 || filter.VersionNo > 200 || filter.VersionNo != 0 && filter.TemplateID == "" {
+		return nil, ErrInvalid
+	}
+
 	q := url.Values{
 		"select": {reportTemplateColumns},
 		"order":  {"created_at.desc,id"},
 	}
-	if programID != "" {
-		if !validID(programID) {
-			return nil, ErrInvalid
+	for column, id := range map[string]string{
+		"program_id": filter.ProgramID,
+		"centre_id":  filter.CentreID,
+		"family_id":  filter.FamilyID,
+		"id":         filter.TemplateID,
+	} {
+		if id != "" {
+			q.Set(column, "eq."+id)
 		}
-		q.Set("program_id", "eq."+programID)
 	}
 	templates := []ReportTemplate{}
+	if filter.SessionID != "" {
+		allowed, err := reportTemplateSessionScope(ctx, c, q, filter)
+		if err != nil || !allowed {
+			return templates, err
+		}
+	}
 	if err := c.Get(ctx, "/rest/v1/report_templates", q, &templates); err != nil {
 		return nil, Map(err)
 	}
@@ -316,76 +351,94 @@ func ReportTemplates(ctx context.Context, c Caller, programID string) ([]ReportT
 		return templates, nil
 	}
 	ids := make([]string, len(templates))
+	keys := make([]reportVersionKey, 0, len(templates))
 	for i := range templates {
-		ids[i] = templates[i].ID
-		templates[i].Versions = []ReportTemplateVersion{}
-	}
-
-	drafts, err := scheduleRows[ReportTemplateDraft](ctx, c, "report_template_drafts", "template_id", ids, url.Values{
-		"select": {reportDraftColumns},
-		"order":  {"template_id"},
-	})
-	if err != nil {
-		return nil, Map(err)
-	}
-	draftByTpl := make(map[string]*ReportTemplateDraft, len(drafts))
-	for i := range drafts {
-		d := drafts[i]
-		draftByTpl[d.TemplateID] = &d
-	}
-
-	versions, err := scheduleRows[ReportTemplateVersion](ctx, c, "report_template_versions", "template_id", ids, url.Values{
-		"select": {reportVersionColumns},
-		"order":  {"template_id,version_no.asc"},
-	})
-	if err != nil {
-		return nil, Map(err)
-	}
-	versionsByTpl := map[string][]ReportTemplateVersion{}
-	for _, v := range versions {
-		versionsByTpl[v.TemplateID] = append(versionsByTpl[v.TemplateID], v)
-	}
-
-	for i := range templates {
-		tid := templates[i].ID
-		if d, ok := draftByTpl[tid]; ok {
-			templates[i].Draft = d
+		t := &templates[i]
+		ids[i] = t.ID
+		t.Versions = []ReportTemplateVersion{}
+		versionNo := t.LatestVersionNo
+		if filter.VersionNo > 0 {
+			versionNo = filter.VersionNo
 		}
-		if vs := versionsByTpl[tid]; len(vs) > 0 {
-			slices.SortStableFunc(vs, func(a, b ReportTemplateVersion) int {
-				return a.VersionNo - b.VersionNo
-			})
-			templates[i].Versions = vs
+		if versionNo > 0 {
+			keys = append(keys, reportVersionKey{t.ID, versionNo})
+		}
+	}
+
+	if filter.SessionID == "" && filter.VersionNo == 0 {
+		drafts, err := scheduleRows[ReportTemplateDraft](ctx, c, "report_template_drafts", "template_id", ids, url.Values{
+			"select": {reportDraftColumns},
+			"order":  {"template_id"},
+		})
+		if err != nil {
+			return nil, Map(err)
+		}
+		draftByTpl := make(map[string]*ReportTemplateDraft, len(drafts))
+		for i := range drafts {
+			draftByTpl[drafts[i].TemplateID] = &drafts[i]
+		}
+		for i := range templates {
+			templates[i].Draft = draftByTpl[templates[i].ID]
+		}
+	}
+	versions, err := readReportVersions(ctx, c, keys)
+	if err != nil {
+		return nil, err
+	}
+	for i := range templates {
+		t := &templates[i]
+		versionNo := t.LatestVersionNo
+		if filter.VersionNo > 0 {
+			versionNo = filter.VersionNo
+		}
+		if version, found := versions[reportVersionKey{t.ID, versionNo}]; found {
+			t.Versions = append(t.Versions, version)
 		}
 	}
 	return templates, nil
 }
 
-// FilterReportTemplates narrows visible templates by an optional centreID or familyID query filter.
-func FilterReportTemplates(templates []ReportTemplate, centreID, familyID string) ([]ReportTemplate, error) {
-	if centreID != "" && familyID != "" {
-		return nil, ErrInvalid
+// Narrow the caller's visible templates to the selected session's program and current place.
+func reportTemplateSessionScope(ctx context.Context, c Caller, q url.Values, filter ReportTemplateFilter) (bool, error) {
+	var sessions []struct {
+		ProgramID string `json:"program_id"`
+		CentreID  string `json:"centre_id"`
 	}
-	if centreID != "" && !validID(centreID) {
-		return nil, ErrInvalid
+	if err := c.Get(ctx, "/rest/v1/sessions", url.Values{
+		"id": {"eq." + filter.SessionID}, "select": {"program_id,centre_id"}, "limit": {"1"},
+	}, &sessions); err != nil {
+		return false, Map(err)
 	}
-	if familyID != "" && !validID(familyID) {
-		return nil, ErrInvalid
+	if len(sessions) == 0 {
+		return false, nil
 	}
-	if centreID == "" && familyID == "" {
-		return templates, nil
+	session := sessions[0]
+	if !validID(session.CentreID) || !validID(session.ProgramID) || filter.ProgramID != "" && filter.ProgramID != session.ProgramID {
+		return false, nil
 	}
-	out := make([]ReportTemplate, 0, len(templates))
-	for _, t := range templates {
-		if centreID != "" && (t.CentreID == nil || *t.CentreID != centreID) {
-			continue
+	var families []struct {
+		FamilyID string `json:"family_id"`
+	}
+	if err := c.Get(ctx, "/rest/v1/family_centres", url.Values{
+		"centre_id": {"eq." + session.CentreID}, "select": {"family_id"},
+		"effective_from": {"lte.now"}, "or": {"(effective_to.is.null,effective_to.gt.now)"},
+	}, &families); err != nil {
+		return false, Map(err)
+	}
+	q.Set("program_id", "eq."+session.ProgramID)
+	q.Set("latest_version_no", "gt.0")
+	familyIDs := make([]string, 0, len(families))
+	for _, family := range families {
+		if validID(family.FamilyID) {
+			familyIDs = append(familyIDs, family.FamilyID)
 		}
-		if familyID != "" && (t.FamilyID == nil || *t.FamilyID != familyID) {
-			continue
-		}
-		out = append(out, t)
 	}
-	return out, nil
+	if len(familyIDs) == 0 {
+		q.Set("centre_id", "eq."+session.CentreID)
+	} else {
+		q.Set("or", "(centre_id.eq."+session.CentreID+",family_id.in.("+strings.Join(familyIDs, ",")+"))")
+	}
+	return true, nil
 }
 
 // CreateReportTemplate validates program and XOR centre/family scope, creates the template, and reads it back.
@@ -436,6 +489,19 @@ func readReportTemplate(ctx context.Context, c Caller, templateID string) (*Repo
 	}
 	tpl := rows[0]
 	tpl.Versions = []ReportTemplateVersion{}
+	draft, err := ReadReportTemplateDraft(ctx, c, templateID)
+	if err != nil && err != ErrNotFound {
+		return nil, err
+	}
+	tpl.Draft = draft
+	return &tpl, nil
+}
+
+// ReadReportTemplateDraft reads a draft through the caller's template-manager policy.
+func ReadReportTemplateDraft(ctx context.Context, c Caller, templateID string) (*ReportTemplateDraft, error) {
+	if !validID(templateID) {
+		return nil, ErrInvalid
+	}
 	var drafts []ReportTemplateDraft
 	if err := c.Get(ctx, "/rest/v1/report_template_drafts", url.Values{
 		"template_id": {"eq." + templateID},
@@ -444,10 +510,27 @@ func readReportTemplate(ctx context.Context, c Caller, templateID string) (*Repo
 	}, &drafts); err != nil {
 		return nil, Map(err)
 	}
-	if len(drafts) > 0 {
-		tpl.Draft = &drafts[0]
+	if len(drafts) == 0 {
+		return nil, ErrNotFound
 	}
-	return &tpl, nil
+	return &drafts[0], nil
+}
+
+// ReadReportTemplateVersion reads a specific immutable snapshot through the caller's template policy.
+func ReadReportTemplateVersion(ctx context.Context, c Caller, templateID string, versionNo int) (*ReportTemplateVersion, error) {
+	if !validID(templateID) || versionNo < 1 || versionNo > 200 {
+		return nil, ErrInvalid
+	}
+	key := reportVersionKey{templateID, versionNo}
+	versions, err := readReportVersions(ctx, c, []reportVersionKey{key})
+	if err != nil {
+		return nil, err
+	}
+	version, found := versions[key]
+	if !found {
+		return nil, ErrNotFound
+	}
+	return &version, nil
 }
 
 // SaveReportTemplateDraft validates structured field definitions against the allow-list and saves the draft.
@@ -487,15 +570,24 @@ func PublishReportTemplate(ctx context.Context, c Caller, templateID string, exp
 
 // ReportSubmissions lists visible submissions for a session and joins each with its exact bound version.
 func ReportSubmissions(ctx context.Context, c Caller, sessionID string) ([]ReportSubmission, error) {
-	if !validID(sessionID) {
+	return ReportSubmissionsFiltered(ctx, c, sessionID, "")
+}
+
+func ReportSubmissionsFiltered(ctx context.Context, c Caller, sessionID, submissionID string) ([]ReportSubmission, error) {
+	if !validID(sessionID) || submissionID != "" && !validID(submissionID) {
 		return nil, ErrInvalid
 	}
 	subs := []ReportSubmission{}
-	if err := c.Get(ctx, "/rest/v1/report_submissions", url.Values{
+	q := url.Values{
 		"session_id": {"eq." + sessionID},
 		"select":     {reportSubmissionCols},
 		"order":      {"updated_at.desc,id"},
-	}, &subs); err != nil {
+	}
+	if submissionID != "" {
+		q.Set("id", "eq."+submissionID)
+		q.Set("limit", "1")
+	}
+	if err := c.Get(ctx, "/rest/v1/report_submissions", q, &subs); err != nil {
 		return nil, Map(err)
 	}
 	if err := enrichSubmissionVersions(ctx, c, subs); err != nil {
@@ -506,7 +598,7 @@ func ReportSubmissions(ctx context.Context, c Caller, sessionID string) ([]Repor
 
 // SubmitReport creates a new report submission bound to the template's latest published version.
 func SubmitReport(ctx context.Context, c Caller, in SubmitReportInput) (*ReportSubmission, error) {
-	if !validID(in.SessionID) || !validID(in.TemplateID) {
+	if !validID(in.SessionID) || !validID(in.TemplateID) || in.ExpectedVersionNo < 1 || in.ExpectedVersionNo > 200 {
 		return nil, ErrInvalid
 	}
 	answers, err := validateAnswersJSON(in.Answers)
@@ -518,7 +610,7 @@ func SubmitReport(ctx context.Context, c Caller, in SubmitReportInput) (*ReportS
 		"p_template":          in.TemplateID,
 		"p_answers":           answers,
 		"p_submission":        nil,
-		"p_expected_revision": nil,
+		"p_expected_revision": in.ExpectedVersionNo,
 	})
 	if err != nil {
 		return nil, err
@@ -600,38 +692,56 @@ func readReportSubmission(ctx context.Context, c Caller, submissionID string) (*
 	return &rows[0], nil
 }
 
-func enrichSubmissionVersions(ctx context.Context, c Caller, subs []ReportSubmission) error {
-	if len(subs) == 0 {
-		return nil
-	}
-	tplSet := map[string]bool{}
-	for _, s := range subs {
-		if validID(s.TemplateID) {
-			tplSet[s.TemplateID] = true
+type reportVersionKey struct {
+	templateID string
+	versionNo  int
+}
+
+// Fetch only the immutable version snapshots referenced by the response.
+func readReportVersions(ctx context.Context, c Caller, keys []reportVersionKey) (map[reportVersionKey]ReportTemplateVersion, error) {
+	versions := make(map[reportVersionKey]ReportTemplateVersion, len(keys))
+	for batch := range slices.Chunk(keys, 32) {
+		q := url.Values{"select": {reportVersionColumns}}
+		if len(batch) == 1 {
+			q.Set("template_id", "eq."+batch[0].templateID)
+			q.Set("version_no", "eq."+strconv.Itoa(batch[0].versionNo))
+		} else {
+			clauses := make([]string, 0, len(batch))
+			for _, key := range batch {
+				clauses = append(clauses, "and(template_id.eq."+key.templateID+",version_no.eq."+strconv.Itoa(key.versionNo)+")")
+			}
+			q.Set("or", "("+strings.Join(clauses, ",")+")")
+		}
+		var rows []ReportTemplateVersion
+		if err := c.Get(ctx, "/rest/v1/report_template_versions", q, &rows); err != nil {
+			return nil, Map(err)
+		}
+		for _, row := range rows {
+			versions[reportVersionKey{row.TemplateID, row.VersionNo}] = row
 		}
 	}
-	if len(tplSet) == 0 {
-		return nil
+	return versions, nil
+}
+
+func enrichSubmissionVersions(ctx context.Context, c Caller, subs []ReportSubmission) error {
+	keys := make([]reportVersionKey, 0, len(subs))
+	seen := make(map[reportVersionKey]bool, len(subs))
+	for _, sub := range subs {
+		key := reportVersionKey{sub.TemplateID, sub.VersionNo}
+		if !seen[key] && validID(key.templateID) {
+			seen[key] = true
+			keys = append(keys, key)
+		}
 	}
-	versions, err := scheduleRows[ReportTemplateVersion](ctx, c, "report_template_versions", "template_id", slices.Sorted(uniqueKeys(tplSet)), url.Values{
-		"select": {"template_id,version_no,title,fields"},
-		"order":  {"template_id,version_no.asc"},
-	})
+	versions, err := readReportVersions(ctx, c, keys)
 	if err != nil {
-		return Map(err)
-	}
-	type versionKey struct {
-		templateID string
-		versionNo  int
-	}
-	byKey := make(map[versionKey]ReportTemplateVersion, len(versions))
-	for _, v := range versions {
-		byKey[versionKey{templateID: v.TemplateID, versionNo: v.VersionNo}] = v
+		return err
 	}
 	for i := range subs {
-		if v, ok := byKey[versionKey{templateID: subs[i].TemplateID, versionNo: subs[i].VersionNo}]; ok {
-			subs[i].Title = v.Title
-			subs[i].Fields = v.Fields
+		sub := &subs[i]
+		if version, found := versions[reportVersionKey{sub.TemplateID, sub.VersionNo}]; found {
+			sub.Title = version.Title
+			sub.Fields = version.Fields
 		}
 	}
 	return nil

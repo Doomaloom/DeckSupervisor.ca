@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customRender } from "../../../test/render";
@@ -42,29 +42,26 @@ vi.mock("../../../lib/serverApi", async () => {
             ...actual.staffApi,
             appointments: mocks.appointments,
         },
+        notesApi: {
+            list: mocks.notesList,
+            create: mocks.notesCreate,
+            update: mocks.notesUpdate,
+            remove: mocks.notesRemove,
+        },
+        reportsApi: {
+            templates: mocks.templates,
+            createTemplate: mocks.createTemplate,
+            getDraft: mocks.getDraft,
+            saveDraft: mocks.saveDraft,
+            publish: mocks.publish,
+            getVersion: mocks.getVersion,
+            submissions: mocks.submissions,
+            submit: mocks.submit,
+            updateSubmission: mocks.updateSubmission,
+            removeSubmission: mocks.removeSubmission,
+        },
     };
 });
-
-vi.mock("../../../lib/api/reports", () => ({
-    notesApi: {
-        list: mocks.notesList,
-        create: mocks.notesCreate,
-        update: mocks.notesUpdate,
-        remove: mocks.notesRemove,
-    },
-    reportsApi: {
-        templates: mocks.templates,
-        createTemplate: mocks.createTemplate,
-        getDraft: mocks.getDraft,
-        saveDraft: mocks.saveDraft,
-        publish: mocks.publish,
-        getVersion: mocks.getVersion,
-        submissions: mocks.submissions,
-        submit: mocks.submit,
-        updateSubmission: mocks.updateSubmission,
-        removeSubmission: mocks.removeSubmission,
-    },
-}));
 
 const SWIMMING = "00000000-0000-0000-0000-000000005001";
 const CAMPS = "00000000-0000-0000-0000-000000005002";
@@ -130,6 +127,7 @@ beforeEach(() => {
         centres: [{ id: "c-1", name: "Cedar Centre", familyIds: ["fam-north"] }],
         families: [{ id: "fam-north", name: "North Family" }],
     });
+    mocks.notesList.mockResolvedValue({ notes: [] });
     mocks.templates.mockResolvedValue({ templates: [] });
     mocks.submissions.mockResolvedValue({ submissions: [] });
 });
@@ -329,18 +327,15 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
                     centre_id: "c-1",
                     title: "Cedar Weekly",
                     latest_version_no: 2,
+                    versions: [{
+                        template_id: "tpl-1",
+                        version_no: 2,
+                        title: "Cedar Weekly",
+                        fields: [{ id: "v2_only", type: "text", label: "V2 Question", required: true }],
+                    }],
                 },
             ],
         });
-        mocks.getVersion.mockImplementation(async (_id: string, ver: number) => ({
-            template_id: "tpl-1",
-            version_no: ver,
-            title: "Cedar Weekly",
-            fields:
-                ver === 1
-                    ? v1Fields
-                    : [{ id: "v2_only", type: "text", label: "V2 Question", required: true }],
-        }));
         const existingSub = {
             id: "sub-1",
             session_id: "sess-1",
@@ -351,19 +346,17 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
             revision: 1,
             created_at: "2026-01-10T12:00:00Z",
             updated_at: "2026-01-10T12:00:00Z",
-            version: {
-                template_id: "tpl-1",
-                version_no: 1,
-                title: "Cedar Weekly",
-                fields: v1Fields,
-            },
+            title: "Cedar Weekly",
+            fields: v1Fields,
         };
         mocks.submissions
             .mockResolvedValueOnce({ submissions: [existingSub] })
             .mockResolvedValueOnce({
                 submissions: [{ ...existingSub, revision: 2, answers: { summary: "Updated V1" } }],
             })
-            .mockResolvedValueOnce({ submissions: [] });
+            .mockResolvedValueOnce({ submissions: [] })
+            .mockResolvedValueOnce({ submissions: [existingSub] });
+        mocks.submit.mockResolvedValue({ submission: existingSub });
         mocks.updateSubmission.mockResolvedValue({
             submission: { ...existingSub, revision: 2, answers: { summary: "Updated V1" } },
         });
@@ -396,6 +389,84 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
         await waitFor(() =>
             expect(mocks.removeSubmission).toHaveBeenCalledWith("sub-1", 2),
         );
+
+        fireEvent.change(await screen.findByLabelText(/V2 Question/i), { target: { value: "New V2 answer" } });
+        await user.click(screen.getByRole("button", { name: "Submit Report" }));
+        await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith({
+            session_id: "sess-1",
+            template_id: "tpl-1",
+            expected_version_no: 2,
+            answers: { v2_only: "New V2 answer" },
+        }));
+        expect(mocks.templates).toHaveBeenCalledWith(SWIMMING, { sessionId: "sess-1" });
+        expect(mocks.getVersion).not.toHaveBeenCalled();
+    });
+
+    it("resets note editors when sessions change and ignores a late note save", async () => {
+        const user = userEvent.setup();
+        mocks.useAuth.mockReturnValue(supervisorAuth("sup-1"));
+        const secondSession = { ...baseSession, id: "sess-2" };
+        mocks.mine.mockResolvedValue({ sessions: [baseSession, secondSession], centres: [] });
+        mocks.notesList.mockResolvedValue({ notes: [] });
+        let completeSave!: (value: unknown) => void;
+        mocks.notesCreate.mockImplementation(() => new Promise((resolve) => {
+            completeSave = resolve;
+        }));
+
+        customRender(<StaffNotesPage />);
+        const sessionPicker = await screen.findByLabelText("Session");
+        await user.type(screen.getByLabelText("Note body"), "Private draft for session one");
+        await user.selectOptions(screen.getByLabelText("Note Type"), "coaching");
+        await user.click(screen.getByRole("button", { name: "Add Note" }));
+        await user.selectOptions(sessionPicker, "sess-2");
+        expect(screen.getByLabelText("Note body")).toHaveValue("");
+        expect(screen.getByLabelText("Note Type")).toHaveValue("general");
+
+        await act(async () => {
+            completeSave({
+                note: {
+                    id: "note-1",
+                    session_id: "sess-1",
+                    body: "Private note for session one",
+                    note_type: "coaching",
+                },
+            });
+        });
+        expect(screen.queryByText("Private note for session one")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Add Note" })).toBeEnabled();
+    });
+
+    it("clears the previous session's reports when the new session's read fails", async () => {
+        const user = userEvent.setup();
+        mocks.useAuth.mockReturnValue(supervisorAuth("sup-1"));
+        mocks.mine.mockResolvedValue({
+            sessions: [baseSession, { ...baseSession, id: "sess-2" }],
+            centres: [],
+        });
+        mocks.submissions
+            .mockResolvedValueOnce({
+                submissions: [{
+                    id: "sub-1",
+                    session_id: "sess-1",
+                    template_id: "tpl-1",
+                    title: "Session One Report",
+                    version_no: 1,
+                    revision: 1,
+                    fields: [{ id: "summary", type: "text", label: "Summary" }],
+                    answers: { summary: "Session one saved answers" },
+                }],
+            })
+            .mockRejectedValueOnce(new Error("Reports could not be loaded for session two."));
+
+        customRender(<StaffNotesPage />);
+        const sessionPicker = await screen.findByLabelText("Session");
+        await user.click(screen.getByRole("button", { name: "Session Reports" }));
+        expect(await screen.findByDisplayValue("Session one saved answers")).toBeVisible();
+
+        await user.selectOptions(sessionPicker, "sess-2");
+        expect(await screen.findByRole("alert")).toHaveTextContent("Reports could not be loaded for session two.");
+        expect(screen.queryByDisplayValue("Session one saved answers")).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Print Report" })).not.toBeInTheDocument();
     });
 
     it("gates ReportTemplateBuilder to scoped Swimming programmers only", async () => {

@@ -15,15 +15,28 @@ import (
 	"cob-aquatics/internal/http/routeparams"
 )
 
-func (s *server) registerReportsAndNotes(r *mux.Router) {
-	r.HandleFunc("/api/session-notes", s.sessionNotes).Methods("GET")
-	r.HandleFunc("/api/session-notes", s.addSessionNote).Methods("POST")
-	r.HandleFunc("/api/session-notes/{id}", s.updateSessionNote).Methods("PATCH")
-	r.HandleFunc("/api/session-notes/{id}", s.deleteSessionNote).Methods("DELETE")
+func (s *server) sessionNoteCollection(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		s.sessionNotes(w, r)
+		return
+	}
+	s.addSessionNote(w, r)
+}
 
+func (s *server) sessionNoteByID(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPatch {
+		s.updateSessionNote(w, r)
+		return
+	}
+	s.deleteSessionNote(w, r)
+}
+
+func (s *server) registerReports(r *mux.Router) {
 	r.HandleFunc("/api/report-templates", s.reportTemplates).Methods("GET")
 	r.HandleFunc("/api/report-templates", s.createReportTemplate).Methods("POST")
+	r.HandleFunc("/api/report-templates/{id}/draft", s.readReportTemplateDraft).Methods("GET")
 	r.HandleFunc("/api/report-templates/{id}/draft", s.saveReportTemplateDraft).Methods("PUT")
+	r.HandleFunc("/api/report-templates/{id}/versions/{n}", s.readReportTemplateVersion).Methods("GET")
 	r.HandleFunc("/api/report-templates/{id}/publish", s.publishReportTemplate).Methods("POST")
 
 	r.HandleFunc("/api/report-submissions", s.reportSubmissions).Methods("GET")
@@ -40,6 +53,7 @@ func queryParam(q url.Values, camel, snake string) string {
 }
 
 func (s *server) sessionNotes(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
@@ -99,26 +113,34 @@ func (s *server) deleteSessionNote(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) reportTemplates(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
 	}
 	q := r.URL.Query()
-	templates, err := authz.ReportTemplates(r.Context(), c, queryParam(q, "programId", "program_id"))
+	var versionNo int
+	if raw := queryParam(q, "versionNo", "version_no"); raw != "" {
+		var err error
+		versionNo, err = strconv.Atoi(raw)
+		if err != nil || versionNo < 1 {
+			fail(w, authz.ErrInvalid)
+			return
+		}
+	}
+	templates, err := authz.ReportTemplatesFiltered(r.Context(), c, authz.ReportTemplateFilter{
+		ProgramID:  queryParam(q, "programId", "program_id"),
+		CentreID:   queryParam(q, "centreId", "centre_id"),
+		FamilyID:   queryParam(q, "familyId", "family_id"),
+		SessionID:  queryParam(q, "sessionId", "session_id"),
+		TemplateID: queryParam(q, "templateId", "template_id"),
+		VersionNo:  versionNo,
+	})
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
-	filtered, err := authz.FilterReportTemplates(
-		templates,
-		queryParam(q, "centreId", "centre_id"),
-		queryParam(q, "familyId", "family_id"),
-	)
-	if err != nil {
-		fail(w, authz.Map(err))
-		return
-	}
-	ok(w, http.StatusOK, map[string]any{"templates": filtered})
+	ok(w, http.StatusOK, map[string]any{"templates": templates})
 }
 
 func (s *server) createReportTemplate(w http.ResponseWriter, r *http.Request) {
@@ -136,6 +158,39 @@ func (s *server) createReportTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, http.StatusOK, map[string]any{"template": tpl})
+}
+
+func (s *server) readReportTemplateDraft(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	draft, err := authz.ReadReportTemplateDraft(r.Context(), c, routeparams.Param(r, "id"))
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, draft)
+}
+
+func (s *server) readReportTemplateVersion(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	versionNo, err := strconv.Atoi(routeparams.Param(r, "n"))
+	if err != nil {
+		fail(w, authz.ErrInvalid)
+		return
+	}
+	version, err := authz.ReadReportTemplateVersion(r.Context(), c, routeparams.Param(r, "id"), versionNo)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, version)
 }
 
 func (s *server) saveReportTemplateDraft(w http.ResponseWriter, r *http.Request) {
@@ -186,11 +241,13 @@ func (s *server) publishReportTemplate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) reportSubmissions(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
 	}
-	subs, err := authz.ReportSubmissions(r.Context(), c, queryParam(r.URL.Query(), "sessionId", "session_id"))
+	q := r.URL.Query()
+	subs, err := authz.ReportSubmissionsFiltered(r.Context(), c, queryParam(q, "sessionId", "session_id"), q.Get("id"))
 	if err != nil {
 		fail(w, authz.Map(err))
 		return

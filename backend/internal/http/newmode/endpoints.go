@@ -40,17 +40,19 @@ func (s *server) register(r *mux.Router) {
 		"/api/team-invites/{id}/decline":   s.respondToInvite("decline"),
 		"/api/team-invites/{id}/revoke":    s.respondToInvite("revoke"),
 
-		"/api/instructor/sessions":                     s.instructorSessions,
-		"/api/instructor/sessions/{sessionId}/classes": s.instructorClasses,
-		"/api/sessions/mine":                           s.sessionsMine,
-		"/api/sessions/current/{id}":                   s.currentSession,
-		"/api/sessions":                                s.createSession,
-		"/api/sessions/{id}":                           s.sessionByID,
-		"/api/teams/{id}/sessions":                     s.teamSessions,
-		"/api/sessions/{sessionId}/instructors":        s.sessionInstructors,
+		"/api/instructor/sessions":                         s.instructorSessions,
+		"/api/instructor/sessions/{sessionId}/classes":     s.instructorClasses,
+		"/api/sessions/mine":                               s.sessionsMine,
+		"/api/sessions/current/{id}":                       s.currentSession,
+		"/api/sessions":                                    s.createSession,
+		"/api/sessions/{id}":                               s.sessionByID,
+		"/api/teams/{id}/sessions":                         s.teamSessions,
+		"/api/sessions/{sessionId}/instructors":            s.sessionInstructors,
 		"/api/sessions/{sessionId}/instructor-assignments": s.retiredRoute,
 		"/api/sessions/{sessionId}/linkable-profiles":      s.retiredRoute,
-		"/api/account":                                 s.account, "/api/profile": s.updateProfile,
+		"/api/session-notes":                               s.sessionNoteCollection,
+		"/api/session-notes/{id}":                          s.sessionNoteByID,
+		"/api/account":                                     s.account, "/api/profile": s.updateProfile,
 		"/api/auth/sign-in": s.signIn, "/api/auth/sign-up": s.signUp}
 	_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
 		if tpl, err := route.GetPathTemplate(); err == nil {
@@ -65,6 +67,7 @@ func (s *server) register(r *mux.Router) {
 	}
 	s.registerStaff(r)
 	s.registerSessions(r)
+	s.registerReports(r)
 	add("/api/staff/link", "GET", s.staffLink)
 	add("/api/accounts/lookup", "GET", s.lookup)
 	add("/api/admin/appointments/programmers", "POST", s.appointProgrammer)

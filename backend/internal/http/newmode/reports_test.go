@@ -49,7 +49,9 @@ func mountReportsServer(t *testing.T, handler http.HandlerFunc) *mux.Router {
 	})
 	s := &server{api: api}
 	r := mux.NewRouter()
-	s.registerReportsAndNotes(r)
+	r.HandleFunc("/api/session-notes", s.sessionNoteCollection).Methods("GET", "POST")
+	r.HandleFunc("/api/session-notes/{id}", s.sessionNoteByID).Methods("PATCH", "DELETE")
+	s.registerReports(r)
 	return r
 }
 
@@ -72,7 +74,7 @@ func TestReportsAndNotesAuthAndStrictDecode(t *testing.T) {
 		t.Fatalf("bad request should not reach upstream: %s %s", r.Method, r.URL.Path)
 	})
 
-	// Missing cookie -> 401 on all 12 endpoints.
+	// Missing cookie -> 401 on all report and note endpoints.
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/session-notes?sessionId=" + httpSessionID},
 		{"POST", "/api/session-notes"},
@@ -80,6 +82,8 @@ func TestReportsAndNotesAuthAndStrictDecode(t *testing.T) {
 		{"DELETE", "/api/session-notes/" + httpNoteID},
 		{"GET", "/api/report-templates"},
 		{"POST", "/api/report-templates"},
+		{"GET", "/api/report-templates/" + httpTplID + "/draft"},
+		{"GET", "/api/report-templates/" + httpTplID + "/versions/1"},
 		{"PUT", "/api/report-templates/" + httpTplID + "/draft"},
 		{"POST", "/api/report-templates/" + httpTplID + "/publish"},
 		{"GET", "/api/report-submissions?sessionId=" + httpSessionID},
@@ -108,12 +112,15 @@ func TestReportsAndNotesAuthAndStrictDecode(t *testing.T) {
 		{"POST", "/api/report-templates", "null"},
 		{"POST", "/api/report-templates", `{"program_id":"` + httpProgID + `","centre_id":"` + httpCentreID + `","family_id":"` + httpFamilyID + `","title":"Both"}`},
 		{"POST", "/api/report-templates", `{"program_id":"` + httpProgID + `","centre_id":"` + httpCentreID + `","title":"Ok","extra":true}`},
+		{"GET", "/api/report-templates/" + httpTplID + "/versions/0", ""},
+		{"GET", "/api/report-templates/" + httpTplID + "/versions/a", ""},
 		{"PUT", "/api/report-templates/" + httpTplID + "/draft", "null"},
 		{"PUT", "/api/report-templates/" + httpTplID + "/draft", `{"fields":[]}`},
 		{"PUT", "/api/report-templates/" + httpTplID + "/draft", `{"expected_revision":1,"fields":[{"id":"a","type":"blob","label":"Bad"}]}`},
 		{"POST", "/api/report-templates/" + httpTplID + "/publish", "null"},
 		{"POST", "/api/report-templates/" + httpTplID + "/publish", `{}`},
 		{"POST", "/api/report-submissions", "null"},
+		{"POST", "/api/report-submissions", `{"session_id":"` + httpSessionID + `","template_id":"` + httpTplID + `","answers":{}}`},
 		{"POST", "/api/report-submissions", `{"session_id":"` + httpSessionID + `","template_id":"` + httpTplID + `","answers":{},"version_no":9}`},
 		{"PATCH", "/api/report-submissions/" + httpSub1ID, "null"},
 		{"PATCH", "/api/report-submissions/" + httpSub1ID, `{"answers":{}}`},
@@ -187,6 +194,82 @@ func TestSessionNotesHTTPFlow(t *testing.T) {
 	}
 }
 
+func TestReportTemplateDraftAndVersionReads(t *testing.T) {
+	canReadDraft := true
+	r := mountReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("template_id") != "eq."+httpTplID {
+			t.Errorf("template id selection = %v", r.URL.Query())
+		}
+		switch r.URL.Path {
+		case "/rest/v1/report_template_drafts":
+			if canReadDraft {
+				_, _ = io.WriteString(w, `[{"template_id":"`+httpTplID+`","revision":2,"fields":[]}]`)
+				return
+			}
+		case "/rest/v1/report_template_versions":
+			if r.URL.Query().Get("version_no") == "eq.1" {
+				_, _ = io.WriteString(w, `[{"template_id":"`+httpTplID+`","version_no":1,"title":"Original fields","fields":[]}]`)
+				return
+			}
+		default:
+			t.Errorf("unexpected upstream %s", r.URL.Path)
+		}
+		_, _ = io.WriteString(w, "[]")
+	})
+	path := "/api/report-templates/" + httpTplID
+	draft := doReq(r, "GET", path+"/draft", "", true)
+	if draft.Code != http.StatusOK || !strings.Contains(draft.Body.String(), `"revision":2`) {
+		t.Fatalf("GET template draft = %d %s", draft.Code, draft.Body.String())
+	}
+	canReadDraft = false
+	for _, inaccessible := range []string{"/draft", "/versions/2"} {
+		w := doReq(r, "GET", path+inaccessible, "", true)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("GET %s out of scope = %d %s", inaccessible, w.Code, w.Body.String())
+		}
+	}
+	version := doReq(r, "GET", path+"/versions/1", "", true)
+	if version.Code != http.StatusOK || !strings.Contains(version.Body.String(), `"title":"Original fields"`) {
+		t.Fatalf("GET exact published version = %d %s", version.Code, version.Body.String())
+	}
+}
+
+func TestReportTemplatesForSessionOnlyRequestsMatchingPublishedTemplates(t *testing.T) {
+	r := mountReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/rest/v1/sessions":
+			if q.Get("id") != "eq."+httpSessionID {
+				t.Errorf("session lookup filter = %v", q)
+			}
+			_, _ = io.WriteString(w, `[{"program_id":"`+httpProgID+`","centre_id":"`+httpCentreID+`"}]`)
+		case "/rest/v1/family_centres":
+			if q.Get("centre_id") != "eq."+httpCentreID || q.Get("effective_from") != "lte.now" || q.Get("or") != "(effective_to.is.null,effective_to.gt.now)" {
+				t.Errorf("current centre-family lookup filter = %v", q)
+			}
+			_, _ = io.WriteString(w, `[{"family_id":"`+httpFamilyID+`"}]`)
+		case "/rest/v1/report_templates":
+			if q.Get("program_id") != "eq."+httpProgID || q.Get("latest_version_no") != "gt.0" ||
+				q.Get("or") != "(centre_id.eq."+httpCentreID+",family_id.in.("+httpFamilyID+"))" {
+				t.Errorf("session template scope = %v", q)
+			}
+			_, _ = io.WriteString(w, `[{"id":"`+httpTplID+`","program_id":"`+httpProgID+`","latest_version_no":2}]`)
+		case "/rest/v1/report_template_versions":
+			if q.Get("template_id") != "eq."+httpTplID || q.Get("version_no") != "eq.2" {
+				t.Errorf("latest version filters = %v", q)
+			}
+			_, _ = io.WriteString(w, `[{"template_id":"`+httpTplID+`","version_no":2,"title":"Latest","fields":[]}]`)
+		default:
+			t.Errorf("unexpected upstream %s", r.URL.Path)
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	})
+	w := doReq(r, "GET", "/api/report-templates?sessionId="+httpSessionID, "", true)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"versions":[`) || strings.Contains(w.Body.String(), `"draft"`) {
+		t.Fatalf("GET scoped templates = %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestReportTemplatesAndSubmissionsHTTPFlow(t *testing.T) {
 	staleOnDraft := false
 	staleOnPublish := false
@@ -221,6 +304,13 @@ func TestReportTemplatesAndSubmissionsHTTPFlow(t *testing.T) {
 		case "/rest/v1/report_template_versions":
 			_, _ = io.WriteString(w, `[{"template_id":"`+httpTplID+`","version_no":1,"title":"Report V1","fields":`+v1Fields+`,"published_at":"2040-01-02T00:00:00Z"},{"template_id":"`+httpTplID+`","version_no":2,"title":"Report V2","fields":`+v2Fields+`,"published_at":"2040-01-03T00:00:00Z"}]`)
 		case "/rest/v1/rpc/submit_report":
+			var args map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&args); err != nil {
+				t.Errorf("decode submit args: %v", err)
+			}
+			if args["p_submission"] == nil && args["p_expected_revision"] != float64(1) {
+				t.Errorf("missing expected template version in RPC: %v", args)
+			}
 			if staleOnPatchSub {
 				w.WriteHeader(http.StatusConflict)
 				_, _ = io.WriteString(w, `{"code":"40001","message":"submission stale"}`)
@@ -300,10 +390,22 @@ func TestReportTemplatesAndSubmissionsHTTPFlow(t *testing.T) {
 		t.Fatalf("V1 submission lost V1 fields: %+v", listResp.Submissions[1])
 	}
 
-	w = doReq(r, "POST", "/api/report-submissions", `{"session_id":"`+httpSessionID+`","template_id":"`+httpTplID+`","answers":{"summary":"ok"}}`, true)
+	w = doReq(r, "GET", "/api/report-submissions?sessionId="+httpSessionID+"&id="+httpSub1ID, "", true)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), v1Fields) || strings.Contains(w.Body.String(), httpSub2ID) {
+		t.Fatalf("GET selected submission = %d %s", w.Code, w.Body.String())
+	}
+
+	w = doReq(r, "POST", "/api/report-submissions", `{"session_id":"`+httpSessionID+`","template_id":"`+httpTplID+`","expected_version_no":1,"answers":{"summary":"ok"}}`, true)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"submission":{`) {
 		t.Fatalf("POST submission = %d %s", w.Code, w.Body.String())
 	}
+
+	staleOnPatchSub = true
+	w = doReq(r, "POST", "/api/report-submissions", `{"session_id":"`+httpSessionID+`","template_id":"`+httpTplID+`","expected_version_no":1,"answers":{"summary":"ok"}}`, true)
+	if w.Code != http.StatusConflict || strings.TrimSpace(w.Body.String()) != `{"error":"stale"}` {
+		t.Fatalf("POST submission stale version = %d %s", w.Code, w.Body.String())
+	}
+	staleOnPatchSub = false
 
 	w = doReq(r, "PATCH", "/api/report-submissions/"+httpSub1ID, `{"answers":{"summary":"edited"},"expected_revision":1}`, true)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), v1Fields) {
