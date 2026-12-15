@@ -77,9 +77,10 @@ func (s *server) tabletParty(w http.ResponseWriter, r *http.Request) (string, *a
 	}
 	var rows []struct {
 		Recipient string `json:"recipient_account_id"`
+		Kind      string `json:"kind"`
 	}
-	err = c.Get(r.Context(), "/rest/v1/handoffs", url.Values{"id": {"eq." + id}, "select": {"recipient_account_id"}, "limit": {"1"}}, &rows)
-	if err != nil || len(rows) != 1 || rows[0].Recipient != c.User.ID || status.Status != "pending" || !status.ContentStored {
+	err = c.Get(r.Context(), "/rest/v1/handoffs", url.Values{"id": {"eq." + id}, "select": {"recipient_account_id,kind"}, "limit": {"1"}}, &rows)
+	if err != nil || len(rows) != 1 || rows[0].Recipient != c.User.ID || rows[0].Kind != "device_package" || status.Status != "pending" || !status.ContentStored {
 		fail(w, authz.ErrNotAllowed)
 		return "", nil, false
 	}
@@ -282,24 +283,21 @@ func (s *server) redeemTablet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unavailable", 503)
 		return
 	}
-	var result struct {
+	var preview struct {
 		Handoff    string `json:"handoff_id"`
 		Key        string `json:"content_key"`
 		Ciphertext string `json:"ciphertext"`
-		Grant      struct {
-			ExpiresAt string `json:"expiresAt"`
-		} `json:"grant"`
 	}
-	if e = c.RPC(r.Context(), "approve_tablet_handoff", map[string]any{"p_ref": env.Ref, "p_body": body, "p_recipient": env.Recipient, "p_handoff": env.Handoff}, &result); e != nil || result.Handoff != env.Handoff {
+	if e = c.RPC(r.Context(), "preview_tablet_handoff", map[string]any{"p_ref": env.Ref, "p_recipient": env.Recipient, "p_handoff": env.Handoff}, &preview); e != nil || preview.Handoff != env.Handoff {
 		http.Error(w, "Not found", 404)
 		return
 	}
-	key, e := base64.StdEncoding.DecodeString(result.Key)
+	key, e := base64.StdEncoding.DecodeString(preview.Key)
 	if e != nil {
 		http.Error(w, "Unavailable", 502)
 		return
 	}
-	ciphertext, e := base64.StdEncoding.DecodeString(result.Ciphertext)
+	ciphertext, e := base64.StdEncoding.DecodeString(preview.Ciphertext)
 	if e != nil {
 		http.Error(w, "Unavailable", 502)
 		return
@@ -322,6 +320,16 @@ func (s *server) redeemTablet(w http.ResponseWriter, r *http.Request) {
 	pkg, e := validateTabletPackage(plain, env.Binding)
 	if e != nil {
 		http.Error(w, "Unavailable", 502)
+		return
+	}
+	var result struct {
+		Handoff string `json:"handoff_id"`
+		Grant   struct {
+			ExpiresAt string `json:"expiresAt"`
+		} `json:"grant"`
+	}
+	if e = c.RPC(r.Context(), "approve_tablet_handoff", map[string]any{"p_ref": env.Ref, "p_body": body, "p_recipient": env.Recipient, "p_handoff": env.Handoff}, &result); e != nil || result.Handoff != env.Handoff {
+		http.Error(w, "Not found", 404)
 		return
 	}
 	delete(body, "uploadHash")

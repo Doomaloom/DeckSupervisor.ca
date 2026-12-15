@@ -326,10 +326,12 @@ select t_support.eq((
     'public.coverage_duty_actions a','public.coverage_work a','public.my_session_coverage_windows a',
     'public.read_lesson_plan a','public.write_lesson_plan a',
     'public.read_result_roster a','public.replace_result_roster a','public.report_card_totals a','public.read_report_card_forms a',
-    'app_private.tablet_mint_bound ','public.approve_tablet_handoff s'
+    'app_private.tablet_mint_bound ','public.approve_tablet_handoff s',
+    'app_private.claim_device_handoff ','public.prepare_device_handoff a',
+    'app_private.tablet_key_preview ','app_private.tablet_blob_preview ','public.preview_tablet_handoff s'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  306::bigint, 't01_catalog function count 306 including tablet approval functions');
+  311::bigint, 't01_catalog function count 311 including tablet preview functions');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (
