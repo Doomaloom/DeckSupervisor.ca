@@ -81,6 +81,7 @@ import { managesSwimming, SWIMMING } from "../../../state/api/accountCapabilitie
 import {
     parseRosterCsvLocal,
     matchLocalCsvToSessions,
+    normalizeEventId,
 } from "../../../shared/csv/csvUtils";
 
 import { convertClassRosterToItem, emptyFullTimeRequestDraft, type FullTimeRequestDraft } from "./fullTimeRosterItems";
@@ -122,7 +123,7 @@ export function useRostersLogic() {
     useEffect(() => {
         const unsubscribe = workspace.onClear(() => { scopeRef.current.epoch += 1; });
         return () => { scopeRef.current.epoch += 1; unsubscribe(); };
-    }, [workspace.onClear]);
+    }, [workspace.onClear, workspace.workspace]);
     const scopeIsCurrent = (epoch: number) => scopeRef.current.epoch === epoch && !scopeRef.current.locked;
 
     const [activeTab, setActiveTab] = useState<"default" | "custom">("default");
@@ -159,6 +160,7 @@ export function useRostersLogic() {
         reviewItems,
         setReviewItems,
         serverClasses,
+        metadataSessionId,
         v2Instructors,
         v2Access,
     } = useRosterData(
@@ -276,6 +278,7 @@ export function useRostersLogic() {
     // Local imports are held only in this tab and cleared on scope changes.
     const fullTimeSessionRef = useRef(sessionId);
     useEffect(() => {
+        setFullTimeReviewItems([]);
         const sessionChanged = fullTimeSessionRef.current !== sessionId;
         fullTimeSessionRef.current = sessionId;
         if (sessionChanged && useNewSchema) workspace.setLocalTeamRoster(null);
@@ -554,13 +557,16 @@ export function useRostersLogic() {
                 for (const [id, group] of bySession) {
                     if (!scopeIsCurrent(epoch)) return;
                     if (!window.confirm(`Import the matched roster for ${group[0].matchedSession?.label ?? "this session"}?`)) continue;
-                    const rosters = group.flatMap((candidate) => parsed.rostersByCandidateKey[candidate.sessionKey] ?? []);
                     const metadata = matched.sessions.find((item) => item.id === id);
+                    const classCodes = new Set((metadata?.classes ?? []).filter((cls) => cls.active !== false).map((cls) => normalizeEventId(cls.code)).filter(Boolean));
+                    const rosters = group.flatMap((candidate) => parsed.rostersByCandidateKey[candidate.sessionKey] ?? [])
+                        .filter((roster) => classCodes.has(normalizeEventId(roster.code)));
+                    if (!rosters.length) { failed += 1; continue; }
                     try {
                         // Confirm full session authority before registration or persistence.
                         await workspaceKeysApi.issue({ kind: "roster", session_id: id });
                         if (!scopeIsCurrent(epoch)) return;
-                        const registration = await registerRostersInWorkspace({ sessionId: id, rosters, serverClasses: metadata?.classes ?? [], workspace, shouldContinue: () => scopeIsCurrent(epoch) });
+                        const registration = await registerRostersInWorkspace({ sessionId: id, rosters, serverClasses: (metadata?.classes ?? []).filter((cls) => cls.active !== false), workspace, shouldContinue: () => scopeIsCurrent(epoch) });
                         if (!scopeIsCurrent(epoch)) return;
                         accepted.push(...rosters);
                         reviews.push(...registration.reviewItems);
@@ -569,6 +575,10 @@ export function useRostersLogic() {
                     }
                 }
                 if (!scopeIsCurrent(epoch)) return;
+                if (!accepted.length) {
+                    setFullTimeUploadError(failed ? `${failed} session import(s) could not be authorized or saved. Retry after checking access.` : "No authorized matched sessions were selected.");
+                    return;
+                }
                 const classes = accepted.map((roster) => ({ ...roster, instructor: "", students: roster.students.map((student) => ({ ...student, instructor: "" })) }));
                 setFullTimeReviewItems(reviews);
                 setFullTimeRosterClasses(classes);
@@ -626,7 +636,7 @@ export function useRostersLogic() {
     };
 
     const handleLocalRosterUpload = async (file: File | null) => {
-        if (!file || !sessionId || !useNewSchema) {
+        if (!file || !sessionId || !useNewSchema || metadataSessionId !== sessionId || workspace.isLocked) {
             return;
         }
         setLocalUploadBusy(true);
@@ -638,9 +648,15 @@ export function useRostersLogic() {
             const parsed = parseRosterCsvLocal(text, {
                 fallbackDay: selectedDay ?? undefined,
             });
+            const classCodes = new Set(serverClasses.map((cls) => normalizeEventId(cls.code)).filter(Boolean));
+            const matchingRosters = parsed.rosters.filter((roster) => classCodes.has(normalizeEventId(roster.code)));
+            if (!matchingRosters.length) {
+                showAppNotice("No classes in this file match the current session.", "error");
+                return;
+            }
             const reg = await registerRostersInWorkspace({
                 sessionId,
-                rosters: parsed.rosters,
+                rosters: matchingRosters,
                 serverClasses,
                 workspace,
                 shouldContinue: () => scopeIsCurrent(epoch),
@@ -1184,6 +1200,7 @@ export function useRostersLogic() {
         handleHandoffClaimed,
         handleLocalRosterUpload,
         localUploadBusy,
+        localUploadReady: !workspace.isLocked && metadataSessionId === sessionId && Boolean(sessionId),
         activeTab,
         setActiveTab,
         blockedPrintJob,

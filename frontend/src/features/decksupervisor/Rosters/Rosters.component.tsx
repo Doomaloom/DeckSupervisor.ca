@@ -317,6 +317,7 @@ function RostersPage() {
         handleHandoffClaimed,
         handleLocalRosterUpload,
         localUploadBusy,
+        localUploadReady,
         activeTab,
         setActiveTab,
         blockedPrintJob,
@@ -369,7 +370,7 @@ function RostersPage() {
                         <button
                             type="button"
                             className="rounded-2xl border-2 border-secondary/30 bg-accent px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary disabled:opacity-50"
-                            disabled={workspace.isLocked || localUploadBusy}
+                            disabled={!localUploadReady || localUploadBusy}
                             onClick={() => localCsvInputRef.current?.click()}
                         >
                             {localUploadBusy ? "Importing..." : "Import Roster CSV"}

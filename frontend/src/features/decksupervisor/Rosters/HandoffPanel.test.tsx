@@ -244,6 +244,32 @@ describe("HandoffPanel", () => {
         expect(screen.getByLabelText("Handoff Reference Code")).toHaveValue("");
     });
 
+    it("does not save a claim whose workspace was locked while content was in flight", async () => {
+        const user = userEvent.setup();
+        const key = randomKeyBase64();
+        const ciphertext = await encryptHandoffPayload(key, HANDOFF_ID, {
+            version: 1, session_id: SESSION_ID,
+            classes: [{ class_id: CLASS_ID, code: "102", level: "Swimmer 2", students: [{ name: "Private", level: "Swimmer 2" }] }],
+        });
+        vi.mocked(handoffsApi.claim).mockResolvedValue({ handoff_id: HANDOFF_ID, content_key: key, expires_at: new Date(Date.now() + 60000).toISOString() });
+        let deliver!: (value: { ciphertext: string }) => void;
+        vi.mocked(handoffsApi.readContent).mockImplementation(() => new Promise((resolve) => { deliver = resolve; }));
+        let wsCtx!: ReturnType<typeof usePrivateWorkspace>;
+        function Capture() { wsCtx = usePrivateWorkspace(); return null; }
+        const memKeys = new MemoryKeyProvider(() => clock.wallNow(), (bytes) => webcrypto.getRandomValues(bytes));
+        render(<PrivateWorkspaceProvider accountId={ACCOUNT_B} isGuest={false} keyProvider={memKeys} autoUnlock env={{ clock, crypto: webcrypto as unknown as Crypto, indexedDB: idb.factory(), createChannel: null, locks: null }}>
+            <Capture /><HandoffPanel sessionId={SESSION_ID} classes={[]} />
+        </PrivateWorkspaceProvider>);
+        await waitFor(() => expect(screen.getByLabelText("Handoff Reference Code")).not.toBeDisabled());
+        await user.type(screen.getByLabelText("Handoff Reference Code"), "c".repeat(64));
+        await user.click(screen.getByRole("button", { name: "Claim Handoff" }));
+        await waitFor(() => expect(handoffsApi.readContent).toHaveBeenCalled());
+        act(() => wsCtx.lockNow());
+        await act(async () => { await wsCtx.unlock(); deliver({ ciphertext }); });
+        expect(await wsCtx.listRosterHandles()).toEqual([]);
+        expect(screen.queryByText(/Claimed encrypted handoff/)).toBeNull();
+    });
+
     it("persists claimed handoff rosters in PrivateWorkspace students shape across lock/unlock", async () => {
         const user = userEvent.setup();
         const contentKey = randomKeyBase64();
