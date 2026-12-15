@@ -915,15 +915,10 @@ export class PrivateWorkspace {
         let released;
         try {
             if (!this.env.page.isOnline()) fail("offline");
-            try {
-                released = await provider.release(request);
-            } catch (error) {
-                if (create && error instanceof WorkspaceError && error.code === "key-missing") {
-                    released = await provider.create(request);
-                } else {
-                    throw error;
-                }
-            }
+            // Writes issue or retrieve the live key under current authority. The
+            // server intentionally makes a missing key indistinguishable from a
+            // denied release, so a 403 must never be treated as a missing key.
+            released = create ? await provider.create(request) : await provider.release(request);
         } catch (error) {
             throw error instanceof WorkspaceError ? error : new WorkspaceError("offline");
         }
