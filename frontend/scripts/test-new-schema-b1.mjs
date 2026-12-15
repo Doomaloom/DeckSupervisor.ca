@@ -208,20 +208,47 @@ try {
     await instUi.context.close();
 
     const supvUi = await signInViaUi(browser, supervisor.email);
-    const analyzeCalls = [];
+    const rosterName = "Synthetic PRIVMARKERB1";
+    const rosterPhone = "555-0198";
+    const rosterFilename = "PRIVATE-B1-roster.csv";
+    const requests = [];
     supvUi.page.on("request", (req) => {
-        if (new URL(req.url()).pathname === "/api/analyzeCSV") analyzeCalls.push(req.url());
+        if (new URL(req.url()).pathname.startsWith("/api/")) {
+            requests.push({ url: req.url(), method: req.method(), body: req.postData() ?? "" });
+        }
     });
     await supvUi.page.goto(`${VITE_URL}/rosters`);
-    await supvUi.page.getByRole("button", { name: "Lock workspace" }).waitFor();
-    await supvUi.page.getByRole("button", { name: "Lock workspace" }).click();
-    await supvUi.page.getByRole("button", { name: "Unlock workspace" }).waitFor();
+    const picker = supvUi.page.getByRole("combobox", { name: "Current session" });
+    await picker.locator(`option[value="${session.id}"]`).waitFor({ state: "attached" });
+    await picker.selectOption(session.id);
+    await supvUi.page.getByRole("button", { name: "Unlock workspace", exact: true }).click();
+    const upload = supvUi.page.getByRole("button", { name: "Import Roster CSV", exact: true });
+    await upload.waitFor();
+    const csv = [
+        "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone",
+        `SW101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2040-01-01 to 2040-03-31,Cedar Pool,"${rosterName}",${rosterPhone}`,
+    ].join("\n");
+    const [fileChooser] = await Promise.all([
+        supvUi.page.waitForEvent("filechooser"),
+        upload.click(),
+    ]);
+    await fileChooser.setFiles({ name: rosterFilename, mimeType: "text/csv", buffer: Buffer.from(csv) });
+    await supvUi.page.getByText(rosterName, { exact: true }).waitFor();
+    assert.ok(requests.some((req) => new URL(req.url).pathname === `/api/classes/${classId}/enrolments` && req.method === "POST"), "upload must register enrolment hashes");
+    assert.equal(requests.filter((req) => new URL(req.url).pathname === "/api/analyzeCSV").length, 0);
+    for (const req of requests) {
+        for (const secret of [rosterName, rosterPhone, rosterFilename]) {
+            assert.ok(!`${req.url} ${req.body}`.includes(secret), `private roster data sent to ${new URL(req.url).pathname}`);
+        }
+    }
+    await supvUi.page.getByRole("button", { name: "Lock workspace", exact: true }).click();
+    await supvUi.page.getByRole("button", { name: "Unlock workspace", exact: true }).waitFor();
+    assert.equal(await supvUi.page.getByText(rosterName, { exact: true }).count(), 0);
     const [revokeRes] = await Promise.all([
         supvUi.page.waitForResponse((res) => new URL(res.url()).pathname === "/api/workspace-keys/revoke"),
         supvUi.page.getByRole("button", { name: "Logout" }).click(),
     ]);
     assert.equal(revokeRes.status(), 200);
-    assert.equal(analyzeCalls.length, 0);
     supvUi.assertClean();
     await supvUi.context.close();
 } finally {
