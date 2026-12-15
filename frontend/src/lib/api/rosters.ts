@@ -76,6 +76,14 @@ export const enrolmentsApi = {
         }),
 };
 
+/** Confirm the complete booked enrolment list used for results. */
+export const resultRosterApi = {
+    get: (classId: string) => request<{ revision: number; enrolmentIds: string[] }>(`/api/classes/${encodeURIComponent(classId)}/result-roster`),
+    replace: (classId: string, expectedRevision: number, enrolmentIds: string[]) => request<{ revision: number }>(`/api/classes/${encodeURIComponent(classId)}/result-roster`, {
+        method: 'PUT', body: { expectedRevision, enrolmentIds },
+    }),
+};
+
 export type RosterClassLevelEditV2 = {
     class_id: string;
     level: string;
