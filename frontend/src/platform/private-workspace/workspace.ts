@@ -70,6 +70,9 @@ const PERSIST_GAP_MS = 60_000;
 // Strict machine formats only: a UUID, or hex / base64url of at least 128 bits at a fixed length.
 const OPAQUE_ID =
     /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{32}|[0-9a-f]{48}|[0-9a-f]{64}|[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/i;
+// Account IDs come from PostgreSQL UUID columns, which accept UUID values without
+// RFC version/variant bits. Work and edit IDs still use the strict token check.
+const ACCOUNT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GUEST_ACCOUNT = "guest";
 
 function fail(code: ErrorCode): never {
@@ -82,6 +85,10 @@ function fail(code: ErrorCode): never {
  */
 function assertOpaque(id: string): void {
     if (typeof id !== "string" || !OPAQUE_ID.test(id)) fail("invalid-argument");
+}
+
+function assertAccountId(id: string): void {
+    if (typeof id !== "string" || (!ACCOUNT_UUID.test(id) && !OPAQUE_ID.test(id))) fail("invalid-argument");
 }
 
 export class PrivateWorkspace {
@@ -124,7 +131,7 @@ export class PrivateWorkspace {
     private unsubscribePage: (() => void) | null = null;
 
     constructor(options: WorkspaceOptions) {
-        if (options.scope.kind === "account") assertOpaque(options.scope.accountId);
+        if (options.scope.kind === "account") assertAccountId(options.scope.accountId);
         if (options.scope.kind === "account" && !options.keyProvider) fail("invalid-argument");
         this.scope = options.scope;
         this.epoch = options.schemaEpoch;
@@ -805,7 +812,7 @@ export class PrivateWorkspace {
     /** Account switch or new sign-in: clear the old scope completely, then open the new one. */
     async switchScope(next: Scope): Promise<WorkspaceState> {
         if (next.kind === "account") {
-            assertOpaque(next.accountId);
+            assertAccountId(next.accountId);
             if (!this.provider) fail("invalid-argument");
         }
         if (this.scope !== null) await this.signOut();
