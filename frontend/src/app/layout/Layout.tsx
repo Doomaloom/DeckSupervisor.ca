@@ -41,6 +41,7 @@ import {
 import { prefetchSchematicPdfs } from "../../features/decksupervisor/Print/services/printCachePrefetch";
 import type { StoredCourseLayout } from "../../features/decksupervisor/Schematic/utils/layout";
 import AppNoticeBanner from "./AppNoticeBanner";
+import { SwimmingSessionPicker } from "./SwimmingSessionPicker";
 
 type LayoutProps = {
     children: React.ReactNode;
@@ -449,6 +450,7 @@ function Layout({ children }: LayoutProps) {
                     className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6"
                 >
                     <AppNoticeBanner />
+                <SwimmingSessionPicker />
                 {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
                     <div
                         role="status"
@@ -804,6 +806,7 @@ function Layout({ children }: LayoutProps) {
                 className="flex min-h-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
             >
                 <AppNoticeBanner />
+                <SwimmingSessionPicker />
                 {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
                     <div
                         role="status"

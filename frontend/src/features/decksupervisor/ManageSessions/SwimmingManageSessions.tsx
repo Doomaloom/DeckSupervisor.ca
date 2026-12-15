@@ -1,5 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useDay } from "../../../app/DayContext";
+import { getCurrentSessionId, setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import {
     ActionButton,
     Card,
@@ -1085,6 +1087,7 @@ export default function SwimmingManageSessions({
     workflowCapabilities,
 }: Props) {
     const [searchParams, setSearchParams] = useSearchParams();
+    const { setSelectedDay } = useDay();
     const urlSessionId = searchParams.get("session") ?? "";
     const urlNew = searchParams.get("new") === "1";
 
@@ -1144,6 +1147,19 @@ export default function SwimmingManageSessions({
         };
     }, [isSupervisor, userId, listRevision]);
 
+    const activeSessions = (sessions ?? []).flatMap((session) => {
+        const permissions = getSessionAccess(session, sessionAccessTime);
+        return permissions.mode ? [{ ...session, access: permissions.mode, canReadReports: permissions.canReadReports }] : [];
+    });
+    const selectedSession = activeSessions.find((session) => session.id === (selectedId || urlSessionId))
+        ?? activeSessions[0];
+    const effectiveSessionId = selectedSession?.id ?? "";
+    useEffect(() => {
+        if (!isSupervisor || !selectedSession || getCurrentSessionId() === selectedSession.id) return;
+        setCurrentSessionId(selectedSession.id);
+        setSelectedDay(["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][selectedSession.weekday] ?? "");
+    }, [isSupervisor, selectedSession?.id, selectedSession?.weekday, setSelectedDay]);
+
     if (!isSupervisor) {
         return (
             <PageShell maxWidth="5xl">
@@ -1156,13 +1172,6 @@ export default function SwimmingManageSessions({
         );
     }
 
-    const activeSessions = (sessions ?? []).flatMap((session) => {
-        const permissions = getSessionAccess(session, sessionAccessTime);
-        return permissions.mode ? [{ ...session, access: permissions.mode, canReadReports: permissions.canReadReports }] : [];
-    });
-    const selectedSession = activeSessions.find((session) => session.id === (selectedId || urlSessionId))
-        ?? activeSessions[0];
-    const effectiveSessionId = selectedSession?.id ?? "";
 
     async function handleCreate(event: FormEvent) {
         event.preventDefault();
