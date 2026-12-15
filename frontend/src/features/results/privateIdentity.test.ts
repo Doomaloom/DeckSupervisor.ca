@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {resolvePrivateIdentities} from './identity';
 import type {ResultRegistry} from '../../lib/api/results';
-import type {PrivateStudent} from './privateRoster';
+import type {PrivateStudent} from '../../shared/rosters/privateRoster';
 
 const registry:ResultRegistry={schemaVersion:1,sessionId:'session',datasetId:'dataset',courses:[{sourceId:'course',classId:'class',instructorId:'teacher',lessonDates:['2026-09-12'],swimmers:[{sourceId:'source',enrollmentId:'enrollment',matchKey:'opaque'}]}]};
 const student={id:'one',class_id:'class',enrolment_id:'enrollment',name:'Synthetic swimmer',service_name:'Splash 1',level:'Splash1',code:'123',time:'09:00',location:'Pool',instructor:'Teacher',waitlist:false} as PrivateStudent;

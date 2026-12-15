@@ -18,7 +18,7 @@ export function localNamesFromPackage(value:unknown,registry:ResultRegistry):Loc
 }
 
 /** Resolve protected names only through exact server-authorized class and enrollment IDs. */
-export function resolvePrivateIdentities(students: import('./privateRoster').PrivateStudent[], registry: ResultRegistry): LocalIdentity[] {
+export function resolvePrivateIdentities(students: import('../../shared/rosters/privateRoster').PrivateStudent[], registry: ResultRegistry): LocalIdentity[] {
  const result: LocalIdentity[]=[];
  for (const student of students) {
   const course=registry.courses.find(c=>c.classId===student.class_id);
