@@ -11,7 +11,7 @@ import {usePrivateWorkspace} from '../../app/PrivateWorkspaceContext';
 import * as api from '../../lib/api/results';
 import {getScopedKey} from '../../lib/storage/storageScope';
 import {loadExportCourses,loadRegistry,saveRegistry,newRegistry,recoverRegistry,courseSourceId,type ExportCourse} from './adapters/deviceExport';
-import {loadRostersFromWorkspace} from './privateRoster';
+import {loadRostersFromWorkspace} from '../../shared/rosters/privateRoster';
 import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,resolvePrivateIdentities,type LocalIdentity} from './identity';
 import {openAttendancePrintWindow} from '../../workflows/swimming/print/attendance/openAttendancePrintWindow';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
@@ -40,7 +40,13 @@ export function SupervisorResults(){
  return <PageShell>{isGuest?<Notice>Guest packages are import-only. Sign in to review submitted results.</Notice>:loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${session.id}`} session={session} supervisor newMode={!!capabilities}/>:<p>Select a session to view results.</p>}</PageShell>;
 }
 /** `ownClassIds` narrows the page to those classes: the Instructor view passes the classes linked to the signed-in account, so a supervisor in Instructor view sees only their own. */
-export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv,newMode=false}:{session:SessionRecord;supervisor?:boolean;ownClassIds?:string[];newMode?:boolean;/** Starts the roster CSV upload into this session (Instructor view); `done` is called once the roster is loaded. */onUploadCsv?:(done:()=>void)=>void}){
+type ResultsViewProps = {session:SessionRecord;supervisor?:boolean;ownClassIds?:string[];newMode?:boolean;onUploadCsv?:(done:()=>void)=>void};
+export function ResultsView(props:ResultsViewProps){
+ const workspace=usePrivateWorkspace();
+ if(props.newMode&&workspace.isLocked)return <Notice>Unlock the private workspace to view attendance and results.</Notice>;
+ return <ResultsContent {...props}/>;
+}
+function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMode=false}:ResultsViewProps){
  const workspace=usePrivateWorkspace();
  const [registry,setRegistry]=useState<api.ResultRegistry|null>(null),[data,setData]=useState<api.Results|null>(null);
  const [identities,setIdentities]=useState<LocalIdentity[]>([]),[grants,setGrants]=useState<api.ResultGrant[]>([]);
@@ -65,7 +71,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv,ne
   // Results only exist for registered classes, so load them class by class (see resultsByClass).
   const d=r?await resultsByClass(session.id,[...new Set(r.courses.map(c=>c.classId))]):{schemaVersion:1 as const,records:[],conflicts:[],history:[]};
   let resolved:LocalIdentity[]=[],warning='';
-  if(r&&newMode){const roster=await loadRostersFromWorkspace({sessionId:session.id,workspace});resolved=resolvePrivateIdentities(roster?.students??[],r);if(!resolved.length)warning=workspace.isLocked?'Unlock the private workspace to view names.':'Import or receive this session’s roster to view names.';}
+  if(r&&newMode){const roster=await loadRostersFromWorkspace({sessionId:session.id,workspace});resolved=resolvePrivateIdentities(roster?.students??[],r);const excluded=new Set((roster?.students??[]).filter(s=>s.waitlist&&s.enrolment_id).map(s=>s.enrolment_id));for(const course of r.courses)course.swimmers=course.swimmers.filter(s=>!excluded.has(s.enrollmentId));if(!resolved.length)warning=workspace.isLocked?'Unlock the private workspace to view names.':'Import or receive this session’s roster to view names.';}
   if(r&&!newMode){try{const courses=await loadExportCourses(session,!supervisor);if(supervisor)await recoverRegistry(session.id,courses);resolved=await resolveLocalIdentities(session.id,courses,r)}catch(e){warning=`Load this session’s class package below to resolve names. ${errorMessage(e)}`;}
    try{const saved=savedPackages();for(const pkg of saved.reverse()){const imported=localNamesFromPackage(pkg,r);resolved=[...resolved,...imported.filter(i=>!resolved.some(j=>j.enrollmentId===i.enrollmentId))];}}catch{warning='Saved local names could not be matched. Load a current class package.';}}
   if(!mounted.current||!guard.claim(ticket)||(newMode&&epoch!==privateEpoch.current))return;setRegistry(shown(r));setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
@@ -113,6 +119,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv,ne
  }
  async function attendance(course:api.ResultCourse,enrollmentId:string,date:string,status:'present'|'absent'|'unmarked'){
   if(!registry)throw new Error('Choose a class and lesson date.');
+  if(newMode&&!localFor(enrollmentId))throw new Error('Resolve the swimmer’s name before marking attendance.');
   const recordId=`attendance:${enrollmentId}:${date}`,existing=recordById.get(recordId);
   if(existing)return correction(existing,{status});
   await submit({operationId:crypto.randomUUID(),sessionId:session.id,datasetId:registry.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}});
@@ -145,6 +152,7 @@ export function ResultsView({session,supervisor=false,ownClassIds,onUploadCsv,ne
  /** One small request for one tap. The accepted receipt is applied to the page data directly, so the card counts and the inline select agree without a reload. */
  async function sendAttendance(course:api.ResultCourse,enrollmentId:string,date:string,status:AttendanceStatus):Promise<AttendanceTapResult>{
   const reg=registryRef.current;if(!reg)throw new Error('Choose a class and lesson date.');
+  if(newMode&&!localFor(enrollmentId))throw new Error('Resolve the swimmer’s name before marking attendance.');
   const recordId=`attendance:${enrollmentId}:${date}`,existing=dataRef.current?.records.find(r=>r.recordId===recordId);
   if((!existing||existing.deleted?'unmarked':existing.payload.status??'unmarked')===status)return 'saved';
   let operation:api.ResultOperation;

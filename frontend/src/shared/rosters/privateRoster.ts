@@ -1,0 +1,110 @@
+import type { Student } from '../../types/app';
+import type { RecordHandle } from '../../platform/private-workspace';
+
+export type PrivateStudent = Student & { class_id?: string; enrolment_id?: string; match_key?: string };
+type PrivateReviewItem = { classId: string; code: string; matchKey: string; reason: string; candidateNames: string[] };
+type WorkspaceReader = {
+    isLocked: boolean;
+    listRosterHandles: () => Promise<RecordHandle[]>;
+    loadRoster: <T = unknown>(handle: RecordHandle) => Promise<T>;
+};
+
+export type HandoffClassSnapshot = {
+    class_id: string;
+    code: string;
+    level: string;
+    time?: string;
+    day?: string;
+    students: Array<{
+        enrolment_id?: string;
+        name: string;
+        level: string;
+        waitlist?: boolean;
+    }>;
+};
+
+export type V2StoredRosterPayload = {
+    sessionId: string;
+    updatedAt: number;
+    students: PrivateStudent[];
+    reviewItems?: PrivateReviewItem[];
+    handoffId?: string;
+    classes?: HandoffClassSnapshot[];
+};
+
+export function handoffClassesToStudents(
+    classes: HandoffClassSnapshot[],
+    defaultDay = "",
+): PrivateStudent[] {
+    return classes.flatMap((cls) =>
+        cls.students.map((student, index) => ({
+            id: student.enrolment_id ?? `${cls.code}-${index}`,
+            service_name: cls.level,
+            code: cls.code,
+            day: cls.day ?? defaultDay,
+            time: cls.time ?? "",
+            location: "",
+            schedule: cls.day ?? defaultDay,
+            name: student.name,
+            phone: "",
+            instructor: "",
+            level: student.level || cls.level,
+            registered_level: student.level || cls.level,
+            waitlist: Boolean(student.waitlist),
+            class_id: cls.class_id,
+            enrolment_id: student.enrolment_id,
+        }))
+    );
+}
+
+export async function loadRostersFromWorkspace(params: {
+    sessionId: string;
+    workspace: Pick<
+        WorkspaceReader,
+        "isLocked" | "listRosterHandles" | "loadRoster"
+    >;
+}): Promise<V2StoredRosterPayload | null> {
+    const { sessionId, workspace } = params;
+    if (workspace.isLocked) {
+        return null;
+    }
+    const handles = await workspace.listRosterHandles();
+    let latest: V2StoredRosterPayload | null = null;
+    const byClass = new Map<string, V2StoredRosterPayload>();
+    for (const handle of handles) {
+        try {
+            const payload = await workspace.loadRoster<V2StoredRosterPayload>(handle);
+            if (!payload || payload.sessionId !== sessionId) continue;
+            const resolvedStudents = Array.isArray(payload.students)
+                ? payload.students
+                : Array.isArray(payload.classes)
+                ? handoffClassesToStudents(payload.classes)
+                : null;
+            if (!resolvedStudents) continue;
+            const normalized = { ...payload, students: resolvedStudents };
+            if (handle.workId === sessionId) {
+                if (!latest || (payload.updatedAt ?? 0) >= (latest.updatedAt ?? 0)) latest = normalized;
+            } else {
+                const previous = byClass.get(handle.workId);
+                if (!previous || (payload.updatedAt ?? 0) >= (previous.updatedAt ?? 0)) byClass.set(handle.workId, normalized);
+            }
+        } catch {
+            // Revoked or unrelated class records are not readable.
+        }
+    }
+    if (!latest && byClass.size === 0) return null;
+    const classes = [...byClass.entries()]
+        .filter(([, payload]) => !latest || (payload.updatedAt ?? 0) > (latest.updatedAt ?? 0));
+    const overridden = new Set(classes.map(([id]) => id));
+    return {
+        ...latest,
+        sessionId,
+        updatedAt: Math.max(latest?.updatedAt ?? 0, ...classes.map(([, p]) => p.updatedAt ?? 0)),
+        students: [
+            ...(latest?.students ?? []).filter((student) => !student.class_id || !overridden.has(student.class_id)),
+            ...classes.flatMap(([, p]) => p.students),
+        ],
+        classes: [...(latest?.classes ?? []).filter((cls) => !overridden.has(cls.class_id)), ...classes.flatMap(([, p]) => p.classes ?? [])],
+    };
+}
+
