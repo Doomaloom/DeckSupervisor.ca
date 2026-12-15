@@ -569,3 +569,14 @@ Completed Batch A2a on `swimming-rebuild` (API merge `48379f1`, UI merge `4c3106
 - `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-a1.mjs` (outside sandbox): exit 0.
 
 
+
+## Review recovery from 43af161, 14 December 2026
+
+The A1 and A2a integrations were already committed. The A2a synthetic Chromium, API and database journey passed again on the clean review branch before any integration changes. Four clean, unmerged worktrees remained, with no tracked final review report. The original worktrees and their commits were preserved. Two independent GPT-6.3 Astra reviews considered the API and UI together for each batch. GPT-6.2 Sol handled the implementation changes in isolated worktrees.
+
+| Batch | Recovered API and UI | Review findings to verify |
+| --- | --- | --- |
+| A2b, module 5 | `642394b`, `7a85265` | Connect navigation in both workspaces. Match coverage and meeting fields. Select the instructor’s own duties. Restrict temporary access by time and distinguish offer details from permission to open work. |
+| B3, notes, report builder and X5 | `339f5bb`, `bad8376` | Install production handlers. Align version, revision and draft reads. Refuse stale submissions. Keep late results from crossing sessions. Restrict family templates to applicable sessions. Print one authorized saved report in isolation. |
+
+The two first-pass reviews found blockers in both batches. The first combined database snapshot also exposed two SQL fault tests that could no longer find their target conditions after the submission change. The revised version keeps the targets and locks the template during submission. The repeated content checks caught all 126 planted faults and passed all 35 concurrency checks.
