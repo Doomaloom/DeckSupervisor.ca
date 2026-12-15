@@ -107,4 +107,3 @@ export async function loadRostersFromWorkspace(params: {
         classes: [...(latest?.classes ?? []).filter((cls) => !overridden.has(cls.class_id)), ...classes.flatMap(([, p]) => p.classes ?? [])],
     };
 }
-
