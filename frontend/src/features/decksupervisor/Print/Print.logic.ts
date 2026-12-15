@@ -11,6 +11,8 @@ import { useDay } from "../../../app/DayContext";
 import { useCurrentSession } from "../../../app/useCurrentSession";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
+import { useCurrentTeam } from "../../../app/useCurrentTeam";
+import { selectPrintStudents } from "./utils/selectPrintStudents";
 
 import { getCustomRosterDayKey, getCustomRostersForDay, getFormatOptions, getMasterlistDraftOptions, getStudentsForDay, setMasterlistDraftOptions, } from "../../../lib/storage/storage";
 
@@ -61,6 +63,7 @@ export function usePrintLogic() {
     const { selectedDay } = useDay();
     const { session: currentSession, access } = useCurrentSession();
     const { currentTerm } = useCurrentTerm();
+    const { currentTeamId } = useCurrentTeam();
     const workspace = usePrivateWorkspace();
     const useNewSchema = loading || capabilities !== undefined;
     const authorizedMasterlist = !loading && canPrintMasterlist({ capabilities, workflowCapabilities, sessionAccessMode: access?.mode ?? null, sheetKind: "masterlist" });
@@ -75,9 +78,17 @@ export function usePrintLogic() {
         }).catch(() => { if (active) setPrivateRoster(null); });
         return () => { active = false; };
     }, [useNewSchema, authorizedMasterlist, workspace.isLocked, workspace.state, workspace.listRosterHandles, workspace.loadRoster, currentSession?.id]);
-    const printStudents = useMemo(() => useNewSchema
-        ? (workspace.isLocked || !authorizedMasterlist || privateRoster?.sessionId !== currentSession?.id ? [] : (privateRoster?.students ?? []).filter((student) => student.day === selectedDay))
-        : undefined, [useNewSchema, workspace.isLocked, authorizedMasterlist, privateRoster, currentSession?.id, selectedDay]);
+    const teamRoster = workspace.localTeamRoster;
+    const printStudents = useMemo(() => useNewSchema ? selectPrintStudents({
+        authorized: authorizedMasterlist,
+        locked: workspace.isLocked,
+        day: selectedDay,
+        sessionId: currentSession?.id,
+        sessionRoster: privateRoster,
+        teamId: currentTeamId,
+        teamRoster,
+    }) : undefined, [useNewSchema, authorizedMasterlist, workspace.isLocked, selectedDay,
+        currentSession?.id, privateRoster, currentTeamId, teamRoster]);
     const [activeInfo, setActiveInfo] = useState<PrintOptionKey | null>(null);
     const [activeModal, setActiveModal] = useState<PrintOptionKey | null>(null);
     const instructorNames = useSessionInstructors(
