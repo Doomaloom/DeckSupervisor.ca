@@ -61,13 +61,17 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  const guardRef=useRef<ResultsReadGuard|null>(null);if(!guardRef.current)guardRef.current=new ResultsReadGuard({supervisor,sessionId:session.id},ownClassIds);
  const guard=guardRef.current;guard.configure({supervisor,sessionId:session.id},ownClassIds);
  const privateEpoch=useRef(0);const uncertainWrite=useRef(new UncertainResultWrite());
- const pendingHandle=useRef<RecordHandle|null>(null);
+ const pendingHandle=useRef<RecordHandle|null>(null),sending=useRef(false);
  const [review,setReview]=useState<{handle:RecordHandle;operations:api.ResultOperation[]}|null>(null);
  async function protectedSend(operations:api.ResultOperation[]){
+  if(sending.current)throw new Error('Another save is in progress. Try again.');
+  sending.current=true;
+  try{
   if(!pendingHandle.current)pendingHandle.current=await workspace.putPendingEdit({workId:session.id,editId:crypto.randomUUID(),revision:1,value:{kind:'results',operations}});
   const response=await uncertainWrite.current.send(operations,ops=>api.submitResults(session.id,ops));
   if(response.receipts.length===operations.length&&response.receipts.every(r=>['accepted','already_accepted','pending_review'].includes(r.status))){await workspace.discardRecord(pendingHandle.current);pendingHandle.current=null;}
   return response;
+  }finally{sending.current=false;}
  }
  async function reviewPending(handle:RecordHandle){
   const saved=await workspace.loadRoster<{kind?:string;operations?:api.ResultOperation[]}>(handle);
@@ -133,7 +137,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   for(const c of registry.courses)for(const s of c.swimmers){if(s.active===false)continue;const level=levelFor(s.enrollmentId),mine=byEnrollment.get(s.enrollmentId);if(level&&mine&&(currentCardTicks(mine,level,V,{classId:c.classId,enrollmentId:s.enrollmentId}).size>0||hasOutcome(outcomeOf(mine,s.enrollmentId))))out.add(`${c.classId}:${s.enrollmentId}`);}
   return out;
  },[registry,records,identities]);
- const swimmersFor=(c:ClassView):ClassCardSwimmer[]=>byName(c.course.swimmers,s=>s.enrollmentId).map(s=>({enrollmentId:s.enrollmentId,name:nameFor(s.enrollmentId),active:s.active!==false,present:attendanceTotals.get(s.enrollmentId)?.present??0,absent:attendanceTotals.get(s.enrollmentId)?.absent??0,mastered:[...(progress.get(s.enrollmentId)?.values()??[])].filter(n=>n>=3).length,hasMarks:markedSwimmers.has(`${c.course.classId}:${s.enrollmentId}`),unmarkable:!canMark(s.enrollmentId),noCard:noCardReason(s.enrollmentId),outcome:describeOutcome(outcomeOf(records,s.enrollmentId)),attendance:date=>attendanceFor(s.enrollmentId,date)}));
+ const swimmersFor=(c:ClassView):ClassCardSwimmer[]=>byName(c.course.swimmers,s=>s.enrollmentId).map(s=>({enrollmentId:s.enrollmentId,name:nameFor(s.enrollmentId),active:s.active!==false,present:attendanceTotals.get(s.enrollmentId)?.present??0,absent:attendanceTotals.get(s.enrollmentId)?.absent??0,mastered:[...(progress.get(s.enrollmentId)?.values()??[])].filter(n=>n>=3).length,hasMarks:markedSwimmers.has(`${c.course.classId}:${s.enrollmentId}`),unmarkable:!canMark(s.enrollmentId),unresolved:newMode&&!localFor(s.enrollmentId),noCard:noCardReason(s.enrollmentId),outcome:describeOutcome(outcomeOf(records,s.enrollmentId)),attendance:date=>attendanceFor(s.enrollmentId,date)}));
  async function submit(operation:api.ResultOperation,message?:boolean){const receipt=(await (newMode?protectedSend([operation]):api.submitResult(session.id,operation))).receipts[0];if(!receipt||!['accepted','already_accepted','pending_review'].includes(receipt.status))throw new Error(receipt?.reason||'Correction rejected');if(message!==false)setNotice(receipt.status==='pending_review'?'Correction requires supervisor review.':'Saved as a new revision.');return receipt.status;}
  async function correction(record:api.ResultRecord,payload:api.ResultPayload,action:'upsert'|'delete'='upsert'){
   const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=record;

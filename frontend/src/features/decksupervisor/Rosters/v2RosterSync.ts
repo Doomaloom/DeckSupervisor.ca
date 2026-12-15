@@ -3,6 +3,7 @@ export { handoffClassesToStudents, loadRostersFromWorkspace } from '../../../sha
 export type { HandoffClassSnapshot, V2StoredRosterPayload } from '../../../shared/rosters/privateRoster';
 import {
     enrolmentsApi,
+    resultRosterApi,
     printUpdatesV2Api,
     type PrintBaselineClassV2,
     sanitizePrintClassDetails,
@@ -76,10 +77,12 @@ export async function registerRostersInWorkspace(params: {
     const students: V2RosterStudent[] = [];
     const reviewItems: EnrolmentReviewBannerItem[] = [];
     const baselineClasses: PrintBaselineClassV2[] = [];
+    const confirmed: { classId: string; revision: number; enrolmentIds: string[] }[] = [];
 
     for (const roster of rosters) {
         const normCode = normalizeEventId(roster.code);
         const serverClass = classByCode.get(normCode);
+        const resultRoster = serverClass ? await resultRosterApi.get(serverClass.id) : null;
         const keyedStudents = await Promise.all(
             roster.students.map(async (student, index) => {
                 const matchKey = await deriveStudentMatchKey({
@@ -154,6 +157,13 @@ export async function registerRostersInWorkspace(params: {
             });
         }
 
+        if (serverClass && resultRoster) {
+            const booked = keyedStudents.filter(item => !item.student.waitlist);
+            const ids = booked.map(item => (duplicateCounts.get(item.matchKey) ?? 0) === 1 ? enrolmentByKey.get(item.matchKey) : undefined);
+            if (ids.every((id): id is string => !!id)) {
+                confirmed.push({ classId: serverClass.id, revision: resultRoster.revision, enrolmentIds: ids });
+            }
+        }
         if (serverClass && syncPrintHashes) {
             const rosterHash = await computeClassRosterHash(roster.students);
             const registeredCount = roster.students.filter((s) => !s.waitlist).length;
@@ -174,6 +184,10 @@ export async function registerRostersInWorkspace(params: {
         }
     }
 
+    for (const roster of confirmed) {
+        assertCurrent();
+        await resultRosterApi.replace(roster.classId, roster.revision, roster.enrolmentIds);
+    }
     assertCurrent();
     if (syncPrintHashes && baselineClasses.length > 0) {
         const emptyHash = await computeEmptyRosterHash();
