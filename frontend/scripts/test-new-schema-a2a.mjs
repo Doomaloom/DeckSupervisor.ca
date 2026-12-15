@@ -1,180 +1,9 @@
 // Disposable local environment only: run via `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-a2a.mjs`.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
-import path from "node:path";
-
-const require = createRequire(import.meta.url);
-let playwright;
-try {
-    playwright = require("playwright-core");
-} catch {
-    if (!process.env.QA_NODE_MODULES) {
-        throw new Error("playwright-core not found and QA_NODE_MODULES is unset");
-    }
-    playwright = require(path.join(process.env.QA_NODE_MODULES, "playwright-core"));
-}
-const { chromium } = playwright;
-
-const VITE_URL = process.env.QA_VITE_URL || "http://127.0.0.1:18085";
-const PG_HOST = process.env.QA_PG_HOST;
-const PG_PORT = process.env.QA_PG_PORT || "55444";
-const PG_USER = process.env.QA_PG_USER || "postgres";
-const PG_DB = process.env.QA_PG_DB || "swimtest_qa";
-
-assert.ok(PG_HOST, "QA_PG_HOST is required");
-
-const PASSWORD = "Synthetic-test-only-42!";
-const SWIMMING_PROGRAM_ID = "00000000-0000-0000-0000-000000005001";
-const CAMPS_PROGRAM_ID = "00000000-0000-0000-0000-000000005002";
-const CEDAR_CENTRE_ID = "00000000-0000-0000-0000-000000006001";
-
-function psql(sql) {
-    return execFileSync(
-        "psql",
-        [
-            "-X",
-            "-q",
-            "-At",
-            "-h",
-            PG_HOST,
-            "-p",
-            String(PG_PORT),
-            "-U",
-            PG_USER,
-            "-d",
-            PG_DB,
-            "-v",
-            "ON_ERROR_STOP=1",
-        ],
-        { input: sql, encoding: "utf8" },
-    ).trim();
-}
-
-function getSetCookies(headers) {
-    if (typeof headers.getSetCookie === "function") {
-        return headers.getSetCookie();
-    }
-    const raw = headers.get("set-cookie");
-    return raw ? [raw] : [];
-}
-
-function makeCookieClient(baseUrl = VITE_URL) {
-    const jar = new Map();
-
-    function applySetCookies(setCookies) {
-        for (const sc of setCookies) {
-            const first = sc.split(";", 1)[0];
-            const eq = first.indexOf("=");
-            if (eq === -1) continue;
-            const name = first.slice(0, eq).trim();
-            const val = first.slice(eq + 1).trim();
-            const lower = sc.toLowerCase();
-            if (!val || lower.includes("max-age=0") || lower.includes("max-age=-1")) {
-                jar.delete(name);
-            } else {
-                jar.set(name, val);
-            }
-        }
-    }
-
-    async function request(reqPath, { method = "GET", body, origin = VITE_URL } = {}) {
-        const headers = {};
-        if (origin !== null) headers.Origin = origin;
-        const cookieStr = [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
-        if (cookieStr) headers.Cookie = cookieStr;
-        if (body !== undefined) headers["Content-Type"] = "application/json";
-        const res = await fetch(`${baseUrl}${reqPath}`, {
-            method,
-            headers,
-            body: body !== undefined ? JSON.stringify(body) : undefined,
-        });
-        applySetCookies(getSetCookies(res.headers));
-        const raw = await res.text();
-        let json = null;
-        try {
-            json = raw ? JSON.parse(raw) : null;
-        } catch {
-            json = null;
-        }
-        return { status: res.status, raw, json };
-    }
-
-    return { jar, request };
-}
-
-async function signUp(email, first, last) {
-    const client = makeCookieClient(VITE_URL);
-    const res = await client.request("/api/auth/sign-up", {
-        method: "POST",
-        body: { email, password: PASSWORD },
-    });
-    assert.equal(res.status, 200, `signup failed for ${email}: ${res.raw}`);
-    const id = res.json?.session?.user?.id;
-    assert.ok(id, `missing user id for ${email}`);
-    const profRes = await client.request("/api/profile", {
-        method: "PUT",
-        body: { first_name: first, last_name: last, location: "Cedar Pool" },
-    });
-    assert.equal(profRes.status, 200, profRes.raw);
-    return { client, email, id };
-}
-
-async function signInViaUi(browser, email) {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    const page = await context.newPage();
-    const pageErrors = [];
-    const unexpectedConsoleErrors = [];
-    const unexpectedErrorResponses = [];
-    let strictErrorsArmed = false;
-    let allow409Once = false;
-
-    page.on("dialog", (d) => d.accept());
-    page.on("pageerror", (err) => {
-        if (!strictErrorsArmed) return;
-        pageErrors.push(err.message);
-    });
-    page.on("response", (res) => {
-        if (!strictErrorsArmed) return;
-        const urlPath = new URL(res.url()).pathname;
-        if (res.status() === 409 && allow409Once) {
-            allow409Once = false;
-            return;
-        }
-        if (res.status() >= 400) {
-            unexpectedErrorResponses.push(`${res.status()} ${urlPath}`);
-        }
-    });
-    page.on("console", (msg) => {
-        if (!strictErrorsArmed || msg.type() !== "error") return;
-        const text = msg.text();
-        if (text.includes("status of 409")) {
-            return;
-        }
-        unexpectedConsoleErrors.push(text);
-    });
-
-    await page.goto(`${VITE_URL}/sign-in`);
-    await page.getByPlaceholder("Email", { exact: true }).fill(email);
-    await page.getByPlaceholder("Password", { exact: true }).fill(PASSWORD);
-    await Promise.all([
-        page.waitForURL(`${VITE_URL}/`),
-        page.getByRole("button", { name: "Sign in", exact: true }).click(),
-    ]);
-    strictErrorsArmed = true;
-
-    const assertClean = () => {
-        assert.deepEqual(pageErrors, [], `unexpected page errors: ${pageErrors.join("; ")}`);
-        assert.deepEqual(unexpectedErrorResponses, [], `unexpected HTTP errors: ${unexpectedErrorResponses.join("; ")}`);
-        assert.deepEqual(unexpectedConsoleErrors, [], `unexpected console errors: ${unexpectedConsoleErrors.join("; ")}`);
-    };
-
-    const expectNext409 = () => {
-        allow409Once = true;
-    };
-
-    return { context, page, assertClean, expectNext409 };
-}
+import {
+    CAMPS_PROGRAM_ID, CEDAR_CENTRE_ID, SWIMMING_PROGRAM_ID, VITE_URL,
+    launchBrowser, psql, setupStaffAndRole, signInViaUi, signUp,
+} from "./new-schema-qa.mjs";
 
 const summary = {};
 
@@ -193,37 +22,9 @@ insert into public.programs (id, code, name) values ('${CAMPS_PROGRAM_ID}'::uuid
 insert into public.program_roles (program_id, role_code) values ('${CAMPS_PROGRAM_ID}'::uuid, 'programmer');
 `);
 
-async function setupStaffAndRole(staffRef, displayName, employmentStatus, accountId, programId) {
-    const sRes = await admin.client.request("/api/admin/staff", {
-        method: "POST",
-        body: { staff_ref: staffRef, display_name: displayName, employment_status: employmentStatus },
-    });
-    assert.equal(sRes.status, 200, sRes.raw);
-    const staffId = sRes.json.staff.id;
-    const lRes = await admin.client.request(`/api/admin/staff/${staffId}/link`, {
-        method: "POST",
-        body: { account_id: accountId },
-    });
-    assert.equal(lRes.status, 200, lRes.raw);
-    if (programId) {
-        const rRes = await admin.client.request("/api/admin/appointments/programmers", {
-            method: "POST",
-            body: { staff_id: staffId, program_id: programId },
-        });
-        assert.equal(rRes.status, 200, rRes.raw);
-        const scRes = await admin.client.request("/api/admin/management-scopes", {
-            method: "POST",
-            body: { staff_role_id: rRes.json.staffRole.id, centre_id: CEDAR_CENTRE_ID },
-        });
-        assert.equal(scRes.status, 200, scRes.raw);
-        return { staffId, scopeId: scRes.json.scope.id };
-    }
-    return { staffId };
-}
-
-const { scopeId: swimScopeId } = await setupStaffAndRole("A2A-SWIM-FT", "Pat SwimProg", "full_time", swimProg.id, SWIMMING_PROGRAM_ID);
-await setupStaffAndRole("A2A-CAMPS-FT", "Casey CampsProg", "full_time", campsProg.id, CAMPS_PROGRAM_ID);
-const { staffId: supStaffId } = await setupStaffAndRole("A2A-SUP-PT", "Sam Supervisor", "part_time", supervisor.id, null);
+const { scopeId: swimScopeId } = await setupStaffAndRole(admin, "A2A-SWIM-FT", "Pat SwimProg", "full_time", swimProg.id, SWIMMING_PROGRAM_ID);
+await setupStaffAndRole(admin, "A2A-CAMPS-FT", "Casey CampsProg", "full_time", campsProg.id, CAMPS_PROGRAM_ID);
+const { staffId: supStaffId } = await setupStaffAndRole(admin, "A2A-SUP-PT", "Sam Supervisor", "part_time", supervisor.id, null);
 
 assert.equal(
     (await swimProg.client.request("/api/appointments/supervisors", {
@@ -270,7 +71,7 @@ assert.equal(instMineEmpty.status, 200);
 assert.deepEqual(instMineEmpty.json, { sessions: [], centres: [] });
 assert.equal((await instructor.client.request("/api/sessions/current/00000000-0000-0000-0000-000000009999")).status, 404);
 
-const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", headless: true });
+const browser = await launchBrowser();
 let sessionId = "";
 try {
     // 2. Plain Instructor lands on `/` -> sees empty state and no supervisor create controls.
