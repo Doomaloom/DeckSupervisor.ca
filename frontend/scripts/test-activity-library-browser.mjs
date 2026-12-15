@@ -4,6 +4,7 @@ import { chromium } from "playwright-core";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import { createServer as createPortProbe } from "node:net";
 
 const root = resolve(import.meta.dirname, "..");
 const output = resolve(process.argv[2] || "/tmp/activity-library-qa");
@@ -29,9 +30,17 @@ const course = {
     start_time: "09:00:00",
     end_time: "09:30:00",
 };
+const port = await new Promise((resolvePort, reject) => {
+    const probe = createPortProbe();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+        const selected = probe.address().port;
+        probe.close(error => error ? reject(error) : resolvePort(selected));
+    });
+});
 const server = await createServer({
     root,
-    server: { host: "127.0.0.1", port: 0 },
+    server: { host: "127.0.0.1", port, strictPort: true },
     appType: "custom",
     plugins: [{
         name: "activity-library-fixture",
@@ -44,6 +53,9 @@ const server = await createServer({
                 id.endsWith("/src/app/AuthContext.tsx")
             ) {
                 return `export const useAuth=()=>({user:{id:'qa-only'},loading:false,workflowCapabilities:{instructor:true,supervisor:false},signOut:async()=>{}})`;
+            }
+            if (id.endsWith("/src/app/PrivateWorkspaceContext.tsx")) {
+                return `export const usePrivateWorkspace=()=>({prepareSignOut:()=>({pendingEditsRetained:0})})`;
             }
             if (id.endsWith("/src/lib/serverApi.ts")) {
                 return `
@@ -112,7 +124,7 @@ try {
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
         await page.goto(base + "/instructor/activity-library");
-        await page.getByRole("heading", { name: "Activity Library", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Activity Library", exact: true }).waitFor({ timeout: 8000 }).catch(async error => { throw new Error(`Activity Library did not load: ${errors.join("; ")}\n${(await page.locator("body").innerText()).slice(0, 1000)}`, { cause: error }); });
         const isMobile = name === "mobile";
         // On mobile the session label and the nav links live in the menu panel (InstructorWorkspace),
         // which is hidden until the "Open menu" button is pressed.
