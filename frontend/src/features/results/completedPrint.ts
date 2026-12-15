@@ -4,7 +4,7 @@ import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/
 import type {LocalIdentity} from './identity';
 import {CURRENT_CURRICULUM_VERSION,PREVIOUS_CURRICULUM_VERSION,successfulByCurrentSkill,columnSuccesses} from '../../workflows/swimming/curriculum/results/translate';
 import {COMPLETED_PRINT_CURRICULUM_VERSION} from '../../workflows/swimming/print/attendance/completedAttendance';
-import {reportCardMap,reportCardMarks,type ReportCardPrint} from '../../workflows/swimming/report-cards/reportCards';
+import {reportCardMap,reportCardMarks,type ReportCardMap,type ReportCardPrint} from '../../workflows/swimming/report-cards/reportCards';
 import {hasOutcome,outcomeOf} from './outcomes';
 
 type CompletedSwimmer={enrollmentId:string;local?:LocalIdentity};
@@ -55,7 +55,7 @@ type ReportCardClass={items:ReportCardPrint[];skippedSwimmers:SkippedSwimmer[]};
  * Other swimmers (unresolved, unsupported level such as Private, no scan) are skipped and listed; unresolved conflicts still refuse the
  * class, and a class where nobody can be printed throws the reason (the swimmer's own sentence when there is just one).
  */
-export function buildReportCards(input:CompletedClassInput&{session:string;curriculumVersion:string}):ReportCardClass{
+export function buildReportCards(input:CompletedClassInput&{session:string;curriculumVersion:string;mapForLevel?:(level:string)=>ReportCardMap|undefined}):ReportCardClass{
  assertNoConflicts(input);
  const {course,swimmers,data,session,curriculumVersion}=input,date=[...course.lessonDates].sort().at(-1)??'',items:ReportCardPrint[]=[],skippedSwimmers:SkippedSwimmer[]=[];
  if(!swimmers.length)throw new Error('There are no swimmers to print report cards for.');
@@ -64,7 +64,7 @@ export function buildReportCards(input:CompletedClassInput&{session:string;curri
   if(!local){skippedSwimmers.push({name:`Unresolved student (${s.enrollmentId.slice(0,8)})`,reason:'name not resolved yet',error:'Load and reconcile every student name before printing.'});continue;}
   const level=findCurriculumLevel(local.level);
   if(!level){skippedSwimmers.push({name:local.name,reason:`“${local.level}” is not a supported curriculum level`,error:`Choose a supported curriculum level for ${local.name}.`});continue;}
-  const map=reportCardMap(level.id);
+  const map=(input.mapForLevel??reportCardMap)(level.id);
   if(!map){skippedSwimmers.push({name:local.name,reason:`no report card scan for ${level.id} yet`,error:`There is no report card scan for ${local.name}’s level (${level.id}) yet.`});continue;}
   const records=data.records.filter(r=>r.enrollmentId===s.enrollmentId&&r.classId===course.classId);
   const outcome=outcomeOf(records,s.enrollmentId);

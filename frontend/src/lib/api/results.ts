@@ -44,3 +44,5 @@ export async function submitResults(id:string,operations:ResultOperation[]):Prom
 export const resolveResultConflict=(id:string,conflict:string,choice:'current'|'incoming',expectedRevision:number)=>resultRequest(`${base(id)}/results/conflicts/${encodeURIComponent(conflict)}/resolve`,'POST',{choice,expectedRevision});
 export const fetchResultGrants=(id:string)=>resultRequest<{grants:ResultGrant[]}>(`${base(id)}/result-grants`);
 export const revokeResultGrant=(id:string,grant:string)=>resultRequest(`${base(id)}/result-grants/${encodeURIComponent(grant)}`,'DELETE');
+export type ReportCardForm = { form_version: number; pdf_ref: string; curriculum_version: string; maps: Array<{ level: string; map: unknown }> };
+export const fetchReportCardForms=(programId:string)=>resultRequest<{forms:ReportCardForm[]}>(`/api/report-card-forms/${encodeURIComponent(programId)}`);
