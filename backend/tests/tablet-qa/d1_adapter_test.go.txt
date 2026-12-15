@@ -57,6 +57,7 @@ func TestD1NewSchemaRestartRetry(t *testing.T) {
 	}
 	person := must(s.queryOne("SELECT id FROM enrollments")).String("id")
 	lesson := must(s.queryOne("SELECT id FROM lessons")).String("id")
+ if plan:=must(s.LessonPlan(lesson));plan==nil || len(plan.Rows)!=1 || plan.Rows[0].Activity!="Practice" {t.Fatal("lesson plan missing before restart")}
 	if err = s.SetAttendance(person, lesson, "present"); err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +73,7 @@ func TestD1NewSchemaRestartRetry(t *testing.T) {
 	}
 	s = must(Open(path))
 	defer s.Close()
+ if plan:=must(s.LessonPlan(lesson));plan==nil || len(plan.Rows)!=1 || plan.Rows[0].Activity!="Practice" {t.Fatal("lesson plan missing after restart")}
 	if err = s.UploadPending(ctx); err != nil {
 		t.Fatal(err)
 	}

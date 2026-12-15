@@ -105,7 +105,7 @@ func TestD1TabletRestartRetry(t *testing.T) {
 		t.Fatal("missing registry identities")
 	}
 	course := registry.Courses[0]
-	pkg := map[string]any{"schemaVersion": 1, "kind": "rec-tablet-classes", "datasetId": registry.Dataset, "instructor": "Synthetic D1", "courses": []any{map[string]any{"sourceId": course.Source, "name": "Synthetic D1", "level": "Splash1", "startTime": "09:00", "location": "Pool", "lessonDates": course.Dates, "swimmers": []any{map[string]any{"sourceId": course.Swimmers[0].Source, "name": "Synthetic swimmer"}}}}}
+	pkg := map[string]any{"schemaVersion": 1, "kind": "rec-tablet-classes", "datasetId": registry.Dataset, "instructor": "Synthetic D1", "courses": []any{map[string]any{"sourceId": course.Source, "name": "Synthetic D1", "level": "Splash1", "startTime": "09:00", "location": "Pool", "lessonDates": course.Dates, "lessonPlans": []any{map[string]any{"date": course.Dates[0], "curriculumLevel": "Splash1", "rows": []any{map[string]any{"skill": "Float", "activity": "Practice", "location": "Pool", "duration": 10, "equipment": []string{"Float"}, "workout": map[string]any{"version": 1, "title": "Synthetic workout", "sections": map[string]any{"warmUp": []any{map[string]any{"repetitions": 1, "distance": 25, "activity": "Swim", "notes": ""}}, "mainSet": []any{map[string]any{"repetitions": 1, "distance": 25, "activity": "Swim", "notes": ""}}, "coolDown": []any{map[string]any{"repetitions": 1, "distance": 25, "activity": "Swim", "notes": ""}}}}}}}}, "swimmers": []any{map[string]any{"sourceId": course.Swimmers[0].Source, "name": "Synthetic swimmer"}}}}}
 	var h struct {
 		ID  string `json:"handoff_id"`
 		Ref string `json:"ref"`

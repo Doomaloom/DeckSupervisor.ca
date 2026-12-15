@@ -122,7 +122,7 @@ SQL
 
 control "claim does not test that the row is still unclaimed (the table guard stands behind it)" t06_30_handoffs.sql \
   "t06_flow a second claim of the same reference is refused" <<SQL
-$(W 'public.claim_handoff(text)' 'if not found or h.claimed_at is not null' 'if not found')
+$(W 'public.claim_handoff(text)' 'or h.claimed_at is not null' 'or false')
 SQL
 
 control "claim does not release the key by deleting it" t06_30_handoffs.sql \

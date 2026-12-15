@@ -139,3 +139,83 @@ func TestTabletPackageRejectsInvalidNestedTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestTabletPackagePinnedLimitsAndIdentities(t *testing.T) {
+	b := tabletBinding{DatasetID: "d", Courses: []tabletCourse{{SourceID: "c", ClassID: "one", LessonDates: []string{"2026-10-05"}, Swimmers: []tabletSwimmer{{SourceID: "p", EnrollmentID: "e"}}}}}
+	base := `{"schemaVersion":1,"kind":"rec-tablet-classes","datasetId":"d","instructor":"Instructor","courses":[{"sourceId":"c","name":"Class","level":"Splash1","startTime":"09:00","lessonDates":["2026-10-05"],"swimmers":[{"sourceId":"p","name":"Student"}],"lessonPlans":[{"date":"2026-10-05","curriculumLevel":"Splash1","rows":[{"skill":"Float","skillId":"x","activity":"Practice","location":"Pool","duration":10,"activities":[{"kind":"custom","text":"Practice"}]}]}]}]}`
+	for _, tc := range []struct{ name, old, replacement string }{
+		{"curriculumLevel", "\"curriculumLevel\":\"Splash1\"", `"curriculumLevel":"` + strings.Repeat("é", 51) + `"`},
+		{"skill", "\"skill\":\"Float\"", `"skill":"` + strings.Repeat("é", 1001) + `"`},
+		{"skillId", "\"skillId\":\"x\"", `"skillId":"` + strings.Repeat("é", 101) + `"`},
+		{"activity", "\"activity\":\"Practice\"", `"activity":"` + strings.Repeat("é", 5001) + `"`},
+		{"location", "\"location\":\"Pool\"", `"location":"` + strings.Repeat("é", 51) + `"`},
+		{"activity text", "\"text\":\"Practice\"", `"text":"` + strings.Repeat("é", 5001) + `"`},
+		{"private alias", "\"name\":\"Student\"", `"name":"Student","level":"Splash-Private"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := strings.Replace(base, tc.old, tc.replacement, 1)
+			if _, e := validateTabletPackage([]byte(raw), b); e == nil {
+				t.Fatal("invalid package accepted")
+			}
+		})
+	}
+	private := strings.Replace(base, `"level":"Splash1"`, `"level":"Splash Private"`, 1)
+	private = strings.Replace(private, `"name":"Student"`, `"name":"Student","level":""`, 1)
+	if _, e := validateTabletPackage([]byte(private), b); e != nil {
+		t.Fatalf("valid private level rejected: %v", e)
+	}
+	dup := strings.Replace(base, `["2026-10-05"]`, `["2026-10-05","2026-10-05"]`, 1)
+	dupBound := b
+	dupBound.Courses = append([]tabletCourse(nil), b.Courses...)
+	dupBound.Courses[0].LessonDates = []string{"2026-10-05", "2026-10-05"}
+	if _, e := validateTabletPackage([]byte(dup), dupBound); e == nil {
+		t.Fatal("duplicate dates accepted")
+	}
+	var pkg map[string]any
+	_ = json.Unmarshal([]byte(base), &pkg)
+	courses := pkg["courses"].([]any)
+	encoded, _ := json.Marshal(courses[0])
+	var second map[string]any
+	_ = json.Unmarshal(encoded, &second)
+	second["sourceId"] = "other"
+	second["swimmers"].([]any)[0].(map[string]any)["name"] = "Someone else"
+	pkg["courses"] = append(courses, second)
+	secondBound := b
+	secondBound.Courses = append(append([]tabletCourse(nil), b.Courses...), tabletCourse{SourceID: "other", ClassID: "two", LessonDates: []string{"2026-10-05"}, Swimmers: []tabletSwimmer{{SourceID: "p", EnrollmentID: "e"}}})
+	raw, _ := json.Marshal(pkg)
+	if _, e := validateTabletPackage(raw, secondBound); e == nil {
+		t.Fatal("conflicting swimmer names accepted")
+	}
+}
+
+func TestTabletPlanByteBoundariesAndRuneFields(t *testing.T) {
+	mk := func(value string) []any {
+		return []any{map[string]any{"date": "2026-10-05", "curriculumLevel": "Splash1", "rows": []any{map[string]any{"duration": float64(10), "activity": value, "activities": []any{map[string]any{"kind": "custom", "text": value}}, "equipment": []any{strings.Repeat("é", 100)}}}}}
+	}
+	if !safeTabletPlans(mk(strings.Repeat("é", 5000)), []string{"2026-10-05"}) {
+		t.Fatal("10,000 byte activity or 100-rune equipment rejected")
+	}
+	if safeTabletPlans(mk(strings.Repeat("é", 5001)), []string{"2026-10-05"}) {
+		t.Fatal("over-10,000-byte activity accepted")
+	}
+	b := tabletBinding{DatasetID: "d", Courses: []tabletCourse{{SourceID: "c", LessonDates: []string{"2026-10-05"}, Swimmers: []tabletSwimmer{{SourceID: "p", EnrollmentID: "e"}}}}}
+	pkg := map[string]any{"schemaVersion": 1, "kind": "rec-tablet-classes", "datasetId": "d", "instructor": strings.Repeat("é", 1000), "courses": []any{map[string]any{"sourceId": "c", "name": "Class", "level": "Splash1", "startTime": "09:00", "lessonDates": []string{"2026-10-05"}, "swimmers": []any{map[string]any{"sourceId": "p", "name": strings.Repeat("é", 1000)}}}}}
+	raw, _ := json.Marshal(pkg)
+	if _, err := validateTabletPackage(raw, b); err != nil {
+		t.Fatal("1,000-rune name rejected", err)
+	}
+}
+
+func TestTabletPlanPreservesStructuredWorkout(t *testing.T) {
+	set := map[string]any{"repetitions": float64(2), "distance": float64(25), "activity": "Swim", "notes": "", "timing": map[string]any{"kind": "rest", "seconds": float64(15)}}
+	workout := map[string]any{"version": float64(1), "title": "Workout", "sections": map[string]any{"warmUp": []any{set}, "mainSet": []any{set}, "coolDown": []any{set}}}
+	row := map[string]any{"duration": float64(10), "activity": "Workout", "workout": workout}
+	plans := []any{map[string]any{"date": "2026-10-05", "curriculumLevel": "Splash1", "rows": []any{row}}}
+	if !safeTabletPlans(plans, []string{"2026-10-05"}) {
+		t.Fatal("valid structured workout rejected")
+	}
+	row["activities"] = []any{map[string]any{"kind": "custom", "text": "Workout"}}
+	if safeTabletPlans(plans, []string{"2026-10-05"}) {
+		t.Fatal("workout and activities accepted together")
+	}
+}

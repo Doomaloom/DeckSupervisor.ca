@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/gorilla/mux"
@@ -362,6 +363,7 @@ func validateTabletPackage(raw []byte, b tabletBinding) (map[string]any, error) 
 		return nil, authz.ErrInvalid
 	}
 	seen := map[string]bool{}
+	swimmerNames := map[string]string{}
 	for _, v := range courses {
 		c, yes := v.(map[string]any)
 		if !yes {
@@ -406,6 +408,7 @@ func validateTabletPackage(raw []byte, b tabletBinding) (map[string]any, error) 
 			return nil, authz.ErrInvalid
 		}
 		parsed := make([]string, 0, len(dates))
+		dateSet := map[string]bool{}
 		for _, v := range dates {
 			d, good := v.(string)
 			if !good {
@@ -415,6 +418,10 @@ func validateTabletPackage(raw []byte, b tabletBinding) (map[string]any, error) 
 			if err != nil || dt.Year() < 1 || dt.Format("2006-01-02") != d {
 				return nil, authz.ErrInvalid
 			}
+			if dateSet[d] {
+				return nil, authz.ErrInvalid
+			}
+			dateSet[d] = true
 			parsed = append(parsed, d)
 		}
 		if !reflect.DeepEqual(parsed, bound.LessonDates) {
@@ -438,14 +445,25 @@ func validateTabletPackage(raw []byte, b tabletBinding) (map[string]any, error) 
 			if !tabletString(x["name"], 1000, true) || !tabletString(x["sourceId"], 1000, true) {
 				return nil, authz.ErrInvalid
 			}
-			if level, exists := x["level"]; exists && !tabletString(level, 1000, true) {
-				return nil, authz.ErrInvalid
+			if level, exists := x["level"]; exists {
+				classPrivate := tabletNormalizedLevel(c["level"].(string)) == "splashprivate"
+				if !tabletString(level, 1000, !classPrivate) {
+					return nil, authz.ErrInvalid
+				}
+				if !classPrivate && tabletNormalizedLevel(level.(string)) == "splashprivate" {
+					return nil, authz.ErrInvalid
+				}
 			}
 			id, yes := x["sourceId"].(string)
 			if !yes || ss[id] {
 				return nil, authz.ErrInvalid
 			}
 			ss[id] = true
+			name := strings.TrimSpace(x["name"].(string))
+			if prior, exists := swimmerNames[id]; exists && prior != name {
+				return nil, authz.ErrInvalid
+			}
+			swimmerNames[id] = name
 			found := false
 			for _, a := range bound.Swimmers {
 				if a.SourceID == id {
@@ -467,13 +485,25 @@ func tabletString(v any, max int, required bool) bool {
 	s, ok := v.(string)
 	return ok && utf8.RuneCountInString(s) <= max && (!required || strings.TrimSpace(s) != "")
 }
+func tabletNormalizedLevel(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, value)
+}
+func tabletBytes(v any, max int, required bool) bool {
+	s, ok := v.(string)
+	return ok && len(s) <= max && (!required || strings.TrimSpace(s) != "")
+}
 func tabletInt(v any, min, max int) bool {
 	n, ok := v.(float64)
 	return ok && n >= float64(min) && n <= float64(max) && math.Trunc(n) == n
 }
 func optionalTabletString(m map[string]any, key string, max int) bool {
 	v, yes := m[key]
-	return !yes || tabletString(v, max, false)
+	return !yes || tabletBytes(v, max, false)
 }
 func safeTabletPlans(v any, dates []string) bool {
 	plans, ok := v.([]any)
@@ -496,7 +526,7 @@ func safeTabletPlans(v any, dates []string) bool {
 			}
 		}
 		date, ok := p["date"].(string)
-		if !ok || !allowedDates[date] || seen[date] || !tabletString(p["curriculumLevel"], 100, false) {
+		if !ok || !allowedDates[date] || seen[date] || !tabletBytes(p["curriculumLevel"], 100, false) {
 			return false
 		}
 		seen[date] = true
@@ -560,7 +590,7 @@ func safeTabletPlans(v any, dates []string) bool {
 							return false
 						}
 					}
-					if x["kind"] != "library" && x["kind"] != "custom" || !tabletString(x["text"], 10000, true) {
+					if x["kind"] != "library" && x["kind"] != "custom" || !tabletBytes(x["text"], 10000, true) {
 						return false
 					}
 					texts = append(texts, x["text"].(string))
