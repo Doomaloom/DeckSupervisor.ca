@@ -75,6 +75,20 @@ describe("prepare() and the state machine", () => {
         expect(b.idb.openCount).toBe(1);
     });
 
+    it("keeps PostgreSQL UUID account scopes isolated even without RFC version bits", async () => {
+        const b = new FakeBrowser();
+        const first = "00000000-0000-0000-0000-000000000002";
+        const second = "00000000-0000-0000-0000-000000000003";
+        const t = await b.openUnlocked({ scope: { kind: "account", accountId: first } });
+        const handle = await t.workspace.putRoster(WORK_1, sampleRoster());
+        expect(t.workspace.getSnapshot().scopeKind).toBe("account");
+        expect(t.workspace.getSnapshot().storage).toBe("indexeddb");
+        expect(await t.workspace.switchScope({ kind: "account", accountId: second })).toBe("locked");
+        await t.workspace.unlock();
+        expect(() => t.workspace.peek(handle)).toThrow();
+        expect(await t.workspace.listHandles("roster")).toHaveLength(0);
+    });
+
     it("an account scope without a key provider is refused at construction", () => {
         expect(() => new PrivateWorkspace({ scope: { kind: "account", accountId: ACCOUNT_A }, schemaEpoch: "e" })).toThrowError(expect.objectContaining({ code: "invalid-argument" }));
     });
