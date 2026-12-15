@@ -1,0 +1,278 @@
+package authz
+
+import (
+	"context"
+	"encoding/json"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"cob-aquatics/internal/services/supabase"
+)
+
+type sessMock struct {
+	getFn func(path string, q url.Values) (string, error)
+	rpcFn func(name string, body map[string]any) (string, error)
+}
+
+func (m *sessMock) Get(_ context.Context, path string, q url.Values, out any) error {
+	raw, err := m.getFn(path, q)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(raw), out)
+}
+
+func (m *sessMock) RPC(_ context.Context, name string, body any, out any) error {
+	args, _ := body.(map[string]any)
+	raw, err := m.rpcFn(name, args)
+	if err != nil {
+		return err
+	}
+	if out == nil || raw == "" {
+		return nil
+	}
+	return json.Unmarshal([]byte(raw), out)
+}
+
+const (
+	sessTestAcc     = "00000000-0000-4000-8000-000000000010"
+	sessTestCentre1 = "00000000-0000-4000-8000-000000000021"
+	sessTestCentre2 = "00000000-0000-4000-8000-000000000022"
+	sessTestFamily  = "00000000-0000-4000-8000-000000000031"
+	sessTestDes     = "00000000-0000-4000-8000-000000000041"
+	sessTestInst1   = "00000000-0000-4000-8000-000000000051"
+	sessTestPool1   = "00000000-0000-4000-8000-000000000061"
+)
+
+func TestSessionsMineAccessAndCentres(t *testing.T) {
+	ctx := context.Background()
+	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+
+	// Programmer with family scope sees oversight and family centres.
+	progMock := &sessMock{
+		rpcFn: func(name string, _ map[string]any) (string, error) {
+			if name == "my_capabilities" {
+				return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"programmer","programId":"` + swimmingProgram + `","scopes":[{"familyId":"` + sessTestFamily + `"}]}],"designations":[]}`, nil
+			}
+			return "", nil
+		},
+		getFn: func(path string, _ url.Values) (string, error) {
+			switch path {
+			case "/rest/v1/family_centres":
+				return `[{"family_id":"` + sessTestFamily + `","centre_id":"` + sessTestCentre1 + `"}]`, nil
+			case "/rest/v1/sessions":
+				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1}]`, nil
+			case "/rest/v1/session_public_fields":
+				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1},{"id":"` + id2 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre2 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","revision":1}]`, nil
+			case "/rest/v1/centres":
+				return `[{"id":"` + sessTestCentre1 + `","name":"Cedar"},{"id":"` + sessTestCentre2 + `","name":"Maple"}]`, nil
+			case "/rest/v1/session_instructors":
+				return `[{"session_id":"` + id2 + `"}]`, nil
+			case "/rest/v1/coverage_requests":
+				return `[]`, nil
+			}
+			t.Fatalf("unexpected get %s", path)
+			return "", nil
+		},
+	}
+	res, err := SessionsMine(ctx, progMock, sessTestAcc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Centres) != 1 || res.Centres[0].ID != sessTestCentre1 {
+		t.Fatalf("centres = %+v", res.Centres)
+	}
+	if len(res.Sessions) != 2 || res.Sessions[0].ID != id2 || res.Sessions[0].Access != "linked" || res.Sessions[1].ID != id1 || res.Sessions[1].Access != "oversight" {
+		t.Fatalf("sessions = %+v", res.Sessions)
+	}
+
+	// Instructor with active coverage sees covering and no centres.
+	covMock := &sessMock{
+		rpcFn: func(name string, _ map[string]any) (string, error) {
+			return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"instructor","scopes":[]}],"designations":[]}`, nil
+		},
+		getFn: func(path string, _ url.Values) (string, error) {
+			switch path {
+			case "/rest/v1/sessions":
+				return `[]`, nil
+			case "/rest/v1/session_public_fields":
+				return `[{"id":"` + id3 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","revision":1}]`, nil
+			case "/rest/v1/session_instructors":
+				return `[]`, nil
+			case "/rest/v1/coverage_requests":
+				return `[{"access_start":"` + past + `","access_end":"` + future + `"}]`, nil
+			}
+			t.Fatalf("unexpected get %s", path)
+			return "", nil
+		},
+	}
+	covRes, err := SessionsMine(ctx, covMock, sessTestAcc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(covRes.Centres) != 0 || len(covRes.Sessions) != 1 || covRes.Sessions[0].Access != "covering" {
+		t.Fatalf("cov = %+v", covRes)
+	}
+}
+
+func TestCurrentSessionValidationAndMasking(t *testing.T) {
+	ctx := context.Background()
+	if _, err := CurrentSession(ctx, &sessMock{}, sessTestAcc, "bad"); err != ErrInvalid {
+		t.Fatalf("bad id: %v", err)
+	}
+
+	emptyMock := &sessMock{
+		getFn: func(path string, _ url.Values) (string, error) { return `[]`, nil },
+	}
+	if _, err := CurrentSession(ctx, emptyMock, sessTestAcc, id1); err != ErrNotFound {
+		t.Fatalf("no access: %v", err)
+	}
+
+	linkedMock := &sessMock{
+		rpcFn: func(string, map[string]any) (string, error) {
+			return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"instructor","scopes":[]}],"designations":[]}`, nil
+		},
+		getFn: func(path string, _ url.Values) (string, error) {
+			switch path {
+			case "/rest/v1/sessions":
+				return `[]`, nil
+			case "/rest/v1/session_public_fields":
+				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":2}]`, nil
+			case "/rest/v1/session_instructors":
+				return `[{"id":"` + sessTestInst1 + `","display_name":"Jo","position":0,"active":true,"account_id":"` + sessTestAcc + `"}]`, nil
+			case "/rest/v1/classes":
+				return `[{"id":"` + id2 + `","session_id":"` + id1 + `","code":"A","level":"L1","session_instructor_id":"` + sessTestInst1 + `","start_time":"09:00:00","end_time":"09:30:00","active":true}]`, nil
+			case "/rest/v1/centre_pools":
+				return `[{"id":"` + sessTestPool1 + `","centre_id":"` + sessTestCentre1 + `","name":"Main","active":true}]`, nil
+			}
+			t.Fatalf("unexpected get %s", path)
+			return "", nil
+		},
+	}
+	detail, err := CurrentSession(ctx, linkedMock, sessTestAcc, id1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Access.Mode != "linked" || detail.Instructors[0].AccountID != nil || detail.Session.SupervisorDesignationID != nil {
+		t.Fatalf("linked masking failed: %+v", detail)
+	}
+
+	// Responsible supervisor keeps account_id on instructors.
+	supvMock := &sessMock{
+		rpcFn: func(string, map[string]any) (string, error) {
+			return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"supervisor","programId":"` + swimmingProgram + `","scopes":[]}],"designations":[{"programId":"` + swimmingProgram + `"}]}`, nil
+		},
+		getFn: func(path string, _ url.Values) (string, error) {
+			switch path {
+			case "/rest/v1/sessions":
+				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","supervisor_designation_id":"` + sessTestDes + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":2}]`, nil
+			case "/rest/v1/session_instructors":
+				return `[{"id":"` + sessTestInst1 + `","display_name":"Jo","position":0,"active":true,"account_id":"` + id3 + `"}]`, nil
+			case "/rest/v1/coverage_requests":
+				return `[]`, nil
+			case "/rest/v1/classes":
+				return `[]`, nil
+			case "/rest/v1/centre_pools":
+				return `[]`, nil
+			}
+			t.Fatalf("unexpected get %s", path)
+			return "", nil
+		},
+	}
+	supvDetail, err := CurrentSession(ctx, supvMock, sessTestAcc, id1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if supvDetail.Access.Mode != "responsible" || supvDetail.Instructors[0].AccountID == nil || *supvDetail.Instructors[0].AccountID != id3 {
+		t.Fatalf("supv detail: %+v", supvDetail)
+	}
+}
+
+func TestSessionMutationsAndErrorMapping(t *testing.T) {
+	ctx := context.Background()
+
+	// Validation refuses bad input before calling DB.
+	badMock := &sessMock{
+		rpcFn: func(name string, _ map[string]any) (string, error) {
+			t.Fatalf("unexpected RPC %s", name)
+			return "", nil
+		},
+	}
+	if _, err := CreateSession(ctx, badMock, CreateSessionInput{ProgramID: "bad"}); err != ErrInvalid {
+		t.Fatalf("bad create: %v", err)
+	}
+	if _, err := UpdateSession(ctx, badMock, id1, UpdateSessionInput{}); err != ErrInvalid {
+		t.Fatalf("missing expected_revision: %v", err)
+	}
+	if err := ArchiveSession(ctx, badMock, "bad"); err != ErrInvalid {
+		t.Fatalf("bad archive: %v", err)
+	}
+	if _, _, err := ReplaceSessionInstructors(ctx, badMock, id1, nil, 1); err != ErrInvalid {
+		t.Fatalf("nil roster: %v", err)
+	}
+	if _, err := ReplaceSessionClasses(ctx, badMock, id1, nil); err != ErrInvalid {
+		t.Fatalf("nil classes: %v", err)
+	}
+
+	// Partial PATCH sends only present keys and maps 40001 -> ErrStale.
+	var capturedFields map[string]any
+	staleMock := &sessMock{
+		rpcFn: func(name string, body map[string]any) (string, error) {
+			capturedFields = body["p_fields"].(map[string]any)
+			return "", &supabase.APIError{StatusCode: 409, Code: "40001", Message: "stale"}
+		},
+	}
+	var upIn UpdateSessionInput
+	if err := json.Unmarshal([]byte(`{"season":"Summer","team_id":null,"expected_revision":1}`), &upIn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UpdateSession(ctx, staleMock, id1, upIn); err != ErrStale {
+		t.Fatalf("stale: %v", err)
+	}
+	if len(capturedFields) != 2 || capturedFields["season"] != "Summer" || capturedFields["team_id"] != nil {
+		t.Fatalf("partial fields = %+v", capturedFields)
+	}
+
+	// ReplaceSessionClasses maps instructor_id -> session_instructor_id and strips inactive rows.
+	var capturedClasses []map[string]any
+	classMock := &sessMock{
+		rpcFn: func(name string, body map[string]any) (string, error) {
+			if name != "replace_classes" {
+				t.Fatalf("rpc %s", name)
+			}
+			capturedClasses = body["p_classes"].([]map[string]any)
+			return `[{"id":"` + id2 + `","session_id":"` + id1 + `","code":"A","level":"L1","session_instructor_id":"` + sessTestInst1 + `","start_time":"09:00:00","end_time":"09:30:00","active":true},{"id":"` + id3 + `","session_id":"` + id1 + `","code":"B","level":"L2","session_instructor_id":"` + sessTestInst1 + `","start_time":"09:30:00","end_time":"10:00:00","active":false}]`, nil
+		},
+	}
+	classes, err := ReplaceSessionClasses(ctx, classMock, id1, []ClassInput{{
+		Code: "A", Level: "L1", InstructorID: sessTestInst1, StartTime: "09:00", EndTime: "09:30",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(capturedClasses) != 1 || capturedClasses[0]["session_instructor_id"] != sessTestInst1 {
+		t.Fatalf("captured classes = %+v", capturedClasses)
+	}
+	if len(classes) != 1 || classes[0].Code != "A" {
+		t.Fatalf("returned classes = %+v", classes)
+	}
+
+	// TeamSessions uses allow-listed select and passes filters.
+	var teamQuery url.Values
+	teamMock := &sessMock{
+		getFn: func(path string, q url.Values) (string, error) {
+			teamQuery = q
+			return `[]`, nil
+		},
+	}
+	yr := 2040
+	if _, err := TeamSessions(ctx, teamMock, id1, "Spring", &yr); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(teamQuery.Get("select"), "created_by") || teamQuery.Get("team_id") != "eq."+id1 || teamQuery.Get("season") != "eq.Spring" || teamQuery.Get("year") != "eq.2040" {
+		t.Fatalf("team query = %v", teamQuery)
+	}
+}

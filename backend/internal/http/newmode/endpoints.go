@@ -42,6 +42,14 @@ func (s *server) register(r *mux.Router) {
 
 		"/api/instructor/sessions":                     s.instructorSessions,
 		"/api/instructor/sessions/{sessionId}/classes": s.instructorClasses,
+		"/api/sessions/mine":                           s.sessionsMine,
+		"/api/sessions/current/{id}":                   s.currentSession,
+		"/api/sessions":                                s.createSession,
+		"/api/sessions/{id}":                           s.sessionByID,
+		"/api/teams/{id}/sessions":                     s.teamSessions,
+		"/api/sessions/{sessionId}/instructors":        s.sessionInstructors,
+		"/api/sessions/{sessionId}/instructor-assignments": s.retiredRoute,
+		"/api/sessions/{sessionId}/linkable-profiles":      s.retiredRoute,
 		"/api/account":                                 s.account, "/api/profile": s.updateProfile,
 		"/api/auth/sign-in": s.signIn, "/api/auth/sign-up": s.signUp}
 	_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
@@ -56,6 +64,7 @@ func (s *server) register(r *mux.Router) {
 		r.HandleFunc(path, h).Methods(method)
 	}
 	s.registerStaff(r)
+	s.registerSessions(r)
 	add("/api/staff/link", "GET", s.staffLink)
 	add("/api/accounts/lookup", "GET", s.lookup)
 	add("/api/admin/appointments/programmers", "POST", s.appointProgrammer)
@@ -101,16 +110,25 @@ func noContent(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
 // decode reads one JSON object of at most 8 KiB. Unknown fields are refused
 // unless lenient (the profile form, whose legacy contract ignores extras).
 func decode(w http.ResponseWriter, r *http.Request, v any, lenient bool) bool {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 8<<10+1))
-	if err != nil || len(raw) > 8<<10 {
+	return decodeLimit(w, r, v, lenient, 8<<10)
+}
+
+func decodeLimit(w http.ResponseWriter, r *http.Request, v any, lenient bool, limit int64) bool {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil || int64(len(raw)) > limit {
 		fail(w, authz.ErrInvalid)
 		return false
 	}
-	d := json.NewDecoder(bytes.NewReader(raw))
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		fail(w, authz.ErrInvalid)
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(trimmed))
 	if !lenient {
 		d.DisallowUnknownFields()
 	}
-	if err := d.Decode(v); err != nil && err != io.EOF || d.Decode(&struct{}{}) != io.EOF {
+	if err := d.Decode(v); err != nil || d.Decode(&struct{}{}) != io.EOF {
 		fail(w, authz.ErrInvalid)
 		return false
 	}

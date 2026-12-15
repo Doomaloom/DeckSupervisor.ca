@@ -15,7 +15,11 @@ from urllib.parse import urlparse, parse_qs
 
 SOCK, PGPORT, DB, AUTH, KEY = sys.argv[1:6]
 assert SOCK.startswith('/tmp/') and DB.startswith('swimtest_') and PGPORT != '5432'
-TABLES = {'profiles', 'password_recovery_grants', 'teams', 'team_members', 'team_invites', 'centres', 'family_centres'}
+TABLES = {
+    'profiles', 'password_recovery_grants', 'teams', 'team_members', 'team_invites',
+    'centres', 'family_centres', 'sessions', 'session_public_fields',
+    'session_instructors', 'classes', 'centre_pools', 'coverage_requests',
+}
 
 
 def quote(v):
@@ -39,7 +43,9 @@ def status_for(code, authed=True):
         return 403 if authed else 401
     if code == 'P0001':
         return 400
-    if code in ('23503', '23505'):
+    if code == 'P0002':
+        return 404
+    if code in ('23503', '23505', '40001', '55000'):
         return 409
     if code in ('42883', '42P01'):
         return 404
@@ -65,17 +71,24 @@ def psql(sql, claims=None):
     return lines[-1] if lines else ''
 
 
-def literal(v):
+def format_rpc_value(v, pg_type=None):
     if v is None:
         return 'null'
     if isinstance(v, bool):
         return 'true' if v else 'false'
     if isinstance(v, (int, float)):
+        if pg_type in ('text', 'character varying', 'varchar'):
+            return quote(str(v))
         return str(v)
-    if isinstance(v, list):
-        return 'array[' + ','.join(quote(x) for x in v) + ']::uuid[]'
     if isinstance(v, dict):
-        return quote(json.dumps(v))
+        return quote(json.dumps(v)) + '::jsonb'
+    if isinstance(v, list):
+        if pg_type and pg_type.endswith('[]'):
+            elem_type = pg_type[:-2]
+            if not v:
+                return "'{}'::" + pg_type
+            return 'array[' + ','.join(format_rpc_value(x, elem_type) for x in v) + ']::' + pg_type
+        return quote(json.dumps(v)) + '::jsonb'
     return quote(v)
 
 
@@ -120,17 +133,32 @@ class H(BaseHTTPRequestHandler):
             body = json.loads(raw) if raw else {}
             if u.path.startswith('/rest/v1/rpc/'):
                 name = ident(u.path.rsplit('/', 1)[1])
-                info = psql("select p.proretset::text||','||p.prorettype::regtype::text from pg_proc p "
-                            "where p.proname=%s and p.pronamespace='public'::regnamespace limit 1" % quote(name.strip('"')))
-                if not info:
+                fn_name = name.strip('"')
+                procs_raw = psql(
+                    "select coalesce(jsonb_agg(jsonb_build_object("
+                    "'retset', p.proretset, "
+                    "'rettype', pg_catalog.format_type(p.prorettype, null), "
+                    "'arg_names', coalesce(p.proargnames, '{}'::text[]), "
+                    "'arg_types', coalesce((select array_agg(pg_catalog.format_type(t, null) order by u.ord) "
+                    "from unnest(p.proargtypes) with ordinality as u(t, ord)), '{}'::text[])"
+                    ")), '[]'::jsonb) "
+                    "from pg_catalog.pg_proc p "
+                    "join pg_catalog.pg_namespace n on n.oid = p.pronamespace "
+                    "where n.nspname = 'public' and p.proname = %s" % quote(fn_name))
+                procs = json.loads(procs_raw) if procs_raw else []
+                if not procs:
                     return self.send({'code': '42883', 'message': 'no such function'}, 404)
-                retset, rtype = info.split(',', 1)
-                args = ','.join(ident(k) + '=>' + literal(v) for k, v in body.items())
+                key_set = set(body.keys())
+                proc = next((c for c in procs if key_set.issubset(set(c.get('arg_names') or []))), procs[0])
+                retset = proc['retset']
+                rtype = proc['rettype']
+                arg_types = dict(zip(proc.get('arg_names') or [], proc.get('arg_types') or []))
+                args = ','.join(ident(k) + '=>' + format_rpc_value(v, arg_types.get(k)) for k, v in body.items())
                 call = 'public.%s(%s)' % (name, args)
                 if rtype == 'void':
                     psql('select %s' % call, claims)
                     return self.send(None, 204)
-                if retset == 'true':
+                if retset:
                     out = psql("select coalesce(jsonb_agg(to_jsonb(r)),'[]') from %s r" % call, claims)
                 else:
                     out = psql('select to_jsonb(%s)' % call, claims)
@@ -139,9 +167,31 @@ class H(BaseHTTPRequestHandler):
             if table not in TABLES or self.command != 'GET':
                 return self.send({'message': 'unsupported'}, 404)
             member = q.pop('team_members.account_id', None)
-            where = [ident(k) + '=' + quote(v[3:]) for k, v in q.items() if v.startswith('eq.')]
-            cols = [c for c in q.get('select', '*').split(',') if re.fullmatch('[a-z_]+', c)]
-            sel = ','.join(ident(c) for c in cols) if cols else '*'
+            where = []
+            for k, v in q.items():
+                if k in ('select', 'order', 'limit', 'offset', 'or') or (table == 'family_centres' and k == 'effective_from'):
+                    continue
+                if v.startswith('eq.'):
+                    where.append(ident(k) + '=' + quote(v[3:]))
+                elif v.startswith('neq.'):
+                    where.append(ident(k) + '<>' + quote(v[4:]))
+                elif v == 'is.null':
+                    where.append(ident(k) + ' is null')
+                elif v == 'not.is.null':
+                    where.append(ident(k) + ' is not null')
+                elif v.startswith('in.(') and v.endswith(')'):
+                    items = [x for x in v[4:-1].split(',') if x != '']
+                    where.append((ident(k) + ' in (' + ','.join(quote(x) for x in items) + ')') if items else 'false')
+            cols = []
+            for raw_col in q.get('select', '*').split(','):
+                raw_col = raw_col.strip()
+                if re.fullmatch('[a-z_]+', raw_col):
+                    cols.append(ident(raw_col))
+                elif ':' in raw_col:
+                    alias, col = raw_col.split(':', 1)
+                    if re.fullmatch('[A-Za-z_][A-Za-z0-9_]*', alias) and re.fullmatch('[a-z_]+', col):
+                        cols.append(ident(col) + ' as "' + alias + '"')
+            sel = ','.join(cols) if cols else '*'
             if table == 'teams':
                 sel = """id,name,program_id,(select coalesce(jsonb_agg(jsonb_build_object(
                     'centre_id',tc.centre_id,'centres',jsonb_build_object('name',c.name))),'[]')
@@ -149,14 +199,27 @@ class H(BaseHTTPRequestHandler):
                     where tc.team_id=teams.id) as team_centres"""
                 if member:
                     where.append("exists(select 1 from team_members m where m.team_id=teams.id and m.account_id=" + quote(member[3:]) + ")")
-            if table == 'team_members' and 'teams(name)' in q.get('select',''):
+            if table == 'team_members' and 'teams(name)' in q.get('select', ''):
                 sel += ",(select jsonb_build_object('name',t.name) from teams t where t.id=team_members.team_id) as teams"
             if table == 'family_centres':
                 where.append("effective_from <= now() and (effective_to is null or effective_to > now())")
-                if q.get('family_id','').startswith('in.('):
-                    where.append("family_id in (" + ','.join(quote(x) for x in q['family_id'][4:-1].split(',')) + ")")
-            sql = "select coalesce(jsonb_agg(to_jsonb(r)),'[]') from (select %s from %s%s limit %d) r" % (
-                sel, ident(table), (' where ' + ' and '.join(where)) if where else '', min(int(q.get('limit', '100')), 100))
+            order_sql = ''
+            if q.get('order'):
+                order_parts = []
+                for item in q['order'].split(','):
+                    item = item.strip()
+                    if not item:
+                        continue
+                    segs = item.split('.')
+                    col = ident(segs[0])
+                    dir_sql = ' ' + segs[1] if len(segs) > 1 and segs[1] in ('asc', 'desc') else ''
+                    order_parts.append(col + dir_sql)
+                if order_parts:
+                    order_sql = ' order by ' + ','.join(order_parts)
+            limit = min(max(int(q.get('limit', '100')), 0), 500)
+            offset = max(int(q.get('offset', '0')), 0)
+            sql = "select coalesce(jsonb_agg(to_jsonb(r)),'[]') from (select %s from %s%s%s limit %d offset %d) r" % (
+                sel, ident(table), (' where ' + ' and '.join(where)) if where else '', order_sql, limit, offset)
             return self.send(json.loads(psql(sql, claims)))
         except PgError as e:
             self.send({'code': e.code, 'message': e.message, 'details': None, 'hint': None}, status_for(e.code, claims is not None))
