@@ -101,6 +101,11 @@ describe("FullTimerTools v2 JSON schematic-maker", () => {
         expect(JSON.stringify(parsed)).not.toContain("Coach Other");
     });
 
+    it("rejects a malformed row without sending it to the server", () => {
+        const malformed = SAMPLE_CSV.split("\n")[0] + "\nSwimmer 1,,,,,";
+        expect(() => parseSchematicMakerCsv(malformed)).toThrow("Missing required values in row 2.");
+    });
+
     it("rejects CSVs missing the class code column (ID/code/CourseCode) client-side without calling fetch", async () => {
         const missingIdCsv = [
             "GroupName,MainFacility,Day,Starts,Ends,Max,RegTotal",
