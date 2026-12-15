@@ -80,6 +80,16 @@ func (s *server) lessonPlan(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.Map(err))
 		return
 	}
+	if r.Method == http.MethodGet {
+		var envelope struct {
+			Plan json.RawMessage `json:"plan"`
+		}
+		if err := json.Unmarshal(plan, &envelope); err != nil {
+			fail(w, authz.ErrUpstream)
+			return
+		}
+		plan = envelope.Plan
+	}
 	if len(plan) == 0 || string(plan) == "null" {
 		plan = json.RawMessage("null")
 	}

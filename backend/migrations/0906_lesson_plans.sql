@@ -82,8 +82,8 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
   select * into v_plan from public.lesson_plans where class_id = p_class and week = p_week;
-  if not found then return null; end if;
-  return to_jsonb(v_plan);
+  if not found then return jsonb_build_object('plan', null); end if;
+  return jsonb_build_object('plan', to_jsonb(v_plan));
 end $$;
 
 create function public.write_lesson_plan(p_session uuid, p_class uuid, p_week date, p_rows jsonb,

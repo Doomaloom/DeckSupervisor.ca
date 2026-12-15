@@ -125,10 +125,10 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
                     week,
                     snapshot.rows,
                     snapshot.curriculum_level,
-                    revision.current,
+                    ...(revision.current === undefined ? [] : [revision.current]),
                 );
                 if (generation.current === saveGeneration) {
-                    revision.current = result.plan.revision;
+                    revision.current = result?.plan?.revision;
                     setSavedContent(content);
                     setMissing(false);
                 }
