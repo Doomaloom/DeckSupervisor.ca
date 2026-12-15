@@ -65,6 +65,10 @@ function Layout({ children }: LayoutProps) {
         user,
     } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
+    const confirmPrivateSignOut = () => {
+        const summary = privateWorkspace.prepareSignOut?.();
+        return !summary?.pendingEditsRetained || window.confirm('Signing out clears locally stored names. Pending edits remain encrypted for up to 24 hours and must be reviewed before saving. Continue?');
+    };
     const scopeOf = useSessionLoaderScope(user?.id);
     const { requestCsvFile } = useCsvImportFlow();
     const { loading: currentSessionLoading, session: currentSession } =
@@ -553,6 +557,7 @@ function Layout({ children }: LayoutProps) {
                                             type="button"
                                             className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
                                             onClick={async () => {
+                                                if (!confirmPrivateSignOut()) return;
                                                 await signOut();
                                                 navigate("/sign-in");
                                             }}
@@ -742,6 +747,7 @@ function Layout({ children }: LayoutProps) {
                                         type="button"
                                         className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
                                         onClick={async () => {
+                                            if (!confirmPrivateSignOut()) return;
                                             await signOut();
                                             navigate("/sign-in");
                                         }}
@@ -902,6 +908,7 @@ function Layout({ children }: LayoutProps) {
                                         type="button"
                                         className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg max-md:inline-flex max-md:min-h-11 max-md:items-center"
                                         onClick={async () => {
+                                            if (!confirmPrivateSignOut()) return;
                                             await signOut();
                                             navigate("/sign-in");
                                         }}
