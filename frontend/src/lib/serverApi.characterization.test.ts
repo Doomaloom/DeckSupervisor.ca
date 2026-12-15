@@ -79,8 +79,7 @@ const EXPORTED_FUNCTIONS = [
     "upsertSchematic",
 ];
 
-// Batch A1 (Modules 1-3) added the grouped `staffApi` helper object to the barrel alongside flat functions.
-const EXPORTED_NAMESPACES = ["staffApi", "sessionsApi"] as const;
+const EXPORTED_NAMESPACES = ["staffApi", "sessionsApi", "coverageApi", "notesApi", "reportsApi"] as const;
 
 describe("serverApi barrel", () => {
     it("exports exactly the request functions and namespaces consumers rely on", () => {

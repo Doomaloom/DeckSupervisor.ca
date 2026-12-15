@@ -350,8 +350,8 @@ end $$;
 				m := item.(map[string]any)
 				if m["id"] == covSID {
 					found = true
-					if m["access"] != "covering" {
-						t.Fatalf("mine access = %v", m["access"])
+					if m["access"] != "covering" || m["windowEnd"] == nil || m["windowEnd"] != m["instructorWindowEnd"] || m["supervisorWindowEnd"] != nil {
+						t.Fatalf("mine instructor coverage = %v", m)
 					}
 				}
 			}
@@ -365,7 +365,7 @@ end $$;
 			}
 			curr := decodeJSON(t, r.Body)
 			acc := curr["access"].(map[string]any)
-			if acc["mode"] != "covering" || acc["windowEnd"] == nil || acc["windowEnd"] == "" {
+			if acc["mode"] != "covering" || acc["windowEnd"] == nil || acc["windowEnd"] != acc["instructorWindowEnd"] || acc["supervisorWindowEnd"] != nil {
 				t.Fatalf("covering access = %v", acc)
 			}
 			if strings.Contains(r.Body, "account_id") || strings.Contains(r.Body, "supervisor_designation_id") {
@@ -485,7 +485,7 @@ end $$;
 			}
 			c2 := decodeJSON(t, r2.Body)
 			a2 := c2["access"].(map[string]any)
-			if a2["mode"] != "covering" || a2["windowEnd"] == nil || a2["windowEnd"] == "" {
+			if a2["mode"] != "covering" || a2["windowEnd"] == nil || a2["windowEnd"] != a2["supervisorWindowEnd"] || a2["instructorWindowEnd"] != nil {
 				t.Fatalf("S2 access = %v", a2)
 			}
 			if strings.Contains(r2.Body, "supervisor_designation_id") || strings.Contains(r2.Body, "account_id") {

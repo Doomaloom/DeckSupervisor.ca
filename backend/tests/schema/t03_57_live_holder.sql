@@ -23,8 +23,14 @@ select t_support.check(app_private.session_responsible(t_support.uid(7), t_suppo
 select t_support.check(not app_private.can_open_supervisor(t_support.uid(4), t_support.id('S1'), '2040-01-07 10:00:00-05'), 't03_live_holder at the expiry instant the substitute has none');
 select t_support.check(not app_private.session_responsible(t_support.uid(7), t_support.id('S1'), '2040-01-07 10:00:00-05'), 't03_live_holder and neither has the holder');
 select t_support.check(not app_private.can_open_supervisor(t_support.uid(4), t_support.id('S1'), '2040-01-07 10:00:00.000001-05'), 't03_live_holder a microsecond after, still none');
+select t_sched.at('2040-01-07 09:59');
+select t_support.as_user(t_support.uid(4));
+select t_support.check(exists (select 1 from jsonb_array_elements(public.my_session_coverage_windows()) w
+  where w->>'session_id' = t_support.id('S1')::text and w ? 'supervisorWindowEnd' and not (w ? 'instructorWindowEnd')),
+  't03_live_holder caller sees their supervisor coverage deadline for the session');
 select t_sched.at('2040-01-07 10:30');
 select t_support.as_user(t_support.uid(4));
+select t_support.eq(public.my_session_coverage_windows(), '[]'::jsonb, 't03_live_holder stale accepted supervisor request gives no deadline after its holder expires');
 select t_support.eq((select count(*) from public.sessions) + (select count(*) from public.classes) + (select count(*) from public.meetings), 0::bigint, 't03_live_holder through RLS the substitute reads no session, class or meeting after expiry');
 select t_support.as_owner();
 
@@ -46,6 +52,9 @@ select t_support.eq(t_sched.opens(9), '', 't03_live_holder the arranger unconfir
 update auth.users set email_confirmed_at = now() where id = t_support.uid(5);
 select t_support.as_user(t_support.uid(9));
 select t_support.eq((select count(*) from public.classes), 2::bigint, 't03_live_holder through RLS: both classes again');
+select t_support.check(exists (select 1 from jsonb_array_elements(public.my_session_coverage_windows()) w
+  where w->>'session_id' = t_support.id('S1')::text and w ? 'instructorWindowEnd' and not (w ? 'supervisorWindowEnd')),
+  't03_live_holder instructor coverage gives only an instructor deadline');
 select t_support.as_owner();
 
 -- coverage a manager offered for a vacant duty does not need a holder

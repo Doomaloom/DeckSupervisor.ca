@@ -15,6 +15,7 @@ import {
     type SwimmingCentre,
     type SwimmingSession,
 } from "../../../lib/serverApi";
+import { getSessionAccess, useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import {
     formatSessionTermLabel,
     formatSessionTimeRange,
@@ -119,6 +120,7 @@ export default function SwimmingDashboard({
     const [supervisorData, setSupervisorData] = useState<SupervisorState>();
     const [supervisorError, setSupervisorError] = useState("");
     const [supervisorTick, setSupervisorTick] = useState(0);
+    const sessionAccessTime = useSessionAccessTime(supervisorData?.sessions);
 
     const [instructorSessions, setInstructorSessions] = useState<InstructorSession[]>();
     const [instructorError, setInstructorError] = useState("");
@@ -204,7 +206,10 @@ export default function SwimmingDashboard({
     const centreMap = new Map(
         (supervisorData?.centres ?? []).map((c) => [c.id, c.name]),
     );
-    const sessions = supervisorData?.sessions ?? [];
+    const sessions = (supervisorData?.sessions ?? []).flatMap((session) => {
+        const { mode } = getSessionAccess(session, sessionAccessTime);
+        return mode ? [{ ...session, access: mode }] : [];
+    });
 
     return (
         <PageShell maxWidth="6xl" id="swimming-dashboard" data-component="swimming-dashboard">

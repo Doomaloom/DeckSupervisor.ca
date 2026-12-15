@@ -29,6 +29,7 @@ import {
     ReportTemplateBuilder,
     type ReportTemplateVersion,
 } from "../../../shared/report-builder";
+import { getSessionAccess, useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import {
     formatSessionTermLabel,
     formatSessionTimeRange,
@@ -125,6 +126,7 @@ function SwimmingStaffNotesPage({
         isSwimmingProgrammer;
 
     const [sessions, setSessions] = useState<SwimmingSession[]>([]);
+    const sessionAccessTime = useSessionAccessTime(sessions);
     const [centres, setCentres] = useState<SwimmingCentre[]>([]);
     const [scopedCentres, setScopedCentres] = useState<ReportBuilderPlaceOption[]>([]);
     const [scopedFamilies, setScopedFamilies] = useState<ReportBuilderPlaceOption[]>([]);
@@ -232,16 +234,23 @@ function SwimmingStaffNotesPage({
         };
     }, [hasAccess, isSwimmingProgrammer, resolveScopedPlaces, userId]);
 
-    const selectedSession = useMemo(
-        () => sessions.find((s) => s.id === selectedSessionId) ?? null,
-        [sessions, selectedSessionId],
-    );
-
-    const canAccessSessionReports = Boolean(selectedSession && selectedSession.access !== "linked");
-    const canSeeReportsTab = isSwimmingProgrammer || workflowCapabilities.supervisor || canAccessSessionReports;
+    const accessibleSessions = sessions.flatMap((session) => {
+        const permissions = getSessionAccess(session, sessionAccessTime);
+        return permissions.mode ? [{ session, permissions }] : [];
+    });
+    const selected = accessibleSessions.find(({ session }) => session.id === selectedSessionId)
+        ?? accessibleSessions[0];
+    const selectedSession = selected?.session ?? null;
+    const permissions = selected?.permissions;
+    const canAccessSessionReports = permissions?.canReadReports ?? false;
+    const canSeeReportsTab = isSwimmingProgrammer || canAccessSessionReports;
     const sessionScope = selectedSession
-        ? `${selectedSession.id}:${selectedSession.access}:${Boolean(selectedSession.archived_at)}`
+        ? JSON.stringify([selectedSession.id, permissions?.mode, permissions?.canWriteNotes,
+            permissions?.canSubmitReports, selectedSession.archived_at])
         : "no-session";
+    const visibleTab = activeTab === "reports" && !isSwimmingProgrammer && !canAccessSessionReports
+        ? "notes"
+        : activeTab;
 
     if (!hasAccess) {
         return (
@@ -285,19 +294,19 @@ function SwimmingStaffNotesPage({
                     <p role="status" className="text-sm text-secondary/75">
                         Loading accessible sessions…
                     </p>
-                ) : sessions.length === 0 ? (
+                ) : accessibleSessions.length === 0 ? (
                     <EmptyState>No accessible Swimming sessions found.</EmptyState>
                 ) : (
                     <label className="flex flex-col gap-1 text-sm font-semibold text-secondary">
                         Session
                         <Select
                             aria-label="Session"
-                            value={selectedSessionId}
+                            value={selectedSession?.id ?? ""}
                             onChange={(e) => setSelectedSessionId(e.target.value)}
                         >
-                            {sessions.map((sess) => (
-                                <option key={sess.id} value={sess.id}>
-                                    {formatSessionOptionLabel(sess, centres)}
+                            {accessibleSessions.map(({ session, permissions }) => (
+                                <option key={session.id} value={session.id}>
+                                    {formatSessionOptionLabel({ ...session, access: permissions.mode }, centres)}
                                 </option>
                             ))}
                         </Select>
@@ -306,7 +315,7 @@ function SwimmingStaffNotesPage({
 
                 {canSeeReportsTab && (
                     <SegmentedTabs
-                        activeKey={activeTab}
+                        activeKey={visibleTab}
                         onChange={(next) => setActiveTab(next)}
                         items={[
                             { key: "notes", label: "Session Notes" },
@@ -320,10 +329,10 @@ function SwimmingStaffNotesPage({
                 key={sessionScope}
                 selectedSession={selectedSession}
                 userId={userId}
-                visible={activeTab === "notes"}
+                visible={visibleTab === "notes"}
             />
 
-            {activeTab === "reports" && canSeeReportsTab && (
+            {visibleTab === "reports" && canSeeReportsTab && (
                 <div className="flex flex-col gap-6">
                     {selectedSession && canAccessSessionReports && (
                         <SessionReports
@@ -375,7 +384,7 @@ function SessionNotes({ selectedSession, userId, visible }: SessionNotesProps) {
         setLoadingNotes(true);
         notesApi.list(sessionId).then(
             ({ notes }) => {
-                if (active) setNotes(notes);
+                if (active && selectedSession && getSessionAccess(selectedSession).mode) setNotes(notes);
             },
             (error: unknown) => {
                 if (active) {
@@ -389,15 +398,14 @@ function SessionNotes({ selectedSession, userId, visible }: SessionNotesProps) {
         return () => {
             active = false;
         };
-    }, [sessionId]);
+    }, [sessionId, selectedSession]);
 
-    const sessionAccess = selectedSession?.access ?? "";
+    const permissions = selectedSession && getSessionAccess(selectedSession);
+    const sessionAccess = permissions ? permissions.mode : "";
     const isSessionArchived = Boolean(selectedSession?.archived_at);
     const isSessionManager =
         sessionAccess === "responsible" || sessionAccess === "oversight";
-    const canWriteNotes = Boolean(
-        selectedSession && !isSessionArchived && sessionAccess !== "oversight",
-    );
+    const canWriteNotes = !isSessionArchived && Boolean(permissions && permissions.canWriteNotes);
     const visibleNotes =
         noteFilter === "all"
             ? notes
@@ -405,7 +413,7 @@ function SessionNotes({ selectedSession, userId, visible }: SessionNotesProps) {
 
     const handleCreateNote = async (event: FormEvent) => {
         event.preventDefault();
-        if (!selectedSession || !canWriteNotes) return;
+        if (!selectedSession || loadingNotes || !canWriteNotes || !getSessionAccess(selectedSession).canWriteNotes) return;
         setNoteActionError("");
         const trimmed = newNoteBody.trim();
         if (!trimmed) {
@@ -423,7 +431,8 @@ function SessionNotes({ selectedSession, userId, visible }: SessionNotesProps) {
                 note_type: newNoteType,
                 body: trimmed,
             });
-            setNotes((prev) => [res.note, ...prev]);
+            if (!getSessionAccess(selectedSession).canWriteNotes) return;
+            setNotes((prev) => [res.note, ...prev.filter((note) => note.id !== res.note.id)]);
             setNewNoteBody("");
         } catch (error) {
             setNoteActionError(
@@ -435,7 +444,7 @@ function SessionNotes({ selectedSession, userId, visible }: SessionNotesProps) {
     };
 
     const handleToggleTodo = async (note: ScopedSessionNote) => {
-        if (getNoteAuthorId(note) !== userId || isSessionArchived) return;
+        if (getNoteAuthorId(note) !== userId || !canWriteNotes || !selectedSession || !getSessionAccess(selectedSession).canWriteNotes) return;
         setNoteActionError("");
         try {
             const res = await notesApi.update(note.id, { done: !note.done });
@@ -452,7 +461,7 @@ function SessionNotes({ selectedSession, userId, visible }: SessionNotesProps) {
     };
 
     const handleSaveEditedNote = async (noteId: string) => {
-        if (isSessionArchived) return;
+        if (!canWriteNotes || !selectedSession || !getSessionAccess(selectedSession).canWriteNotes) return;
         setNoteActionError("");
         const trimmed = editingNoteBody.trim();
         if (!trimmed) {
@@ -534,7 +543,7 @@ function SessionNotes({ selectedSession, userId, visible }: SessionNotesProps) {
                 </Notice>
             )}
 
-            {selectedSession && sessionAccess === "oversight" && !isSessionArchived && (
+            {selectedSession && sessionAccess === "oversight" && !canWriteNotes && !isSessionArchived && (
                 <Notice tone="info">
                     Overseeing programmers can review and remove notes, while session supervisors and instructors author notes.
                 </Notice>
@@ -579,7 +588,7 @@ function SessionNotes({ selectedSession, userId, visible }: SessionNotesProps) {
                         <ActionButton
                             type="submit"
                             variant="secondary"
-                            disabled={savingNote}
+                            disabled={savingNote || loadingNotes}
                         >
                             {savingNote ? "Saving…" : "Add Note"}
                         </ActionButton>
@@ -601,8 +610,7 @@ function SessionNotes({ selectedSession, userId, visible }: SessionNotesProps) {
                         const isOwn = getNoteAuthorId(note) === userId;
                         const canEdit =
                             isOwn &&
-                            !isSessionArchived &&
-                            sessionAccess !== "oversight";
+                            canWriteNotes;
                         const canDelete = canEdit || isSessionManager;
                         const isEditing = editingNoteId === note.id;
                         const body = getNoteBody(note);
@@ -763,7 +771,7 @@ function SessionReports({ selectedSession, userId, templateChangeCount }: Sessio
                 reportsApi.submissions(sessionId),
                 reportsApi.templates(SWIMMING, { sessionId }),
             ]);
-            if (requestNumber.current !== request) return;
+            if (requestNumber.current !== request || !getSessionAccess(selectedSession).canReadReports) return;
             const subs = subRes.submissions.filter((sub) => sub.session_id === sessionId);
             setSubmissions(subs);
             setSelectedSubmissionId((prev) =>
@@ -783,16 +791,16 @@ function SessionReports({ selectedSession, userId, templateChangeCount }: Sessio
         } finally {
             if (requestNumber.current === request) setLoadingReports(false);
         }
-    }, [sessionId]);
+    }, [sessionId, selectedSession]);
 
     useEffect(() => {
         void loadSessionReportsData();
     }, [loadSessionReportsData, templateChangeCount]);
 
-    const sessionAccess = selectedSession.access;
+    const permissions = getSessionAccess(selectedSession);
     const isSessionArchived = Boolean(selectedSession.archived_at);
-    const isSessionManager = sessionAccess === "responsible" || sessionAccess === "oversight";
-    const canSubmitReports = !isSessionArchived && (sessionAccess === "responsible" || sessionAccess === "covering");
+    const isSessionManager = permissions.mode === "responsible" || permissions.mode === "oversight";
+    const canSubmitReports = !isSessionArchived && permissions.canSubmitReports;
     const selectedTemplate = templates.find((template) => template.id === selectedTemplateId);
     const selectedTemplateVersion = selectedTemplate?.versions?.find(
         (version) => version.version_no === getTemplateLatestVersionNo(selectedTemplate),
@@ -909,9 +917,7 @@ function SessionReports({ selectedSession, userId, templateChangeCount }: Sessio
                                         readOnly={
                                             selectedSubmission.author_account_id !==
                                                 userId ||
-                                            isSessionArchived ||
-                                            (sessionAccess !== "responsible" &&
-                                                sessionAccess !== "covering")
+                                            !canSubmitReports
                                         }
                                         canDelete={
                                             (selectedSubmission.author_account_id ===
@@ -933,7 +939,9 @@ function SessionReports({ selectedSession, userId, templateChangeCount }: Sessio
                                             const submission = result.submissions.find(
                                                 (sub) => sub.id === selectedSubmission.id && sub.session_id === sessionId,
                                             );
-                                            const version = submission && getSubmissionVersion(submission);
+                                            const version = submission && getSessionAccess(selectedSession).canReadReports
+                                                ? getSubmissionVersion(submission)
+                                                : null;
                                             if (!submission || !version) {
                                                 throw new Error("The submitted report is unavailable.");
                                             }

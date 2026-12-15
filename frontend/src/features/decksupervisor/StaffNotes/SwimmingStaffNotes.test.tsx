@@ -469,6 +469,73 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
         expect(screen.queryByRole("button", { name: "Print Report" })).not.toBeInTheDocument();
     });
 
+    it("lets an instructor substitute write notes without opening report tools", async () => {
+        mocks.useAuth.mockReturnValue(supervisorAuth("substitute"));
+        mocks.mine.mockResolvedValue({
+            sessions: [{
+                ...baseSession,
+                access: "covering",
+                windowEnd: new Date(Date.now() + 60_000).toISOString(),
+                instructorWindowEnd: new Date(Date.now() + 60_000).toISOString(),
+            }],
+            centres: [],
+        });
+
+        customRender(<StaffNotesPage />);
+        expect(await screen.findByRole("button", { name: "Add Note" })).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Session Reports" })).not.toBeInTheDocument();
+        expect(mocks.submissions).not.toHaveBeenCalled();
+    });
+
+    it("closes report and print access at expiry while preserving a separate instructor link", async () => {
+        vi.useFakeTimers();
+        try {
+            mocks.useAuth.mockReturnValue(supervisorAuth("substitute"));
+            const expiry = new Date(Date.now() + 1000).toISOString();
+            mocks.mine.mockResolvedValue({
+                sessions: [{ ...baseSession, access: "covering", linked: true, windowEnd: expiry, supervisorWindowEnd: expiry }],
+                centres: [],
+            });
+            const report = {
+                id: "report-1",
+                session_id: "sess-1",
+                template_id: "template-1",
+                version_no: 1,
+                revision: 1,
+                title: "Covered Report",
+                fields: [{ id: "summary", type: "text", label: "Summary" }],
+                answers: { summary: "Private report from coverage" },
+            };
+            let completePrint!: (response: { submissions: typeof report[] }) => void;
+            mocks.submissions
+                .mockResolvedValueOnce({ submissions: [report] })
+                .mockImplementationOnce(() => new Promise((resolve) => {
+                    completePrint = resolve;
+                }));
+
+            await act(async () => { customRender(<StaffNotesPage />); });
+            await act(async () => {
+                fireEvent.click(screen.getByRole("button", { name: "Session Reports" }));
+            });
+            expect(screen.getByDisplayValue("Private report from coverage")).toBeInTheDocument();
+            await act(async () => {
+                fireEvent.click(screen.getByRole("button", { name: "Print Report" }));
+            });
+
+            await act(async () => { vi.advanceTimersByTime(1000); });
+            expect(screen.queryByDisplayValue("Private report from coverage")).not.toBeInTheDocument();
+            expect(screen.queryByRole("button", { name: "Session Reports" })).not.toBeInTheDocument();
+            expect(screen.getByRole("option", { name: /Linked/ })).toBeInTheDocument();
+            expect(screen.getByRole("button", { name: "Add Note" })).toBeEnabled();
+
+            await act(async () => { completePrint({ submissions: [report] }); });
+            expect(screen.queryByTitle("Report print preview")).not.toBeInTheDocument();
+            expect(screen.queryByDisplayValue("Private report from coverage")).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("gates ReportTemplateBuilder to scoped Swimming programmers only", async () => {
         const user = userEvent.setup();
         mocks.useAuth.mockReturnValue(programmerAuth("prog-1"));

@@ -106,7 +106,14 @@ export function fetchSessionInstructors(sessionId: string) {
 export type SwimmingCentre = { id: string; name: string };
 export type SwimmingPool = { id: string; name: string };
 
-export type SwimmingSession = {
+export type SwimmingSessionAccessSources = {
+    linked?: boolean;
+    supervisorWindowEnd?: string;
+    instructorWindowEnd?: string;
+    windowEnd?: string | null;
+};
+
+export type SwimmingSession = SwimmingSessionAccessSources & {
     id: string;
     program_id: string;
     centre_id: string;
@@ -123,13 +130,10 @@ export type SwimmingSession = {
     archived_at?: string | null;
     revision: number;
     access?: string;
-    window_end?: string | null;
-    windowEnd?: string | null;
 };
 
-export type SwimmingSessionAccess = {
+export type SwimmingSessionAccess = SwimmingSessionAccessSources & {
     mode: string;
-    windowEnd?: string;
 };
 
 export type SwimmingSessionInstructor = {

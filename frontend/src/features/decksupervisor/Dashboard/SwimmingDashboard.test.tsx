@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customRender } from "../../../test/render";
@@ -293,6 +293,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
                     end_time: "19:30:00",
                     revision: 1,
                     access: "covering",
+                    supervisorWindowEnd: new Date(Date.now() + 60_000).toISOString(),
                 },
             ],
         });
@@ -306,5 +307,38 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         expect(await screen.findByText("Northside Pool")).toBeInTheDocument();
         expect(screen.getByText("Covering")).toBeInTheDocument();
         expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
+    });
+    it("removes a temporary-only session at its coverage deadline", async () => {
+        vi.useFakeTimers();
+        try {
+            mocks.useAuth.mockReturnValue({
+                user: { id: "user-1" },
+                loading: false,
+                capabilities: capsBase,
+                workflowCapabilities: { instructor: false, supervisor: true },
+            });
+            const expiry = new Date(Date.now() + 1000).toISOString();
+            mocks.mine.mockResolvedValue({
+                centres: [],
+                sessions: [{
+                    id: "covered-session",
+                    centre_id: "centre-1",
+                    centre_name: "Covered Centre",
+                    access: "covering",
+                    supervisorWindowEnd: expiry,
+                    windowEnd: expiry,
+                    weekday: 1,
+                    start_time: "09:00:00",
+                    end_time: "10:00:00",
+                }],
+            });
+
+            await act(async () => { renderDashboard(); });
+            expect(screen.getByText("Covered Centre")).toBeInTheDocument();
+            await act(async () => { vi.advanceTimersByTime(1000); });
+            expect(screen.queryByText("Covered Centre")).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
