@@ -113,7 +113,7 @@ await api(supervisor, "/api/session-planner/analyze", { method: "POST", body: {}
 const browser = await launchBrowser();
 try {
     const instUi = await signInViaUi(browser, instructor.email);
-    await instUi.page.goto(`${VITE_URL}/schematic?sessionId=${session.id}`);
+    await instUi.page.goto(`${VITE_URL}/schematic?session=${session.id}`);
     await instUi.page.getByText(/Read-only view/i).waitFor();
     assert.equal(await instUi.page.getByRole("button", { name: "Save Schedule" }).count(), 0);
     await instUi.page.goto(`${VITE_URL}/full-timer-tools`);
@@ -128,7 +128,8 @@ try {
     await progUi.context.close();
 
     const supvUi = await signInViaUi(browser, supervisor.email);
-    await supvUi.page.goto(`${VITE_URL}/schematic?sessionId=${session.id}`);
+    await supvUi.page.goto(`${VITE_URL}/schematic?session=${session.id}`);
+    await supvUi.page.getByText("Revision 1", { exact: true }).waitFor();
     await supvUi.page.getByRole("button", { name: "Save Schedule" }).waitFor();
     await browserWrite(supvUi.page, "PUT", `/api/schematics/${session.id}`, () =>
         supvUi.page.getByRole("button", { name: "Save Schedule" }).click(),
