@@ -40,8 +40,8 @@ func TestDefaultModeInventoryUnchangedAndNewModeAdds(t *testing.T) {
 	}
 	nm := httpapi.NewRouterFor(handlers.NewAPI(handlers.Deps{Config: src(map[string]string{
 		"DATA_VERSION": "2", "ALLOWED_ORIGINS": "https://app.example.test", "SESSION_ENVELOPE_KEY": "cTdacjEhbVB4OUx3MyNUbjVWYjgmS2MySGQ0Rmc2SnM="})}))
-	if count(nm) != 154 {
-		t.Fatalf("new mode has %d pairs, want 100 + 54", count(nm))
+	if count(nm) != 156 {
+		t.Fatalf("new mode has %d pairs, want 100 + 56", count(nm))
 	}
 }
 
