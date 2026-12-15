@@ -42,6 +42,15 @@ try {
  await card.getByLabel('Lesson date for C101').selectOption('2040-01-07');
  await card.getByLabel('Attendance for Synthetic Instructor Swimmer').selectOption('present');
  await card.getByText('Present 1 · Absent 0',{exact:false}).waitFor();
+ await ui.context.addInitScript(() => { window.print = () => { window.__printed = true; }; });
+ await card.getByRole('button',{name:'Print for C101'}).click();
+ const printDialog=ui.page.getByRole('dialog',{name:/^Print: /});
+ await printDialog.getByRole('tab',{name:'Attendance',exact:true}).click();
+ const popupPromise=ui.context.waitForEvent('page');await printDialog.getByRole('button',{name:'Print attendance sheet',exact:true}).click();
+ const popup=await popupPromise;await popup.waitForFunction(()=>window.__printed===true);
+ const printed=await popup.locator('[data-generated-attendance-row]').allTextContents();
+ assert.equal(printed.length,1);assert.match(printed[0],/Synthetic Instructor Swimmer/);
+ const printedHtml=await popup.content();assert.ok(!printedHtml.includes('C102'));assert.ok(!printedHtml.includes('555-'));await popup.close();
  const records = await api(instructor, `/api/sessions/${session.id}/results?classId=${first.id}`);
  assert.equal(records.records.find(r=>r.kind==='attendance').payload.status,'present');
  await api(other, `/api/sessions/${session.id}/results?classId=${first.id}`, undefined, 403);
