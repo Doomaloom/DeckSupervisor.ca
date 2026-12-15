@@ -1,14 +1,15 @@
 import { getCustomRosterDayKey, getCustomRostersForDay, getStudentsForDay, } from "../../../../lib/storage/storage";
 import { getStorageScope } from "../../../../lib/storage/storageScope";
-import type { CustomRoster } from "../../../../types/app";
+import type { Student, CustomRoster } from "../../../../types/app";
 import { buildCustomRosterGroups, buildRosterGroups, } from "../../Rosters/utils";
 
 export function buildRosterGroupsForPrint(
     day: string,
     sessionId?: string,
     customRostersOverride?: CustomRoster[],
+    studentsOverride?: Student[],
 ) {
-    const students = getStudentsForDay(day, sessionId);
+    const students = studentsOverride ?? getStudentsForDay(day, sessionId);
     const rosterGroups = buildRosterGroups(students);
     if (!day) {
         return rosterGroups;

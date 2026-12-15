@@ -1,7 +1,7 @@
 import type { SessionRecord } from "../../../../app/useCurrentSession";
 import type { CurrentTerm } from "../../../../app/useCurrentTerm";
 import { buildSessionTitle } from "../../../../shared/session/sessionTitle";
-import type { CustomRoster, FormatOptions, } from "../../../../types/app";
+import type { CustomRoster, FormatOptions, Student, } from "../../../../types/app";
 import { buildMasterlistProgressLabel, formatGeneratedDate, getSessionWeek, } from "./printSessionLabels";
 import { buildRosterGroupsForPrint } from "./printRosterGroups";
 
@@ -38,11 +38,13 @@ function buildMasterlistRosterPayloads(
     day: string,
     sessionId?: string,
     customRostersOverride?: CustomRoster[],
+    studentsOverride?: Student[],
 ) {
     const rosterGroups = buildRosterGroupsForPrint(
         day,
         sessionId,
         customRostersOverride,
+        studentsOverride,
     );
     if (rosterGroups.length === 0) {
         return [];
@@ -124,11 +126,13 @@ export function buildMasterlistRequestBody(args: {
     term?: CurrentTerm | null;
     options: FormatOptions;
     customRostersOverride?: CustomRoster[];
+    studentsOverride?: Student[];
 }): MasterlistPdfPayload | null {
     const rosters = buildMasterlistRosterPayloads(
         args.day,
         args.sessionId,
         args.customRostersOverride,
+        args.studentsOverride,
     );
     if (rosters.length === 0) {
         return null;

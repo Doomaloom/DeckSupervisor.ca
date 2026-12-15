@@ -67,6 +67,14 @@ describe("printPayloads", () => {
         vi.useRealTimers();
     });
 
+    it("uses private roster overrides instead of legacy storage", () => {
+        setStudentsForDay("Mo", [makeStudent({ name: "Legacy" })]);
+        const args = { day: "Mo", sessionId: "session-1", session, options: defaultFormatOptions, customRostersOverride: [] };
+        expect(buildMasterlistRequestBody({ ...args, studentsOverride: [] })).toBeNull();
+        const result = buildMasterlistRequestBody({ ...args, studentsOverride: [makeStudent({ name: "Private" })] });
+        expect(result?.rosters[0].students.map((student) => student.name)).toEqual(["Private"]);
+    });
+
     it("builds masterlist payloads for custom rosters using original class codes", () => {
         setStudentsForDay("Mo", [
             makeStudent({ id: "student-1", code: "C1", name: "Alice" }),
