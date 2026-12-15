@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { registerWorkspaceClass, usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
 import { handoffsApi, sessionsApi } from "../../../lib/serverApi";
 import { handoffClassesToStudents } from "./v2RosterSync";
 
@@ -352,8 +352,10 @@ export default function HandoffPanel({
         setError("");
         setStatus("");
         setClaiming(true);
+        let consumed = false;
         try {
             const claimed = await handoffsApi.claim(ref);
+            consumed = true;
             const { ciphertext } = await handoffsApi.readContent(claimed.handoff_id);
             const payload = await decryptHandoffPayload(
                 claimed.content_key,
@@ -365,13 +367,16 @@ export default function HandoffPanel({
                 payload.classes,
                 defaultDay,
             );
-            await workspace.putRoster(targetSessionId, {
-                sessionId: targetSessionId,
-                updatedAt: Date.now(),
-                handoffId: claimed.handoff_id,
-                students: claimedStudents,
-                classes: payload.classes,
-            });
+            for (const cls of payload.classes) {
+                registerWorkspaceClass(targetSessionId, cls.class_id);
+                await workspace.putRoster(cls.class_id, {
+                    sessionId: targetSessionId,
+                    updatedAt: Date.now(),
+                    handoffId: claimed.handoff_id,
+                    students: claimedStudents.filter((student) => student.class_id === cls.class_id),
+                    classes: [cls],
+                });
+            }
             setClaimRef("");
             setClaimedCount(payload.classes.length);
             setStatus(
@@ -380,8 +385,11 @@ export default function HandoffPanel({
             onClaimedRoster?.(payload);
         } catch (err) {
             setError(
-                err instanceof Error ? err.message : "Failed to claim handoff.",
+                consumed
+                    ? "The handoff was claimed but could not be saved. Request a fresh handoff."
+                    : err instanceof Error ? err.message : "Failed to claim handoff.",
             );
+            if (consumed) setClaimRef("");
         } finally {
             setClaiming(false);
         }
@@ -435,7 +443,11 @@ export default function HandoffPanel({
                             placeholder="Recipient email"
                             className="min-w-0 flex-1 rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary"
                             value={recipientEmail}
-                            onChange={(e) => setRecipientEmail(e.target.value)}
+                            onChange={(e) => {
+                                setRecipientEmail(e.target.value);
+                                setRecipientAccountId("");
+                                setRecipientLabel("");
+                            }}
                             disabled={workspace.isLocked || lookingUp}
                         />
                         <button
@@ -455,7 +467,10 @@ export default function HandoffPanel({
                             placeholder="UUID of recipient account"
                             className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary"
                             value={recipientAccountId}
-                            onChange={(e) => setRecipientAccountId(e.target.value)}
+                            onChange={(e) => {
+                                setRecipientAccountId(e.target.value);
+                                setRecipientLabel("");
+                            }}
                             disabled={workspace.isLocked}
                         />
                     </label>
