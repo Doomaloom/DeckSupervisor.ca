@@ -574,3 +574,12 @@ func instructorSliceFromAny(value any) []map[string]string {
 		return nil
 	}
 }
+
+// countExtractedClasses counts the classes included in the CSV analysis response.
+func countExtractedClasses(classesBySession map[string][]tasks.ExtractedClass) int {
+	total := 0
+	for _, classes := range classesBySession {
+		total += len(classes)
+	}
+	return total
+}
