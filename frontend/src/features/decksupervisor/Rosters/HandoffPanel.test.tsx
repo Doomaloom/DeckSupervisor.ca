@@ -131,7 +131,7 @@ describe("HandoffPanel", () => {
                             class_id: CLASS_ID,
                             code: "101",
                             level: "Swimmer 1",
-                            students: [{ name: "Secret Swimmer", level: "Swimmer 1" }],
+                            students: [{ name: "Secret Swimmer", level: "Swimmer 1", phone: "private contact", medical: "private medical" }, { name: "Waitlisted", level: "Swimmer 1", waitlist: true }] as unknown as import("./HandoffPanel").HandoffRosterClass["students"],
                         },
                     ]}
                 />
@@ -156,6 +156,8 @@ describe("HandoffPanel", () => {
         expect(await screen.findByText(/Substitute Pat/)).toBeVisible();
 
         await user.click(screen.getByRole("checkbox"));
+        expect(screen.getByLabelText("Handoff preview")).toHaveTextContent("Secret Swimmer");
+        expect(screen.getByLabelText("Handoff preview")).not.toHaveTextContent("Waitlisted");
         await user.click(screen.getByRole("button", { name: "Prepare Handoff" }));
 
         expect(await screen.findByTestId("handoff-ref-code")).toHaveTextContent(refHex);
@@ -165,7 +167,7 @@ describe("HandoffPanel", () => {
         const uploadedCiphertext = vi.mocked(handoffsApi.storeContent).mock.calls[0][1];
         expect(uploadedCiphertext).not.toContain("Secret Swimmer");
         const decrypted = await decryptHandoffPayload(contentKey, HANDOFF_ID, uploadedCiphertext);
-        expect(decrypted.classes[0].students[0].name).toBe("Secret Swimmer");
+        expect(decrypted.classes[0].students).toEqual([{ name: "Secret Swimmer", level: "Swimmer 1" }]);
 
         // Lock clears the displayed one-time ref immediately
         act(() => {
