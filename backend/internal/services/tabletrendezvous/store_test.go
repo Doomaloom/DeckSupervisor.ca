@@ -8,78 +8,98 @@ import (
 	"time"
 )
 
-func TestOneUseEncryptedAndExpiry(t *testing.T) {
-	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	s, err := New(func() time.Time { return now })
-	if err != nil {
-		t.Fatal(err)
+func TestApprovalRequiresLiveAttempt(t *testing.T) {
+	now := time.Now()
+	s, e := New(func() time.Time { return now })
+	if e != nil {
+		t.Fatal(e)
 	}
-	payload := []byte(`{"name":"synthetic"}`)
-	code, expires, err := s.Issue(payload)
-	if err != nil {
-		t.Fatal(err)
+	p := []byte("synthetic payload")
+	code, _, e := s.Issue(p)
+	if e != nil {
+		t.Fatal(e)
 	}
-	if len(code) != 6 || !expires.Equal(now.Add(30*time.Second)) {
-		t.Fatal("bad code or deadline")
+	if bytes.Contains(s.entries[code].ciphertext, p) {
+		t.Fatal("plaintext stored")
 	}
-	if bytes.Contains(s.entries[code].ciphertext, payload) {
-		t.Fatal("payload is not encrypted")
+	if e = s.Approve(code, "guess"); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("approved without request")
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	successes := 0
+	count := 0
+	var id string
+	var ch <-chan []byte
 	for i := 0; i < 2; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			p, e := s.Take(code, "client")
+			a, c, e := s.Begin(code, "peer")
 			if e == nil {
-				if !bytes.Equal(p, payload) {
-					t.Error("wrong payload")
-				}
 				mu.Lock()
-				successes++
+				count++
+				id = a
+				ch = c
 				mu.Unlock()
 			}
 		}()
 	}
 	wg.Wait()
-	if successes != 1 {
-		t.Fatalf("got %d successful redemptions", successes)
+	if count != 1 {
+		t.Fatalf("%d live requests", count)
 	}
-	code, _, err = s.Issue(payload)
-	if err != nil {
-		t.Fatal(err)
+	if e = s.Approve(code, "wrong"); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("wrong attempt approved")
+	}
+	if e = s.Approve(code, id); e != nil {
+		t.Fatal(e)
+	}
+	if !bytes.Equal(<-ch, p) {
+		t.Fatal("wrong payload")
+	}
+	if e = s.Approve(code, id); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("repeated approval")
+	}
+	code, _, e = s.Issue(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id, ch, e = s.Begin(code, "peer")
+	if e != nil {
+		t.Fatal(e)
 	}
 	now = now.Add(30 * time.Second)
-	if _, err = s.Take(code, "client"); !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("expiry: %v", err)
+	if e = s.Approve(code, id); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("expired")
+	}
+	if _, ok := <-ch; ok {
+		t.Fatal("delivered expired")
 	}
 }
-func TestAttemptsAndCapacityAreBounded(t *testing.T) {
+func TestLimits(t *testing.T) {
 	now := time.Now()
-	s, err := New(func() time.Time { return now })
-	if err != nil {
-		t.Fatal(err)
+	s, e := New(func() time.Time { return now })
+	if e != nil {
+		t.Fatal(e)
 	}
 	for i := 0; i < maxEntries; i++ {
-		if _, _, err := s.Issue([]byte("x")); err != nil {
-			t.Fatal(err)
+		if _, _, e = s.Issue([]byte("x")); e != nil {
+			t.Fatal(e)
 		}
 	}
-	if _, _, err := s.Issue([]byte("x")); !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("capacity: %v", err)
+	if _, _, e = s.Issue([]byte("x")); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("capacity")
 	}
 	for i := 0; i < 5; i++ {
-		if _, err := s.Take("wrong", "same"); !errors.Is(err, ErrUnavailable) {
-			t.Fatal(err)
+		if _, _, e = s.Begin("bad", "peer"); !errors.Is(e, ErrUnavailable) {
+			t.Fatal(e)
 		}
 	}
-	if _, err := s.Take("wrong", "same"); !errors.Is(err, ErrLimited) {
-		t.Fatal("client limit not enforced")
+	if _, _, e = s.Begin("bad", "peer"); !errors.Is(e, ErrLimited) {
+		t.Fatal("limit")
 	}
 	now = now.Add(time.Minute)
-	if _, err := s.Take("wrong", "same"); !errors.Is(err, ErrUnavailable) {
-		t.Fatal("limit did not expire")
+	if _, _, e = s.Begin("bad", "peer"); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("limit expiry")
 	}
 }

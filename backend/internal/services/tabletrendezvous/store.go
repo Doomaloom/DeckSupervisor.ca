@@ -6,6 +6,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,8 @@ const maxPayload = 2 << 20
 type entry struct {
 	nonce, ciphertext []byte
 	expires           time.Time
+	attempt           string
+	delivery          chan []byte
 }
 
 // Store is process-local; deployments must route the approval and redemption to
@@ -89,9 +92,8 @@ func (s *Store) Issue(payload []byte) (string, time.Time, error) {
 	return "", time.Time{}, ErrUnavailable
 }
 
-// Take consumes a code before decrypting. Every attempt counts against a local
-// per-client and global limit, including malformed codes and misses.
-func (s *Store) Take(code, client string) ([]byte, error) {
+// Begin registers one live request; possession of a code does not release data.
+func (s *Store) Begin(code, client string) (string, <-chan []byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -100,28 +102,72 @@ func (s *Store) Take(code, client string) ([]byte, error) {
 		client = "unknown"
 	}
 	if len(s.global) >= 30 {
-		return nil, ErrLimited
+		return "", nil, ErrLimited
 	}
 	s.global = append(s.global, now)
 	if len(s.hits[client]) >= 5 {
-		return nil, ErrLimited
+		return "", nil, ErrLimited
 	}
 	s.hits[client] = append(s.hits[client], now)
 	e, ok := s.entries[code]
-	if !ok {
-		return nil, ErrUnavailable
+	if !ok || e.attempt != "" {
+		return "", nil, ErrUnavailable
+	}
+	token := make([]byte, 32)
+	if _, err := io.ReadFull(rand.Reader, token); err != nil {
+		return "", nil, err
+	}
+	e.attempt = hex.EncodeToString(token)
+	e.delivery = make(chan []byte, 1)
+	s.entries[code] = e
+	return e.attempt, e.delivery, nil
+}
+
+// Pending must only be exposed after the named recipient is authenticated.
+func (s *Store) Pending(code string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.purge(s.now())
+	e, ok := s.entries[code]
+	return e.attempt, ok && e.attempt != ""
+}
+
+// Approve requires a live exact attempt. Callers must recheck the parties' scope.
+func (s *Store) Approve(code, attempt string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.purge(s.now())
+	e, ok := s.entries[code]
+	if !ok || attempt == "" || e.attempt != attempt {
+		return ErrUnavailable
+	}
+	p, err := s.aead.Open(nil, e.nonce, e.ciphertext, []byte(code))
+	if err != nil {
+		return ErrUnavailable
 	}
 	delete(s.entries, code)
-	plain, err := s.aead.Open(nil, e.nonce, e.ciphertext, []byte(code))
-	if err != nil {
-		return nil, ErrUnavailable
+	e.delivery <- p
+	close(e.delivery)
+	return nil
+}
+
+// Cancel burns the code when the pending request ends.
+func (s *Store) Cancel(code, attempt string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.entries[code]
+	if ok && attempt != "" && e.attempt == attempt {
+		delete(s.entries, code)
+		close(e.delivery)
 	}
-	return plain, nil
 }
 func (s *Store) purge(now time.Time) {
 	for code, e := range s.entries {
 		if !now.Before(e.expires) {
 			delete(s.entries, code)
+			if e.delivery != nil {
+				close(e.delivery)
+			}
 		}
 	}
 	trim := func(h []time.Time) []time.Time {
