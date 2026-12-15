@@ -67,6 +67,21 @@ beforeEach(() => {
     mocks.setScheduleForDay.mockReset();
 });
 
+it("defers the remote schedule until a print option needs it", async () => {
+    mocks.current = {
+        access: { mode: "owner" },
+        session: mocks.ownerSession,
+        sessionId: "s1",
+        loading: false,
+    };
+    const { rerender } = renderHook(({ enabled }) => useSchematicSchedule("Mo", enabled), {
+        initialProps: { enabled: false },
+    });
+    expect(mocks.fetchSchematic).not.toHaveBeenCalled();
+    rerender({ enabled: true });
+    await waitFor(() => expect(mocks.fetchSchematic).toHaveBeenCalledWith("s1"));
+});
+
 it("reports unsaved board changes until the schedule is saved", async () => {
     const { result } = renderHook(() => useSchematicSchedule("Mo"));
     expect(result.current.hasUnsavedChanges).toBe(false);

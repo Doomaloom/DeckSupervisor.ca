@@ -156,7 +156,13 @@ export function usePrintLogic() {
     const [schematicPreviewError, setSchematicPreviewError] = useState<
         string | null
     >(null);
-    const schematicPreview = useSchematicSchedule(selectedDay ?? null);
+    // The ordinary masterlist does not use the schematic. Defer the legacy
+    // schedule read in new mode until a print option actually needs a cover.
+    const needsSchematic = !useNewSchema || activeModal === "schematic" ||
+        (activeModal === "day1" && day1Options.schematicCoverPage) ||
+        (activeModal === "instructors" && instructorExtras.schematicCoverPage) ||
+        (activeModal === "masterlist" && masterlistExtras.schematicCoverPage);
+    const schematicPreview = useSchematicSchedule(selectedDay ?? null, needsSchematic);
     const sessionInfo = currentSession;
     const sessionTitle = buildSessionTitle(
         sessionInfo,
