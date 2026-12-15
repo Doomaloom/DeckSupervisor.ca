@@ -29,16 +29,16 @@ export function ResultsClassCard({classId,code,title,instructor,lessonDates,swim
   <div className="min-w-0"><strong className="text-base text-text">{s.name}</strong><p className="text-xs text-secondary/80 max-md:hidden">Present {s.present} · Absent {s.absent} · {s.mastered} {s.mastered===1?'skill':'skills'} at 3 / 3{s.outcome?` · ${s.outcome}`:''}</p></div>
   <div className="flex flex-wrap items-center gap-2">
    {date&&s.active&&<select aria-label={`Attendance for ${s.name}`} className={`${selectClass} w-auto max-lg:text-base max-md:hidden`} disabled={busy||!!s.unresolved} value={s.attendance(date)} onChange={e=>onAttendance(s.enrollmentId,date,e.target.value as 'present'|'absent'|'unmarked')}><option value="unmarked">Unmarked</option><option value="present">Present</option><option value="absent">Absent</option></select>}
-   {WEB_MARKING_ENABLED&&onMark&&s.active&&<button type="button" className={progressButtonClass} aria-label={`Mark ${s.name}`} onClick={()=>onMark(s.enrollmentId)}><PencilSquareIcon aria-hidden="true" className="h-4 w-4"/>Mark</button>}
+   {WEB_MARKING_ENABLED&&onMark&&s.active&&<button type="button" className={progressButtonClass} aria-label={`Mark ${s.name}`} disabled={busy||!!s.unresolved} onClick={()=>onMark(s.enrollmentId)}><PencilSquareIcon aria-hidden="true" className="h-4 w-4"/>Mark</button>}
    {onPrintStudent&&s.active&&<button type="button" className={progressButtonClass} aria-label={`Print report card for ${s.name}`} title={s.noCard||undefined} disabled={busy||!!s.noCard} onClick={()=>onPrintStudent(s.enrollmentId)}><PrinterIcon aria-hidden="true" className="h-4 w-4"/>Print</button>}
-   <button type="button" data-component="progress-button" className={`${progressButtonClass} max-md:hidden`} aria-label={`Open skill progress for ${s.name}`} onClick={()=>onOpen(s.enrollmentId)}><ChartBarIcon aria-hidden="true" className="h-4 w-4"/>Progress</button>
+   <button type="button" data-component="progress-button" className={`${progressButtonClass} max-md:hidden`} aria-label={`Open skill progress for ${s.name}`} disabled={busy||!!s.unresolved} onClick={()=>onOpen(s.enrollmentId)}><ChartBarIcon aria-hidden="true" className="h-4 w-4"/>Progress</button>
   </div>
  </li>;
  return <section id={`results-class-${code}`} data-component="results-class-card" data-class-id={classId} aria-label={`${title} (${code})`} className="rounded-2xl border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md md:p-6">
   <div className="flex flex-wrap items-center justify-between gap-3">
    <h3 className="text-lg font-semibold text-secondary max-md:flex max-md:w-full max-md:items-center max-md:justify-between max-md:gap-2">{title} <span className="ml-1 inline-block shrink-0 rounded-full bg-bg px-2 py-0.5 align-middle text-xs font-medium">{code}</span></h3>
    <div className="flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2">
-    {WEB_MARKING_ENABLED&&onMarkClass&&active.length>0&&<button type="button" className={printButtonClass+bigButtonClass} disabled={busy} aria-label={`Mark class ${code}`} onClick={onMarkClass}><PencilSquareIcon aria-hidden="true" className="h-4 w-4"/>Mark</button>}
+    {WEB_MARKING_ENABLED&&onMarkClass&&active.length>0&&<button type="button" className={printButtonClass+bigButtonClass} disabled={busy||!active.some(s=>!s.unresolved)} aria-label={`Mark class ${code}`} onClick={onMarkClass}><PencilSquareIcon aria-hidden="true" className="h-4 w-4"/>Mark</button>}
     <button type="button" className={printButtonClass+bigButtonClass+' max-md:first:col-span-2'} disabled={busy} aria-label={`Print for ${code}`} onClick={onPrint}><PrinterIcon aria-hidden="true" className="h-4 w-4"/>Print</button>
    </div>
   </div>
