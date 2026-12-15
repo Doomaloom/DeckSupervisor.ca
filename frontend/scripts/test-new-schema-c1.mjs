@@ -1,0 +1,25 @@
+// Run against the disposable stack: bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-c1.mjs
+import assert from 'node:assert/strict';
+import {CEDAR_CENTRE_ID,SWIMMING_PROGRAM_ID,VITE_URL,api,createSwimmingSession,launchBrowser,linkSwimmingClasses,psql,seedSwimmingStaff,signInViaUi,signUp} from './new-schema-qa.mjs';
+const {supervisor,instructor}=await seedSwimmingStaff('c1');
+const outsider=await signUp('c1-outside@example.test','Outside','Instructor');
+const pool=psql(`insert into public.centre_pools (centre_id,name) values ('${CEDAR_CENTRE_ID}','C1 Pool') returning id`);
+const session=await createSwimmingSession(supervisor);
+await linkSwimmingClasses(supervisor,session,instructor,[{code:'C101',pool_id:pool,start_time:'09:00',end_time:'09:30'}]);
+const detail=await api(supervisor,`/api/sessions/current/${session.id}`);const cls=detail.classes[0],teacher=detail.instructors[0];
+const shift=psql(`insert into public.shifts (centre_id,program_id,starts_at,ends_at,created_by_account_id) values ('${CEDAR_CENTRE_ID}','${SWIMMING_PROGRAM_ID}','2040-01-07 14:00+00','2040-01-07 17:00+00','${supervisor.id}') returning id`);
+psql(`insert into public.meetings (class_id,program_id,centre_id,shift_id,lesson_date,starts_at,ends_at) values ('${cls.id}','${SWIMMING_PROGRAM_ID}','${CEDAR_CENTRE_ID}','${shift}','2040-01-07','2040-01-07 14:00+00','2040-01-07 14:30+00')`);
+await api(supervisor,`/api/schematics/${session.id}`,{method:'PUT',body:{expected_revision:0,data:{version:1,cover:false,assignments:[{instructorId:teacher.id,classIds:[cls.id],lane:1,order:0}],spaces:[]}}});
+await api(outsider,`/api/sessions/${session.id}/result-identities`,undefined,403);
+const browser=await launchBrowser();try{
+ const ui=await signInViaUi(browser,supervisor.email);const requests=[];ui.page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))requests.push({path:new URL(r.url()).pathname,body:r.postData()??''});});
+ await ui.page.goto(`${VITE_URL}/rosters`);const picker=ui.page.getByRole('combobox',{name:'Current session'});await picker.locator(`option[value="${session.id}"]`).waitFor({state:'attached'});await picker.selectOption(session.id);await ui.page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
+ const csv=['EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone','C101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2040-01-01 to 2040-03-31,Cedar Pool,Synthetic C1 Swimmer,555-0199'].join('\n');
+ const [file]=await Promise.all([ui.page.waitForEvent('filechooser'),ui.page.getByRole('button',{name:'Import Roster CSV',exact:true}).click()]);await file.setFiles({name:'c1-private.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await ui.page.getByText('Synthetic C1 Swimmer',{exact:true}).waitFor();
+ await ui.page.goto(`${VITE_URL}/results`);await ui.page.getByRole('heading',{name:'Attendance and results'}).waitFor();await ui.page.getByText('Synthetic C1 Swimmer',{exact:true}).waitFor();
+ const card=ui.page.locator(`[data-component="results-class-card"][data-class-id="${cls.id}"]`);await card.getByLabel('Lesson date for C101').selectOption('2040-01-07');await card.getByLabel('Attendance for Synthetic C1 Swimmer').selectOption('present');await ui.page.getByText('Present 1 · Absent 0',{exact:false}).waitFor();
+ await card.getByRole('button',{name:'Mark Synthetic C1 Swimmer'}).click();const modal=ui.page.getByRole('dialog',{name:'Mark student: Synthetic C1 Swimmer'});await modal.getByRole('tab',{name:'Skills'}).click();await modal.getByLabel('Pass this level even though some skills are not complete').check();await modal.getByRole('button',{name:/Save/}).click();await modal.getByText('All saved').waitFor();await modal.getByRole('button',{name:'Close marking'}).click();
+ await ui.page.goto(`${VITE_URL}/report-cards`);await ui.page.getByText('Session total: 1').waitFor();const counts=await api(supervisor,`/api/sessions/${session.id}/report-card-counts`);assert.deepEqual(counts.counts,[{sessionInstructorId:teacher.id,count:1}]);
+ for(const request of requests)for(const secret of ['Synthetic C1 Swimmer','555-0199','c1-private.csv'])assert.ok(!`${request.path} ${request.body}`.includes(secret));ui.assertClean();await ui.context.close();
+}finally{await browser.close()}
+console.log('test-new-schema-c1: all assertions passed');
