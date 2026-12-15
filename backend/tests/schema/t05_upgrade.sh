@@ -57,6 +57,8 @@ begin;
 set local role service_role;
 select t_support.denies($q$select public.result_snapshot(null, null, repeat('a', 64))$q$,
   '42501', 'a pre-cutover device token cannot read the new system', 'not allowed');
+select t_support.denies($q$select public.result_apply('20000000-0000-0000-0000-000000000001', '{}'::jsonb, repeat('a', 64))$q$,
+  '42501', 'a pre-cutover device token cannot upload to the new system', 'not allowed');
 rollback;
 SQL
 check "the curriculum is seeded" "716" "$(psql_db swimtest_u5_a -At -c 'select count(*) from public.result_curriculum')"
