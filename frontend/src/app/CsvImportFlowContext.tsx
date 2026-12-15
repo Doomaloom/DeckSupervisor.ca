@@ -25,6 +25,7 @@ import {
 import {
     createSession,
     enrolmentsApi,
+    resultRosterApi,
     type MatchedSessionSummary,
     printUpdatesV2Api,
     sanitizePrintClassDetails,
@@ -613,10 +614,12 @@ export function CsvImportFlowProvider(
                     }
                 > = [];
                 const baselinePayload = [];
+                const resultRosters: { classId: string; revision: number; enrolmentIds: string[] }[] = [];
                 for (const roster of candidateRosters) {
                     const codeKey = normalizeEventId(roster.code);
                     const classId = classIdByCode.get(codeKey) ??
                         classIdByCode.get(roster.code.trim().toLowerCase());
+                    const currentResultRoster = classId ? await resultRosterApi.get(classId) : null;
                     const keys = await Promise.all(
                         roster.students.map((st) =>
                             deriveStudentMatchKey({
@@ -655,6 +658,13 @@ export function CsvImportFlowProvider(
                             match_key: key,
                         });
                     });
+                    if (classId && currentResultRoster) {
+                        const booked = roster.students.map((student, index) => student.waitlist ? null : eidByKey.get(keys[index]) ?? null).filter((id): id is string => id !== null);
+                        if (booked.length !== roster.students.filter(student => !student.waitlist).length) {
+                            throw new Error('Some booked swimmers need identity review before their results roster can be updated.');
+                        }
+                        resultRosters.push({ classId, revision: currentResultRoster.revision, enrolmentIds: booked });
+                    }
                     if (classId) {
                         baselinePayload.push({
                             class_id: classId,
@@ -669,6 +679,10 @@ export function CsvImportFlowProvider(
                             }),
                         });
                     }
+                }
+                for (const roster of resultRosters) {
+                    if (!isCurrent()) return;
+                    await resultRosterApi.replace(roster.classId, roster.revision, roster.enrolmentIds);
                 }
                 if (baselinePayload.length > 0) {
                     await printUpdatesV2Api.syncHashes(

@@ -1,6 +1,7 @@
 import {acceptedProgress} from './progress';
 import {errorMessage,OutcomeRefused} from './resultsErrors';
 import {resultsByClass} from './resultsByClass';
+import {UncertainResultWrite} from './uncertainWrite';
 import {usePhone} from './usePhone';
 import type {PrintFor,ClassView} from './resultsTypes';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -8,6 +9,7 @@ import {Card,PageShell,ActionButton,Notice,Select} from '../../general-component
 import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
 import {useAuth} from '../../app/AuthContext';
 import {usePrivateWorkspace} from '../../app/PrivateWorkspaceContext';
+import type {RecordHandle} from '../../platform/private-workspace';
 import * as api from '../../lib/api/results';
 import {getScopedKey} from '../../lib/storage/storageScope';
 import {loadExportCourses,loadRegistry,saveRegistry,newRegistry,recoverRegistry,courseSourceId,type ExportCourse} from './adapters/deviceExport';
@@ -58,7 +60,27 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  // Guards of every read below (account, role, session, dataset, assignment, class): see state/api/resultsReads.ts. Holds no data.
  const guardRef=useRef<ResultsReadGuard|null>(null);if(!guardRef.current)guardRef.current=new ResultsReadGuard({supervisor,sessionId:session.id},ownClassIds);
  const guard=guardRef.current;guard.configure({supervisor,sessionId:session.id},ownClassIds);
- const privateEpoch=useRef(0);
+ const privateEpoch=useRef(0);const uncertainWrite=useRef(new UncertainResultWrite());
+ const pendingHandle=useRef<RecordHandle|null>(null);
+ const [review,setReview]=useState<{handle:RecordHandle;operations:api.ResultOperation[]}|null>(null);
+ async function protectedSend(operations:api.ResultOperation[]){
+  if(!pendingHandle.current)pendingHandle.current=await workspace.putPendingEdit({workId:session.id,editId:crypto.randomUUID(),revision:1,value:{kind:'results',operations}});
+  const response=await uncertainWrite.current.send(operations,ops=>api.submitResults(session.id,ops));
+  if(response.receipts.length===operations.length&&response.receipts.every(r=>['accepted','already_accepted','pending_review'].includes(r.status))){await workspace.discardRecord(pendingHandle.current);pendingHandle.current=null;}
+  return response;
+ }
+ async function reviewPending(handle:RecordHandle){
+  const saved=await workspace.loadRoster<{kind?:string;operations?:api.ResultOperation[]}>(handle);
+  if(saved.kind!=='results'||!Array.isArray(saved.operations)||!saved.operations.length||saved.operations.some(o=>o.sessionId!==session.id||!registryRef.current?.courses.some(c=>c.classId===o.classId&&c.swimmers.some(s=>s.enrollmentId===o.enrollmentId))))throw new Error('This pending edit is no longer available for the current classes.');
+  setReview({handle,operations:saved.operations});
+ }
+ async function saveReviewed(){
+  if(!review)return;
+  if(review.operations.some(o=>!guard.admits(o.classId)||!registryRef.current?.courses.some(c=>c.classId===o.classId&&c.swimmers.some(s=>s.enrollmentId===o.enrollmentId))))throw new Error('Access to this pending edit has changed.');
+  const response=await api.submitResults(session.id,review.operations);
+  if(response.receipts.length!==review.operations.length||response.receipts.some(r=>!['accepted','already_accepted','pending_review'].includes(r.status)))throw new Error('Some edits were not accepted. Review current results before retrying.');
+  await workspace.discardRecord(review.handle);setReview(null);pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();
+ }
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
  function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
  async function refresh(ticket=guard.begin()){
@@ -112,7 +134,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   return out;
  },[registry,records,identities]);
  const swimmersFor=(c:ClassView):ClassCardSwimmer[]=>byName(c.course.swimmers,s=>s.enrollmentId).map(s=>({enrollmentId:s.enrollmentId,name:nameFor(s.enrollmentId),active:s.active!==false,present:attendanceTotals.get(s.enrollmentId)?.present??0,absent:attendanceTotals.get(s.enrollmentId)?.absent??0,mastered:[...(progress.get(s.enrollmentId)?.values()??[])].filter(n=>n>=3).length,hasMarks:markedSwimmers.has(`${c.course.classId}:${s.enrollmentId}`),unmarkable:!canMark(s.enrollmentId),noCard:noCardReason(s.enrollmentId),outcome:describeOutcome(outcomeOf(records,s.enrollmentId)),attendance:date=>attendanceFor(s.enrollmentId,date)}));
- async function submit(operation:api.ResultOperation,message?:boolean){const receipt=(await api.submitResult(session.id,operation)).receipts[0];if(!receipt||!['accepted','already_accepted','pending_review'].includes(receipt.status))throw new Error(receipt?.reason||'Correction rejected');if(message!==false)setNotice(receipt.status==='pending_review'?'Correction requires supervisor review.':'Saved as a new revision.');return receipt.status;}
+ async function submit(operation:api.ResultOperation,message?:boolean){const receipt=(await (newMode?protectedSend([operation]):api.submitResult(session.id,operation))).receipts[0];if(!receipt||!['accepted','already_accepted','pending_review'].includes(receipt.status))throw new Error(receipt?.reason||'Correction rejected');if(message!==false)setNotice(receipt.status==='pending_review'?'Correction requires supervisor review.':'Saved as a new revision.');return receipt.status;}
  async function correction(record:api.ResultRecord,payload:api.ResultPayload,action:'upsert'|'delete'='upsert'){
   const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=record;
   await submit({...old,operationId:crypto.randomUUID(),baseRevision:revision,action,payload});
@@ -160,7 +182,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   else operation={operationId:crypto.randomUUID(),sessionId:session.id,datasetId:reg.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}};
   const ticket=guard.beginClass(course.classId,reg.datasetId);
   let receipt:api.ResultReceipt|undefined;
-  try{receipt=(await api.submitResult(session.id,operation)).receipts[0];}
+  try{receipt=(await (newMode?protectedSend([operation]):api.submitResult(session.id,operation))).receipts[0];}
   catch(e){if(e instanceof api.ResultRequestError&&e.status===409)await refreshClass(course.classId).catch(()=>{});throw e;}
   if(receipt?.status==='pending_review'){await refreshClass(course.classId).catch(()=>{});return 'review';}
   if(!receipt||!['accepted','already_accepted'].includes(receipt.status)){await refreshClass(course.classId).catch(()=>{});throw new Error(receipt?.reason==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:receipt?.reason==='unauthorized_or_invalid'?'not allowed or no longer valid':receipt?.reason||'Attendance was not saved');}
@@ -275,8 +297,8 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   const fine=['accepted','already_accepted','pending_review'];
   let receipts:api.ResultReceipt[];
   // A 409 is reloaded by run(); any other failure may still have saved part of the request, so show what is really saved.
-  try{receipts=(await api.submitResults(session.id,plan.operations)).receipts;}
-  catch(e){if(!(e instanceof api.ResultRequestError&&e.status===409))await refreshClass(classId).catch(()=>{});throw e;}
+  try{receipts=(await (newMode?protectedSend(plan.operations):api.submitResults(session.id,plan.operations))).receipts;}
+  catch(e){if(!newMode&&!(e instanceof api.ResultRequestError&&e.status===409))await refreshClass(classId).catch(()=>{});throw e;}
   await refreshClass(classId);
   const refused=receipts.filter(r=>!fine.includes(r.status));
   // Only the override refused (not an outage): say so plainly; the popup puts the override back to what is saved.
@@ -313,6 +335,8 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   {/* While the attendance sheet or the marking popup is up, the page behind it cannot be reached (it is rendered in place, not in a portal, so the page content is wrapped and the popups sit beside the wrapper). */}
   <div className="contents" {...(behindPopup?{inert:''}:{})}>
   <h2 className="text-2xl font-semibold">Attendance and results</h2>
+  {newMode&&workspace.pendingEditsSummary.items.filter(i=>i.workId===session.id).map(item=><div key={item.editId}><p>Pending edit available for review.</p><ActionButton disabled={busy} onClick={()=>void run(()=>reviewPending(item.handle),false)}>Review pending edit</ActionButton></div>)}
+  {review&&<div role="dialog" aria-label="Review pending results"><h3>Review pending results</h3>{review.operations.map((op,i)=><div key={i}><p>{nameFor(op.enrollmentId)} · {codeFor(op.classId)} · {op.kind} · {op.lessonDate} · {op.action}</p><RecordValue value={op}/></div>)}<ActionButton disabled={busy} onClick={()=>void run(saveReviewed)}>Save reviewed edits</ActionButton><ActionButton disabled={busy} onClick={()=>void run(async()=>{await workspace.discardRecord(review.handle);setReview(null);pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();},false)}>Discard pending edit</ActionButton><ActionButton onClick={()=>setReview(null)}>Close review</ActionButton></div>}
   {!open&&!oddityOpen&&!marking&&!printFor&&error&&<Notice tone="danger" role="alert">{error}</Notice>}{!open&&!oddityOpen&&!marking&&!printFor&&notice&&<Notice role="status">{notice}</Notice>}{rosterWarning&&<Notice>{rosterWarning}</Notice>}
   <div className="flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch">
    <ActionButton className="max-lg:min-h-11 max-md:order-2" disabled={busy} onClick={()=>void run(async()=>{})}>Refresh submissions</ActionButton>
