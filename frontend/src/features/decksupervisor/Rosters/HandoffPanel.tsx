@@ -205,20 +205,24 @@ export default function HandoffPanel({
 
     const clearSensitiveState = () => {
         setActiveHandoff(null);
+        setSelectedClassIds([]);
         setClaimRef("");
         setRecipientEmail("");
         setRecipientAccountId("");
         setRecipientLabel("");
         setClaimedCount(null);
+        setError("");
         setStatus("");
+        setLookingUp(false);
+        setPreparing(false);
+        setCancelling(false);
+        setClaiming(false);
     };
 
-    // Clear refs, recipient info, and drafts immediately on lock / sign-out
+    // Scope changes invalidate all displayed handoff and recipient data.
     useEffect(() => {
-        if (workspace.isLocked) {
-            clearSensitiveState();
-        }
-    }, [workspace.isLocked]);
+        clearSensitiveState();
+    }, [workspace.isLocked, workspace.accountId, sessionId, workspace.workspace]);
 
     useEffect(() => {
         return workspace.onClear(() => {
@@ -256,18 +260,22 @@ export default function HandoffPanel({
         if (!email || !sessionId) return;
         setError("");
         setLookingUp(true);
+        const epoch = claimScope.current.epoch;
+        const isCurrent = () => mountedRef.current && !claimScope.current.locked && claimScope.current.epoch === epoch;
         try {
             const res = await sessionsApi.lookupLinkAccount(sessionId, email);
+            if (!isCurrent()) return;
             setRecipientAccountId(res.account.id);
             setRecipientLabel(res.account.display_name || email);
         } catch (err) {
+            if (!isCurrent()) return;
             setRecipientAccountId("");
             setRecipientLabel("");
             setError(
                 err instanceof Error ? err.message : "Recipient lookup failed.",
             );
         } finally {
-            setLookingUp(false);
+            if (isCurrent()) setLookingUp(false);
         }
     };
 
@@ -296,6 +304,8 @@ export default function HandoffPanel({
         setError("");
         setStatus("");
         setPreparing(true);
+        const epoch = claimScope.current.epoch;
+        const isCurrent = () => mountedRef.current && !claimScope.current.locked && claimScope.current.epoch === epoch;
         try {
             const prepared = await handoffsApi.prepare({
                 session_id: sessionId,
@@ -303,6 +313,7 @@ export default function HandoffPanel({
                 recipient_account_id: targetId,
                 field_scope: "roster_names",
             });
+            if (!isCurrent()) return;
             const ciphertextBase64 = await encryptHandoffPayload(
                 prepared.content_key,
                 prepared.handoff_id,
@@ -312,7 +323,9 @@ export default function HandoffPanel({
                     classes: selectedClasses,
                 },
             );
+            if (!isCurrent()) return;
             await handoffsApi.storeContent(prepared.handoff_id, ciphertextBase64);
+            if (!isCurrent()) return;
             setActiveHandoff({
                 handoffId: prepared.handoff_id,
                 ref: prepared.ref,
@@ -320,11 +333,12 @@ export default function HandoffPanel({
             });
             setStatus("Encrypted handoff ready. Share the one-time reference code with the recipient.");
         } catch (err) {
+            if (!isCurrent()) return;
             setError(
                 err instanceof Error ? err.message : "Failed to prepare handoff.",
             );
         } finally {
-            setPreparing(false);
+            if (isCurrent()) setPreparing(false);
         }
     };
 
@@ -332,16 +346,20 @@ export default function HandoffPanel({
         if (!activeHandoff) return;
         setError("");
         setCancelling(true);
+        const epoch = claimScope.current.epoch;
+        const isCurrent = () => mountedRef.current && !claimScope.current.locked && claimScope.current.epoch === epoch;
         try {
             await handoffsApi.cancel(activeHandoff.handoffId);
+            if (!isCurrent()) return;
             setActiveHandoff(null);
             setStatus("Handoff cancelled.");
         } catch (err) {
+            if (!isCurrent()) return;
             setError(
                 err instanceof Error ? err.message : "Failed to cancel handoff.",
             );
         } finally {
-            setCancelling(false);
+            if (isCurrent()) setCancelling(false);
         }
     };
 

@@ -395,6 +395,7 @@ function RostersPage() {
                     />
                     {showHandoffPanel && sessionId ? (
                         <HandoffPanel
+                            key={`${workspace.accountId ?? "guest"}:${sessionId}`}
                             sessionId={sessionId}
                             classes={handoffClasses}
                             defaultDay={selectedDay}
