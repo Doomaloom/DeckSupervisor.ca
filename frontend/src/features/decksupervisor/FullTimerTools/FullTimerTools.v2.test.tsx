@@ -103,7 +103,25 @@ describe("FullTimerTools v2 JSON schematic-maker", () => {
 
     it("rejects a malformed row without sending it to the server", () => {
         const malformed = SAMPLE_CSV.split("\n")[0] + "\nSwimmer 1,,,,,";
-        expect(() => parseSchematicMakerCsv(malformed)).toThrow("Missing required values in row 2.");
+        expect(() => parseSchematicMakerCsv(malformed)).toThrow("Invalid column count in row 2.");
+    });
+
+    it("rejects malformed quoting and row widths before any request", async () => {
+        const header = "GroupName,ID,MainFacility,Day,Starts,Ends,Instructor";
+        const malformed = header + '\nSwimmer 1,SW101,Cedar Pool,Sa,2040-01-01 09:00 AM,"2040-03-31 09:30 AM,PRIVACYNAME';
+        expect(() => parseSchematicMakerCsv(malformed)).toThrow("Malformed schematic CSV quoting.");
+        expect(() => parseSchematicMakerCsv(header + "\nSwimmer 1,SW101,Cedar Pool,Sa,09:00,09:30")).toThrow("Invalid column count in row 2.");
+        expect(() => parseSchematicMakerCsv(header + "\nSwimmer 1,SW101,Cedar Pool,Sa,09:00,09:30,A,extra")).toThrow("Invalid column count in row 2.");
+        const valid = header + '\n"Swimmer, ""One""",SW101,Cedar Pool,Sa,09:00,09:30,PRIVATE';
+        expect(parseSchematicMakerCsv(valid)[0].label).toBe('Swimmer, "One"');
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+        const user = userEvent.setup();
+        const { container } = render(<FullTimerTools />);
+        await user.upload(container.querySelector('input[type="file"]')!, new File([malformed], "bad.csv", {type:"text/csv"}));
+        await user.click(screen.getByRole("button", {name:"Generate Workbook"}));
+        await waitFor(() => expect(mocks.showAppNotice).toHaveBeenCalledWith(expect.stringContaining("Unable to generate"), "error"));
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("rejects CSVs missing the class code column (ID/code/CourseCode) client-side without calling fetch", async () => {

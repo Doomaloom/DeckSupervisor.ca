@@ -77,6 +77,7 @@ export function useSessionPlanningLogic() {
     const {
         applySharedSession,
         applySharedV2Response,
+        clearPrivateShare,
         captureShareGeneration,
         runSharedWrite,
         currentShareVersion,
@@ -116,6 +117,7 @@ export function useSessionPlanningLogic() {
         loadLocalDataset: () => legacy ? loadPlannerDataset() : null,
         capabilities,
         isV2,
+        privateLocked: workspace.isLocked,
     });
 
     useEffect(() => {
@@ -163,6 +165,7 @@ export function useSessionPlanningLogic() {
     }, [auth?.user?.id, workspace.isLocked, legacy]);
 
     useEffect(() => workspace.onClear(() => {
+        clearPrivateShare();
         importGeneration.current += 1;
         setDataset(null);
         setActiveCallParticipantId("");
@@ -170,7 +173,7 @@ export function useSessionPlanningLogic() {
         setShareLocationOverrides({});
         setSharePhoneNumber("");
         setShareCcEmail("");
-    }), [workspace.onClear, workspace.workspace]);
+    }), [workspace.onClear, workspace.workspace, clearPrivateShare]);
 
     const persistLocalDataset = (nextDataset: PlannerDataset) => {
         setDataset(nextDataset);

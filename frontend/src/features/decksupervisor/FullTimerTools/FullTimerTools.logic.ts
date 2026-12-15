@@ -10,7 +10,6 @@ import {
     buildCsvHeaderIndex,
     getCsvHeaderValue,
     hasAnyCsvHeader,
-    parseCsvText,
 } from "../../../shared/csv/csvUtils";
 
 import { getYearFromDate } from "../../../shared/session/sessionLabels";
@@ -71,8 +70,47 @@ function parseNonNegativeIntOrZero(value: string): number {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
+// Validate structure before extracting any allow-listed values. A malformed quoted
+// field can otherwise absorb a later, private column into an allowed field.
+function parseStrictMakerCsv(text: string): string[][] {
+    text = text.replace(/^\uFEFF/, "");
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let value = "";
+    let state: "start" | "plain" | "quoted" | "closed" = "start";
+    const finishRow = () => {
+        row.push(value);
+        if (row.some(cell => cell.trim())) rows.push(row);
+        row = [];
+        value = "";
+        state = "start";
+    };
+    for (let i = 0; i < text.length; i += 1) {
+        const c = text[i];
+        if (state === "quoted") {
+            if (c === '"' && text[i + 1] === '"') { value += '"'; i += 1; }
+            else if (c === '"') state = "closed";
+            else value += c;
+            continue;
+        }
+        if (c === ",") { row.push(value); value = ""; state = "start"; continue; }
+        if (c === "\r" || c === "\n") {
+            if (c === "\r" && text[i + 1] === "\n") i += 1;
+            finishRow();
+            continue;
+        }
+        if (c === '"' && state === "start") { state = "quoted"; continue; }
+        if (c === '"' || state === "closed") throw new Error("Malformed schematic CSV quoting.");
+        value += c;
+        state = "plain";
+    }
+    if (state === "quoted") throw new Error("Malformed schematic CSV quoting.");
+    if (row.length || value || state === "closed") finishRow();
+    return rows;
+}
+
 export function parseSchematicMakerCsv(text: string): SchematicMakerClassInputV2[] {
-    const rows = parseCsvText(text);
+    const rows = parseStrictMakerCsv(text);
     if (rows.length === 0) {
         throw new Error("The schematic maker CSV is empty.");
     }
@@ -95,8 +133,8 @@ export function parseSchematicMakerCsv(text: string): SchematicMakerClassInputV2
     const classes: SchematicMakerClassInputV2[] = [];
     for (let index = 1; index < rows.length; index += 1) {
         const row = rows[index];
-        if (row.every((cell) => cell.trim() === "")) {
-            continue;
+        if (row.length !== rows[0].length) {
+            throw new Error(`Invalid column count in row ${index + 1}.`);
         }
         const requiredValues = [
             getCsvHeaderValue(row, headerIndex, ["ID", "code", "CourseCode"]),

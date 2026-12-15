@@ -252,6 +252,75 @@ it("ignores a planner state file read that completes after lock", async () => {
     expect(result.current.error).toBe("");
 });
 
+it("lock invalidates an in-flight v2 share creation", async () => {
+    const { result, rerender } = renderHook(() => useSessionPlanningLogic(), {
+        wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>,
+    });
+    await act(async () => result.current.handlePlannerImport(
+        new File([[ACTIVITY_HEADER, buildActivityRow("91001", "Splash 1", 1, 0)].join("\n")], "activity.csv"),
+        new File([[ROSTER_HEADER, buildRosterRow("91001", "Splash 1", 1, "Doe, Jane", "Booked", "905-555-0199", "jane@example.com")].join("\n")], "roster.csv"), false,
+    ));
+    const data = result.current.dataset!;
+    let finish!: (response: unknown) => void;
+    mocks.create.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    act(() => result.current.setShareDisplayName("Private host"));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.startSharing(); });
+    mocks.workspace.isLocked = true;
+    rerender();
+    act(() => finish({ code: "SHARE9", participantId: "host-1", version: 1, dataset: data }));
+    await act(async () => pending);
+    expect(result.current.dataset).toBeNull();
+    expect(result.current.shareSession).toBeNull();
+    expect(result.current.shareDisplayName).toBe("");
+    expect(storage.has("plannerShareDisplayName")).toBe(false);
+    expect(storage.has("plannerShareParticipant:SHARE9")).toBe(false);
+});
+
+it("lock invalidates an in-flight v2 share join", async () => {
+    const { result, rerender } = renderHook(() => useSessionPlanningLogic(), {
+        wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={["/?share=SHARE9"]}>{children}</MemoryRouter>,
+    });
+    let finish!: (response: unknown) => void;
+    mocks.join.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    act(() => result.current.setShareDisplayName("Private guest"));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.joinSharedPlanner(); });
+    mocks.workspace.isLocked = true;
+    rerender();
+    act(() => finish({ code: "SHARE9", participantId: "guest-1", version: 1, dataset: { sessions: [], classes: [], participants: [], callRecords: {} } }));
+    await act(async () => pending);
+    expect(result.current.dataset).toBeNull();
+    expect(result.current.shareSession).toBeNull();
+    expect(storage.has("plannerShareDisplayName")).toBe(false);
+    expect(storage.has("plannerShareParticipant:SHARE9")).toBe(false);
+});
+
+it("lock stops polling and ignores an in-flight shared dataset", async () => {
+    const { result, rerender } = renderHook(() => useSessionPlanningLogic(), {
+        wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>,
+    });
+    await act(async () => result.current.handlePlannerImport(
+        new File([[ACTIVITY_HEADER, buildActivityRow("91001", "Splash 1", 1, 0)].join("\n")], "activity.csv"),
+        new File([[ROSTER_HEADER, buildRosterRow("91001", "Splash 1", 1, "Doe, Jane", "Booked", "905-555-0199", "jane@example.com")].join("\n")], "roster.csv"), false,
+    ));
+    const data = result.current.dataset!;
+    let finish!: (response: unknown) => void;
+    mocks.poll.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    mocks.create.mockResolvedValueOnce({ code: "SHARE9", participantId: "host-1", version: 1, dataset: data });
+    act(() => result.current.setShareDisplayName("Private host"));
+    await act(async () => result.current.startSharing());
+    expect(storage.has("plannerShareDisplayName")).toBe(false);
+    await waitFor(() => expect(mocks.poll).toHaveBeenCalled());
+    mocks.workspace.isLocked = true;
+    rerender();
+    act(() => finish({ code: "SHARE9", version: 2, dataset: data }));
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.dataset).toBeNull();
+    expect(result.current.shareSession).toBeNull();
+    expect(storage.has("plannerShareParticipant:SHARE9")).toBe(false);
+});
+
 describe("mergePlannerDatasetsV2 (FD-09)", () => {
     it("recalculates booked/waitlist counts from current registrations and drops withdrawn participants cleanly", () => {
         const firstActivity = [
