@@ -1,17 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { applyPersistedLevelEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";
+import { useAuth } from "../../../../app/AuthContext";
+import { usePrivateWorkspace } from "../../../../app/PrivateWorkspaceContext";
+import { applyPersistedLevelEdits, hashStudentNames } from "../../../../lib/api/rosterEdits";
+import { rosterEditsV2Api } from "../../../../lib/api/rosters";
+import { sessionsApi, type SwimmingSessionAccess } from "../../../../lib/serverApi";
 import { loadRosterEdits } from "../../../../state/api/rosterEdits";
 import { isSupersededRead } from "../../../../state/api/sessionsLoader";
 import { loadSchematic as readSchematic } from "../../../../state/api/schematicsLoader";
 import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
-import { getInstructorsForDay, getStudentsForDay, onStudentsUpdated, setInstructorsForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
+import {
+    getInstructorsForDay,
+    getStudentsForDay,
+    onStudentsUpdated,
+    setInstructorsForDay,
+    setStudentsForDay,
+} from "../../../../lib/storage/storage";
+import { normalizeEventId } from "../../../../shared/csv/csvUtils";
 import type { Student } from "../../../../types/app";
+import type { EnrolmentReviewBannerItem, V2RosterStudent } from "../types";
 import { buildRosterGroups } from "../utils";
+import {
+    applyV2LevelEditsToStudents,
+    loadRostersFromWorkspace,
+    type V2ServerClassMeta,
+} from "../v2RosterSync";
 
 type RemoteSchematicData = {
     codes?: string[];
     instructors?: string[];
 };
+
+function useOptionalAuth() {
+    try {
+        return useAuth();
+    } catch {
+        return undefined;
+    }
+}
 
 function buildInstructorMap(
     data: RemoteSchematicData | null,
@@ -59,27 +84,155 @@ export function useRosterData(
     sessionId?: string,
     isGuest?: boolean,
 ) {
+    const auth = useOptionalAuth();
+    const useNewSchema = auth?.capabilities !== undefined;
+    const workspace = usePrivateWorkspace();
     const scopeOf = useSessionLoaderScope();
     const generation = useSessionGeneration();
     const [students, setStudents] = useState<Student[]>([]);
+    const [reviewItems, setReviewItems] = useState<EnrolmentReviewBannerItem[]>([]);
+    const [serverClasses, setServerClasses] = useState<V2ServerClassMeta[]>([]);
+    const [v2Instructors, setV2Instructors] = useState<
+        Array<{ id: string; display_name: string }>
+    >([]);
+    const [v2Access, setV2Access] = useState<SwimmingSessionAccess | null>(null);
     const [remoteSchematic, setRemoteSchematic] = useState<
         RemoteSchematicData | null
     >(null);
     const appliedEditsKey = useRef("");
 
+    // Legacy localStorage loading (only when capabilities === undefined)
     useEffect(() => {
+        if (useNewSchema) {
+            return;
+        }
         setStudents(getStudentsForDay(selectedDay, sessionId));
-    }, [selectedDay, sessionId]);
+    }, [selectedDay, sessionId, useNewSchema]);
 
     useEffect(() => {
+        if (useNewSchema) {
+            return;
+        }
         return onStudentsUpdated((day) => {
             if (day === selectedDay) {
                 setStudents(getStudentsForDay(selectedDay, sessionId));
             }
         });
-    }, [selectedDay, sessionId]);
+    }, [selectedDay, sessionId, useNewSchema]);
 
+    // New-schema PrivateWorkspace loading & lock clearing
     useEffect(() => {
+        if (!useNewSchema) {
+            return;
+        }
+        if (workspace.isLocked || !sessionId) {
+            setStudents([]);
+            setReviewItems([]);
+            return;
+        }
+        let active = true;
+        void loadRostersFromWorkspace({ sessionId, workspace })
+            .then((payload) => {
+                if (!active) return;
+                setStudents(payload?.students ?? []);
+                setReviewItems(payload?.reviewItems ?? []);
+            })
+            .catch(() => {
+                if (active) {
+                    setStudents([]);
+                    setReviewItems([]);
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [sessionId, useNewSchema, workspace.isLocked, workspace.state, workspace.listRosterHandles, workspace.loadRoster]);
+
+    // New-schema session classes & instructors metadata
+    useEffect(() => {
+        if (!useNewSchema || !sessionId || isGuest) {
+            setServerClasses([]);
+            setV2Instructors([]);
+            setV2Access(null);
+            return;
+        }
+        let active = true;
+        void sessionsApi
+            .current(sessionId)
+            .then((detail) => {
+                if (!active) return;
+                const instructors = (detail.instructors ?? []).map((inst) => ({
+                    id: inst.id,
+                    display_name: inst.display_name,
+                }));
+                const instructorById = new Map(
+                    instructors.map((i) => [i.id, i.display_name]),
+                );
+                const classes: V2ServerClassMeta[] = (detail.classes ?? [])
+                    .filter((cls) => cls.active !== false && Boolean(cls.id))
+                    .map((cls) => ({
+                        id: cls.id!,
+                        code: cls.code,
+                        level: cls.level,
+                        start_time: cls.start_time,
+                        end_time: cls.end_time,
+                        pool_id: cls.pool_id,
+                        session_instructor_id: cls.session_instructor_id,
+                    }));
+                setServerClasses(classes);
+                setV2Instructors(instructors);
+                setV2Access(detail.access ?? null);
+
+                const byCode = new Map<string, string>();
+                const classIdByCode = new Map<string, string>();
+                for (const cls of classes) {
+                    const norm = normalizeEventId(cls.code);
+                    if (norm) classIdByCode.set(norm, cls.id);
+                    const name = cls.session_instructor_id ? instructorById.get(cls.session_instructor_id) : undefined;
+                    if (name) byCode.set(norm, name);
+                }
+                setStudents((current) => {
+                    if (current.length === 0) return current;
+                    let changed = false;
+                    const next = current.map((student) => {
+                        const v2 = student as V2RosterStudent;
+                        const norm = normalizeEventId(student.code);
+                        const resolvedClassId = v2.class_id ?? classIdByCode.get(norm);
+                        const resolvedInstructor = byCode.get(norm) || student.instructor;
+                        if (
+                            v2.class_id === resolvedClassId &&
+                            student.instructor === resolvedInstructor
+                        ) {
+                            return student;
+                        }
+                        changed = true;
+                        return {
+                            ...v2,
+                            ...(resolvedClassId ? { class_id: resolvedClassId } : {}),
+                            instructor: resolvedInstructor,
+                        };
+                    });
+                    return changed ? next : current;
+                });
+            })
+            .catch(() => {
+                if (active) {
+                    setServerClasses([]);
+                    setV2Instructors([]);
+                    setV2Access(null);
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [generation, isGuest, sessionId, useNewSchema]);
+
+    // Legacy schematic loading
+    useEffect(() => {
+        if (useNewSchema) {
+            setRemoteSchematic(null);
+            return;
+        }
         if (!sessionId || isGuest) {
             setRemoteSchematic(null);
             return;
@@ -90,7 +243,6 @@ export function useRosterData(
             try {
                 response = await readSchematic(scopeOf(), sessionId);
             } catch (error) {
-                // An identity change ran while the read was in flight: nothing of the old account stays.
                 if (isSupersededRead(error)) {
                     if (active) setRemoteSchematic(null);
                     return;
@@ -115,10 +267,10 @@ export function useRosterData(
         return () => {
             active = false;
         };
-    }, [generation, isGuest, selectedDay, sessionId]);
+    }, [generation, isGuest, selectedDay, sessionId, useNewSchema]);
 
     useEffect(() => {
-        if (!sessionId || isGuest || students.length === 0) {
+        if (useNewSchema || !sessionId || isGuest || students.length === 0) {
             return;
         }
         const byCode = buildInstructorMap(remoteSchematic);
@@ -127,8 +279,6 @@ export function useRosterData(
             return;
         }
         setStudents(next);
-        // Stored from the cache, so a level that is on screen but not saved
-        // yet never reaches it.
         setStudentsForDay(
             selectedDay,
             applyInstructorAssignments(
@@ -138,11 +288,8 @@ export function useRosterData(
             sessionId,
             { silent: true },
         );
-    }, [isGuest, remoteSchematic, selectedDay, sessionId, students]);
+    }, [isGuest, remoteSchematic, selectedDay, sessionId, students, useNewSchema]);
 
-    // Saved levels are applied once per loaded roster, not after each level
-    // change on this page: a change that is still saving, or failed to save,
-    // must stay on screen as it is.
     const studentsRef = useRef(students);
     studentsRef.current = students;
     const rosterKey = useMemo(
@@ -151,15 +298,14 @@ export function useRosterData(
     );
     useEffect(() => {
         appliedEditsKey.current = "";
-    }, [generation, isGuest]);
+    }, [generation, isGuest, useNewSchema]);
 
+    // Apply persisted level edits (enrolment-ID in v2 mode, SHA-256 name hash in legacy mode)
     useEffect(() => {
         if (!sessionId || isGuest || rosterKey === "") {
             return;
         }
         let active = true;
-        // Levels as they were when the fetch began. A swimmer or class changed
-        // since then keeps the change instead of taking the fetched edits.
         const levelKey = (student: Student) =>
             `${student.level}\u0000${student.class_level ?? ""}`;
         const atStart = new Map(
@@ -171,11 +317,50 @@ export function useRosterData(
         const keepNewerChanges = (before: Student[], after: Student[]) =>
             after.map((student, index) => {
                 const original = before[index];
+                if (!original) return student;
                 const started = atStart.get(original.id);
                 return started !== undefined && started !== levelKey(original)
                     ? original
                     : student;
             });
+
+        if (useNewSchema) {
+            const applyV2Edits = async () => {
+                try {
+                    const loaded = await rosterEditsV2Api.list(sessionId);
+                    if (!active) return;
+                    const classEdits = loaded.classes ?? [];
+                    const enrolmentEdits = loaded.enrolments ?? [];
+                    const editsKey = JSON.stringify({
+                        v: 2,
+                        generation,
+                        sessionId,
+                        rosterKey,
+                        classEdits,
+                        enrolmentEdits,
+                    });
+                    if (editsKey === appliedEditsKey.current) return;
+                    appliedEditsKey.current = editsKey;
+                    setStudents((current) =>
+                        keepNewerChanges(
+                            current,
+                            applyV2LevelEditsToStudents(
+                                current as V2RosterStudent[],
+                                classEdits,
+                                enrolmentEdits,
+                            ),
+                        )
+                    );
+                } catch {
+                    // Fail silently on transient load error; edits remain on screen.
+                }
+            };
+            void applyV2Edits();
+            return () => {
+                active = false;
+            };
+        }
+
         const applyEdits = async () => {
             let rosterEdits: Awaited<ReturnType<typeof loadRosterEdits>>["rosterEdits"];
             let studentEdits: Awaited<ReturnType<typeof loadRosterEdits>>["studentEdits"];
@@ -221,7 +406,6 @@ export function useRosterData(
                     ),
                 )
             );
-            // The cache holds only what the server has confirmed.
             const cached = getStudentsForDay(selectedDay, sessionId);
             if (cached.length === 0) {
                 return;
@@ -245,23 +429,36 @@ export function useRosterData(
         return () => {
             active = false;
         };
-    }, [generation, isGuest, rosterKey, scopeOf, selectedDay, sessionId]);
+    }, [generation, isGuest, rosterKey, scopeOf, selectedDay, sessionId, useNewSchema]);
 
     const rosters = useMemo(() => buildRosterGroups(students), [students]);
     const instructorOptions = useMemo(() => {
-        // Prefer this session's schematic once it has loaded; the weekday
-        // list may be empty (just after an upload) or from another session.
+        if (useNewSchema) {
+            return Array.from(
+                new Set(
+                    v2Instructors
+                        .map((inst) => inst.display_name.trim())
+                        .filter(Boolean),
+                ),
+            );
+        }
         const names = remoteSchematic?.instructors?.length
             ? remoteSchematic.instructors
             : getInstructorsForDay(selectedDay)?.names ?? [];
         return Array.from(
             new Set(names.map((name) => name.trim()).filter(Boolean)),
         );
-    }, [remoteSchematic, selectedDay]);
+    }, [remoteSchematic, selectedDay, useNewSchema, v2Instructors]);
+
     return {
         students,
         setStudents,
         rosters,
         instructorOptions,
+        reviewItems,
+        setReviewItems,
+        serverClasses,
+        v2Instructors,
+        v2Access,
     };
 }

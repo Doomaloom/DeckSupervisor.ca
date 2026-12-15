@@ -3,7 +3,16 @@ import { ReactReduxContext } from "react-redux";
 import { useAuth } from "../../../../app/AuthContext";
 import { showAppNotice } from "../../../../lib/browser/appNotice";
 import { deleteCustomRoster, saveCustomRoster } from "../../../../lib/api/customRosters";
-import { getCustomRosterDayKey, getCustomRostersForDay, setCustomRostersForDay } from "../../../../lib/storage/storage";
+import {
+    customRostersV2Api,
+    type CustomRosterGroupV2,
+} from "../../../../lib/api/rosters";
+import type { RequestError } from "../../../../lib/http/request";
+import {
+    getCustomRosterDayKey,
+    getCustomRostersForDay,
+    setCustomRostersForDay,
+} from "../../../../lib/storage/storage";
 import {
     currentCustomRosterIdentityEpoch,
     invalidateCustomRosters,
@@ -13,8 +22,18 @@ import {
 } from "../../../../state/api/customRosters";
 import type { RootState } from "../../../../state/types";
 import type { CustomRoster, Student } from "../../../../types/app";
+import type { V2CustomRoster, V2RosterStudent } from "../types";
+import { isValidCustomRosterLabel } from "../v2RosterSync";
 
 const NO_SUBSCRIBE = () => () => {};
+
+function useOptionalAuth() {
+    try {
+        return useAuth();
+    } catch {
+        return undefined;
+    }
+}
 
 function rosterChanged(
     previous: CustomRoster | undefined,
@@ -31,13 +50,57 @@ function rosterChanged(
     );
 }
 
+function isRevisionConflict(error: unknown): boolean {
+    const status = (error as RequestError | undefined)?.status;
+    if (status === 409) return true;
+    const message = error instanceof Error ? error.message.toLowerCase() : "";
+    return message.includes("revision") || message.includes("409");
+}
+
+function mapGroupV2ToCustomRoster(
+    group: CustomRosterGroupV2,
+    students: Student[],
+    instructorsById: Map<string, string>,
+): V2CustomRoster {
+    const v2Students = students as V2RosterStudent[];
+    const codeByClassId = new Map<string, string>();
+    const studentIdByEnrolmentId = new Map<string, string>();
+    for (const s of v2Students) {
+        if (s.class_id && s.code) codeByClassId.set(s.class_id, s.code);
+        if (s.enrolment_id) studentIdByEnrolmentId.set(s.enrolment_id, s.id);
+    }
+    return {
+        id: group.id,
+        serviceName: group.label,
+        instructor: group.session_instructor_id
+            ? instructorsById.get(group.session_instructor_id) ?? undefined
+            : undefined,
+        sourceCodes: group.class_ids
+            .map((cid) => codeByClassId.get(cid))
+            .filter((code): code is string => Boolean(code)),
+        studentIds: group.enrolment_ids.map(
+            (eid) => studentIdByEnrolmentId.get(eid) ?? eid,
+        ),
+        createdAt: group.created_at ?? new Date().toISOString(),
+        revision: group.revision,
+        class_ids: group.class_ids,
+        enrolment_ids: group.enrolment_ids,
+        session_instructor_id: group.session_instructor_id ?? null,
+    };
+}
+
 export function useCustomRosters(
     selectedDay: string,
     students: Student[],
     sessionId?: string,
     onInstructorPdfDirty?: (instructors: string[]) => void,
+    v2Meta?: {
+        instructors?: Array<{ id: string; display_name: string }>;
+    },
 ) {
-    const { user } = useAuth();
+    const auth = useOptionalAuth();
+    const user = auth?.user ?? null;
+    const useNewSchema = auth?.capabilities !== undefined;
     const store = useContext(ReactReduxContext)?.store;
     const hasStore = Boolean(store);
     const gateSnapshot = useSyncExternalStore(
@@ -50,10 +113,22 @@ export function useCustomRosters(
 
     const [customRosters, setCustomRosters] = useState<CustomRoster[]>([]);
     const customRostersRef = useRef<CustomRoster[]>([]);
+    // FD-39: guards against stale background loads overlapping newer saves
+    const saveEpochRef = useRef(0);
     const userId = user?.id ?? "";
     const studentsRef = useRef(students);
     studentsRef.current = students;
-    const studentsKey = students.map((student) => `${student.id}\0${student.name}`).join("\u0001");
+    const instructorsByIdRef = useRef(new Map<string, string>());
+    instructorsByIdRef.current = new Map(
+        (v2Meta?.instructors ?? []).map((i) => [i.id, i.display_name]),
+    );
+    const instructorIdByNameRef = useRef(new Map<string, string>());
+    instructorIdByNameRef.current = new Map(
+        (v2Meta?.instructors ?? []).map((i) => [i.display_name.trim().toLowerCase(), i.id]),
+    );
+    const studentsKey = students
+        .map((student) => `${student.id}\0${student.name}`)
+        .join("\u0001");
     const identityKey = hasStore
         ? `${gate?.generation ?? 0}:${userId}`
         : `${userId}`;
@@ -85,13 +160,47 @@ export function useCustomRosters(
             gate.session.kind === "selected" &&
             gate.session.id.toLowerCase() !== sessionId.toLowerCase()
         ) {
-            // The store already points at a newer session (e.g. account switch); wait for the facade to catch up.
             setCustomRosters([]);
             customRostersRef.current = [];
             return;
         }
 
         let active = true;
+        const startedSaveEpoch = saveEpochRef.current;
+
+        if (useNewSchema) {
+            if (isGuestMode || !sessionId) {
+                // New-schema guests never persist custom rosters to localStorage.
+                return;
+            }
+            const loadV2 = async () => {
+                try {
+                    const response = await customRostersV2Api.list(sessionId);
+                    if (!active || saveEpochRef.current !== startedSaveEpoch) {
+                        return;
+                    }
+                    const mapped = (response.groups ?? []).map((group) =>
+                        mapGroupV2ToCustomRoster(
+                            group,
+                            studentsRef.current,
+                            instructorsByIdRef.current,
+                        ),
+                    );
+                    setCustomRosters(mapped);
+                    customRostersRef.current = mapped;
+                } catch (error) {
+                    if (!active || saveEpochRef.current !== startedSaveEpoch) {
+                        return;
+                    }
+                    console.error("Failed to sync v2 custom rosters", error);
+                }
+            };
+            void loadV2();
+            return () => {
+                active = false;
+            };
+        }
+
         const load = async () => {
             const localKey = getCustomRosterDayKey(
                 selectedDay,
@@ -152,23 +261,29 @@ export function useCustomRosters(
         selectedDay,
         sessionId,
         studentsKey,
+        useNewSchema,
         userId,
     ]);
 
     const saveCustomRosters = async (next: CustomRoster[]) => {
+        for (const roster of next) {
+            if (!isValidCustomRosterLabel(roster.serviceName)) {
+                showAppNotice(
+                    "Enter a valid custom roster name containing letters or numbers.",
+                    "error",
+                );
+                return;
+            }
+        }
+
+        saveEpochRef.current += 1;
         const previous = customRostersRef.current;
         setCustomRosters(next);
         customRostersRef.current = next;
         if (!selectedDay) {
             return;
         }
-        const isGuestMode = !user;
-        const localKey = getCustomRosterDayKey(
-            selectedDay,
-            sessionId,
-            isGuestMode,
-        );
-        setCustomRostersForDay(localKey, next);
+
         const previousById = new Map(
             previous.map((roster) => [roster.id, roster]),
         );
@@ -177,20 +292,150 @@ export function useCustomRosters(
             ...previousById.keys(),
             ...nextById.keys(),
         ]);
-        const dirtyInstructors = Array.from(changedIds).flatMap((id) => {
-            const previousRoster = previousById.get(id);
-            const nextRoster = nextById.get(id);
-            if (!rosterChanged(previousRoster, nextRoster)) {
-                return [];
-            }
-            return [
-                previousRoster?.instructor ?? "",
-                nextRoster?.instructor ?? "",
-            ];
-        }).map((name) => name.trim()).filter(Boolean);
+        const dirtyInstructors = Array.from(changedIds)
+            .flatMap((id) => {
+                const previousRoster = previousById.get(id);
+                const nextRoster = nextById.get(id);
+                if (!rosterChanged(previousRoster, nextRoster)) {
+                    return [];
+                }
+                return [
+                    previousRoster?.instructor ?? "",
+                    nextRoster?.instructor ?? "",
+                ];
+            })
+            .map((name) => name.trim())
+            .filter(Boolean);
         if (dirtyInstructors.length > 0) {
             onInstructorPdfDirty?.(Array.from(new Set(dirtyInstructors)));
         }
+
+        if (useNewSchema) {
+            if (!user || !sessionId) {
+                return;
+            }
+            const startedEpoch = currentCustomRosterIdentityEpoch();
+            const v2Students = students as V2RosterStudent[];
+            const classIdByCode = new Map<string, string>();
+            const enrolmentIdByStudentId = new Map<string, string>();
+            for (const s of v2Students) {
+                if (s.code && s.class_id) classIdByCode.set(s.code, s.class_id);
+                if (s.enrolment_id) enrolmentIdByStudentId.set(s.id, s.enrolment_id);
+            }
+            const nextIds = new Set(next.map((r) => r.id));
+            const deleted = previous.filter((r) => !nextIds.has(r.id)) as V2CustomRoster[];
+            const updatedGroups = new Map<string, V2CustomRoster>();
+
+            try {
+                await Promise.all([
+                    ...deleted.map((roster) =>
+                        customRostersV2Api.remove(
+                            roster.id,
+                            roster.revision ?? 0,
+                        )
+                    ),
+                    ...next.map(async (roster) => {
+                        const prev = previousById.get(roster.id) as V2CustomRoster | undefined;
+                        if (prev && !rosterChanged(prev, roster)) {
+                            updatedGroups.set(roster.id, prev);
+                            return;
+                        }
+                        const v2Roster = roster as V2CustomRoster;
+                        const computedClassIds = Array.from(
+                            new Set(
+                                roster.sourceCodes
+                                    .map((c) => classIdByCode.get(c))
+                                    .filter((id): id is string => Boolean(id)),
+                            ),
+                        );
+                        const classIds =
+                            computedClassIds.length > 0
+                                ? computedClassIds
+                                : (v2Roster.class_ids ?? []);
+                        const enrolmentIds = Array.from(
+                            new Set(
+                                roster.studentIds
+                                    .map((id) => enrolmentIdByStudentId.get(id) ?? id)
+                                    .filter((id): id is string => Boolean(id)),
+                            ),
+                        );
+                        const instructorId = roster.instructor
+                            ? instructorIdByNameRef.current.get(
+                                roster.instructor.trim().toLowerCase(),
+                            ) ?? null
+                            : null;
+                        const saved = await customRostersV2Api.save({
+                            id: roster.id,
+                            session_id: sessionId,
+                            label: roster.serviceName.trim(),
+                            session_instructor_id: instructorId,
+                            class_ids: classIds,
+                            enrolment_ids: enrolmentIds,
+                            expected_revision: prev?.revision ?? v2Roster.revision ?? 0,
+                        });
+                        if (saved.group) {
+                            updatedGroups.set(
+                                roster.id,
+                                mapGroupV2ToCustomRoster(
+                                    saved.group,
+                                    students,
+                                    instructorsByIdRef.current,
+                                ),
+                            );
+                        }
+                    }),
+                ]);
+                if (startedEpoch !== currentCustomRosterIdentityEpoch()) {
+                    return;
+                }
+                if (updatedGroups.size > 0) {
+                    const reconciled = next.map((r) => updatedGroups.get(r.id) ?? r);
+                    setCustomRosters(reconciled);
+                    customRostersRef.current = reconciled;
+                }
+            } catch (error) {
+                if (startedEpoch !== currentCustomRosterIdentityEpoch()) {
+                    return;
+                }
+                if (isRevisionConflict(error)) {
+                    showAppNotice(
+                        "Custom roster was updated in another session. Reloading latest groups.",
+                        "error",
+                    );
+                    try {
+                        const refreshed = await customRostersV2Api.list(sessionId);
+                        const mapped = (refreshed.groups ?? []).map((g) =>
+                            mapGroupV2ToCustomRoster(
+                                g,
+                                students,
+                                instructorsByIdRef.current,
+                            ),
+                        );
+                        setCustomRosters(mapped);
+                        customRostersRef.current = mapped;
+                    } catch {
+                        // ignore refresh failure
+                    }
+                    return;
+                }
+                setCustomRosters(previous);
+                customRostersRef.current = previous;
+                console.error("Failed to save v2 custom rosters", error);
+                showAppNotice(
+                    "Your custom roster was not saved. Check your connection and try again.",
+                    "error",
+                );
+            }
+            return;
+        }
+
+        const isGuestMode = !user;
+        const localKey = getCustomRosterDayKey(
+            selectedDay,
+            sessionId,
+            isGuestMode,
+        );
+        setCustomRostersForDay(localKey, next);
         if (!user || !sessionId) {
             return;
         }

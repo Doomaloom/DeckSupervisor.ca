@@ -1,4 +1,4 @@
-import type { Student } from "../../../types/app";
+import type { CustomRoster, Student } from "../../../types/app";
 
 export type RosterGroup = {
     code: string;
@@ -23,6 +23,27 @@ export type RosterGroup = {
 export type RosterListItem = {
     roster: RosterGroup;
     isCustom?: boolean;
+};
+
+export type V2RosterStudent = Student & {
+    class_id?: string;
+    enrolment_id?: string;
+    match_key?: string;
+};
+
+export type V2CustomRoster = CustomRoster & {
+    revision?: number;
+    class_ids?: string[];
+    enrolment_ids?: string[];
+    session_instructor_id?: string | null;
+};
+
+export type EnrolmentReviewBannerItem = {
+    classId: string;
+    code: string;
+    matchKey: string;
+    reason: string;
+    candidateNames: string[];
 };
 
 export type FullTimeInstructorPeriod = "allDay" | "am" | "pm";

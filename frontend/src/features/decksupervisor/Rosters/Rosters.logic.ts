@@ -6,6 +6,8 @@ import { useCurrentTeam } from "../../../app/useCurrentTeam";
 
 import { useCurrentTerm } from "../../../app/useCurrentTerm";
 
+import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+
 import { getStoredItem } from "../../../lib/storage/browserStorage";
 
 import { extractStartTime } from "../../../lib/time";
@@ -20,9 +22,28 @@ import { buildTimeLabels } from "../../../shared/schedule/time";
 
 import { useSchematicBoard } from "../Schematic/hooks/useSchematicBoard";
 
-import { applyMatchedRequestCounts, attemptAutoAssignFullTimeRequests, buildAutoAssignedFullTimeRequestEntries, buildColumnsForDay, createEmptyInstructorDayAssignments, createRequestId, getInstructorPeriodsForDay, parseFullTimeRequestCsv, sortDayKeys, syncFullTimeRostersWithRequests, } from "./fullTimePlanning";
+import {
+    applyMatchedRequestCounts,
+    attemptAutoAssignFullTimeRequests,
+    buildAutoAssignedFullTimeRequestEntries,
+    buildColumnsForDay,
+    createEmptyInstructorDayAssignments,
+    createRequestId,
+    getInstructorPeriodsForDay,
+    parseFullTimeRequestCsv,
+    sortDayKeys,
+    syncFullTimeRostersWithRequests,
+} from "./fullTimePlanning";
 
-import { getFullTimeRostersStorageKey, loadFullTimeInstructorAssignments, loadFullTimeRequestEntries, saveFullTimeInstructorAssignments, saveFullTimeRequestEntries, saveStoredFullTimeRosters, type StoredFullTimeRosters, } from "./fullTimeStorage";
+import {
+    getFullTimeRostersStorageKey,
+    loadFullTimeInstructorAssignments,
+    loadFullTimeRequestEntries,
+    saveFullTimeInstructorAssignments,
+    saveFullTimeRequestEntries,
+    saveStoredFullTimeRosters,
+    type StoredFullTimeRosters,
+} from "./fullTimeStorage";
 
 import { useCustomRosters } from "./hooks/useCustomRosters";
 
@@ -36,7 +57,14 @@ import { useRosterPrint } from "./hooks/useRosterPrint";
 
 import { buildCustomRosterGroups, getEmptyMessage } from "./utils";
 
-import type { FullTimeInstructorAssignments, FullTimeInstructorPeriod, FullTimeRequestEntry, RosterListItem, } from "./types";
+import type {
+    EnrolmentReviewBannerItem,
+    FullTimeInstructorAssignments,
+    FullTimeInstructorPeriod,
+    FullTimeRequestEntry,
+    RosterListItem,
+    V2RosterStudent,
+} from "./types";
 
 import { useAuth } from "../../../app/AuthContext";
 
@@ -44,19 +72,64 @@ import { useCurrentSession } from "../../../app/useCurrentSession";
 
 import { fetchCsvAnalyze } from "../../../lib/serverApi";
 
+import { sessionMatchApi } from "../../../lib/api/rosters";
+
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
 import { trackMatchedSessionRosters } from "../../../lib/api/rosterPrintUpdates";
 
-import { convertClassRosterToItem, emptyFullTimeRequestDraft, type FullTimeRequestDraft, } from "./fullTimeRosterItems";
+import { managesSwimming, SWIMMING } from "../../../state/api/accountCapabilities";
+
+import {
+    matchLocalCsvToSessions,
+    parseRosterCsvLocal,
+    sha256Hex,
+} from "../../../shared/csv/csvUtils";
+
+import { convertClassRosterToItem, emptyFullTimeRequestDraft, type FullTimeRequestDraft } from "./fullTimeRosterItems";
+
+import type { HandoffPayload } from "./HandoffPanel";
+
+import {
+    handoffClassesToStudents,
+    loadRostersFromWorkspace,
+    registerRostersInWorkspace,
+    type V2StoredRosterPayload,
+} from "./v2RosterSync";
+
+function useOptionalAuth() {
+    try {
+        return useAuth();
+    } catch {
+        return undefined;
+    }
+}
+
+type FullTimeWorkspaceState = {
+    updatedAt: number;
+    fileName?: string;
+    classes?: ClassRoster[];
+    requestEntries?: FullTimeRequestEntry[];
+    instructorAssignments?: FullTimeInstructorAssignments;
+};
 
 export function useRostersLogic() {
     const { selectedDay } = useDay();
-    const { accountType, isGuest, user } = useAuth();
+    const auth = useOptionalAuth();
+    const accountType = auth?.accountType ?? null;
+    const isGuest = auth?.isGuest ?? true;
+    const user = auth?.user ?? null;
+    const useNewSchema = auth?.capabilities !== undefined;
+    const isFullTimeView =
+        accountType === "full_time" ||
+        (useNewSchema && managesSwimming(auth?.capabilities));
+    const workspace = usePrivateWorkspace();
     const { access, sessionId } = useCurrentSession();
     const { currentTeam, currentTeamId } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
     const [activeTab, setActiveTab] = useState<"default" | "custom">("default");
+    const [showHandoffPanel, setShowHandoffPanel] = useState(false);
+    const [localUploadBusy, setLocalUploadBusy] = useState(false);
     const [fullTimeDayFilter, setFullTimeDayFilter] = useState("");
     const [fullTimeLevelFilter, setFullTimeLevelFilter] = useState("");
     const [fullTimeSearchQuery, setFullTimeSearchQuery] = useState("");
@@ -77,15 +150,32 @@ export function useRostersLogic() {
     >(emptyFullTimeRequestDraft);
     const [fullTimeUploadError, setFullTimeUploadError] = useState("");
     const [fullTimeUploading, setFullTimeUploading] = useState(false);
+    const [fullTimeReviewItems, setFullTimeReviewItems] = useState<EnrolmentReviewBannerItem[]>([]);
     const fullTimeUploadInputRef = useRef<HTMLInputElement | null>(null);
     const fullTimeTermKey = currentTerm?.key ?? "no-term";
-    const { students, setStudents, rosters, instructorOptions } = useRosterData(
+    const {
+        students,
+        setStudents,
+        rosters,
+        instructorOptions,
+        reviewItems,
+        setReviewItems,
+        serverClasses,
+        v2Instructors,
+        v2Access,
+    } = useRosterData(
         selectedDay ?? "",
         sessionId ?? undefined,
         isGuest,
     );
     const { customRosters, saveCustomRosters, updateCustomRosterLevel } =
-        useCustomRosters(selectedDay ?? "", students, sessionId ?? undefined);
+        useCustomRosters(
+            selectedDay ?? "",
+            students,
+            sessionId ?? undefined,
+            undefined,
+            useNewSchema ? { instructors: v2Instructors } : undefined,
+        );
     const customRosterGroups = useMemo(() => {
         const rosterByCode = new Map(
             rosters.map((roster) => [roster.code, roster]),
@@ -142,8 +232,27 @@ export function useRostersLogic() {
         setSearchQuery,
         filteredRosters,
     } = useRosterFilters(sortedRosterItems);
-    const canEditRosters = isGuest || access.mode === "owner" ||
-        access.allowRosterEdits;
+    const effectiveAccessMode = useNewSchema
+        ? (v2Access?.mode ?? (access.mode as string))
+        : access.mode;
+    const canEditRosters = useNewSchema
+        ? Boolean(
+            isGuest ||
+                effectiveAccessMode === "responsible" ||
+                effectiveAccessMode === "oversight" ||
+                effectiveAccessMode === "owner" ||
+                (effectiveAccessMode === "covering" &&
+                    (v2Access
+                        ? Boolean(v2Access.supervisorWindowEnd)
+                        : Boolean(
+                            access.allowRosterEdits ||
+                                auth?.workflowCapabilities?.supervisor,
+                        ))) ||
+                (effectiveAccessMode !== "linked" &&
+                    effectiveAccessMode !== "covering" &&
+                    access.allowRosterEdits),
+        )
+        : isGuest || access.mode === "owner" || Boolean(access.allowRosterEdits);
     const {
         handleClassLevelChange,
         handleSetAllToLevel,
@@ -165,11 +274,76 @@ export function useRostersLogic() {
         retryBlockedPrint,
     } = useRosterPrint();
     const emptyMessage = getEmptyMessage(students.length);
+
+    const resolveFullTimeWorkId = async (teamId: string) => {
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(teamId)) {
+            return teamId;
+        }
+        return sha256Hex(`full-time:${teamId}`);
+    };
+
+    const persistFullTimeToWorkspace = async (
+        teamId: string,
+        patch: Partial<FullTimeWorkspaceState>,
+    ) => {
+        if (!useNewSchema || workspace.isLocked) {
+            return;
+        }
+        try {
+            const workId = await resolveFullTimeWorkId(teamId);
+            const existing = await loadRostersFromWorkspace({
+                sessionId: workId,
+                workspace,
+            }) as (V2StoredRosterPayload & FullTimeWorkspaceState) | null;
+            await workspace.putRoster(workId, {
+                sessionId: workId,
+                updatedAt: Date.now(),
+                students: existing?.students ?? [],
+                fileName: patch.fileName ?? existing?.fileName ?? fullTimeRosterFileName,
+                classes: patch.classes ?? existing?.classes ?? fullTimeRosterClasses,
+                requestEntries:
+                    patch.requestEntries ?? existing?.requestEntries ?? fullTimeRequestEntries,
+                instructorAssignments:
+                    patch.instructorAssignments ??
+                    existing?.instructorAssignments ??
+                    fullTimeInstructorAssignments,
+            });
+        } catch {
+            // PrivateWorkspace persistence error is surfaced via storageFailureWarning.
+        }
+    };
+
+    // Load full-time rosters: PrivateWorkspace in new-schema mode, fullTimeStorage in legacy mode
     useEffect(() => {
-        if (accountType !== "full_time" || !currentTeamId) {
+        if (!isFullTimeView || !currentTeamId) {
             setFullTimeRosterClasses([]);
             setFullTimeRosterFileName("");
             return;
+        }
+        if (useNewSchema) {
+            if (workspace.isLocked) {
+                setFullTimeRosterClasses([]);
+                setFullTimeRosterFileName("");
+                return;
+            }
+            let active = true;
+            void resolveFullTimeWorkId(currentTeamId)
+                .then((workId) => loadRostersFromWorkspace({ sessionId: workId, workspace }))
+                .then((payload) => {
+                    if (!active) return;
+                    const ft = payload as (V2StoredRosterPayload & FullTimeWorkspaceState) | null;
+                    setFullTimeRosterClasses(ft?.classes ?? []);
+                    setFullTimeRosterFileName(ft?.fileName ?? "");
+                })
+                .catch(() => {
+                    if (active) {
+                        setFullTimeRosterClasses([]);
+                        setFullTimeRosterFileName("");
+                    }
+                });
+            return () => {
+                active = false;
+            };
         }
 
         try {
@@ -190,13 +364,38 @@ export function useRostersLogic() {
             setFullTimeRosterClasses([]);
             setFullTimeRosterFileName("");
         }
-    }, [accountType, currentTeamId]);
+    }, [currentTeamId, isFullTimeView, useNewSchema, workspace.isLocked, workspace.listRosterHandles, workspace.loadRoster]);
 
     useEffect(() => {
-        if (accountType !== "full_time" || !currentTeamId) {
+        if (!isFullTimeView || !currentTeamId) {
             setFullTimeInstructorAssignments({});
             setFullTimeRequestEntries([]);
             return;
+        }
+        if (useNewSchema) {
+            if (workspace.isLocked) {
+                setFullTimeInstructorAssignments({});
+                setFullTimeRequestEntries([]);
+                return;
+            }
+            let active = true;
+            void resolveFullTimeWorkId(currentTeamId)
+                .then((workId) => loadRostersFromWorkspace({ sessionId: workId, workspace }))
+                .then((payload) => {
+                    if (!active) return;
+                    const ft = payload as (V2StoredRosterPayload & FullTimeWorkspaceState) | null;
+                    setFullTimeInstructorAssignments(ft?.instructorAssignments ?? {});
+                    setFullTimeRequestEntries(ft?.requestEntries ?? []);
+                })
+                .catch(() => {
+                    if (active) {
+                        setFullTimeInstructorAssignments({});
+                        setFullTimeRequestEntries([]);
+                    }
+                });
+            return () => {
+                active = false;
+            };
         }
 
         setFullTimeInstructorAssignments(
@@ -205,7 +404,7 @@ export function useRostersLogic() {
         setFullTimeRequestEntries(
             loadFullTimeRequestEntries(currentTeamId, fullTimeTermKey),
         );
-    }, [accountType, currentTeamId, fullTimeTermKey]);
+    }, [currentTeamId, fullTimeTermKey, isFullTimeView, useNewSchema, workspace.isLocked, workspace.listRosterHandles, workspace.loadRoster]);
 
     const fullTimeRosterItems = useMemo(
         () => fullTimeRosterClasses.map(convertClassRosterToItem),
@@ -418,6 +617,62 @@ export function useRostersLogic() {
         setFullTimeUploadError("");
         setFullTimeUploading(true);
         try {
+            if (useNewSchema) {
+                const parsed = parseRosterCsvLocal(await file.text());
+                const matchedSessions = await sessionMatchApi.match({
+                    programId: SWIMMING,
+                    season: currentTerm?.season,
+                    year: currentTerm?.year,
+                });
+                const candidates = matchLocalCsvToSessions(
+                    parsed.candidates,
+                    matchedSessions.sessions ?? [],
+                );
+                const collectedReviews: EnrolmentReviewBannerItem[] = [];
+                const sessionById = new Map(
+                    (matchedSessions.sessions ?? []).map((s) => [s.id, s]),
+                );
+                for (const candidate of candidates) {
+                    const matchedId = candidate.matchedSession?.id;
+                    if (!matchedId) continue;
+                    const candidateRosters =
+                        parsed.rostersByCandidateKey[candidate.sessionKey] ?? [];
+                    const serverMeta = sessionById.get(matchedId);
+                    const reg = await registerRostersInWorkspace({
+                        sessionId: matchedId,
+                        rosters: candidateRosters,
+                        serverClasses: (serverMeta?.classes ?? []).map((c) => ({
+                            id: c.id,
+                            code: c.code,
+                            level: c.level,
+                            start_time: c.start_time,
+                            end_time: c.end_time,
+                        })),
+                        workspace,
+                    });
+                    collectedReviews.push(...reg.reviewItems);
+                }
+                const classes = parsed.rosters.map((roster) => ({
+                    ...roster,
+                    instructor: "",
+                    students: roster.students.map((student) => ({
+                        ...student,
+                        instructor: "",
+                    })),
+                }));
+                setFullTimeReviewItems(collectedReviews);
+                setFullTimeRosterClasses(classes);
+                setFullTimeRosterFileName(file.name);
+                await persistFullTimeToWorkspace(currentTeamId, {
+                    fileName: file.name,
+                    classes,
+                });
+                setFullTimeDayFilter("");
+                setFullTimeLevelFilter("");
+                setFullTimeSearchQuery("");
+                return;
+            }
+
             const analyzed = await fetchCsvAnalyze(
                 file,
                 currentTerm
@@ -438,7 +693,10 @@ export function useRostersLogic() {
                     instructor: "",
                 })),
             }));
-            await trackMatchedSessionRosters(analyzed.candidates ?? [], analyzed.rostersByCandidateKey ?? {});
+            await trackMatchedSessionRosters(
+                analyzed.candidates ?? [],
+                analyzed.rostersByCandidateKey ?? {},
+            );
             setFullTimeRosterClasses(classes);
             setFullTimeRosterFileName(file.name);
             saveStoredFullTimeRosters(currentTeamId, file.name, classes);
@@ -454,6 +712,97 @@ export function useRostersLogic() {
             );
         } finally {
             setFullTimeUploading(false);
+        }
+    };
+
+    const handleLocalRosterUpload = async (file: File | null) => {
+        if (!file || !sessionId || !useNewSchema) {
+            return;
+        }
+        setLocalUploadBusy(true);
+        try {
+            const parsed = parseRosterCsvLocal(await file.text(), {
+                fallbackDay: selectedDay ?? undefined,
+            });
+            const reg = await registerRostersInWorkspace({
+                sessionId,
+                rosters: parsed.rosters,
+                serverClasses,
+                workspace,
+            });
+            setStudents(reg.students);
+            setReviewItems(reg.reviewItems);
+            showAppNotice(
+                `Loaded ${reg.students.length} swimmers locally into your private workspace.`,
+                "success",
+            );
+        } catch (error) {
+            showAppNotice(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to import roster CSV.",
+                "error",
+            );
+        } finally {
+            setLocalUploadBusy(false);
+        }
+    };
+
+    const handleHandoffClaimed = (payload: HandoffPayload) => {
+        const claimedStudents = handoffClassesToStudents(
+            payload.classes,
+            selectedDay ?? "",
+        );
+        if (claimedStudents.length > 0) {
+            setStudents(claimedStudents);
+        }
+    };
+
+    const dismissReviewItem = (matchKey: string) => {
+        setReviewItems((current) =>
+            current.filter((item) => item.matchKey !== matchKey)
+        );
+        setFullTimeReviewItems((current) =>
+            current.filter((item) => item.matchKey !== matchKey)
+        );
+    };
+
+    const saveFtRequests = (next: FullTimeRequestEntry[]) => {
+        if (!currentTeamId) return;
+        if (useNewSchema) {
+            void persistFullTimeToWorkspace(currentTeamId, {
+                requestEntries: next,
+            });
+        } else {
+            saveFullTimeRequestEntries(currentTeamId, fullTimeTermKey, next);
+        }
+    };
+
+    const saveFtRosters = (next: ClassRoster[]) => {
+        if (!currentTeamId) return;
+        if (useNewSchema) {
+            void persistFullTimeToWorkspace(currentTeamId, { classes: next });
+        } else {
+            saveStoredFullTimeRosters(
+                currentTeamId,
+                fullTimeRosterFileName,
+                next,
+            );
+        }
+    };
+
+    const saveFtInstructors = (next: FullTimeInstructorAssignments) => {
+        if (!currentTeamId) return;
+        if (useNewSchema) {
+            void persistFullTimeToWorkspace(currentTeamId, {
+                instructorAssignments: next,
+            });
+        } else {
+            saveFullTimeInstructorAssignments(
+                currentTeamId,
+                fullTimeTermKey,
+                next,
+            );
         }
     };
 
@@ -480,11 +829,7 @@ export function useRostersLogic() {
                     })),
                 };
             });
-            saveStoredFullTimeRosters(
-                currentTeamId,
-                fullTimeRosterFileName,
-                next,
-            );
+            saveFtRosters(next);
             return next;
         });
     };
@@ -509,11 +854,7 @@ export function useRostersLogic() {
                     instructor: "",
                 })),
             }));
-            saveStoredFullTimeRosters(
-                currentTeamId,
-                fullTimeRosterFileName,
-                next,
-            );
+            saveFtRosters(next);
             return next;
         });
     };
@@ -537,11 +878,7 @@ export function useRostersLogic() {
                 ...current,
                 [day]: nextDayAssignments,
             };
-            saveFullTimeInstructorAssignments(
-                currentTeamId,
-                fullTimeTermKey,
-                next,
-            );
+            saveFtInstructors(next);
             return next;
         });
     };
@@ -576,33 +913,43 @@ export function useRostersLogic() {
         index: number,
     ) => {
         updateFullTimeInstructorAssignments(day, period, (current) => {
-            const next = current.filter((_, currentIndex) =>
-                currentIndex !== index
-            );
-            return next.length > 0 ? next : [""];
+            if (current.length <= 1) {
+                return [""];
+            }
+            return current.filter((_, itemIndex) => itemIndex !== index);
         });
     };
 
-    const handleFullTimeRequestDraftChange = (
-        field: keyof FullTimeRequestDraft,
-        value: string,
+    const handleFullTimeRequestDraftChange = <
+        K extends keyof FullTimeRequestDraft,
+    >(
+        field: K,
+        value: FullTimeRequestDraft[K],
     ) => {
-        setFullTimeRequestDraft((current) => ({
-            ...current,
-            [field]: value,
-        }));
+        setFullTimeRequestDraft((current) => ({ ...current, [field]: value }));
     };
 
     const handleAddFullTimeRequest = () => {
         if (!currentTeamId) {
             return;
         }
-        const nextEntry = {
+        const firstName = fullTimeRequestDraft.firstName.trim();
+        const lastName = fullTimeRequestDraft.lastName.trim();
+        const phone = fullTimeRequestDraft.phone.trim();
+        const instructor = fullTimeRequestDraft.instructor.trim();
+        if (!firstName || !lastName || !phone || !instructor) {
+            showAppNotice(
+                "Enter first name, last name, phone number, and requested instructor.",
+                "error",
+            );
+            return;
+        }
+        const entry: FullTimeRequestEntry = {
             id: createRequestId(),
-            firstName: fullTimeRequestDraft.firstName.trim(),
-            lastName: fullTimeRequestDraft.lastName.trim(),
-            phone: fullTimeRequestDraft.phone.trim(),
-            instructor: fullTimeRequestDraft.instructor.trim(),
+            firstName,
+            lastName,
+            phone,
+            instructor,
             accommodated: false,
             reason: "",
             reasonNote: "",
@@ -614,22 +961,10 @@ export function useRostersLogic() {
             matchedRequestCount: 0,
             requiresManualReview: false,
             manualReviewNote: "",
-        } satisfies FullTimeRequestEntry;
-
-        if (
-            !nextEntry.firstName || !nextEntry.lastName || !nextEntry.phone ||
-            !nextEntry.instructor
-        ) {
-            showAppNotice(
-                "Enter first name, last name, phone number, and instructor before adding a request.",
-                "error",
-            );
-            return;
-        }
-
+        };
         setFullTimeRequestEntries((current) => {
-            const next = [...current, nextEntry];
-            saveFullTimeRequestEntries(currentTeamId, fullTimeTermKey, next);
+            const next = [...current, entry];
+            saveFtRequests(next);
             return next;
         });
         setFullTimeRequestDraft(emptyFullTimeRequestDraft);
@@ -675,7 +1010,7 @@ export function useRostersLogic() {
                     [field]: value,
                 };
             });
-            saveFullTimeRequestEntries(currentTeamId, fullTimeTermKey, next);
+            saveFtRequests(next);
             return next;
         });
     };
@@ -686,7 +1021,7 @@ export function useRostersLogic() {
         }
         setFullTimeRequestEntries((current) => {
             const next = current.filter((entry) => entry.id !== id);
-            saveFullTimeRequestEntries(currentTeamId, fullTimeTermKey, next);
+            saveFtRequests(next);
             return next;
         });
     };
@@ -728,11 +1063,7 @@ export function useRostersLogic() {
 
             setFullTimeRequestEntries((current) => {
                 const next = [...current, ...imported];
-                saveFullTimeRequestEntries(
-                    currentTeamId,
-                    fullTimeTermKey,
-                    next,
-                );
+                saveFtRequests(next);
                 return next;
             });
         } catch (error) {
@@ -755,16 +1086,8 @@ export function useRostersLogic() {
         );
         setFullTimeRequestEntries(next.entries);
         setFullTimeRosterClasses(next.rosters);
-        saveFullTimeRequestEntries(
-            currentTeamId,
-            fullTimeTermKey,
-            next.entries,
-        );
-        saveStoredFullTimeRosters(
-            currentTeamId,
-            fullTimeRosterFileName,
-            next.rosters,
-        );
+        saveFtRequests(next.entries);
+        saveFtRosters(next.rosters);
     };
 
     const handleReattemptFullTimeRequestAssignment = (id: string) => {
@@ -798,12 +1121,8 @@ export function useRostersLogic() {
 
         setFullTimeRequestEntries(nextEntries);
         setFullTimeRosterClasses(nextRosters);
-        saveFullTimeRequestEntries(currentTeamId, fullTimeTermKey, nextEntries);
-        saveStoredFullTimeRosters(
-            currentTeamId,
-            fullTimeRosterFileName,
-            nextRosters,
-        );
+        saveFtRequests(nextEntries);
+        saveFtRosters(nextRosters);
     };
 
     const handleMarkFullTimeRequestsConflicting = (requestIds: string[]) => {
@@ -823,14 +1142,54 @@ export function useRostersLogic() {
                     reasonNote: "",
                 };
             });
-            saveFullTimeRequestEntries(currentTeamId, fullTimeTermKey, next);
+            saveFtRequests(next);
             return next;
         });
     };
 
-    if (accountType === "full_time") {
+    const handoffClasses = useMemo(() => {
+        const byClass = new Map<
+            string,
+            {
+                class_id: string;
+                code: string;
+                level: string;
+                time: string;
+                students: Array<{
+                    enrolment_id?: string;
+                    name: string;
+                    level: string;
+                    waitlist?: boolean;
+                }>;
+            }
+        >();
+        for (const s of students as V2RosterStudent[]) {
+            if (!s.class_id) continue;
+            const existing = byClass.get(s.class_id) ?? {
+                class_id: s.class_id,
+                code: s.code,
+                level: s.level || s.service_name,
+                time: s.time,
+                students: [],
+            };
+            existing.students.push({
+                enrolment_id: s.enrolment_id,
+                name: s.name,
+                level: s.level || s.service_name,
+                waitlist: s.waitlist,
+            });
+            byClass.set(s.class_id, existing);
+        }
+        return Array.from(byClass.values());
+    }, [students]);
+
+    if (isFullTimeView) {
         return {
             view: "fullTime" as const,
+            useNewSchema,
+            workspace,
+            enrolmentReviewItems: fullTimeReviewItems,
+            dismissReviewItem,
             fullTimeUploadInputRef,
             handleFullTimeRosterUpload,
             fullTimeViewTab,
@@ -897,6 +1256,18 @@ export function useRostersLogic() {
 
     return {
         view: "partTime" as const,
+        useNewSchema,
+        workspace,
+        selectedDay: selectedDay ?? "",
+        sessionId: sessionId ?? "",
+        enrolmentReviewItems: reviewItems,
+        dismissReviewItem,
+        showHandoffPanel,
+        setShowHandoffPanel,
+        handoffClasses,
+        handleHandoffClaimed,
+        handleLocalRosterUpload,
+        localUploadBusy,
         activeTab,
         setActiveTab,
         blockedPrintJob,
@@ -924,5 +1295,4 @@ export function useRostersLogic() {
         saveStates,
         retrySave,
     };
-
 }

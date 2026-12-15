@@ -7,6 +7,7 @@ import { showAppNotice } from "../../../../lib/browser/appNotice";
 import type { CustomRoster } from "../../../../types/app";
 
 import type { RosterGroup } from "../types";
+import { isValidCustomRosterLabel } from "../v2RosterSync";
 
 export type CustomRostersPanelProps = {
     rosters: RosterGroup[];
@@ -87,9 +88,10 @@ export function useCustomRostersPanelLogic({
     }, [rosterByCode]);
 
     useEffect(() => {
-        setSelectedStudentIds((current) =>
-            current.filter((id) => availableStudentIds.has(id))
-        );
+        setSelectedStudentIds((current) => {
+            const next = current.filter((id) => availableStudentIds.has(id));
+            return next.length === current.length ? current : next;
+        });
     }, [availableStudentIds]);
 
     const handleToggleSourceCode = (code: string) => {
@@ -145,6 +147,10 @@ export function useCustomRostersPanelLogic({
             showAppNotice("Please select a level for the new class.", "error");
             return;
         }
+        if (!isValidCustomRosterLabel(newLevel)) {
+            showAppNotice("Enter a valid custom roster name containing letters or numbers.", "error");
+            return;
+        }
         if (selectedSourceCodes.length === 0) {
             showAppNotice("Please choose at least one source class.", "error");
             return;
@@ -157,13 +163,23 @@ export function useCustomRostersPanelLogic({
         const next = editingRosterId
             ? customRosters.map((roster) =>
                 roster.id === editingRosterId
-                    ? {
-                        ...roster,
-                        serviceName: newLevel,
-                        instructor: newInstructor || undefined,
-                        sourceCodes: selectedSourceCodes,
-                        studentIds: selectedStudentIds,
-                    }
+                    ? (() => {
+                        const rest = { ...roster } as CustomRoster & {
+                            class_ids?: unknown;
+                            enrolment_ids?: unknown;
+                            session_instructor_id?: unknown;
+                        };
+                        delete rest.class_ids;
+                        delete rest.enrolment_ids;
+                        delete rest.session_instructor_id;
+                        return {
+                            ...rest,
+                            serviceName: newLevel,
+                            instructor: newInstructor || undefined,
+                            sourceCodes: selectedSourceCodes,
+                            studentIds: selectedStudentIds,
+                        };
+                    })()
                     : roster
             )
             : [
