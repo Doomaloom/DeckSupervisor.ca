@@ -247,6 +247,19 @@ export default function HandoffPanel({
         [classes],
     );
 
+    // Project an explicit allowlist even if callers supply richer objects.
+    const previewClasses = selectedClassIds.map((id) => classById.get(id))
+        .filter((cls): cls is HandoffRosterClass => Boolean(cls))
+        .map((cls) => ({
+            class_id: cls.class_id, code: cls.code, level: cls.level,
+            ...(cls.time ? { time: cls.time } : {}),
+            ...(cls.day ? { day: cls.day } : {}),
+            students: cls.students.filter((student) => !student.waitlist).map((student) => ({
+                ...(student.enrolment_id ? { enrolment_id: student.enrolment_id } : {}),
+                name: student.name, level: student.level,
+            })),
+        }));
+
     const toggleClass = (classId: string) => {
         setSelectedClassIds((prev) =>
             prev.includes(classId)
@@ -293,9 +306,11 @@ export default function HandoffPanel({
             setError("Select at least one class to include in the handoff.");
             return;
         }
-        const selectedClasses = selectedClassIds
-            .map((id) => classById.get(id))
-            .filter((cls): cls is HandoffRosterClass => Boolean(cls));
+        const selectedClasses = previewClasses;
+        if (selectedClasses.length !== selectedClassIds.length) {
+            setError("The selected classes changed. Review the handoff again.");
+            return;
+        }
         if (selectedClasses.length === 0) {
             setError("Selected classes were not found in the current session.");
             return;
@@ -542,6 +557,18 @@ export default function HandoffPanel({
                         )}
                     </div>
 
+                    {previewClasses.length > 0 && (
+                        <div aria-label="Handoff preview" className="rounded-lg border border-secondary/20 p-3 text-sm">
+                            <p className="font-semibold">Fields to share</p>
+                            <p>Payload version: 1 · Session ID: {sessionId}</p>
+                            {previewClasses.map((cls) => (
+                                <div key={cls.class_id} className="mt-2">
+                                    <p>Class ID: {cls.class_id} · Code: {cls.code} · Level: {cls.level}{cls.time && ` · Time: ${cls.time}`}{cls.day && ` · Day: ${cls.day}`}</p>
+                                    <ul>{cls.students.map((student, index) => <li key={student.enrolment_id ?? index}>{student.name} · {student.level}{student.enrolment_id && ` · Enrolment ID: ${student.enrolment_id}`}</li>)}</ul>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     <button
                         type="button"
                         className="rounded-xl bg-secondary px-4 py-2 text-sm font-semibold text-accent disabled:opacity-50"
