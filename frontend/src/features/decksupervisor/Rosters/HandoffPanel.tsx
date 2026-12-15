@@ -29,6 +29,8 @@ export type HandoffPanelProps = {
     sessionId: string;
     classes: HandoffRosterClass[];
     defaultDay?: string;
+    claimOnly?: boolean;
+    allowedClassIds?: string[];
     onClaimedRoster?: (payload: HandoffPayload) => void;
 };
 
@@ -166,6 +168,8 @@ export default function HandoffPanel({
     sessionId,
     classes,
     onClaimedRoster,
+    claimOnly = false,
+    allowedClassIds,
 }: HandoffPanelProps) {
     const workspace = usePrivateWorkspace();
     const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
@@ -247,6 +251,19 @@ export default function HandoffPanel({
         [classes],
     );
 
+    // Project an explicit allowlist even if callers supply richer objects.
+    const previewClasses = selectedClassIds.map((id) => classById.get(id))
+        .filter((cls): cls is HandoffRosterClass => Boolean(cls))
+        .map((cls) => ({
+            class_id: cls.class_id, code: cls.code, level: cls.level,
+            ...(cls.time ? { time: cls.time } : {}),
+            ...(cls.day ? { day: cls.day } : {}),
+            students: cls.students.filter((student) => !student.waitlist).map((student) => ({
+                ...(student.enrolment_id ? { enrolment_id: student.enrolment_id } : {}),
+                name: student.name, level: student.level,
+            })),
+        }));
+
     const toggleClass = (classId: string) => {
         setSelectedClassIds((prev) =>
             prev.includes(classId)
@@ -293,9 +310,11 @@ export default function HandoffPanel({
             setError("Select at least one class to include in the handoff.");
             return;
         }
-        const selectedClasses = selectedClassIds
-            .map((id) => classById.get(id))
-            .filter((cls): cls is HandoffRosterClass => Boolean(cls));
+        const selectedClasses = previewClasses;
+        if (selectedClasses.length !== selectedClassIds.length) {
+            setError("The selected classes changed. Review the handoff again.");
+            return;
+        }
         if (selectedClasses.length === 0) {
             setError("Selected classes were not found in the current session.");
             return;
@@ -392,6 +411,9 @@ export default function HandoffPanel({
             );
             if (!isCurrent()) return;
             const targetSessionId = payload.session_id || sessionId;
+            if (claimOnly && (targetSessionId !== sessionId || payload.classes.some(cls => !allowedClassIds?.includes(cls.class_id)))) {
+                throw new Error('This handoff does not match your assigned classes. Request a new handoff.');
+            }
             const claimedStudents = handoffClassesToStudents(
                 payload.classes,
                 "",
@@ -464,7 +486,7 @@ export default function HandoffPanel({
             ) : null}
 
             <div className="mt-5 grid gap-6 lg:grid-cols-2">
-                <div className="flex flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
+                {!claimOnly && <div className="flex flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
                     <h4 className="text-sm font-semibold uppercase tracking-wide text-secondary/80">
                         Prepare Handoff (Sender)
                     </h4>
@@ -542,6 +564,18 @@ export default function HandoffPanel({
                         )}
                     </div>
 
+                    {previewClasses.length > 0 && (
+                        <div aria-label="Handoff preview" className="rounded-lg border border-secondary/20 p-3 text-sm">
+                            <p className="font-semibold">Fields to share</p>
+                            <p>Payload version: 1 · Session ID: {sessionId}</p>
+                            {previewClasses.map((cls) => (
+                                <div key={cls.class_id} className="mt-2">
+                                    <p>Class ID: {cls.class_id} · Code: {cls.code} · Level: {cls.level}{cls.time && ` · Time: ${cls.time}`}{cls.day && ` · Day: ${cls.day}`}</p>
+                                    <ul>{cls.students.map((student, index) => <li key={student.enrolment_id ?? index}>{student.name} · {student.level}{student.enrolment_id && ` · Enrolment ID: ${student.enrolment_id}`}</li>)}</ul>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     <button
                         type="button"
                         className="rounded-xl bg-secondary px-4 py-2 text-sm font-semibold text-accent disabled:opacity-50"
@@ -577,7 +611,7 @@ export default function HandoffPanel({
                             </div>
                         </div>
                     ) : null}
-                </div>
+                </div>}
 
                 <div className="flex flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
                     <h4 className="text-sm font-semibold uppercase tracking-wide text-secondary/80">

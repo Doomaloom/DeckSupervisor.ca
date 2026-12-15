@@ -413,14 +413,49 @@ describe("beforeunload and route blocking", () => {
 });
 
 describe("unmount and switching with a dirty draft", () => {
-    // characterization: current behaviour, see report
-    it("unmounting before the 100 ms timer fires drops the edit: no flush, no PUT", async () => {
+    it("flushes a pending edit on unmount to its original class", async () => {
         const view1 = mount();
         await ready();
         await edit({ duration: 10 });
         await tick(50);
         view1.unmount();
         await tick(5000);
+        expect(puts()).toHaveLength(1);
+        expect(puts()[0].url).toContain("/classes/c1/");
+        expect(JSON.parse(String(puts()[0].init?.body)).rows[0].duration).toBe(10);
+    });
+
+    it("flushes a later edit after an in-flight save using its returned revision", async () => {
+        const view1 = mount();
+        await flush();
+        await respond(0, json({ ...planBody("c1"), revision: 1 }));
+        await edit({ duration: 10 });
+        await tick(100);
+        await edit({ duration: 15 });
+        view1.unmount();
+        await respond(1, json({ plan: { ...planBody("c1").plan, revision: 2 } }));
+        expect(puts()).toHaveLength(2);
+        expect(JSON.parse(String(puts()[1].init?.body)).rows[0].duration).toBe(15);
+        expect((puts()[1].init?.headers as Record<string, string>)["X-Lesson-Plan-Revision"]).toBe("2");
+    });
+
+    it("does not flush an old account draft after the storage identity changes", async () => {
+        const view1 = mount();
+        await ready();
+        await edit({ duration: 10 });
+        setStorageScope("different-account");
+        view1.unmount();
+        await tick(500);
+        expect(puts()).toHaveLength(0);
+    });
+
+    it("does not flush when the user explicitly discards", async () => {
+        mount();
+        await ready();
+        await edit({ duration: 10 });
+        vi.spyOn(window, "confirm").mockReturnValue(true);
+        await act(async () => { await router.navigate("/away"); });
+        await tick(500);
         expect(puts()).toHaveLength(0);
     });
 
@@ -446,8 +481,7 @@ describe("unmount and switching with a dirty draft", () => {
         expect(logic.error).toBe("");
     });
 
-    // characterization: current behaviour, see report
-    it("changing the class with a dirty draft and no remount drops the pending save, discards the draft and loads the other class", async () => {
+    it("flushes a pending edit to the old class when switching classes", async () => {
         mount(false);
         await ready();
         await edit({ duration: 10 });
@@ -455,10 +489,11 @@ describe("unmount and switching with a dirty draft", () => {
         act(() => setProps({ ...base, classId: "c2" }));
         await flush();
         expect(gets()[1].url).toBe("/api/instructor/sessions/s1/classes/c2/plans/2026-10-05");
-        await respond(1, json(planBody("c2", [{ ...row, activity: "Other class", duration: 25 }])));
+        await respond(calls.indexOf(gets()[1]), json(planBody("c2", [{ ...row, activity: "Other class", duration: 25 }])));
         expect(logic.rows[0].activity).toBe("Other class");
         await tick(5000);
-        expect(puts()).toHaveLength(0);
+        expect(puts()).toHaveLength(1);
+        expect(puts()[0].url).toContain("/classes/c1/");
     });
 
     it("ignores an old class save that settles after switching classes", async () => {

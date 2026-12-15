@@ -30,19 +30,20 @@ export function useSchematicSchedule(selectedDay: string | null, enabled = true)
         StoredCourseLayout | null
     >(null);
     useEffect(() => {
-        setStudents(getStudentsForDay(selectedDay ?? "", sessionId));
-    }, [selectedDay, sessionId]);
+        setStudents(enabled ? getStudentsForDay(selectedDay ?? "", sessionId) : []);
+    }, [selectedDay, sessionId, enabled]);
 
     useEffect(() => {
+        if (!enabled) return;
         return onStudentsUpdated((day) => {
             if (day === selectedDay) {
                 setStudents(getStudentsForDay(selectedDay ?? "", sessionId));
             }
         });
-    }, [selectedDay, sessionId]);
+    }, [selectedDay, sessionId, enabled]);
 
     useEffect(() => {
-        if (!sessionId) {
+        if (!enabled || !sessionId) {
             setExtractedClasses([]);
             return () => { };
         }
@@ -56,7 +57,7 @@ export function useSchematicSchedule(selectedDay: string | null, enabled = true)
                 load();
             }
         });
-    }, [sessionId]);
+    }, [sessionId, enabled]);
 
     const extractedStudentCountByCode = useMemo(() => {
         const counts = new Map<string, number>();
@@ -183,7 +184,7 @@ export function useSchematicSchedule(selectedDay: string | null, enabled = true)
         };
     }, [access.mode, currentSession, generation, sessionId, enabled]);
 
-    const storedLayout = access.mode === "guest"
+    const storedLayout = !enabled ? null : access.mode === "guest"
         ? getScheduleForDay(selectedDay ?? "")
         : remoteSchedule;
     const {

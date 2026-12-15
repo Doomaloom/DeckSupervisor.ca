@@ -90,7 +90,7 @@ describe("unmount during autosave", () => {
         view.unmount();
     });
 
-    it("unmounting before the 100 ms timer fires sends no save and leaves the flag clean", async () => {
+    it("unmounting before the timer saves once in the original scope and leaves the flag clean", async () => {
         const view = mount();
         await settle();
         await act(async () => logic.edit(0, { duration: 10 }));
@@ -98,7 +98,8 @@ describe("unmount during autosave", () => {
         act(() => setShow(false));
         expect(store.getState().dirty.instructorDraft).toBe(false);
         await tick(5000);
-        expect(puts()).toHaveLength(0);
+        expect(puts()).toHaveLength(1);
+        expect(puts()[0]).toMatchObject({ path: PLAN_URL, body: { rows: [expect.objectContaining({ duration: 10 })] } });
         expect(vi.getTimerCount()).toBe(0);
         view.unmount();
     });

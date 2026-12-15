@@ -1,11 +1,14 @@
 import { ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
 import { type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { usePrivateWorkspace } from "../../../../app/PrivateWorkspaceContext";
+import { ContextualHelp } from "../../../../shared/tutorials/ContextualHelp";
 import { Card, PageShell } from "../../../../general-components";
 import { sessionLabel } from "../../session/useInstructorClasses";
 import { useInstructorWorkspaceLogic } from "./InstructorWorkspace.logic";
 
 export function InstructorWorkspace(props: { children: ReactNode }) {
+    const workspace = usePrivateWorkspace();
     const viewModel = useInstructorWorkspaceLogic(props);
     const {
         state,
@@ -198,6 +201,9 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                     "Discard unsaved lesson plan changes and log out?",
                                 )
                             ) return;
+                            if (workspace.prepareSignOut().pendingEditsRetained && !window.confirm(
+                                "Signing out clears locally stored names. Pending edits remain encrypted for up to 24 hours and must be reviewed before saving. Continue?",
+                            )) return;
                             setMenuOpen(false);
                             await signOut();
                             navigate("/sign-in");
@@ -211,6 +217,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                 key={location.pathname === "/instructor/coverage" ? user!.id : `${user!.id}:${state.accessRevision}`}
                 className="min-w-0 flex-1 p-4 md:overflow-y-auto md:p-8"
             >
+                <ContextualHelp key={user!.id} path={location.pathname} />
                 {location.pathname !== "/instructor" &&
                     location.pathname !== "/instructor/activity-library" &&
                     location.pathname !== "/instructor/coverage" &&

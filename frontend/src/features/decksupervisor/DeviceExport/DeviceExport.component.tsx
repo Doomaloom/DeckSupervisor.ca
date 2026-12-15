@@ -1,11 +1,14 @@
 import { EmptyState, PageShell } from "../../../general-components";
+import { PrivateExport } from "./PrivateExport";
 import { ExportSession } from "./ExportSession/ExportSession.component";
+import { useAuth } from "../../../app/AuthContext";
 
 import { Link } from "react-router-dom";
 
 import { useDeviceExportLogic } from "./DeviceExport.logic";
 export default function DeviceExportPage() {
     const viewModel = useDeviceExportLogic();
+    const { capabilities, loading } = useAuth();
     if (viewModel.view === "loading") {
         return <p role="status">Loading selected session…</p>;
     }
@@ -27,16 +30,8 @@ export default function DeviceExportPage() {
             </PageShell>
         );
     }
-    const { scope, sessionId, session, isGuest, generation, userId } = viewModel;
-    return (
-        <ExportSession
-            key={`${generation}:${scope}:${sessionId}`}
-            session={session}
-            isGuest={isGuest}
-            scope={scope}
-            generation={generation}
-            userId={userId}
-        />
-    );
+    if (!loading && capabilities === undefined) {
+        return <ExportSession key={`${viewModel.generation}:${viewModel.scope}:${viewModel.sessionId}`} session={viewModel.session} isGuest={viewModel.isGuest} scope={viewModel.scope} generation={viewModel.generation} userId={viewModel.userId} />;
+    }
+    return <PrivateExport key={`${viewModel.generation}:${viewModel.scope}:${viewModel.sessionId}`} sessionId={viewModel.sessionId} />;
 }
-

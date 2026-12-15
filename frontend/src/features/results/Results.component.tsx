@@ -1,14 +1,14 @@
 import {acceptedProgress} from './progress';
 import {errorMessage,OutcomeRefused} from './resultsErrors';
 import {resultsByClass} from './resultsByClass';
-import {UncertainResultWrite} from './uncertainWrite';
+import {UncertainResultWrite,receiptsMatch} from './uncertainWrite';
 import {usePhone} from './usePhone';
 import type {PrintFor,ClassView} from './resultsTypes';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Card,PageShell,ActionButton,Notice,Select} from '../../general-components';
 import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
 import {useAuth} from '../../app/AuthContext';
-import {usePrivateWorkspace} from '../../app/PrivateWorkspaceContext';
+import {registerWorkspaceClass,usePrivateWorkspace} from '../../app/PrivateWorkspaceContext';
 import type {RecordHandle} from '../../platform/private-workspace';
 import * as api from '../../lib/api/results';
 import {getScopedKey} from '../../lib/storage/storageScope';
@@ -61,25 +61,38 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  const guardRef=useRef<ResultsReadGuard|null>(null);if(!guardRef.current)guardRef.current=new ResultsReadGuard({supervisor,sessionId:session.id},ownClassIds);
  const guard=guardRef.current;guard.configure({supervisor,sessionId:session.id},ownClassIds);
  const privateEpoch=useRef(0);const uncertainWrite=useRef(new UncertainResultWrite());
- const pendingHandle=useRef<RecordHandle|null>(null);
+ const pendingHandle=useRef<RecordHandle|null>(null),sending=useRef(false);
  const [review,setReview]=useState<{handle:RecordHandle;operations:api.ResultOperation[]}|null>(null);
  async function protectedSend(operations:api.ResultOperation[]){
-  if(!pendingHandle.current)pendingHandle.current=await workspace.putPendingEdit({workId:session.id,editId:crypto.randomUUID(),revision:1,value:{kind:'results',operations}});
-  const response=await uncertainWrite.current.send(operations,ops=>api.submitResults(session.id,ops));
-  if(response.receipts.length===operations.length&&response.receipts.every(r=>['accepted','already_accepted','pending_review'].includes(r.status))){await workspace.discardRecord(pendingHandle.current);pendingHandle.current=null;}
+  if(sending.current)throw new Error('Another save is in progress. Try again.');
+  sending.current=true;
+  try{
+  const classId=operations[0]?.classId;
+  if(!classId||operations.some(op=>op.classId!==classId||op.sessionId!==session.id)||!guard.admits(classId)||!registryRef.current?.courses.some(c=>c.classId===classId))throw new Error('The class is no longer available.');
+  if(!pendingHandle.current){registerWorkspaceClass(session.id,classId);pendingHandle.current=await workspace.putPendingEdit({workId:classId,editId:crypto.randomUUID(),revision:1,value:{kind:'results',operations}});}
+  let response:{receipts:api.ResultReceipt[]};
+  try{response=await uncertainWrite.current.send(operations,ops=>api.submitResults(session.id,ops));}
+  catch(error){if(error instanceof api.ResultRequestError&&error.status>=400&&error.status<500)pendingHandle.current=null;throw error;}
+  if(!receiptsMatch(operations,response.receipts))throw new Error('The save response was incomplete. Review the pending edit before retrying.');
+  const handle=pendingHandle.current;
+  if(response.receipts.every(r=>['accepted','already_accepted','pending_review'].includes(r.status)))await workspace.discardRecord(handle);
+  pendingHandle.current=null;
   return response;
+  }finally{sending.current=false;}
  }
  async function reviewPending(handle:RecordHandle){
+  if(!guard.admits(handle.workId)||!registryRef.current?.courses.some(c=>c.classId===handle.workId))throw new Error('The class is no longer available.');
+  registerWorkspaceClass(session.id,handle.workId);
   const saved=await workspace.loadRoster<{kind?:string;operations?:api.ResultOperation[]}>(handle);
-  if(saved.kind!=='results'||!Array.isArray(saved.operations)||!saved.operations.length||saved.operations.some(o=>o.sessionId!==session.id||!registryRef.current?.courses.some(c=>c.classId===o.classId&&c.swimmers.some(s=>s.enrollmentId===o.enrollmentId))))throw new Error('This pending edit is no longer available for the current classes.');
+  if(saved.kind!=='results'||!Array.isArray(saved.operations)||!saved.operations.length||saved.operations.some(o=>o.classId!==handle.workId||o.sessionId!==session.id||!guard.admits(o.classId)||!registryRef.current?.courses.some(c=>c.classId===o.classId&&c.swimmers.some(s=>s.enrollmentId===o.enrollmentId))))throw new Error('This pending edit is no longer available for the current classes.');
   setReview({handle,operations:saved.operations});
  }
  async function saveReviewed(){
   if(!review)return;
   if(review.operations.some(o=>!guard.admits(o.classId)||!registryRef.current?.courses.some(c=>c.classId===o.classId&&c.swimmers.some(s=>s.enrollmentId===o.enrollmentId))))throw new Error('Access to this pending edit has changed.');
   const response=await api.submitResults(session.id,review.operations);
-  if(response.receipts.length!==review.operations.length||response.receipts.some(r=>!['accepted','already_accepted','pending_review'].includes(r.status)))throw new Error('Some edits were not accepted. Review current results before retrying.');
-  await workspace.discardRecord(review.handle);setReview(null);pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();
+  if(!receiptsMatch(review.operations,response.receipts)||response.receipts.some(r=>!['accepted','already_accepted','pending_review'].includes(r.status)))throw new Error('Some edits were not accepted. Review current results before retrying.');
+  await workspace.discardRecord(review.handle);setReview(null);if(pendingHandle.current?.id===review.handle.id){pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();}
  }
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
  function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
@@ -133,7 +146,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   for(const c of registry.courses)for(const s of c.swimmers){if(s.active===false)continue;const level=levelFor(s.enrollmentId),mine=byEnrollment.get(s.enrollmentId);if(level&&mine&&(currentCardTicks(mine,level,V,{classId:c.classId,enrollmentId:s.enrollmentId}).size>0||hasOutcome(outcomeOf(mine,s.enrollmentId))))out.add(`${c.classId}:${s.enrollmentId}`);}
   return out;
  },[registry,records,identities]);
- const swimmersFor=(c:ClassView):ClassCardSwimmer[]=>byName(c.course.swimmers,s=>s.enrollmentId).map(s=>({enrollmentId:s.enrollmentId,name:nameFor(s.enrollmentId),active:s.active!==false,present:attendanceTotals.get(s.enrollmentId)?.present??0,absent:attendanceTotals.get(s.enrollmentId)?.absent??0,mastered:[...(progress.get(s.enrollmentId)?.values()??[])].filter(n=>n>=3).length,hasMarks:markedSwimmers.has(`${c.course.classId}:${s.enrollmentId}`),unmarkable:!canMark(s.enrollmentId),noCard:noCardReason(s.enrollmentId),outcome:describeOutcome(outcomeOf(records,s.enrollmentId)),attendance:date=>attendanceFor(s.enrollmentId,date)}));
+ const swimmersFor=(c:ClassView):ClassCardSwimmer[]=>byName(c.course.swimmers,s=>s.enrollmentId).map(s=>({enrollmentId:s.enrollmentId,name:nameFor(s.enrollmentId),active:s.active!==false,present:attendanceTotals.get(s.enrollmentId)?.present??0,absent:attendanceTotals.get(s.enrollmentId)?.absent??0,mastered:[...(progress.get(s.enrollmentId)?.values()??[])].filter(n=>n>=3).length,hasMarks:markedSwimmers.has(`${c.course.classId}:${s.enrollmentId}`),unmarkable:!canMark(s.enrollmentId),unresolved:newMode&&!localFor(s.enrollmentId),noCard:noCardReason(s.enrollmentId),outcome:describeOutcome(outcomeOf(records,s.enrollmentId)),attendance:date=>attendanceFor(s.enrollmentId,date)}));
  async function submit(operation:api.ResultOperation,message?:boolean){const receipt=(await (newMode?protectedSend([operation]):api.submitResult(session.id,operation))).receipts[0];if(!receipt||!['accepted','already_accepted','pending_review'].includes(receipt.status))throw new Error(receipt?.reason||'Correction rejected');if(message!==false)setNotice(receipt.status==='pending_review'?'Correction requires supervisor review.':'Saved as a new revision.');return receipt.status;}
  async function correction(record:api.ResultRecord,payload:api.ResultPayload,action:'upsert'|'delete'='upsert'){
   const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=record;
@@ -316,7 +329,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  const markClass=marking?classes.find(c=>c.course.classId===marking.classId):undefined;
  const markSwimmer=markClass?.course.swimmers.find(s=>s.enrollmentId===marking?.enrollmentId);
  // Every active swimmer of the class (in the order of the class card) is in the popup; attendance needs no level. A swimmer who left while the popup was open stays on screen until the popup moves on.
- const markNav:MarkNav|undefined=WEB_MARKING_ENABLED&&marking&&markClass?(()=>{const list=swimmersFor(markClass).filter(s=>s.active||s.enrollmentId===marking.enrollmentId),i=list.findIndex(s=>s.enrollmentId===marking.enrollmentId),at=(n:number)=>list[n]&&{enrollmentId:list[n].enrollmentId,name:list[n].name};return i<0?undefined:{position:i+1,total:list.length,previous:at(i-1),next:at(i+1)};})():undefined;
+ const markNav:MarkNav|undefined=WEB_MARKING_ENABLED&&marking&&markClass?(()=>{const list=swimmersFor(markClass).filter(s=>(s.active&&!s.unresolved)||s.enrollmentId===marking.enrollmentId),i=list.findIndex(s=>s.enrollmentId===marking.enrollmentId),at=(n:number)=>list[n]&&{enrollmentId:list[n].enrollmentId,name:list[n].name};return i<0?undefined:{position:i+1,total:list.length,previous:at(i-1),next:at(i+1)};})():undefined;
  // Switching student or tab clears the last notice and error.
  const markGo=(enrollmentId:string)=>{if(!marking)return;setError('');setNotice('');setMarking({classId:marking.classId,enrollmentId});};
  const markingRef=useRef(marking);markingRef.current=marking;
@@ -335,8 +348,8 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   {/* While the attendance sheet or the marking popup is up, the page behind it cannot be reached (it is rendered in place, not in a portal, so the page content is wrapped and the popups sit beside the wrapper). */}
   <div className="contents" {...(behindPopup?{inert:''}:{})}>
   <h2 className="text-2xl font-semibold">Attendance and results</h2>
-  {newMode&&workspace.pendingEditsSummary.items.filter(i=>i.workId===session.id).map(item=><div key={item.editId}><p>Pending edit available for review.</p><ActionButton disabled={busy} onClick={()=>void run(()=>reviewPending(item.handle),false)}>Review pending edit</ActionButton></div>)}
-  {review&&<div role="dialog" aria-label="Review pending results"><h3>Review pending results</h3>{review.operations.map((op,i)=><div key={i}><p>{nameFor(op.enrollmentId)} · {codeFor(op.classId)} · {op.kind} · {op.lessonDate} · {op.action}</p><RecordValue value={op}/></div>)}<ActionButton disabled={busy} onClick={()=>void run(saveReviewed)}>Save reviewed edits</ActionButton><ActionButton disabled={busy} onClick={()=>void run(async()=>{await workspace.discardRecord(review.handle);setReview(null);pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();},false)}>Discard pending edit</ActionButton><ActionButton onClick={()=>setReview(null)}>Close review</ActionButton></div>}
+  {newMode&&workspace.pendingEditsSummary.items.filter(i=>registry?.courses.some(c=>c.classId===i.workId&&guard.admits(c.classId))).map(item=><div key={item.editId}><p>Pending edit available for review.</p><ActionButton disabled={busy} onClick={()=>void run(()=>reviewPending(item.handle),false)}>Review pending edit</ActionButton></div>)}
+  {review&&<div role="dialog" aria-label="Review pending results"><h3>Review pending results</h3>{review.operations.map((op,i)=><div key={i}><p>{nameFor(op.enrollmentId)} · {codeFor(op.classId)} · {op.kind} · {op.lessonDate} · {op.action}</p><RecordValue value={op}/></div>)}<ActionButton disabled={busy} onClick={()=>void run(saveReviewed)}>Save reviewed edits</ActionButton><ActionButton disabled={busy} onClick={()=>void run(async()=>{await workspace.discardRecord(review.handle);setReview(null);if(pendingHandle.current?.id===review.handle.id){pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();}},false)}>Discard pending edit</ActionButton><ActionButton onClick={()=>setReview(null)}>Close review</ActionButton></div>}
   {!open&&!oddityOpen&&!marking&&!printFor&&error&&<Notice tone="danger" role="alert">{error}</Notice>}{!open&&!oddityOpen&&!marking&&!printFor&&notice&&<Notice role="status">{notice}</Notice>}{rosterWarning&&<Notice>{rosterWarning}</Notice>}
   <div className="flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch">
    <ActionButton className="max-lg:min-h-11 max-md:order-2" disabled={busy} onClick={()=>void run(async()=>{})}>Refresh submissions</ActionButton>
@@ -361,7 +374,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
    <div data-component="results-class-list" className="flex flex-col gap-6">
     {visible.length===0&&<p>No classes match these filters.</p>}
     {visible.map(c=><ResultsClassCard key={c.course.classId} classId={c.course.classId} code={c.code} title={c.title} instructor={c.instructor} lessonDates={c.course.lessonDates} swimmers={swimmersFor(c)} busy={busy||!data}
-     hideInstructorOnPhone={!supervisor} onPrint={()=>{if(behindPopup)return;setError('');setNotice('');setPrintFor({kind:'class',classId:c.course.classId})}} onPrintStudent={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setPrintFor({kind:'student',classId:c.course.classId,enrollmentId})}} onOpen={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setOpen({classId:c.course.classId,enrollmentId})}} onMark={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId})}} onMarkClass={()=>{const first=swimmersFor(c).find(x=>x.active);if(behindPopup||!first)return;setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId:first.enrollmentId})}}
+     hideInstructorOnPhone={!supervisor} onPrint={()=>{if(behindPopup)return;setError('');setNotice('');setPrintFor({kind:'class',classId:c.course.classId})}} onPrintStudent={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setPrintFor({kind:'student',classId:c.course.classId,enrollmentId})}} onOpen={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setOpen({classId:c.course.classId,enrollmentId})}} onMark={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId})}} onMarkClass={()=>{const first=swimmersFor(c).find(x=>x.active&&!x.unresolved);if(behindPopup||!first)return;setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId:first.enrollmentId})}}
      onAttendance={(enrollmentId,date,status)=>void run(()=>attendance(c.course,enrollmentId,date,status))}/>)}
    </div>
    {supervisor&&<>

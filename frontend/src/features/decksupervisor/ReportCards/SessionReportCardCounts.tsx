@@ -4,6 +4,7 @@ import { usePrivateWorkspace } from '../../../app/PrivateWorkspaceContext';
 import { sessionsApi, schematicsV2Api, type SchematicAssignmentV2 } from '../../../lib/serverApi';
 import { resultRequest } from '../../../lib/api/results';
 import { loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
+import { TermReportCardTotals } from './TermReportCardTotals';
 
 type Count = { sessionInstructorId: string; count: number };
 type Snapshot = { revision: number; counts: Count[] };
@@ -39,6 +40,7 @@ export function SessionReportCardCounts() {
     const [reload, setReload] = useState(0);
     const [preview, setPreview] = useState<Count[] | null>(null);
     const [confirmEmpty, setConfirmEmpty] = useState(false);
+    const [sourceRevision, setSourceRevision] = useState<{ schematic: number; roster: number } | null>(null);
     const id = session?.id ?? '';
     const path = `/api/sessions/${encodeURIComponent(id)}/report-card-counts`;
 
@@ -46,6 +48,7 @@ export function SessionReportCardCounts() {
         let active = true;
         setSnapshot(null);
         setPreview(null);
+        setSourceRevision(null);
         setConfirmEmpty(false);
         setError('');
         if (!id) return;
@@ -70,7 +73,7 @@ export function SessionReportCardCounts() {
                 if (detail.classes.some(c => c.active !== false && !represented.has(c.id))) {
                     throw new Error('The roster does not account for every active class. Import a complete roster before updating counts.');
                 }
-                if (active) setPreview(counts);
+                if (active) { setPreview(counts); setSourceRevision({ schematic: schematic.revision, roster: roster.updatedAt }); }
             } catch (e) {
                 if (active) setError(e instanceof Error ? e.message : 'Could not update report card counts.');
             } finally {
@@ -81,15 +84,21 @@ export function SessionReportCardCounts() {
     }, [id, path, reload, workspace.isLocked]);
 
     async function save() {
-        if (!snapshot || !preview || (preview.length === 0 && !confirmEmpty)) return;
+        if (!snapshot || !preview || !sourceRevision || (preview.length === 0 && !confirmEmpty)) return;
         setBusy(true);
         setError('');
         try {
+            const [currentSchematic, currentRoster] = await Promise.all([
+                schematicsV2Api.get(id), loadRostersFromWorkspace({ sessionId: id, workspace }),
+            ]);
+            if (!currentRoster || currentSchematic.revision !== sourceRevision.schematic || currentRoster.updatedAt !== sourceRevision.roster) {
+                throw new Error('Roster or Schematic changed. Reload and review the preview.');
+            }
             const updated = await resultRequest<{ revision: number }>(path, 'PUT', { expectedRevision: snapshot.revision, counts: preview });
             setSnapshot({ revision: updated.revision, counts: preview });
             setPreview(null);
-        } catch {
-            setError('Counts changed or could not be saved. Reload and review the preview.');
+        } catch (error) {
+            setError(error instanceof Error ? error.message : 'Counts changed or could not be saved. Reload and review the preview.');
             setPreview(null);
         } finally {
             setBusy(false);
@@ -113,5 +122,6 @@ export function SessionReportCardCounts() {
                 {snapshot.counts.length === 0 && <p>No booked students.</p>}
             </>}
         </>}
+        <TermReportCardTotals sessionId={id} revision={snapshot?.revision} />
     </section>;
 }

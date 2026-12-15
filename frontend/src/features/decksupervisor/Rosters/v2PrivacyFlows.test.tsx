@@ -6,6 +6,7 @@ import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../../app/Priv
 import {
     customRostersV2Api,
     enrolmentsApi,
+    resultRosterApi,
     fetchCsvAnalyze,
     printUpdatesV2Api,
     rosterEditsV2Api,
@@ -78,6 +79,7 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
             current: vi.fn().mockResolvedValue({ session: {}, classes: [], instructors: [] }),
         },
         enrolmentsApi: { register: vi.fn() },
+        resultRosterApi: { get: vi.fn().mockResolvedValue({revision: 0, enrolmentIds: []}), replace: vi.fn().mockResolvedValue({revision: 1}) },
         printUpdatesV2Api: { list: vi.fn(), syncHashes: vi.fn(), resolve: vi.fn() },
         rosterEditsV2Api: {
             list: vi.fn(),
@@ -189,6 +191,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(JSON.stringify(sentKeys)).not.toContain("Twin");
         expect(res.students[0].enrolment_id).toBe(ENR_1);
         expect(res.reviewItems).toHaveLength(1);
+        expect(resultRosterApi.replace).not.toHaveBeenCalled();
         expect(res.reviewItems[0]).toMatchObject({
             code: "101",
             reason: "duplicate_key",
@@ -412,6 +415,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         );
         expect(workspaceKeysApi.issue).toHaveBeenCalledWith({ kind: "roster", session_id: SESSION_ID });
         expect(enrolmentsApi.register).toHaveBeenCalledWith(CLASS_ID, expect.any(Array));
+        expect(resultRosterApi.replace).toHaveBeenCalledWith(CLASS_ID, 0, ["enr-0"]);
         expect(result.current.workspace.localTeamRoster?.classes).toHaveLength(1);
         vi.mocked(window.confirm).mockReturnValue(false);
         await act(async () => {

@@ -1,5 +1,12 @@
 import { ResultRequestError, type ResultOperation, type ResultReceipt } from '../../lib/api/results';
 
+export function receiptsMatch(operations: ResultOperation[], receipts: ResultReceipt[]): boolean {
+    const expected = new Set(operations.map(op => op.operationId));
+    return expected.size === operations.length && receipts.length === operations.length &&
+        new Set(receipts.map(receipt => receipt.operationId)).size === receipts.length &&
+        receipts.every(receipt => expected.has(receipt.operationId));
+}
+
 /** Keep an uncertain request unchanged until its receipt is known. */
 export class UncertainResultWrite {
     private pending: ResultOperation[] | null = null;
@@ -26,7 +33,7 @@ export class UncertainResultWrite {
             if (error instanceof ResultRequestError && error.status >= 400 && error.status < 500) this.pending = null;
             throw error;
         }
-        if (response.receipts.length === request.length && request.every(op => response.receipts.some(r => r.operationId === op.operationId))) {
+        if (receiptsMatch(request, response.receipts)) {
             this.pending = null;
         }
         // Callers compare receipts against the current plan, which may have freshly generated IDs.
