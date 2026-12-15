@@ -78,10 +78,8 @@ const createdShare = await api(supervisor, "/api/planner-shares", {
         displayName: "Sam",
         allowedAccountIds: [instructor.id],
         locationOverrides: { Cedar: "Cedar Pool" },
-        callbackPhoneNumber: "555-0199",
-        ccEmail: "lead@example.test",
         dataset: {
-            participants: [{ id: "sw_opaque_b2_001", name: "Synthetic Swimmer", phone: "", email: "" }],
+            participants: [{ id: "sw_opaque_b2_001", name: "Synthetic Swimmer" }],
             classes: [{ classKey: "SCH101", lane: 0 }],
         },
     },
@@ -107,6 +105,29 @@ await api(instructor, `/api/planner-shares/${createdShare.code}/call-record`, {
 await api(supervisor, `/api/planner-shares/${createdShare.code}/class-lanes`, {
     method: "POST", body: { participantId: createdShare.participantId, version: 1, classKey: "SCH101", lane: 2 },
 });
+// A collaborator can join a clean share, but cannot add or clear contact fields.
+await api(instructor, `/api/planner-shares/${createdShare.code}/details`, {
+    method: "POST", body: { participantId: joined.participantId, version: 2, callbackPhoneNumber: "" },
+}, 403);
+await api(instructor, `/api/planner-shares/${createdShare.code}/save-state`, {
+    method: "POST", body: { participantId: joined.participantId, version: 2, dataset: { participants: [{ id: "sw_opaque_b2_001", phone: "" }] } },
+}, 403);
+await api(supervisor, `/api/planner-shares/${createdShare.code}/details`, {
+    method: "POST", body: { participantId: createdShare.participantId, version: 2, callbackPhoneNumber: "555-0199", ccEmail: "lead@example.test" },
+});
+// Existing participants and invited accounts must not read contacts, including unchanged polls.
+await api(instructor, `/api/planner-shares/${createdShare.code}?participantId=${joined.participantId}`, {}, 403);
+await api(instructor, `/api/planner-shares/${createdShare.code}?participantId=${joined.participantId}&sinceVersion=3`, {}, 403);
+await api(instructor, `/api/planner-shares/${createdShare.code}/join`, {
+    method: "POST", body: { displayName: "Jordan" },
+}, 403);
+await api(instructor, `/api/planner-shares/${createdShare.code}/details`, {
+    method: "POST", body: { participantId: joined.participantId, version: 3, callbackPhoneNumber: "", ccEmail: "" },
+}, 403);
+const preserved = await api(supervisor, `/api/planner-shares/${createdShare.code}?participantId=${createdShare.participantId}`);
+assert.equal(preserved.callbackPhoneNumber, "555-0199");
+assert.equal(preserved.ccEmail, "lead@example.test");
+assert.equal(preserved.version, 3);
 await api(supervisor, "/api/session-planner/analyze", { method: "POST", body: {} }, 404);
 
 // 4. Browser UI journeys: Schematics (supervisor edit vs linked instructor read-only), FullTimerTools gate, SessionPlanning.
