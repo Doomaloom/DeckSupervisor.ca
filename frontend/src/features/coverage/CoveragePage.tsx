@@ -14,20 +14,23 @@ import {
 import {
     coverageApi,
     type CoverageHistoryEntry,
+    type CoverageMineItem,
+    type MyCoverageResponse,
     type CoverageRequestItem,
     type SessionDuty,
     type SessionMeeting,
     type SessionShift,
     type SessionShiftsResponse,
-} from "../../lib/api/coverage";
-import {
-    type AccountCapabilities,
+    type VacancyEntry,
+    fetchInstructorSessions,
     sessionsApi,
     type SwimmingCentre,
     type SwimmingSession,
 } from "../../lib/serverApi";
+import { sessionLabel } from "../../shared/session/instructorSessionLabels";
 import { formatSessionTermLabel } from "../../shared/session/sessionLabels";
 import {
+    managesSwimming,
     SWIMMING,
     type WorkflowCapabilities,
 } from "../../state/api/accountCapabilities";
@@ -35,12 +38,13 @@ import {
 export type CoveragePageProps = {
     userId?: string;
     sessionId?: string;
+    workspace?: "instructor";
 };
 
-type MineState = {
-    offers: CoverageRequestItem[];
-    active: CoverageRequestItem[];
-    arranged: CoverageRequestItem[];
+type SessionOption = {
+    id: string;
+    label: string;
+    canManage: boolean;
 };
 
 type DutyOfferDraft = {
@@ -132,22 +136,14 @@ function getAccessWindowStatus(
     };
 }
 
-function getCoveredWorkLink(item: CoverageRequestItem): {
-    to: string;
-    label: string;
-} {
-    if (item.role_code === "supervisor") {
-        return {
-            to: item.session_id
-                ? `/manage-sessions?session=${encodeURIComponent(item.session_id)}`
-                : "/manage-sessions",
-            label: "Open covered supervisor work",
-        };
-    }
-    return {
-        to: "/instructor",
-        label: "Open covered instructor work",
-    };
+function getCoveredWorkLinks(item: CoverageMineItem) {
+    const supervisor = item.role_code === "supervisor";
+    const workPath = supervisor ? "/manage-sessions" : "/instructor/my-classes";
+    const label = supervisor ? "Open covered supervisor work" : "Open covered instructor work";
+    return item.sessions.map((session, index) => ({
+        to: `${workPath}?session=${encodeURIComponent(session.id)}`,
+        label: item.sessions.length === 1 ? label : `${label} (${session.start_time.slice(0, 5)}, session ${index + 1})`,
+    }));
 }
 
 function parseShiftDates(raw: string): string[] {
@@ -169,13 +165,22 @@ function formatSessionOptionLabel(session: SwimmingSession): string {
         .join(" · ");
 }
 
-function describeContext(item: CoverageRequestItem): string {
-    const parts = [
-        item.centre_name || item.centre_id,
-        item.program_name || item.program_id,
-        item.session_label || item.session_id,
-    ].filter(Boolean);
-    return parts.length > 0 ? parts.join(" · ") : `Duty ${item.duty_id}`;
+function describeContext(item: CoverageMineItem): string {
+    const parts = [item.centre_name, item.program_name].filter(Boolean);
+    return parts.length > 0 ? parts.join(" · ") : formatRoleLabel(item.role_code);
+}
+
+function CoveredClasses({ item }: { item: CoverageMineItem }) {
+    if (item.classes.length === 0) return null;
+    return (
+        <ul className="list-disc pl-5 text-sm text-secondary">
+            {item.classes.map((cls) => (
+                <li key={cls.id}>
+                    {cls.code} · {cls.level} · {cls.start_time.slice(0, 5)}–{cls.end_time.slice(0, 5)}
+                </li>
+            ))}
+        </ul>
+    );
 }
 
 function IncomingOffersSection({
@@ -186,8 +191,10 @@ function IncomingOffersSection({
     onRetry,
     onAccept,
     onDecline,
+    nowMs,
 }: {
-    offers: CoverageRequestItem[] | undefined;
+    offers: CoverageMineItem[] | undefined;
+    nowMs: number;
     loading: boolean;
     error: string;
     busyId: string;
@@ -195,7 +202,9 @@ function IncomingOffersSection({
     onAccept: (item: CoverageRequestItem) => void;
     onDecline: (item: CoverageRequestItem) => void;
 }) {
-    const pendingOffers = (offers ?? []).filter((o) => o.status === "pending");
+    const pendingOffers = (offers ?? []).filter((offer) =>
+        offer.status === "pending" && nowMs < Date.parse(offer.expires_at)
+    );
     return (
         <section aria-labelledby="incoming-offers-heading" className="flex flex-col gap-3">
             <h2 id="incoming-offers-heading" className="text-xl font-semibold text-secondary">
@@ -231,6 +240,7 @@ function IncomingOffersSection({
                                 <p className="text-sm font-semibold text-secondary">
                                     {describeContext(offer)}
                                 </p>
+                                <CoveredClasses item={offer} />
                                 <div className="flex flex-col gap-1 text-xs text-secondary/80">
                                     <span>
                                         Shift: {offer.shift_starts_at} – {offer.shift_ends_at}
@@ -275,14 +285,17 @@ function ActiveCoverageSection({
     loading,
     busyId,
     onCancel,
+    nowMs,
 }: {
-    activeItems: CoverageRequestItem[] | undefined;
+    activeItems: CoverageMineItem[] | undefined;
+    nowMs: number;
     loading: boolean;
     busyId: string;
     onCancel: (item: CoverageRequestItem) => void;
 }) {
-    const items = activeItems ?? [];
-    const nowMs = Date.now();
+    const items = (activeItems ?? []).filter((item) =>
+        item.access_end && nowMs < Date.parse(item.access_end)
+    );
     return (
         <section aria-labelledby="active-coverage-heading" className="flex flex-col gap-3">
             <h2 id="active-coverage-heading" className="text-xl font-semibold text-secondary">
@@ -295,7 +308,10 @@ function ActiveCoverageSection({
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {items.map((item) => {
                         const windowStatus = getAccessWindowStatus(item, nowMs);
-                        const workLink = getCoveredWorkLink(item);
+                        const workLinks = nowMs >= Date.parse(item.access_start ?? "")
+                            ? getCoveredWorkLinks(item)
+                            : [];
+                        const cancellable = nowMs < Date.parse(item.shift_starts_at);
                         const accessStart = item.access_start ?? item.shift_starts_at;
                         const accessEnd = item.access_end ?? item.shift_ends_at;
                         const isBusy = busyId === item.id;
@@ -314,6 +330,7 @@ function ActiveCoverageSection({
                                 <p className="text-sm font-semibold text-secondary">
                                     {describeContext(item)}
                                 </p>
+                                <CoveredClasses item={item} />
                                 <div className="flex flex-col gap-1 text-xs text-secondary/80">
                                     <span>
                                         Access window: {accessStart} – {accessEnd}
@@ -323,20 +340,25 @@ function ActiveCoverageSection({
                                     </span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-3 pt-1">
-                                    <Link
-                                        to={workLink.to}
-                                        className="rounded-2xl bg-primary px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-secondary"
-                                    >
-                                        {workLink.label}
-                                    </Link>
-                                    <ActionButton
-                                        size="sm"
-                                        variant="outline"
-                                        disabled={isBusy}
-                                        onClick={() => onCancel(item)}
-                                    >
-                                        Cancel before start
-                                    </ActionButton>
+                                    {workLinks.map((link) => (
+                                        <Link
+                                            key={link.to}
+                                            to={link.to}
+                                            className="rounded-2xl bg-primary px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-secondary"
+                                        >
+                                            {link.label}
+                                        </Link>
+                                    ))}
+                                    {cancellable && (
+                                        <ActionButton
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={isBusy}
+                                            onClick={() => onCancel(item)}
+                                        >
+                                            Cancel before start
+                                        </ActionButton>
+                                    )}
                                 </div>
                             </Card>
                         );
@@ -352,8 +374,10 @@ function OutgoingArrangedSection({
     loading,
     busyId,
     onCancel,
+    nowMs,
 }: {
-    arranged: CoverageRequestItem[] | undefined;
+    arranged: CoverageMineItem[] | undefined;
+    nowMs: number;
     loading: boolean;
     busyId: string;
     onCancel: (item: CoverageRequestItem) => void;
@@ -371,7 +395,8 @@ function OutgoingArrangedSection({
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {items.map((item) => {
                         const cancellable =
-                            item.status === "pending" || item.status === "accepted";
+                            (item.status === "pending" || item.status === "accepted") &&
+                            nowMs < Date.parse(item.shift_starts_at);
                         const isBusy = busyId === item.id;
                         return (
                             <Card key={item.id} className="flex flex-col gap-2">
@@ -415,7 +440,6 @@ function DutyCard({
     shift,
     shiftMeetings,
     dutyRequests,
-    isSupervisor,
     draft,
     busyKey,
     onDraftChange,
@@ -427,7 +451,6 @@ function DutyCard({
     shift: SessionShift;
     shiftMeetings: SessionMeeting[];
     dutyRequests: CoverageRequestItem[];
-    isSupervisor: boolean;
     draft: DutyOfferDraft;
     busyKey: string;
     onDraftChange: (next: DutyOfferDraft) => void;
@@ -437,17 +460,12 @@ function DutyCard({
 }) {
     const eligibleMeetings =
         duty.role_code === "instructor"
-            ? shiftMeetings.filter(
-                  (m) =>
-                      !m.session_instructor_id ||
-                      !duty.session_instructor_id ||
-                      m.session_instructor_id === duty.session_instructor_id,
+            ? shiftMeetings.filter((m) =>
+                  duty.session_instructor_id &&
+                  m.session_instructor_id === duty.session_instructor_id
               )
             : [];
-    const canOffer =
-        !shift.cancelled_at &&
-        !duty.cancelled_at &&
-        (isSupervisor || duty.can_offer !== false);
+    const canOffer = duty.can_offer && !shift.cancelled_at && !duty.cancelled_at;
 
     const toggleMeeting = (meetingId: string) => {
         const exists = draft.meetingIds.includes(meetingId);
@@ -487,9 +505,9 @@ function DutyCard({
                     </p>
                     {dutyRequests.map((req) => {
                         const revocable =
-                            isSupervisor &&
+                            duty.can_manage &&
                             (req.status === "pending" || req.status === "accepted");
-                        const replaceable = isSupervisor && req.status === "accepted";
+                        const replaceable = duty.can_manage && canOffer && req.status === "accepted";
                         const isBusy = busyKey === req.id;
                         return (
                             <div
@@ -617,8 +635,8 @@ function DutyCard({
 }
 
 function SessionShiftsSection({
-    isSupervisor,
     sessions,
+    sessionsError,
     selectedSessionId,
     onSelectSession,
     sessionDetail,
@@ -635,8 +653,8 @@ function SessionShiftsSection({
     onStartReplacement,
     busyKey,
 }: {
-    isSupervisor: boolean;
-    sessions: SwimmingSession[];
+    sessions: SessionOption[];
+    sessionsError: string;
     selectedSessionId: string;
     onSelectSession: (sessionId: string) => void;
     sessionDetail: SessionShiftsResponse | undefined;
@@ -653,65 +671,61 @@ function SessionShiftsSection({
     onStartReplacement: (dutyId: string, requestId: string) => void;
     busyKey: string;
 }) {
+    const canManageSession = sessions.some((session) =>
+        session.id === selectedSessionId && session.canManage
+    );
     return (
         <section aria-labelledby="session-shifts-heading" className="flex flex-col gap-4">
             <h2 id="session-shifts-heading" className="text-xl font-semibold text-secondary">
                 Session Shifts &amp; Offer Coverage
             </h2>
 
-            {isSupervisor && (
-                <Card className="flex flex-col gap-4">
-                    <Field label="Session">
-                        <Select
-                            aria-label="Session"
-                            value={selectedSessionId}
-                            onChange={(e) => onSelectSession(e.target.value)}
-                        >
-                            <option value="">Select a session</option>
-                            {sessions.map((session) => (
-                                <option key={session.id} value={session.id}>
-                                    {formatSessionOptionLabel(session)}
-                                </option>
-                            ))}
-                        </Select>
-                    </Field>
+            {sessionsError && <Notice tone="danger" role="alert">{sessionsError}</Notice>}
+            <Card className="flex flex-col gap-4">
+                <Field label="Session">
+                    <Select
+                        aria-label="Session"
+                        value={selectedSessionId}
+                        onChange={(e) => onSelectSession(e.target.value)}
+                    >
+                        <option value="">Select a session</option>
+                        {sessions.map((session) => (
+                            <option key={session.id} value={session.id}>
+                                {session.label}
+                            </option>
+                        ))}
+                    </Select>
+                </Field>
 
-                    {selectedSessionId && (
-                        <form
-                            onSubmit={onMaterialise}
-                            className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto] md:items-end"
+                {canManageSession && (
+                    <form
+                        onSubmit={onMaterialise}
+                        className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto] md:items-end"
+                    >
+                        <Field label="Shift dates (YYYY-MM-DD, comma-separated)">
+                            <TextInput
+                                placeholder="2026-06-01, 2026-06-08"
+                                value={datesInput}
+                                onChange={(e) => onDatesInputChange(e.target.value)}
+                            />
+                        </Field>
+                        <ActionButton
+                            type="submit"
+                            variant="primary"
+                            disabled={
+                                busyKey === "materialise" ||
+                                parseShiftDates(datesInput).length === 0
+                            }
                         >
-                            <Field label="Shift dates (YYYY-MM-DD, comma-separated)">
-                                <TextInput
-                                    placeholder="2026-06-01, 2026-06-08"
-                                    value={datesInput}
-                                    onChange={(e) => onDatesInputChange(e.target.value)}
-                                />
-                            </Field>
-                            <ActionButton
-                                type="submit"
-                                variant="primary"
-                                disabled={
-                                    busyKey === "materialise" ||
-                                    parseShiftDates(datesInput).length === 0
-                                }
-                            >
-                                Materialise shifts
-                            </ActionButton>
-                        </form>
-                    )}
-                </Card>
-            )}
-
-            {!isSupervisor && selectedSessionId && (
-                <p className="text-sm font-medium text-secondary/80">
-                    Viewing shifts for session {selectedSessionId}
-                </p>
-            )}
+                            Materialise shifts
+                        </ActionButton>
+                    </form>
+                )}
+            </Card>
 
             {!selectedSessionId && (
                 <EmptyState>
-                    Select a session or open with ?session=&lt;id&gt; to view shifts and offer coverage.
+                    Select a session to view shifts and arrange coverage.
                 </EmptyState>
             )}
 
@@ -756,7 +770,7 @@ function SessionShiftsSection({
                                         · {shiftMeetings.length} meeting(s) · {shiftDuties.length} duty/duties
                                     </span>
                                 </div>
-                                {isSupervisor && !shift.cancelled_at && (
+                                {canManageSession && !shift.cancelled_at && (
                                     <ActionButton
                                         size="sm"
                                         variant="danger"
@@ -773,7 +787,7 @@ function SessionShiftsSection({
                             ) : (
                                 <div className="flex flex-col gap-3">
                                     {shiftDuties.map((duty) => {
-                                        const dutyRequests = sessionDetail.requests.filter(
+                                        const dutyRequests = sessionDetail.coverage_requests.filter(
                                             (r) => r.duty_id === duty.id,
                                         );
                                         const draft = dutyDrafts[duty.id] ?? {
@@ -788,7 +802,6 @@ function SessionShiftsSection({
                                                 shift={shift}
                                                 shiftMeetings={shiftMeetings}
                                                 dutyRequests={dutyRequests}
-                                                isSupervisor={isSupervisor}
                                                 draft={draft}
                                                 busyKey={busyKey}
                                                 onDraftChange={(next) =>
@@ -943,27 +956,78 @@ function CoverageHistorySection({
     );
 }
 
+const vacancyReasons: Record<string, string> = {
+    entry_removed: "Schedule entry removed",
+    instructor_unlinked: "Instructor unlinked",
+    designation_revoked: "Supervisor designation revoked",
+    supervisor_unavailable: "Supervisor unavailable",
+};
+
+function VacanciesSection({ from, to, refresh }: { from: string; to: string; refresh: number }) {
+    const [entries, setEntries] = useState<VacancyEntry[]>();
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        let active = true;
+        setEntries(undefined);
+        setError("");
+        coverageApi.vacancies(SWIMMING, from, to)
+            .then((res) => {
+                if (active) setEntries(res.vacancies);
+            })
+            .catch((err) => {
+                if (active) setError(formatErrorMessage(err, "Could not load upcoming vacancies."));
+            });
+        return () => {
+            active = false;
+        };
+    }, [from, to, refresh]);
+
+    return (
+        <section aria-labelledby="coverage-vacancies-heading" className="flex flex-col gap-3">
+            <h2 id="coverage-vacancies-heading" className="text-xl font-semibold text-secondary">
+                Upcoming Vacancies
+            </h2>
+            {error && <Notice tone="danger" role="alert">{error}</Notice>}
+            {!error && !entries && <p role="status">Loading upcoming vacancies…</p>}
+            {entries?.length === 0 && <EmptyState>No upcoming vacancies.</EmptyState>}
+            {entries?.map((entry) => (
+                <Card key={entry.duty_id}>
+                    <p className="font-semibold">{formatRoleLabel(entry.role_code)} · {vacancyReasons[entry.reason] ?? entry.reason}</p>
+                    <p className="text-sm">{entry.centre_name} · {entry.starts_at} – {entry.ends_at}</p>
+                </Card>
+            ))}
+        </section>
+    );
+}
+
 function CoverageWorkspace({
     userId,
     initialSessionId,
     workflowCapabilities,
+    canReviewVacancies,
+    workspace,
 }: {
     userId: string;
     initialSessionId: string;
-    capabilities?: AccountCapabilities;
     workflowCapabilities: WorkflowCapabilities;
+    canReviewVacancies: boolean;
+    workspace?: CoveragePageProps["workspace"];
 }) {
-    const isSupervisor = workflowCapabilities.supervisor;
+    const isSupervisor = workspace !== "instructor" && workflowCapabilities.supervisor;
+    const isInstructor = workflowCapabilities.instructor;
 
     const [banner, setBanner] = useState<ActionBanner | null>(null);
     const [busyKey, setBusyKey] = useState("");
 
-    const [mineData, setMineData] = useState<MineState>();
+    const [mineData, setMineData] = useState<MyCoverageResponse>();
+    const [nowMs, setNowMs] = useState(Date.now);
     const [mineLoading, setMineLoading] = useState(true);
     const [mineError, setMineError] = useState("");
     const [mineTick, setMineTick] = useState(0);
 
-    const [sessions, setSessions] = useState<SwimmingSession[]>([]);
+    const [sessions, setSessions] = useState<SessionOption[]>([]);
+    const [sessionsError, setSessionsError] = useState("");
     const [centres, setCentres] = useState<SwimmingCentre[]>([]);
     const [selectedSessionId, setSelectedSessionId] = useState(initialSessionId);
 
@@ -997,6 +1061,7 @@ function CoverageWorkspace({
             .mine()
             .then((res) => {
                 if (!active) return;
+                setNowMs(Date.now());
                 setMineData({
                     offers: res?.offers ?? [],
                     active: res?.active ?? [],
@@ -1016,32 +1081,59 @@ function CoverageWorkspace({
     }, [userId, mineTick]);
 
     useEffect(() => {
-        if (!isSupervisor) {
-            setSessions([]);
-            setCentres([]);
-            return;
-        }
+        if (!mineData) return;
+        const now = Date.now();
+        const deadlines = [
+            ...mineData.offers.map((offer) => offer.expires_at),
+            ...mineData.active.flatMap((item) => [item.access_start, item.access_end, item.shift_starts_at]),
+            ...mineData.arranged.map((item) => item.shift_starts_at),
+        ];
+        const next = Math.min(...deadlines.map((time) => Date.parse(time ?? ""))
+            .filter((time) => time > now));
+        if (!Number.isFinite(next)) return;
+        const timer = window.setTimeout(() => {
+            setNowMs(Date.now());
+            if (next <= Date.now()) setMineTick((n) => n + 1);
+        }, Math.min(next - now, 2_147_483_647));
+        return () => window.clearTimeout(timer);
+    }, [mineData, nowMs]);
+
+    useEffect(() => {
         let active = true;
-        sessionsApi
-            .mine()
-            .then((res) => {
-                if (!active) return;
-                const activeSessions = (res?.sessions ?? []).filter((s) => !s.archived_at);
-                setSessions(activeSessions);
-                setCentres(res?.centres ?? []);
-                setSelectedSessionId((current) =>
-                    current || activeSessions[0]?.id || ""
-                );
-            })
-            .catch(() => {
-                if (!active) return;
-                setSessions([]);
-                setCentres([]);
-            });
+        setSessionsError("");
+        const loadSessions = async () => {
+            const [supervisor, instructor] = await Promise.all([
+                isSupervisor ? sessionsApi.mine() : undefined,
+                isInstructor ? fetchInstructorSessions() : undefined,
+            ]);
+            if (!active) return;
+            const options = new Map<string, SessionOption>();
+            for (const session of supervisor?.sessions ?? []) {
+                if (session.archived_at) continue;
+                options.set(session.id, {
+                    id: session.id,
+                    label: formatSessionOptionLabel(session),
+                    canManage: session.access === "responsible" || session.access === "oversight",
+                });
+            }
+            for (const session of instructor?.sessions ?? []) {
+                if (!options.has(session.id)) {
+                    options.set(session.id, { id: session.id, label: [session.location, sessionLabel(session)].filter(Boolean).join(" · "), canManage: false });
+                }
+            }
+            setSessions([...options.values()]);
+            setCentres(supervisor?.centres ?? []);
+            setSelectedSessionId((current) =>
+                options.has(current) ? current : (options.keys().next().value ?? "")
+            );
+        };
+        void loadSessions().catch((err) => {
+            if (active) setSessionsError(formatErrorMessage(err, "Could not load sessions."));
+        });
         return () => {
             active = false;
         };
-    }, [isSupervisor, userId]);
+    }, [isSupervisor, isInstructor, userId, detailTick]);
 
     useEffect(() => {
         if (!selectedSessionId) {
@@ -1051,18 +1143,14 @@ function CoverageWorkspace({
             return;
         }
         let active = true;
+        setSessionDetail(undefined);
         setDetailLoading(true);
         setDetailError("");
         coverageApi
             .sessionShifts(selectedSessionId)
             .then((res) => {
                 if (!active) return;
-                setSessionDetail({
-                    shifts: res?.shifts ?? [],
-                    meetings: res?.meetings ?? [],
-                    duties: res?.duties ?? [],
-                    requests: res?.requests ?? [],
-                });
+                setSessionDetail(res);
             })
             .catch((err) => {
                 if (!active) return;
@@ -1082,6 +1170,7 @@ function CoverageWorkspace({
         async (isStillActive: () => boolean) => {
             if (!isSupervisor || !historyProgramId.trim()) return;
             setHistoryLoading(true);
+            setHistoryEntries(undefined);
             setHistoryError("");
             try {
                 const res = await coverageApi.history({
@@ -1267,7 +1356,9 @@ function CoverageWorkspace({
             ...prev,
             [dutyId]: {
                 substituteAccountId: prev[dutyId]?.substituteAccountId ?? "",
-                meetingIds: prev[dutyId]?.meetingIds ?? [],
+                meetingIds: sessionDetail?.coverage_meetings
+                    .filter((meeting) => meeting.request_id === requestId)
+                    .map((meeting) => meeting.meeting_id) ?? [],
                 replacesId: requestId,
             },
         }));
@@ -1310,6 +1401,7 @@ function CoverageWorkspace({
                 onRetry={() => setMineTick((n) => n + 1)}
                 onAccept={handleAccept}
                 onDecline={handleDecline}
+                nowMs={nowMs}
             />
 
             <ActiveCoverageSection
@@ -1317,6 +1409,7 @@ function CoverageWorkspace({
                 loading={mineLoading}
                 busyId={busyKey}
                 onCancel={handleCancel}
+                nowMs={nowMs}
             />
 
             <OutgoingArrangedSection
@@ -1324,11 +1417,12 @@ function CoverageWorkspace({
                 loading={mineLoading}
                 busyId={busyKey}
                 onCancel={handleCancel}
+                nowMs={nowMs}
             />
 
             <SessionShiftsSection
-                isSupervisor={isSupervisor}
                 sessions={sessions}
+                sessionsError={sessionsError}
                 selectedSessionId={selectedSessionId}
                 onSelectSession={setSelectedSessionId}
                 sessionDetail={sessionDetail}
@@ -1368,6 +1462,9 @@ function CoverageWorkspace({
                     error={historyError}
                 />
             )}
+            {isSupervisor && canReviewVacancies && (
+                <VacanciesSection from={historyFrom} to={historyTo} refresh={historyTick} />
+            )}
         </PageShell>
     );
 }
@@ -1375,6 +1472,7 @@ function CoverageWorkspace({
 export function CoveragePage({
     userId: propUserId,
     sessionId: propSessionId,
+    workspace,
 }: CoveragePageProps = {}) {
     const { user, capabilities, workflowCapabilities, loading } = useAuth();
     const [searchParams] = useSearchParams();
@@ -1400,12 +1498,21 @@ export function CoveragePage({
         );
     }
 
+    if (!capabilities || !(workflowCapabilities.instructor || workflowCapabilities.supervisor)) {
+        return (
+            <PageShell maxWidth="6xl">
+                <EmptyState>Coverage is unavailable for this account.</EmptyState>
+            </PageShell>
+        );
+    }
+
     return (
         <CoverageWorkspace
             key={effectiveUserId}
             userId={effectiveUserId}
             initialSessionId={initialSessionId}
-            capabilities={capabilities}
+            workspace={workspace}
+            canReviewVacancies={managesSwimming(capabilities)}
             workflowCapabilities={workflowCapabilities}
         />
     );

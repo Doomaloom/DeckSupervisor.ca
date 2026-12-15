@@ -1,5 +1,6 @@
 export * from "./api/instructor";
 export * from "./api/account";
+export * from "./api/coverage";
 export * from "./api/teams";
 export * from "./api/sessions";
 export * from "./api/csvAnalysis";

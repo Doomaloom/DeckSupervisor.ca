@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,13 +6,14 @@ import { customRender } from "../../test/render";
 import CoveragePage from "./CoveragePage";
 import type {
     CoverageHistoryEntry,
-    CoverageRequestItem,
+    CoverageMineItem,
     SessionShiftsResponse,
-} from "../../lib/api/coverage";
+} from "../../lib/serverApi";
 
 const mocks = vi.hoisted(() => ({
     useAuth: vi.fn(),
     sessionsMine: vi.fn(),
+    instructorSessions: vi.fn(),
     coverageMine: vi.fn(),
     sessionShifts: vi.fn(),
     materialiseShifts: vi.fn(),
@@ -36,28 +37,26 @@ vi.mock("../../lib/serverApi", async () => {
     );
     return {
         ...actual,
+        fetchInstructorSessions: mocks.instructorSessions,
         sessionsApi: {
             ...actual.sessionsApi,
             mine: mocks.sessionsMine,
         },
+        coverageApi: {
+            mine: mocks.coverageMine,
+            sessionShifts: mocks.sessionShifts,
+            materialiseShifts: mocks.materialiseShifts,
+            cancelShift: mocks.cancelShift,
+            offer: mocks.offer,
+            accept: mocks.accept,
+            decline: mocks.decline,
+            cancel: mocks.cancel,
+            revoke: mocks.revoke,
+            history: mocks.history,
+            vacancies: mocks.vacancies,
+        },
     };
 });
-
-vi.mock("../../lib/api/coverage", () => ({
-    coverageApi: {
-        mine: mocks.coverageMine,
-        sessionShifts: mocks.sessionShifts,
-        materialiseShifts: mocks.materialiseShifts,
-        cancelShift: mocks.cancelShift,
-        offer: mocks.offer,
-        accept: mocks.accept,
-        decline: mocks.decline,
-        cancel: mocks.cancel,
-        revoke: mocks.revoke,
-        history: mocks.history,
-        vacancies: mocks.vacancies,
-    },
-}));
 
 const SWIMMING = "00000000-0000-0000-0000-000000005001";
 
@@ -91,17 +90,23 @@ function makeAuth(
     };
 }
 
-function makeOffer(overrides: Partial<CoverageRequestItem> = {}): CoverageRequestItem {
+function makeOffer(overrides: Partial<CoverageMineItem> = {}): CoverageMineItem {
     return {
         id: "req-1",
         duty_id: "duty-1",
         shift_id: "shift-1",
-        session_id: "sess-1",
         program_id: SWIMMING,
         centre_id: "c-1",
         centre_name: "Cedar Centre",
         program_name: "Swimming",
-        session_label: "Tuesday Morning",
+        in_window: false,
+        meeting_ids: [],
+        sessions: [{
+            id: "sess-1", season: "Summer", year: 2026, weekday: 1,
+            start_date: "2026-06-01", end_date: "2026-08-31",
+            start_time: "09:00:00", end_time: "11:00:00",
+        }],
+        classes: [],
         role_code: "instructor",
         arranger_account_id: "user-arranger",
         substitute_account_id: "user-sub",
@@ -128,6 +133,7 @@ function renderCoverage(
 
 describe("CoveragePage", () => {
     beforeEach(() => {
+        vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
         Object.values(mocks).forEach((fn) => fn.mockReset());
         mocks.coverageMine.mockResolvedValue({
             offers: [],
@@ -135,13 +141,16 @@ describe("CoveragePage", () => {
             arranged: [],
         });
         mocks.sessionsMine.mockResolvedValue({ sessions: [], centres: [] });
+        mocks.instructorSessions.mockResolvedValue({ sessions: [] });
         mocks.sessionShifts.mockResolvedValue({
             shifts: [],
             meetings: [],
             duties: [],
-            requests: [],
+            coverage_meetings: [],
+            coverage_requests: [],
         });
         mocks.history.mockResolvedValue({ history: [] });
+        mocks.vacancies.mockResolvedValue({ vacancies: [] });
     });
 
     afterEach(() => {
@@ -224,7 +233,7 @@ describe("CoveragePage", () => {
         const upcomingSupervisor = makeOffer({
             id: "req-active-sup",
             role_code: "supervisor",
-            session_id: "sess-sup-9",
+            shift_starts_at: "2026-06-20T09:00:00Z",
             status: "accepted",
             version: 4,
             access_start: "2026-06-20T08:30:00Z",
@@ -242,6 +251,7 @@ describe("CoveragePage", () => {
                     program_id: SWIMMING,
                     centre_id: "c-1",
                     centre_name: "Cedar Centre",
+                    access: "responsible",
                     team_id: null,
                     season: "Summer",
                     year: 2026,
@@ -271,10 +281,13 @@ describe("CoveragePage", () => {
                     id: "duty-sup",
                     shift_id: "shift-1",
                     role_code: "supervisor",
+                    can_manage: true,
+                    can_offer: true,
                     display_name: "Deck Supervisor",
                 },
             ],
-            requests: [
+            coverage_meetings: [],
+            coverage_requests: [
                 makeOffer({
                     id: "req-to-revoke",
                     duty_id: "duty-sup",
@@ -309,20 +322,16 @@ describe("CoveragePage", () => {
         const instLink = within(activeSection).getByRole("link", {
             name: "Open covered instructor work",
         });
-        expect(instLink).toHaveAttribute("href", "/instructor");
+        expect(instLink).toHaveAttribute("href", "/instructor/my-classes?session=sess-1");
 
-        const supLink = within(activeSection).getByRole("link", {
+        expect(within(activeSection).queryByRole("link", {
             name: "Open covered supervisor work",
-        });
-        expect(supLink).toHaveAttribute(
-            "href",
-            "/manage-sessions?session=sess-sup-9",
-        );
+        })).not.toBeInTheDocument();
 
-        const cancelButtons = within(activeSection).getAllByRole("button", {
+        const cancelButton = within(activeSection).getByRole("button", {
             name: "Cancel before start",
         });
-        await user.click(cancelButtons[1]);
+        await user.click(cancelButton);
         await waitFor(() => {
             expect(mocks.cancel).toHaveBeenCalledWith("req-active-sup", 4);
         });
@@ -349,6 +358,7 @@ describe("CoveragePage", () => {
                     program_id: SWIMMING,
                     centre_id: "c-1",
                     centre_name: "Cedar Centre",
+                    access: "responsible",
                     team_id: null,
                     season: "Summer",
                     year: 2026,
@@ -400,17 +410,31 @@ describe("CoveragePage", () => {
                     class_level: "Swimmer 2",
                     session_instructor_id: "si-1",
                 },
+                {
+                    id: "meet-other",
+                    class_id: "cls-other",
+                    program_id: SWIMMING,
+                    centre_id: "c-1",
+                    shift_id: "shift-10",
+                    lesson_date: "2026-06-02",
+                    starts_at: "2026-06-02T09:00:00Z",
+                    ends_at: "2026-06-02T09:30:00Z",
+                    class_code: "OTHER",
+                    session_instructor_id: "si-other",
+                },
             ],
             duties: [
                 {
                     id: "duty-inst-1",
                     shift_id: "shift-10",
                     role_code: "instructor",
+                    can_offer: true,
                     session_instructor_id: "si-1",
                     display_name: "Instructor A",
                 },
             ],
-            requests: [],
+            coverage_meetings: [],
+            coverage_requests: [],
         });
         mocks.offer.mockResolvedValue({
             coverage: makeOffer({
@@ -446,6 +470,7 @@ describe("CoveragePage", () => {
         const meet2Checkbox = screen.getByRole("checkbox", {
             name: /SW102/,
         });
+        expect(screen.queryByRole("checkbox", { name: /OTHER/ })).not.toBeInTheDocument();
         await user.click(meet2Checkbox);
         await user.click(screen.getByRole("button", { name: "Offer coverage" }));
 
@@ -456,6 +481,62 @@ describe("CoveragePage", () => {
             });
         });
         expect(screen.getByText("Coverage offer sent.")).toBeInTheDocument();
+    });
+
+    it("opens covered work at access start and removes the link at access end", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-06-15T08:29:59Z"));
+        mocks.useAuth.mockReturnValue(makeAuth("user-sub"));
+        mocks.coverageMine.mockResolvedValue({
+            offers: [],
+            active: [makeOffer({
+                status: "accepted",
+                access_start: "2026-06-15T08:30:00Z",
+                access_end: "2026-06-15T11:30:00Z",
+            })],
+            arranged: [],
+        });
+        renderCoverage();
+        await act(async () => {});
+        const link = () => screen.queryByRole("link", { name: "Open covered instructor work" });
+        expect(link()).not.toBeInTheDocument();
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+        expect(link()).toBeInTheDocument();
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(30 * 60_000); });
+        expect(screen.queryByRole("button", { name: "Cancel before start" })).not.toBeInTheDocument();
+        await act(async () => { await vi.advanceTimersByTimeAsync(150 * 60_000); });
+        expect(link()).not.toBeInTheDocument();
+    });
+
+    it("loads the instructor's sessions and offers coverage without supervisor tools", async () => {
+        mocks.useAuth.mockReturnValue(makeAuth("user-inst"));
+        mocks.instructorSessions.mockResolvedValue({ sessions: [{
+            id: "instructor-session", session_day: "Monday", session_season: "Summer",
+            session_year: 2026, location: "Cedar Centre", start_date: "2026-06-01",
+            end_date: "2026-08-31", weeks: [],
+        }] });
+        renderCoverage({}, "/instructor/coverage");
+        await waitFor(() => {
+            expect(mocks.sessionShifts).toHaveBeenCalledWith("instructor-session");
+        });
+        expect(screen.getByRole("combobox", { name: "Session" })).toHaveValue("instructor-session");
+        expect(mocks.sessionsMine).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "Materialise shifts" })).not.toBeInTheDocument();
+    });
+
+    it("shows scoped upcoming vacancies to Swimming programmers", async () => {
+        mocks.useAuth.mockReturnValue(makeAuth("user-sup", "supervisor"));
+        mocks.vacancies.mockResolvedValue({ vacancies: [{
+            duty_id: "vacancy-1", shift_id: "shift-1", reason: "designation_revoked",
+            role_code: "supervisor", centre_name: "Cedar Centre",
+            starts_at: "2026-06-15T13:00:00Z", ends_at: "2026-06-15T16:00:00Z",
+        }] });
+        renderCoverage();
+        const vacancies = screen.getByRole("region", { name: "Upcoming Vacancies" });
+        expect(await within(vacancies).findByText(/Supervisor designation revoked/)).toBeInTheDocument();
+        expect(mocks.vacancies).toHaveBeenCalledWith(SWIMMING, "", "");
     });
 
     it("renders coverage history without participant fields and isolates state when userId changes", async () => {
@@ -558,6 +639,7 @@ describe("CoveragePage", () => {
                     program_id: SWIMMING,
                     centre_id: "c-1",
                     centre_name: "Cedar Centre",
+                    access: "responsible",
                     team_id: null,
                     season: "Summer",
                     year: 2026,
@@ -587,10 +669,13 @@ describe("CoveragePage", () => {
                     id: "duty-20",
                     shift_id: "shift-20",
                     role_code: "supervisor",
+                    can_manage: true,
+                    can_offer: true,
                     display_name: "Deck Supervisor",
                 },
             ],
-            requests: [
+            coverage_meetings: [],
+            coverage_requests: [
                 makeOffer({
                     id: "req-existing-acc",
                     duty_id: "duty-20",

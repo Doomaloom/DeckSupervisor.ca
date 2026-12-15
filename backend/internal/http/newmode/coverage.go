@@ -154,6 +154,7 @@ func (s *server) coverageHistory(w http.ResponseWriter, r *http.Request) {
 		c,
 		queryOne(r, "programId", "program_id"),
 		queryOne(r, "centreId", "centre_id"),
+		queryOne(r, "familyId", "family_id"),
 		queryOne(r, "from"),
 		queryOne(r, "to"),
 	)

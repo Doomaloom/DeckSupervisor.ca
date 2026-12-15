@@ -73,13 +73,6 @@ export type CoverageRequestItem = {
     id: string;
     duty_id: string;
     shift_id?: string;
-    session_id?: string | null;
-    program_id?: string;
-    centre_id?: string;
-    centre_name?: string | null;
-    program_name?: string | null;
-    session_label?: string | null;
-    role_code?: CoverageRoleCode;
     arranger_account_id: string;
     substitute_account_id: string;
     created_by_account_id?: string;
@@ -95,7 +88,45 @@ export type CoverageRequestItem = {
     access_end?: string | null;
     ended_at?: string | null;
     replaces_id?: string | null;
-    meeting_ids?: string[];
+};
+
+export type CoverageSessionSummary = {
+    id: string;
+    season: string | null;
+    year: number | null;
+    weekday: number;
+    start_date: string;
+    end_date: string;
+    start_time: string;
+    end_time: string;
+};
+
+export type CoverageClassSummary = {
+    id: string;
+    session_id: string;
+    code: string;
+    level: string;
+    start_time: string;
+    end_time: string;
+};
+
+export type CoverageMineItem = CoverageRequestItem & {
+    program_id?: string;
+    centre_id?: string;
+    centre_name?: string;
+    program_name?: string;
+    role_code?: CoverageRoleCode;
+    in_window: boolean;
+    meeting_ids: string[];
+    sessions: CoverageSessionSummary[];
+    classes: CoverageClassSummary[];
+};
+
+export type CoverageMeeting = {
+    request_id: string;
+    duty_id: string;
+    meeting_id: string;
+    holds: boolean;
 };
 
 export type CoverageHistoryEntry = {
@@ -129,6 +160,10 @@ export type CoverageHistoryEntry = {
 export type VacancyEntry = {
     duty_id: string;
     shift_id: string;
+    role_code?: CoverageRoleCode;
+    centre_name?: string;
+    starts_at?: string;
+    ends_at?: string;
     reason:
         | "entry_removed"
         | "instructor_unlinked"
@@ -141,13 +176,14 @@ export type SessionShiftsResponse = {
     shifts: SessionShift[];
     meetings: SessionMeeting[];
     duties: SessionDuty[];
-    requests: CoverageRequestItem[];
+    coverage_requests: CoverageRequestItem[];
+    coverage_meetings: CoverageMeeting[];
 };
 
 export type MyCoverageResponse = {
-    offers: CoverageRequestItem[];
-    active: CoverageRequestItem[];
-    arranged: CoverageRequestItem[];
+    offers: CoverageMineItem[];
+    active: CoverageMineItem[];
+    arranged: CoverageMineItem[];
 };
 
 export type OfferCoverageInput = {
@@ -210,11 +246,13 @@ export const coverageApi = {
     history: (params: {
         programId: string;
         centreId?: string;
+        familyId?: string;
         from?: string;
         to?: string;
     }) => {
         const query = new URLSearchParams({ programId: params.programId });
         if (params.centreId) query.set("centreId", params.centreId);
+        if (params.familyId) query.set("familyId", params.familyId);
         if (params.from) query.set("from", params.from);
         if (params.to) query.set("to", params.to);
         return request<{ history: CoverageHistoryEntry[] }>(
@@ -222,8 +260,10 @@ export const coverageApi = {
         );
     },
 
-    vacancies: (programId: string, from: string, to: string) => {
-        const query = new URLSearchParams({ programId, from, to });
+    vacancies: (programId: string, from?: string, to?: string) => {
+        const query = new URLSearchParams({ programId });
+        if (from) query.set("from", from);
+        if (to) query.set("to", to);
         return request<{ vacancies: VacancyEntry[] }>(
             `/api/vacancies?${query}`,
         );

@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 )
 
 func createPersona(t *testing.T, persona string) string {
@@ -231,6 +230,23 @@ end $$;
 				}
 			}
 
+			// An instructor can load their own coverage duty and only its meetings.
+			leadView := decodeJSON(t, call(lead, "GET", "sessions/"+satSID+"/shifts", nil, 200))
+			leadDuties := leadView["duties"].([]any)
+			leadMeetings := leadView["meetings"].([]any)
+			if len(leadDuties) != 1 || len(leadMeetings) != 2 {
+				t.Fatalf("unexpected instructor shift view: %+v", leadView)
+			}
+			leadDuty := leadDuties[0].(map[string]any)
+			if leadDuty["id"] != leadDutyID || leadDuty["can_offer"] != true || leadDuty["can_manage"] != false {
+				t.Fatalf("unexpected instructor duty permissions: %+v", leadDuty)
+			}
+			for _, item := range leadMeetings {
+				if meeting := item.(map[string]any); meeting["session_instructor_id"] != leadInstID {
+					t.Fatalf("meeting has wrong instructor: %+v", meeting)
+				}
+			}
+
 			// Decline grants nothing.
 			declReq := decodeJSON(t, call(lead, "POST", "duties/"+leadDutyID+"/coverage", map[string]any{
 				"substitute_account_id": samID,
@@ -249,6 +265,32 @@ end $$;
 			}, 200))["coverage"].(map[string]any)
 			samReqID := samOffer["id"].(string)
 
+			// The offer provides only the named work summary. Ordinary class reads remain closed.
+			mine := decodeJSON(t, call(sam, "GET", "coverage/mine", nil, 200))
+			samOffers := mine["offers"].([]any)
+			if len(samOffers) != 1 {
+				t.Fatalf("unexpected substitute offers: %+v", mine)
+			}
+			preview := samOffers[0].(map[string]any)
+			if preview["id"] != samReqID || len(preview["classes"].([]any)) != 2 || len(preview["sessions"].([]any)) != 1 {
+				t.Fatalf("unexpected offer summary: %+v", preview)
+			}
+			classCodes := map[string]bool{}
+			for _, item := range preview["classes"].([]any) {
+				classCodes[item.(map[string]any)["code"].(string)] = true
+			}
+			if !classCodes["SAT-1"] || !classCodes["SAT-2"] {
+				t.Fatalf("wrong classes in offer preview: %+v", classCodes)
+			}
+			samView := decodeJSON(t, call(sam, "GET", "sessions/"+satSID+"/shifts", nil, 200))
+			if got := len(samView["meetings"].([]any)); got != 0 {
+				t.Fatalf("pending offer opened meetings: %+v", samView)
+			}
+			plainMine := decodeJSON(t, call(plain, "GET", "coverage/mine", nil, 200))
+			if got := len(plainMine["offers"].([]any)); got != 0 {
+				t.Fatalf("unrelated instructor received coverage offers: %+v", plainMine)
+			}
+
 			// Stale expected_version returns 409.
 			call(sam, "POST", "coverage/"+samReqID+"/accept", map[string]any{"expected_version": 99}, 409)
 
@@ -261,12 +303,12 @@ end $$;
 			for _, chk := range []struct {
 				desc, kind, target, at, want string
 			}{
-				{"before -30m", "class", cls1, ""+satDate+"T12:29:59Z", "f"},
-				{"at -30m (8:30 EDT)", "class", cls1, ""+satDate+"T12:30:00Z", "t"},
-				{"class 2 inside", "class", cls2, ""+satDate+"T16:29:59Z", "t"},
+				{"before -30m", "class", cls1, "" + satDate + "T12:29:59Z", "f"},
+				{"at -30m (8:30 EDT)", "class", cls1, "" + satDate + "T12:30:00Z", "t"},
+				{"class 2 inside", "class", cls2, "" + satDate + "T16:29:59Z", "t"},
 				{"at +30m exclusive (12:30 EDT)", "class", cls1, accEnd, "f"},
-				{"neighbouring class denied", "class", clsNeigh, ""+satDate+"T13:15:00Z", "f"},
-				{"supervisor tools denied to Sam", "session_supervisor", satSID, ""+satDate+"T13:15:00Z", "f"},
+				{"neighbouring class denied", "class", clsNeigh, "" + satDate + "T13:15:00Z", "f"},
+				{"supervisor tools denied to Sam", "session_supervisor", satSID, "" + satDate + "T13:15:00Z", "f"},
 			} {
 				got := ownerQuery(t, fmt.Sprintf("select app_private.can_open('%s','%s','%s','%s')", samID, chk.kind, chk.target, chk.at))
 				if got != chk.want {
@@ -516,7 +558,7 @@ select id from public.sessions where season = 'LiveCov-%s' order by created_at d
 			call(alex, "GET", "sessions/current/"+liveSID, nil, 404)
 
 			// 4. CoverageHistory: visible to supv & proga, empty for campsProg & uninvolved plain/other, zero roster/names.
-			today := time.Now().UTC().Format("2006-01-02")
+			today := ownerQuery(t, "select (now() at time zone 'America/Toronto')::date")
 			q := url.Values{"programId": {swimming}, "centreId": {W.ids["cedar"]}, "from": {today}, "to": {today}}
 			supvHistRaw := call(supv, "GET", "coverage/history?"+q.Encode(), nil, 200)
 			progaHistRaw := call(proga, "GET", "coverage/history?"+q.Encode(), nil, 200)

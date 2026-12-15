@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata"
 )
 
 type Shift struct {
@@ -21,17 +22,22 @@ type Shift struct {
 }
 
 type Meeting struct {
-	ID         string `json:"id"`
-	ClassID    string `json:"class_id"`
-	ProgramID  string `json:"program_id"`
-	CentreID   string `json:"centre_id"`
-	ShiftID    string `json:"shift_id"`
-	LessonDate string `json:"lesson_date"`
-	StartsAt   string `json:"starts_at"`
-	EndsAt     string `json:"ends_at"`
+	SessionInstructorID *string `json:"session_instructor_id"`
+	ClassCode           string  `json:"class_code"`
+	ClassLevel          string  `json:"class_level"`
+	ID                  string  `json:"id"`
+	ClassID             string  `json:"class_id"`
+	ProgramID           string  `json:"program_id"`
+	CentreID            string  `json:"centre_id"`
+	ShiftID             string  `json:"shift_id"`
+	LessonDate          string  `json:"lesson_date"`
+	StartsAt            string  `json:"starts_at"`
+	EndsAt              string  `json:"ends_at"`
 }
 
 type Duty struct {
+	CanOffer            bool    `json:"can_offer"`
+	CanManage           bool    `json:"can_manage"`
 	ID                  string  `json:"id"`
 	ShiftID             string  `json:"shift_id"`
 	RoleCode            string  `json:"role_code"`
@@ -181,7 +187,11 @@ func parseFilterTime(raw string, endOfDay bool) (string, bool) {
 	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
 		return t.UTC().Format(time.RFC3339Nano), true
 	}
-	if d, err := time.Parse("2006-01-02", s); err == nil {
+	loc, err := time.LoadLocation("America/Toronto")
+	if err != nil {
+		return "", false
+	}
+	if d, err := time.ParseInLocation(time.DateOnly, s, loc); err == nil {
 		if endOfDay {
 			d = d.AddDate(0, 0, 1)
 		}
@@ -234,12 +244,14 @@ func SessionShifts(ctx context.Context, c Caller, sessionID string) (*SessionShi
 		CoverageMeetings: []CoverageMeeting{},
 	}
 	type classMeta struct {
-		ID                  string `json:"id"`
-		SessionInstructorID string `json:"session_instructor_id"`
+		ID                  string  `json:"id"`
+		SessionInstructorID *string `json:"session_instructor_id"`
+		Code                string  `json:"code"`
+		Level               string  `json:"level"`
 	}
 	classRows, err := allRows[classMeta](ctx, c, "classes", url.Values{
 		"session_id": {"eq." + sessionID},
-		"select":     {"id,session_instructor_id"},
+		"select":     {"id,session_instructor_id,code,level"},
 		"order":      {"id"},
 	})
 	if err != nil {
@@ -250,10 +262,12 @@ func SessionShifts(ctx context.Context, c Caller, sessionID string) (*SessionShi
 	}
 	classIDs := make([]string, 0, len(classRows))
 	sessionInstIDs := map[string]bool{}
+	classes := map[string]classMeta{}
 	for _, cl := range classRows {
 		classIDs = append(classIDs, cl.ID)
-		if cl.SessionInstructorID != "" {
-			sessionInstIDs[cl.SessionInstructorID] = true
+		classes[cl.ID] = cl
+		if cl.SessionInstructorID != nil {
+			sessionInstIDs[*cl.SessionInstructorID] = true
 		}
 	}
 
@@ -270,7 +284,12 @@ func SessionShifts(ctx context.Context, c Caller, sessionID string) (*SessionShi
 	res.Meetings = meetings
 
 	shiftSet := map[string]bool{}
-	for _, m := range meetings {
+	for i := range meetings {
+		m := &meetings[i]
+		cl := classes[m.ClassID]
+		m.SessionInstructorID = cl.SessionInstructorID
+		m.ClassCode = cl.Code
+		m.ClassLevel = cl.Level
 		shiftSet[m.ShiftID] = true
 	}
 	shiftIDs := slices.Sorted(uniqueKeys(shiftSet))
@@ -327,8 +346,8 @@ func SessionShifts(ctx context.Context, c Caller, sessionID string) (*SessionShi
 			if d.SessionInstructorID == nil || !sessionInstIDs[*d.SessionInstructorID] {
 				continue
 			}
-		} else if d.RoleCode == "supervisor" && haveSess && d.CancelledAt == nil {
-			if sessDesID == nil || d.DesignationID == nil || *d.DesignationID != *sessDesID {
+		} else if d.RoleCode == "supervisor" {
+			if !haveSess || sessDesID == nil || d.DesignationID == nil || *d.DesignationID != *sessDesID {
 				continue
 			}
 		}
@@ -338,6 +357,22 @@ func SessionShifts(ctx context.Context, c Caller, sessionID string) (*SessionShi
 	res.Duties = filteredDuties
 	if len(dutyIDs) == 0 {
 		return res, nil
+	}
+
+	actions := map[string]Duty{}
+	for ids := range slices.Chunk(dutyIDs, 64) {
+		var rows []Duty
+		if err := c.RPC(ctx, "coverage_duty_actions", map[string]any{"p_duties": ids}, &rows); err != nil {
+			return nil, Map(err)
+		}
+		for _, row := range rows {
+			actions[row.ID] = row
+		}
+	}
+	for i := range res.Duties {
+		action := actions[res.Duties[i].ID]
+		res.Duties[i].CanOffer = action.CanOffer
+		res.Duties[i].CanManage = action.CanManage
 	}
 
 	reqs, err := scheduleRows[CoverageRequest](ctx, c, "coverage_requests", "duty_id", dutyIDs, url.Values{
@@ -371,6 +406,11 @@ func SessionShifts(ctx context.Context, c Caller, sessionID string) (*SessionShi
 	return res, nil
 }
 
+func coverageFuture(raw string, now time.Time) bool {
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	return err == nil && now.Before(t)
+}
+
 // CoverageMine lists pending offers, active accepted coverage, and arranged coverage for account.
 func CoverageMine(ctx context.Context, c Caller, account string) (*CoverageMineResult, error) {
 	if !validID(account) {
@@ -384,6 +424,7 @@ func CoverageMine(ctx context.Context, c Caller, account string) (*CoverageMineR
 	reqs, err := allRows[CoverageRequest](ctx, c, "coverage_requests", url.Values{
 		"select": {"id,duty_id,arranger_account_id,substitute_account_id,created_by_account_id,status,version,time_zone,shift_starts_at,shift_ends_at,offered_at,expires_at,accepted_at,access_start,access_end,ended_at,replaces_id"},
 		"order":  {"offered_at.desc,id"},
+		"or":     {"(arranger_account_id.eq." + account + ",substitute_account_id.eq." + account + ")"},
 	})
 	if err != nil {
 		return nil, err
@@ -393,8 +434,8 @@ func CoverageMine(ctx context.Context, c Caller, account string) (*CoverageMineR
 	reqIDs := map[string]bool{}
 	dutyIDs := map[string]bool{}
 	for _, r := range reqs {
-		isOffer := r.Status == "pending" && r.SubstituteAccountID == account
-		isActive := r.Status == "accepted" && r.SubstituteAccountID == account && r.EndedAt == nil
+		isOffer := r.Status == "pending" && r.SubstituteAccountID == account && coverageFuture(r.ExpiresAt, now)
+		isActive := r.Status == "accepted" && r.SubstituteAccountID == account && r.EndedAt == nil && r.AccessEnd != nil && coverageFuture(*r.AccessEnd, now)
 		isArranged := r.ArrangerAccountID == account
 		if !isOffer && !isActive && !isArranged {
 			continue
@@ -466,67 +507,20 @@ func CoverageMine(ctx context.Context, c Caller, account string) (*CoverageMineR
 		}
 	}
 
-	cms, err := scheduleRows[CoverageMeeting](ctx, c, "coverage_meetings", "request_id", slices.Sorted(uniqueKeys(reqIDs)), url.Values{
-		"select": {"request_id,duty_id,meeting_id,holds"},
-		"order":  {"request_id,meeting_id"},
-	})
-	if err != nil {
-		return nil, Map(err)
+	type workRow struct {
+		RequestID string                 `json:"request_id"`
+		MeetingID string                 `json:"meeting_id"`
+		Class     CoverageClassSummary   `json:"class"`
+		Session   CoverageSessionSummary `json:"session"`
 	}
-	reqMeetingIDs := map[string][]string{}
-	allMeetingIDs := map[string]bool{}
-	for _, cm := range cms {
-		reqMeetingIDs[cm.RequestID] = append(reqMeetingIDs[cm.RequestID], cm.MeetingID)
-		allMeetingIDs[cm.MeetingID] = true
-	}
-
-	meetingToClass := map[string]string{}
-	allClassIDs := map[string]bool{}
-	if len(allMeetingIDs) > 0 {
-		type mtRow struct {
-			ID      string `json:"id"`
-			ClassID string `json:"class_id"`
-		}
-		mts, err := scheduleRows[mtRow](ctx, c, "meetings", "id", slices.Sorted(uniqueKeys(allMeetingIDs)), url.Values{
-			"select": {"id,class_id"},
-			"order":  {"id"},
-		})
-		if err != nil {
+	workByRequest := map[string][]workRow{}
+	for ids := range slices.Chunk(slices.Sorted(uniqueKeys(reqIDs)), 64) {
+		var rows []workRow
+		if err := c.RPC(ctx, "coverage_work", map[string]any{"p_requests": ids}, &rows); err != nil {
 			return nil, Map(err)
 		}
-		for _, mt := range mts {
-			meetingToClass[mt.ID] = mt.ClassID
-			allClassIDs[mt.ClassID] = true
-		}
-	}
-
-	classMap := map[string]CoverageClassSummary{}
-	allSessionIDs := map[string]bool{}
-	if len(allClassIDs) > 0 {
-		cls, err := scheduleRows[CoverageClassSummary](ctx, c, "classes", "id", slices.Sorted(uniqueKeys(allClassIDs)), url.Values{
-			"select": {"id,session_id,code,level,start_time,end_time"},
-			"order":  {"start_time,code,id"},
-		})
-		if err != nil {
-			return nil, Map(err)
-		}
-		for _, cl := range cls {
-			classMap[cl.ID] = cl
-			allSessionIDs[cl.SessionID] = true
-		}
-	}
-
-	sessionMap := map[string]CoverageSessionSummary{}
-	if len(allSessionIDs) > 0 {
-		sessRows, err := scheduleRows[CoverageSessionSummary](ctx, c, "session_public_fields", "id", slices.Sorted(uniqueKeys(allSessionIDs)), url.Values{
-			"select": {"id,season,year,weekday,start_date,end_date,start_time,end_time"},
-			"order":  {"id"},
-		})
-		if err != nil {
-			return nil, Map(err)
-		}
-		for _, s := range sessRows {
-			sessionMap[s.ID] = s
+		for _, row := range rows {
+			workByRequest[row.RequestID] = append(workByRequest[row.RequestID], row)
 		}
 	}
 
@@ -547,27 +541,17 @@ func CoverageMine(ctx context.Context, c Caller, account string) (*CoverageMineR
 				item.ProgramName = programNames[sh.ProgramID]
 			}
 		}
-		if mids := reqMeetingIDs[r.ID]; len(mids) > 0 {
-			item.MeetingIDs = mids
-		}
 		seenClass := map[string]bool{}
 		seenSession := map[string]bool{}
-		for _, mid := range item.MeetingIDs {
-			cid, ok := meetingToClass[mid]
-			if !ok || seenClass[cid] {
-				continue
+		for _, work := range workByRequest[r.ID] {
+			item.MeetingIDs = append(item.MeetingIDs, work.MeetingID)
+			if !seenClass[work.Class.ID] {
+				seenClass[work.Class.ID] = true
+				item.Classes = append(item.Classes, work.Class)
 			}
-			cl, ok := classMap[cid]
-			if !ok {
-				continue
-			}
-			seenClass[cid] = true
-			item.Classes = append(item.Classes, cl)
-			if !seenSession[cl.SessionID] {
-				if sess, ok := sessionMap[cl.SessionID]; ok {
-					seenSession[cl.SessionID] = true
-					item.Sessions = append(item.Sessions, sess)
-				}
+			if !seenSession[work.Session.ID] {
+				seenSession[work.Session.ID] = true
+				item.Sessions = append(item.Sessions, work.Session)
 			}
 		}
 		slices.SortStableFunc(item.Classes, func(a, b CoverageClassSummary) int {
@@ -583,8 +567,8 @@ func CoverageMine(ctx context.Context, c Caller, account string) (*CoverageMineR
 	}
 
 	for _, r := range reqs {
-		isOffer := r.Status == "pending" && r.SubstituteAccountID == account
-		isActive := r.Status == "accepted" && r.SubstituteAccountID == account && r.EndedAt == nil
+		isOffer := r.Status == "pending" && r.SubstituteAccountID == account && coverageFuture(r.ExpiresAt, now)
+		isActive := r.Status == "accepted" && r.SubstituteAccountID == account && r.EndedAt == nil && r.AccessEnd != nil && coverageFuture(*r.AccessEnd, now)
 		isArranged := r.ArrangerAccountID == account
 		if !isOffer && !isActive && !isArranged {
 			continue
@@ -671,7 +655,7 @@ func ActOnCoverage(ctx context.Context, c Caller, requestID, action string, expe
 }
 
 // CoverageHistory queries public.coverage_history under caller RLS without roster/participant data.
-func CoverageHistory(ctx context.Context, c Caller, programID, centreID, from, to string) ([]CoverageHistoryRow, error) {
+func CoverageHistory(ctx context.Context, c Caller, programID, centreID, familyID, from, to string) ([]CoverageHistoryRow, error) {
 	q := url.Values{
 		"select": {"request_id,duty_id,shift_id,role_code,centre_id,program_id,arranger_account_id,substitute_account_id,status,version,time_zone,shift_starts_at,shift_ends_at,expires_at,accepted_at,access_start,access_end,ended_at,replaces_id,event_id,event_version,event_action,actor_capacity,actor_account_id,event_at"},
 		"order":  {"event_at.desc,event_id.desc"},
@@ -701,6 +685,34 @@ func CoverageHistory(ctx context.Context, c Caller, programID, centreID, from, t
 			return nil, ErrInvalid
 		}
 		q.Add("event_at", "lt."+parsed)
+	}
+	if familyID != "" {
+		if !validID(familyID) {
+			return nil, ErrInvalid
+		}
+		type member struct {
+			CentreID string `json:"centre_id"`
+		}
+		members, err := allRows[member](ctx, c, "family_centres", url.Values{
+			"select":         {"centre_id"},
+			"family_id":      {"eq." + familyID},
+			"effective_from": {"lte.now"},
+			"or":             {"(effective_to.is.null,effective_to.gt.now)"},
+			"order":          {"id"},
+		})
+		if err != nil {
+			return nil, Map(err)
+		}
+		centres := map[string]bool{}
+		for _, m := range members {
+			centres[m.CentreID] = true
+		}
+		if len(centres) == 0 || (centreID != "" && !centres[centreID]) {
+			return []CoverageHistoryRow{}, nil
+		}
+		if centreID == "" {
+			q.Set("centre_id", "in.("+strings.Join(slices.Sorted(uniqueKeys(centres)), ",")+")")
+		}
 	}
 	rows, err := allRows[CoverageHistoryRow](ctx, c, "coverage_history", q)
 	if err != nil {
