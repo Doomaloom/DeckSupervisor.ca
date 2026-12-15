@@ -9,8 +9,8 @@ export const isIgnorableRead = (cause: unknown) => cause instanceof StaleInstruc
 export type InstructorReads = {
     /** Changes whenever the reads must start over (the identity generation). "wait": not allowed to read yet. */
     key: string;
-    sessions: () => Promise<InstructorSession[]>;
-    classes: (sessionId: string) => Promise<InstructorClass[]>;
+    sessions: (accessRevision?: number) => Promise<InstructorSession[]>;
+    classes: (sessionId: string, accessRevision?: number) => Promise<InstructorClass[]>;
 };
 
 /**
@@ -21,9 +21,9 @@ export type InstructorReads = {
  */
 export function useInstructorReads(): InstructorReads {
     const generation = useAppSelector(selectInstructorGeneration);
-    const sessions = useCallback(() => loadInstructorSessions(generation!).then((rows) => rows), [generation]);
+    const sessions = useCallback((accessRevision?: number) => loadInstructorSessions(generation!, accessRevision), [generation]);
     const classes = useCallback(
-        (sessionId: string) => loadInstructorClasses(generation!, sessionId).then((r) => r.classes),
+        (sessionId: string, accessRevision?: number) => loadInstructorClasses(generation!, sessionId, accessRevision).then((r) => r.classes),
         [generation],
     );
     return useMemo(() => ({ key: generation === null ? "wait" : String(generation), sessions, classes }), [generation, sessions, classes]);

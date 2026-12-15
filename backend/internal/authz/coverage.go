@@ -724,6 +724,23 @@ func CoverageHistory(ctx context.Context, c Caller, programID, centreID, familyI
 	return rows, nil
 }
 
+type CoverageFamily struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// CoverageFamilies lists the public family names used as history filter options.
+func CoverageFamilies(ctx context.Context, c Caller) ([]CoverageFamily, error) {
+	rows, err := allRows[CoverageFamily](ctx, c, "families", url.Values{
+		"select": {"id,name"},
+		"order":  {"name,id"},
+	})
+	if rows == nil {
+		rows = []CoverageFamily{}
+	}
+	return rows, err
+}
+
 // ListVacancies calls list_vacancies and enriches visible shift/duty metadata for overseeing programmers.
 func ListVacancies(ctx context.Context, c Caller, programID, from, to string) ([]Vacancy, error) {
 	if !validID(programID) {

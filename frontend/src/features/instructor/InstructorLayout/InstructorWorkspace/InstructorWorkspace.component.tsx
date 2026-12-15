@@ -208,7 +208,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                 </div>
             </aside>
             <main
-                key={user!.id}
+                key={location.pathname === "/instructor/coverage" ? user!.id : `${user!.id}:${state.accessRevision}`}
                 className="min-w-0 flex-1 p-4 md:overflow-y-auto md:p-8"
             >
                 {location.pathname !== "/instructor" &&

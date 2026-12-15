@@ -510,6 +510,55 @@ describe("CoveragePage", () => {
         expect(link()).not.toBeInTheDocument();
     });
 
+    it("clears covered shifts at the access deadline and ignores a late detail response", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-06-15T08:30:00Z"));
+        mocks.useAuth.mockReturnValue(makeAuth("user-sub"));
+        const coveredSession = {
+            id: "sess-1", session_day: "Monday", session_season: "Summer", session_year: 2026,
+            location: "Covered centre", start_date: "2026-06-01", end_date: "2026-08-31",
+            weeks: [], windowEnd: "2026-06-15T08:30:01Z",
+        };
+        const detail = {
+            shifts: [{
+                id: "shift-1", centre_id: "c-1", program_id: SWIMMING,
+                starts_at: "2026-06-15T08:00:00Z", ends_at: "2026-06-15T08:30:00Z",
+            }],
+            meetings: [], duties: [], coverage_meetings: [], coverage_requests: [],
+        };
+        mocks.instructorSessions.mockResolvedValueOnce({ sessions: [coveredSession] })
+            .mockResolvedValue({ sessions: [] });
+        mocks.sessionShifts.mockResolvedValueOnce(detail);
+        let resolveDetail!: (detail: SessionShiftsResponse) => void;
+        mocks.sessionShifts.mockImplementationOnce(() => new Promise((resolve) => { resolveDetail = resolve; }));
+        renderCoverage();
+        await act(async () => {});
+        expect(screen.getByText(/Shift 2026-06-15T08:00:00Z/)).toBeInTheDocument();
+
+        mocks.instructorSessions.mockResolvedValueOnce({ sessions: [coveredSession] });
+        act(() => screen.getByRole("button", { name: "Reload" }).click());
+        await act(async () => {});
+        expect(mocks.sessionShifts).toHaveBeenCalledTimes(2);
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        act(() => resolveDetail(detail));
+        await act(async () => {});
+        expect(screen.queryByText(/Shift 2026-06-15T08:00:00Z/)).not.toBeInTheDocument();
+        expect(screen.getByRole("combobox", { name: "Session" })).toHaveValue("");
+    });
+
+    it("passes the selected family to coverage history", async () => {
+        mocks.useAuth.mockReturnValue(makeAuth("user-sup", "supervisor"));
+        mocks.history.mockResolvedValue({ history: [], families: [{ id: "f-1", name: "North" }] });
+        const user = userEvent.setup();
+        renderCoverage();
+        await screen.findByRole("option", { name: "North" });
+        await user.selectOptions(screen.getByRole("combobox", { name: "History family" }), "f-1");
+        await waitFor(() => {
+            expect(mocks.history).toHaveBeenLastCalledWith(expect.objectContaining({ familyId: "f-1" }));
+        });
+    });
+
     it("loads the instructor's sessions and offers coverage without supervisor tools", async () => {
         mocks.useAuth.mockReturnValue(makeAuth("user-inst"));
         mocks.instructorSessions.mockResolvedValue({ sessions: [{
