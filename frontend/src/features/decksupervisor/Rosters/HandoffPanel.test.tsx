@@ -174,6 +174,68 @@ describe("HandoffPanel", () => {
         expect(screen.queryByTestId("handoff-ref-code")).toBeNull();
     });
 
+    it("clears a ready reference and recipient when the session changes", async () => {
+        const user = userEvent.setup();
+        const memKeys = new MemoryKeyProvider(() => clock.wallNow(), (bytes) => webcrypto.getRandomValues(bytes));
+        vi.mocked(sessionsApi.lookupLinkAccount).mockResolvedValue({ account: { id: ACCOUNT_B, display_name: "Recipient" } });
+        vi.mocked(handoffsApi.prepare).mockResolvedValue({ handoff_id: HANDOFF_ID, ref: "a".repeat(64), content_key: randomKeyBase64(), expires_at: new Date(Date.now() + 60000).toISOString() });
+        vi.mocked(handoffsApi.storeContent).mockResolvedValue(undefined);
+        const roster = [{ class_id: CLASS_ID, code: "101", level: "Swimmer 1", students: [{ name: "Private", level: "Swimmer 1" }] }];
+        const wrapper = ({ children }: { children: React.ReactNode }) => <PrivateWorkspaceProvider accountId={ACCOUNT_A} isGuest={false} keyProvider={memKeys} autoUnlock env={{ clock, crypto: webcrypto as unknown as Crypto, indexedDB: idb.factory(), createChannel: null, locks: null }}>{children}</PrivateWorkspaceProvider>;
+        const { rerender } = render(<HandoffPanel sessionId={SESSION_ID} classes={roster} />, { wrapper });
+        await waitFor(() => expect(screen.getByRole("button", { name: "Lookup" })).toBeDisabled());
+        await user.type(screen.getByLabelText("Recipient Email"), "pat@example.com");
+        await user.click(screen.getByRole("button", { name: "Lookup" }));
+        await screen.findByText(/Recipient:/);
+        await user.click(screen.getByRole("checkbox"));
+        await user.click(screen.getByRole("button", { name: "Prepare Handoff" }));
+        await screen.findByTestId("handoff-ref-code");
+        rerender(<HandoffPanel sessionId="00000000-0000-4000-8000-000000001002" classes={[]} />);
+        await waitFor(() => expect(screen.queryByTestId("handoff-ref-code")).toBeNull());
+        expect(screen.getByLabelText("Recipient Account ID")).toHaveValue("");
+        expect(screen.getByLabelText("Recipient Email")).toHaveValue("");
+    });
+
+    it("ignores a recipient lookup returned after lock", async () => {
+        const user = userEvent.setup();
+        const memKeys = new MemoryKeyProvider(() => clock.wallNow(), (bytes) => webcrypto.getRandomValues(bytes));
+        let finish!: (value: Awaited<ReturnType<typeof sessionsApi.lookupLinkAccount>>) => void;
+        vi.mocked(sessionsApi.lookupLinkAccount).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+        let wsCtx!: ReturnType<typeof usePrivateWorkspace>;
+        function Capture() { wsCtx = usePrivateWorkspace(); return null; }
+        render(<PrivateWorkspaceProvider accountId={ACCOUNT_A} isGuest={false} keyProvider={memKeys} autoUnlock env={{ clock, crypto: webcrypto as unknown as Crypto, indexedDB: idb.factory(), createChannel: null, locks: null }}>
+            <Capture /><HandoffPanel sessionId={SESSION_ID} classes={[]} />
+        </PrivateWorkspaceProvider>);
+        await waitFor(() => expect(screen.getByLabelText("Recipient Email")).not.toBeDisabled());
+        await user.type(screen.getByLabelText("Recipient Email"), "pat@example.com");
+        await user.click(screen.getByRole("button", { name: "Lookup" }));
+        act(() => wsCtx.lockNow());
+        await act(async () => { finish({ account: { id: ACCOUNT_B, display_name: "Late Recipient" } }); });
+        expect(screen.queryByText(/Late Recipient/)).toBeNull();
+        expect(screen.getByLabelText("Recipient Account ID")).toHaveValue("");
+    });
+
+    it("does not upload or display a preparation returned after lock", async () => {
+        const user = userEvent.setup();
+        const memKeys = new MemoryKeyProvider(() => clock.wallNow(), (bytes) => webcrypto.getRandomValues(bytes));
+        let finish!: (value: Awaited<ReturnType<typeof handoffsApi.prepare>>) => void;
+        vi.mocked(handoffsApi.prepare).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+        let wsCtx!: ReturnType<typeof usePrivateWorkspace>;
+        function Capture() { wsCtx = usePrivateWorkspace(); return null; }
+        render(<PrivateWorkspaceProvider accountId={ACCOUNT_A} isGuest={false} keyProvider={memKeys} autoUnlock env={{ clock, crypto: webcrypto as unknown as Crypto, indexedDB: idb.factory(), createChannel: null, locks: null }}>
+            <Capture /><HandoffPanel sessionId={SESSION_ID} classes={[{ class_id: CLASS_ID, code: "101", level: "Swimmer 1", students: [{ name: "Private", level: "Swimmer 1" }] }]} />
+        </PrivateWorkspaceProvider>);
+        await waitFor(() => expect(screen.getByLabelText("Recipient Account ID")).not.toBeDisabled());
+        await user.type(screen.getByLabelText("Recipient Account ID"), ACCOUNT_B);
+        await user.click(screen.getByRole("checkbox"));
+        await user.click(screen.getByRole("button", { name: "Prepare Handoff" }));
+        await waitFor(() => expect(handoffsApi.prepare).toHaveBeenCalled());
+        act(() => wsCtx.lockNow());
+        await act(async () => { finish({ handoff_id: HANDOFF_ID, ref: "a".repeat(64), content_key: randomKeyBase64(), expires_at: new Date(Date.now() + 60000).toISOString() }); });
+        expect(handoffsApi.storeContent).not.toHaveBeenCalled();
+        expect(screen.queryByTestId("handoff-ref-code")).toBeNull();
+    });
+
     it("claims a handoff ref, decrypts roster in-browser, and loads into PrivateWorkspace", async () => {
         const user = userEvent.setup();
         const contentKey = randomKeyBase64();
