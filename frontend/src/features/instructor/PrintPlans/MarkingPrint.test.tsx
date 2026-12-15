@@ -10,6 +10,7 @@ const fixtures = vi.hoisted(() => {
     const artifact = { blob: new Blob(["pdf"]), title: "Marking", filename: "marking.pdf" };
     return { session, course, second, classes: [course, second], plan, artifact, fetch: vi.fn(), combined: vi.fn(), marking: vi.fn(), separate: vi.fn(), together: vi.fn(), print: vi.fn(), open: vi.fn() };
 });
+vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ capabilities: undefined, loading: false }) }));
 vi.mock("./loadMarkingStudents", () => ({ loadMarkingStudents: () => [] }));
 vi.mock("../../../lib/serverApi", () => ({ fetchLessonPlan: fixtures.fetch }));
 vi.mock("../session/useInstructorClasses", () => ({ default: () => ({ session: fixtures.session, sessionId: "s", classes: fixtures.classes, loading: false }) }));
