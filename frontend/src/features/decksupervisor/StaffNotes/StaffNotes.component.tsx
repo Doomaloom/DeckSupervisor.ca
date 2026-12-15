@@ -1,3 +1,5 @@
+import { useAuth } from "../../../app/AuthContext";
+
 import { PageShell } from "../../../general-components";
 
 import NoteTab from "./NoteTab/NoteTab.component";
@@ -9,7 +11,24 @@ import TabBar from "./TabBar/TabBar.component";
 import TodoTab from "./TodoTab/TodoTab.component";
 
 import { useStaffNotesLogic } from "./StaffNotes.logic";
+import SwimmingStaffNotes from "./SwimmingStaffNotes";
+
 function StaffNotesPage() {
+    const { user, capabilities, workflowCapabilities } = useAuth();
+    if (user && capabilities) {
+        return (
+            <SwimmingStaffNotes
+                key={user.id}
+                userId={user.id}
+                capabilities={capabilities}
+                workflowCapabilities={workflowCapabilities}
+            />
+        );
+    }
+    return <LegacyStaffNotesPage />;
+}
+
+function LegacyStaffNotesPage() {
     const viewModel = useStaffNotesLogic();
     const {
         isSessionReady,
