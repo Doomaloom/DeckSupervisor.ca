@@ -18,6 +18,7 @@ import (
 	"cob-aquatics/internal/config"
 	"cob-aquatics/internal/http/guard"
 	"cob-aquatics/internal/http/handlers"
+	"cob-aquatics/internal/services/tabletrendezvous"
 )
 
 // Check validates the mode setting at start-up and logs the chosen mode once.
@@ -70,7 +71,11 @@ func Install(r *mux.Router, api *handlers.API) {
 		return
 	}
 	g := guard.New(guard.Options{AllowedOrigins: m.AllowedOrigins, Key: m.SessionKey, Idle: m.Idle, Absolute: m.Absolute, Now: api.Now, OnExpire: providerLogout(api)})
-	s := &server{api: api, lookups: newLimiter(api.Now, m.LookupPerMinute, m.LookupPerHour)}
+	tablet, err := tabletrendezvous.New(api.Now)
+	if err != nil {
+		panic("newmode: cannot initialize tablet rendezvous")
+	}
+	s := &server{api: api, lookups: newLimiter(api.Now, m.LookupPerMinute, m.LookupPerHour), tablet: tablet, tabletPending: make(map[string]tabletApproval)}
 	s.register(r)
 
 	err = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
