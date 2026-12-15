@@ -55,6 +55,7 @@ func TestC1ResultsAndCountsThroughAPI(t *testing.T) {
 			if len(enrolled.Enrolments) != 1 {
 				t.Fatal("missing enrolment")
 			}
+			call(sup, "PUT", "classes/"+class+"/result-roster", map[string]any{"expectedRevision": 0, "enrolmentIds": []string{enrolled.Enrolments[0].ID}}, 200)
 			registry := call(instructor, "GET", "sessions/"+id+"/result-identities", nil, 200)
 			if !strings.Contains(registry, enrolled.Enrolments[0].ID) || !strings.Contains(registry, class) {
 				t.Fatalf("missing roster identities: %s", registry)
@@ -85,6 +86,19 @@ func TestC1ResultsAndCountsThroughAPI(t *testing.T) {
 			}
 			call(sup, "PUT", "sessions/"+id+"/report-card-counts", map[string]any{"expectedRevision": 0, "counts": []any{}}, 409)
 			call(other, "GET", "sessions/"+id+"/report-card-counts", nil, 403)
+			totals := call(sup, "GET", "report-cards/totals?sessionId="+id, nil, 200)
+			if !strings.Contains(totals, `"number_of_report_cards":3`) {
+				t.Fatal(totals)
+			}
+			own := call(instructor, "GET", "report-cards/totals?sessionId="+id, nil, 200)
+			if !strings.Contains(own, `"number_of_report_cards":3`) {
+				t.Fatal(own)
+			}
+			call(other, "GET", "report-cards/totals?sessionId="+id, nil, 403)
+			call(sup, "GET", "report-card-forms/"+swimming, nil, 200)
+			call(instructor, "PUT", "classes/"+class+"/result-roster", map[string]any{"expectedRevision": 1, "enrolmentIds": []string{}}, 403)
+			call(sup, "PUT", "classes/"+class+"/result-roster", map[string]any{"expectedRevision": 0, "enrolmentIds": []string{}}, 409)
+
 		})
 	}
 }
