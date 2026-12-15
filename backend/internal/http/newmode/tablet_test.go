@@ -70,7 +70,7 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 	s := &server{api: api, tablet: store, tabletPending: map[string]tabletApproval{}}
 	r := mux.NewRouter()
 	s.registerTablet(r)
-	r.HandleFunc("/api/device-shares/redeem", s.redeemTablet).Methods("POST")
+
 	call := func(method, path, body string, auth bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		if auth {
@@ -90,13 +90,16 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 	}
 	var issued struct {
 		Code string `json:"code"`
+		Path string `json:"server_path"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &issued)
 	if w = call("POST", path+"/confirm", `{"attempt_id":"guess"}`, true); w.Code != 404 {
 		t.Fatalf("approved without tablet: %d", w.Code)
 	}
 	done := make(chan *httptest.ResponseRecorder, 1)
-	go func() { done <- call("POST", "/api/device-shares/redeem", `{"code":"`+issued.Code+`"}`, false) }()
+	go func() {
+		done <- call("POST", issued.Path+"/api/device-shares/redeem", `{"code":"`+issued.Code+`"}`, false)
+	}()
 	var pending struct {
 		Pending bool   `json:"pending"`
 		Attempt string `json:"attempt_id"`
@@ -119,7 +122,7 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 	if w.Code != 200 || !bytes.Contains(w.Body.Bytes(), []byte(`"uploadToken"`)) || bytes.Contains(w.Body.Bytes(), []byte("secret-hmac")) {
 		t.Fatalf("redeem: %d %s", w.Code, w.Body)
 	}
-	if w = call("POST", "/api/device-shares/redeem", `{"code":"`+issued.Code+`"}`, false); w.Code != 404 {
+	if w = call("POST", issued.Path+"/api/device-shares/redeem", `{"code":"`+issued.Code+`"}`, false); w.Code != 404 {
 		t.Fatalf("reused: %d", w.Code)
 	}
 }

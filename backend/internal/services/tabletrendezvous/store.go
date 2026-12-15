@@ -6,6 +6,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -25,6 +26,7 @@ const maxPayload = 2 << 20
 type entry struct {
 	nonce, ciphertext []byte
 	expires           time.Time
+	secret            string
 	attempt           string
 	delivery          chan []byte
 }
@@ -61,39 +63,44 @@ func New(now func() time.Time) (*Store, error) {
 
 // Issue stores an already-authorized delivery. Callers must perform recipient
 // authentication, handoff authorization and live grant checks themselves.
-func (s *Store) Issue(payload []byte) (string, time.Time, error) {
+func (s *Store) Issue(payload []byte) (string, string, time.Time, error) {
 	if len(payload) == 0 || len(payload) > maxPayload {
-		return "", time.Time{}, ErrUnavailable
+		return "", "", time.Time{}, ErrUnavailable
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	s.purge(now)
 	if len(s.entries) >= maxEntries {
-		return "", time.Time{}, ErrUnavailable
+		return "", "", time.Time{}, ErrUnavailable
 	}
 	nonce := make([]byte, s.aead.NonceSize())
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
 	for tries := 0; tries < 100; tries++ {
 		n, err := rand.Int(rand.Reader, big.NewInt(1000000))
 		if err != nil {
-			return "", time.Time{}, err
+			return "", "", time.Time{}, err
 		}
 		code := fmt.Sprintf("%06d", n.Int64())
 		if _, exists := s.entries[code]; exists {
 			continue
 		}
+		secretBytes := make([]byte, 32)
+		if _, err := io.ReadFull(rand.Reader, secretBytes); err != nil {
+			return "", "", time.Time{}, err
+		}
+		secret := hex.EncodeToString(secretBytes)
 		expires := now.Add(lifetime)
-		s.entries[code] = entry{nonce: nonce, ciphertext: s.aead.Seal(nil, nonce, payload, []byte(code)), expires: expires}
-		return code, expires, nil
+		s.entries[code] = entry{secret: secret, nonce: nonce, ciphertext: s.aead.Seal(nil, nonce, payload, []byte(code)), expires: expires}
+		return code, secret, expires, nil
 	}
-	return "", time.Time{}, ErrUnavailable
+	return "", "", time.Time{}, ErrUnavailable
 }
 
 // Begin registers one live request; possession of a code does not release data.
-func (s *Store) Begin(code, client string) (string, <-chan []byte, error) {
+func (s *Store) Begin(code, secret, client string) (string, <-chan []byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -110,7 +117,7 @@ func (s *Store) Begin(code, client string) (string, <-chan []byte, error) {
 	}
 	s.hits[client] = append(s.hits[client], now)
 	e, ok := s.entries[code]
-	if !ok || e.attempt != "" {
+	if !ok || e.attempt != "" || subtle.ConstantTimeCompare([]byte(e.secret), []byte(secret)) != 1 {
 		return "", nil, ErrUnavailable
 	}
 	token := make([]byte, 32)

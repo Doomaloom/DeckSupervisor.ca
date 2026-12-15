@@ -66,7 +66,7 @@ func classify(r *http.Request) class {
 		return classRecovery
 	case r.Method == http.MethodGet && p == "/api/auth/session":
 		return classBackground
-	case (r.Method == http.MethodGet && p == "/api/device-results") || (r.Method == http.MethodPost && p == "/api/device-results/upload"):
+	case (r.Method == http.MethodGet && (p == "/api/device-results" || strings.HasPrefix(p, "/api/tablet/") && strings.HasSuffix(p, "/api/device-results"))) || (r.Method == http.MethodPost && (p == "/api/device-results/upload" || strings.HasPrefix(p, "/api/tablet/") && strings.HasSuffix(p, "/api/device-results/upload"))):
 		return classTablet
 	}
 	return classDefault
