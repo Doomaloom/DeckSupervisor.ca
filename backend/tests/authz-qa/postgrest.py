@@ -17,9 +17,9 @@ SOCK, PGPORT, DB, AUTH, KEY = sys.argv[1:6]
 assert SOCK.startswith('/tmp/') and DB.startswith('swimtest_') and PGPORT != '5432'
 TABLES = {
     'profiles', 'password_recovery_grants', 'teams', 'team_members', 'team_invites',
-    'centres', 'family_centres', 'staff_roles', 'sessions', 'session_public_fields',
-    'session_instructors', 'classes', 'centre_pools', 'coverage_requests',
-    'coverage_meetings', 'meetings',
+    'centres', 'programs', 'family_centres', 'staff_roles', 'sessions', 'session_public_fields',
+    'session_instructors', 'classes', 'centre_pools', 'shifts', 'duties', 'coverage_requests',
+    'coverage_meetings', 'coverage_events', 'coverage_history', 'meetings',
 }
 
 
@@ -46,7 +46,7 @@ def status_for(code, authed=True):
         return 400
     if code == 'P0002':
         return 404
-    if code in ('23503', '23505', '40001', '55000'):
+    if code in ('23503', '23505', '23P01', '40001', '55000'):
         return 409
     if code in ('42883', '42P01'):
         return 404
@@ -129,7 +129,8 @@ class H(BaseHTTPRequestHandler):
             if claims is None:
                 return self.send({'code': 'PGRST301', 'message': 'JWT invalid'}, 401)
             u = urlparse(self.path)
-            q = {k: v[0] for k, v in parse_qs(u.query).items()}
+            raw_q = parse_qs(u.query)
+            q = {k: v[0] for k, v in raw_q.items()}
             raw = self.rfile.read(int(self.headers.get('Content-Length', '0')) or 0)
             body = json.loads(raw) if raw else {}
             if u.path.startswith('/rest/v1/rpc/'):
@@ -168,21 +169,31 @@ class H(BaseHTTPRequestHandler):
             if table not in TABLES or self.command != 'GET':
                 return self.send({'message': 'unsupported'}, 404)
             member = q.pop('team_members.account_id', None)
+            raw_q.pop('team_members.account_id', None)
             where = []
-            for k, v in q.items():
+            for k, vals in raw_q.items():
                 if k in ('select', 'order', 'limit', 'offset', 'or') or (table == 'family_centres' and k == 'effective_from'):
                     continue
-                if v.startswith('eq.'):
-                    where.append(ident(k) + '=' + quote(v[3:]))
-                elif v.startswith('neq.'):
-                    where.append(ident(k) + '<>' + quote(v[4:]))
-                elif v == 'is.null':
-                    where.append(ident(k) + ' is null')
-                elif v == 'not.is.null':
-                    where.append(ident(k) + ' is not null')
-                elif v.startswith('in.(') and v.endswith(')'):
-                    items = [x for x in v[4:-1].split(',') if x != '']
-                    where.append((ident(k) + ' in (' + ','.join(quote(x) for x in items) + ')') if items else 'false')
+                for v in vals:
+                    if v.startswith('eq.'):
+                        where.append(ident(k) + '=' + quote(v[3:]))
+                    elif v.startswith('neq.'):
+                        where.append(ident(k) + '<>' + quote(v[4:]))
+                    elif v.startswith('gte.'):
+                        where.append(ident(k) + '>=' + quote(v[4:]))
+                    elif v.startswith('gt.'):
+                        where.append(ident(k) + '>' + quote(v[3:]))
+                    elif v.startswith('lte.'):
+                        where.append(ident(k) + '<=' + quote(v[4:]))
+                    elif v.startswith('lt.'):
+                        where.append(ident(k) + '<' + quote(v[3:]))
+                    elif v == 'is.null':
+                        where.append(ident(k) + ' is null')
+                    elif v == 'not.is.null':
+                        where.append(ident(k) + ' is not null')
+                    elif v.startswith('in.(') and v.endswith(')'):
+                        items = [x for x in v[4:-1].split(',') if x != '']
+                        where.append((ident(k) + ' in (' + ','.join(quote(x) for x in items) + ')') if items else 'false')
             cols = []
             for raw_col in q.get('select', '*').split(','):
                 raw_col = raw_col.strip()

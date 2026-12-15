@@ -27,30 +27,31 @@ type server struct {
 func (s *server) register(r *mux.Router) {
 	// Replacing a legacy route keeps its path and method: the handler is swapped in Install via own.
 	replace := map[string]http.HandlerFunc{
-		"/api/teams/current":               s.teamList("current"),
-		"/api/teams/member":                s.teamList("member"),
-		"/api/teams/owned":                 s.teamList("owned"),
-		"/api/teams":                       s.createTeam,
-		"/api/teams/{id}":                  s.updateTeam,
-		"/api/teams/{id}/details":          s.teamDetails,
-		"/api/teams/{id}/invites":          s.createInvite,
-		"/api/teams/{id}/members":          s.teamMembers,
-		"/api/teams/{id}/members/{userId}": s.removeTeamMember,
-		"/api/team-invites/{id}/accept":    s.respondToInvite("accept"),
-		"/api/team-invites/{id}/decline":   s.respondToInvite("decline"),
-		"/api/team-invites/{id}/revoke":    s.respondToInvite("revoke"),
-
-		"/api/instructor/sessions":                     s.instructorSessions,
-		"/api/instructor/sessions/{sessionId}/classes": s.instructorClasses,
-		"/api/sessions/mine":                           s.sessionsMine,
-		"/api/sessions/current/{id}":                   s.currentSession,
-		"/api/sessions":                                s.createSession,
-		"/api/sessions/{id}":                           s.sessionByID,
-		"/api/teams/{id}/sessions":                     s.teamSessions,
-		"/api/sessions/{sessionId}/instructors":        s.sessionInstructors,
+		"/api/teams/current":                              s.teamList("current"),
+		"/api/teams/member":                               s.teamList("member"),
+		"/api/teams/owned":                                s.teamList("owned"),
+		"/api/teams":                                      s.createTeam,
+		"/api/teams/{id}":                                 s.updateTeam,
+		"/api/teams/{id}/details":                         s.teamDetails,
+		"/api/teams/{id}/invites":                         s.createInvite,
+		"/api/teams/{id}/members":                         s.teamMembers,
+		"/api/teams/{id}/members/{userId}":                s.removeTeamMember,
+		"/api/team-invites/{id}/accept":                   s.respondToInvite("accept"),
+		"/api/team-invites/{id}/decline":                  s.respondToInvite("decline"),
+		"/api/team-invites/{id}/revoke":                   s.respondToInvite("revoke"),
+		"/api/instructor/sessions":                        s.instructorSessions,
+		"/api/instructor/sessions/{sessionId}/classes":    s.instructorClasses,
+		"/api/sessions/mine":                              s.sessionsMine,
+		"/api/sessions/current/{id}":                      s.currentSession,
+		"/api/sessions":                                   s.createSession,
+		"/api/sessions/{id}":                              s.sessionByID,
+		"/api/teams/{id}/sessions":                        s.teamSessions,
+		"/api/sessions/{sessionId}/instructors":           s.sessionInstructors,
 		"/api/sessions/{sessionId}/instructor-assignments": s.retiredRoute,
 		"/api/sessions/{sessionId}/linkable-profiles":      s.retiredRoute,
-		"/api/account":                                 s.account, "/api/profile": s.updateProfile,
+		"/api/session-shares/today":                       s.retiredRoute,
+		"/api/session-shares":                             s.retiredRoute,
+		"/api/account":                                    s.account, "/api/profile": s.updateProfile,
 		"/api/auth/sign-in": s.signIn, "/api/auth/sign-up": s.signUp}
 	_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
 		if tpl, err := route.GetPathTemplate(); err == nil {
@@ -65,6 +66,7 @@ func (s *server) register(r *mux.Router) {
 	}
 	s.registerStaff(r)
 	s.registerSessions(r)
+	s.registerCoverage(r)
 	add("/api/staff/link", "GET", s.staffLink)
 	add("/api/accounts/lookup", "GET", s.lookup)
 	add("/api/admin/appointments/programmers", "POST", s.appointProgrammer)
