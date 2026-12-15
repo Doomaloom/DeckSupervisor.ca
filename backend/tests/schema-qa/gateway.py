@@ -32,6 +32,7 @@ MAX_BODY = 1 << 20
 
 IDENT_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+REPORT_VERSION_PAIR_RE = re.compile(r"and\(template_id\.eq\.([0-9a-f-]+),version_no\.eq\.([1-9][0-9]*)\)")
 
 HOP_BY_HOP = {
     "connection",
@@ -83,6 +84,25 @@ def quote_ident(name):
     if not IDENT_RE.fullmatch(name):
         raise RestError(400, "PGRST100", "invalid identifier")
     return '"' + name + '"'
+
+
+def report_or_filter(table, value):
+    """Support the two fixed report filters emitted by the candidate."""
+    if table == "report_templates":
+        match = re.fullmatch(r"\(centre_id\.eq\.([0-9a-f-]+),family_id\.in\.\(([0-9a-f,-]+)\)\)", value)
+        if match:
+            centre, raw_families = match.groups()
+            families = raw_families.split(",")
+            if UUID_RE.fullmatch(centre) and all(UUID_RE.fullmatch(family) for family in families):
+                family_ids = ", ".join(quote_lit(family) for family in families)
+                return f"(centre_id = {quote_lit(centre)} or family_id in ({family_ids}))"
+    elif table == "report_template_versions" and value.startswith("(") and value.endswith(")"):
+        pairs = list(REPORT_VERSION_PAIR_RE.finditer(value[1:-1]))
+        if (pairs and ",".join(pair.group(0) for pair in pairs) == value[1:-1]
+                and all(UUID_RE.fullmatch(pair[1]) for pair in pairs)):
+            clauses = [f"(template_id = {quote_lit(pair[1])} and version_no = {pair[2]})" for pair in pairs]
+            return "(" + " or ".join(clauses) + ")"
+    raise RestError(400, "PGRST100", "unsupported report filter")
 
 
 def validate_public_name(raw_name, kind="resource"):
@@ -466,6 +486,20 @@ class Gateway:
         if method == "GET" and table == "family_centres" and query.get("or") == ["(effective_to.is.null,effective_to.gt.now)"]:
             query.pop("or")
             extra.append("(effective_to is null or effective_to > now())")
+        if method == "GET" and table in {"report_templates", "report_template_versions"} and "or" in query:
+            values = query.pop("or")
+            if len(values) != 1:
+                raise RestError(400, "PGRST100", "unsupported report filter")
+            extra.append(report_or_filter(table, values[0]))
+        if method == "GET" and table == "coverage_requests" and "or" in query:
+            values = query.pop("or")
+            match = len(values) == 1 and re.fullmatch(
+                r"\(arranger_account_id\.eq\.([0-9a-f-]+),substitute_account_id\.eq\.\1\)", values[0]
+            )
+            if not match or not UUID_RE.fullmatch(match[1]):
+                raise RestError(400, "PGRST100", "unsupported coverage filter")
+            account = quote_lit(match[1])
+            extra.append(f"(arranger_account_id = {account} or substitute_account_id = {account})")
         where = self.build_filters(query)
         if extra:
             where += (" and " if where else " where ") + " and ".join(extra)
