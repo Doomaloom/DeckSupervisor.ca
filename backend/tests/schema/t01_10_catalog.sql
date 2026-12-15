@@ -226,6 +226,8 @@ select t_support.eq((
     'app_private.result_session_changed ',
     'app_private.result_source_id_ok ',
     'public.result_registry a',
+    'public.prepare_result_registry a',
+    'public.read_report_card_counts a',
     'public.result_admin a',
     'public.result_apply as',
     'public.result_snapshot as',
@@ -324,7 +326,7 @@ select t_support.eq((
     'public.coverage_duty_actions a','public.coverage_work a','public.my_session_coverage_windows a'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  296::bigint, 't01_catalog function count 296 including A1 and A2b functions');
+  298::bigint, 't01_catalog function count 298 including A1 and A2b functions');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (
