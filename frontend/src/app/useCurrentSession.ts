@@ -33,7 +33,8 @@ export type SessionAccess = {
 
 const identityOf = (generation: number, userId: string) => `${generation}:${userId.toLowerCase()}`;
 
-export function useCurrentSession() {
+export function useCurrentSession(options?: { enabled?: boolean }) {
+    const enabled = options?.enabled ?? true;
     const { isGuest, user } = useAuth();
     const [session, setSession] = useState<SessionRecord | null>(null);
     const [access, setAccess] = useState<SessionAccess>({
@@ -74,6 +75,18 @@ export function useCurrentSession() {
     useEffect(() => {
         let active = true;
         const load = async () => {
+            if (!enabled) {
+                if (active) {
+                    setRecordIdentity(null);
+                    setSession(null);
+                    setAccess({
+                        mode: isGuest ? "guest" : "none",
+                        allowRosterEdits: false,
+                    });
+                    setLoading(false);
+                }
+                return;
+            }
             setLoading(true);
             if (!sessionId) {
                 if (active) {
@@ -163,7 +176,7 @@ export function useCurrentSession() {
         return () => {
             active = false;
         };
-    }, [isGuest, refreshKey, sessionId, user]);
+    }, [enabled, isGuest, refreshKey, sessionId, user]);
 
     // A record read under another identity is never shown for this one, not even for the render between the identity
     // change and the effect that starts the new read.

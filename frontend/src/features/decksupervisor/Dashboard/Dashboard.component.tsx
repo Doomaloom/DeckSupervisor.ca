@@ -6,8 +6,30 @@ import SessionSelectionPanel from "../session-management/SessionSelectionPanel/S
 
 import { TutorialLibraryButton } from "../../../shared/tutorials/TutorialLibraryButton.component";
 
+import { useAuth } from "../../../app/AuthContext";
+import SwimmingDashboard from "./SwimmingDashboard";
 import { useDashboardLogic } from "./Dashboard.logic";
+
 function DashboardPage() {
+    const { user, capabilities, workflowCapabilities, loading, accountType } =
+        useAuth();
+    if (loading || (user && accountType === null && !capabilities)) {
+        return <p role="status">Loading dashboard…</p>;
+    }
+    if (user && capabilities) {
+        return (
+            <SwimmingDashboard
+                key={user.id}
+                userId={user.id}
+                capabilities={capabilities}
+                workflowCapabilities={workflowCapabilities}
+            />
+        );
+    }
+    return <LegacyDashboardPage />;
+}
+
+function LegacyDashboardPage() {
     const viewModel = useDashboardLogic();
     const {
         accountType,

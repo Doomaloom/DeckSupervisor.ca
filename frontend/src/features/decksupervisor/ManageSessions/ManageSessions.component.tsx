@@ -4,8 +4,30 @@ import SessionFormFields from "../session-management/SessionFormFields/SessionFo
 
 import SessionSummaryCard from "../session-management/SessionSummaryCard/SessionSummaryCard.component";
 
+import { useAuth } from "../../../app/AuthContext";
+import SwimmingManageSessions from "./SwimmingManageSessions";
 import { useManageSessionsLogic } from "./ManageSessions.logic";
+
 function ManageSessionsPage() {
+    const { user, capabilities, workflowCapabilities, loading, accountType } =
+        useAuth();
+    if (loading || (user && accountType === null && !capabilities)) {
+        return <p role="status">Loading sessions…</p>;
+    }
+    if (user && capabilities) {
+        return (
+            <SwimmingManageSessions
+                key={user.id}
+                userId={user.id}
+                capabilities={capabilities}
+                workflowCapabilities={workflowCapabilities}
+            />
+        );
+    }
+    return <LegacyManageSessionsPage />;
+}
+
+function LegacyManageSessionsPage() {
     const viewModel = useManageSessionsLogic();
     const { form, isGuest } = viewModel;
     return (

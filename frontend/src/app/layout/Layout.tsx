@@ -64,7 +64,7 @@ function Layout({ children }: LayoutProps) {
     const scopeOf = useSessionLoaderScope(user?.id);
     const { requestCsvFile } = useCsvImportFlow();
     const { loading: currentSessionLoading, session: currentSession } =
-        useCurrentSession();
+        useCurrentSession({ enabled: !capabilities });
     const { currentTeam, loading: teamLoading } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -147,7 +147,7 @@ function Layout({ children }: LayoutProps) {
 
     useEffect(() => {
         const sessionId = currentSession?.id;
-        if (!selectedDay || !user || !sessionId) {
+        if (capabilities || !selectedDay || !user || !sessionId) {
             return;
         }
         const students = getStudentsForDay(selectedDay, sessionId);
@@ -180,14 +180,14 @@ function Layout({ children }: LayoutProps) {
         return () => {
             active = false;
         };
-    }, [currentSession?.id, selectedDay, user, scopeVersion]);
+    }, [capabilities, currentSession?.id, selectedDay, user, scopeVersion]);
 
     useEffect(() => {
         const sessionId = currentSession?.id?.trim() ?? "";
         const targetDay = (selectedDay || currentSession?.session_day || "")
             .trim();
         if (
-            currentSessionLoading || !currentSession || !sessionId || !targetDay
+            capabilities || currentSessionLoading || !currentSession || !sessionId || !targetDay
         ) {
             return;
         }
@@ -270,6 +270,7 @@ function Layout({ children }: LayoutProps) {
             active = false;
         };
     }, [
+        capabilities,
         currentSession,
         currentSessionLoading,
         selectedDay,
@@ -416,8 +417,9 @@ function Layout({ children }: LayoutProps) {
     ];
 
     const navItems = capabilities ? [
+        { to: "/", label: "Dashboard", icon: <HomeIcon className="h-5 w-5" /> },
+        ...(workflowCapabilities.supervisor ? standardNavItems.filter(item => item.to !== "/" && item.to !== "/account") : []),
         ...(workflowCapabilities.instructor ? [{ to: "/instructor", label: "Instructor", icon: <HomeIcon className="h-5 w-5" /> }] : []),
-        ...(workflowCapabilities.supervisor ? standardNavItems.filter(item => item.to !== "/account") : []),
         ...(canManageStaff(capabilities) ? [{ to: "/staff", label: "Staff", icon: <UsersIcon className="h-5 w-5" /> }] : []),
         { to: "/team", label: "Teams", icon: <UserGroupIcon className="h-5 w-5" /> },
         { to: "/account", label: "Account", icon: <UserCircleIcon className="h-5 w-5" /> },
@@ -577,7 +579,7 @@ function Layout({ children }: LayoutProps) {
                     )}
                 </div>
 
-                {!isSidebarCollapsed && (
+                {!isSidebarCollapsed && !capabilities && (
                     <div className="flex flex-col gap-2">
                         <h3 className="text-[0.95rem] font-semibold">
                             {accountType === "full_time"
@@ -606,7 +608,7 @@ function Layout({ children }: LayoutProps) {
                     </div>
                 )}
 
-                {!isSidebarCollapsed && (
+                {!isSidebarCollapsed && !capabilities && (
                     <div className="flex flex-col gap-2">
                         <button
                             type="button"
@@ -680,13 +682,15 @@ function Layout({ children }: LayoutProps) {
                             )
                             : (
                                 <>
-                                    <Link
-                                        to="/instructor"
-                                        className="rounded-2xl bg-white/10 px-3 py-2 text-center text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
-                                        onClick={() => setIsMobileNavOpen(false)}
-                                    >
-                                        Instructor View
-                                    </Link>
+                                    {(!capabilities || workflowCapabilities.instructor) && (
+                                        <Link
+                                            to="/instructor"
+                                            className="rounded-2xl bg-white/10 px-3 py-2 text-center text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                                            onClick={() => setIsMobileNavOpen(false)}
+                                        >
+                                            Instructor View
+                                        </Link>
+                                    )}
                                     <button
                                         type="button"
                                         className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
@@ -724,7 +728,7 @@ function Layout({ children }: LayoutProps) {
                         DeckSupervisor.ca
                     </Link>
                     <p className="truncate text-xs opacity-90">
-                        Supervisor • {mobilePageName}
+                        {capabilities ? accountLabel : "Supervisor"} • {mobilePageName}
                     </p>
                 </div>
                 <button

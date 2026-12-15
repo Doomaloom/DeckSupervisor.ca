@@ -2,6 +2,8 @@ export type RequestOptions = Omit<RequestInit, "body"> & {
     body?: unknown;
 };
 
+export type RequestError = Error & { status?: number };
+
 export async function request<T>(path: string, options?: RequestOptions): Promise<T> {
     const response = await fetch(path, {
         credentials: "include",
@@ -17,7 +19,9 @@ export async function request<T>(path: string, options?: RequestOptions): Promis
 
     if (!response.ok) {
         const message = await response.text();
-        throw new Error(message || "Request failed");
+        const error = new Error(message || "Request failed") as RequestError;
+        error.status = response.status;
+        throw error;
     }
 
     if (response.status === 204) {
