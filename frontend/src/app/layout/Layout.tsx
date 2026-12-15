@@ -55,6 +55,7 @@ function Layout({ children }: LayoutProps) {
     const {
         accountType,
         isGuest,
+        loading: authLoading,
         capabilities,
         workflowCapabilities,
         completeProfile,
@@ -450,7 +451,6 @@ function Layout({ children }: LayoutProps) {
                     className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6"
                 >
                     <AppNoticeBanner />
-                <SwimmingSessionPicker />
                 {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
                     <div
                         role="status"
@@ -806,7 +806,7 @@ function Layout({ children }: LayoutProps) {
                 className="flex min-h-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
             >
                 <AppNoticeBanner />
-                <SwimmingSessionPicker />
+                {capabilities && !isGuest && user && !authLoading ? <SwimmingSessionPicker /> : null}
                 {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
                     <div
                         role="status"
