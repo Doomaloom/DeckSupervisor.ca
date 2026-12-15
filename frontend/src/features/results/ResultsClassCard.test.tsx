@@ -57,3 +57,11 @@ it('keeps the row Print button usable on phones (never hidden) and drops the ins
  expect(screen.getByRole('button',{name:'Print report card for A'}).className).not.toContain('max-md:hidden');expect(screen.getByText('Instructor: Ana').parentElement!.className).toContain('max-md:hidden');unmount();
  show([swimmer('e1','A')]);expect(screen.getByText('Instructor: Ana').parentElement!.className).not.toContain('max-md:hidden');
 });
+it('blocks edits when a swimmer’s identity is unresolved, while unsupported levels can still take attendance',async()=>{
+ show([swimmer('e1','Unresolved',{unresolved:true,unmarkable:true}),swimmer('e2','Known',{unmarkable:true})],vi.fn(),{onMarkClass:vi.fn()});
+ await userEvent.setup().selectOptions(screen.getByLabelText('Lesson date for 004201'),'2026-09-04');
+ expect(screen.getByLabelText('Attendance for Unresolved')).toBeDisabled();
+ expect(screen.getByRole('button',{name:'Mark Unresolved'})).toBeDisabled();
+ expect(screen.getByRole('button',{name:'Open skill progress for Unresolved'})).toBeDisabled();
+ expect(screen.getByLabelText('Attendance for Known')).toBeEnabled();
+});
