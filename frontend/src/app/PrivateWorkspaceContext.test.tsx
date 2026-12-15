@@ -87,7 +87,7 @@ describe("PrivateWorkspaceContext", () => {
             ),
         });
         await waitFor(() => expect(result.current.state).toBe("unlocked"));
-        act(() => result.current.setLocalTeamRoster({ teamId: "team", classes: [] }));
+        act(() => result.current.setLocalTeamRoster({ teamId: "team", sessionId: WORK_SESSION, classes: [] }));
         expect(result.current.localTeamRoster?.teamId).toBe("team");
         act(() => result.current.lockNow());
         await waitFor(() => expect(result.current.localTeamRoster).toBeNull());

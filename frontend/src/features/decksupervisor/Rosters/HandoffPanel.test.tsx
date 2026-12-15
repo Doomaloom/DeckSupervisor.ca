@@ -262,6 +262,7 @@ describe("HandoffPanel", () => {
                     code: "102",
                     level: "Swimmer 2",
                     time: "10:00-10:30",
+                    day: "Sa",
                     students: [{ enrolment_id: "enr-2", name: "Reloaded Swimmer", level: "Swimmer 2" }],
                 },
             ],
@@ -295,7 +296,7 @@ describe("HandoffPanel", () => {
                 }}
             >
                 <CaptureWs />
-                <HandoffPanel sessionId={SESSION_ID} classes={[]} defaultDay="Sa" />
+                <HandoffPanel sessionId={SESSION_ID} classes={[]} defaultDay="Mo" />
             </PrivateWorkspaceProvider>,
         );
 

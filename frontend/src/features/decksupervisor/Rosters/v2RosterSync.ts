@@ -32,6 +32,7 @@ export type HandoffClassSnapshot = {
     code: string;
     level: string;
     time?: string;
+    day?: string;
     students: Array<{
         enrolment_id?: string;
         name: string;
@@ -58,10 +59,10 @@ export function handoffClassesToStudents(
             id: student.enrolment_id ?? `${cls.code}-${index}`,
             service_name: cls.level,
             code: cls.code,
-            day: defaultDay,
+            day: cls.day ?? defaultDay,
             time: cls.time ?? "",
             location: "",
-            schedule: defaultDay,
+            schedule: cls.day ?? defaultDay,
             name: student.name,
             phone: "",
             instructor: "",
@@ -94,6 +95,7 @@ export async function registerRostersInWorkspace(params: {
     serverClasses: V2ServerClassMeta[];
     workspace: Pick<PrivateWorkspaceContextValue, "putRoster" | "isLocked">;
     syncPrintHashes?: boolean;
+    shouldContinue?: () => boolean;
 }): Promise<{
     students: V2RosterStudent[];
     reviewItems: EnrolmentReviewBannerItem[];
@@ -105,8 +107,11 @@ export async function registerRostersInWorkspace(params: {
         serverClasses,
         workspace,
         syncPrintHashes = true,
+        shouldContinue = () => true,
     } = params;
 
+    const assertCurrent = () => { if (!shouldContinue()) throw new Error("Roster import was cancelled because the workspace changed."); };
+    assertCurrent();
     const classByCode = new Map<string, V2ServerClassMeta>();
     for (const cls of serverClasses) {
         const norm = normalizeEventId(cls.code);
@@ -143,6 +148,7 @@ export async function registerRostersInWorkspace(params: {
             const keys = keyedStudents.map((item) => item.matchKey);
             for (let i = 0; i < keys.length; i += MAX_ENROLMENT_BATCH) {
                 const chunk = keys.slice(i, i + MAX_ENROLMENT_BATCH);
+                assertCurrent();
                 const registered = await enrolmentsApi.register(serverClass.id, chunk);
                 for (const row of registered.enrolments ?? []) {
                     if (row.enrolment_id) {
@@ -213,11 +219,14 @@ export async function registerRostersInWorkspace(params: {
         }
     }
 
+    assertCurrent();
     if (syncPrintHashes && baselineClasses.length > 0) {
         const emptyHash = await computeEmptyRosterHash();
+        assertCurrent();
         await printUpdatesV2Api.syncHashes(sessionId, baselineClasses, emptyHash);
     }
 
+    assertCurrent();
     let handle: RecordHandle | null = null;
     if (!workspace.isLocked) {
         handle = await workspace.putRoster(sessionId, {
@@ -267,17 +276,18 @@ export async function loadRostersFromWorkspace(params: {
         }
     }
     if (!latest && byClass.size === 0) return null;
-    const classes = [...byClass.values()];
-    const overridden = new Set(byClass.keys());
+    const classes = [...byClass.entries()]
+        .filter(([, payload]) => !latest || (payload.updatedAt ?? 0) > (latest.updatedAt ?? 0));
+    const overridden = new Set(classes.map(([id]) => id));
     return {
-        sessionId,
-        updatedAt: Math.max(latest?.updatedAt ?? 0, ...classes.map((p) => p.updatedAt ?? 0)),
         ...latest,
+        sessionId,
+        updatedAt: Math.max(latest?.updatedAt ?? 0, ...classes.map(([, p]) => p.updatedAt ?? 0)),
         students: [
             ...(latest?.students ?? []).filter((student) => !student.class_id || !overridden.has(student.class_id)),
-            ...classes.flatMap((p) => p.students),
+            ...classes.flatMap(([, p]) => p.students),
         ],
-        classes: [...(latest?.classes ?? []).filter((cls) => !overridden.has(cls.class_id)), ...classes.flatMap((p) => p.classes ?? [])],
+        classes: [...(latest?.classes ?? []).filter((cls) => !overridden.has(cls.class_id)), ...classes.flatMap(([, p]) => p.classes ?? [])],
     };
 }
 
