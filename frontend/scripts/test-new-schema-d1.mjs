@@ -8,7 +8,7 @@ await linkSwimmingClasses(supervisor,session,instructor,[{code:'D101',pool_id:po
 const detail=await api(supervisor,`/api/sessions/current/${session.id}`), cls=detail.classes[0];
 const shift=psql(`insert into public.shifts (centre_id,program_id,starts_at,ends_at,created_by_account_id) values ('${CEDAR_CENTRE_ID}','${SWIMMING_PROGRAM_ID}','2040-01-07 14:00+00','2040-01-07 17:00+00','${supervisor.id}') returning id`);
 psql(`insert into public.meetings (class_id,program_id,centre_id,shift_id,lesson_date,starts_at,ends_at) values ('${cls.id}','${SWIMMING_PROGRAM_ID}','${CEDAR_CENTRE_ID}','${shift}','2040-01-07','2040-01-07 14:00+00','2040-01-07 14:30+00')`);
-await api(instructor,`/api/instructor/sessions/${session.id}/classes/${cls.id}/plans/2040-01-07`,{method:'PUT',body:{expected_revision:0,curriculum_level:'Splash1',rows:[{skill:'Float',activity:'Synthetic drill',location:'Pool',duration:5}]}});
+await api(instructor,`/api/instructor/sessions/${session.id}/classes/${cls.id}/plans/2040-01-07`,{method:'PUT',body:{expected_revision:0,curriculum_level:'Splash1',rows:[{skill:'Float',activity:'Synthetic drill',location:'Shallow end',duration:5}]}});
 const browser=await launchBrowser();
 try {
  const sender=await signInViaUi(browser,supervisor.email);
