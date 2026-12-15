@@ -95,6 +95,19 @@ describe("what is requested", () => {
         expect(logic.missing).toBe(false);
     });
 
+    it("sends the loaded revision and advances it after a successful save", async () => {
+        mount();
+        await flush();
+        await respond(0, json({ ...planBody("c1"), revision: 3 }));
+        await edit({ duration: 10 });
+        await tick(100);
+        expect((puts()[0].init?.headers as Record<string, string>)["X-Lesson-Plan-Revision"]).toBe("3");
+        await respond(1, json({ plan: { ...planBody("c1").plan, revision: 4 } }));
+        await edit({ duration: 15 });
+        await tick(100);
+        expect((puts()[1].init?.headers as Record<string, string>)["X-Lesson-Plan-Revision"]).toBe("4");
+    });
+
     it("path segments are URL-encoded", async () => {
         mount();
         await flush();

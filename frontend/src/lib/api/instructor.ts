@@ -51,13 +51,14 @@ export type LessonPlan = {
     rows: LessonRow[];
     curriculum_level?: string | null;
     updated_at: string;
+    revision?: number;
 };
 export function fetchLessonPlan(
     session: string,
     classId: string,
     week: string,
 ) {
-    return readLessonPlan(session, classId, week, () => request<{ plan: LessonPlan | null }>(
+    return readLessonPlan(session, classId, week, () => request<{ plan: LessonPlan | null; revision?: number }>(
         `/api/instructor/sessions/${encodeURIComponent(session)}/classes/${
             encodeURIComponent(classId)
         }/plans/${encodeURIComponent(week)}`,
@@ -69,6 +70,7 @@ export function saveLessonPlan(
     week: string,
     rows: LessonRow[],
     curriculumLevel?: string | null,
+    revision?: number,
 ) {
     return writeLessonPlan(session, classId, week, () => request<{ plan: LessonPlan }>(
         `/api/instructor/sessions/${encodeURIComponent(session)}/classes/${
@@ -76,6 +78,7 @@ export function saveLessonPlan(
         }/plans/${encodeURIComponent(week)}`,
         {
             method: "PUT",
+            ...(revision === undefined ? {} : { headers: { "Content-Type": "application/json", "X-Lesson-Plan-Revision": String(revision) } }),
             body: {
                 rows,
                 ...(curriculumLevel !== undefined

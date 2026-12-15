@@ -46,6 +46,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
     const [error, setError] = useState("");
     const [retry, setRetry] = useState(0);
     const generation = useRef(0);
+    const revision = useRef<number | undefined>(undefined);
     const persistableRows = useMemo(() => rowsForSave(rows), [rows]);
     const content = useMemo(() =>
         planContent(persistableRows, assignedLevel ? null : curriculumLevel || null),
@@ -72,6 +73,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
             if (current) {
                 const loadedRows = (r.plan?.rows || []).map(withDefaultWorkout);
                 const loadedLevel = r.plan?.curriculum_level || "";
+                revision.current = r.revision ?? r.plan?.revision;
                 setRows(loadedRows);
                 setCurriculumLevel(loadedLevel);
                 setSavedContent(planContent(rowsForSave(loadedRows), assignedLevel ? null : loadedLevel || null));
@@ -117,14 +119,16 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
                     rows: LessonRow[];
                     curriculum_level: string | null;
                 };
-                await saveLessonPlan(
+                const result = await saveLessonPlan(
                     sessionId,
                     classId,
                     week,
                     snapshot.rows,
                     snapshot.curriculum_level,
+                    revision.current,
                 );
                 if (generation.current === saveGeneration) {
+                    revision.current = result.plan.revision;
                     setSavedContent(content);
                     setMissing(false);
                 }
