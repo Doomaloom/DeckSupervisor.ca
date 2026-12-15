@@ -146,14 +146,14 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-it("loads the standalone Day 1 schematic while an ordinary masterlist skips it", () => {
+it("does not read the legacy schematic for new-schema print flows", () => {
     h.newSchema = true;
     const { result } = renderHook(() => usePrintLogic());
     act(() => { result.current.setActiveModal("masterlist"); });
     expect(h.scheduleCalls.at(-1)).toBe(false);
     expect(result.current.day1Options.schematicCoverPage).toBe(false);
     act(() => { result.current.setActiveModal("day1"); });
-    expect(h.scheduleCalls.at(-1)).toBe(true);
+    expect(h.scheduleCalls.at(-1)).toBe(false);
 });
 
 const openCalls = () => (window.open as unknown as ReturnType<typeof vi.fn>).mock.calls;
