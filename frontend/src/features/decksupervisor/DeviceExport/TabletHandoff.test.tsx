@@ -55,3 +55,9 @@ it('cancels a late prepared handoff after the workspace locks',async()=>{
  act(()=>m.clear()); await act(async()=>finish({handoff_id:'late',ref:'a'.repeat(64),content_key:key,expires_at:expires()}));
  expect(m.store).not.toHaveBeenCalled(); expect(m.cancel).toHaveBeenCalledWith('late'); expect(screen.queryByText(/Handoff ID:/)).toBeNull();
 });
+it('refuses an untrusted tablet server path',async()=>{
+ m.start.mockResolvedValue({code:'123456',expires_at:expires(),server_path:'https://attacker.example/'});
+ const user=userEvent.setup(); render(<TabletHandoff sessionId="session" pkg={null} classIds={[]} />);
+ await user.type(screen.getByLabelText('Handoff ID'),'handoff'); await user.type(screen.getByLabelText('Handoff reference'),'a'.repeat(64)); await user.click(screen.getByRole('button',{name:'Start tablet request'}));
+ expect(await screen.findByRole('status')).toHaveTextContent('address was invalid'); expect(screen.queryByText(/Tablet code:/)).toBeNull();
+});
