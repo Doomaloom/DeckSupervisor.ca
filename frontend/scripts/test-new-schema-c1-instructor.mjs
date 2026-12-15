@@ -27,6 +27,7 @@ async function prepareHandoff() {
  await api(supervisor, `/api/handoffs/${handoff.handoff_id}/content`, {method:'PUT',body:{ciphertext:Buffer.concat([Buffer.from(iv),Buffer.from(ciphertext)]).toString('base64')}}, 204);
  return handoff;
 }
+await api(instructor, `/api/instructor/sessions/${session.id}/classes/${first.id}/plans/2040-01-07`, {method:'PUT',body:{expected_revision:0,curriculum_level:'Splash1',rows:[{skill:'Float',activity:'Synthetic drill',location:'Shallow end',duration:5}]}});
 const handoff = await prepareHandoff();
 const browser = await launchBrowser();
 try {
@@ -36,6 +37,15 @@ try {
  await ui.page.getByLabel('Handoff Reference Code').fill(handoff.ref);
  await ui.page.getByRole('button',{name:'Claim Handoff',exact:true}).click();
  await ui.page.getByText('Synthetic Instructor Swimmer',{exact:true}).waitFor();
+ await ui.page.getByRole('link',{name:'Print',exact:true}).click();
+ for (const [mode,title] of [['Marking','Skill marking sheet preview'],['Combined','Combined lesson plans and marking sheets preview']]) {
+  await ui.page.getByRole('button',{name:mode,exact:true}).click();
+  const frame=ui.page.frameLocator(`iframe[title="${title}"]`);
+  await frame.getByText('Synthetic Instructor Swimmer',{exact:false}).first().waitFor();
+  const html=await ui.page.locator(`iframe[title="${title}"]`).getAttribute('srcdoc');
+  assert.ok(!html.includes('C102')); assert.ok(!html.includes('555-'));
+ }
+ await ui.page.getByRole('link',{name:'Attendance',exact:true}).click();
  assert.equal(await ui.page.getByRole('button',{name:'Upload CSV'}).count(),0);
  assert.equal(await ui.page.locator(`[data-class-id="${secondClass}"]`).count(),0);
  const card = ui.page.locator(`[data-class-id="${first.id}"]`);
