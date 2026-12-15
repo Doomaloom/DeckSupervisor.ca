@@ -1123,7 +1123,7 @@ func (s *server) plannerSaveState(st *plannerV2Store) http.HandlerFunc {
 		needsElevated := body.CallRecords != nil ||
 			body.CallbackPhoneNumber != nil ||
 			body.CCEmail != nil ||
-			(body.Dataset != nil && datasetHasRestrictedData(body.Dataset))
+			(body.Dataset != nil && datasetHasRestrictedFields(body.Dataset))
 		if needsElevated {
 			if _, err := authz.RequirePlannerOrMakerAuthority(r.Context(), c); err != nil {
 				fail(w, authz.Map(err))
@@ -1593,26 +1593,33 @@ func plannerShareRestricted(sh *plannerShareV2) bool {
 }
 
 func datasetHasRestrictedData(ds map[string]any) bool {
+	if raw, ok := ds["callRecords"]; ok && isNonEmptyContactValue(raw) {
+		return true
+	}
+	return datasetHasContactFields(ds, false)
+}
+
+func datasetHasRestrictedFields(ds map[string]any) bool {
 	if _, ok := ds["callRecords"]; ok {
 		return true
 	}
-	return datasetHasContactFields(ds)
+	return datasetHasContactFields(ds, true)
 }
 
-func datasetHasContactFields(v any) bool {
+func datasetHasContactFields(v any, includeEmpty bool) bool {
 	switch node := v.(type) {
 	case map[string]any:
 		for k, child := range node {
-			if isContactKey(k) {
+			if isContactKey(k) && (includeEmpty || isNonEmptyContactValue(child)) {
 				return true
 			}
-			if datasetHasContactFields(child) {
+			if datasetHasContactFields(child, includeEmpty) {
 				return true
 			}
 		}
 	case []any:
 		for _, child := range node {
-			if datasetHasContactFields(child) {
+			if datasetHasContactFields(child, includeEmpty) {
 				return true
 			}
 		}
