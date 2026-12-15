@@ -1,4 +1,4 @@
-import { Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
+import { ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
 import { type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Card, PageShell } from "../../../../general-components";
@@ -13,6 +13,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         location,
         dirty,
         setDirty,
+        capabilities,
         workflowCapabilities,
         signOut,
         navigate,
@@ -30,6 +31,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         "Activity Library",
         "Attendance",
         "Print",
+        ...(capabilities ? ["Coverage"] : []),
     ];
     const navPaths = [
         "/instructor",
@@ -38,6 +40,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         "/instructor/activity-library",
         "/instructor/attendance",
         "/instructor/print",
+        ...(capabilities ? ["/instructor/coverage"] : []),
     ];
     const pathIndex = navPaths.indexOf(location.pathname);
     const mobilePageName = pathIndex >= 0 ? navLabels[pathIndex] : "Page";
@@ -159,6 +162,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                 BookOpenIcon,
                                 UsersIcon,
                                 PrinterIcon,
+                                ArrowsRightLeftIcon,
                             ].map((Icon, index) =>
                                 index === i
                                     ? (
@@ -209,6 +213,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
             >
                 {location.pathname !== "/instructor" &&
                     location.pathname !== "/instructor/activity-library" &&
+                    location.pathname !== "/instructor/coverage" &&
                     !state.sessionId
                     ? (
                         <PageShell>

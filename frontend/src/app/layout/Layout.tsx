@@ -420,6 +420,7 @@ function Layout({ children }: LayoutProps) {
         { to: "/", label: "Dashboard", icon: <HomeIcon className="h-5 w-5" /> },
         ...(workflowCapabilities.supervisor ? standardNavItems.filter(item => item.to !== "/" && item.to !== "/account") : []),
         ...(workflowCapabilities.instructor ? [{ to: "/instructor", label: "Instructor", icon: <HomeIcon className="h-5 w-5" /> }] : []),
+        ...(workflowCapabilities.instructor || workflowCapabilities.supervisor ? [{ to: "/coverage", label: "Coverage", icon: <ArrowsRightLeftIcon className="h-5 w-5" /> }] : []),
         ...(canManageStaff(capabilities) ? [{ to: "/staff", label: "Staff", icon: <UsersIcon className="h-5 w-5" /> }] : []),
         { to: "/team", label: "Teams", icon: <UserGroupIcon className="h-5 w-5" /> },
         { to: "/account", label: "Account", icon: <UserCircleIcon className="h-5 w-5" /> },
@@ -866,6 +867,8 @@ function getPageTitle(pathname: string) {
             return "Home";
         case "/requests":
             return "Requests";
+        case "/coverage":
+            return "Coverage";
         case "/manage-sessions":
             return "Manage Sessions";
         case "/results":

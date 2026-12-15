@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 type scheduleFake struct {
@@ -27,7 +28,7 @@ func (f scheduleFake) Get(_ context.Context, path string, q url.Values, out any)
 			f.t.Fatalf("missing own link filter %v", q)
 		}
 	case "classes":
-		if q.Get("session_instructor_id") != "eq."+id2 || q.Get("active") != "eq.true" {
+		if q.Get("active") != "eq.true" || (q.Get("session_instructor_id") != "eq."+id2 && q.Get("id") == "") {
 			f.t.Fatalf("missing assignment filter %v", q)
 		}
 	case "session_public_fields":
@@ -44,6 +45,7 @@ func scheduleFixture(t *testing.T) scheduleFake {
 		"session_public_fields": `[{"id":"` + id3 + `","weekday":7,"centre_id":"centre","season":"Winter","year":2026,"team_id":"secret"}]`,
 		"centres":               `[{"id":"centre","name":"Pool"}]`,
 		"meetings":              `[{"class_id":"a","lesson_date":"2026-01-11"},{"class_id":"b","lesson_date":"secret"},{"class_id":"a","lesson_date":"2026-01-04"},{"class_id":"a","lesson_date":"2026-01-04"}]`,
+		"coverage_requests":     `[]`,
 	}}
 }
 func TestInstructorSessionsLinkedOnly(t *testing.T) {
@@ -89,5 +91,39 @@ func TestInstructorClassesNullRow400(t *testing.T) {
 	}
 	if _, err := InstructorClasses(t.Context(), nil, id1, "bad"); err != ErrInvalid {
 		t.Fatalf("bad id: %v", err)
+	}
+}
+
+func TestInstructorSessionsAndClassesCoverage(t *testing.T) {
+	past := time.Now().UTC().Add(-15 * time.Minute).Format(time.RFC3339)
+	future := time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)
+	f := scheduleFake{t: t, data: map[string]string{
+		"session_instructors":   `[]`,
+		"coverage_requests":     `[{"id":"req-inst","duty_id":"duty-inst","access_start":"` + past + `","access_end":"` + future + `"},{"id":"req-supv","duty_id":"duty-supv","access_start":"` + past + `","access_end":"` + future + `"}]`,
+		"duties":                `[{"id":"duty-inst"}]`,
+		"coverage_meetings":     `[{"request_id":"req-inst","meeting_id":"m1"}]`,
+		"meetings":              `[{"id":"m1","class_id":"cls1","lesson_date":"2040-04-07"}]`,
+		"classes":               `[{"id":"cls1","session_id":"` + id3 + `","session_instructor_id":"inst-other","code":"101","level":"Swimmer 1","start_time":"09:00","end_time":"09:30"}]`,
+		"session_public_fields": `[{"id":"` + id3 + `","weekday":6,"centre_id":"centre","season":"Spring","year":2040}]`,
+		"centres":               `[{"id":"centre","name":"Cedar"}]`,
+	}}
+	sessions, err := InstructorSessions(t.Context(), f, id1)
+	if err != nil || len(sessions) != 1 || sessions[0].ID != id3 || sessions[0].WindowEnd == nil || *sessions[0].WindowEnd != future {
+		t.Fatalf("covered sessions = %+v, err=%v", sessions, err)
+	}
+	if !slices.Equal(sessions[0].Weeks, []string{"2040-04-07"}) {
+		t.Fatalf("weeks = %v", sessions[0].Weeks)
+	}
+	classes, err := InstructorClasses(t.Context(), f, id1, id3)
+	if err != nil || len(classes) != 1 || classes[0].ID != "cls1" || classes[0].Code != "101" {
+		t.Fatalf("covered classes = %+v, err=%v", classes, err)
+	}
+
+	// Out-of-window coverage opens nothing.
+	expiredEnd := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
+	f.data["coverage_requests"] = `[{"id":"req-inst","duty_id":"duty-inst","access_start":"` + past + `","access_end":"` + expiredEnd + `"}]`
+	sessions, err = InstructorSessions(t.Context(), f, id1)
+	if err != nil || len(sessions) != 0 {
+		t.Fatalf("expired coverage should return empty, got %+v %v", sessions, err)
 	}
 }

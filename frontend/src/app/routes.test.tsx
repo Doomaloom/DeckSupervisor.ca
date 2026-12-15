@@ -12,6 +12,7 @@ vi.mock("../features/instructor/LessonPlans/LessonPlans.component", () => ({ def
 vi.mock("../features/instructor/InstructorHome/InstructorHome.component", () => ({ default: () => <p>InstructorHome</p> }));
 vi.mock("../features/instructor/MyClasses/MyClasses.component", () => ({ default: () => <p>MyClasses</p> }));
 vi.mock("../features/instructor/Attendance/Attendance.component", () => ({ default: () => <p>InstructorPlaceholder</p> }));
+vi.mock("../features/coverage/CoveragePage", () => ({ default: () => <p>CoveragePage</p> }));
 vi.mock("../features/decksupervisor/Dashboard/Dashboard.component", () => ({ default: () => <p>DashboardPage</p> }));
 vi.mock("../features/decksupervisor/ManageSessions/ManageSessions.component", () => ({ default: () => <p>ManageSessionsPage</p> }));
 vi.mock("../features/decksupervisor/DeviceExport/DeviceExport.component", () => ({ default: () => <p>DeviceExportPage</p> }));
@@ -34,3 +35,5 @@ it.each([["/results", "SupervisorResults"], ["/forgot-password", "ForgotPassword
 it.each(["/requests", "/full-timer-tools"])("requires sign-in for guest access to %s", url => { auth.isGuest = true; setup(url); expect(screen.getByText("SignInPage")).toBeVisible(); });
 it.each(["/requests", "/full-timer-tools"])("preserves the full-time gate for %s", url => { auth.accountType = "part_time"; setup(url); expect(screen.getByRole("heading", { name: "Full-time access only" })).toBeVisible(); });
 it.each(["/roster", "/nonexistent", "/instructor/nope"])("shows page not found with a link home for %s", url => { setup(url); expect(screen.getByRole("heading", { name: "Page not found" })).toBeVisible(); expect(screen.getByRole("link", { name: "Go to home page" })).toHaveAttribute("href", "/"); });
+
+it.each(["/coverage", "/instructor/coverage"])("opens coverage at %s", url => { setup(url); expect(screen.getByText("CoveragePage")).toBeVisible(); });
