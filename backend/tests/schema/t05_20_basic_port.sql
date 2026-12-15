@@ -30,7 +30,10 @@ select t_support.check(public.result_apply(t_res.sid(),pg_temp.result_op(5,0)||'
 select t_support.check(public.result_apply(t_res.sid(),pg_temp.result_op(6,0)||'{"kind":"attempt","recordId":"a0000000-0000-0000-0000-000000000001","payload":{"skillId":"LittleSplash1:1","createdAt":"2026-10-05T09:00:00Z","submittedAt":"2026-10-05T09:01:00Z","results":[{"subskillId":"LittleSplash1:1:1","status":"successful"},{"subskillId":"LittleSplash1:1:2","status":"not_yet"}]}}')->>'status'='accepted','complete criteria accepted');
 select t_support.check(not (result_snapshot(t_res.sid())::jsonb->'records'->0->>'success')::boolean,'server computes not-yet success');
 select public.result_registry(t_res.sid(),jsonb_build_object('courseId',t_res.csid(31),'swimmerId',t_res.ssid(31),'enrollmentId','90000000-0000-0000-0000-000000000001','matchKey',repeat('b',64)),true);
-select t_support.check(jsonb_array_length(public.result_registry(t_res.sid())->'courses'->0->'swimmers'->0->'matchKeys')=2,'explicit alias retained');
+select t_support.check(not (public.result_registry(t_res.sid())->'courses'->0->'swimmers'->0 ?| array['matchKey','matchKeys']),'registry excludes matching values');
+select t_res.act('postgres');
+select t_support.check((select count(*) from public.result_aliases where session_id=t_res.sid() and enrollment_id='90000000-0000-0000-0000-000000000001')=2,'explicit aliases retained privately');
+select t_res.act('2');
 select t_res.denied($q$select * from public.result_records$q$,'direct result table denied');
 select t_res.act('9');
 select t_res.refused($q$select public.result_snapshot(t_res.sid())::jsonb$q$,'unassigned cannot read');
