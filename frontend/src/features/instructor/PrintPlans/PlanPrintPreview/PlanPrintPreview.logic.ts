@@ -19,9 +19,10 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
     const newSchema = authLoading || capabilities !== undefined;
     const epoch = useRef(0);
     const renderedEpoch = useRef(-1);
-    const scope = useRef({ session: session.id, account: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace });
-    if (scope.current.session !== session.id || scope.current.account !== workspace.accountId || scope.current.locked !== workspace.isLocked || scope.current.workspace !== workspace.workspace) {
-        scope.current = { session: session.id, account: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace }; epoch.current++;
+    const courseScope = JSON.stringify([courses.map(course => course.id), week, marking, interleaved]);
+    const scope = useRef({ session: session.id, account: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, courseScope });
+    if (scope.current.session !== session.id || scope.current.account !== workspace.accountId || scope.current.locked !== workspace.isLocked || scope.current.workspace !== workspace.workspace || scope.current.courseScope !== courseScope) {
+        scope.current = { session: session.id, account: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, courseScope }; epoch.current++;
     }
     const [artifact, setArtifact] = useState<PdfArtifact | null>(null);
     const [printDocument, setPrintDocument] = useState<Document | null>(null);
