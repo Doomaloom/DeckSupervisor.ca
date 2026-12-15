@@ -61,13 +61,17 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  const guardRef=useRef<ResultsReadGuard|null>(null);if(!guardRef.current)guardRef.current=new ResultsReadGuard({supervisor,sessionId:session.id},ownClassIds);
  const guard=guardRef.current;guard.configure({supervisor,sessionId:session.id},ownClassIds);
  const privateEpoch=useRef(0);const uncertainWrite=useRef(new UncertainResultWrite());
- const pendingHandle=useRef<RecordHandle|null>(null);
+ const pendingHandle=useRef<RecordHandle|null>(null),sending=useRef(false);
  const [review,setReview]=useState<{handle:RecordHandle;operations:api.ResultOperation[]}|null>(null);
  async function protectedSend(operations:api.ResultOperation[]){
+  if(sending.current)throw new Error('Another save is in progress. Try again.');
+  sending.current=true;
+  try{
   if(!pendingHandle.current)pendingHandle.current=await workspace.putPendingEdit({workId:session.id,editId:crypto.randomUUID(),revision:1,value:{kind:'results',operations}});
   const response=await uncertainWrite.current.send(operations,ops=>api.submitResults(session.id,ops));
   if(response.receipts.length===operations.length&&response.receipts.every(r=>['accepted','already_accepted','pending_review'].includes(r.status))){await workspace.discardRecord(pendingHandle.current);pendingHandle.current=null;}
   return response;
+  }finally{sending.current=false;}
  }
  async function reviewPending(handle:RecordHandle){
   const saved=await workspace.loadRoster<{kind?:string;operations?:api.ResultOperation[]}>(handle);
