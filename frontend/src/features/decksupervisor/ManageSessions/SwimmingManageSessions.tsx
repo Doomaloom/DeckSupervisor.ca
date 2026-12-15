@@ -112,14 +112,17 @@ function SessionScheduleFields({
     draft,
     centres,
     teams,
+    fallbackTeamName,
     onChange,
 }: {
     draft: SessionDraft;
     centres: SwimmingCentre[];
     teams: TeamOption[];
+    fallbackTeamName?: string | null;
     onChange: (next: SessionDraft) => void;
 }) {
     const centreInList = centres.some((c) => c.id === draft.centre_id);
+    const teamInList = !draft.team_id || teams.some((t) => t.id === draft.team_id);
     return (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <label className="grid gap-1 text-sm font-medium text-secondary">
@@ -147,6 +150,11 @@ function SessionScheduleFields({
                     onChange={(e) => onChange({ ...draft, team_id: e.target.value })}
                 >
                     <option value="">No team</option>
+                    {!teamInList && (
+                        <option key={draft.team_id} value={draft.team_id}>
+                            {fallbackTeamName ?? draft.team_id}
+                        </option>
+                    )}
                     {teams.map((team) => (
                         <option key={team.id} value={team.id}>
                             {team.name}
@@ -420,7 +428,7 @@ function SessionWorkspace({
                         clientKey: `inst-${idx}-${row.id}`,
                         id: row.id,
                         display_name: row.display_name,
-                        account_id: row.account_id,
+                        account_id: row.account_id ?? null,
                     })),
                 );
                 setClassRows(
@@ -588,7 +596,7 @@ function SessionWorkspace({
                     clientKey: `inst-${idx}-${row.id}`,
                     id: row.id,
                     display_name: row.display_name,
-                    account_id: row.account_id,
+                    account_id: row.account_id ?? null,
                 })),
             );
             onSessionUpdated(updatedSession);
@@ -734,6 +742,7 @@ function SessionWorkspace({
                                 draft={draft}
                                 centres={centres}
                                 teams={teams}
+                                fallbackTeamName={session.team_name}
                                 onChange={setDraft}
                             />
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">

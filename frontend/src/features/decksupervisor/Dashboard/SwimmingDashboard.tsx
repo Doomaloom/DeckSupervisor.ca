@@ -151,8 +151,8 @@ export default function SwimmingDashboard({
     }, [isSupervisor, userId, supervisorTick]);
 
     useEffect(() => {
-        if (isSupervisor && !isInstructor) {
-            setInstructorSessions(undefined);
+        if (!isInstructor) {
+            setInstructorSessions([]);
             setInstructorError("");
             return;
         }
@@ -170,7 +170,7 @@ export default function SwimmingDashboard({
         return () => {
             active = false;
         };
-    }, [isSupervisor, isInstructor, userId, instructorTick]);
+    }, [isInstructor, userId, instructorTick]);
 
     if (!isSupervisor) {
         return (
@@ -290,7 +290,7 @@ export default function SwimmingDashboard({
                                 session.centre_name ??
                                 centreMap.get(session.centre_id) ??
                                 session.centre_id;
-                            const badge = formatAccessBadge(session.access_mode);
+                            const badge = formatAccessBadge(session.access);
                             return (
                                 <Link
                                     key={session.id}

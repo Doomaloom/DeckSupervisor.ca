@@ -77,7 +77,7 @@ const baseSession = {
     start_time: "09:00:00",
     end_time: "11:00:00",
     revision: 3,
-    access_mode: "oversight",
+    access: "oversight",
 };
 
 function renderPage(initialEntry = "/manage-sessions") {
@@ -386,5 +386,34 @@ describe("SwimmingManageSessions", () => {
 
         await waitFor(() => expect(screen.queryByText(/Read-only view/)).toBeNull());
         expect(await screen.findByRole("heading", { name: "Create New Session" })).toBeInTheDocument();
+    });
+
+    it("renders a fallback team option when a session has a foreign team_id not in the user's teams", async () => {
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        mocks.readCurrentTeams.mockResolvedValue({
+            teams: [{ id: "team-own", name: "Own Team", available_locations: [] }],
+        });
+        const foreignSession = {
+            ...baseSession,
+            team_id: "team-foreign",
+            team_name: "Foreign Aquatics",
+        };
+        mocks.mine.mockResolvedValue({
+            centres: [{ id: "c-1", name: "Cedar Centre" }],
+            sessions: [foreignSession],
+        });
+        mocks.current.mockResolvedValue({
+            session: foreignSession,
+            access: { mode: "oversight" },
+            instructors: [],
+            classes: [],
+            pools: [],
+        });
+
+        renderPage("/manage-sessions?session=sess-1");
+
+        const teamSelect = (await screen.findByLabelText("Team (optional)")) as HTMLSelectElement;
+        expect(teamSelect.value).toBe("team-foreign");
+        expect(within(teamSelect).getByRole("option", { name: "Foreign Aquatics" })).toBeInTheDocument();
     });
 });

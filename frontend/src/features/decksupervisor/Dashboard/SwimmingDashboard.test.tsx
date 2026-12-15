@@ -141,7 +141,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
                     start_time: "09:00:00",
                     end_time: "11:30:00",
                     revision: 1,
-                    access_mode: "responsible",
+                    access: "responsible",
                 },
                 {
                     id: "s-2",
@@ -156,7 +156,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
                     start_time: "13:00:00",
                     end_time: "15:00:00",
                     revision: 2,
-                    access_mode: "oversight",
+                    access: "oversight",
                 },
             ],
         });
@@ -216,7 +216,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
                     start_time: "09:00",
                     end_time: "10:00",
                     revision: 1,
-                    access_mode: "responsible",
+                    access: "responsible",
                 },
             ],
         });
@@ -248,5 +248,63 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
 
         await waitFor(() => expect(screen.queryByText("User A Pool")).toBeNull());
         expect(await screen.findByText(/No active sessions yet/)).toBeInTheDocument();
+    });
+
+    it("does not call instructor or supervisor session endpoints when both capabilities are false, and shows centre_name for cross-centre sessions", async () => {
+        mocks.useAuth.mockReturnValue({
+            user: { id: "user-unconfirmed" },
+            accountType: null,
+            loading: false,
+            capabilities: { ...capsBase, accountId: "user-unconfirmed", emailConfirmed: false, roles: [] },
+            workflowCapabilities: { instructor: false, supervisor: false },
+        });
+
+        const { rerender } = renderDashboard();
+        expect(await screen.findByText("No shifts assigned yet.")).toBeInTheDocument();
+        expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
+        expect(mocks.mine).not.toHaveBeenCalled();
+
+        mocks.useAuth.mockReturnValue({
+            user: { id: "user-cross" },
+            accountType: null,
+            loading: false,
+            capabilities: {
+                ...capsBase,
+                accountId: "user-cross",
+                designations: [{ programId: "00000000-0000-0000-0000-000000005001" }],
+            },
+            workflowCapabilities: { instructor: false, supervisor: true },
+        });
+        mocks.mine.mockResolvedValueOnce({
+            centres: [],
+            sessions: [
+                {
+                    id: "s-cov",
+                    program_id: "00000000-0000-0000-0000-000000005001",
+                    centre_id: "c-remote",
+                    centre_name: "Northside Pool",
+                    team_id: null,
+                    season: "Fall",
+                    year: 2026,
+                    weekday: 4,
+                    start_date: "2026-09-10",
+                    end_date: "2026-11-19",
+                    start_time: "18:00:00",
+                    end_time: "19:30:00",
+                    revision: 1,
+                    access: "covering",
+                },
+            ],
+        });
+
+        rerender(
+            <MemoryRouter initialEntries={["/"]}>
+                <DashboardPage />
+            </MemoryRouter>,
+        );
+
+        expect(await screen.findByText("Northside Pool")).toBeInTheDocument();
+        expect(screen.getByText("Covering")).toBeInTheDocument();
+        expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
     });
 });

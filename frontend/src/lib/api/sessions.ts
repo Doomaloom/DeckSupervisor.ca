@@ -93,7 +93,7 @@ export function searchLinkableProfiles(sessionId: string, query: string) {
 export type SessionInstructor = {
     id: string;
     name: string;
-    account_id: string | null;
+    account_id?: string | null;
     account: AccountProfile | null;
     class_count: number;
 };
@@ -122,7 +122,7 @@ export type SwimmingSession = {
     end_time: string;
     archived_at?: string | null;
     revision: number;
-    access_mode?: string;
+    access?: string;
     window_end?: string | null;
     windowEnd?: string | null;
 };
