@@ -74,6 +74,7 @@ export const handoffsApi = {
         class_ids: string[];
         recipient_account_id: string;
         field_scope: "roster_names";
+        kind?: "device_package";
     }) =>
         request<HandoffPrepareResponse>("/api/handoffs", {
             method: "POST",
@@ -103,7 +104,7 @@ export const handoffsApi = {
         }),
 
     startTablet: (handoffId: string, ref: string) =>
-        request<{ code: string; expires_at: string }>(`/api/handoffs/${encodeURIComponent(handoffId)}/tablet-approval`, { method: "POST", body: { ref } }),
+        request<{ code: string; expires_at: string; server_path: string }>(`/api/handoffs/${encodeURIComponent(handoffId)}/tablet-approval`, { method: "POST", body: { ref } }),
     tabletStatus: (handoffId: string) =>
         request<{ pending: boolean; attempt_id: string }>(`/api/handoffs/${encodeURIComponent(handoffId)}/tablet-approval`),
     confirmTablet: (handoffId: string, attemptId: string) =>

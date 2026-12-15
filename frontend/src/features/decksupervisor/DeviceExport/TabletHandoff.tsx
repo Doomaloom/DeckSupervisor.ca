@@ -5,7 +5,7 @@ import type { buildPrivatePackage } from './services/buildPrivatePackage';
 
 type Package = ReturnType<typeof buildPrivatePackage>;
 type Prepared = { id: string; ref: string; expires: string };
-type Pairing = { id: string; code: string; expires: string };
+type Pairing = { id: string; code: string; expires: string; serverUrl: string };
 
 /** Same AES-GCM envelope used by roster handoffs: IV || ciphertext, bound to the handoff ID. */
 export async function encryptTabletPackage(keyText: string, id: string, pkg: Package): Promise<string> {
@@ -73,7 +73,7 @@ export function TabletHandoff({ sessionId, pkg, classIds }: { sessionId: string;
         if (!pkg || !classIds.length || !recipientId || workspace.isLocked || busy) return;
         const started = epoch.current; let created: string | null = null; setBusy(true); setMessage('');
         try {
-            const result = await handoffsApi.prepare({ session_id: sessionId, class_ids: classIds, recipient_account_id: recipientId, field_scope: 'roster_names' }); created = result.handoff_id;
+            const result = await handoffsApi.prepare({ session_id: sessionId, class_ids: classIds, recipient_account_id: recipientId, field_scope: 'roster_names', kind: 'device_package' }); created = result.handoff_id;
             if (epoch.current !== started) { void handoffsApi.cancel(created).catch(() => {}); return; }
             const ciphertext = await encryptTabletPackage(result.content_key, created, pkg);
             if (epoch.current !== started) { void handoffsApi.cancel(created).catch(() => {}); return; }
@@ -86,7 +86,7 @@ export function TabletHandoff({ sessionId, pkg, classIds }: { sessionId: string;
     const start = async () => {
         if (!handoffId.trim() || !/^[a-f0-9]{64}$/i.test(ref.trim()) || workspace.isLocked || busy) return;
         const started = epoch.current; setBusy(true); setMessage('');
-        try { const result = await handoffsApi.startTablet(handoffId.trim(), ref.trim().toLowerCase()); if (epoch.current === started) { setPairing({ id: handoffId.trim(), code: result.code, expires: result.expires_at }); setRef(''); } }
+        try { const result = await handoffsApi.startTablet(handoffId.trim(), ref.trim().toLowerCase()); if (epoch.current === started) { if (!/^\/api\/tablet\/[a-f0-9]{64}$/.test(result.server_path)) throw new Error('The tablet server address was invalid. Start again.'); setPairing({ id: handoffId.trim(), code: result.code, expires: result.expires_at, serverUrl: `${window.location.origin}${result.server_path}` }); setRef(''); } }
         catch (error) { if (epoch.current === started) setMessage(error instanceof Error ? error.message : 'Could not start tablet pairing.'); }
         finally { if (epoch.current === started) setBusy(false); }
     };
@@ -106,11 +106,11 @@ export function TabletHandoff({ sessionId, pkg, classIds }: { sessionId: string;
             <button type="button" disabled={busy || !recipientId || !pkg || !!prepared} onClick={() => void prepare()}>Prepare encrypted package</button>
             {prepared && <div><p>Give the named recipient both values. Expires {prepared.expires}.</p><p>Handoff ID: <code>{prepared.id}</code></p><p>Reference: <code>{prepared.ref}</code></p><button type="button" onClick={() => { const id = prepared.id; setPrepared(null); void handoffsApi.cancel(id).catch(() => setMessage('Could not cancel the handoff.')); }}>Cancel handoff</button></div>}
         </div>
-        <div><h3 className="font-semibold">Approve a tablet request</h3><p>Enter the handoff ID and reference sent to you. Give the code to the tablet you can physically verify.</p>
+        <div><h3 className="font-semibold">Approve a tablet request</h3><p>Enter the handoff ID and reference sent to you. Privately configure the Share Server URL on the tablet you can physically verify, then enter the code there. Treat the URL like a password.</p>
             <label>Handoff ID <input value={handoffId} disabled={busy || !!pairing} onChange={e => setHandoffId(e.target.value)} /></label>
             <label>Handoff reference <input value={ref} disabled={busy || !!pairing} onChange={e => setRef(e.target.value)} /></label>
             <button type="button" disabled={busy || !!pairing || !handoffId.trim() || !/^[a-f0-9]{64}$/i.test(ref.trim())} onClick={() => void start()}>Start tablet request</button>
-            {pairing && <div><p>Tablet code: <strong>{pairing.code}</strong> (expires {pairing.expires})</p><p>{attempt ? 'A tablet is waiting. Verify it is the tablet in front of you before approving.' : 'Waiting for the tablet to enter the code.'}</p><button type="button" disabled={busy || !attempt} onClick={() => void confirm()}>Approve this tablet</button></div>}
+            {pairing && <div><p>Share Server URL: <code>{pairing.serverUrl}</code></p><p>Copy this address only to the tablet in front of you. Do not post it or share it through public channels. The tablet saves its configured address; a new address is required for each pairing.</p><p>Tablet code: <strong>{pairing.code}</strong> (expires {pairing.expires})</p><p>{attempt ? 'A tablet is waiting. Verify it is the tablet in front of you before approving.' : 'Waiting for the tablet to enter the code.'}</p><button type="button" disabled={busy || !attempt} onClick={() => void confirm()}>Approve this tablet</button></div>}
         </div>{message && <p role="status">{message}</p>}
     </section>;
 }
