@@ -126,3 +126,16 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 		t.Fatalf("reused: %d", w.Code)
 	}
 }
+
+func TestTabletPackageRejectsInvalidNestedTypes(t *testing.T) {
+	b := tabletBinding{SchemaVersion: 1, SessionID: "s", DatasetID: "d", InstructorID: "i", Courses: []tabletCourse{{SourceID: "c", ClassID: "class", LessonDates: []string{"2026-10-05"}, Swimmers: []tabletSwimmer{{SourceID: "p", EnrollmentID: "enrolment"}}}}}
+	base := `{"schemaVersion":1,"kind":"rec-tablet-classes","datasetId":"d","instructor":"Instructor","courses":[{"sourceId":"c","name":"Class","level":"Splash1","startTime":"09:00","location":"Pool","lessonDates":["2026-10-05"],"swimmers":[{"sourceId":"p","name":"Student"}],"lessonPlans":[{"date":"2026-10-05","curriculumLevel":"Splash1","rows":[{"skill":"Float","activity":"Practice","location":"Pool","duration":10,"equipment":["Float"],"activities":[{"kind":"custom","text":"Practice"}]}]}]}]}`
+	if _, err := validateTabletPackage([]byte(base), b); err != nil {
+		t.Fatalf("valid package rejected: %v", err)
+	}
+	for label, raw := range map[string]string{"name is object": strings.Replace(base, `"name":"Student"`, `"name":{}`, 1), "equipment is number": strings.Replace(base, `["Float"]`, `[3]`, 1), "activity text is object": strings.Replace(base, `"text":"Practice"`, `"text":{}`, 1), "duration is string": strings.Replace(base, `"duration":10`, `"duration":"10"`, 1), "contact field": strings.Replace(base, `"name":"Student"`, `"name":"Student","phone":"123"`, 1)} {
+		if _, err := validateTabletPackage([]byte(raw), b); err == nil {
+			t.Errorf("%s accepted", label)
+		}
+	}
+}

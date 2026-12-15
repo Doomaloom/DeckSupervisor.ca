@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +34,7 @@ func TestD1TabletRestartRetry(t *testing.T) {
 			t.Fatalf("copy tablet: %v %s", e, out)
 		}
 	}
-	adapter, err := os.ReadFile(filepath.Join(W.repo, "backend/tests/tablet-qa/d1_adapter_test.go"))
+	adapter, err := os.ReadFile(filepath.Join(W.repo, "backend/tests/tablet-qa/d1_adapter_test.go.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,4 +163,65 @@ func TestD1TabletRestartRetry(t *testing.T) {
 	if !strings.Contains(snapshot, fmt.Sprintf(`"recordId":"attendance:%s:2040-01-07"`, enrolment)) || !strings.Contains(snapshot, `"revision":1`) {
 		t.Fatalf("missing accepted result: %s", snapshot)
 	}
+	// A malformed package must fail before the atomic claim/mint, leaving no grant.
+	var bad map[string]any
+	data, _ := json.Marshal(pkg)
+	_ = json.Unmarshal(data, &bad)
+	bad["courses"].([]any)[0].(map[string]any)["swimmers"].([]any)[0].(map[string]any)["name"] = map[string]any{"unexpected": "value"}
+	before := ownerQuery(t, "select count(*) from public.result_grants where session_id='"+sid+"'")
+	var badH struct {
+		ID  string `json:"handoff_id"`
+		Ref string `json:"ref"`
+		Key string `json:"content_key"`
+	}
+	_ = json.Unmarshal([]byte(call(sup, "POST", "handoffs", map[string]any{"session_id": sid, "class_ids": []string{class}, "recipient_account_id": W.accounts["pt1"], "field_scope": "roster_names", "kind": "device_package"}, 201)), &badH)
+	badKey, _ := base64.StdEncoding.DecodeString(badH.Key)
+	badBlock, _ := aes.NewCipher(badKey)
+	badGCM, _ := cipher.NewGCM(badBlock)
+	badNonce := make([]byte, badGCM.NonceSize())
+	_, _ = rand.Read(badNonce)
+	badPlain, _ := json.Marshal(bad)
+	badCT := append(badNonce, badGCM.Seal(nil, badNonce, badPlain, []byte(badH.ID))...)
+	call(sup, "PUT", "handoffs/"+badH.ID+"/content", map[string]any{"ciphertext": base64.StdEncoding.EncodeToString(badCT)}, 204)
+	badPath := "handoffs/" + badH.ID + "/tablet-approval"
+	var badCode struct {
+		Code string `json:"code"`
+		Path string `json:"server_path"`
+	}
+	_ = json.Unmarshal([]byte(call(recipient, "POST", badPath, map[string]string{"ref": badH.Ref}, 201)), &badCode)
+	response := make(chan int, 1)
+	go func() {
+		res, e := http.Post(srv.URL+badCode.Path+"/api/device-shares/redeem", "application/json", strings.NewReader(`{"code":"`+badCode.Code+`"}`))
+		if e != nil {
+			response <- 0
+			return
+		}
+		defer res.Body.Close()
+		_, _ = io.Copy(io.Discard, res.Body)
+		response <- res.StatusCode
+	}()
+	pending.Pending = false
+	pending.Attempt = ""
+	for i := 0; i < 150; i++ {
+		_ = json.Unmarshal([]byte(call(recipient, "GET", badPath, nil, 200)), &pending)
+		if pending.Pending {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !pending.Pending {
+		t.Fatal("malformed package request did not wait")
+	}
+	call(recipient, "POST", badPath+"/confirm", map[string]string{"attempt_id": pending.Attempt}, 204)
+	if status := <-response; status != 502 {
+		t.Fatalf("malformed package returned %d", status)
+	}
+	after := ownerQuery(t, "select count(*) from public.result_grants where session_id='"+sid+"'")
+	if before != after {
+		t.Fatal("malformed package minted a grant")
+	}
+	if ownerQuery(t, "select claimed_at is null from public.handoffs where id='"+badH.ID+"'") != "t" {
+		t.Fatal("malformed package consumed handoff")
+	}
+
 }
