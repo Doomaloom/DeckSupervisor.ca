@@ -51,6 +51,16 @@ build swimtest_u5_a >"$tmp/a2.log" 2>&1 || { cat "$tmp/a2.log" >&2; exit 1; }
 check "0300 onwards applied on top" "yes" "$(grep -q 'applied 0350' "$tmp/a2.log" && echo yes || echo no)"
 check "every row of the earlier blocks is preserved (counts and a digest of the sessions)" "$before" "$(snap)"
 check "the result tables start empty: no old grant, receipt, record, conflict or registry" "0" "$(psql_db swimtest_u5_a -At -c "select (select count(*) from public.result_grants)+(select count(*) from public.result_operations)+(select count(*) from public.result_records)+(select count(*) from public.result_history)+(select count(*) from public.result_conflicts)+(select count(*) from public.result_datasets)+(select count(*) from public.result_courses)+(select count(*) from public.result_enrollments)+(select count(*) from public.result_aliases)")"
+# Verify the exact authorization failure rather than treating any SQL failure as denial.
+psql_db swimtest_u5_a >/dev/null <<'SQL'
+begin;
+set local role service_role;
+select t_support.denies($q$select public.result_snapshot(null, null, repeat('a', 64))$q$,
+  '42501', 'a pre-cutover device token cannot read the new system', 'not allowed');
+select t_support.denies($q$select public.result_apply('20000000-0000-0000-0000-000000000001', '{}'::jsonb, repeat('a', 64))$q$,
+  '42501', 'a pre-cutover device token cannot upload to the new system', 'not allowed');
+rollback;
+SQL
 check "the curriculum is seeded" "716" "$(psql_db swimtest_u5_a -At -c 'select count(*) from public.result_curriculum')"
 # the schedule keeps working with the new triggers on it (relink, class change, archive of a seeded session)
 check "the schedule RPCs still work on the upgraded rows (unlink and relink an instructor)" "ok" "$(psql_db swimtest_u5_a -At 2>&1 <<'SQL' | tail -1

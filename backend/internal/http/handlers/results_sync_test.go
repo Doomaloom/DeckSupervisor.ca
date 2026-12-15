@@ -173,3 +173,34 @@ func TestResultsUploadOutageIsReportedAsUnavailableNotUnauthorized(t *testing.T)
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }
+
+// A rejected device grant must never produce an accepted upload receipt, even
+// though the tablet protocol returns per-operation failures in an HTTP 200.
+func TestDeviceResultsRejectedGrantIsNotAcknowledged(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"message":"private database detail"}`)
+	}))
+	defer upstream.Close()
+	t.Setenv("SUPABASE_URL", upstream.URL)
+	t.Setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_results_test")
+	for _, tc := range []struct {
+		method, path, body string
+		status             int
+	}{
+		{"GET", "/api/device-results", "", http.StatusForbidden},
+		{"POST", "/api/device-results/upload", `{"schemaVersion":1,"operations":[{"sessionId":"20000000-0000-0000-0000-000000000001","operationId":"synthetic"}]}`, http.StatusOK},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		r.Header.Set("Authorization", "Bearer "+strings.Repeat("a", 64))
+		w := httptest.NewRecorder()
+		sharedRouter.ServeHTTP(w, r)
+		if w.Code != tc.status || strings.Contains(w.Body.String(), "private database detail") {
+			t.Fatalf("%s: %d %s", tc.path, w.Code, w.Body)
+		}
+		if tc.method == "POST" && (!strings.Contains(w.Body.String(), `"status":"rejected"`) || strings.Contains(w.Body.String(), `"status":"accepted"`)) {
+			t.Fatalf("grant refusal acknowledged: %s", w.Body)
+		}
+	}
+}
