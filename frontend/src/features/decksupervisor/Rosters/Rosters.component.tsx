@@ -2,7 +2,7 @@ import { useRef } from "react";
 
 import HandoffPanel from "./HandoffPanel";
 import type { EnrolmentReviewBannerItem } from "./types";
-import type { PrivateWorkspaceContextValue } from "../../../app/PrivateWorkspaceContext";
+import { usePrivateWorkspace, type PrivateWorkspaceContextValue } from "../../../app/PrivateWorkspaceContext";
 
 function PrivateWorkspaceStatusBanner({
     workspace,
@@ -110,6 +110,19 @@ import PrintPopupBlockedNotice from "../../../components/PrintPopupBlockedNotice
 
 import { useRostersLogic } from "./Rosters.logic";
 function RostersPage() {
+    const workspace = usePrivateWorkspace();
+    if (workspace.isLocked) {
+        return (
+            <div id="rosters-page" data-component="rosters-page" className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+                <h2 className="text-2xl font-semibold text-secondary">Rosters</h2>
+                <PrivateWorkspaceStatusBanner workspace={workspace} />
+            </div>
+        );
+    }
+    return <UnlockedRostersPage />;
+}
+
+function UnlockedRostersPage() {
     const viewModel = useRostersLogic();
     const localCsvInputRef = useRef<HTMLInputElement | null>(null);
     if (viewModel.view === "fullTime") {
