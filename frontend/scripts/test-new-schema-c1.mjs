@@ -29,13 +29,15 @@ const browser=await launchBrowser();try{
  await ui.page.getByRole('link',{name:'Attendance and Results',exact:true}).click();
  const row=ui.page.locator(`[data-component="results-class-card"][data-class-id="${cls.id}"]`);
  await row.getByLabel('Lesson date for C101').selectOption('2040-01-07');
- let dropped=false;
+ let dropped=false, lostOperationId;
  await ui.page.route(`**/api/sessions/${session.id}/results`,async route=>{
-  if(!dropped&&route.request().method()==='POST'){dropped=true;await route.fetch();await route.abort('failed');return;}
+  if(!dropped&&route.request().method()==='POST'){dropped=true;const operations=route.request().postDataJSON().operations;assert.equal(operations.length,1);lostOperationId=operations[0].operationId;await route.fetch();await route.abort('failed');return;}
   await route.continue();
  });
  await row.getByLabel('Attendance for Synthetic C1 Swimmer').selectOption('absent');
  await ui.page.getByText('Pending edit available for review.').waitFor();await ui.page.getByRole('alert').filter({hasText:'Results could not be reached'}).waitFor();
+ assert.match(lostOperationId,/^[0-9a-f-]{36}$/i);
+ assert.equal(psql(`select count(*) from public.result_operations where session_id = '${session.id}' and operation_id = '${lostOperationId}' and receipt is not null`),'1','lost answer must be reconciled using its stored operation receipt');
  const afterLostAnswer=await api(supervisor,`/api/sessions/${session.id}/results?classId=${cls.id}`);
  const lostAttendance=afterLostAnswer.records.find(r=>r.kind==='attendance'&&!r.deleted);assert.equal(lostAttendance.payload.status,'absent');
  await ui.page.unroute(`**/api/sessions/${session.id}/results`);

@@ -237,13 +237,36 @@ export function queryAs(account, sql) {
 }
 
 export async function seedSwimmingStaff(batch, secondCentre = null) {
+    if (process.env.QA_REUSE_STAFF_BATCH) {
+        const login = async (role) => {
+            const client = makeCookieClient(VITE_URL);
+            const email = `${process.env.QA_REUSE_STAFF_BATCH}-${role}@example.test`;
+            const result = await client.request("/api/auth/sign-in", { method: "POST", body: { email, password: PASSWORD } });
+            assert.equal(result.status, 200, result.raw);
+            const account = await client.request("/api/account");
+            assert.equal(account.status, 200, account.raw);
+            const id = account.json?.profile?.id;
+            assert.ok(id);
+            return { client, email, id };
+        };
+        const [admin, programmer, supervisor, instructor] = await Promise.all(
+            ["admin", "programmer", "supervisor", "instructor"].map(login),
+        );
+        if (secondCentre) {
+            psql(`insert into public.centres (id, name) values ('${secondCentre}', 'Maple Pool');`);
+            const mapleProgrammer = await signUp(`${batch}-maple-programmer@example.test`, "Morgan", "Programmer");
+            await setupStaffAndRole(admin, `${batch.toUpperCase()}-MAPLE`, "Morgan Programmer", "full_time", mapleProgrammer.id, SWIMMING_PROGRAM_ID, secondCentre);
+            return { admin, programmer, supervisor, instructor, mapleProgrammer };
+        }
+        return { admin, programmer, supervisor, instructor };
+    }
     const admin = await signUp(`${batch}-admin@example.test`, "Ada", "Admin");
     const programmer = await signUp(`${batch}-programmer@example.test`, "Pat", "Programmer");
     const supervisor = await signUp(`${batch}-supervisor@example.test`, "Sam", "Supervisor");
     const instructor = await signUp(`${batch}-instructor@example.test`, "Jordan", "Instructor");
     psql(`
         select public.provision_central_admin('${admin.id}', now() + interval '10 minutes', 'Synthetic QA admin');
-        insert into public.centres (id, name) values ('${CEDAR_CENTRE_ID}', 'Cedar Pool');
+        insert into public.centres (id, name) values ('${CEDAR_CENTRE_ID}', 'Cedar Pool') on conflict (id) do nothing;
     `);
     const prefix = batch.toUpperCase();
     const programmerStaff = await setupStaffAndRole(admin, `${prefix}-PROG`, "Pat Programmer", "full_time", programmer.id, SWIMMING_PROGRAM_ID);
