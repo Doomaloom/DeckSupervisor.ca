@@ -2,12 +2,14 @@ package newmode
 
 import (
 	"bytes"
+	"cob-aquatics/internal/services/tabletrendezvous"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -20,8 +22,11 @@ import (
 )
 
 type server struct {
-	api     *handlers.API
-	lookups *limiter
+	api           *handlers.API
+	lookups       *limiter
+	tablet        *tabletrendezvous.Store
+	tabletMu      sync.Mutex
+	tabletPending map[string]tabletApproval
 }
 
 func (s *server) register(r *mux.Router) {
@@ -51,6 +56,7 @@ func (s *server) register(r *mux.Router) {
 		"/api/sessions/{sessionId}/linkable-profiles":      s.retiredRoute,
 		"/api/session-shares/today":                        s.retiredRoute,
 		"/api/session-shares":                              s.retiredRoute,
+		"/api/device-shares/redeem":                        s.redeemTablet,
 		"/api/report-cards/totals":                         s.reportCardTotals,
 		"/api/sessions/{sessionId}/result-identities":      s.resultsRegistry,
 		"/api/session-notes":                               s.sessionNoteCollection,
@@ -76,6 +82,7 @@ func (s *server) register(r *mux.Router) {
 	s.registerCoverage(r)
 	s.registerRosters(r)
 	s.registerShortLived(r)
+	s.registerTablet(r)
 	s.registerSchematics(r)
 	s.registerLessonPlans(r)
 	r.HandleFunc("/api/curriculum/{programId}", s.curriculum).Methods("GET")

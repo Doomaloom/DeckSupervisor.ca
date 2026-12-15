@@ -108,14 +108,14 @@ revoke all on function app_private.tablet_mint_bound(uuid,uuid,jsonb) from publi
 
 -- Claim, consume encrypted content, and issue a bound grant in one transaction.
 -- The API generates both random token hashes; p_body is ID-only binding metadata.
-create function public.approve_tablet_handoff(p_ref text, p_body jsonb, p_recipient uuid) returns jsonb
+create function public.approve_tablet_handoff(p_ref text, p_body jsonb, p_recipient uuid, p_handoff uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare h public.handoffs; classes uuid[]; body_classes uuid[]; claim record; ct bytea; grant_info jsonb; body jsonb;
 begin
- if not app_private.result_is_service() or p_recipient is null or p_ref is null or p_ref !~ '^[0-9a-f]{64}$' or jsonb_typeof(p_body) is distinct from 'object' then perform app_private.deny(); end if;
+ if not app_private.result_is_service() or p_recipient is null or p_handoff is null or p_ref is null or p_ref !~ '^[0-9a-f]{64}$' or jsonb_typeof(p_body) is distinct from 'object' then perform app_private.deny(); end if;
  perform pg_catalog.set_config('request.jwt.claims', jsonb_build_object('sub',p_recipient::text,'role','authenticated')::text, true);
  select * into h from public.handoffs where ref_hash=pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p_ref,'UTF8')),'hex');
- if not found or h.recipient_account_id is distinct from auth.uid() then perform app_private.deny(); end if;
+ if not found or h.id is distinct from p_handoff or h.recipient_account_id is distinct from auth.uid() then perform app_private.deny(); end if;
  select array_agg(class_id order by class_id) into classes from public.handoff_classes where handoff_id=h.id;
  if classes is null or jsonb_typeof(p_body->'courses') is distinct from 'array' then perform app_private.deny(); end if;
  select array_agg(distinct app_private.uuid_or_null(x->>'classId') order by app_private.uuid_or_null(x->>'classId')) into body_classes from jsonb_array_elements(p_body->'courses') x;
@@ -131,8 +131,8 @@ begin
  return jsonb_build_object('handoff_id',h.id,'content_key',pg_catalog.encode(claim.content_key,'base64'),
    'ciphertext',pg_catalog.encode(ct,'base64'),'expires_at',claim.expires_at,'grant',grant_info);
 end $$;
-revoke all on function public.approve_tablet_handoff(text,jsonb,uuid) from public,anon,authenticated,service_role;
-grant execute on function public.approve_tablet_handoff(text,jsonb,uuid) to service_role;
+revoke all on function public.approve_tablet_handoff(text,jsonb,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.approve_tablet_handoff(text,jsonb,uuid,uuid) to service_role;
 
 do $$
 declare definition text:=pg_catalog.pg_get_functiondef('app_private.grants_audit()'::regprocedure);
