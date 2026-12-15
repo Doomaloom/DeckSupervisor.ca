@@ -1,4 +1,4 @@
-import { ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
+import { ArrowDownTrayIcon, ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
 import { type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { usePrivateWorkspace } from "../../../../app/PrivateWorkspaceContext";
@@ -34,7 +34,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         "Activity Library",
         "Attendance",
         "Print",
-        ...(capabilities ? ["Coverage"] : []),
+        ...(capabilities ? ["Coverage", "Tablet Delivery"] : []),
     ];
     const navPaths = [
         "/instructor",
@@ -43,7 +43,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         "/instructor/activity-library",
         "/instructor/attendance",
         "/instructor/print",
-        ...(capabilities ? ["/instructor/coverage"] : []),
+        ...(capabilities ? ["/instructor/coverage", "/device-exports"] : []),
     ];
     const pathIndex = navPaths.indexOf(location.pathname);
     const mobilePageName = pathIndex >= 0 ? navLabels[pathIndex] : "Page";
@@ -166,6 +166,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                 UsersIcon,
                                 PrinterIcon,
                                 ArrowsRightLeftIcon,
+                                ArrowDownTrayIcon,
                             ].map((Icon, index) =>
                                 index === i
                                     ? (
