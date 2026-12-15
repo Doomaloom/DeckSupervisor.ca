@@ -76,16 +76,14 @@ export function usePrintLogic() {
         if (!useNewSchema || !authorizedSheets || workspace.isLocked || !sessionId) return;
         let active = true;
         void (async () => {
-            const [data, assigned, saved] = await Promise.all([
+            const [data, assigned] = await Promise.all([
                 sessionsApi.current(sessionId),
                 authorizedMasterlist ? Promise.resolve(null) : fetchInstructorClasses(sessionId),
-                authorizedMasterlist ? fetchSchematic(sessionId) : Promise.resolve(null),
             ]);
             if (!active) return;
             const allowed = assigned ? new Set(assigned.classes.map(c => c.id)) : null;
             const classes = data.classes.filter(c => c.active !== false && c.id && (!allowed || allowed.has(c.id)));
-            const layout = saved?.schematic?.data;
-            setPrivateLayout({ sessionId, classes, instructors: data.instructors, layout: layout ? { codes: layout.codes ?? [], instructors: layout.instructors ?? [] } : null });
+            setPrivateLayout({ sessionId, classes, instructors: data.instructors, layout: null });
         })().catch(() => { if (active) setPrivateLayout(null); });
         return () => { active = false; };
     }, [useNewSchema, authorizedSheets, authorizedMasterlist, workspace.isLocked, workspace.accountId, currentSession?.id]);
@@ -179,11 +177,28 @@ export function usePrintLogic() {
         activeModal === "day1" ||
         (activeModal === "instructors" && instructorExtras.schematicCoverPage) ||
         (activeModal === "masterlist" && masterlistExtras.schematicCoverPage);
+    const [schematicReady, setSchematicReady] = useState(false);
+    const [savedLayout, setSavedLayout] = useState<StoredCourseLayout | null>(null);
+    useEffect(() => {
+        let active = true;
+        setSchematicReady(false);
+        setSavedLayout(null);
+        const sessionId = currentSession?.id;
+        if (!useNewSchema || !needsSchematic || workspace.isLocked || !sessionId) return () => { active = false; };
+        if (!authorizedMasterlist) { setSchematicReady(true); return () => { active = false; }; }
+        void fetchSchematic(sessionId).then(saved => {
+            if (!active) return;
+            const layout = saved.schematic?.data;
+            setSavedLayout(layout ? { codes: layout.codes ?? [], instructors: layout.instructors ?? [] } : null);
+            setSchematicReady(true);
+        }).catch(() => { if (active) setSchematicReady(false); });
+        return () => { active = false; };
+    }, [useNewSchema, needsSchematic, authorizedMasterlist, workspace.isLocked, currentSession?.id]);
     const legacySchematicPreview = useSchematicSchedule(selectedDay ?? null, !useNewSchema && needsSchematic);
-    const schematicPreview = useMemo(() => useNewSchema && !workspace.isLocked && privateLayout && privateLayout.sessionId === currentSession?.id
-        ? privateSchematic(privateLayout.classes, privateLayout.instructors, printStudents ?? [], privateLayout.layout)
+    const schematicPreview = useMemo(() => useNewSchema && !workspace.isLocked && (!needsSchematic || schematicReady) && privateLayout && privateLayout.sessionId === currentSession?.id
+        ? privateSchematic(privateLayout.classes, privateLayout.instructors, printStudents ?? [], savedLayout)
         : useNewSchema ? { columns: [], instructors: [] } : legacySchematicPreview,
-        [useNewSchema, workspace.isLocked, privateLayout, currentSession?.id, printStudents, legacySchematicPreview]);
+        [useNewSchema, workspace.isLocked, needsSchematic, schematicReady, savedLayout, privateLayout, currentSession?.id, printStudents, legacySchematicPreview]);
     const instructorNames = useNewSchema ? [...new Set((printStudents ?? []).map(s => s.instructor).filter(Boolean))].sort() : legacyInstructorNames;
     const sessionInfo = currentSession;
     const sessionTitle = buildSessionTitle(
