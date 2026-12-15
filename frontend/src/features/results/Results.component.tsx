@@ -1,14 +1,14 @@
 import {acceptedProgress} from './progress';
 import {errorMessage,OutcomeRefused} from './resultsErrors';
 import {resultsByClass} from './resultsByClass';
-import {UncertainResultWrite} from './uncertainWrite';
+import {UncertainResultWrite,receiptsMatch} from './uncertainWrite';
 import {usePhone} from './usePhone';
 import type {PrintFor,ClassView} from './resultsTypes';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Card,PageShell,ActionButton,Notice,Select} from '../../general-components';
 import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
 import {useAuth} from '../../app/AuthContext';
-import {usePrivateWorkspace} from '../../app/PrivateWorkspaceContext';
+import {registerWorkspaceClass,usePrivateWorkspace} from '../../app/PrivateWorkspaceContext';
 import type {RecordHandle} from '../../platform/private-workspace';
 import * as api from '../../lib/api/results';
 import {getScopedKey} from '../../lib/storage/storageScope';
@@ -67,23 +67,32 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   if(sending.current)throw new Error('Another save is in progress. Try again.');
   sending.current=true;
   try{
-  if(!pendingHandle.current)pendingHandle.current=await workspace.putPendingEdit({workId:session.id,editId:crypto.randomUUID(),revision:1,value:{kind:'results',operations}});
-  const response=await uncertainWrite.current.send(operations,ops=>api.submitResults(session.id,ops));
-  if(response.receipts.length===operations.length&&response.receipts.every(r=>['accepted','already_accepted','pending_review'].includes(r.status))){await workspace.discardRecord(pendingHandle.current);pendingHandle.current=null;}
+  const classId=operations[0]?.classId;
+  if(!classId||operations.some(op=>op.classId!==classId||op.sessionId!==session.id)||!guard.admits(classId)||!registryRef.current?.courses.some(c=>c.classId===classId))throw new Error('The class is no longer available.');
+  if(!pendingHandle.current){registerWorkspaceClass(session.id,classId);pendingHandle.current=await workspace.putPendingEdit({workId:classId,editId:crypto.randomUUID(),revision:1,value:{kind:'results',operations}});}
+  let response:{receipts:api.ResultReceipt[]};
+  try{response=await uncertainWrite.current.send(operations,ops=>api.submitResults(session.id,ops));}
+  catch(error){if(error instanceof api.ResultRequestError&&error.status>=400&&error.status<500)pendingHandle.current=null;throw error;}
+  if(!receiptsMatch(operations,response.receipts))throw new Error('The save response was incomplete. Review the pending edit before retrying.');
+  const handle=pendingHandle.current;
+  if(response.receipts.every(r=>['accepted','already_accepted','pending_review'].includes(r.status)))await workspace.discardRecord(handle);
+  pendingHandle.current=null;
   return response;
   }finally{sending.current=false;}
  }
  async function reviewPending(handle:RecordHandle){
+  if(!guard.admits(handle.workId)||!registryRef.current?.courses.some(c=>c.classId===handle.workId))throw new Error('The class is no longer available.');
+  registerWorkspaceClass(session.id,handle.workId);
   const saved=await workspace.loadRoster<{kind?:string;operations?:api.ResultOperation[]}>(handle);
-  if(saved.kind!=='results'||!Array.isArray(saved.operations)||!saved.operations.length||saved.operations.some(o=>o.sessionId!==session.id||!registryRef.current?.courses.some(c=>c.classId===o.classId&&c.swimmers.some(s=>s.enrollmentId===o.enrollmentId))))throw new Error('This pending edit is no longer available for the current classes.');
+  if(saved.kind!=='results'||!Array.isArray(saved.operations)||!saved.operations.length||saved.operations.some(o=>o.classId!==handle.workId||o.sessionId!==session.id||!guard.admits(o.classId)||!registryRef.current?.courses.some(c=>c.classId===o.classId&&c.swimmers.some(s=>s.enrollmentId===o.enrollmentId))))throw new Error('This pending edit is no longer available for the current classes.');
   setReview({handle,operations:saved.operations});
  }
  async function saveReviewed(){
   if(!review)return;
   if(review.operations.some(o=>!guard.admits(o.classId)||!registryRef.current?.courses.some(c=>c.classId===o.classId&&c.swimmers.some(s=>s.enrollmentId===o.enrollmentId))))throw new Error('Access to this pending edit has changed.');
   const response=await api.submitResults(session.id,review.operations);
-  if(response.receipts.length!==review.operations.length||response.receipts.some(r=>!['accepted','already_accepted','pending_review'].includes(r.status)))throw new Error('Some edits were not accepted. Review current results before retrying.');
-  await workspace.discardRecord(review.handle);setReview(null);pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();
+  if(!receiptsMatch(review.operations,response.receipts)||response.receipts.some(r=>!['accepted','already_accepted','pending_review'].includes(r.status)))throw new Error('Some edits were not accepted. Review current results before retrying.');
+  await workspace.discardRecord(review.handle);setReview(null);if(pendingHandle.current?.id===review.handle.id){pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();}
  }
  const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
  function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
@@ -339,8 +348,8 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   {/* While the attendance sheet or the marking popup is up, the page behind it cannot be reached (it is rendered in place, not in a portal, so the page content is wrapped and the popups sit beside the wrapper). */}
   <div className="contents" {...(behindPopup?{inert:''}:{})}>
   <h2 className="text-2xl font-semibold">Attendance and results</h2>
-  {newMode&&workspace.pendingEditsSummary.items.filter(i=>i.workId===session.id).map(item=><div key={item.editId}><p>Pending edit available for review.</p><ActionButton disabled={busy} onClick={()=>void run(()=>reviewPending(item.handle),false)}>Review pending edit</ActionButton></div>)}
-  {review&&<div role="dialog" aria-label="Review pending results"><h3>Review pending results</h3>{review.operations.map((op,i)=><div key={i}><p>{nameFor(op.enrollmentId)} · {codeFor(op.classId)} · {op.kind} · {op.lessonDate} · {op.action}</p><RecordValue value={op}/></div>)}<ActionButton disabled={busy} onClick={()=>void run(saveReviewed)}>Save reviewed edits</ActionButton><ActionButton disabled={busy} onClick={()=>void run(async()=>{await workspace.discardRecord(review.handle);setReview(null);pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();},false)}>Discard pending edit</ActionButton><ActionButton onClick={()=>setReview(null)}>Close review</ActionButton></div>}
+  {newMode&&workspace.pendingEditsSummary.items.filter(i=>registry?.courses.some(c=>c.classId===i.workId&&guard.admits(c.classId))).map(item=><div key={item.editId}><p>Pending edit available for review.</p><ActionButton disabled={busy} onClick={()=>void run(()=>reviewPending(item.handle),false)}>Review pending edit</ActionButton></div>)}
+  {review&&<div role="dialog" aria-label="Review pending results"><h3>Review pending results</h3>{review.operations.map((op,i)=><div key={i}><p>{nameFor(op.enrollmentId)} · {codeFor(op.classId)} · {op.kind} · {op.lessonDate} · {op.action}</p><RecordValue value={op}/></div>)}<ActionButton disabled={busy} onClick={()=>void run(saveReviewed)}>Save reviewed edits</ActionButton><ActionButton disabled={busy} onClick={()=>void run(async()=>{await workspace.discardRecord(review.handle);setReview(null);if(pendingHandle.current?.id===review.handle.id){pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();}},false)}>Discard pending edit</ActionButton><ActionButton onClick={()=>setReview(null)}>Close review</ActionButton></div>}
   {!open&&!oddityOpen&&!marking&&!printFor&&error&&<Notice tone="danger" role="alert">{error}</Notice>}{!open&&!oddityOpen&&!marking&&!printFor&&notice&&<Notice role="status">{notice}</Notice>}{rosterWarning&&<Notice>{rosterWarning}</Notice>}
   <div className="flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch">
    <ActionButton className="max-lg:min-h-11 max-md:order-2" disabled={busy} onClick={()=>void run(async()=>{})}>Refresh submissions</ActionButton>

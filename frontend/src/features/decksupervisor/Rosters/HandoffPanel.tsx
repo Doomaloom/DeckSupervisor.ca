@@ -29,6 +29,8 @@ export type HandoffPanelProps = {
     sessionId: string;
     classes: HandoffRosterClass[];
     defaultDay?: string;
+    claimOnly?: boolean;
+    allowedClassIds?: string[];
     onClaimedRoster?: (payload: HandoffPayload) => void;
 };
 
@@ -166,6 +168,8 @@ export default function HandoffPanel({
     sessionId,
     classes,
     onClaimedRoster,
+    claimOnly = false,
+    allowedClassIds,
 }: HandoffPanelProps) {
     const workspace = usePrivateWorkspace();
     const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
@@ -407,6 +411,9 @@ export default function HandoffPanel({
             );
             if (!isCurrent()) return;
             const targetSessionId = payload.session_id || sessionId;
+            if (claimOnly && (targetSessionId !== sessionId || payload.classes.some(cls => !allowedClassIds?.includes(cls.class_id)))) {
+                throw new Error('This handoff does not match your assigned classes. Request a new handoff.');
+            }
             const claimedStudents = handoffClassesToStudents(
                 payload.classes,
                 "",
@@ -479,7 +486,7 @@ export default function HandoffPanel({
             ) : null}
 
             <div className="mt-5 grid gap-6 lg:grid-cols-2">
-                <div className="flex flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
+                {!claimOnly && <div className="flex flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
                     <h4 className="text-sm font-semibold uppercase tracking-wide text-secondary/80">
                         Prepare Handoff (Sender)
                     </h4>
@@ -604,7 +611,7 @@ export default function HandoffPanel({
                             </div>
                         </div>
                     ) : null}
-                </div>
+                </div>}
 
                 <div className="flex flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
                     <h4 className="text-sm font-semibold uppercase tracking-wide text-secondary/80">
