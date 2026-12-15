@@ -97,7 +97,7 @@ func TestEveryRouteIsClassified(t *testing.T) {
 			t.Errorf("newmode.Routes lists %s, which is not a route", tpl)
 		}
 	}
-	// 100 legacy pairs: 27 replaced, 22 retained, 51 stubs; 20 added (1 PUT shares a replaced template).
+	// 120 route pairs (100 legacy + 20 added): Replaced=28, Added=19, Retained=22, Stub=51 (PUT .../instructors shares a Replaced template).
 	want := map[newmode.Mode]int{newmode.Replaced: 28, newmode.Added: 19, newmode.Retained: 22, newmode.Stub: 51}
 	for m, n := range want {
 		if counts[m] != n {

@@ -38,12 +38,17 @@ func (m *sessMock) RPC(_ context.Context, name string, body any, out any) error 
 
 const (
 	sessTestAcc     = "00000000-0000-4000-8000-000000000010"
+	sessTestStaff   = "00000000-0000-4000-8000-000000000015"
 	sessTestCentre1 = "00000000-0000-4000-8000-000000000021"
 	sessTestCentre2 = "00000000-0000-4000-8000-000000000022"
 	sessTestFamily  = "00000000-0000-4000-8000-000000000031"
 	sessTestDes     = "00000000-0000-4000-8000-000000000041"
+	sessTestDes2    = "00000000-0000-4000-8000-000000000042"
 	sessTestInst1   = "00000000-0000-4000-8000-000000000051"
 	sessTestPool1   = "00000000-0000-4000-8000-000000000061"
+	sessTestReq1    = "00000000-0000-4000-8000-000000000071"
+	sessTestMt1     = "00000000-0000-4000-8000-000000000081"
+	sessTestCls1    = "00000000-0000-4000-8000-000000000091"
 )
 
 func TestSessionsMineAccessAndCentres(t *testing.T) {
@@ -51,7 +56,8 @@ func TestSessionsMineAccessAndCentres(t *testing.T) {
 	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
 
-	// Programmer with family scope sees oversight and family centres.
+	// Programmer with family scope sees oversight + cross-centre linked session with centre_name,
+	// while Centres remains restricted to Cedar.
 	progMock := &sessMock{
 		rpcFn: func(name string, _ map[string]any) (string, error) {
 			if name == "my_capabilities" {
@@ -85,11 +91,11 @@ func TestSessionsMineAccessAndCentres(t *testing.T) {
 	if len(res.Centres) != 1 || res.Centres[0].ID != sessTestCentre1 {
 		t.Fatalf("centres = %+v", res.Centres)
 	}
-	if len(res.Sessions) != 2 || res.Sessions[0].ID != id2 || res.Sessions[0].Access != "linked" || res.Sessions[1].ID != id1 || res.Sessions[1].Access != "oversight" {
+	if len(res.Sessions) != 2 || res.Sessions[0].ID != id2 || res.Sessions[0].Access != "linked" || res.Sessions[0].CentreName != "Maple" || res.Sessions[1].ID != id1 || res.Sessions[1].Access != "oversight" || res.Sessions[1].CentreName != "Cedar" {
 		t.Fatalf("sessions = %+v", res.Sessions)
 	}
 
-	// Instructor with active coverage sees covering and no centres.
+	// Instructor with active coverage sees covering, centre_name populated, and empty Centres.
 	covMock := &sessMock{
 		rpcFn: func(name string, _ map[string]any) (string, error) {
 			return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"instructor","scopes":[]}],"designations":[]}`, nil
@@ -100,10 +106,18 @@ func TestSessionsMineAccessAndCentres(t *testing.T) {
 				return `[]`, nil
 			case "/rest/v1/session_public_fields":
 				return `[{"id":"` + id3 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","revision":1}]`, nil
+			case "/rest/v1/centres":
+				return `[{"id":"` + sessTestCentre1 + `","name":"Cedar"}]`, nil
 			case "/rest/v1/session_instructors":
 				return `[]`, nil
 			case "/rest/v1/coverage_requests":
-				return `[{"access_start":"` + past + `","access_end":"` + future + `"}]`, nil
+				return `[{"id":"` + sessTestReq1 + `","access_start":"` + past + `","access_end":"` + future + `"}]`, nil
+			case "/rest/v1/coverage_meetings":
+				return `[{"request_id":"` + sessTestReq1 + `","meeting_id":"` + sessTestMt1 + `"}]`, nil
+			case "/rest/v1/meetings":
+				return `[{"id":"` + sessTestMt1 + `","class_id":"` + sessTestCls1 + `"}]`, nil
+			case "/rest/v1/classes":
+				return `[{"id":"` + sessTestCls1 + `","session_id":"` + id3 + `"}]`, nil
 			}
 			t.Fatalf("unexpected get %s", path)
 			return "", nil
@@ -113,7 +127,7 @@ func TestSessionsMineAccessAndCentres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(covRes.Centres) != 0 || len(covRes.Sessions) != 1 || covRes.Sessions[0].Access != "covering" {
+	if len(covRes.Centres) != 0 || len(covRes.Sessions) != 1 || covRes.Sessions[0].Access != "covering" || covRes.Sessions[0].CentreName != "Cedar" {
 		t.Fatalf("cov = %+v", covRes)
 	}
 }
@@ -162,17 +176,24 @@ func TestCurrentSessionValidationAndMasking(t *testing.T) {
 
 	// Responsible supervisor keeps account_id on instructors.
 	supvMock := &sessMock{
-		rpcFn: func(string, map[string]any) (string, error) {
-			return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"supervisor","programId":"` + swimmingProgram + `","scopes":[]}],"designations":[{"programId":"` + swimmingProgram + `"}]}`, nil
+		rpcFn: func(name string, _ map[string]any) (string, error) {
+			if name == "my_capabilities" {
+				return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"supervisor","programId":"` + swimmingProgram + `","scopes":[]}],"designations":[{"programId":"` + swimmingProgram + `"}]}`, nil
+			}
+			if name == "my_staff_record" {
+				return `[{"id":"` + sessTestStaff + `"}]`, nil
+			}
+			t.Fatalf("unexpected rpc %s", name)
+			return "", nil
 		},
 		getFn: func(path string, _ url.Values) (string, error) {
 			switch path {
+			case "/rest/v1/staff_roles":
+				return `[{"id":"` + sessTestDes + `","program_id":"` + swimmingProgram + `"}]`, nil
 			case "/rest/v1/sessions":
 				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","supervisor_designation_id":"` + sessTestDes + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":2}]`, nil
 			case "/rest/v1/session_instructors":
 				return `[{"id":"` + sessTestInst1 + `","display_name":"Jo","position":0,"active":true,"account_id":"` + id3 + `"}]`, nil
-			case "/rest/v1/coverage_requests":
-				return `[]`, nil
 			case "/rest/v1/classes":
 				return `[]`, nil
 			case "/rest/v1/centre_pools":
@@ -188,6 +209,106 @@ func TestCurrentSessionValidationAndMasking(t *testing.T) {
 	}
 	if supvDetail.Access.Mode != "responsible" || supvDetail.Instructors[0].AccountID == nil || *supvDetail.Instructors[0].AccountID != id3 {
 		t.Fatalf("supv detail: %+v", supvDetail)
+	}
+}
+
+func TestSupervisorResponsibleAndCoveringCrossSessionIsolation(t *testing.T) {
+	ctx := context.Background()
+	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+
+	// Alice holds designation sessTestDes: she is responsible for S1 (sessTestDes)
+	// AND holds accepted in-window coverage on S2 (sessTestDes2).
+	aliceMock := &sessMock{
+		rpcFn: func(name string, _ map[string]any) (string, error) {
+			if name == "my_capabilities" {
+				return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"supervisor","programId":"` + swimmingProgram + `","scopes":[]}],"designations":[{"programId":"` + swimmingProgram + `"}]}`, nil
+			}
+			if name == "my_staff_record" {
+				return `[{"id":"` + sessTestStaff + `"}]`, nil
+			}
+			t.Fatalf("unexpected rpc %s", name)
+			return "", nil
+		},
+		getFn: func(path string, q url.Values) (string, error) {
+			switch path {
+			case "/rest/v1/staff_roles":
+				return `[{"id":"` + sessTestDes + `","program_id":"` + swimmingProgram + `"}]`, nil
+			case "/rest/v1/sessions":
+				if q.Get("id") == "eq."+id1 {
+					return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","supervisor_designation_id":"` + sessTestDes + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1}]`, nil
+				}
+				if q.Get("id") == "eq."+id2 {
+					return `[{"id":"` + id2 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre2 + `","supervisor_designation_id":"` + sessTestDes2 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"12:00:00","revision":1}]`, nil
+				}
+				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","supervisor_designation_id":"` + sessTestDes + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1},{"id":"` + id2 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre2 + `","supervisor_designation_id":"` + sessTestDes2 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"12:00:00","revision":1}]`, nil
+			case "/rest/v1/session_public_fields":
+				return `[]`, nil
+			case "/rest/v1/centres":
+				return `[{"id":"` + sessTestCentre1 + `","name":"Cedar"},{"id":"` + sessTestCentre2 + `","name":"Maple"}]`, nil
+			case "/rest/v1/session_instructors":
+				if q.Get("session_id") == "eq."+id1 {
+					return `[{"id":"` + sessTestInst1 + `","display_name":"Jo","position":0,"active":true,"account_id":"` + id3 + `"}]`, nil
+				}
+				return `[]`, nil
+			case "/rest/v1/coverage_requests":
+				return `[{"id":"` + sessTestReq1 + `","access_start":"` + past + `","access_end":"` + future + `"}]`, nil
+			case "/rest/v1/coverage_meetings":
+				return `[{"request_id":"` + sessTestReq1 + `","meeting_id":"` + sessTestMt1 + `"}]`, nil
+			case "/rest/v1/meetings":
+				return `[{"id":"` + sessTestMt1 + `","class_id":"` + sessTestCls1 + `"}]`, nil
+			case "/rest/v1/classes":
+				if q.Get("session_id") != "" {
+					return `[]`, nil
+				}
+				return `[{"id":"` + sessTestCls1 + `","session_id":"` + id2 + `"}]`, nil
+			case "/rest/v1/centre_pools":
+				return `[]`, nil
+			}
+			t.Fatalf("unexpected get %s (%v)", path, q)
+			return "", nil
+		},
+	}
+
+	mine, err := SessionsMine(ctx, aliceMock, sessTestAcc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mine.Sessions) != 2 || mine.Sessions[0].ID != id2 || mine.Sessions[0].Access != "covering" || mine.Sessions[1].ID != id1 || mine.Sessions[1].Access != "responsible" {
+		t.Fatalf("cross-session mine = %+v", mine.Sessions)
+	}
+
+	d1, err := CurrentSession(ctx, aliceMock, sessTestAcc, id1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d1.Access.Mode != "responsible" || d1.Access.WindowEnd != nil || d1.Session.SupervisorDesignationID == nil || d1.Instructors[0].AccountID == nil {
+		t.Fatalf("S1 should remain responsible: %+v", d1)
+	}
+
+	d2, err := CurrentSession(ctx, aliceMock, sessTestAcc, id2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d2.Access.Mode != "covering" || d2.Access.WindowEnd == nil || *d2.Access.WindowEnd != future || d2.Session.SupervisorDesignationID != nil {
+		t.Fatalf("S2 should be covering with windowEnd and masked supervisor: %+v", d2)
+	}
+
+	// Clock-skew control: designated supervisor with desA viewing S2 (desB) when coverage_requests
+	// is already expired/empty NEVER gets misclassified as responsible.
+	aliceMockExpired := *aliceMock
+	aliceMockExpired.getFn = func(path string, q url.Values) (string, error) {
+		if path == "/rest/v1/coverage_requests" {
+			return `[{"id":"` + sessTestReq1 + `","access_start":"` + past + `","access_end":"` + past + `"}]`, nil
+		}
+		return aliceMock.getFn(path, q)
+	}
+	d2Skew, err := CurrentSession(ctx, &aliceMockExpired, sessTestAcc, id2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d2Skew.Access.Mode == "responsible" || d2Skew.Session.SupervisorDesignationID != nil {
+		t.Fatalf("non-responsible supervisor misclassified on clock skew: %+v", d2Skew)
 	}
 }
 

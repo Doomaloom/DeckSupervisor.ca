@@ -56,7 +56,8 @@ type Session struct {
 
 type MineSession struct {
 	Session
-	Access string `json:"access"`
+	CentreName string `json:"centre_name,omitempty"`
+	Access     string `json:"access"`
 }
 
 type MineSessionsResult struct {
@@ -148,9 +149,10 @@ type ClassInput struct {
 }
 
 type callerAuthority struct {
-	accountID    string
-	managed      map[string]map[string]bool
-	designations map[string]bool
+	accountID      string
+	managed        map[string]map[string]bool
+	designations   map[string]bool
+	designationIDs map[string]bool
 }
 
 func loadCallerAuthority(ctx context.Context, c Caller) (*callerAuthority, error) {
@@ -159,12 +161,57 @@ func loadCallerAuthority(ctx context.Context, c Caller) (*callerAuthority, error
 		return nil, err
 	}
 	auth := &callerAuthority{
-		accountID:    caps.AccountID,
-		managed:      map[string]map[string]bool{},
-		designations: map[string]bool{},
+		accountID:      caps.AccountID,
+		managed:        map[string]map[string]bool{},
+		designations:   map[string]bool{},
+		designationIDs: map[string]bool{},
 	}
 	for _, d := range caps.Designations {
 		auth.designations[d.ProgramID] = true
+	}
+	if len(caps.Designations) > 0 {
+		var staffRows []struct {
+			ID string `json:"id"`
+		}
+		if err := c.RPC(ctx, "my_staff_record", map[string]any{}, &staffRows); err != nil {
+			return nil, Map(err)
+		}
+		if len(staffRows) > 0 && staffRows[0].ID != "" {
+			var roleRows []struct {
+				ID            string  `json:"id"`
+				ProgramID     string  `json:"program_id"`
+				EffectiveFrom string  `json:"effective_from"`
+				EffectiveTo   *string `json:"effective_to"`
+			}
+			if err := c.Get(ctx, "/rest/v1/staff_roles", url.Values{
+				"staff_id":   {"eq." + staffRows[0].ID},
+				"role_code":  {"eq.supervisor"},
+				"revoked_at": {"is.null"},
+				"select":     {"id,program_id,effective_from,effective_to"},
+				"order":      {"id"},
+			}, &roleRows); err != nil {
+				return nil, Map(err)
+			}
+			now := time.Now().UTC()
+			for _, sr := range roleRows {
+				if !auth.designations[sr.ProgramID] {
+					continue
+				}
+				if sr.EffectiveFrom != "" {
+					from, err := time.Parse(time.RFC3339Nano, sr.EffectiveFrom)
+					if err == nil && now.Before(from) {
+						continue
+					}
+				}
+				if sr.EffectiveTo != nil && *sr.EffectiveTo != "" {
+					to, err := time.Parse(time.RFC3339Nano, *sr.EffectiveTo)
+					if err == nil && !now.Before(to) {
+						continue
+					}
+				}
+				auth.designationIDs[sr.ID] = true
+			}
+		}
 	}
 	familyOwners := map[string][]string{}
 	var families []string
@@ -218,48 +265,130 @@ func (a *callerAuthority) oversees(programID, centreID string) bool {
 	return a.managed[programID][centreID]
 }
 
-func activeCoverageWindow(ctx context.Context, c Caller, account string) (*string, error) {
-	var rows []struct {
+func (a *callerAuthority) responsible(s Session) bool {
+	return s.SupervisorDesignationID != nil && a.designationIDs[*s.SupervisorDesignationID]
+}
+
+func coverageWindowsBySession(ctx context.Context, c Caller, account string) (map[string]string, error) {
+	out := map[string]string{}
+	var reqRows []struct {
+		ID          string `json:"id"`
 		AccessStart string `json:"access_start"`
 		AccessEnd   string `json:"access_end"`
 	}
-	q := url.Values{
+	if err := c.Get(ctx, "/rest/v1/coverage_requests", url.Values{
 		"select":                {"id,access_start,access_end"},
 		"substitute_account_id": {"eq." + account},
 		"status":                {"eq.accepted"},
 		"ended_at":              {"is.null"},
 		"order":                 {"access_end.desc,id"},
-	}
-	if err := c.Get(ctx, "/rest/v1/coverage_requests", q, &rows); err != nil {
+	}, &reqRows); err != nil {
 		return nil, Map(err)
 	}
 	now := time.Now().UTC()
-	var bestEnd time.Time
-	var bestRaw string
-	for _, r := range rows {
+	type reqWin struct {
+		end     time.Time
+		rawEnd  string
+	}
+	activeReqs := map[string]reqWin{}
+	var reqIDs []string
+	for _, r := range reqRows {
 		start, err1 := time.Parse(time.RFC3339Nano, r.AccessStart)
 		end, err2 := time.Parse(time.RFC3339Nano, r.AccessEnd)
 		if err1 != nil || err2 != nil {
 			continue
 		}
 		if !now.Before(start) && now.Before(end) {
-			if bestRaw == "" || end.After(bestEnd) {
-				bestEnd = end
-				bestRaw = r.AccessEnd
+			activeReqs[r.ID] = reqWin{end: end, rawEnd: r.AccessEnd}
+			reqIDs = append(reqIDs, r.ID)
+		}
+	}
+	if len(reqIDs) == 0 {
+		return out, nil
+	}
+
+	type cmRow struct {
+		RequestID string `json:"request_id"`
+		MeetingID string `json:"meeting_id"`
+	}
+	cmRows, err := scheduleRows[cmRow](ctx, c, "coverage_meetings", "request_id", reqIDs, url.Values{
+		"select": {"request_id,meeting_id"},
+		"holds":  {"eq.true"},
+		"order":  {"request_id,meeting_id"},
+	})
+	if err != nil {
+		return nil, Map(err)
+	}
+	if len(cmRows) == 0 {
+		return out, nil
+	}
+	meetingToReqs := map[string][]string{}
+	for _, cm := range cmRows {
+		meetingToReqs[cm.MeetingID] = append(meetingToReqs[cm.MeetingID], cm.RequestID)
+	}
+
+	type mtRow struct {
+		ID      string `json:"id"`
+		ClassID string `json:"class_id"`
+	}
+	mtRows, err := scheduleRows[mtRow](ctx, c, "meetings", "id", slices.Sorted(uniqueKeys(meetingToReqs)), url.Values{
+		"select": {"id,class_id"},
+		"order":  {"id"},
+	})
+	if err != nil {
+		return nil, Map(err)
+	}
+	if len(mtRows) == 0 {
+		return out, nil
+	}
+	classToMeetings := map[string][]string{}
+	for _, m := range mtRows {
+		classToMeetings[m.ClassID] = append(classToMeetings[m.ClassID], m.ID)
+	}
+
+	type clRow struct {
+		ID        string `json:"id"`
+		SessionID string `json:"session_id"`
+	}
+	clRows, err := scheduleRows[clRow](ctx, c, "classes", "id", slices.Sorted(uniqueKeys(classToMeetings)), url.Values{
+		"select": {"id,session_id"},
+		"active": {"eq.true"},
+		"order":  {"id"},
+	})
+	if err != nil {
+		return nil, Map(err)
+	}
+
+	bestTime := map[string]time.Time{}
+	for _, cl := range clRows {
+		for _, mtID := range classToMeetings[cl.ID] {
+			for _, reqID := range meetingToReqs[mtID] {
+				win := activeReqs[reqID]
+				if prev, ok := bestTime[cl.SessionID]; !ok || win.end.After(prev) {
+					bestTime[cl.SessionID] = win.end
+					out[cl.SessionID] = win.rawEnd
+				}
 			}
 		}
 	}
-	if bestRaw == "" {
-		return nil, nil
+	return out, nil
+}
+
+func uniqueKeys[V any](m map[string]V) func(func(string) bool) {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
 	}
-	return &bestRaw, nil
 }
 
 func resolveAccess(auth *callerAuthority, s Session, linked bool, windowEnd *string) SessionAccess {
 	if auth.oversees(s.ProgramID, s.CentreID) {
 		return SessionAccess{Mode: "oversight"}
 	}
-	if s.SupervisorDesignationID != nil && auth.designations[s.ProgramID] && windowEnd == nil {
+	if auth.responsible(s) {
 		return SessionAccess{Mode: "responsible"}
 	}
 	if linked {
@@ -267,9 +396,6 @@ func resolveAccess(auth *callerAuthority, s Session, linked bool, windowEnd *str
 	}
 	if windowEnd != nil {
 		return SessionAccess{Mode: "covering", WindowEnd: windowEnd}
-	}
-	if s.SupervisorDesignationID != nil && auth.designations[s.ProgramID] {
-		return SessionAccess{Mode: "responsible"}
 	}
 	return SessionAccess{Mode: "covering"}
 }
@@ -316,6 +442,7 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 	})
 
 	centres := []TeamCentre{}
+	centreNames := map[string]string{}
 	if auth.designations[swimmingProgram] || len(auth.managed[swimmingProgram]) > 0 {
 		var allCentres []TeamCentre
 		if err := c.Get(ctx, "/rest/v1/centres", url.Values{
@@ -325,13 +452,10 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 		}, &allCentres); err != nil {
 			return nil, Map(err)
 		}
-		if auth.designations[swimmingProgram] {
-			centres = allCentres
-		} else {
-			for _, ct := range allCentres {
-				if auth.managed[swimmingProgram][ct.ID] {
-					centres = append(centres, ct)
-				}
+		for _, ct := range allCentres {
+			centreNames[ct.ID] = ct.Name
+			if auth.designations[swimmingProgram] || auth.managed[swimmingProgram][ct.ID] {
+				centres = append(centres, ct)
 			}
 		}
 	}
@@ -341,16 +465,35 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 		return &MineSessionsResult{Sessions: out, Centres: centres}, nil
 	}
 
+	missingCentres := map[string]bool{}
+	for _, s := range merged {
+		if _, ok := centreNames[s.CentreID]; !ok {
+			missingCentres[s.CentreID] = true
+		}
+	}
+	if len(missingCentres) > 0 {
+		rows, err := scheduleRows[TeamCentre](ctx, c, "centres", "id", slices.Sorted(uniqueKeys(missingCentres)), url.Values{
+			"select": {"id,name"},
+			"order":  {"id"},
+		})
+		if err != nil {
+			return nil, Map(err)
+		}
+		for _, ct := range rows {
+			centreNames[ct.ID] = ct.Name
+		}
+	}
+
 	needExtra := false
 	for _, s := range merged {
-		if !auth.oversees(s.ProgramID, s.CentreID) {
+		if !auth.oversees(s.ProgramID, s.CentreID) && !auth.responsible(s) {
 			needExtra = true
 			break
 		}
 	}
 
 	linked := map[string]bool{}
-	var windowEnd *string
+	windowBySession := map[string]string{}
 	if needExtra {
 		var instRows []struct {
 			SessionID string `json:"session_id"`
@@ -366,18 +509,26 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 		for _, ir := range instRows {
 			linked[ir.SessionID] = true
 		}
-		windowEnd, err = activeCoverageWindow(ctx, c, account)
+		windowBySession, err = coverageWindowsBySession(ctx, c, account)
 		if err != nil {
 			return nil, err
 		}
 	}
 
 	for _, s := range merged {
-		acc := resolveAccess(auth, s, linked[s.ID], windowEnd)
+		var winEnd *string
+		if raw, ok := windowBySession[s.ID]; ok {
+			winEnd = &raw
+		}
+		acc := resolveAccess(auth, s, linked[s.ID], winEnd)
 		if acc.Mode != "oversight" && acc.Mode != "responsible" {
 			s.SupervisorDesignationID = nil
 		}
-		out = append(out, MineSession{Session: s, Access: acc.Mode})
+		out = append(out, MineSession{
+			Session:    s,
+			CentreName: centreNames[s.CentreID],
+			Access:     acc.Mode,
+		})
 	}
 	return &MineSessionsResult{Sessions: out, Centres: centres}, nil
 }
@@ -433,10 +584,13 @@ func CurrentSession(ctx context.Context, c Caller, account, sessionID string) (*
 	}
 
 	var windowEnd *string
-	if !auth.oversees(sess.ProgramID, sess.CentreID) && !isLinked {
-		windowEnd, err = activeCoverageWindow(ctx, c, account)
+	if !auth.oversees(sess.ProgramID, sess.CentreID) && !auth.responsible(sess) && !isLinked {
+		windowBySession, err := coverageWindowsBySession(ctx, c, account)
 		if err != nil {
 			return nil, err
+		}
+		if raw, ok := windowBySession[sessionID]; ok {
+			windowEnd = &raw
 		}
 	}
 
@@ -653,17 +807,7 @@ func SessionInstructors(ctx context.Context, c Caller, sessionID string) ([]Sess
 			return nil, err
 		}
 		s := sessRows[0]
-		if auth.oversees(s.ProgramID, s.CentreID) {
-			isManager = true
-		} else if s.SupervisorDesignationID != nil && auth.designations[s.ProgramID] {
-			windowEnd, err := activeCoverageWindow(ctx, c, auth.accountID)
-			if err != nil {
-				return nil, err
-			}
-			if windowEnd == nil {
-				isManager = true
-			}
-		}
+		isManager = auth.oversees(s.ProgramID, s.CentreID) || auth.responsible(s)
 	}
 
 	rows := []SessionInstructor{}
