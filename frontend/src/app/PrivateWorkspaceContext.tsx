@@ -191,8 +191,8 @@ export type PrivateWorkspaceContextValue = {
     countdowns: Countdowns;
     storageFailureWarning: string | null;
     pendingEditsSummary: PendingEditsSummary;
-    localTeamRoster: { teamId: string; classes: ClassRoster[] } | null;
-    setLocalTeamRoster: (value: { teamId: string; classes: ClassRoster[] } | null) => void;
+    localTeamRoster: { teamId: string; sessionId: string; classes: ClassRoster[] } | null;
+    setLocalTeamRoster: (value: { teamId: string; sessionId: string; classes: ClassRoster[] } | null) => void;
     unlock: (options?: { permissionEndsAtWall?: number | null }) => Promise<RecordHandle[]>;
     lockNow: (reason?: LockReason) => void;
     prepareSignOut: () => SignOutSummary;
@@ -381,7 +381,7 @@ export function PrivateWorkspaceProvider({
         crossTab: false,
         warnings: [],
     });
-    const [localTeamRoster, setLocalTeamRoster] = useState<{ teamId: string; classes: ClassRoster[] } | null>(null);
+    const [localTeamRoster, setLocalTeamRoster] = useState<{ teamId: string; sessionId: string; classes: ClassRoster[] } | null>(null);
     useEffect(() => {
         const unsubscribe = onCurrentTeamChanged((teamId) => {
             setLocalTeamRoster((current) => current?.teamId === teamId ? current : null);

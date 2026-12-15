@@ -15,6 +15,7 @@ export type HandoffRosterClass = {
     code: string;
     level: string;
     time?: string;
+    day?: string;
     students: HandoffRosterStudent[];
 };
 
@@ -164,7 +165,6 @@ function formatRemainingCountdown(expiresAtIso: string, nowMs: number): string {
 export default function HandoffPanel({
     sessionId,
     classes,
-    defaultDay = "",
     onClaimedRoster,
 }: HandoffPanelProps) {
     const workspace = usePrivateWorkspace();
@@ -365,7 +365,7 @@ export default function HandoffPanel({
             const targetSessionId = payload.session_id || sessionId;
             const claimedStudents = handoffClassesToStudents(
                 payload.classes,
-                defaultDay,
+                "",
             );
             for (const cls of payload.classes) {
                 registerWorkspaceClass(targetSessionId, cls.class_id);

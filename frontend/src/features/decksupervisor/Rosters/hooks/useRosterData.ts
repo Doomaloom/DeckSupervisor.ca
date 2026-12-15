@@ -129,6 +129,8 @@ export function useRosterData(
             setReviewItems([]);
             return;
         }
+        setStudents([]);
+        setReviewItems([]);
         let active = true;
         void loadRostersFromWorkspace({ sessionId, workspace })
             .then((payload) => {

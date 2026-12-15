@@ -11,6 +11,7 @@ import {
     rosterEditsV2Api,
     sessionMatchApi,
     sessionsApi,
+    workspaceKeysApi,
 } from "../../../lib/serverApi";
 import { showAppNotice } from "../../../lib/browser/appNotice";
 import { MemoryKeyProvider } from "../../../platform/private-workspace";
@@ -93,6 +94,7 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
         sessionMatchApi: {
             match: vi.fn(),
         },
+        workspaceKeysApi: { issue: vi.fn(), release: vi.fn(), revoke: vi.fn() },
     };
 });
 
@@ -354,6 +356,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
 
     it("full-time v2 upload parses locally without /api/analyzeCSV and avoids plaintext storage", async () => {
         authState.accountType = "full_time";
+        vi.spyOn(window, "confirm").mockReturnValue(true);
+        vi.mocked(workspaceKeysApi.issue).mockResolvedValue({ key_ref: "key", key: "unused", expires_at: new Date(Date.now() + 60000).toISOString() });
         vi.mocked(sessionMatchApi.match).mockResolvedValue({
             sessions: [
                 {
@@ -406,8 +410,27 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(sessionMatchApi.match).toHaveBeenCalledWith(
             expect.objectContaining({ programId: SWIMMING }),
         );
+        expect(workspaceKeysApi.issue).toHaveBeenCalledWith({ kind: "roster", session_id: SESSION_ID });
+        expect(enrolmentsApi.register).toHaveBeenCalledWith(CLASS_ID, expect.any(Array));
+        expect(result.current.workspace.localTeamRoster?.classes).toHaveLength(1);
         expect(storage.session.writes).toBe(0);
         expect(storage.local.writes).toBe(0);
+    });
+
+    it("discards a Team CSV if the workspace locks while the file is being read", async () => {
+        authState.accountType = "full_time";
+        const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
+        await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
+        let finish!: (value: string) => void;
+        const file = { name: "late.csv", text: () => new Promise<string>((resolve) => { finish = resolve; }) } as File;
+        let pending!: Promise<void>;
+        act(() => {
+            if (result.current.view === "fullTime") pending = result.current.handleFullTimeRosterUpload(file);
+        });
+        act(() => result.current.workspace.lockNow());
+        await act(async () => { finish("EventID,AttendeeName\n101,Private Name"); await pending; });
+        expect(sessionMatchApi.match).not.toHaveBeenCalled();
+        expect(result.current.workspace.localTeamRoster).toBeNull();
     });
 
     it("allows canEditRosters in v2 responsible mode (even when accountType is null) and exposes fullTime view for swimming programmer", async () => {

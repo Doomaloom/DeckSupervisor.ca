@@ -17,7 +17,6 @@ import type { Student } from "../../../../types/app";
 import type { V2RosterStudent } from "../types";
 import {
     applyV2LevelEditsToStudents,
-    loadRostersFromWorkspace,
 } from "../v2RosterSync";
 
 type UseRosterEditsParams = {
@@ -177,20 +176,8 @@ export function useRosterEdits({
 
     const writeCache = (plan: EditPlan) => {
         if (useNewSchema) {
-            if (!workspace.isLocked && sessionId) {
-                void loadRostersFromWorkspace({ sessionId, workspace })
-                    .then((existing) => {
-                        const baseStudents = existing?.students ?? studentsRef.current;
-                        const nextStudents = plan.apply(baseStudents);
-                        return workspace.putRoster(sessionId, {
-                            sessionId,
-                            updatedAt: Date.now(),
-                            students: nextStudents,
-                            reviewItems: existing?.reviewItems,
-                        });
-                    })
-                    .catch(() => undefined);
-            }
+            // V2 level edits are stored server-side by class/enrolment ID.
+            // Never copy a merged class-scoped roster into a session-scoped record.
             return;
         }
         setStudentsForDay(
