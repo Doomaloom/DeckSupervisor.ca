@@ -102,6 +102,13 @@ export const handoffsApi = {
             method: "POST",
         }),
 
+    startTablet: (handoffId: string, ref: string) =>
+        request<{ code: string; expires_at: string }>(`/api/handoffs/${encodeURIComponent(handoffId)}/tablet-approval`, { method: "POST", body: { ref } }),
+    tabletStatus: (handoffId: string) =>
+        request<{ pending: boolean; attempt_id: string }>(`/api/handoffs/${encodeURIComponent(handoffId)}/tablet-approval`),
+    confirmTablet: (handoffId: string, attemptId: string) =>
+        request<void>(`/api/handoffs/${encodeURIComponent(handoffId)}/tablet-approval/confirm`, { method: "POST", body: { attempt_id: attemptId } }),
+
     status: (handoffId: string) =>
         request<HandoffStatusResponse>(
             `/api/handoffs/${encodeURIComponent(handoffId)}`,
