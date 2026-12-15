@@ -35,6 +35,9 @@ vi.mock("../shared/pages/Account/Account.component", () => page("AccountPage"));
 vi.mock("../features/decksupervisor/Staff/Staff", () => page("Staff"));
 vi.mock("../features/decksupervisor/Team/Team.component", () => page("TeamPage"));
 vi.mock("../features/decksupervisor/SessionPlanning/SessionPlanning.component", () => page("SessionPlanningPage"));
+vi.mock("../features/coverage/CoveragePage", () => ({
+    default: ({ workspace }: { workspace?: string }) => <p>{workspace === "instructor" ? "InstructorCoveragePage" : "CoveragePage"}</p>,
+}));
 vi.mock("../features/results/Results.component", () => ({ SupervisorResults: () => <p>SupervisorResults</p> }));
 
 const on = { instructor: true, supervisor: true };
@@ -64,6 +67,7 @@ const inventory: Record<string, string> = {
     "/instructor/lesson-plans": "LessonPlans",
     "/instructor/attendance": "Attendance title=Attendance",
     "/instructor/print": "PrintPlans",
+    "/instructor/coverage": "InstructorCoveragePage",
     "/sign-in": "SignInPage",
     "/account": "AccountPage",
     // A1 (D3, D13, D22, Q20): /staff gated by StaffRoute (central_admin or Swimming programmer with scope).
@@ -78,6 +82,7 @@ const inventory: Record<string, string> = {
     "/schematic": "SchematicPage",
     "/report-cards": "ReportCardsPage",
     "/staff-notes": "StaffNotesPage",
+    "/coverage": "CoveragePage",
     "/session-planning": "SessionPlanningPage",
     "/requests": "RequestsPage",
     "/full-timer-tools": "FullTimerToolsPage",
@@ -115,8 +120,8 @@ describe("route inventory", () => {
         const extra = found.filter((p) => !expectedPaths.includes(p as string));
         expect({ missing, extra }, "a route was added, removed or renamed in AppRoutes").toEqual({ missing: [], extra: [] });
         expect(new Set(found).size).toBe(found.length);
-        // 25 routes: 24 baseline paths + /staff (A1: D3, D13, D22, Q20).
-        expect(found).toHaveLength(25);
+        // 27 routes including both coverage workspaces.
+        expect(found).toHaveLength(27);
     });
 
     it("has no index routes, nested routes or redirects", () => {

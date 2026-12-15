@@ -109,7 +109,8 @@ select t_support.denies($$select public.submit_report(t_support.id('S1'), t_supp
 select t_support.denies($$select public.submit_report(t_support.id('S1'), t_support.id('T'), '{"other":"x"}', t_support.id('R1'), 2)$$, '22023', 't04_version V2 answers do not fit a report bound to V1', 'do not fit');
 select t_support.denies($$select public.submit_report(t_support.id('S1'), t_support.id('TN'), t_content.answers_v1(), t_support.id('R1'), 2)$$, '42501', 't04_version the template of an existing report cannot be swapped', 'not allowed');
 select t_support.denies($$select public.submit_report(t_support.id('S3'), t_support.id('T'), t_content.answers_v1(), t_support.id('R1'), 2)$$, '42501', 't04_version nor the session', 'not allowed');
-insert into t_support.ids values ('R2', public.submit_report(t_support.id('S1'), t_support.id('T'), '{"other":"fresh"}'));
+select t_support.denies($$select public.submit_report(t_support.id('S1'), t_support.id('T'), '{"other":"fresh"}', null, 1)$$, '40001', 't04_version a new report for a stale template version is refused even if its answers fit the latest version', 'version 1 is stale');
+insert into t_support.ids values ('R2', public.submit_report(t_support.id('S1'), t_support.id('T'), '{"other":"fresh"}', null, 2));
 select t_support.as_owner();
 select t_support.eq((select version_no from public.report_submissions where id = t_support.id('R2')), 2, 't04_version a new report binds the latest version (V2)');
 select t_support.eq((select fields -> 0 ->> 'id' from public.report_template_versions where template_id = t_support.id('T') and version_no = (select version_no from public.report_submissions where id = t_support.id('R1'))), 'summary', 't04_version the old report still renders its V1 questions');

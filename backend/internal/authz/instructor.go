@@ -32,6 +32,7 @@ type InstructorSession struct {
 	Weeks     []string `json:"weeks"`
 	StartTime string   `json:"session_start_time24"`
 	EndTime   string   `json:"session_end_time24"`
+	WindowEnd *string  `json:"windowEnd,omitempty"`
 }
 
 // Bound the size of PostgREST URLs and page through larger schedules in stable order.
@@ -61,8 +62,8 @@ func scheduleRows[T any](ctx context.Context, c Caller, table, column string, id
 
 // Instructor view is narrower than RLS for callers who also manage a session.
 // Intersect active classes with the caller's own active schedule entries and
-// unarchived public session fields. Coverage alone is outside this direct-link read.
-func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]InstructorClass, []sessionFields, error) {
+// accepted, in-window instructor coverage, bounded by unarchived public session fields.
+func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]InstructorClass, []sessionFields, map[string]string, error) {
 	q := url.Values{"select": {"id,session_id,display_name"}, "active": {"eq.true"}, "order": {"id"}}
 	if sid != "" {
 		q.Set("session_id", "eq."+sid)
@@ -74,7 +75,7 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 	}
 	links, err := scheduleRows[link](ctx, c, "session_instructors", "account_id", []string{account}, q)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	byID := map[string]link{}
 	for _, l := range links {
@@ -88,13 +89,15 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 		"select": {"id,session_id,session_instructor_id,code,level,start_time,end_time"}, "active": {"eq.true"}, "order": {"start_time,id"},
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	ids := map[string]bool{}
+	linkedSessions := map[string]bool{}
+	classSeen := map[string]bool{}
 	classes := []InstructorClass{}
 	for _, row := range rows {
 		if row == nil {
-			return nil, nil, ErrInvalid
+			return nil, nil, nil, ErrInvalid
 		}
 		l, found := byID[row.LinkID]
 		if !found || l.SessionID != row.SessionID || (sid != "" && sid != row.SessionID) {
@@ -103,20 +106,169 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 		row.AssignmentID = l.ID
 		row.Instructor = l.Name
 		ids[row.SessionID] = true
+		linkedSessions[row.SessionID] = true
+		classSeen[row.ID] = true
 		classes = append(classes, row.InstructorClass)
 	}
+
+	coveredWindowEnd := map[string]string{}
+	type covReqRow struct {
+		ID          string `json:"id"`
+		DutyID      string `json:"duty_id"`
+		AccessStart string `json:"access_start"`
+		AccessEnd   string `json:"access_end"`
+	}
+	covReqs, err := scheduleRows[covReqRow](ctx, c, "coverage_requests", "substitute_account_id", []string{account}, url.Values{
+		"select":   {"id,duty_id,access_start,access_end"},
+		"status":   {"eq.accepted"},
+		"ended_at": {"is.null"},
+		"order":    {"access_end.desc,id"},
+	})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	now := time.Now().UTC()
+	type activeReq struct {
+		dutyID string
+		end    time.Time
+	}
+	activeReqs := map[string]activeReq{}
+	dutyIDSet := map[string]bool{}
+	for _, r := range covReqs {
+		start, err1 := time.Parse(time.RFC3339Nano, r.AccessStart)
+		end, err2 := time.Parse(time.RFC3339Nano, r.AccessEnd)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		if !now.Before(start) && now.Before(end) {
+			activeReqs[r.ID] = activeReq{dutyID: r.DutyID, end: end}
+			dutyIDSet[r.DutyID] = true
+		}
+	}
+	if len(dutyIDSet) > 0 {
+		type dutyRow struct {
+			ID string `json:"id"`
+		}
+		instDuties, err := scheduleRows[dutyRow](ctx, c, "duties", "id", slices.Sorted(maps.Keys(dutyIDSet)), url.Values{
+			"select":      {"id"},
+			"role_code":   {"eq.instructor"},
+			"cancelled_at": {"is.null"},
+			"order":       {"id"},
+		})
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		allowedDuties := map[string]bool{}
+		for _, d := range instDuties {
+			allowedDuties[d.ID] = true
+		}
+		var instReqIDs []string
+		for reqID, ar := range activeReqs {
+			if allowedDuties[ar.dutyID] {
+				instReqIDs = append(instReqIDs, reqID)
+			}
+		}
+		slices.Sort(instReqIDs)
+		if len(instReqIDs) > 0 {
+			type cmRow struct {
+				RequestID string `json:"request_id"`
+				MeetingID string `json:"meeting_id"`
+			}
+			cmRows, err := scheduleRows[cmRow](ctx, c, "coverage_meetings", "request_id", instReqIDs, url.Values{
+				"select": {"request_id,meeting_id"},
+				"holds":  {"eq.true"},
+				"order":  {"request_id,meeting_id"},
+			})
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			meetingToReqs := map[string][]string{}
+			for _, cm := range cmRows {
+				meetingToReqs[cm.MeetingID] = append(meetingToReqs[cm.MeetingID], cm.RequestID)
+			}
+			if len(meetingToReqs) > 0 {
+				type mtRow struct {
+					ID      string `json:"id"`
+					ClassID string `json:"class_id"`
+				}
+				mtRows, err := scheduleRows[mtRow](ctx, c, "meetings", "id", slices.Sorted(maps.Keys(meetingToReqs)), url.Values{
+					"select": {"id,class_id"},
+					"order":  {"id"},
+				})
+				if err != nil {
+					return nil, nil, nil, err
+				}
+				classToMeetings := map[string][]string{}
+				for _, mt := range mtRows {
+					classToMeetings[mt.ClassID] = append(classToMeetings[mt.ClassID], mt.ID)
+				}
+				if len(classToMeetings) > 0 {
+					cq := url.Values{
+						"select": {"id,session_id,session_instructor_id,code,level,start_time,end_time"},
+						"active": {"eq.true"},
+						"order":  {"start_time,id"},
+					}
+					if sid != "" {
+						cq.Set("session_id", "eq."+sid)
+					}
+					covClasses, err := scheduleRows[*classRow](ctx, c, "classes", "id", slices.Sorted(maps.Keys(classToMeetings)), cq)
+					if err != nil {
+						return nil, nil, nil, err
+					}
+					bestEnd := map[string]time.Time{}
+					for _, row := range covClasses {
+						if row == nil {
+							return nil, nil, nil, ErrInvalid
+						}
+						if sid != "" && sid != row.SessionID {
+							continue
+						}
+						if !classSeen[row.ID] {
+							classSeen[row.ID] = true
+							row.AssignmentID = row.LinkID
+							if l, found := byID[row.LinkID]; found && l.SessionID == row.SessionID {
+								row.Instructor = l.Name
+							}
+							ids[row.SessionID] = true
+							classes = append(classes, row.InstructorClass)
+						}
+						for _, mtID := range classToMeetings[row.ID] {
+							for _, reqID := range meetingToReqs[mtID] {
+								ar := activeReqs[reqID]
+								if prev, ok := bestEnd[row.SessionID]; !ok || ar.end.After(prev) {
+									bestEnd[row.SessionID] = ar.end
+								}
+							}
+						}
+					}
+					for sessID, end := range bestEnd {
+						if !linkedSessions[sessID] {
+							coveredWindowEnd[sessID] = end.UTC().Format(time.RFC3339)
+						}
+					}
+				}
+			}
+		}
+	}
+
 	sessions, err := scheduleRows[sessionFields](ctx, c, "session_public_fields", "id", slices.Sorted(maps.Keys(ids)), url.Values{
 		"select": {"id,centre_id,season,year,weekday,start_date,end_date,start_time,end_time"}, "archived_at": {"is.null"}, "order": {"id"},
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	visible := map[string]bool{}
 	for _, s := range sessions {
 		visible[s.ID] = true
 	}
 	classes = slices.DeleteFunc(classes, func(cl InstructorClass) bool { return !visible[cl.SessionID] })
-	return classes, sessions, nil
+	slices.SortStableFunc(classes, func(a, b InstructorClass) int {
+		if c := strings.Compare(a.StartTime, b.StartTime); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return classes, sessions, coveredWindowEnd, nil
 }
 
 type sessionFields struct {
@@ -136,12 +288,12 @@ func InstructorClasses(ctx context.Context, c Caller, account, sid string) ([]In
 	if !validID(sid) {
 		return nil, ErrInvalid
 	}
-	classes, _, err := linkedSchedule(ctx, c, account, sid)
+	classes, _, _, err := linkedSchedule(ctx, c, account, sid)
 	return classes, err
 }
 
 func InstructorSessions(ctx context.Context, c Caller, account string) ([]InstructorSession, error) {
-	classes, sessions, err := linkedSchedule(ctx, c, account, "")
+	classes, sessions, coveredWindowEnd, err := linkedSchedule(ctx, c, account, "")
 	if err != nil {
 		return nil, err
 	}
@@ -188,9 +340,13 @@ func InstructorSessions(ctx context.Context, c Caller, account string) ([]Instru
 		if days == nil {
 			days = []string{}
 		}
+		var winEnd *string
+		if raw, ok := coveredWindowEnd[s.ID]; ok {
+			winEnd = &raw
+		}
 		result = append(result, InstructorSession{
 			ID: s.ID, Day: time.Weekday(s.Weekday % 7).String(), Season: s.Season, Year: s.Year, Location: locations[s.CentreID],
-			Start: s.Start, End: s.End, Weeks: days, StartTime: s.StartTime, EndTime: s.EndTime,
+			Start: s.Start, End: s.End, Weeks: days, StartTime: s.StartTime, EndTime: s.EndTime, WindowEnd: winEnd,
 		})
 	}
 	slices.SortStableFunc(result, func(a, b InstructorSession) int { return strings.Compare(b.Start, a.Start) })

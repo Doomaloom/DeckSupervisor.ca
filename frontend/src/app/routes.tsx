@@ -25,6 +25,7 @@ import Staff from "../features/decksupervisor/Staff/Staff";
 import { canManageStaff } from "../state/api/accountCapabilities";
 import TeamPage from "../features/decksupervisor/Team/Team.component";
 import SessionPlanningPage from "../features/decksupervisor/SessionPlanning/SessionPlanning.component";
+import CoveragePage from "../features/coverage/CoveragePage";
 import { useAuth } from "./AuthContext";
 
 function RequireFullTime({ children }: { children: JSX.Element }) {
@@ -64,6 +65,7 @@ function AppRoutes() {
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/instructor" element={<InstructorHome />} />
+            <Route path="/instructor/coverage" element={<CoveragePage workspace="instructor" />} />
             <Route path="/instructor/my-classes" element={<MyClasses />} />
             <Route
                 path="/instructor/activity-library"
@@ -80,6 +82,7 @@ function AppRoutes() {
             <Route path="/staff" element={<StaffRoute />} />
             <Route path="/team" element={<TeamPage />} />
             <Route path="/" element={<DashboardPage />} />
+            <Route path="/coverage" element={<CoveragePage />} />
             <Route path="/manage-sessions" element={<ManageSessionsPage />} />
             <Route path="/device-exports" element={<DeviceExportPage />} />
             <Route path="/results" element={<SupervisorResults />} />

@@ -40,8 +40,8 @@ func TestDefaultModeInventoryUnchangedAndNewModeAdds(t *testing.T) {
 	}
 	nm := httpapi.NewRouterFor(handlers.NewAPI(handlers.Deps{Config: src(map[string]string{
 		"DATA_VERSION": "2", "ALLOWED_ORIGINS": "https://app.example.test", "SESSION_ENVELOPE_KEY": "cTdacjEhbVB4OUx3MyNUbjVWYjgmS2MySGQ0Rmc2SnM="})}))
-	if count(nm) != 120 {
-		t.Fatalf("new mode has %d pairs, want 100 + 20", count(nm))
+	if count(nm) != 141 {
+		t.Fatalf("new mode has %d pairs, want 100 + 41", count(nm))
 	}
 }
 
@@ -72,7 +72,7 @@ func newModeAPI() *handlers.API {
 		"DATA_VERSION": "2", "ALLOWED_ORIGINS": "https://app.example.test", "SESSION_ENVELOPE_KEY": "cTdacjEhbVB4OUx3MyNUbjVWYjgmS2MySGQ0Rmc2SnM="})})
 }
 
-// Every one of the 100 legacy pairs and the 17 new ones has a class: a new route
+// Every registered method and path has a class: a new route
 // without an entry fails here (and is a fixed 501 and never activity until listed).
 func TestEveryRouteIsClassified(t *testing.T) {
 	r := httpapi.NewRouterFor(newModeAPI())
@@ -97,8 +97,8 @@ func TestEveryRouteIsClassified(t *testing.T) {
 			t.Errorf("newmode.Routes lists %s, which is not a route", tpl)
 		}
 	}
-	// 120 route pairs (100 legacy + 20 added): Replaced=28, Added=19, Retained=22, Stub=51 (PUT .../instructors shares a Replaced template).
-	want := map[newmode.Mode]int{newmode.Replaced: 28, newmode.Added: 19, newmode.Retained: 22, newmode.Stub: 51}
+	// 141 route pairs. PUT .../instructors shares a Replaced template.
+	want := map[newmode.Mode]int{newmode.Replaced: 34, newmode.Added: 40, newmode.Retained: 22, newmode.Stub: 45}
 	for m, n := range want {
 		if counts[m] != n {
 			t.Errorf("mode %d: %d pairs, want %d (%v)", m, counts[m], n, counts)
@@ -115,7 +115,7 @@ func TestClassificationMatchesBehaviour(t *testing.T) {
 		ms, _ := route.GetMethods()
 		for _, m := range ms {
 			w := httptest.NewRecorder()
-			req := httptest.NewRequest(m, strings.NewReplacer("{code}", "abc", "{id}", "x", "{userId}", "y", "{sessionId}", "s", "{instructorId}", "i", "{classId}", "c", "{week}", "1", "{assignmentId}", "a", "{conflictId}", "c", "{grantId}", "g").Replace(tpl), nil)
+			req := httptest.NewRequest(m, strings.NewReplacer("{code}", "abc", "{id}", "x", "{userId}", "y", "{sessionId}", "s", "{instructorId}", "i", "{classId}", "c", "{week}", "1", "{assignmentId}", "a", "{conflictId}", "c", "{grantId}", "g", "{shiftId}", "sh", "{dutyId}", "d", "{n}", "1").Replace(tpl), nil)
 			req.Header.Set("Origin", "https://app.example.test")
 			r.ServeHTTP(w, req)
 			stub := w.Code == 501 && w.Body.String() == newmode.NotPortedBody

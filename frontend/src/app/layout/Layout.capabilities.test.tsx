@@ -52,6 +52,7 @@ describe("Layout with v2 capabilities", () => {
         expect(navLinks.map((a) => [a.getAttribute("aria-label"), a.getAttribute("href")])).toEqual([
             ["Dashboard", "/"],
             ["Instructor", "/instructor"],
+            ["Coverage", "/coverage"],
             ["Teams", "/team"],
             ["Account", "/account"],
         ]);
