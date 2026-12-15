@@ -1148,7 +1148,7 @@ function CoverageWorkspace({
             if (!active || accessEpoch.current !== epoch) return;
             const options = new Map<string, SessionOption>();
             for (const session of supervisor?.sessions ?? []) {
-                const windowEnd = session.windowEnd ?? session.window_end;
+                const windowEnd = session.windowEnd;
                 if (session.archived_at || (windowEnd && Date.now() >= Date.parse(windowEnd))) continue;
                 options.set(session.id, {
                     id: session.id,

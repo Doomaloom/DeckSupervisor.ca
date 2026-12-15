@@ -49,7 +49,7 @@ func TestBackgroundTrafficNeverKeepsSession(t *testing.T) {
 		{"planner share heartbeat", "POST", "/api/planner-shares/abc123/heartbeat"},
 		{"planner share create", "POST", "/api/planner-shares"},
 		{"501 stub", "GET", "/api/teams/example/invitable-profiles"},
-		{"501 stub unsafe", "POST", "/api/session-notes"},
+		{"501 stub unsafe", "POST", "/api/session-reports"},
 		{"retained pure route", "POST", "/api/session-planner/analyze"},
 	}
 	for _, st := range stacks {
