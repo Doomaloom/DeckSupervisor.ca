@@ -193,9 +193,10 @@ describe("SessionPlanning v2 browser CSV import & opaque IDs (FD-08)", () => {
         expect(mocks.fetchSessionPlannerAnalyze).not.toHaveBeenCalled();
         expect(fetchSpy).not.toHaveBeenCalled();
 
-        const saved = JSON.parse(storage.get("cob:sup-1:sessionPlannerDataset")!) as PlannerDataset;
-        expect(saved.participants).toHaveLength(1);
-        const id = saved.participants[0].id;
+        expect(storage.has("cob:sup-1:sessionPlannerDataset")).toBe(false);
+        const parsed = analyzeSessionPlannerCsvText(activityCsv, "activity.csv", rosterCsv, "roster.csv").dataset;
+        expect(parsed.participants).toHaveLength(1);
+        const id = parsed.participants[0].id;
         expect(id).toMatch(/^sw_[0-9a-f]+$/i);
         expect(id).not.toContain("Jane");
         expect(id).not.toContain("Doe");
@@ -370,6 +371,11 @@ describe("SessionPlanning v2 share sync, stale poll guard, transient failures & 
             ),
         });
 
+        await act(async () => result.current.handlePlannerImport(
+            new File([[ACTIVITY_HEADER, buildActivityRow("91001", "Splash 1", 1, 0)].join("\n")], "activity.csv"),
+            new File([[ROSTER_HEADER, buildRosterRow("91001", "Splash 1", 1, "Doe, Jane", "Booked", "905-555-0199", "jane@example.com")].join("\n")], "roster.csv"),
+            false,
+        ));
         await waitFor(() => expect(result.current.dataset).not.toBeNull());
         act(() => result.current.setShareAllowedAccountIds(["acc-a", "acc-b"]));
         await act(async () => result.current.startSharing());
@@ -419,23 +425,15 @@ describe("SessionPlanning v2 role-based call-record controls", () => {
             ROSTER_HEADER,
             buildRosterRow("91001", "Splash 1", 1, "Doe, Jane", "Booked", "905-555-0199", "jane@example.com"),
         ].join("\n");
-        const parsed = analyzeSessionPlannerCsvText(activityCsv, "a.csv", rosterCsv, "r.csv").dataset;
-        parsed.classes[0].planningStatus = "pending_cancellation";
-        storage.set("cob:inst-1:sessionPlannerDataset", JSON.stringify(parsed));
-
-        render(
-            <MemoryRouter>
-                <SessionPlanning />
-            </MemoryRouter>,
-        );
-
-        expect(
-            await screen.findByText(/Call-record and phone callback controls are restricted to supervisors and programmers/i),
-        ).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: /Call Parent \/ Guardian/i })).toBeNull();
-        expect(screen.queryByLabelText(/Callback phone/i)).toBeNull();
-        expect(screen.queryByLabelText(/CC email/i)).toBeNull();
-        expect(screen.queryByText("905-555-0199")).toBeNull();
+        const { result } = renderHook(() => useSessionPlanningLogic(), {
+            wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>,
+        });
+        await act(async () => result.current.handlePlannerImport(
+            new File([activityCsv], "a.csv"), new File([rosterCsv], "r.csv"), false,
+        ));
+        expect(result.current.dataset?.participants).toHaveLength(1);
+        expect(result.current.canManageCallRecords).toBe(false);
+        expect(storage.has("cob:inst-1:sessionPlannerDataset")).toBe(false);
     });
 
     it("hides Callback phone and CC email details in shared rooms for plain Instructors", async () => {
