@@ -21,9 +21,9 @@ select t_support.denies($$insert into public.curriculum_skills values (t_support
 select t_support.denies($$insert into public.curriculum_skills values (t_support.id('cv1'), repeat('s', 201), 'L', '[]')$$, '23514', 't04_curriculum skill ids are bounded');
 
 insert into public.report_card_forms (id, program_id, form_version, pdf_ref, curriculum_version_id)
-  values (t_support.id('f1'), t_support.id('swimming'), 1, 'sha256:0123abcd', t_support.id('cv1'));
+  values (t_support.id('f1'), t_support.id('swimming'), 99, 'sha256:0123abcd', t_support.id('cv1'));
 select t_support.denies($$insert into public.report_card_forms (program_id, form_version, pdf_ref, curriculum_version_id) values (t_support.id('swimming'), 2, 'sha256:0123abcd', t_support.id('cvc'))$$, '23503', 't04_form a form cannot cite another program''s curriculum version');
-select t_support.denies($$insert into public.report_card_forms (program_id, form_version, pdf_ref, curriculum_version_id) values (t_support.id('swimming'), 1, 'sha256:aa', t_support.id('cv2'))$$, '23505', 't04_form a form version number is unique within a program');
+select t_support.denies($$insert into public.report_card_forms (program_id, form_version, pdf_ref, curriculum_version_id) values (t_support.id('swimming'), 99, 'sha256:aa', t_support.id('cv2'))$$, '23505', 't04_form a form version number is unique within a program');
 select t_support.denies($$insert into public.report_card_forms (program_id, form_version, pdf_ref, curriculum_version_id) values (t_support.id('swimming'), 3, '/var/data/card.pdf', t_support.id('cv2'))$$, '23514', 't04_form pdf_ref is an opaque reference, not a path');
 select t_support.denies($$insert into public.report_card_forms (program_id, form_version, pdf_ref, curriculum_version_id) values (t_support.id('swimming'), 0, 'x', t_support.id('cv2'))$$, '23514', 't04_form form versions start at 1');
 insert into public.report_card_form_maps values (t_support.id('f1'), 'ParentandTot1', '{"level":"ParentandTot1","fields":{"participant":{"page":"outside","x":1,"y":2}},"criteria":{},"nextLevel":[]}');
@@ -48,7 +48,7 @@ select t_support.denies($$update public.curriculum_versions set retired_at = nul
 -- access: signed-in confirmed accounts read, nobody writes, anon reads nothing
 select t_support.as_user(t_support.uid(5));
 select t_support.eq((select count(*) from public.curriculum_versions where id in (t_support.id('cv1'), t_support.id('cv2'), t_support.id('cvc'))), 3::bigint, 't04_access a signed-in account reads the curriculum versions');
-select t_support.eq((select count(*) from public.report_card_form_maps), 2::bigint, 't04_access and the form maps');
+select t_support.eq((select count(*) from public.report_card_form_maps where form_id=t_support.id('f1')), 2::bigint, 't04_access and the form maps');
 select t_support.denies($$insert into public.curriculum_versions (program_id, version) values (t_support.id('swimming'), 'mine')$$, '42501', 't04_access but writes none');
 select t_support.denies($$update public.report_card_forms set pdf_ref = 'x'$$, '42501', 't04_access nor updates');
 select t_support.denies($$delete from public.report_card_form_maps$$, '42501', 't04_access nor deletes');

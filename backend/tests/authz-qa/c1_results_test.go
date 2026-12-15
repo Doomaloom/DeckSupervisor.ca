@@ -95,7 +95,10 @@ func TestC1ResultsAndCountsThroughAPI(t *testing.T) {
 				t.Fatal(own)
 			}
 			call(other, "GET", "report-cards/totals?sessionId="+id, nil, 403)
-			call(sup, "GET", "report-card-forms/"+swimming, nil, 200)
+			forms := call(sup, "GET", "report-card-forms/"+swimming, nil, 200)
+			if !strings.Contains(forms, `"curriculum_version":"reportcards-1235f5a7e24f"`) || !strings.Contains(forms, `"level":"Splash2A"`) {
+				t.Fatal("published maps missing")
+			}
 			call(instructor, "PUT", "classes/"+class+"/result-roster", map[string]any{"expectedRevision": 1, "enrolmentIds": []string{}}, 403)
 			call(sup, "PUT", "classes/"+class+"/result-roster", map[string]any{"expectedRevision": 0, "enrolmentIds": []string{}}, 409)
 
