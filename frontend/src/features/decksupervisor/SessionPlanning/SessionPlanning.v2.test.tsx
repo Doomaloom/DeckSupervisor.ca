@@ -441,7 +441,54 @@ describe("SessionPlanning v2 role-based call-record controls", () => {
         ).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /Call Parent \/ Guardian/i })).toBeNull();
         expect(screen.queryByLabelText(/Callback phone/i)).toBeNull();
+        expect(screen.queryByLabelText(/CC email/i)).toBeNull();
         expect(screen.queryByText("905-555-0199")).toBeNull();
+    });
+
+    it("hides Callback phone and CC email details in shared rooms for plain Instructors", async () => {
+        mocks.auth = {
+            user: { id: "inst-1" },
+            capabilities: {
+                accountId: "inst-1",
+                emailConfirmed: true,
+                roles: [{ role: "instructor", programId: null, scopes: [] }],
+                designations: [],
+                staffLinked: true,
+            },
+            workflowCapabilities: { instructor: true, supervisor: false },
+        };
+        setStorageScope("inst-1");
+        storage.set("plannerShareParticipant:ROOM02", "part-inst");
+        const ds: PlannerDataset = {
+            sourceFileName: "shared.csv",
+            importedAt: "2026-09-14T00:00:00Z",
+            sessions: [],
+            classes: [],
+            participants: [],
+            callRecords: {},
+        };
+        mocks.poll.mockResolvedValue({
+            code: "ROOM02",
+            version: 1,
+            dataset: ds,
+            hostParticipantId: "host-sup",
+            callbackPhoneNumber: "905-555-9999",
+            ccEmail: "secret-cc@centre.ca",
+            locationOverrides: {},
+            participants: [],
+        });
+
+        render(
+            <MemoryRouter initialEntries={["/?share=ROOM02"]}>
+                <SessionPlanning />
+            </MemoryRouter>,
+        );
+
+        expect(await screen.findByText(/Code ROOM02/)).toBeInTheDocument();
+        expect(screen.queryByText(/Callback phone:/)).toBeNull();
+        expect(screen.queryByText("905-555-9999")).toBeNull();
+        expect(screen.queryByText(/CC email:/)).toBeNull();
+        expect(screen.queryByText("secret-cc@centre.ca")).toBeNull();
     });
 });
 

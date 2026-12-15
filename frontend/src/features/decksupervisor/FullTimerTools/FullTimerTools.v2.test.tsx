@@ -101,6 +101,37 @@ describe("FullTimerTools v2 JSON schematic-maker", () => {
         expect(JSON.stringify(parsed)).not.toContain("Coach Other");
     });
 
+    it("rejects CSVs missing the class code column (ID/code/CourseCode) client-side without calling fetch", async () => {
+        const missingIdCsv = [
+            "GroupName,MainFacility,Day,Starts,Ends,Max,RegTotal",
+            "Splash 1,Centennial Pool,Mo,2026-09-14 04:00 PM,2026-12-07 04:30 PM,6,4",
+        ].join("\n");
+
+        expect(() => parseSchematicMakerCsv(missingIdCsv)).toThrow(
+            "Missing required columns: ID",
+        );
+
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        const user = userEvent.setup();
+        const { container } = render(<FullTimerTools />);
+        await user.upload(
+            container.querySelector('input[type="file"]')!,
+            new File([missingIdCsv], "missing-id.csv", { type: "text/csv" }),
+        );
+        await user.click(screen.getByRole("button", { name: "Generate Workbook" }));
+
+        await waitFor(() =>
+            expect(mocks.showAppNotice).toHaveBeenCalledWith(
+                expect.stringContaining("Unable to generate"),
+                "error",
+            ),
+        );
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it("posts JSON to /api/schematic-maker (no FormData, no /api/analyzeCSV) for supervisors and programmers", async () => {
         const fetchMock = vi.fn().mockResolvedValue(
             new Response(new Blob(["xlsx"], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), {

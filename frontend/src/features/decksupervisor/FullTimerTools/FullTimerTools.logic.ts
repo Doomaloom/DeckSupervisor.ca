@@ -79,6 +79,7 @@ export function parseSchematicMakerCsv(text: string): SchematicMakerClassInputV2
     const headerIndex = buildCsvHeaderIndex(rows[0]);
     const requiredGroups: Array<[string, string[]]> = [
         ["GroupName", ["GroupName", "label", "ServiceName", "ActivityName"]],
+        ["ID", ["ID", "code", "CourseCode"]],
         ["MainFacility", ["MainFacility", "location", "Facility"]],
         ["Day", ["Day", "DayOfTheWeek"]],
         ["Starts", ["Starts", "start"]],

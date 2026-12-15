@@ -283,18 +283,22 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                             </label>
                                         )
                                         : null}
-                                    <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
-                                        CC email (optional)
-                                        <input
-                                            className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
-                                            value={shareCcEmail}
-                                            onChange={(event) =>
-                                                onSetShareCcEmail(
-                                                    event.target.value,
-                                                )}
-                                            placeholder="staff@centre.ca"
-                                        />
-                                    </label>
+                                    {canManageCallRecords
+                                        ? (
+                                            <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
+                                                CC email (optional)
+                                                <input
+                                                    className="rounded-xl border border-secondary/30 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
+                                                    value={shareCcEmail}
+                                                    onChange={(event) =>
+                                                        onSetShareCcEmail(
+                                                            event.target.value,
+                                                        )}
+                                                    placeholder="staff@centre.ca"
+                                                />
+                                            </label>
+                                        )
+                                        : null}
                                     <button
                                         type="button"
                                         className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
@@ -474,18 +478,22 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                                         </label>
                                                     )
                                                     : null}
-                                                <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
-                                                    CC email
-                                                    <input
-                                                        className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
-                                                        value={shareCcEmail}
-                                                        onChange={(event) =>
-                                                            onSetShareCcEmail(
-                                                                event.target.value,
-                                                            )}
-                                                        placeholder="staff@centre.ca"
-                                                    />
-                                                </label>
+                                                {canManageCallRecords
+                                                    ? (
+                                                        <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
+                                                            CC email
+                                                            <input
+                                                                className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
+                                                                value={shareCcEmail}
+                                                                onChange={(event) =>
+                                                                    onSetShareCcEmail(
+                                                                        event.target.value,
+                                                                    )}
+                                                                placeholder="staff@centre.ca"
+                                                            />
+                                                        </label>
+                                                    )
+                                                    : null}
                                                 <button
                                                     type="button"
                                                     className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11"
@@ -532,13 +540,17 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                                         </div>
                                                     )
                                                     : null}
-                                                <div className="rounded-xl border border-secondary/20 bg-bg px-3 py-3 text-sm text-secondary">
-                                                    <span className="font-semibold">
-                                                        CC email:
-                                                    </span>{" "}
-                                                    {shareSession.ccEmail ||
-                                                        "Not provided"}
-                                                </div>
+                                                {canManageCallRecords
+                                                    ? (
+                                                        <div className="rounded-xl border border-secondary/20 bg-bg px-3 py-3 text-sm text-secondary">
+                                                            <span className="font-semibold">
+                                                                CC email:
+                                                            </span>{" "}
+                                                            {shareSession.ccEmail ||
+                                                                "Not provided"}
+                                                        </div>
+                                                    )
+                                                    : null}
                                             </div>
                                         )}
                                 </div>
