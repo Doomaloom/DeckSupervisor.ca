@@ -352,7 +352,7 @@ describe("SwimmingManageSessions", () => {
         });
         mocks.current.mockResolvedValue({
             session: baseSession,
-            access: { mode: "covering" },
+            access: { mode: "covering", windowEnd: new Date(Date.now() + 60_000).toISOString() },
             instructors: [
                 {
                     id: "inst-1",

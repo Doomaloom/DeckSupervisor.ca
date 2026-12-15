@@ -56,8 +56,10 @@ type Session struct {
 
 type MineSession struct {
 	Session
-	CentreName string `json:"centre_name,omitempty"`
-	Access     string `json:"access"`
+	CentreName string  `json:"centre_name,omitempty"`
+	Access     string  `json:"access"`
+	WindowEnd  *string `json:"windowEnd,omitempty"`
+	SessionAccessSources
 }
 
 type MineSessionsResult struct {
@@ -65,9 +67,16 @@ type MineSessionsResult struct {
 	Centres  []TeamCentre  `json:"centres"`
 }
 
+type SessionAccessSources struct {
+	Linked              bool    `json:"linked,omitempty"`
+	SupervisorWindowEnd *string `json:"supervisorWindowEnd,omitempty"`
+	InstructorWindowEnd *string `json:"instructorWindowEnd,omitempty"`
+}
+
 type SessionAccess struct {
 	Mode      string  `json:"mode"`
 	WindowEnd *string `json:"windowEnd,omitempty"`
+	SessionAccessSources
 }
 
 type SessionInstructor struct {
@@ -269,107 +278,17 @@ func (a *callerAuthority) responsible(s Session) bool {
 	return s.SupervisorDesignationID != nil && a.designationIDs[*s.SupervisorDesignationID]
 }
 
-func coverageWindowsBySession(ctx context.Context, c Caller, account string) (map[string]string, error) {
-	out := map[string]string{}
-	var reqRows []struct {
-		ID          string `json:"id"`
-		AccessStart string `json:"access_start"`
-		AccessEnd   string `json:"access_end"`
-	}
-	if err := c.Get(ctx, "/rest/v1/coverage_requests", url.Values{
-		"select":                {"id,access_start,access_end"},
-		"substitute_account_id": {"eq." + account},
-		"status":                {"eq.accepted"},
-		"ended_at":              {"is.null"},
-		"order":                 {"access_end.desc,id"},
-	}, &reqRows); err != nil {
-		return nil, Map(err)
-	}
-	now := time.Now().UTC()
-	type reqWin struct {
-		end     time.Time
-		rawEnd  string
-	}
-	activeReqs := map[string]reqWin{}
-	var reqIDs []string
-	for _, r := range reqRows {
-		start, err1 := time.Parse(time.RFC3339Nano, r.AccessStart)
-		end, err2 := time.Parse(time.RFC3339Nano, r.AccessEnd)
-		if err1 != nil || err2 != nil {
-			continue
-		}
-		if !now.Before(start) && now.Before(end) {
-			activeReqs[r.ID] = reqWin{end: end, rawEnd: r.AccessEnd}
-			reqIDs = append(reqIDs, r.ID)
-		}
-	}
-	if len(reqIDs) == 0 {
-		return out, nil
-	}
-
-	type cmRow struct {
-		RequestID string `json:"request_id"`
-		MeetingID string `json:"meeting_id"`
-	}
-	cmRows, err := scheduleRows[cmRow](ctx, c, "coverage_meetings", "request_id", reqIDs, url.Values{
-		"select": {"request_id,meeting_id"},
-		"holds":  {"eq.true"},
-		"order":  {"request_id,meeting_id"},
-	})
-	if err != nil {
-		return nil, Map(err)
-	}
-	if len(cmRows) == 0 {
-		return out, nil
-	}
-	meetingToReqs := map[string][]string{}
-	for _, cm := range cmRows {
-		meetingToReqs[cm.MeetingID] = append(meetingToReqs[cm.MeetingID], cm.RequestID)
-	}
-
-	type mtRow struct {
-		ID      string `json:"id"`
-		ClassID string `json:"class_id"`
-	}
-	mtRows, err := scheduleRows[mtRow](ctx, c, "meetings", "id", slices.Sorted(uniqueKeys(meetingToReqs)), url.Values{
-		"select": {"id,class_id"},
-		"order":  {"id"},
-	})
-	if err != nil {
-		return nil, Map(err)
-	}
-	if len(mtRows) == 0 {
-		return out, nil
-	}
-	classToMeetings := map[string][]string{}
-	for _, m := range mtRows {
-		classToMeetings[m.ClassID] = append(classToMeetings[m.ClassID], m.ID)
-	}
-
-	type clRow struct {
-		ID        string `json:"id"`
+func coverageWindowsBySession(ctx context.Context, c Caller) (map[string]SessionAccessSources, error) {
+	var rows []struct {
 		SessionID string `json:"session_id"`
+		SessionAccessSources
 	}
-	clRows, err := scheduleRows[clRow](ctx, c, "classes", "id", slices.Sorted(uniqueKeys(classToMeetings)), url.Values{
-		"select": {"id,session_id"},
-		"active": {"eq.true"},
-		"order":  {"id"},
-	})
-	if err != nil {
+	if err := c.RPC(ctx, "my_session_coverage_windows", map[string]any{}, &rows); err != nil {
 		return nil, Map(err)
 	}
-
-	bestTime := map[string]time.Time{}
-	for _, cl := range clRows {
-		for _, mtID := range classToMeetings[cl.ID] {
-			for _, reqID := range meetingToReqs[mtID] {
-				win := activeReqs[reqID]
-				if prev, ok := bestTime[cl.SessionID]; !ok || win.end.After(prev) {
-					bestTime[cl.SessionID] = win.end
-					out[cl.SessionID] = win.rawEnd
-				}
-			}
-		}
+	out := make(map[string]SessionAccessSources, len(rows))
+	for _, row := range rows {
+		out[row.SessionID] = row.SessionAccessSources
 	}
 	return out, nil
 }
@@ -384,20 +303,23 @@ func uniqueKeys[V any](m map[string]V) func(func(string) bool) {
 	}
 }
 
-func resolveAccess(auth *callerAuthority, s Session, linked bool, windowEnd *string) SessionAccess {
-	if auth.oversees(s.ProgramID, s.CentreID) {
-		return SessionAccess{Mode: "oversight"}
+func resolveAccess(auth *callerAuthority, s Session, sources SessionAccessSources) SessionAccess {
+	access := SessionAccess{SessionAccessSources: sources}
+	switch {
+	case auth.responsible(s):
+		access.Mode = "responsible"
+	case auth.oversees(s.ProgramID, s.CentreID):
+		access.Mode = "oversight"
+	case sources.SupervisorWindowEnd != nil:
+		access.Mode = "covering"
+		access.WindowEnd = sources.SupervisorWindowEnd
+	case sources.Linked:
+		access.Mode = "linked"
+	case sources.InstructorWindowEnd != nil:
+		access.Mode = "covering"
+		access.WindowEnd = sources.InstructorWindowEnd
 	}
-	if auth.responsible(s) {
-		return SessionAccess{Mode: "responsible"}
-	}
-	if linked {
-		return SessionAccess{Mode: "linked"}
-	}
-	if windowEnd != nil {
-		return SessionAccess{Mode: "covering", WindowEnd: windowEnd}
-	}
-	return SessionAccess{Mode: "covering"}
+	return access
 }
 
 func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsResult, error) {
@@ -486,48 +408,63 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 
 	needExtra := false
 	for _, s := range merged {
-		if !auth.oversees(s.ProgramID, s.CentreID) && !auth.responsible(s) {
+		if !auth.responsible(s) {
 			needExtra = true
 			break
 		}
 	}
 
 	linked := map[string]bool{}
-	windowBySession := map[string]string{}
+	var windowBySession map[string]SessionAccessSources
 	if needExtra {
 		var instRows []struct {
-			SessionID string `json:"session_id"`
+			ID string `json:"id"`
 		}
 		if err := c.Get(ctx, "/rest/v1/session_instructors", url.Values{
-			"select":     {"session_id"},
+			"select":     {"id"},
 			"account_id": {"eq." + account},
 			"active":     {"eq.true"},
 			"order":      {"id"},
 		}, &instRows); err != nil {
 			return nil, Map(err)
 		}
+		entries := make([]string, 0, len(instRows))
 		for _, ir := range instRows {
-			linked[ir.SessionID] = true
+			entries = append(entries, ir.ID)
 		}
-		windowBySession, err = coverageWindowsBySession(ctx, c, account)
+		linkedClasses, err := scheduleRows[SessionClass](ctx, c, "classes", "session_instructor_id", entries, url.Values{
+			"select": {"id,session_id"},
+			"active": {"eq.true"},
+			"order":  {"id"},
+		})
+		if err != nil {
+			return nil, Map(err)
+		}
+		for _, class := range linkedClasses {
+			linked[class.SessionID] = true
+		}
+		windowBySession, err = coverageWindowsBySession(ctx, c)
 		if err != nil {
 			return nil, err
 		}
 	}
 
 	for _, s := range merged {
-		var winEnd *string
-		if raw, ok := windowBySession[s.ID]; ok {
-			winEnd = &raw
+		sources := windowBySession[s.ID]
+		sources.Linked = linked[s.ID] && s.ArchivedAt == nil
+		acc := resolveAccess(auth, s, sources)
+		if acc.Mode == "" {
+			continue
 		}
-		acc := resolveAccess(auth, s, linked[s.ID], winEnd)
 		if acc.Mode != "oversight" && acc.Mode != "responsible" {
 			s.SupervisorDesignationID = nil
 		}
 		out = append(out, MineSession{
-			Session:    s,
-			CentreName: centreNames[s.CentreID],
-			Access:     acc.Mode,
+			Session:              s,
+			CentreName:           centreNames[s.CentreID],
+			Access:               acc.Mode,
+			WindowEnd:            acc.WindowEnd,
+			SessionAccessSources: acc.SessionAccessSources,
 		})
 	}
 	return &MineSessionsResult{Sessions: out, Centres: centres}, nil
@@ -575,34 +512,6 @@ func CurrentSession(ctx context.Context, c Caller, account, sessionID string) (*
 		return nil, Map(err)
 	}
 
-	isLinked := false
-	for _, inst := range instructors {
-		if inst.AccountID != nil && *inst.AccountID == account {
-			isLinked = true
-			break
-		}
-	}
-
-	var windowEnd *string
-	if !auth.oversees(sess.ProgramID, sess.CentreID) && !auth.responsible(sess) && !isLinked {
-		windowBySession, err := coverageWindowsBySession(ctx, c, account)
-		if err != nil {
-			return nil, err
-		}
-		if raw, ok := windowBySession[sessionID]; ok {
-			windowEnd = &raw
-		}
-	}
-
-	access := resolveAccess(auth, sess, isLinked, windowEnd)
-	isManager := access.Mode == "responsible" || access.Mode == "oversight"
-	if !isManager {
-		sess.SupervisorDesignationID = nil
-		for i := range instructors {
-			instructors[i].AccountID = nil
-		}
-	}
-
 	classes := []SessionClass{}
 	if err := c.Get(ctx, "/rest/v1/classes", url.Values{
 		"session_id": {"eq." + sessionID},
@@ -611,6 +520,37 @@ func CurrentSession(ctx context.Context, c Caller, account, sessionID string) (*
 		"order":      {"code,id"},
 	}, &classes); err != nil {
 		return nil, Map(err)
+	}
+
+	ownEntries := map[string]bool{}
+	for _, inst := range instructors {
+		if inst.AccountID != nil && *inst.AccountID == account {
+			ownEntries[inst.ID] = true
+		}
+	}
+	isLinked := sess.ArchivedAt == nil && slices.ContainsFunc(classes, func(class SessionClass) bool {
+		return ownEntries[class.SessionInstructorID]
+	})
+
+	var sources SessionAccessSources
+	if !auth.responsible(sess) {
+		windowBySession, err := coverageWindowsBySession(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		sources = windowBySession[sessionID]
+	}
+	sources.Linked = isLinked
+	access := resolveAccess(auth, sess, sources)
+	if access.Mode == "" {
+		return nil, ErrNotFound
+	}
+	isManager := access.Mode == "responsible" || access.Mode == "oversight"
+	if !isManager {
+		sess.SupervisorDesignationID = nil
+		for i := range instructors {
+			instructors[i].AccountID = nil
+		}
 	}
 
 	pools := []CentrePool{}

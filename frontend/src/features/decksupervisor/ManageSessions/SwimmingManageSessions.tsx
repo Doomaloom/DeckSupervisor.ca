@@ -19,6 +19,7 @@ import {
     type SwimmingSessionAccess,
     type SwimmingSessionInstructor,
 } from "../../../lib/serverApi";
+import { getSessionAccess, useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import { formatSessionTermLabel, formatSessionTimeRange } from "../../../shared/session/sessionLabels";
 import {
     SWIMMING,
@@ -383,6 +384,7 @@ function SessionWorkspace({
     onArchived: (archivedId: string) => void;
 }) {
     const [detail, setDetail] = useState<SessionDetail>();
+    const detailAccessTime = useSessionAccessTime(detail ? [detail.access] : undefined);
     const [loadError, setLoadError] = useState("");
     const [reloadTick, setReloadTick] = useState(0);
 
@@ -471,6 +473,9 @@ function SessionWorkspace({
     }
 
     const { session, access, instructors, pools } = detail;
+    if (access.mode === "covering" && !(Date.parse(access.windowEnd ?? "") > detailAccessTime)) {
+        return <Notice tone="info">Coverage access for this session has ended.</Notice>;
+    }
     const canManage =
         access.mode === "responsible" || access.mode === "oversight";
     const centreName =
@@ -1084,6 +1089,7 @@ export default function SwimmingManageSessions({
     const urlNew = searchParams.get("new") === "1";
 
     const [sessions, setSessions] = useState<SwimmingSession[]>();
+    const sessionAccessTime = useSessionAccessTime(sessions);
     const [centres, setCentres] = useState<SwimmingCentre[]>([]);
     const [teams, setTeams] = useState<TeamOption[]>([]);
     const [loadError, setLoadError] = useState("");
@@ -1150,11 +1156,13 @@ export default function SwimmingManageSessions({
         );
     }
 
-    const activeSessions = sessions ?? [];
-    const effectiveSessionId =
-        activeSessions.find((s) => s.id === (selectedId || urlSessionId))?.id ??
-        activeSessions[0]?.id ??
-        "";
+    const activeSessions = (sessions ?? []).flatMap((session) => {
+        const permissions = getSessionAccess(session, sessionAccessTime);
+        return permissions.mode ? [{ ...session, access: permissions.mode, canReadReports: permissions.canReadReports }] : [];
+    });
+    const selectedSession = activeSessions.find((session) => session.id === (selectedId || urlSessionId))
+        ?? activeSessions[0];
+    const effectiveSessionId = selectedSession?.id ?? "";
 
     async function handleCreate(event: FormEvent) {
         event.preventDefault();
@@ -1300,7 +1308,7 @@ export default function SwimmingManageSessions({
 
                     {effectiveSessionId && (
                         <SessionWorkspace
-                            key={`${userId}:${effectiveSessionId}`}
+                            key={`${userId}:${effectiveSessionId}:${selectedSession?.access}:${selectedSession?.canReadReports}`}
                             userId={userId}
                             sessionId={effectiveSessionId}
                             centres={centres}
