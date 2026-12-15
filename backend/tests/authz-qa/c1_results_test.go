@@ -57,6 +57,11 @@ func TestC1ResultsAndCountsThroughAPI(t *testing.T) {
 			}
 			call(sup, "PUT", "classes/"+class+"/result-roster", map[string]any{"expectedRevision": 0, "enrolmentIds": []string{enrolled.Enrolments[0].ID}}, 200)
 			registry := call(instructor, "GET", "sessions/"+id+"/result-identities", nil, 200)
+			hmac := ownerQuery(t, "select match_key from public.enrolment_aliases where enrolment_id='"+enrolled.Enrolments[0].ID+"'")
+			if hmac == "" || strings.Contains(registry, hmac) || strings.Contains(registry, "matchKey") {
+				t.Fatal("registry exposed a matching value")
+			}
+
 			if !strings.Contains(registry, enrolled.Enrolments[0].ID) || !strings.Contains(registry, class) {
 				t.Fatalf("missing roster identities: %s", registry)
 			}
