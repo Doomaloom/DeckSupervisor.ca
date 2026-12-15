@@ -34,10 +34,13 @@ create function pg_temp.binding() returns jsonb language sql as $$
    'courses',jsonb_build_array(t_res.course(1,1,jsonb_build_array(t_res.sw(1,1,'1')))))
 $$;
 select t_res.act('7');
+select t_support.denies($$select public.preview_tablet_handoff(t_sl.ref('device'),t_support.uid(5),t_support.id('h_device'))$$,'42501','authenticated client cannot preview device content','permission denied');
 select t_res.refused($$select public.claim_handoff(t_sl.ref('device'))$$,'ordinary names claim cannot consume a device handoff');
 select t_res.act('postgres');
 select t_sl.send('names',7,5,array['cA']);
 select t_res.act('service');
+select t_res.refused($$select public.preview_tablet_handoff(t_sl.ref('device'),t_support.uid(10),t_support.id('h_device'))$$,'wrong recipient cannot preview');
+select t_support.eq((public.preview_tablet_handoff(t_sl.ref('device'),t_support.uid(5),t_support.id('h_device'))->>'handoff_id')::uuid,t_support.id('h_device'),'authorized preview is non-consuming');
 select t_res.refused($$select public.approve_tablet_handoff(t_sl.ref('names'),pg_temp.binding(),t_support.uid(5),t_support.id('h_names'))$$,'device approval cannot consume names handoff');
 select t_res.act('7');
 select t_support.denies($$select public.approve_tablet_handoff(t_sl.ref('device'),pg_temp.binding(),t_support.uid(5),t_support.id('h_device'))$$,'42501','authenticated client cannot bypass live approval','permission denied');

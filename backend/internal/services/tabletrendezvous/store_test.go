@@ -22,6 +22,12 @@ func TestApprovalRequiresLiveAttempt(t *testing.T) {
 	if bytes.Contains(s.entries[code].ciphertext, p) {
 		t.Fatal("plaintext stored")
 	}
+	if _, _, err := s.Begin(code, "wrong-secret", "bystander"); !errors.Is(err, ErrUnavailable) {
+		t.Fatal("code alone opened rendezvous")
+	}
+	if _, ok := s.Pending(code); ok {
+		t.Fatal("wrong secret created pending attempt")
+	}
 	if e = s.Approve(code, "guess"); !errors.Is(e, ErrUnavailable) {
 		t.Fatal("approved without request")
 	}

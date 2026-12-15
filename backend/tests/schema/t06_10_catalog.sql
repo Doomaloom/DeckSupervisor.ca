@@ -79,11 +79,17 @@ select t_support.as_owner();
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)
   and p.prokind = 'f' and p.prosrc ~ 'handoff_content' and p.prosrc ~ 'handoff_keys'), 0::bigint, 't06_separate no function body touches both handoff_keys and handoff_content');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)
-  and p.prokind = 'f' and p.proowner in ('app_key_custodian'::regrole, 'app_blob_custodian'::regrole)), 14::bigint, 't06_separate fourteen custodian helper functions');
+  and p.prokind = 'f' and p.proowner in ('app_key_custodian'::regrole, 'app_blob_custodian'::regrole)), 16::bigint, 't06_separate sixteen custodian helper functions');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)
   and p.proowner = 'app_key_custodian'::regrole and p.prosrc ~ 'handoff_content'), 0::bigint, 't06_separate key custodian functions never mention ciphertext');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)
   and p.proowner = 'app_blob_custodian'::regrole and p.prosrc ~ '(handoff_keys|workspace_keys)'), 0::bigint, 't06_separate blob custodian functions never mention keys');
+
+select t_support.check((select p.proowner='app_key_custodian'::regrole from pg_proc p where p.oid='app_private.tablet_key_preview(uuid)'::regprocedure)
+ and (select p.proowner='app_blob_custodian'::regrole from pg_proc p where p.oid='app_private.tablet_blob_preview(uuid)'::regprocedure)
+ and not has_function_privilege('authenticated','app_private.tablet_key_preview(uuid)','execute')
+ and not has_function_privilege('service_role','app_private.tablet_blob_preview(uuid)','execute'),
+ 't06_separate preview helpers remain isolated by custodian and are not public');
 
 -- ---- grants and policies on the readable tables ---------------------------------------------------------
 select t_support.eq((select string_agg(x, ',' order by x) from (
