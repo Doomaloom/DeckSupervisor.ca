@@ -1,0 +1,10 @@
+import {render,screen,waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {beforeEach,expect,it,vi} from 'vitest';
+import {SessionReportCardCounts} from './SessionReportCardCounts';
+const request=vi.hoisted(()=>vi.fn());
+vi.mock('../../../lib/api/results',()=>({resultRequest:request}));
+vi.mock('../../../app/useCurrentSession',()=>({useCurrentSession:()=>({session:{id:'session',instructors:[{id:'a',name:'Teacher A'},{id:'b',name:'Teacher B'}]},loading:false})}));
+beforeEach(()=>{request.mockReset();request.mockResolvedValueOnce({revision:3,counts:[{sessionInstructorId:'a',count:7},{sessionInstructorId:'b',count:5}]});});
+it('saves the complete counts against the loaded revision',async()=>{const user=userEvent.setup();request.mockResolvedValueOnce({revision:4});render(<SessionReportCardCounts/>);expect(await screen.findByText('Session total: 12')).toBeVisible();await user.clear(screen.getByLabelText('Teacher A'));await user.type(screen.getByLabelText('Teacher A'),'8');await user.click(screen.getByRole('button',{name:'Save counts'}));await waitFor(()=>expect(request).toHaveBeenLastCalledWith('/api/sessions/session/report-card-counts','PUT',{expectedRevision:3,counts:[{sessionInstructorId:'a',count:8},{sessionInstructorId:'b',count:5}]}));});
+it('leaves edits visible and warns when a concurrent update is refused',async()=>{const user=userEvent.setup();request.mockRejectedValueOnce(new Error('conflict'));render(<SessionReportCardCounts/>);await screen.findByText('Session total: 12');await user.click(screen.getByRole('button',{name:'Save counts'}));expect(await screen.findByRole('alert')).toHaveTextContent('Refresh and review');expect(screen.getByLabelText('Teacher A')).toHaveValue(7);});

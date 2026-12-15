@@ -1,7 +1,13 @@
+import { useAuth } from "../../../app/AuthContext";
+import { SessionReportCardCounts } from "./SessionReportCardCounts";
 import { PageShell } from "../../../general-components";
 
 import { useReportCardsLogic } from "./ReportCards.logic";
 function ReportCardsPage() {
+    const { capabilities } = useAuth();
+    return capabilities ? <PageShell><SessionReportCardCounts /></PageShell> : <LegacyReportCardsPage />;
+}
+function LegacyReportCardsPage() {
     const viewModel = useReportCardsLogic();
     const {
         accountType,
