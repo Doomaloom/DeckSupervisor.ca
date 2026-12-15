@@ -538,3 +538,34 @@ Completed Batch A1 integration on `swimming-rebuild` (coordinator wiring commit 
 - `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-a1.mjs` (outside sandbox): exit 0 (Instructor UI/API/DB denials, Central Admin staff/links/holds/programmer scopes, Swimming Programmer directory search/designation/regular lists/Teams/invites, Instructor invite decline/accept/leave without email exposure, Camps cross-program isolation, D22 former-programmer revocation denial + admin revocation).
 - `bash scripts/test-schema.sh --skip-negative-controls`: `44` migration files, `44` test files, `5,590` checks passed, `0` failed.
 
+## Milestone 6, Batch A2a (Modules 4, 6, 7, X3), 14 December 2026
+
+Completed Batch A2a on `swimming-rebuild` (API merge `48379f1`, UI merge `4c31062`, E2E QA `724621e`):
+
+| Step / Module | Branch / Commit | Summary & Test Coverage |
+| --- | --- | --- |
+| Caller-scoped sessions & direct instructor linking APIs (Modules 4, 6) | `sr/a2a-sessions-api` (`fbeac27`, fix `6ead0b5`), merged at `48379f1` | `authz/sessions.go`, `newmode/sessions.go`, `endpoints.go`, `routes.go`, `newmode_test.go` (`120` pairs classified; retired R029/R031 answer `404`), `postgrest.py`, `authz-qa/sessions_test.go`. Independent review caught cross-session `activeCoverageWindow`/`resolveAccess` contamination and missing `centre_name`; fixed in `6ead0b5` via explicit active designation ID matching and session-scoped coverage windows. |
+| Capability-driven Dashboard, workspace switching & ManageSessions UI (Modules 4, 6, 7, X3) | `sr/a2a-sessions-ui` (`5f50d6a`, fix `5f8ef40`), merged at `4c31062` | `lib/api/sessions.ts` (`sessionsApi`), `lib/http/request.ts`, `Dashboard.component.tsx` -> `SwimmingDashboard.tsx`, `ManageSessions.component.tsx` -> `SwimmingManageSessions.tsx`, `swimmingSessions.ts`, `Layout.tsx` + `useCurrentSession.ts` (`enabled: !capabilities`), `Layout.capabilities.test.tsx`, `SwimmingDashboard.test.tsx`, `SwimmingManageSessions.test.tsx`. Independent review caught `access` vs `access_mode` field mismatch and unguarded instructor read; fixed in `5f8ef40` and re-approved. |
+| End-to-end A2a QA | `724621e` | `frontend/scripts/test-new-schema-a2a.mjs` (UI + Go API + PG RLS across Plain Instructor, Designated Supervisor, Cedar Swimming Programmer, Cedar Camps Programmer, and Team member). |
+
+### Inventory updates (Batch A2a)
+
+| # | Module | New Module / Entry Points | Owner | Tests | Status |
+| --- | --- | --- | --- | --- | --- |
+| 4 | Session management | `ManageSessions.component.tsx` -> `SwimmingManageSessions.tsx`, `lib/api/sessions.ts`, `newmode/sessions.go`, `authz/sessions.go` | A2a | `SwimmingManageSessions.test.tsx`, `sessions_test.go`, `test-new-schema-a2a.mjs` | Verified (local PG + Go + Chromium) |
+| 6 | Instructor assignments | `SwimmingManageSessions.tsx` (`InstructorLinkRow`), `sessionsApi.{replaceInstructors,linkInstructor,lookupLinkAccount}`, `newmode/sessions.go` | A2a | `SwimmingManageSessions.test.tsx`, `sessions_test.go`, `test-new-schema-a2a.mjs` | Verified (local PG + Go + Chromium) |
+| 7 | Dashboard | `Dashboard.component.tsx` -> `SwimmingDashboard.tsx`, `sessionsApi.mine`, `authz/sessions.go` | A2a | `SwimmingDashboard.test.tsx`, `sessions_test.go`, `test-new-schema-a2a.mjs` | Verified (local PG + Go + Chromium) |
+| X3 | Workspace switching & generation | `Dashboard.component.tsx`, `SwimmingDashboard.tsx`, `Layout.tsx` (`enabled: !capabilities`), `InstructorWorkspace` (`key={user.id}`) | A2a | `Layout.capabilities.test.tsx`, `SwimmingDashboard.test.tsx`, `test-new-schema-a2a.mjs` | Verified (local PG + Go + Chromium) |
+
+### Verification at `724621e`
+
+- `cd backend && go build ./... && go vet ./... && go test -count=1 ./...`: all 29 test packages passed (`authz`, `http`, `newmode`, `authz-qa`, `contract`, etc.; default mode & goldens unchanged).
+- `cd frontend && ./node_modules/.bin/tsc --noEmit`: 0 errors.
+- `cd frontend && npm run check:deps`: exit 0 (`755` files, `3,037` edges, `0` new, `0` disappeared).
+- `cd frontend && npm run test:run -- --maxWorkers=4`: `277` files passed, `2,948` passed, `5` skipped (sandbox `../rec-tablet`); those 3 `rec-tablet`-dependent files ran outside sandbox: `3` files, `62` passed, `0` skipped (`2,953` total passed across the suite, `0` skipped).
+- `cd frontend && npm run build`: succeeded (`vite build` in `7.11s`).
+- `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-a2a.mjs` (outside sandbox): exit 0 (Plain Instructor empty Dashboard & 403/404s; Supervisor session create without Team; instructors & classes; direct exact-email link & immediate unlink; declined Team invite keeps direct link; Team member `select=` ignored & `[]`; Swimming Programmer `oversight`; Camps Programmer denied UI/API/DB; edit + 409 stale revision reload; workspace switch `/` <-> `/instructor`; archive; retired R029/R031 404).
+- `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-auth.mjs` (outside sandbox): exit 0.
+- `bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-a1.mjs` (outside sandbox): exit 0.
+
+
