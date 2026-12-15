@@ -129,6 +129,8 @@ export type CoverageMeeting = {
     holds: boolean;
 };
 
+export type CoverageFamily = { id: string; name: string };
+
 export type CoverageHistoryEntry = {
     request_id: string;
     duty_id: string;
@@ -255,7 +257,7 @@ export const coverageApi = {
         if (params.familyId) query.set("familyId", params.familyId);
         if (params.from) query.set("from", params.from);
         if (params.to) query.set("to", params.to);
-        return request<{ history: CoverageHistoryEntry[] }>(
+        return request<{ history: CoverageHistoryEntry[]; families: CoverageFamily[] }>(
             `/api/coverage/history?${query}`,
         );
     },

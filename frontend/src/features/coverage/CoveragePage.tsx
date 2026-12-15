@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../app/AuthContext";
 import {
@@ -14,6 +14,7 @@ import {
 import {
     coverageApi,
     type CoverageHistoryEntry,
+    type CoverageFamily,
     type CoverageMineItem,
     type MyCoverageResponse,
     type CoverageRequestItem,
@@ -27,6 +28,7 @@ import {
     type SwimmingCentre,
     type SwimmingSession,
 } from "../../lib/serverApi";
+import { useOptionalInstructorSession } from "../instructor/session/InstructorSessionContext";
 import { sessionLabel } from "../../shared/session/instructorSessionLabels";
 import { formatSessionTermLabel } from "../../shared/session/sessionLabels";
 import {
@@ -45,6 +47,7 @@ type SessionOption = {
     id: string;
     label: string;
     canManage: boolean;
+    windowEnd?: string | null;
 };
 
 type DutyOfferDraft = {
@@ -824,12 +827,15 @@ function SessionShiftsSection({
 
 function CoverageHistorySection({
     centres,
+    families,
     programId,
     centreId,
+    familyId,
     fromDate,
     toDate,
     onProgramIdChange,
     onCentreIdChange,
+    onFamilyIdChange,
     onFromDateChange,
     onToDateChange,
     onLoadHistory,
@@ -838,12 +844,15 @@ function CoverageHistorySection({
     error,
 }: {
     centres: SwimmingCentre[];
+    families: CoverageFamily[];
     programId: string;
     centreId: string;
+    familyId: string;
     fromDate: string;
     toDate: string;
     onProgramIdChange: (v: string) => void;
     onCentreIdChange: (v: string) => void;
+    onFamilyIdChange: (v: string) => void;
     onFromDateChange: (v: string) => void;
     onToDateChange: (v: string) => void;
     onLoadHistory: (event: FormEvent) => void;
@@ -860,7 +869,7 @@ function CoverageHistorySection({
             <Card>
                 <form
                     onSubmit={onLoadHistory}
-                    className="grid grid-cols-1 gap-3 md:grid-cols-5 md:items-end"
+                    className="grid grid-cols-1 gap-3 md:grid-cols-3 md:items-end"
                 >
                     <Field label="Program ID">
                         <TextInput
@@ -879,6 +888,18 @@ function CoverageHistorySection({
                                 <option key={c.id} value={c.id}>
                                     {c.name}
                                 </option>
+                            ))}
+                        </Select>
+                    </Field>
+                    <Field label="Family">
+                        <Select
+                            aria-label="History family"
+                            value={familyId}
+                            onChange={(e) => onFamilyIdChange(e.target.value)}
+                        >
+                            <option value="">All families</option>
+                            {families.map((family) => (
+                                <option key={family.id} value={family.id}>{family.name}</option>
                             ))}
                         </Select>
                     </Field>
@@ -1016,6 +1037,7 @@ function CoverageWorkspace({
 }) {
     const isSupervisor = workspace !== "instructor" && workflowCapabilities.supervisor;
     const isInstructor = workflowCapabilities.instructor;
+    const reloadInstructorCoverage = useOptionalInstructorSession()?.reloadCoverage;
 
     const [banner, setBanner] = useState<ActionBanner | null>(null);
     const [busyKey, setBusyKey] = useState("");
@@ -1040,12 +1062,16 @@ function CoverageWorkspace({
     const [detailLoading, setDetailLoading] = useState(false);
     const [detailError, setDetailError] = useState("");
     const [detailTick, setDetailTick] = useState(0);
+    const [sessionsTick, setSessionsTick] = useState(-1);
+    const accessEpoch = useRef(0);
 
     const [datesInput, setDatesInput] = useState("");
     const [dutyDrafts, setDutyDrafts] = useState<Record<string, DutyOfferDraft>>({});
 
     const [historyProgramId, setHistoryProgramId] = useState(SWIMMING);
     const [historyCentreId, setHistoryCentreId] = useState("");
+    const [historyFamilies, setHistoryFamilies] = useState<CoverageFamily[]>([]);
+    const [historyFamilyId, setHistoryFamilyId] = useState("");
     const [historyFrom, setHistoryFrom] = useState("");
     const [historyTo, setHistoryTo] = useState("");
     const [historyEntries, setHistoryEntries] = useState<CoverageHistoryEntry[]>();
@@ -1061,7 +1087,6 @@ function CoverageWorkspace({
             .mine()
             .then((res) => {
                 if (!active) return;
-                setNowMs(Date.now());
                 setMineData({
                     offers: res?.offers ?? [],
                     active: res?.active ?? [],
@@ -1080,55 +1105,84 @@ function CoverageWorkspace({
         };
     }, [userId, mineTick]);
 
+    const reloadSessionAccess = useCallback(() => {
+        accessEpoch.current += 1;
+        setSessions([]);
+        setSessionDetail(undefined);
+        setDutyDrafts({});
+        setDetailTick((n) => n + 1);
+        reloadInstructorCoverage?.();
+    }, [reloadInstructorCoverage]);
+
     useEffect(() => {
-        if (!mineData) return;
-        const now = Date.now();
-        const deadlines = [
-            ...mineData.offers.map((offer) => offer.expires_at),
-            ...mineData.active.flatMap((item) => [item.access_start, item.access_end, item.shift_starts_at]),
-            ...mineData.arranged.map((item) => item.shift_starts_at),
-        ];
-        const next = Math.min(...deadlines.map((time) => Date.parse(time ?? ""))
-            .filter((time) => time > now));
+        const scopeDeadlines = [
+            ...sessions.map((session) => session.windowEnd),
+            ...(mineData?.active.flatMap((item) => [item.access_start, item.access_end]) ?? []),
+        ].map((deadline) => Date.parse(deadline ?? "")).filter((deadline) => deadline > nowMs);
+        const nextScopeChange = Math.min(...scopeDeadlines);
+        const requestDeadlines = [
+            ...(mineData?.offers.map((offer) => offer.expires_at) ?? []),
+            ...(mineData?.active.map((item) => item.shift_starts_at) ?? []),
+            ...(mineData?.arranged.map((item) => item.shift_starts_at) ?? []),
+        ].map((deadline) => Date.parse(deadline)).filter((deadline) => deadline > nowMs);
+        const next = Math.min(nextScopeChange, ...requestDeadlines);
         if (!Number.isFinite(next)) return;
         const timer = window.setTimeout(() => {
-            setNowMs(Date.now());
-            if (next <= Date.now()) setMineTick((n) => n + 1);
-        }, Math.min(next - now, 2_147_483_647));
+            const now = Date.now();
+            setNowMs(now);
+            if (nextScopeChange <= now) reloadSessionAccess();
+            if (next <= now) setMineTick((n) => n + 1);
+        }, Math.max(0, Math.min(next - Date.now(), 2_147_483_647)));
         return () => window.clearTimeout(timer);
-    }, [mineData, nowMs]);
+    }, [mineData, nowMs, sessions, reloadSessionAccess]);
 
     useEffect(() => {
         let active = true;
+        const epoch = accessEpoch.current;
         setSessionsError("");
         const loadSessions = async () => {
             const [supervisor, instructor] = await Promise.all([
                 isSupervisor ? sessionsApi.mine() : undefined,
                 isInstructor ? fetchInstructorSessions() : undefined,
             ]);
-            if (!active) return;
+            if (!active || accessEpoch.current !== epoch) return;
             const options = new Map<string, SessionOption>();
             for (const session of supervisor?.sessions ?? []) {
-                if (session.archived_at) continue;
+                const windowEnd = session.windowEnd ?? session.window_end;
+                if (session.archived_at || (windowEnd && Date.now() >= Date.parse(windowEnd))) continue;
                 options.set(session.id, {
                     id: session.id,
                     label: formatSessionOptionLabel(session),
                     canManage: session.access === "responsible" || session.access === "oversight",
+                    windowEnd,
                 });
             }
             for (const session of instructor?.sessions ?? []) {
-                if (!options.has(session.id)) {
-                    options.set(session.id, { id: session.id, label: [session.location, sessionLabel(session)].filter(Boolean).join(" · "), canManage: false });
+                const supervisor = options.get(session.id);
+                const windowEnd = session.windowEnd;
+                if (windowEnd && Date.now() >= Date.parse(windowEnd)) continue;
+                if (supervisor) {
+                    if (windowEnd && (!supervisor.windowEnd || Date.parse(windowEnd) < Date.parse(supervisor.windowEnd))) {
+                        supervisor.windowEnd = windowEnd;
+                    }
+                    continue;
                 }
+                options.set(session.id, {
+                    id: session.id,
+                    label: [session.location, sessionLabel(session)].filter(Boolean).join(" · "),
+                    canManage: false,
+                    windowEnd,
+                });
             }
             setSessions([...options.values()]);
+            setSessionsTick(detailTick);
             setCentres(supervisor?.centres ?? []);
             setSelectedSessionId((current) =>
                 options.has(current) ? current : (options.keys().next().value ?? "")
             );
         };
         void loadSessions().catch((err) => {
-            if (active) setSessionsError(formatErrorMessage(err, "Could not load sessions."));
+            if (active && accessEpoch.current === epoch) setSessionsError(formatErrorMessage(err, "Could not load sessions."));
         });
         return () => {
             active = false;
@@ -1136,35 +1190,36 @@ function CoverageWorkspace({
     }, [isSupervisor, isInstructor, userId, detailTick]);
 
     useEffect(() => {
-        if (!selectedSessionId) {
+        if (!selectedSessionId || sessionsTick !== detailTick) {
             setSessionDetail(undefined);
             setDetailError("");
             setDetailLoading(false);
             return;
         }
         let active = true;
+        const epoch = accessEpoch.current;
         setSessionDetail(undefined);
         setDetailLoading(true);
         setDetailError("");
         coverageApi
             .sessionShifts(selectedSessionId)
             .then((res) => {
-                if (!active) return;
+                if (!active || accessEpoch.current !== epoch) return;
                 setSessionDetail(res);
             })
             .catch((err) => {
-                if (!active) return;
+                if (!active || accessEpoch.current !== epoch) return;
                 setDetailError(
                     formatErrorMessage(err, "Could not load session shifts."),
                 );
             })
             .finally(() => {
-                if (active) setDetailLoading(false);
+                if (active && accessEpoch.current === epoch) setDetailLoading(false);
             });
         return () => {
             active = false;
         };
-    }, [selectedSessionId, userId, detailTick]);
+    }, [selectedSessionId, userId, detailTick, sessionsTick]);
 
     const loadHistory = useCallback(
         async (isStillActive: () => boolean) => {
@@ -1176,11 +1231,13 @@ function CoverageWorkspace({
                 const res = await coverageApi.history({
                     programId: historyProgramId.trim(),
                     centreId: historyCentreId || undefined,
+                    familyId: historyFamilyId || undefined,
                     from: historyFrom || undefined,
                     to: historyTo || undefined,
                 });
                 if (!isStillActive()) return;
                 setHistoryEntries(res?.history ?? []);
+                setHistoryFamilies(res?.families ?? []);
             } catch (err) {
                 if (!isStillActive()) return;
                 setHistoryError(
@@ -1190,7 +1247,7 @@ function CoverageWorkspace({
                 if (isStillActive()) setHistoryLoading(false);
             }
         },
-        [isSupervisor, historyProgramId, historyCentreId, historyFrom, historyTo],
+        [isSupervisor, historyProgramId, historyCentreId, historyFamilyId, historyFrom, historyTo],
     );
 
     useEffect(() => {
@@ -1239,6 +1296,7 @@ function CoverageWorkspace({
         try {
             await coverageApi.accept(item.id, item.version);
             setBanner({ tone: "success", text: "Coverage offer accepted." });
+            reloadInstructorCoverage?.();
             reloadAll();
         } catch (err) {
             handleRequestFailure(err, "Could not accept coverage offer.");
@@ -1267,6 +1325,7 @@ function CoverageWorkspace({
         try {
             await coverageApi.cancel(item.id, item.version);
             setBanner({ tone: "info", text: "Coverage request cancelled." });
+            reloadInstructorCoverage?.();
             reloadAll();
         } catch (err) {
             handleRequestFailure(err, "Could not cancel coverage request.");
@@ -1281,6 +1340,7 @@ function CoverageWorkspace({
         try {
             await coverageApi.revoke(item.id, item.version);
             setBanner({ tone: "warning", text: "Coverage revoked by manager." });
+            reloadInstructorCoverage?.();
             reloadAll();
         } catch (err) {
             handleRequestFailure(err, "Could not revoke coverage request.");
@@ -1445,6 +1505,9 @@ function CoverageWorkspace({
             {isSupervisor && (
                 <CoverageHistorySection
                     centres={centres}
+                    families={historyFamilies}
+                    familyId={historyFamilyId}
+                    onFamilyIdChange={setHistoryFamilyId}
                     programId={historyProgramId}
                     centreId={historyCentreId}
                     fromDate={historyFrom}

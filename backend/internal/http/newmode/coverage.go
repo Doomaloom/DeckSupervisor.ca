@@ -162,7 +162,12 @@ func (s *server) coverageHistory(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.Map(err))
 		return
 	}
-	ok(w, http.StatusOK, map[string]any{"history": rows})
+	families, err := authz.CoverageFamilies(r.Context(), c)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"history": rows, "families": families})
 }
 
 func (s *server) listVacancies(w http.ResponseWriter, r *http.Request) {

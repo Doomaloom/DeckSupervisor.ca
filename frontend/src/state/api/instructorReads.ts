@@ -58,8 +58,8 @@ function shared<T>(key: string, start: () => Promise<T>): Promise<T> {
     return read.then((answer) => structuredClone(answer));
 }
 
-export function loadInstructorClasses(generation: number, sessionId: string): Promise<{ classes: InstructorClass[] }> {
-    return shared(`classes:${generation}:${sessionId.toLowerCase()}`, () => fetchInstructorClasses(sessionId));
+export function loadInstructorClasses(generation: number, sessionId: string, accessRevision = 0): Promise<{ classes: InstructorClass[] }> {
+    return shared(`classes:${generation}:${sessionId.toLowerCase()}:${accessRevision}`, () => fetchInstructorClasses(sessionId));
 }
 
 const MAX_SESSIONS = 500;
@@ -111,14 +111,17 @@ export function projectInstructorSessions(response: unknown): InstructorSession[
             if (value === undefined) return null;
             row[field] = value;
         }
+        if (typeof r.windowEnd === "string" && r.windowEnd.length <= MAX_SHORT && Number.isFinite(Date.parse(r.windowEnd))) {
+            row.windowEnd = r.windowEnd;
+        }
         rows.push(row);
     }
     return rows;
 }
 
 /** The sessions of the signed-in user. A response without the shape rejects with the text the screen shows. */
-export function loadInstructorSessions(generation: number): Promise<InstructorSession[]> {
-    return shared(`sessions:${generation}`, async () => {
+export function loadInstructorSessions(generation: number, accessRevision = 0): Promise<InstructorSession[]> {
+    return shared(`sessions:${generation}:${accessRevision}`, async () => {
         const rows = projectInstructorSessions(await fetchInstructorSessions());
         if (!rows) throw new Error("Unable to load sessions");
         return rows;

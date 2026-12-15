@@ -127,3 +127,19 @@ func TestInstructorSessionsAndClassesCoverage(t *testing.T) {
 		t.Fatalf("expired coverage should return empty, got %+v %v", sessions, err)
 	}
 }
+
+func TestInstructorSessionMixedAssignmentsExpiresAtEarliestCoverage(t *testing.T) {
+	now := time.Now().UTC()
+	start := now.Add(-time.Minute).Format(time.RFC3339)
+	first := now.Add(time.Hour).Format(time.RFC3339)
+	second := now.Add(2 * time.Hour).Format(time.RFC3339)
+	f := scheduleFixture(t)
+	f.data["coverage_requests"] = `[{"id":"first","duty_id":"first-duty","access_start":"` + start + `","access_end":"` + first + `"},{"id":"second","duty_id":"second-duty","access_start":"` + start + `","access_end":"` + second + `"}]`
+	f.data["duties"] = `[{"id":"first-duty"},{"id":"second-duty"}]`
+	f.data["coverage_meetings"] = `[{"request_id":"first","meeting_id":"m1"},{"request_id":"second","meeting_id":"m2"}]`
+	f.data["meetings"] = `[{"id":"m1","class_id":"b","lesson_date":"2026-01-04"},{"id":"m2","class_id":"b","lesson_date":"2026-01-11"},{"class_id":"a","lesson_date":"2026-01-18"}]`
+	rows, err := InstructorSessions(t.Context(), f, id1)
+	if err != nil || len(rows) != 1 || rows[0].WindowEnd == nil || *rows[0].WindowEnd != first {
+		t.Fatalf("expected the first expiration for a mixed session: %+v (%v)", rows, err)
+	}
+}

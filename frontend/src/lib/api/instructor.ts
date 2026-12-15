@@ -13,6 +13,7 @@ export type InstructorSession = {
     weeks: string[];
     session_start_time24?: string | null;
     session_end_time24?: string | null;
+    windowEnd?: string;
 };
 export type InstructorClass = {
     id: string;

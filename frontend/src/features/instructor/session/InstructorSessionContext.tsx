@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState, } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState, } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../../app/AuthContext";
 import { type InstructorClass, type InstructorSession, } from "../../../lib/serverApi";
@@ -16,6 +16,9 @@ function useSessionState() {
     const [sessionError, setSessionError] = useState("");
     const [classError, setClassError] = useState("");
     const [retry, setRetry] = useState(0);
+    const [accessRevision, setAccessRevision] = useState(0);
+    const currentAccessRevision = useRef(0);
+    const lastExpiredOnArrival = useRef(0);
     const processedLocation = useRef("");
     const requestedSession = new URLSearchParams(location.search).get(
         "session",
@@ -23,25 +26,43 @@ function useSessionState() {
     const initialSession = useRef(requestedSession);
     const reads = useInstructorReads();
 
+    const reloadCoverage = useCallback(() => {
+        currentAccessRevision.current += 1;
+        setSessionsLoading(true);
+        setSessions([]);
+        setClasses([]);
+        setClassesForSession("");
+        setAccessRevision(currentAccessRevision.current);
+    }, []);
+
     useEffect(() => {
         setSessionsLoading(true);
         // Not allowed to read yet (the store has not resolved identity): keep the loading state.
         if (reads.key === "wait") return;
         let active = true;
         setSessionError("");
-        reads.sessions().then((list) => {
-            if (!active) return;
-            setSessions(list);
+        reads.sessions(accessRevision).then((list) => {
+            if (!active || currentAccessRevision.current !== accessRevision) return;
+            const now = Date.now();
+            const expired = Math.max(0, ...list.map((session) => Date.parse(session.windowEnd ?? ""))
+                .filter((deadline) => deadline <= now));
+            if (expired > lastExpiredOnArrival.current) {
+                lastExpiredOnArrival.current = expired;
+                reloadCoverage();
+                return;
+            }
+            const visible = list.filter((session) => !session.windowEnd || now < Date.parse(session.windowEnd));
+            setSessions(visible);
             setSessionId((current) => {
                 const preferred = current || initialSession.current ||
                     sessionStorage.getItem(`instructor-session:${user!.id}`);
-                return list.some((s) => s.id === preferred)
+                return visible.some((s) => s.id === preferred)
                     ? preferred!
                     : "";
             });
             setSessionsLoading(false);
         }).catch((e) => {
-            if (active && !isIgnorableRead(e)) {
+            if (active && currentAccessRevision.current === accessRevision && !isIgnorableRead(e)) {
                 setSessionError(e.message);
                 setSessionsLoading(false);
             }
@@ -49,7 +70,26 @@ function useSessionState() {
         return () => {
             active = false;
         };
-    }, [user!.id, retry, reads.key]);
+    }, [user!.id, retry, reads.key, accessRevision, reloadCoverage]);
+
+    useEffect(() => {
+        const next = Math.min(...sessions.map((session) =>
+            session.windowEnd ? Date.parse(session.windowEnd) : Infinity
+        ));
+        if (!Number.isFinite(next)) return;
+
+        let timer: number;
+        const expire = () => {
+            const wait = next - Date.now();
+            if (wait > 0) {
+                timer = window.setTimeout(expire, Math.min(wait, 2_147_483_647));
+                return;
+            }
+            reloadCoverage();
+        };
+        expire();
+        return () => window.clearTimeout(timer);
+    }, [sessions, reloadCoverage]);
 
     // Apply a deep link once per navigation, rather than restoring its session on every render.
     useEffect(() => {
@@ -92,15 +132,15 @@ function useSessionState() {
             return;
         }
         setClassesLoading(true);
-        reads.classes(sessionId).then((list) => {
-            if (active) {
+        reads.classes(sessionId, accessRevision).then((list) => {
+            if (active && currentAccessRevision.current === accessRevision) {
                 setClasses(list);
                 setClassesForSession(sessionId);
                 setClassesLoading(false);
             }
         })
             .catch((e) => {
-                if (active && !isIgnorableRead(e)) {
+                if (active && currentAccessRevision.current === accessRevision && !isIgnorableRead(e)) {
                     setClassError(e.message);
                     setClassesForSession(sessionId);
                     setClassesLoading(false);
@@ -109,7 +149,7 @@ function useSessionState() {
         return () => {
             active = false;
         };
-    }, [sessionId, sessionsLoading, sessionError]);
+    }, [sessionId, sessionsLoading, sessionError, accessRevision, reads.key]);
 
     function selectSession(id: string) {
         if (id === sessionId || !sessions.some((s) => s.id === id)) return;
@@ -122,6 +162,8 @@ function useSessionState() {
         requestedSession !== sessionId;
     return {
         sessions,
+        accessRevision,
+        reloadCoverage,
         sessionId,
         classes,
         sessionsLoading,
@@ -148,8 +190,11 @@ export function InstructorSessionProvider(
         </InstructorSessionContext.Provider>
     );
 }
+export function useOptionalInstructorSession() {
+    return useContext(InstructorSessionContext);
+}
 export function useInstructorSession() {
-    const state = useContext(InstructorSessionContext);
+    const state = useOptionalInstructorSession();
     if (!state) {
         throw new Error(
             "Instructor session requires InstructorSessionProvider",

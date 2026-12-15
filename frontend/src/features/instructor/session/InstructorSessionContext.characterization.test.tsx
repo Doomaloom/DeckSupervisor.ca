@@ -59,7 +59,10 @@ let select: (id: string) => void;
 function Probe() {
     const state = useInstructorSession();
     select = state.selectSession;
-    return <div data-testid="state">{state.sessionsLoading ? "loading" : "ready"}|{state.sessionId}</div>;
+    return <>
+        <div data-testid="state">{state.sessionsLoading ? "loading" : "ready"}|{state.sessionId}</div>
+        <div data-testid="classes">{state.classes.map((item) => item.code).join(",")}</div>
+    </>;
 }
 async function mount(path = "/") {
     customRender(
@@ -83,6 +86,7 @@ beforeEach(() => {
 afterEach(() => {
     session.restore();
     local.restore();
+    vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
@@ -150,4 +154,34 @@ describe("instructor-session:<userId>", () => {
         expect(session.calls.some((c) => c.op === "remove")).toBe(false);
         expect(session.values.get("instructor-session:user-a")).toBe("s1");
     });
+});
+
+it("discards covered classes at the deadline and reloads a mixed session's permanent class", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-15T08:30:00Z"));
+    api.fetchInstructorSessions.mockResolvedValueOnce({
+        sessions: [{ ...sessions[0], windowEnd: "2026-06-15T08:30:01Z" }],
+    });
+    api.fetchInstructorClasses.mockResolvedValueOnce({
+        classes: [{ code: "Permanent" }, { code: "Temporary" }],
+    });
+    let resolveSessions!: (response: { sessions: typeof sessions }) => void;
+    api.fetchInstructorSessions.mockImplementationOnce(() => new Promise((resolve) => { resolveSessions = resolve; }));
+    api.fetchInstructorClasses.mockResolvedValueOnce({ classes: [{ code: "Permanent" }] });
+
+    customRender(
+        <MemoryRouter initialEntries={["/?session=s1"]}>
+            <InstructorSessionProvider><Probe /></InstructorSessionProvider>
+        </MemoryRouter>,
+        { store: readyStore() },
+    );
+    await act(async () => {});
+    expect(screen.getByTestId("classes")).toHaveTextContent("Permanent,Temporary");
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(screen.getByTestId("classes")).toBeEmptyDOMElement();
+    await act(async () => { resolveSessions({ sessions }); });
+    expect(screen.getByTestId("state")).toHaveTextContent("ready|s1");
+    expect(screen.getByTestId("classes")).toHaveTextContent("Permanent");
+    expect(screen.getByTestId("classes")).not.toHaveTextContent("Temporary");
 });

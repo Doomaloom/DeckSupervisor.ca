@@ -92,7 +92,6 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 		return nil, nil, nil, err
 	}
 	ids := map[string]bool{}
-	linkedSessions := map[string]bool{}
 	classSeen := map[string]bool{}
 	classes := []InstructorClass{}
 	for _, row := range rows {
@@ -106,7 +105,6 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 		row.AssignmentID = l.ID
 		row.Instructor = l.Name
 		ids[row.SessionID] = true
-		linkedSessions[row.SessionID] = true
 		classSeen[row.ID] = true
 		classes = append(classes, row.InstructorClass)
 	}
@@ -150,10 +148,10 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 			ID string `json:"id"`
 		}
 		instDuties, err := scheduleRows[dutyRow](ctx, c, "duties", "id", slices.Sorted(maps.Keys(dutyIDSet)), url.Values{
-			"select":      {"id"},
-			"role_code":   {"eq.instructor"},
+			"select":       {"id"},
+			"role_code":    {"eq.instructor"},
 			"cancelled_at": {"is.null"},
-			"order":       {"id"},
+			"order":        {"id"},
 		})
 		if err != nil {
 			return nil, nil, nil, err
@@ -215,7 +213,7 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 					if err != nil {
 						return nil, nil, nil, err
 					}
-					bestEnd := map[string]time.Time{}
+					firstEnd := map[string]time.Time{}
 					for _, row := range covClasses {
 						if row == nil {
 							return nil, nil, nil, ErrInvalid
@@ -232,19 +230,20 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 							ids[row.SessionID] = true
 							classes = append(classes, row.InstructorClass)
 						}
+						if link, linked := byID[row.LinkID]; linked && link.SessionID == row.SessionID {
+							continue
+						}
 						for _, mtID := range classToMeetings[row.ID] {
 							for _, reqID := range meetingToReqs[mtID] {
 								ar := activeReqs[reqID]
-								if prev, ok := bestEnd[row.SessionID]; !ok || ar.end.After(prev) {
-									bestEnd[row.SessionID] = ar.end
+								if prev, ok := firstEnd[row.SessionID]; !ok || ar.end.Before(prev) {
+									firstEnd[row.SessionID] = ar.end
 								}
 							}
 						}
 					}
-					for sessID, end := range bestEnd {
-						if !linkedSessions[sessID] {
-							coveredWindowEnd[sessID] = end.UTC().Format(time.RFC3339)
-						}
+					for sessID, end := range firstEnd {
+						coveredWindowEnd[sessID] = end.UTC().Format(time.RFC3339Nano)
 					}
 				}
 			}

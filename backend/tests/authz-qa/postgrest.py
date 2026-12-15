@@ -17,7 +17,7 @@ SOCK, PGPORT, DB, AUTH, KEY = sys.argv[1:6]
 assert SOCK.startswith('/tmp/') and DB.startswith('swimtest_') and PGPORT != '5432'
 TABLES = {
     'profiles', 'password_recovery_grants', 'teams', 'team_members', 'team_invites',
-    'centres', 'programs', 'family_centres', 'staff_roles', 'sessions', 'session_public_fields',
+    'centres', 'programs', 'families', 'family_centres', 'staff_roles', 'sessions', 'session_public_fields',
     'session_instructors', 'classes', 'centre_pools', 'shifts', 'duties', 'coverage_requests',
     'coverage_meetings', 'coverage_events', 'coverage_history', 'meetings',
 }
