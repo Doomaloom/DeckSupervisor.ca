@@ -124,10 +124,11 @@ func TestD1TabletRestartRetry(t *testing.T) {
 	path := "handoffs/" + h.ID + "/tablet-approval"
 	var code struct {
 		Code string `json:"code"`
+		Path string `json:"server_path"`
 	}
 	_ = json.Unmarshal([]byte(call(recipient, "POST", path, map[string]string{"ref": h.Ref}, 201)), &code)
 	cmd := exec.Command(filepath.Join(temp, "tablet-test"), "-test.run=^TestD1NewSchemaRestartRetry$", "-test.v")
-	cmd.Env = append(os.Environ(), "COB_D1_SERVER="+srv.URL, "COB_D1_CODE="+code.Code)
+	cmd.Env = append(os.Environ(), "COB_D1_SERVER="+srv.URL+code.Path, "COB_D1_CODE="+code.Code)
 	var output strings.Builder
 	cmd.Stdout = &output
 	cmd.Stderr = &output

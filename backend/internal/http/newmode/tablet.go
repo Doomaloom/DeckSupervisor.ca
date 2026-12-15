@@ -60,6 +60,9 @@ func (s *server) registerTablet(r *mux.Router) {
 	r.HandleFunc("/api/handoffs/{id}/tablet-approval", s.startTablet).Methods("POST")
 	r.HandleFunc("/api/handoffs/{id}/tablet-approval", s.tabletStatus).Methods("GET")
 	r.HandleFunc("/api/handoffs/{id}/tablet-approval/confirm", s.confirmTablet).Methods("POST")
+	r.HandleFunc("/api/tablet/{secret}/api/device-shares/redeem", s.redeemTablet).Methods("POST")
+	r.HandleFunc("/api/tablet/{secret}/api/device-results", s.tabletResults).Methods("GET")
+	r.HandleFunc("/api/tablet/{secret}/api/device-results/upload", s.tabletResults).Methods("POST")
 }
 func (s *server) tabletParty(w http.ResponseWriter, r *http.Request) (string, *authz.HandoffStatus, bool) {
 	c, ok := s.caller(w, r)
@@ -175,13 +178,13 @@ func (s *server) startTablet(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.ErrInvalid)
 		return
 	}
-	code, expires, e := s.tablet.Issue(env)
+	code, secret, expires, e := s.tablet.Issue(env)
 	if e != nil {
 		fail(w, authz.ErrUnavailable)
 		return
 	}
 	s.tabletPending[status.ID] = tabletApproval{code, recipient, expires}
-	okJSON := map[string]any{"code": code, "expires_at": expires}
+	okJSON := map[string]any{"code": code, "expires_at": expires, "server_path": "/api/tablet/" + secret}
 	okResponse(w, 201, okJSON)
 }
 
@@ -238,7 +241,7 @@ func (s *server) redeemTablet(w http.ResponseWriter, r *http.Request) {
 	if e != nil {
 		ip = r.RemoteAddr
 	}
-	attempt, ch, e := s.tablet.Begin(input.Code, ip)
+	attempt, ch, e := s.tablet.Begin(input.Code, routeparams.Param(r, "secret"), ip)
 	if e != nil {
 		if e == tabletrendezvous.ErrLimited {
 			http.Error(w, "Too many attempts", 429)
@@ -528,4 +531,25 @@ func safeTabletWorkout(v any) bool {
 		}
 	}
 	return true
+}
+
+// The prefix selects a pairing attempt only. After pairing, bearer grants alone
+// authorize Results; the prefix remains routable across API restarts.
+func (s *server) tabletResults(w http.ResponseWriter, r *http.Request) {
+	if !tabletRef.MatchString(routeparams.Param(r, "secret")) {
+		http.Error(w, "Not found", 404)
+		return
+	}
+	clone := r.Clone(r.Context())
+	u := *r.URL
+	clone.URL = &u
+	if r.Method == "GET" {
+		clone.URL.Path = "/api/device-results"
+	} else {
+		clone.URL.Path = "/api/device-results/upload"
+	}
+	s.api.Results(w, clone)
+}
+func (s *server) retiredTabletRedeem(w http.ResponseWriter, r *http.Request) {
+	http.Error(w, "Not found", 404)
 }

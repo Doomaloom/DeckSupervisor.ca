@@ -15,7 +15,7 @@ func TestApprovalRequiresLiveAttempt(t *testing.T) {
 		t.Fatal(e)
 	}
 	p := []byte("synthetic payload")
-	code, _, e := s.Issue(p)
+	code, secret, _, e := s.Issue(p)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -34,7 +34,7 @@ func TestApprovalRequiresLiveAttempt(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			a, c, e := s.Begin(code, "peer")
+			a, c, e := s.Begin(code, secret, "peer")
 			if e == nil {
 				mu.Lock()
 				count++
@@ -60,11 +60,11 @@ func TestApprovalRequiresLiveAttempt(t *testing.T) {
 	if e = s.Approve(code, id); !errors.Is(e, ErrUnavailable) {
 		t.Fatal("repeated approval")
 	}
-	code, _, e = s.Issue(p)
+	code, secret, _, e = s.Issue(p)
 	if e != nil {
 		t.Fatal(e)
 	}
-	id, ch, e = s.Begin(code, "peer")
+	id, ch, e = s.Begin(code, secret, "peer")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -83,23 +83,23 @@ func TestLimits(t *testing.T) {
 		t.Fatal(e)
 	}
 	for i := 0; i < maxEntries; i++ {
-		if _, _, e = s.Issue([]byte("x")); e != nil {
+		if _, _, _, e = s.Issue([]byte("x")); e != nil {
 			t.Fatal(e)
 		}
 	}
-	if _, _, e = s.Issue([]byte("x")); !errors.Is(e, ErrUnavailable) {
+	if _, _, _, e = s.Issue([]byte("x")); !errors.Is(e, ErrUnavailable) {
 		t.Fatal("capacity")
 	}
 	for i := 0; i < 5; i++ {
-		if _, _, e = s.Begin("bad", "peer"); !errors.Is(e, ErrUnavailable) {
+		if _, _, e = s.Begin("bad", "wrong", "peer"); !errors.Is(e, ErrUnavailable) {
 			t.Fatal(e)
 		}
 	}
-	if _, _, e = s.Begin("bad", "peer"); !errors.Is(e, ErrLimited) {
+	if _, _, e = s.Begin("bad", "wrong", "peer"); !errors.Is(e, ErrLimited) {
 		t.Fatal("limit")
 	}
 	now = now.Add(time.Minute)
-	if _, _, e = s.Begin("bad", "peer"); !errors.Is(e, ErrUnavailable) {
+	if _, _, e = s.Begin("bad", "wrong", "peer"); !errors.Is(e, ErrUnavailable) {
 		t.Fatal("limit expiry")
 	}
 }
