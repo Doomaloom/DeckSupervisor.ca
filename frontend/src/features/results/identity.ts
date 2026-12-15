@@ -16,3 +16,15 @@ export function localNamesFromPackage(value:unknown,registry:ResultRegistry):Loc
  for(const item of pkg.courses){const course=registry.courses.find(c=>c.sourceId===item.sourceId);if(!course)continue;if(!Array.isArray(item.swimmers))throw new Error('Invalid local class package.');for(const swimmer of item.swimmers){const saved=course.swimmers.filter(s=>s.sourceId===swimmer.sourceId);if(saved.length!==1||typeof swimmer.name!=='string'||!swimmer.name.trim()||seen.has(swimmer.sourceId))throw new Error('Ambiguous or unregistered student in local package.');seen.add(swimmer.sourceId);output.push({name:swimmer.name,level:swimmer.level||item.level,matchKey:saved[0].matchKey,sourceId:swimmer.sourceId,enrollmentId:saved[0].enrollmentId,course:{code:item.sourceId.split(':course:').at(-1)!,name:item.name,level:item.level,startTime:item.startTime,location:item.location,instructor:pkg.instructor,lessonDates:course.lessonDates,students:[]}});}}
  return output;
 }
+
+/** Resolve protected names only through exact server-authorized class and enrollment IDs. */
+export function resolvePrivateIdentities(students: import('./privateRoster').PrivateStudent[], registry: ResultRegistry): LocalIdentity[] {
+ const result: LocalIdentity[]=[];
+ for (const student of students) {
+  const course=registry.courses.find(c=>c.classId===student.class_id);
+  const matches=course?.swimmers.filter(s=>s.enrollmentId===student.enrolment_id)??[];
+  if (!course || matches.length!==1 || !student.name || student.waitlist) continue;
+  result.push({name:student.name,level:student.level||student.service_name,matchKey:matches[0].matchKey,sourceId:matches[0].sourceId,enrollmentId:matches[0].enrollmentId,course:{code:student.code,name:student.service_name,level:student.level||student.service_name,startTime:student.time,location:student.location,instructor:student.instructor,lessonDates:course.lessonDates,students:[]}});
+ }
+ return result;
+}
