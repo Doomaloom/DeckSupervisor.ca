@@ -109,11 +109,19 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   if(r&&newMode){const roster=await loadRostersFromWorkspace({sessionId:session.id,workspace});resolved=resolvePrivateIdentities(roster?.students??[],r);const excluded=new Set((roster?.students??[]).filter(s=>s.waitlist&&s.enrolment_id).map(s=>s.enrolment_id));for(const course of r.courses)course.swimmers=course.swimmers.filter(s=>!excluded.has(s.enrollmentId));if(!resolved.length)warning=workspace.isLocked?'Unlock the private workspace to view names.':'Import or receive this session’s roster to view names.';}
   if(r&&!newMode){try{const courses=await loadExportCourses(session,!supervisor);if(supervisor)await recoverRegistry(session.id,courses);resolved=await resolveLocalIdentities(session.id,courses,r)}catch(e){warning=`Load this session’s class package below to resolve names. ${errorMessage(e)}`;}
    try{const saved=savedPackages();for(const pkg of saved.reverse()){const imported=localNamesFromPackage(pkg,r);resolved=[...resolved,...imported.filter(i=>!resolved.some(j=>j.enrollmentId===i.enrollmentId))];}}catch{warning='Saved local names could not be matched. Load a current class package.';}}
-  if(!mounted.current||!guard.claim(ticket)||(newMode&&epoch!==privateEpoch.current))return;setRegistry(shown(r));setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
+  if(!mounted.current||!guard.claim(ticket)||(newMode&&epoch!==privateEpoch.current))return;const admitted=shown(r);setReview(current=>current&&current.operations.some(op=>!admitted?.courses.some(c=>c.classId===op.classId&&c.swimmers.some(swimmer=>swimmer.enrollmentId===op.enrollmentId)))?null:current);setRegistry(admitted);setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
  }
- useEffect(()=>{mounted.current=true;const ticket=guard.begin();void refresh(ticket).catch(e=>{if(mounted.current&&guard.live(ticket)&&guard.isLatest(ticket))setError(errorMessage(e))}).finally(()=>{if(mounted.current&&guard.isLatest(ticket))setBusy(false)});return()=>{mounted.current=false}},[session.id,supervisor,newMode,workspace.isLocked]);
+ useEffect(()=>{mounted.current=true;const ticket=guard.begin();void refresh(ticket).catch(e=>{if(mounted.current&&guard.live(ticket)&&guard.isLatest(ticket)){setError(errorMessage(e));if(denied(e))clearPrivateView()}}).finally(()=>{if(mounted.current&&guard.isLatest(ticket))setBusy(false)});return()=>{mounted.current=false}},[session.id,supervisor,newMode,workspace.isLocked]);
+ function clearPrivateView(){
+  privateEpoch.current++;guard.begin();
+  registryRef.current=null;dataRef.current=null;pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();
+  setRegistry(null);setData(null);setGrants([]);setIdentities([]);setReview(null);setOpen(null);setMarking(null);
+  setPrintFor(null);setPrintReport(null);setOddityOpen(false);setRosterWarning('');setNotice('');setChoices({});
+  setSearch('');setInstructorFilter('');setServiceFilter('');setBusy(false);
+ }
+ const denied=(e:unknown)=>newMode&&e instanceof api.ResultRequestError&&(e.status===401||e.status===403);
  // Printing changes nothing on the server, so it skips the reload that follows every other action.
- async function run(action:()=>Promise<void>,reload=true){if(working.current)return;working.current=true;setBusy(true);setError('');setNotice('');let ticket=guard.begin();try{await action();if(reload)await refresh(ticket)}catch(e){const current=guard.live(ticket)&&guard.isLatest(ticket);if(mounted.current&&current){setError(errorMessage(e));if(newMode&&e instanceof api.ResultRequestError&&(e.status===401||e.status===403)){setRegistry(null);setData(null);setIdentities([]);setOpen(null);setMarking(null);setPrintFor(null);}}if(e instanceof api.ResultRequestError&&e.status===409&&current){ticket=guard.begin();await refresh(ticket).catch(()=>{})}}finally{working.current=false;if(mounted.current&&guard.isLatest(ticket))setBusy(false)}}
+ async function run(action:()=>Promise<void>,reload=true){if(working.current)return;working.current=true;setBusy(true);setError('');setNotice('');let ticket=guard.begin();try{await action();if(reload)await refresh(ticket)}catch(e){const current=guard.live(ticket)&&guard.isLatest(ticket);if(mounted.current&&current){setError(errorMessage(e));if(denied(e))clearPrivateView();}if(e instanceof api.ResultRequestError&&e.status===409&&current){ticket=guard.begin();await refresh(ticket).catch(()=>{})}}finally{working.current=false;if(mounted.current&&guard.isLatest(ticket))setBusy(false)}}
  const localFor=(id:string)=>{const matches=identities.filter(i=>i.enrollmentId===id);return matches.length===1?matches[0]:undefined};
  const nameFor=(id:string)=>localFor(id)?.name??`Unresolved student (${id.slice(0,8)})`;
  // List swimmers in the blank-sheet order so row N is the same swimmer on blank and completed sheets.
@@ -166,12 +174,15 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   if(lastSupervisor.current===supervisor)return;lastSupervisor.current=supervisor;
   dataRef.current=null;registryRef.current=null;setRegistry(null);setData(null);setGrants([]);setIdentities([]);setRosterWarning('');setOpen(null);setMarking(null);setPrintFor(null);setBusy(true);
  },[supervisor]);
- useEffect(()=>workspace.onClear(()=>{if(!newMode)return;privateEpoch.current++;setIdentities([]);setOpen(null);setMarking(null);setPrintFor(null);}),[workspace.onClear,newMode]);
+ useEffect(()=>workspace.onClear(()=>{if(!newMode)return;privateEpoch.current++;setIdentities([]);setReview(null);setOpen(null);setMarking(null);setPrintFor(null);setPrintReport(null);}),[workspace.onClear,newMode]);
  // Reset on revocation: a class that leaves the instructor's assigned classes disappears from the view at once, with what was read for it.
  const assignedKey=assignmentKey(ownClassIds),lastAssigned=useRef(assignedKey);
  useEffect(()=>{
   if(lastAssigned.current===assignedKey)return;lastAssigned.current=assignedKey;
+  setReview(current=>current&&current.operations.some(op=>!guard.admits(op.classId))?null:current);
   const drop=new Set((registryRef.current?.courses??[]).map(c=>c.classId).filter(id=>!guard.admits(id)));if(!drop.size)return;
+  const removed=new Set((registryRef.current?.courses??[]).filter(c=>drop.has(c.classId)).flatMap(c=>c.swimmers.map(swimmer=>swimmer.enrollmentId)));
+  setIdentities(items=>items.filter(item=>!item.enrollmentId||!removed.has(item.enrollmentId)));setPrintReport(null);setOddityOpen(false);setChoices({});
   const reg=registryRef.current;if(reg){registryRef.current={...reg,courses:withoutClasses(reg.courses,drop)};setRegistry(registryRef.current);}
   const d=dataRef.current;if(d){dataRef.current=snapshotWithout(d,drop);setData(dataRef.current);}
   setOpen(o=>o&&drop.has(o.classId)?null:o);setMarking(m=>m&&drop.has(m.classId)?null:m);setPrintFor(p=>{if(!p)return null;if(p.kind!=='batch')return drop.has(p.classId)?null:p;const classIds=p.classIds.filter(id=>!drop.has(id));return classIds.length?{...p,classIds}:null;});
@@ -179,7 +190,9 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  /** Replaces one class's slice of the page data with a fresh fetch of just that class (the rest stays as it is). */
  async function refreshClass(classId:string){
   const ticket=guard.beginClass(classId,registryRef.current?.datasetId);
-  const part=await api.fetchResults(session.id,classId),d=dataRef.current;if(!mounted.current||!d)return;
+  let part:api.Results;
+  try{part=await api.fetchResults(session.id,classId)}catch(e){if(mounted.current&&denied(e)&&guard.admitsClassRead(ticket,registryRef.current&&{datasetId:registryRef.current.datasetId,classIds:registryRef.current.courses.map(c=>c.classId)}))clearPrivateView();throw e;}
+  const d=dataRef.current;if(!mounted.current||!d)return;
   const reg=registryRef.current;if(!guard.admitsClassRead(ticket,reg&&{datasetId:reg.datasetId,classIds:reg.courses.map(c=>c.classId)}))return;
   const next:api.Results={...d,records:[...d.records.filter(r=>r.classId!==classId),...part.records],conflicts:[...d.conflicts.filter(c=>c.operation.classId!==classId),...part.conflicts],history:[...d.history.filter(h=>h.record.classId!==classId),...part.history]};
   dataRef.current=next;setData(next);
@@ -196,7 +209,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   const ticket=guard.beginClass(course.classId,reg.datasetId);
   let receipt:api.ResultReceipt|undefined;
   try{receipt=(await (newMode?protectedSend([operation]):api.submitResult(session.id,operation))).receipts[0];}
-  catch(e){if(e instanceof api.ResultRequestError&&e.status===409)await refreshClass(course.classId).catch(()=>{});throw e;}
+  catch(e){if(mounted.current&&denied(e)&&guard.admits(course.classId))clearPrivateView();if(e instanceof api.ResultRequestError&&e.status===409)await refreshClass(course.classId).catch(()=>{});throw e;}
   if(receipt?.status==='pending_review'){await refreshClass(course.classId).catch(()=>{});return 'review';}
   if(!receipt||!['accepted','already_accepted'].includes(receipt.status)){await refreshClass(course.classId).catch(()=>{});throw new Error(receipt?.reason==='temporarily_unavailable'?api.RESULTS_UNAVAILABLE:receipt?.reason==='unauthorized_or_invalid'?'not allowed or no longer valid':receipt?.reason||'Attendance was not saved');}
   const d=dataRef.current;
@@ -349,7 +362,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   <div className="contents" {...(behindPopup?{inert:''}:{})}>
   <h2 className="text-2xl font-semibold">Attendance and results</h2>
   {newMode&&workspace.pendingEditsSummary.items.filter(i=>registry?.courses.some(c=>c.classId===i.workId&&guard.admits(c.classId))).map(item=><div key={item.editId}><p>Pending edit available for review.</p><ActionButton disabled={busy} onClick={()=>void run(()=>reviewPending(item.handle),false)}>Review pending edit</ActionButton></div>)}
-  {review&&<div role="dialog" aria-label="Review pending results"><h3>Review pending results</h3>{review.operations.map((op,i)=><div key={i}><p>{nameFor(op.enrollmentId)} · {codeFor(op.classId)} · {op.kind} · {op.lessonDate} · {op.action}</p><RecordValue value={op}/></div>)}<ActionButton disabled={busy} onClick={()=>void run(saveReviewed)}>Save reviewed edits</ActionButton><ActionButton disabled={busy} onClick={()=>void run(async()=>{await workspace.discardRecord(review.handle);setReview(null);if(pendingHandle.current?.id===review.handle.id){pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();}},false)}>Discard pending edit</ActionButton><ActionButton onClick={()=>setReview(null)}>Close review</ActionButton></div>}
+  {review&&review.operations.every(op=>guard.admits(op.classId)&&registry?.courses.some(c=>c.classId===op.classId))&&<div role="dialog" aria-label="Review pending results"><h3>Review pending results</h3>{review.operations.map((op,i)=><div key={i}><p>{nameFor(op.enrollmentId)} · {codeFor(op.classId)} · {op.kind} · {op.lessonDate} · {op.action}</p><RecordValue value={op}/></div>)}<ActionButton disabled={busy} onClick={()=>void run(saveReviewed)}>Save reviewed edits</ActionButton><ActionButton disabled={busy} onClick={()=>void run(async()=>{await workspace.discardRecord(review.handle);setReview(null);if(pendingHandle.current?.id===review.handle.id){pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();}},false)}>Discard pending edit</ActionButton><ActionButton onClick={()=>setReview(null)}>Close review</ActionButton></div>}
   {!open&&!oddityOpen&&!marking&&!printFor&&error&&<Notice tone="danger" role="alert">{error}</Notice>}{!open&&!oddityOpen&&!marking&&!printFor&&notice&&<Notice role="status">{notice}</Notice>}{rosterWarning&&<Notice>{rosterWarning}</Notice>}
   <div className="flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch">
    <ActionButton className="max-lg:min-h-11 max-md:order-2" disabled={busy} onClick={()=>void run(async()=>{})}>Refresh submissions</ActionButton>

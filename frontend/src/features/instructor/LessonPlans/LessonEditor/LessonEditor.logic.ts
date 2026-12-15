@@ -1,3 +1,4 @@
+import { DRAFT_DISCARD_EVENT, draftKey } from "../draftDiscard";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
@@ -48,7 +49,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
     const [retry, setRetry] = useState(0);
     const generation = useRef(0);
     const revision = useRef<number | undefined>(undefined);
-    const contextKey = JSON.stringify([sessionId, classId, week]);
+    const contextKey = draftKey(sessionId, classId, week);
     const pending = useRef<{ key: string; dirty: boolean; content: string; error: string; discard: boolean; revision?: number; inflight?: Promise<number | undefined>; sent?: string } | null>(null);
     const persistableRows = useMemo(() => rowsForSave(rows), [rows]);
     const content = useMemo(() =>
@@ -77,6 +78,10 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         const ownerScope = getStorageScope();
         const context = { key: contextKey, dirty: false, content: "", error: "", discard: false } as NonNullable<typeof pending.current>;
         pending.current = context;
+        const discard = (event: Event) => {
+            if ((event as CustomEvent<string>).detail === context.key) context.discard = true;
+        };
+        window.addEventListener(DRAFT_DISCARD_EVENT, discard);
         let current = true;
         setSaving(false);
         setLoading(true);
@@ -101,6 +106,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         });
         return () => {
             current = false;
+            window.removeEventListener(DRAFT_DISCARD_EVENT, discard);
             if (getStorageScope() === ownerScope && !context.discard && context.dirty && !context.error && context.content !== context.sent) {
                 const snapshot = JSON.parse(context.content) as { rows: LessonRow[]; curriculum_level: string | null };
                 const flush = async () => {

@@ -1,3 +1,4 @@
+import { DRAFT_DISCARD_EVENT, draftKey } from "../LessonPlans/draftDiscard";
 import type { PrintMode } from "../PrintPlans/PrintPlans.logic";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -73,10 +74,14 @@ export function usePlanSelectionLogic({ title, children, printMode, onPrintModeC
         return () => window.removeEventListener("instructor-draft", listener);
     }, []);
     function change(action: () => void) {
-        if (!dirty || window.confirm("Discard unsaved lesson plan changes?")) {
-            setDirty(false);
-            action();
+        if (dirty) {
+            if (!window.confirm("Discard unsaved lesson plan changes?")) return;
+            window.dispatchEvent(new CustomEvent(DRAFT_DISCARD_EVENT, {
+                detail: draftKey(state.sessionId, classId, week),
+            }));
         }
+        setDirty(false);
+        action();
     }
     return {
         view: "ready" as const,
