@@ -78,6 +78,7 @@ func (s *server) register(r *mux.Router) {
 	s.registerShortLived(r)
 	s.registerSchematics(r)
 	s.registerLessonPlans(r)
+	r.HandleFunc("/api/curriculum/{programId}", s.curriculum).Methods("GET")
 	s.registerPlanner(r)
 	s.registerResults(r)
 	add("/api/staff/link", "GET", s.staffLink)
