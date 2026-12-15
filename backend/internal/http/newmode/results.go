@@ -3,6 +3,7 @@ package newmode
 import (
 	"cob-aquatics/internal/authz"
 	"cob-aquatics/internal/http/routeparams"
+	"encoding/json"
 	"github.com/gorilla/mux"
 	"net/http"
 )
@@ -36,4 +37,20 @@ func (s *server) reportCardCounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, 200, map[string]any{"revision": rev})
+}
+
+// Prepare from the authorized class roster immediately before the legacy registry read.
+func (s *server) resultsRegistry(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		c, good := s.caller(w, r)
+		if !good {
+			return
+		}
+		var ignored json.RawMessage
+		if err := c.RPC(r.Context(), "prepare_result_registry", map[string]any{"p_session": routeparams.Param(r, "sessionId")}, &ignored); err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+	}
+	s.api.ResultsRegistry(w, r)
 }
