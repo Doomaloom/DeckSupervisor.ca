@@ -25,10 +25,10 @@ if [[ ${1:-} == --inner ]]; then
   dump "$qa_root" 55440 postgres >"$ROLLBACK_TMP/old.before"
   echo 'PASS legacy fixture writers stopped; legacy snapshot recorded before switch'
   cd "$ROLLBACK_REPO"
-  node frontend/scripts/test-new-schema-a2b.mjs
+  node frontend/scripts/schema-qa/test-new-schema-a2b.mjs
   export QA_REUSE_STAFF_BATCH=a2b
   node frontend/scripts/rollback-handoff.mjs
-  node frontend/scripts/test-new-schema-c1.mjs
+  node frontend/scripts/schema-qa/test-new-schema-c1.mjs
   # The C1 journey loses the response after commit, displays the pending edit,
   # and requires explicit user review before retry; it asserts no new revision.
   for table in coverage_requests handoffs result_operations result_records; do

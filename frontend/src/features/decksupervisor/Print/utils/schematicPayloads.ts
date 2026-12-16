@@ -1,5 +1,5 @@
-import type { SessionRecord } from "../../../../app/useCurrentSession";
-import type { CurrentTerm } from "../../../../app/useCurrentTerm";
+import type { SessionRecord } from "../../../../app/hooks/useCurrentSession";
+import type { CurrentTerm } from "../../../../app/hooks/useCurrentTerm";
 import { getExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
 import { getScheduleForDay, getStudentsForDay, } from "../../../../lib/storage/storage";
 import { buildSessionTitle } from "../../../../shared/session/sessionTitle";

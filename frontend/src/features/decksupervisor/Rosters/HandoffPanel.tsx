@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { registerWorkspaceClass, usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { registerWorkspaceClass, usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { handoffsApi, sessionsApi } from "../../../lib/serverApi";
 import { handoffClassesToStudents } from "./v2RosterSync";
 

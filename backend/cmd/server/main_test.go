@@ -8,7 +8,7 @@ package main
 //
 //	// current behaviour, operational change pending owner decision
 //
-// See docs/swimming-rebuild/b2-operational-changes.md. A change to any of them
+// See docs/swimming-rebuild/backend/b2-operational-changes.md. A change to any of them
 // is an explicit operational change, not a refactor.
 
 import (

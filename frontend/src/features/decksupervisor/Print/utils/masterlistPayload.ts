@@ -1,5 +1,5 @@
-import type { SessionRecord } from "../../../../app/useCurrentSession";
-import type { CurrentTerm } from "../../../../app/useCurrentTerm";
+import type { SessionRecord } from "../../../../app/hooks/useCurrentSession";
+import type { CurrentTerm } from "../../../../app/hooks/useCurrentTerm";
 import { buildSessionTitle } from "../../../../shared/session/sessionTitle";
 import type { CustomRoster, FormatOptions, Student, } from "../../../../types/app";
 import { buildMasterlistProgressLabel, formatGeneratedDate, getSessionWeek, } from "./printSessionLabels";

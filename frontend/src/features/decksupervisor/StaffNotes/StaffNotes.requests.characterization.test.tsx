@@ -20,10 +20,10 @@ const mocks = vi.hoisted(() => ({
         access: { mode: "owner" },
     },
 }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => mocks.auth }));
-vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => mocks.session }));
-vi.mock("../../../app/useCurrentTeam", () => ({ useCurrentTeam: () => mocks.team }));
-vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => mocks.term }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => mocks.auth }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: () => mocks.session }));
+vi.mock("../../../app/hooks/useCurrentTeam", () => ({ useCurrentTeam: () => mocks.team }));
+vi.mock("../../../app/hooks/useCurrentTerm", () => ({ useCurrentTerm: () => mocks.term }));
 vi.mock("../Print/hooks/useSessionInstructors", () => ({ useSessionInstructors: () => mocks.instructors }));
 vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: mocks.notice }));
 

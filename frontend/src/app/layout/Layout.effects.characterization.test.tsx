@@ -14,7 +14,7 @@ import type { CustomRoster, Student } from "../../types/app";
 import { auth, type AuthValue, authState, installFetch, mockedUseAuth, renderShell } from "./__fixtures__/layoutShell";
 
 const mocks = vi.hoisted(() => ({ prefetch: vi.fn() }));
-vi.mock("../AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
+vi.mock("../providers/AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
 vi.mock("../../features/decksupervisor/Print/services/printCachePrefetch", () => ({ prefetchSchematicPdfs: mocks.prefetch }));
 
 // The shell remembers attempted prefetches in module state, so every test uses its own session id.

@@ -28,7 +28,7 @@ Forbidden ports (`5432`, `8080`, `5193`, `18080-18082`, `55439-55443`) are never
 Run the automated end-to-end auth/authz + browser journey:
 
 ```bash
-bash scripts/schema-qa.sh node frontend/scripts/test-new-schema-auth.mjs
+bash scripts/schema-qa.sh node frontend/scripts/schema-qa/test-new-schema-auth.mjs
 ```
 
 Or run the disposable stack interactively:

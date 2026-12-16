@@ -14,7 +14,7 @@ const m = vi.hoisted(() => ({
     students: vi.fn(),
     printPrepared: vi.fn(),
 }));
-vi.mock("../../../../app/AuthContext", () => ({ useAuth: () => ({ capabilities: undefined, loading: false }) }));
+vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ capabilities: undefined, loading: false }) }));
 vi.mock("../../../../lib/serverApi", () => ({ fetchLessonPlan: m.fetchPlan }));
 vi.mock("../../../../workflows/swimming/print/lesson-plan/generateLessonPlanPdf", () => ({ generateLessonPlanPdf: m.single, generateCombinedLessonPlanPdf: m.combined }));
 vi.mock("../../../../workflows/swimming/print/attendance/buildSkillMarkingDocument", () => ({ buildCombinedSkillMarkingDocument: m.marking }));

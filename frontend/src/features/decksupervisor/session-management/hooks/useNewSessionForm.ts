@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import type { TeamRecord } from "../../../../app/useCurrentTeam";
-import type { CurrentTerm } from "../../../../app/useCurrentTerm";
+import type { TeamRecord } from "../../../../app/hooks/useCurrentTeam";
+import type { CurrentTerm } from "../../../../app/hooks/useCurrentTerm";
 import { createSession, fetchCsvAnalyze } from "../../../../lib/serverApi";
 import { loadSessions, saveSessions } from "../../../../lib/storage/sessionStorage";
 import type { ExtractedSession } from "../../../../types/app";

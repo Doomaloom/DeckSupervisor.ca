@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { isSupersededRead, loadMySessions, loadSharedSessionsToday } from "../../../../state/api/sessionsLoader";
-import { useSessionLoaderScope } from "../../../../state/api/sessionsScope";
+import { isSupersededRead, loadMySessions, loadSharedSessionsToday } from "../../../../state/api/sessions/sessionsLoader";
+import { useSessionLoaderScope } from "../../../../state/api/sessions/sessionsScope";
 import { loadSessions } from "../../../../lib/storage/sessionStorage";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import type { DbSessionEntry, SharedSessionEntry } from "../types";

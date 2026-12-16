@@ -10,7 +10,7 @@ Frozen output of the reviewed current print code, taken at `6d53d59` (after the 
 | `covers/` | `... covers` | 1 | 4 |
 | `marking-all/` | `... marking-all` | 7 | 8 |
 | `completed-all/` | `... completed-all` | 23 | 47 |
-| `lesson/` | `frontend/scripts/test-lesson-plan-pdf.mjs <dir>` | 8 | 22 |
+| `lesson/` | `frontend/scripts/browser-tests/test-lesson-plan-pdf.mjs <dir>` | 8 | 22 |
 
 `manifest.tsv` lists every page: target, file, page count, page number, page size in points and the sha256 of the page's 144 dpi PNG.
 

@@ -18,5 +18,5 @@ if declare -F qa_restart_results_backend >/dev/null; then
 fi
 (
  cd "$qa_website/frontend"
- node scripts/test-results-browser.mjs "$qa_evidence/tablet-evidence.json" "$qa_evidence/results-browser"
+ node scripts/browser-tests/test-results-browser.mjs "$qa_evidence/tablet-evidence.json" "$qa_evidence/results-browser"
 ) | tee "$qa_evidence/results-browser.log"

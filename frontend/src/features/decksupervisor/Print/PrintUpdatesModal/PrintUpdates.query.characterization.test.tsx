@@ -1,7 +1,7 @@
 // F4 characterization: pins how the print-update metadata READ behaves (requests, timing, screen state) for
 // loading, empty, error, 401, 403, a session change, sign-out and unmount with a read pending. These tests were
 // written against the hook BEFORE the read moved to RTK Query and must hold on both sides, except where a test
-// says "F4 changes this" (those were flipped in the migration commit and named in docs/swimming-rebuild/f4-pilot.md).
+// says "F4 changes this" (those were flipped in the migration commit and named in docs/swimming-rebuild/frontend/f4-pilot.md).
 // The wrapper supplies a ready store for the migrated hook; the original hook ignores it.
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";

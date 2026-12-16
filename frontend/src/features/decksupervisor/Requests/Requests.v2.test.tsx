@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type AccountCapabilities, fetchCsvAnalyze, requestAssignmentsV2Api, sessionMatchApi } from "../../../lib/serverApi";
-import { SWIMMING } from "../../../state/api/accountCapabilities";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import Requests from "./Requests.component";
 
 const CENTRE_ID = "00000000-0000-4000-8000-00000000c001";
@@ -24,7 +24,7 @@ const authState = vi.hoisted(() => ({
     },
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: () => authState,
 }));
 

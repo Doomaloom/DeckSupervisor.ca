@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountCapabilities } from "../../../lib/serverApi";
-import { SWIMMING } from "../../../state/api/accountCapabilities";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import FullTimerTools from "./FullTimerTools.component";
 import { parseSchematicMakerCsv } from "./FullTimerTools.logic";
 
@@ -24,10 +24,10 @@ const mocks = vi.hoisted(() => ({
     showAppNotice: vi.fn(),
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: () => mocks.auth,
 }));
-vi.mock("../../../app/useCurrentTeam", () => ({
+vi.mock("../../../app/hooks/useCurrentTeam", () => ({
     useCurrentTeam: () => ({
         teams: [{ id: "team-1", name: "Aquatics" }],
         currentTeamId: "",
@@ -36,7 +36,7 @@ vi.mock("../../../app/useCurrentTeam", () => ({
         setCurrentTeamId: mocks.setCurrentTeamId,
     }),
 }));
-vi.mock("../../../app/useCurrentTerm", async (importOriginal) => ({
+vi.mock("../../../app/hooks/useCurrentTerm", async (importOriginal) => ({
     ...await importOriginal<object>(),
     useCurrentTerm: () => ({
         currentTermKey: "",

@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { handoffsApi, sessionsApi } from "../../../lib/serverApi";
 import { MemoryKeyProvider } from "../../../platform/private-workspace";
 import { ControlledClock } from "../../../platform/private-workspace/testing/controlledClock";

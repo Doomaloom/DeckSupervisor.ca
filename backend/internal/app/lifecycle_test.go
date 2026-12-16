@@ -3,7 +3,7 @@ package app_test
 // Lifecycle facts of the current App, pinned as they are today. Where a fact is
 // an operational gap rather than a design choice it is marked
 // "current behaviour, operational change pending owner decision"; see
-// docs/swimming-rebuild/b2-operational-changes.md.
+// docs/swimming-rebuild/backend/b2-operational-changes.md.
 
 import (
 	"encoding/base64"

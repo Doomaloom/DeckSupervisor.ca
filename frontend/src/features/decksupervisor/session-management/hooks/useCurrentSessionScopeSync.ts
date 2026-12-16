@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { useDay } from "../../../../app/DayContext";
-import { useSessionStoreView } from "../../../../state/api/sessionsScope";
+import { useDay } from "../../../../app/providers/DayContext";
+import { useSessionStoreView } from "../../../../state/api/sessions/sessionsScope";
 import { clearCurrentSessionId, getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId, } from "../../../../lib/storage/sessionStorage";
 import { onStorageScopeChanged } from "../../../../lib/storage/storageScope";
 

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { type SessionRecord } from "../../../../app/useCurrentSession";
+import { type SessionRecord } from "../../../../app/hooks/useCurrentSession";
 import { ActionButton, Notice, PageShell, Select, Textarea, TextInput } from "../../../../general-components";
 import { panel } from "../DeviceExport.logic";
 import { useExportSessionLogic } from "./ExportSession.logic";

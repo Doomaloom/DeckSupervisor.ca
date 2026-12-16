@@ -70,7 +70,7 @@ Today [roster analysis](../../backend/internal/http/handlers/csv_analyze.go) com
 
 | Action | Data exchanged and behaviour to preserve |
 | --- | --- |
-| Count report cards | Replace [booked student rows](../../frontend/src/lib/api/reportCardSync.ts) with counts by instructor and session context. Apply saved schematic assignments, exclude the waitlist and block replacement if anyone lacks an instructor. Validate scope and counts together. An empty class and an incomplete assignment need different responses. |
+| Count report cards | Replace [booked student rows](../../frontend/src/lib/api/results/reportCardSync.ts) with counts by instructor and session context. Apply saved schematic assignments, exclude the waitlist and block replacement if anyone lacks an instructor. Validate scope and counts together. An empty class and an incomplete assignment need different responses. |
 | Queue print changes | Reproduce the [Go hash](../../backend/internal/services/rosterupdates/hash.go) locally. Send class metadata and a versioned hash. The first import sets a baseline. Later imports ignore row order, flag changed phone numbers and treat absent classes as empty. Confirming revision 2 must leave revision 3 queued. |
 | Save custom groups | The [current service](../../backend/internal/services/customrosters/service.go) matches names using a server-only secret. Keep that secret on the server. Propose session-specific enrolment IDs for group membership. Create groups from fresh imports. Flag duplicate names for review before associating an enrolment. |
 | Collaborate on a plan | Join both files locally. Share class references, moves and lane changes explicitly. Treat contact work as a separate permission. Require sign-in and explicit plan access to collaborate. A guest can plan locally in the open page. |
@@ -84,7 +84,7 @@ For each action, the API should [check access on every request](https://cheatshe
 
 The [current totals update](../../backend/internal/http/handlers/report_cards.go#L38) clears a group of rows by author, term label, weekday and Team before saving counts. The [unique index](../../archive/backend/supabase_tables.sql) adds instructor name. Neither includes the session ID.
 
-In an isolated PostgreSQL trial using the [repository fixtures](../../backend/tests/rls_bootstrap.sql), Saturday lessons at 09:00 and 13:00 were distinct sessions. The two counts below shared a term, author, Team and instructor.
+In an isolated PostgreSQL trial using the [repository fixtures](../../backend/tests/rls/rls_bootstrap.sql), Saturday lessons at 09:00 and 13:00 were distinct sessions. The two counts below shared a term, author, Team and instructor.
 
 | Trial | Morning | Afternoon | Independent totals |
 | --- | --- | --- | --- |

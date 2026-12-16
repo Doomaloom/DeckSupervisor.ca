@@ -8,7 +8,7 @@ import {session,classes,students} from '../../../../test/deviceExportFixtures';
 import {installLocalStorage} from '../../../../test/storage';
 import {setStorageScope} from '../../../../lib/storage/storageScope';
 const mocks=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),classes:vi.fn()}));
-vi.mock('../../../../lib/api/results',()=>({fetchResultRegistry:mocks.get,putResultRegistry:mocks.put,fetchResultClasses:mocks.classes}));
+vi.mock('../../../../lib/api/results/results',()=>({fetchResultRegistry:mocks.get,putResultRegistry:mocks.put,fetchResultClasses:mocks.classes}));
 beforeEach(()=>{
     clearExportRegistries();
 vi.stubGlobal('crypto',webcrypto);installLocalStorage();localStorage.clear();setStorageScope('registry-tests');mocks.get.mockReset().mockResolvedValue(null);mocks.put.mockReset().mockResolvedValue({});mocks.classes.mockResolvedValue({classes:buildCourses(session,classes,students).map((c,index)=>({id:`class-${index}`,code:c.code,instructorId:'instructor-id'}))});});

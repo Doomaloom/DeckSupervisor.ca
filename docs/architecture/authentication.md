@@ -56,7 +56,7 @@ Test all four roles without MFA enrolment. Verify that recovery preserves curren
 
 ## Who can work a shift
 
-Today [React](../../frontend/src/app/AuthContext.tsx) exposes both workflows to both account types. [Database policies](../../archive/backend/supabase_instructor.sql) check session editing rights or active instructor links for class reads.
+Today [React](../../frontend/src/app/providers/AuthContext.tsx) exposes both workflows to both account types. [Database policies](../../archive/backend/supabase_instructor.sql) check session editing rights or active instructor links for class reads.
 
 Under [D13 and D14](decisions.md#q2-permissions-and-coverage), a central administrator designates programmers. Programmers can mark part-time staff as supervisors. Programs can add roles as they grow. Camps may need a different structure.
 

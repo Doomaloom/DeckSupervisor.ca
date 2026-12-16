@@ -16,11 +16,11 @@ const state = vi.hoisted(() => ({
     access: { mode: "owner" },
     session: { session_season: "Fall", session_year: 2026, start_date: "2026-09-14", team_id: "team-1" } as unknown,
 }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ accountType: state.accountType, isGuest: state.isGuest, user: state.user }) }));
-vi.mock("../../../app/DayContext", () => ({ useDay: () => ({ selectedDay: "Th" }) }));
-vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ access: state.access, session: state.session, sessionId: state.sessionId }) }));
-vi.mock("../../../app/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: state.teamId, currentTeam: { name: "Aquatics" } }) }));
-vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: state.term }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ accountType: state.accountType, isGuest: state.isGuest, user: state.user }) }));
+vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: "Th" }) }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: () => ({ access: state.access, session: state.session, sessionId: state.sessionId }) }));
+vi.mock("../../../app/hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: state.teamId, currentTeam: { name: "Aquatics" } }) }));
+vi.mock("../../../app/hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: state.term }) }));
 
 const TOTALS_PATH = "/api/report-cards/totals?session=Fall+2026&teamId=team-1";
 const SESSION = "sess-1";

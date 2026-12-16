@@ -1,4 +1,4 @@
--- t05_40 results outcomes port (M5-5): lines 672-739 of backend/tests/rls_results_sync.sql, the
+-- t05_40 results outcomes port (M5-5): lines 672-739 of backend/tests/rls/rls_results_sync.sql, the
 -- completion overrides (kind 'outcome'). Website only: a device token can neither write an outcome
 -- nor ever receive one (records, conflicts or history). The old "outcomes migration is a no-op over
 -- the canonical file" checks have no counterpart (one definition in 0310/0320); see t05_10.

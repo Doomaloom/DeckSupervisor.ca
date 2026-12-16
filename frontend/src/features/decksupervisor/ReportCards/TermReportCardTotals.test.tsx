@@ -2,9 +2,9 @@ import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { TermReportCardTotals } from './TermReportCardTotals';
 const api = vi.hoisted(() => ({ current: vi.fn(), request: vi.fn() }));
-vi.mock('../../../app/AuthContext', () => ({ useAuth: () => ({ capabilities: { roles: [{ role: 'programmer' }] } }) }));
+vi.mock('../../../app/providers/AuthContext', () => ({ useAuth: () => ({ capabilities: { roles: [{ role: 'programmer' }] } }) }));
 vi.mock('../../../lib/serverApi', () => ({ sessionsApi: { current: api.current } }));
-vi.mock('../../../lib/api/results', () => ({ resultRequest: api.request }));
+vi.mock('../../../lib/api/results/results', () => ({ resultRequest: api.request }));
 it('shows the centre and term total across sessions', async () => {
     api.current.mockResolvedValue({ session: { program_id: 'program', centre_id: 'centre', season: 'Winter', year: 2040 } });
     api.request.mockResolvedValue({ totals: [

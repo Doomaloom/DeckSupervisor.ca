@@ -5,7 +5,7 @@ const api = vi.hoisted(() => ({
     fetchLessonPlan: vi.fn().mockResolvedValue({ plan: null }),
     saveLessonPlan: vi.fn(),
 }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ capabilities: undefined, loading: false }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ capabilities: undefined, loading: false }) }));
 vi.mock("../../../lib/serverApi", () => api);
 it("missing saved plans have no print controls and cause no writes", async () => {
     render(

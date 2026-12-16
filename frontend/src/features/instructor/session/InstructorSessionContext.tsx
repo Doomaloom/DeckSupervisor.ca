@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState, } from "react";
 import { useLocation } from "react-router-dom";
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 import { type InstructorClass, type InstructorSession, } from "../../../lib/serverApi";
 import { isIgnorableRead, useInstructorReads } from "./useInstructorReads";
 

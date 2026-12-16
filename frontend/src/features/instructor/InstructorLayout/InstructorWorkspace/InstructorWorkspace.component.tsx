@@ -1,7 +1,7 @@
 import { ArrowDownTrayIcon, ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
 import { type ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { usePrivateWorkspace } from "../../../../app/PrivateWorkspaceContext";
+import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { ContextualHelp } from "../../../../shared/tutorials/ContextualHelp";
 import { Card, PageShell } from "../../../../general-components";
 import { sessionLabel } from "../../session/useInstructorClasses";

@@ -30,7 +30,7 @@ Inputs: the supplied mixed normal/mini-session CSV and `frontend/test-fixtures/c
 
 **Evidence:** [Normal session failure](evidence/guest-normal-created.png), [mini-session failure](evidence/guest-mini-failed.png), [duplicate sessions](evidence/guest-duplicate-sessions.png).
 
-**Code pointer / repair direction:** `backend/internal/http/router.go:66` does not register `/api/process-csv`, although its handler still exists and `frontend/src/lib/api.ts:43` calls it. `frontend/src/app/CsvImportFlowContext.tsx:302` creates the session before processing succeeds. Restore a supported import path and make failed import/retry behavior avoid orphaned sessions.
+**Code pointer / repair direction:** `backend/internal/http/router.go:66` does not register `/api/process-csv`, although its handler still exists and `frontend/src/lib/api.ts:43` calls it. `frontend/src/app/csv-import/CsvImportFlowContext.tsx:302` creates the session before processing succeeds. Restore a supported import path and make failed import/retry behavior avoid orphaned sessions.
 
 ### QA-03 — High: bulk attendance can ignore a saved class-level change
 

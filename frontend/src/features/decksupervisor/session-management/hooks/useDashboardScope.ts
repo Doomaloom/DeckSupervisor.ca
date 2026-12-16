@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import type { TeamRecord } from "../../../../app/useCurrentTeam";
-import type { CurrentTerm } from "../../../../app/useCurrentTerm";
-import { createTermKey } from "../../../../app/useCurrentTerm";
-import { isSupersededRead, loadTeamSessions as readTeamSessions } from "../../../../state/api/sessionsLoader";
-import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
+import type { TeamRecord } from "../../../../app/hooks/useCurrentTeam";
+import type { CurrentTerm } from "../../../../app/hooks/useCurrentTerm";
+import { createTermKey } from "../../../../app/hooks/useCurrentTerm";
+import { isSupersededRead, loadTeamSessions as readTeamSessions } from "../../../../state/api/sessions/sessionsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessions/sessionsScope";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import { SESSION_SEASON_OPTIONS, type TeamTermSessionRow } from "../types";
 import { buildFullTimeSessionTerms, buildFullTimeTermYears, filterTermsForYear, findDefaultTermForYear, } from "../utils/sessionCollections";

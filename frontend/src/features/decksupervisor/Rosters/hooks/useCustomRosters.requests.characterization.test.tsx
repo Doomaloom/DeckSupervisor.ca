@@ -9,7 +9,7 @@ import type { CustomRoster, Student } from "../../../../types/app";
 import { useCustomRosters } from "./useCustomRosters";
 
 const auth = vi.hoisted(() => ({ user: { id: "user-1" } as { id: string } | null }));
-vi.mock("../../../../app/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
+vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
 const notices = vi.hoisted(() => ({ show: vi.fn() }));
 vi.mock("../../../../lib/browser/appNotice", () => ({ showAppNotice: notices.show }));
 

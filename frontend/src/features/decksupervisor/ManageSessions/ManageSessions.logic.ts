@@ -1,4 +1,4 @@
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
 import { useCurrentSessionScopeSync } from "../session-management/hooks/useCurrentSessionScopeSync";
 

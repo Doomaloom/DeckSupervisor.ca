@@ -108,8 +108,8 @@ if (( with_gates )); then
  else
   mkdir -p "$repo/tmp"
   for stack in candidate legacy; do
-   gate browser "$stack" bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-browser.mjs "tmp/backend-qa/instructor"
-   gate links "$stack" env QA_OUTPUT_DIR="$repo/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-links.mjs
+   gate browser "$stack" bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-browser.mjs "tmp/backend-qa/instructor"
+   gate links "$stack" env QA_OUTPUT_DIR="$repo/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-links.mjs
    gate tablet-roundtrip "$stack" bash scripts/instructor-qa.sh bash scripts/test-results-roundtrip.sh
   done
  fi

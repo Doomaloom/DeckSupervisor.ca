@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useCurrentSession } from "../../../../app/useCurrentSession";
+import { useCurrentSession } from "../../../../app/hooks/useCurrentSession";
 import { showAppNotice } from "../../../../lib/browser/appNotice";
 import { getExtractedClassesForSession, onExtractedClassesBySessionUpdated, } from "../../../../lib/storage/extractedClassesStorage";
 import { invalidateCachedSchematicPdfs } from "../../../../lib/cache/printPdfCache";
 import { upsertSchematic } from "../../../../lib/serverApi";
-import { isSupersededRead } from "../../../../state/api/sessionsLoader";
-import { loadSchematic } from "../../../../state/api/schematicsLoader";
-import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
+import { isSupersededRead } from "../../../../state/api/sessions/sessionsLoader";
+import { loadSchematic } from "../../../../state/api/planning/schematicsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessions/sessionsScope";
 import { getScheduleForDay, getStudentsForDay, onStudentsUpdated, setInstructorCoursesForDay, setInstructorsForDay, setScheduleForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import { SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../../shared/schedule/constants";
 import { buildTimeLabels } from "../../../../shared/schedule/time";

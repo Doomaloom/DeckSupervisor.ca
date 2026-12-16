@@ -1,8 +1,8 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ReactReduxContext } from "react-redux";
-import { useAuth } from "../../../../app/AuthContext";
+import { useAuth } from "../../../../app/providers/AuthContext";
 import { showAppNotice } from "../../../../lib/browser/appNotice";
-import { deleteCustomRoster, saveCustomRoster } from "../../../../lib/api/customRosters";
+import { deleteCustomRoster, saveCustomRoster } from "../../../../lib/api/rosters/customRosters";
 import {
     customRostersV2Api,
     type CustomRosterGroupV2,
@@ -19,7 +19,7 @@ import {
     isSupersededCustomRosterRead,
     loadCustomRosters,
     selectCustomRosterGate,
-} from "../../../../state/api/customRosters";
+} from "../../../../state/api/rosters/customRosters";
 import type { RootState } from "../../../../state/types";
 import type { CustomRoster, Student } from "../../../../types/app";
 import type { V2CustomRoster, V2RosterStudent } from "../types";

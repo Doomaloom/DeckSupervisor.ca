@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
-import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 
 import {
     createRequestAssignment,
@@ -16,13 +16,13 @@ import {
 
 import { parseRosterCsvLocal, matchLocalCsvToSessions } from "../../../shared/csv/csvUtils";
 
-import { managesSwimming, SWIMMING } from "../../../state/api/accountCapabilities";
+import { managesSwimming, SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 
-import { invalidateAssignments, loadRequestAssignments } from "../../../state/api/rosterEditsAssignments";
+import { invalidateAssignments, loadRequestAssignments } from "../../../state/api/rosters/rosterEditsAssignments";
 
-import { isSupersededRead } from "../../../state/api/sessionsLoader";
+import { isSupersededRead } from "../../../state/api/sessions/sessionsLoader";
 
-import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessions/sessionsScope";
 
 import type { RequestAssignment } from "../../../types/app";
 

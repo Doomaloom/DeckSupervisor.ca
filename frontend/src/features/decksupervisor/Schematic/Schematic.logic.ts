@@ -2,15 +2,15 @@ import React from "react";
 
 import { useBlocker } from "react-router-dom";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
-import { useDay } from "../../../app/DayContext";
+import { useDay } from "../../../app/providers/DayContext";
 
-import { useCurrentSession } from "../../../app/useCurrentSession";
+import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
-import { useCurrentTeam } from "../../../app/useCurrentTeam";
+import { useCurrentTeam } from "../../../app/hooks/useCurrentTeam";
 
-import { useCurrentTerm } from "../../../app/useCurrentTerm";
+import { useCurrentTerm } from "../../../app/hooks/useCurrentTerm";
 
 import { formatMiniSessionTitle } from "../../../shared/session/sessionLabels";
 

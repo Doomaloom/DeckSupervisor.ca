@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
     setCurrentTeamId: vi.fn(),
     clearCurrentTeamId: vi.fn(),
 }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => mocks.auth }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => mocks.auth }));
 vi.mock("../../../lib/serverApi", () => mocks);
 vi.mock("../../../lib/storage/teamStorage", () => ({
     setCurrentTeamId: mocks.setCurrentTeamId,

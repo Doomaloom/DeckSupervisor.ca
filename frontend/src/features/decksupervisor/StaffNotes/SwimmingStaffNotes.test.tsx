@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => ({
     removeSubmission: vi.fn(),
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: mocks.useAuth,
 }));
 

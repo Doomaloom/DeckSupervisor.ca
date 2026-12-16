@@ -1,4 +1,4 @@
-import type { ResultRegistry } from '../../../../lib/api/results';
+import type { ResultRegistry } from '../../../../lib/api/results/results';
 import type { PrivateStudent } from '../../../../shared/rosters/privateRoster';
 import { parseDates, startTime } from './exportPackage';
 

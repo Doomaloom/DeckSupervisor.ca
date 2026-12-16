@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
     fetchInstructorSessions: vi.fn(),
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: mocks.useAuth,
 }));
 

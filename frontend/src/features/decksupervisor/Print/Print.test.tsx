@@ -2,10 +2,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import Print from "./Print.component";
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ profile: null, isGuest: true }) }));
-vi.mock("../../../app/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
-vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ session: null }) }));
-vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ profile: null, isGuest: true }) }));
+vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: () => ({ session: null }) }));
+vi.mock("../../../app/hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("./hooks/useSessionInstructors", () => ({ useSessionInstructors: () => [] }));
 vi.mock("../Schematic/hooks/useSchematicSchedule", () => ({ useSchematicSchedule: () => ({ columns: [], instructors: [], instructorIds: [], timeLabels: [], scheduleStartMinutes: 0 }) }));
 it("opens day-one options, changes cover settings, and closes the dialog", async () => {

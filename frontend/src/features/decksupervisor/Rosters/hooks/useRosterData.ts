@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAuth } from "../../../../app/AuthContext";
-import { usePrivateWorkspace } from "../../../../app/PrivateWorkspaceContext";
-import { applyPersistedLevelEdits, hashStudentNames } from "../../../../lib/api/rosterEdits";
+import { useAuth } from "../../../../app/providers/AuthContext";
+import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
+import { applyPersistedLevelEdits, hashStudentNames } from "../../../../lib/api/rosters/rosterEdits";
 import { rosterEditsV2Api, sessionsApi, type SwimmingSessionAccess } from "../../../../lib/serverApi";
-import { loadRosterEdits } from "../../../../state/api/rosterEdits";
-import { isSupersededRead } from "../../../../state/api/sessionsLoader";
-import { loadSchematic as readSchematic } from "../../../../state/api/schematicsLoader";
-import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
+import { loadRosterEdits } from "../../../../state/api/rosters/rosterEdits";
+import { isSupersededRead } from "../../../../state/api/sessions/sessionsLoader";
+import { loadSchematic as readSchematic } from "../../../../state/api/planning/schematicsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessions/sessionsScope";
 import {
     getInstructorsForDay,
     getStudentsForDay,

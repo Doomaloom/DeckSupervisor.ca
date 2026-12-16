@@ -6,7 +6,7 @@ import Account from "./Account.component";
 const mocks = vi.hoisted(() => ({ completeProfile: vi.fn(), fetchAccountData: vi.fn(), acceptTeamInvite: vi.fn(), declineTeamInvite: vi.fn(), isGuest: false, user: { id: "staff" } as {
         id: string;
     } | null, profile: { first_name: "Alex", last_name: "River", location: "Pool" } }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => mocks }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => mocks }));
 vi.mock("../../../lib/serverApi", () => mocks);
 beforeEach(() => { mocks.isGuest = false; mocks.user = { id: "staff" }; mocks.fetchAccountData.mockReset().mockResolvedValue({ invites: [], memberships: [] }); mocks.completeProfile.mockReset().mockResolvedValue(true); mocks.acceptTeamInvite.mockReset().mockResolvedValue(undefined); });
 function setup() { render(<MemoryRouter><Account /></MemoryRouter>); }

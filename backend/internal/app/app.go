@@ -95,7 +95,7 @@ func New(cfg config.Source, deps Deps) (*App, error) {
 
 // Metrics returns a snapshot of this App's request metrics (route template,
 // never request path). Nothing serves it over HTTP; see
-// docs/swimming-rebuild/b2-lifecycle-and-metrics.md for the exposure options.
+// docs/swimming-rebuild/backend/b2-lifecycle-and-metrics.md for the exposure options.
 func (a *App) Metrics() requestmetrics.Snapshot { return a.metrics.Snapshot() }
 
 // Handler is the complete production handler: metrics, CORS, router, static

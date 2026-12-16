@@ -5,9 +5,9 @@ import {
     createTeam, createTeamInvite, lookupTeamAccount, removeTeamMember, revokeTeamInvite, updateTeam,
     type SwimmingTeam, type TeamCentre, type TeamLookup,
 } from "../../../lib/serverApi";
-import { invalidateAccountData } from "../../../state/api/account";
-import { SWIMMING } from "../../../state/api/accountCapabilities";
-import { invalidateTeams, readMemberTeams, readOwnedTeams, readTeamDetails, readTeamMembers } from "../../../state/api/teams";
+import { invalidateAccountData } from "../../../state/api/accounts/account";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
+import { invalidateTeams, readMemberTeams, readOwnedTeams, readTeamDetails, readTeamMembers } from "../../../state/api/staffing/teams";
 
 type Props = { userId: string; canManage: boolean };
 type Member = { account_id: string; first_name: string | null; last_name: string | null };

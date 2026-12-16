@@ -63,7 +63,7 @@ Suggested file split inside each block (the owner may merge or split; numbers st
 
 Schemas: `public` (tables and RPCs), `app_private` (predicates, audit writer, ledger; `usage` granted to `authenticated` and `service_role` because policies call into it; never exposed as an API schema, Q16), `auth` (stub, never created by a migration).
 
-The stub (M5-1 `backend/tests/schema/bootstrap_auth.sql`, extending `backend/tests/rls_bootstrap.sql:1-17`) must provide exactly this surface; migrations and tests rely on nothing more:
+The stub (M5-1 `backend/tests/schema/bootstrap_auth.sql`, extending `backend/tests/rls/rls_bootstrap.sql:1-17`) must provide exactly this surface; migrations and tests rely on nothing more:
 
 | Object | Definition |
 | --- | --- |

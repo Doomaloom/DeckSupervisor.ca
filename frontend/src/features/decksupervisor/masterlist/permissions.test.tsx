@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { AccountCapabilities } from "../../../lib/serverApi";
-import { SWIMMING } from "../../../state/api/accountCapabilities";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import MasterlistLayoutControls from "./MasterlistLayoutControls/MasterlistLayoutControls.component";
 import {
     canIncludeMasterlistContactColumns,

@@ -1,5 +1,5 @@
-import type { TeamRecord } from "../../../../app/useCurrentTeam";
-import type { CurrentTerm } from "../../../../app/useCurrentTerm";
+import type { TeamRecord } from "../../../../app/hooks/useCurrentTeam";
+import type { CurrentTerm } from "../../../../app/hooks/useCurrentTerm";
 import type { SessionTermOption } from "../types";
 
 type FullTimeScopePanelProps = {

@@ -22,11 +22,11 @@ import NotFoundPage from "../shared/pages/NotFound/NotFound.component";
 import SignInPage from "../shared/pages/SignIn/SignIn.component";
 import AccountPage from "../shared/pages/Account/Account.component";
 import Staff from "../features/decksupervisor/Staff/Staff";
-import { canManageStaff, managesSwimming } from "../state/api/accountCapabilities";
+import { canManageStaff, managesSwimming } from "../state/api/accounts/accountCapabilities";
 import TeamPage from "../features/decksupervisor/Team/Team.component";
 import SessionPlanningPage from "../features/decksupervisor/SessionPlanning/SessionPlanning.component";
 import CoveragePage from "../features/coverage/CoveragePage";
-import { useAuth } from "./AuthContext";
+import { useAuth } from "./providers/AuthContext";
 
 function RequireFullTime({
     children,

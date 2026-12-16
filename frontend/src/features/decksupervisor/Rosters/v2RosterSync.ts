@@ -8,7 +8,7 @@ import {
     type PrintBaselineClassV2,
     sanitizePrintClassDetails,
 } from "../../../lib/serverApi";
-import type { PrivateWorkspaceContextValue } from "../../../app/PrivateWorkspaceContext";
+import type { PrivateWorkspaceContextValue } from "../../../app/providers/PrivateWorkspaceContext";
 import type { RecordHandle } from "../../../platform/private-workspace";
 import {
     computeClassRosterHash,

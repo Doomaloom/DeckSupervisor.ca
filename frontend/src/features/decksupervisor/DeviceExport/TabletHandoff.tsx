@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { usePrivateWorkspace } from '../../../app/PrivateWorkspaceContext';
+import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
 import { handoffsApi, sessionsApi } from '../../../lib/serverApi';
 import type { buildPrivatePackage } from './services/buildPrivatePackage';
 

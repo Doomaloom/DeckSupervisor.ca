@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { useAuth } from "../../../app/AuthContext";
-import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { useAuth } from "../../../app/providers/AuthContext";
+import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 
-import { managesSwimming } from "../../../state/api/accountCapabilities";
+import { managesSwimming } from "../../../state/api/accounts/accountCapabilities";
 
 import type { PlannerCallRecordUpdate, PlannerCallStatus, PlannerClass, PlannerClassStatus, PlannerDataset, PlannerParticipant, PlannerParticipantCallRecord, PlannerShareSession } from "../../../types/planner";
 

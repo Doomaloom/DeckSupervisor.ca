@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useAuth } from "../../app/AuthContext";
+import { useAuth } from "../../app/providers/AuthContext";
 import {
     ActionButton,
     Card,
@@ -35,7 +35,7 @@ import {
     managesSwimming,
     SWIMMING,
     type WorkflowCapabilities,
-} from "../../state/api/accountCapabilities";
+} from "../../state/api/accounts/accountCapabilities";
 
 export type CoveragePageProps = {
     userId?: string;

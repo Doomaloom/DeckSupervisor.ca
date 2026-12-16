@@ -4,8 +4,8 @@ import TeamOwnerView from "./TeamOwnerView.component";
 
 import TeamSignInPrompt from "./TeamSignInPrompt.component";
 import { useTeamLogic } from "./Team.logic";
-import { useAuth } from "../../../app/AuthContext";
-import { managesSwimming } from "../../../state/api/accountCapabilities";
+import { useAuth } from "../../../app/providers/AuthContext";
+import { managesSwimming } from "../../../state/api/accounts/accountCapabilities";
 import SwimmingTeams from "./SwimmingTeams";
 
 function TeamPage() {

@@ -4,15 +4,15 @@ import { skipToken } from "@reduxjs/toolkit/query";
 
 import { fetchRosterPrintUpdates, resolveRosterPrintUpdates } from "../../../../lib/serverApi";
 
-import { loadUploadedPrintRosters } from "../../../../lib/api/rosterPrintUpdates";
+import { loadUploadedPrintRosters } from "../../../../lib/api/rosters/rosterPrintUpdates";
 
-import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosterPrintUpdates";
+import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosters/rosterPrintUpdates";
 
 import { openAttendancePrintWindow } from "../../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 
 import { buildUpdatePrintItems } from "../services/updatePrintRosters";
 
-import { printUpdateFailureText, printUpdateKey, printUpdatesApi, retainPrintUpdateFailureText, selectPrintUpdateArg } from "../../../../state/api/printUpdates";
+import { printUpdateFailureText, printUpdateKey, printUpdatesApi, retainPrintUpdateFailureText, selectPrintUpdateArg } from "../../../../state/api/rosters/printUpdates";
 
 import { useAppSelector } from "../../../../state/hooks";
 
@@ -42,7 +42,7 @@ export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, on
     const controlsDisabled = busy || printedRows !== null;
 
     // The read. A signed-in user with a representable session id reads through the RTK Query endpoint
-    // (state/api/printUpdates.ts); an id the store cannot represent keeps the original read (the facade).
+    // (state/api/rosters/printUpdates.ts); an id the store cannot represent keeps the original read (the facade).
     // Both feed the same local state below. Reverting the pilot means deleting the first branch.
     // The original read also serves a view the store can never agree with: signed in, selections read, and the
     // store holds no usable session (none, or one it cannot represent). A store that names a DIFFERENT session

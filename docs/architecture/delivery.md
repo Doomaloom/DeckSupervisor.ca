@@ -6,7 +6,7 @@ A structural refactor must leave a swimming class and its marks intact. The prop
 
 The [original frontend plan](../frontend-refactor/frontend-refactor-and-redux-plan-2026-12.md) and [original backend plan](../backend-rewrite/backend-rewrite-plan-2026-12.md) surveyed `3d5b80f`. They assumed Redux Toolkit and Laravel Go respectively. Both relied on preserving the current API and running separately.
 
-The [revised frontend plan](../frontend-refactor/frontend-refactor-and-redux-plan-2026-12-revised.md) and [revised backend plan](../backend-rewrite/backend-rewrite-plan-2026-12-revised.md) use `b0e5772`. Keep their test repairs, small changes and comparisons against an unchanged counterpart. Use the [selected stack](decisions.md#q5-backend-and-delivery) and the updated branch sequence when an older proposal differs. The only change through `69061f9` adds a [bulk option for partly marked skills](../../frontend/src/features/results/MarkReportCardModal.test.tsx) and its implementation. Include it in the next baseline.
+The [revised frontend plan](../frontend-refactor/frontend-refactor-and-redux-plan-2026-12-revised.md) and [revised backend plan](../backend-rewrite/backend-rewrite-plan-2026-12-revised.md) use `b0e5772`. Keep their test repairs, small changes and comparisons against an unchanged counterpart. Use the [selected stack](decisions.md#q5-backend-and-delivery) and the updated branch sequence when an older proposal differs. The only change through `69061f9` adds a [bulk option for partly marked skills](../../frontend/src/features/results/modals/MarkReportCardModal.test.tsx) and its implementation. Include it in the next baseline.
 
 ## Implementation sequence
 
@@ -18,7 +18,7 @@ Use F0 and B0–B1 from the revised plans. Pin the website, tablet and tools. Re
 
 ### 2. Isolate immediate privacy fixes
 
-The [import flow](../../frontend/src/app/CsvImportFlowContext.tsx) logs filenames and student details. Remove that output in an isolated change. Exercise successful and failed imports with synthetic data, inspect diagnostics and confirm the same classes load. Use the corrected build for subsequent comparisons. Production logs, retention and database settings remain unverified.
+The [import flow](../../frontend/src/app/csv-import/CsvImportFlowContext.tsx) logs filenames and student details. Remove that output in an isolated change. Exercise successful and failed imports with synthetic data, inspect diagnostics and confirm the same classes load. Use the corrected build for subsequent comparisons. Production logs, retention and database settings remain unverified.
 
 ### 3. Check structural changes against the reference
 
@@ -82,7 +82,7 @@ The review compared both sides visually and counted words and numbers per page w
 
 ### Before changing print code or tests
 
-1. Have a reviewer verify the branch's unchanged output against this record before editing print code, styles, mappings, browser assertions or the comparator. Use the [render script](../../frontend/scripts/run-attendance-html-visual.mjs), keep two fresh runs separate and inspect both sides at readable scale. Record the revision, tools, hashes, reviewer, differences and disposition per fixture. Investigate discrepancies from this review first. Keep independent work moving.
+1. Have a reviewer verify the branch's unchanged output against this record before editing print code, styles, mappings, browser assertions or the comparator. Use the [render script](../../frontend/scripts/browser-tests/run-attendance-html-visual.mjs), keep two fresh runs separate and inspect both sides at readable scale. Record the revision, tools, hashes, reviewer, differences and disposition per fixture. Investigate discrepancies from this review first. Keep independent work moving.
 2. For the 22 standard templates check the full grid, all day labels, rotated headers, instructions, writing space and edges. Once verified, use the current layout as the comparison target. No historical restoration is requested. Preserve the [original comparison](../../scripts/pdf-parity/compare-pdfs.sh) as separate evidence. Do not weaken its thresholds, replace its files or label its failures a pass.
 3. For [Splash Private](../../frontend/src/workflows/swimming/print/attendance/templates/SplashPrivate.html), reproduce the split in a failing test. Check the [front and back boundary](../../frontend/src/workflows/swimming/print/attendance/templateDom.ts) and [print styles](../../frontend/src/workflows/swimming/print/attendance/attendanceCompatibility.css). Require exactly two landscape Letter pages. The front holds the roster grid. All skill headings and complete lines must fit legibly on the back, once each, in the intended order. Compare with the template text and inspect the actual raster, including the first lines and the rightmost column. Do not bless either broken page as the new reference.
 4. Review the correction separately, rerender twice and require identical results. Recheck all 22 unaffected templates, paired and odd jobs, and instructor covers. Freeze the corrected private pair only after it passes. Any new unexplained difference blocks the affected work.

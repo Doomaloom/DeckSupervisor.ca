@@ -32,7 +32,7 @@ const mocks = vi.hoisted(() => {
     };
 });
 
-vi.mock("../../../../app/useCurrentSession", () => ({
+vi.mock("../../../../app/hooks/useCurrentSession", () => ({
     useCurrentSession: () => mocks.current,
 }));
 vi.mock("../utils/courses", () => ({ buildCourses: () => mocks.courses }));

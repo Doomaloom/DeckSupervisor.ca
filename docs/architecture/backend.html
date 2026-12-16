@@ -132,7 +132,7 @@
 <tbody>
 <tr>
 <td data-label="Action">Count report cards</td>
-<td data-label="Data exchanged and behaviour to preserve">Replace <a href="../../frontend/src/lib/api/reportCardSync.ts">booked student rows</a> with counts by instructor and session context. Apply saved schematic assignments, exclude the waitlist and block replacement if anyone lacks an instructor. Validate scope and counts together. An empty class and an incomplete assignment need different responses.</td>
+<td data-label="Data exchanged and behaviour to preserve">Replace <a href="../../frontend/src/lib/api/results/reportCardSync.ts">booked student rows</a> with counts by instructor and session context. Apply saved schematic assignments, exclude the waitlist and block replacement if anyone lacks an instructor. Validate scope and counts together. An empty class and an incomplete assignment need different responses.</td>
 </tr>
 <tr>
 <td data-label="Action">Queue print changes</td>
@@ -156,7 +156,7 @@
 <h2 id="proposed-access-and-recovery-checks">Proposed access and recovery checks<a class="anchor" href="#proposed-access-and-recovery-checks" aria-label="Link to Proposed access and recovery checks">#</a></h2>
 <h3 id="two-sessions-on-the-same-weekday">Two sessions on the same weekday<a class="anchor" href="#two-sessions-on-the-same-weekday" aria-label="Link to Two sessions on the same weekday">#</a></h3>
 <p>The <a href="../../backend/internal/http/handlers/report_cards.go#L38">current totals update</a> clears a group of rows by author, term label, weekday and Team before saving counts. The <a href="../../archive/backend/supabase_tables.sql">unique index</a> adds instructor name. Neither includes the session ID.</p>
-<p>In an isolated PostgreSQL trial using the <a href="../../backend/tests/rls_bootstrap.sql">repository fixtures</a>, Saturday lessons at 09:00 and 13:00 were distinct sessions. The two counts below shared a term, author, Team and instructor.</p>
+<p>In an isolated PostgreSQL trial using the <a href="../../backend/tests/rls/rls_bootstrap.sql">repository fixtures</a>, Saturday lessons at 09:00 and 13:00 were distinct sessions. The two counts below shared a term, author, Team and instructor.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>

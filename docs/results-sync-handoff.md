@@ -104,7 +104,7 @@ Website:
 - `archive/backend/supabase_results_sync.sql`: additive/repeatable schema, scoped RPCs,
   identity registry, grant hashes, revisions, conflict handling, timing validation.
 - `backend/internal/http/handlers/results_sync.go`: results HTTP interfaces.
-- `backend/tests/rls_results_sync.sql`: authorization, privacy, idempotency,
+- `backend/tests/rls/rls_results_sync.sql`: authorization, privacy, idempotency,
   historical corrections, conflicts, revocation, and expiry regressions.
 - `frontend/src/features/results/`: results UI, local identity resolution,
   progress model, and generated criterion labels.
@@ -113,7 +113,7 @@ Website:
 - `frontend/src/shared/attendance-print/`: existing print pipeline plus completed
   inputs, mapping, validation, and tests.
 - `scripts/instructor-qa.sh`, `scripts/test-results-roundtrip.sh`, and
-  `frontend/scripts/test-results-browser.mjs`: disposable real-stack acceptance.
+  `frontend/scripts/browser-tests/test-results-browser.mjs`: disposable real-stack acceptance.
 
 Tablet:
 

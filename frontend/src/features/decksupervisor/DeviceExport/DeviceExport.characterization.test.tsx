@@ -27,8 +27,8 @@ const mocks = vi.hoisted(() => ({
     closeShare: vi.fn(),
 }));
 
-vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: mocks.current }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ isGuest: mocks.isGuest, legacyAccount: true, user: mocks.isGuest ? null : { id: "user-1" } }) }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: mocks.current }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ isGuest: mocks.isGuest, legacyAccount: true, user: mocks.isGuest ? null : { id: "user-1" } }) }));
 vi.mock("./services/loadExportCourses", () => ({ loadExportCourses: vi.fn() }));
 vi.mock("./services/exportStorage", async (orig) => ({
     ...await orig<typeof import("./services/exportStorage")>(),

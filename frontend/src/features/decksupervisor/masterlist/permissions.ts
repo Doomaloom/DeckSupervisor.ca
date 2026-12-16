@@ -3,7 +3,7 @@ import {
     managesSwimming,
     SWIMMING,
     type WorkflowCapabilities,
-} from "../../../state/api/accountCapabilities";
+} from "../../../state/api/accounts/accountCapabilities";
 
 export type MasterlistPrintScope = "full" | "class_sheets_no_contact" | "none";
 

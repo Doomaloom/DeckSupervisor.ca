@@ -10,7 +10,7 @@ const auth = vi.hoisted(() => ({
     workflowCapabilities: { instructor: true, supervisor: true },
     signOut: vi.fn(),
 }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => auth }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => auth }));
 beforeEach(() => {
     auth.user = { id: "staff" };
     auth.workflowCapabilities = { instructor: true, supervisor: true };

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
-import { useCurrentSession } from "../../../app/useCurrentSession";
+import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
-import { useCurrentTeam } from "../../../app/useCurrentTeam";
+import { useCurrentTeam } from "../../../app/hooks/useCurrentTeam";
 
-import { useCurrentTerm } from "../../../app/useCurrentTerm";
+import { useCurrentTerm } from "../../../app/hooks/useCurrentTerm";
 
 import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
@@ -14,9 +14,9 @@ import { showAppNotice } from "../../../lib/browser/appNotice";
 
 import { type StaffEntryScope } from "../../../lib/serverApi";
 
-import { isSupersededRead } from "../../../state/api/sessionsLoader";
+import { isSupersededRead } from "../../../state/api/sessions/sessionsLoader";
 
-import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessions/sessionsScope";
 
 import { useSessionInstructors } from "../Print/hooks/useSessionInstructors";
 

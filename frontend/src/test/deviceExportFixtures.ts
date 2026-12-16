@@ -1,4 +1,4 @@
-import type { SessionRecord } from "../app/useCurrentSession";
+import type { SessionRecord } from "../app/hooks/useCurrentSession";
 import type { ExtractedClass, Student } from "../types/app";
 export const session: SessionRecord = {
     id: "export-test-session",

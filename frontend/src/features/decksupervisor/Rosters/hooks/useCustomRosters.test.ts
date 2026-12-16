@@ -1,15 +1,15 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { showAppNotice } from "../../../../lib/browser/appNotice";
-import { saveCustomRoster } from "../../../../lib/api/customRosters";
+import { saveCustomRoster } from "../../../../lib/api/rosters/customRosters";
 import type { CustomRoster } from "../../../../types/app";
 import { useCustomRosters } from "./useCustomRosters";
 
-vi.mock("../../../../app/AuthContext", () => ({
+vi.mock("../../../../app/providers/AuthContext", () => ({
     useAuth: () => ({ user: { id: "user-1" } }),
 }));
 vi.mock("../../../../lib/browser/appNotice", () => ({ showAppNotice: vi.fn() }));
-vi.mock("../../../../lib/api/customRosters", () => ({
+vi.mock("../../../../lib/api/rosters/customRosters", () => ({
     deleteCustomRoster: vi.fn(),
     resolveCustomRosters: vi.fn().mockResolvedValue([]),
     saveCustomRoster: vi.fn(),

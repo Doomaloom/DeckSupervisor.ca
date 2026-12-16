@@ -1,10 +1,10 @@
 import { useLayoutEffect } from "react";
 import { jsonResponse, gate, installFakeBackend, textResponse } from "./fakeBackend";
-import { useAuth } from "../app/AuthContext";
-import { useDay } from "../app/DayContext";
-import { useCurrentSession } from "../app/useCurrentSession";
-import { useCurrentTeam } from "../app/useCurrentTeam";
-import { useCurrentTerm } from "../app/useCurrentTerm";
+import { useAuth } from "../app/providers/AuthContext";
+import { useDay } from "../app/providers/DayContext";
+import { useCurrentSession } from "../app/hooks/useCurrentSession";
+import { useCurrentTeam } from "../app/hooks/useCurrentTeam";
+import { useCurrentTerm } from "../app/hooks/useCurrentTerm";
 
 export type Account = {
     id: string;

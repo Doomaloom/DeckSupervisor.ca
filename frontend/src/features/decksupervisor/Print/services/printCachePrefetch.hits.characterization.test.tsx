@@ -16,10 +16,10 @@ const h = vi.hoisted(() => ({
     keys: [] as string[],
 }));
 
-vi.mock("../../../../app/AuthContext", () => ({ useAuth: () => ({ profile: h.profile, isGuest: true }) }));
-vi.mock("../../../../app/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
-vi.mock("../../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ session: h.session }) }));
-vi.mock("../../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
+vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ profile: h.profile, isGuest: true }) }));
+vi.mock("../../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
+vi.mock("../../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: () => ({ session: h.session }) }));
+vi.mock("../../../../app/hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("../hooks/useSessionInstructors", () => ({ useSessionInstructors: () => [] }));
 vi.mock("../../Schematic/hooks/useSchematicSchedule", () => ({ useSchematicSchedule: () => h.schedule }));
 vi.mock("../../../../lib/cache/printPdfCache", () => ({

@@ -19,7 +19,7 @@ const api = vi.hoisted(() => ({
     saveLessonPlan: vi.fn(),
 }));
 vi.mock(
-    "../../../app/AuthContext",
+    "../../../app/providers/AuthContext",
     () => ({
         useAuth: () => ({
             user: { id: "staff" },

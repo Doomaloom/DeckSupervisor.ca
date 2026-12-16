@@ -30,7 +30,7 @@ Source CSV staff fields are blank so the schematic can assign classes. Baseline 
 
 Upload `fixtures/session-b-rosters.csv` via Home and create/load QA Pool B. Verify the same Monday date range, Fall 2026, and `16:00–16:30`. Create instructor QA Alpha, assign course 92001 to that column, and Save Schedule. Its only swimmer is QA Morgan in Splash 1. This is a separate session, not another day within A.
 
-For instructor session-switch tests, link B’s QA Alpha column to INSTRUCTOR_A using Manage Sessions → Optional account for instructor 1 → search exact email → Select account → Save Changes, then Save Schedule. Follow [ds-12](ds-12-link-instructor-accounts.md) to link A’s columns. A saved schematic publishes the class metadata instructors need.
+For instructor session-switch tests, link B’s QA Alpha column to INSTRUCTOR_A using Manage Sessions → Optional account for instructor 1 → search exact email → Select account → Save Changes, then Save Schedule. Follow [ds-12](deck-supervisor/ds-12-link-instructor-accounts.md) to link A’s columns. A saved schematic publishes the class metadata instructors need.
 
 Raw rosters are browser-local. Each supervisor browser may need to upload the matching CSV after selecting a saved session. Never assume choosing a saved Monday session also loads the right CSV. Instructor views need the saved class links/metadata, not student CSV uploads.
 

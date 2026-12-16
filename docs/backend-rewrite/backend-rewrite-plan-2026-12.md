@@ -154,7 +154,7 @@ Observations that shape the plan:
 ### 4.5 Tests and harnesses
 
 - 118 Go test functions, all in-process with `httptest`. Supabase is faked with `httptest.NewServer` and `t.Setenv("SUPABASE_URL")`. No live database.
-- `scripts/test-rls.sh` runs `backend/tests/rls_*.sql` on a disposable local Postgres.
+- `scripts/test-rls.sh` runs `backend/tests/rls/rls_*.sql` on a disposable local Postgres.
 - `scripts/instructor-qa.sh` builds `cmd/instructor-qa` and runs it against `backend/tests/instructor-qa/provider.py`, a fake auth and PostgREST provider over real local Postgres RLS.
 - `scripts/test-results-roundtrip.sh` drives the tablet repository's live round-trip test against a running backend.
 - `docs/backend-test-cases.md` is out of date (it says there are no tests).

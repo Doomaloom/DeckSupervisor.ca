@@ -19,8 +19,8 @@ const mocks = vi.hoisted(() => ({
     heartbeatShare: vi.fn(),
     closeShare: vi.fn(),
 }));
-vi.mock("../../../../app/useCurrentSession", () => ({ useCurrentSession: mocks.current }));
-vi.mock("../../../../app/AuthContext", () => ({ useAuth: () => ({ isGuest: true }) }));
+vi.mock("../../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: mocks.current }));
+vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ isGuest: true }) }));
 vi.mock("../services/loadExportCourses", () => ({ loadExportCourses: vi.fn() }));
 vi.mock("../../../../lib/serverApi", async (original) => ({
     ...await original<typeof import("../../../../lib/serverApi")>(),

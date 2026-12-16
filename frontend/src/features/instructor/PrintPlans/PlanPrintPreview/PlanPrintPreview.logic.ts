@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useAuth } from "../../../../app/AuthContext";
-import { usePrivateWorkspace } from "../../../../app/PrivateWorkspaceContext";
+import { useAuth } from "../../../../app/providers/AuthContext";
+import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { loadRostersFromWorkspace } from "../../../../shared/rosters/privateRoster";
 import { openPdfPrintDialog, openPrintWindow } from "../../../../lib/browser/browserPrint";
 import { fetchLessonPlan, fetchInstructorClasses, resultRosterApi, type InstructorClass, type InstructorSession } from "../../../../lib/serverApi";

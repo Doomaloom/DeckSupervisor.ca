@@ -2,7 +2,7 @@
 
 The real React SPA and Go cookie-authenticated handlers were exercised in isolated Chromium contexts at 1440×1000 and 390×844. The Browser plugin was initialized and reported no available browser sessions; installed Chromium was used as the local test fallback. Authentication was simulated by the committed test-only Supabase adapter. Reads/writes used caller-specific PostgreSQL `authenticated` roles and actual RLS policies in a newly initialized local database, not a hosted project.
 
-Run `bash scripts/instructor-qa.sh`, then `node frontend/scripts/test-instructor-browser.mjs docs/qa/cycle-2/screenshots` and `node frontend/scripts/test-instructor-links.mjs`. The adapter implements only the subset of PostgREST needed here and is not a production provider substitute. All endpoints bind to localhost. Accounts use reserved `.invalid` emails.
+Run `bash scripts/instructor-qa.sh`, then `node frontend/scripts/browser-tests/test-instructor-browser.mjs docs/qa/cycle-2/screenshots` and `node frontend/scripts/browser-tests/test-instructor-links.mjs`. The adapter implements only the subset of PostgREST needed here and is not a production provider substitute. All endpoints bind to localhost. Accounts use reserved `.invalid` emails.
 
 | Check | Evidence/result |
 | --- | --- |

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../../../../app/AuthContext";
+import { useAuth } from "../../../../app/providers/AuthContext";
 import { useInstructorSession } from "../../session/InstructorSessionContext";
 export function useInstructorWorkspaceLogic({ children }: { children: ReactNode }) {
     const { user, legacyAccount, capabilities, workflowCapabilities, signOut } = useAuth();

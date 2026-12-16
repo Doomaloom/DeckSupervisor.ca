@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 
 import { useNavigate } from "react-router-dom";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
-import { useCsvImportFlow } from "../../../app/CsvImportFlowContext";
+import { useCsvImportFlow } from "../../../app/csv-import/CsvImportFlowContext";
 
-import { useCurrentTeam } from "../../../app/useCurrentTeam";
+import { useCurrentTeam } from "../../../app/hooks/useCurrentTeam";
 
-import { useCurrentTerm } from "../../../app/useCurrentTerm";
+import { useCurrentTerm } from "../../../app/hooks/useCurrentTerm";
 
 import { useCurrentSessionScopeSync } from "../session-management/hooks/useCurrentSessionScopeSync";
 

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
-import { useCurrentTeam } from "../../../app/useCurrentTeam";
+import { useCurrentTeam } from "../../../app/hooks/useCurrentTeam";
 
-import { createTermKey, formatTermLabel, useCurrentTerm, } from "../../../app/useCurrentTerm";
+import { createTermKey, formatTermLabel, useCurrentTerm, } from "../../../app/hooks/useCurrentTerm";
 
 import {
     buildCsvHeaderIndex,
@@ -14,11 +14,11 @@ import {
 
 import { getYearFromDate } from "../../../shared/session/sessionLabels";
 
-import { managesSwimming } from "../../../state/api/accountCapabilities";
+import { managesSwimming } from "../../../state/api/accounts/accountCapabilities";
 
-import { isSupersededRead, loadTeamSessions } from "../../../state/api/sessionsLoader";
+import { isSupersededRead, loadTeamSessions } from "../../../state/api/sessions/sessionsLoader";
 
-import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessions/sessionsScope";
 
 import {
     type SchematicMakerClassInputV2,

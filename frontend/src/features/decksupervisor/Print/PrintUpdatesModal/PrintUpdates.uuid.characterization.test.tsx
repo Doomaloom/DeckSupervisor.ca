@@ -8,7 +8,7 @@ import { Provider } from "react-redux";
 import { createAppStore } from "../../../../app/store";
 import { authResolved } from "../../../../state/actions";
 import { scopeSelectionsLoaded } from "../../../../state/slices/selectionSlice";
-import { trackUploadedRosters, loadUploadedPrintRosters } from "../../../../lib/api/rosterPrintUpdates";
+import { trackUploadedRosters, loadUploadedPrintRosters } from "../../../../lib/api/rosters/rosterPrintUpdates";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
 import type { ClassRoster } from "../../../../types/app";
 import { usePrintUpdatesModalLogic } from "./PrintUpdatesModal.logic";

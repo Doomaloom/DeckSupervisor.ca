@@ -57,7 +57,7 @@ Keep all commits local. Use synthetic data and isolated services. Keep secrets a
 <li><strong>Record the starting results.</strong> Run the checks below independently. Save two unchanged print runs in separate directories before comparing an edited build. If a check fails, record the exact assertion and continue unrelated checks. Missing tools and skipped tests remain visible.</li>
 </ol>
 <h3 id="evidence-from-the-reviewed-revision">Evidence from the reviewed revision<a class="anchor" href="#evidence-from-the-reviewed-revision" aria-label="Link to Evidence from the reviewed revision">#</a></h3>
-<p>The readiness check used a temporary archive of <code>69061f9</code>, Node 26.14.0, TypeScript 5.9.3 and Go 1.27.4. It included the newer <a href="../../frontend/src/features/results/MarkReportCardModal.test.tsx">bulk marking test</a>. Both builds passed. The frontend build warned about large chunks. Go tests passed using local test servers. The archived copy used <code>-buildvcs=false</code> for Go build and test because it lacked Git metadata. Without the tablet curriculum, Vitest reported 957 passed and 5 skipped. With it, <strong>962 passed in 138 files</strong>. TypeScript reported 12 errors. Go vet reported seven captures of the same loop variable.</p>
+<p>The readiness check used a temporary archive of <code>69061f9</code>, Node 26.14.0, TypeScript 5.9.3 and Go 1.27.4. It included the newer <a href="../../frontend/src/features/results/modals/MarkReportCardModal.test.tsx">bulk marking test</a>. Both builds passed. The frontend build warned about large chunks. Go tests passed using local test servers. The archived copy used <code>-buildvcs=false</code> for Go build and test because it lacked Git metadata. Without the tablet curriculum, Vitest reported 957 passed and 5 skipped. With it, <strong>962 passed in 138 files</strong>. TypeScript reported 12 errors. Go vet reported seven captures of the same loop variable.</p>
 <p>The <a href="../frontend-refactor/frontend-refactor-and-redux-audit-2026-12.md">frontend audit</a> and <a href="../backend-rewrite/backend-rewrite-audit-2026-12.md">backend audit</a> document earlier browser, print and database runs at <code>b0e5772</code>. The separate <a href="delivery.html#attendance-print-review">attendance review</a> reran the 23 fixtures at <code>69061f9</code>. Reproduce the checks on the implementation branch.</p>
 <h2 id="milestone-1-assignments">Milestone 1 assignments<a class="anchor" href="#milestone-1-assignments" aria-label="Link to Milestone 1 assignments">#</a></h2>
 <p>The coordinator owns the review branch, shared scripts, fixture setup, test schedule and evidence. During this milestone delegate only the paths below. Each worker gets one local branch and worktree. If there are fewer workers, queue the remaining assignments. A request for a shared file goes to the coordinator. Keep unrelated work moving.</p>
@@ -91,7 +91,7 @@ Keep all commits local. Use synthetic data and isolated services. Keep secrets a
 </tr>
 </tbody>
 </table>
-</div><p>Worker A owns <code>app/AuthContext.test.tsx</code>, <code>app/CsvImportFlowContext.tsx</code>, <code>app/useCurrentTeam.ts</code>, <code>components/Layout/Layout.tsx</code>, <code>components/PrintPopupBlockedNotice.tsx</code>, <code>lib/browserPrint.ts</code> and <code>lib/sessionPlanner.ts</code>. Keep changes limited to diagnosed errors. Leave the separate <a href="delivery.html#2-isolate-immediate-privacy-fixes">CSV privacy change</a> for its own review.</p>
+</div><p>Worker A owns <code>app/providers/AuthContext.test.tsx</code>, <code>app/csv-import/CsvImportFlowContext.tsx</code>, <code>app/hooks/useCurrentTeam.ts</code>, <code>components/Layout/Layout.tsx</code>, <code>components/PrintPopupBlockedNotice.tsx</code>, <code>lib/browserPrint.ts</code> and <code>lib/sessionPlanner.ts</code>. Keep changes limited to diagnosed errors. Leave the separate <a href="delivery.html#2-isolate-immediate-privacy-fixes">CSV privacy change</a> for its own review.</p>
 <h3 id="round-2-repair-browser-tests">Round 2. Repair browser tests<a class="anchor" href="#round-2-repair-browser-tests" aria-label="Link to Round 2. Repair browser tests">#</a></h3>
 <p>Start from the reviewed first round. All paths below are relative to <code>frontend/scripts/</code>. Only the test scripts change. If the application itself fails, preserve the failing case and report it.</p>
 <div class="table-wrap"><table>
@@ -139,17 +139,17 @@ Keep all commits local. Use synthetic data and isolated services. Keep secrets a
 (cd backend &amp;&amp; go vet ./...)
 (cd backend &amp;&amp; go test -count=1 ./...)
 bash scripts/test-rls.sh
-(cd frontend &amp;&amp; node scripts/test-device-export.mjs)
-(cd frontend &amp;&amp; node scripts/test-activity-library-browser.mjs ../tmp/activity)
+(cd frontend &amp;&amp; node scripts/browser-tests/test-device-export.mjs)
+(cd frontend &amp;&amp; node scripts/browser-tests/test-activity-library-browser.mjs ../tmp/activity)
 mkdir -p tmp/backend-qa
-bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-browser.mjs tmp/backend-qa/instructor
-QA_OUTPUT_DIR="$PWD/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-links.mjs
+bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-browser.mjs tmp/backend-qa/instructor
+QA_OUTPUT_DIR="$PWD/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-links.mjs
 bash scripts/instructor-qa.sh bash scripts/test-results-roundtrip.sh
 </code></pre>
 <ul>
 <li><strong>Print.</strong> Follow the revised frontend plan's F6 commands for attendance, marking, completed sheets, paired, odd, covers and lesson plans. Capture representative report cards manually. Compare the two unchanged runs to each other, then compare the candidate to that reference with the repaired comparator. Record historical differences separately. The <a href="delivery.html#attendance-print-review">review</a> explains the 46 historical differences, required visual checks and the separate Splash Private correction. Preserve original files and thresholds. Treat new unexplained differences as failures.</li>
 <li><strong>Generated files.</strong> Run both F6 generators in a clean disposable copy with the tablet sibling. Check tracked and untracked changes across both frontend and backend. The lesson generator also writes JSON and SQL. Never run it in a worker's active tree.</li>
-<li><strong>Evidence.</strong> For each command report the revision, outcome, counts, skips and sanitized failure detail. Verify that the assertions ran. The <a href="../../scripts/instructor-qa.sh">browser wrapper</a> omits the website-only outcomes migration. Retain the <a href="../../backend/tests/rls_results_sync.sql#L673-L738">separate SQL tests</a> and report any browser coverage gap.</li>
+<li><strong>Evidence.</strong> For each command report the revision, outcome, counts, skips and sanitized failure detail. Verify that the assertions ran. The <a href="../../scripts/instructor-qa.sh">browser wrapper</a> omits the website-only outcomes migration. Retain the <a href="../../backend/tests/rls/rls_results_sync.sql#L673-L738">separate SQL tests</a> and report any browser coverage gap.</li>
 </ul>
 <p><strong>After each milestone</strong>, save the reviewed revision, evidence and rollback point in the work log. Start the next milestone when its prerequisites pass. A failure blocks work that relies on the failed result. Diagnose it, preserve a failing test, retry and keep independent tasks moving. Never count a skipped check, unreliable baseline or weakened assertion as a pass.</p>
 <h2 id="milestones-2-through-7">Milestones 2 through 7<a class="anchor" href="#milestones-2-through-7" aria-label="Link to Milestones 2 through 7">#</a></h2>

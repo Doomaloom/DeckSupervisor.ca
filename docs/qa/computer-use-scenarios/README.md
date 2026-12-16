@@ -50,36 +50,36 @@ P0 covers the critical data/access workflow; P1 covers extended operations and r
 | [access-02-profile-persistence.md](access-02-profile-persistence.md) | P1 | Edit and restore an account profile |
 | [access-03-password-recovery.md](access-03-password-recovery.md) | P1 | Recover a disposable account password |
 | [guest-01-local-session-and-isolation.md](guest-01-local-session-and-isolation.md) | P1 | Create a guest session and isolate guest data |
-| [ds-01-create-edit-and-validate-session.md](ds-01-create-edit-and-validate-session.md) | P0 | Create, edit, and validate a supervisor session |
-| [ds-02-import-rosters-and-reject-invalid-csv.md](ds-02-import-rosters-and-reject-invalid-csv.md) | P0 | Import synthetic rosters and reject malformed CSV |
-| [ds-03-same-weekday-session-isolation.md](ds-03-same-weekday-session-isolation.md) | P0 | Keep two Monday sessions distinct |
-| [ds-04-delete-disposable-session.md](ds-04-delete-disposable-session.md) | P1 | Delete only the selected disposable session |
-| [ds-05-edit-roster-and-swimmer-levels.md](ds-05-edit-roster-and-swimmer-levels.md) | P0 | Persist class levels and individual swimmer overrides |
-| [ds-06-custom-roster-lifecycle.md](ds-06-custom-roster-lifecycle.md) | P1 | Combine same-time classes into a custom roster |
-| [ds-07-schematic-assign-move-and-save.md](ds-07-schematic-assign-move-and-save.md) | P0 | Assign and move classes on the schematic |
-| [ds-08-print-attendance-and-masterlist.md](ds-08-print-attendance-and-masterlist.md) | P0 | Print attendance and format a masterlist |
-| [ds-09-print-instructor-packets-and-schematic.md](ds-09-print-instructor-packets-and-schematic.md) | P1 | Print instructor packets and schematic variants |
-| [ds-10-report-card-counts.md](ds-10-report-card-counts.md) | P1 | Reconcile report-card counts with roster edits |
-| [ds-11-notes-todos-and-reports.md](ds-11-notes-todos-and-reports.md) | P1 | Persist session notes, todos, and reports |
-| [ds-12-link-instructor-accounts.md](ds-12-link-instructor-accounts.md) | P0 | Link instructors to their assigned classes |
-| [ds-13-rename-unlink-and-reassign-instructor.md](ds-13-rename-unlink-and-reassign-instructor.md) | P0 | Preserve assignment identity across rename and relinking |
-| [ds-14-planner-import-and-local-changes.md](ds-14-planner-import-and-local-changes.md) | P1 | Import planner files and persist cancellation planning |
-| [ds-15-shared-planner-collaboration.md](ds-15-shared-planner-collaboration.md) | P1 | Collaborate through a shared planner link |
-| [ds-16-device-export-dates-and-backups.md](ds-16-device-export-dates-and-backups.md) | P0 | Export instructor classes and restore date/ID backups |
-| [ds-17-device-sharing-code-lifecycle.md](ds-17-device-sharing-code-lifecycle.md) | P1 | Start and end temporary device sharing |
-| [ds-18-part-time-coverage-permissions.md](ds-18-part-time-coverage-permissions.md) | P0 | Share coverage with read-only and editable roster permissions |
-| [in-01-unlinked-home-library-and-attendance.md](in-01-unlinked-home-library-and-attendance.md) | P0 | Use Instructor View without linked classes |
-| [in-02-select-sessions-and-follow-deep-links.md](in-02-select-sessions-and-follow-deep-links.md) | P0 | Select sessions and keep instructor context across pages |
-| [in-03-class-metadata-and-privacy.md](in-03-class-metadata-and-privacy.md) | P0 | Show only linked class metadata in My Classes |
-| [in-04-lesson-plan-autosave-and-row-order.md](in-04-lesson-plan-autosave-and-row-order.md) | P0 | Create and persist a weekly lesson plan |
-| [in-05-private-curriculum-and-durations.md](in-05-private-curriculum-and-durations.md) | P1 | Choose private-class curriculum and compare lesson duration |
-| [in-06-activity-library-insertion.md](in-06-activity-library-insertion.md) | P1 | Insert library activities alongside custom instructions |
-| [in-07-custom-workout-builder.md](in-07-custom-workout-builder.md) | P1 | Build and persist a structured workout |
-| [in-08-week-navigation-and-unsaved-recovery.md](in-08-week-navigation-and-unsaved-recovery.md) | P0 | Navigate lesson weeks and protect an unsaved draft |
-| [in-09-print-saved-weekly-plans.md](in-09-print-saved-weekly-plans.md) | P0 | Print saved plans and handle weeks without plans |
+| [ds-01-create-edit-and-validate-session.md](deck-supervisor/ds-01-create-edit-and-validate-session.md) | P0 | Create, edit, and validate a supervisor session |
+| [ds-02-import-rosters-and-reject-invalid-csv.md](deck-supervisor/ds-02-import-rosters-and-reject-invalid-csv.md) | P0 | Import synthetic rosters and reject malformed CSV |
+| [ds-03-same-weekday-session-isolation.md](deck-supervisor/ds-03-same-weekday-session-isolation.md) | P0 | Keep two Monday sessions distinct |
+| [ds-04-delete-disposable-session.md](deck-supervisor/ds-04-delete-disposable-session.md) | P1 | Delete only the selected disposable session |
+| [ds-05-edit-roster-and-swimmer-levels.md](deck-supervisor/ds-05-edit-roster-and-swimmer-levels.md) | P0 | Persist class levels and individual swimmer overrides |
+| [ds-06-custom-roster-lifecycle.md](deck-supervisor/ds-06-custom-roster-lifecycle.md) | P1 | Combine same-time classes into a custom roster |
+| [ds-07-schematic-assign-move-and-save.md](deck-supervisor/ds-07-schematic-assign-move-and-save.md) | P0 | Assign and move classes on the schematic |
+| [ds-08-print-attendance-and-masterlist.md](deck-supervisor/ds-08-print-attendance-and-masterlist.md) | P0 | Print attendance and format a masterlist |
+| [ds-09-print-instructor-packets-and-schematic.md](deck-supervisor/ds-09-print-instructor-packets-and-schematic.md) | P1 | Print instructor packets and schematic variants |
+| [ds-10-report-card-counts.md](deck-supervisor/ds-10-report-card-counts.md) | P1 | Reconcile report-card counts with roster edits |
+| [ds-11-notes-todos-and-reports.md](deck-supervisor/ds-11-notes-todos-and-reports.md) | P1 | Persist session notes, todos, and reports |
+| [ds-12-link-instructor-accounts.md](deck-supervisor/ds-12-link-instructor-accounts.md) | P0 | Link instructors to their assigned classes |
+| [ds-13-rename-unlink-and-reassign-instructor.md](deck-supervisor/ds-13-rename-unlink-and-reassign-instructor.md) | P0 | Preserve assignment identity across rename and relinking |
+| [ds-14-planner-import-and-local-changes.md](deck-supervisor/ds-14-planner-import-and-local-changes.md) | P1 | Import planner files and persist cancellation planning |
+| [ds-15-shared-planner-collaboration.md](deck-supervisor/ds-15-shared-planner-collaboration.md) | P1 | Collaborate through a shared planner link |
+| [ds-16-device-export-dates-and-backups.md](deck-supervisor/ds-16-device-export-dates-and-backups.md) | P0 | Export instructor classes and restore date/ID backups |
+| [ds-17-device-sharing-code-lifecycle.md](deck-supervisor/ds-17-device-sharing-code-lifecycle.md) | P1 | Start and end temporary device sharing |
+| [ds-18-part-time-coverage-permissions.md](deck-supervisor/ds-18-part-time-coverage-permissions.md) | P0 | Share coverage with read-only and editable roster permissions |
+| [in-01-unlinked-home-library-and-attendance.md](instructor/in-01-unlinked-home-library-and-attendance.md) | P0 | Use Instructor View without linked classes |
+| [in-02-select-sessions-and-follow-deep-links.md](instructor/in-02-select-sessions-and-follow-deep-links.md) | P0 | Select sessions and keep instructor context across pages |
+| [in-03-class-metadata-and-privacy.md](instructor/in-03-class-metadata-and-privacy.md) | P0 | Show only linked class metadata in My Classes |
+| [in-04-lesson-plan-autosave-and-row-order.md](instructor/in-04-lesson-plan-autosave-and-row-order.md) | P0 | Create and persist a weekly lesson plan |
+| [in-05-private-curriculum-and-durations.md](instructor/in-05-private-curriculum-and-durations.md) | P1 | Choose private-class curriculum and compare lesson duration |
+| [in-06-activity-library-insertion.md](instructor/in-06-activity-library-insertion.md) | P1 | Insert library activities alongside custom instructions |
+| [in-07-custom-workout-builder.md](instructor/in-07-custom-workout-builder.md) | P1 | Build and persist a structured workout |
+| [in-08-week-navigation-and-unsaved-recovery.md](instructor/in-08-week-navigation-and-unsaved-recovery.md) | P0 | Navigate lesson weeks and protect an unsaved draft |
+| [in-09-print-saved-weekly-plans.md](instructor/in-09-print-saved-weekly-plans.md) | P0 | Print saved plans and handle weeks without plans |
 | [cross-01-account-and-deep-link-isolation.md](cross-01-account-and-deep-link-isolation.md) | P0 | Deny another account’s lesson-plan deep link |
 | [cross-02-mobile-navigation-and-editor.md](cross-02-mobile-navigation-and-editor.md) | P1 | Use supervisor and instructor workflows on a narrow screen |
-| [ds-19-print-roster-updates.md](ds-19-print-roster-updates.md) | P1 | Track roster changes through print and acknowledgement |
+| [ds-19-print-roster-updates.md](deck-supervisor/ds-19-print-roster-updates.md) | P1 | Track roster changes through print and acknowledgement |
 
 ## Run result template
 

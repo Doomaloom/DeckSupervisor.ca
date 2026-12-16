@@ -1,42 +1,42 @@
-import {acceptedProgress} from './progress';
+import {acceptedProgress} from './assessment/progress';
 import {errorMessage,OutcomeRefused} from './resultsErrors';
-import {resultsByClass} from './resultsByClass';
-import {UncertainResultWrite,receiptsMatch} from './uncertainWrite';
-import {usePhone} from './usePhone';
+import {resultsByClass} from './assessment/resultsByClass';
+import {UncertainResultWrite,receiptsMatch} from './assessment/uncertainWrite';
+import {usePhone} from './components/usePhone';
 import type {PrintFor,ClassView} from './resultsTypes';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Card,PageShell,ActionButton,Notice,Select} from '../../general-components';
-import {useCurrentSession,type SessionRecord} from '../../app/useCurrentSession';
-import {useAuth} from '../../app/AuthContext';
+import {useCurrentSession,type SessionRecord} from '../../app/hooks/useCurrentSession';
+import {useAuth} from '../../app/providers/AuthContext';
 import {sessionsApi} from '../../lib/serverApi';
 import {verifiedReportCardMap} from '../../workflows/swimming/report-cards/verifiedForms';
-import {registerWorkspaceClass,usePrivateWorkspace} from '../../app/PrivateWorkspaceContext';
+import {registerWorkspaceClass,usePrivateWorkspace} from '../../app/providers/PrivateWorkspaceContext';
 import type {RecordHandle} from '../../platform/private-workspace';
-import * as api from '../../lib/api/results';
+import * as api from '../../lib/api/results/results';
 import {getScopedKey} from '../../lib/storage/storageScope';
 import {loadExportCourses,loadRegistry,saveRegistry,registryOwnerGuard,newRegistry,recoverRegistry,courseSourceId,type ExportCourse} from './adapters/deviceExport';
 import {loadRostersFromWorkspace} from '../../shared/rosters/privateRoster';
-import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,resolvePrivateIdentities,type LocalIdentity} from './identity';
+import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,resolvePrivateIdentities,type LocalIdentity} from './identity/identity';
 import {openAttendancePrintWindow} from '../../workflows/swimming/print/attendance/openAttendancePrintWindow';
 import {CURRENT_CURRICULUM_VERSION} from '../../workflows/swimming/curriculum/results/translate';
 import type {AttendancePrintItem,CompletedPrintOptions} from '../../workflows/swimming/print/attendance/types';
 import {compareStudentNames} from '../../shared/students/compareStudentNames';
 import {inputClass,selectClass} from '../../shared/components/formStyles';
-import {buildBatch,buildCompletedBatch,buildCompletedClass,buildReportCards,type CompletedClassInput,type PrintBatch} from './completedPrint';
+import {buildBatch,buildCompletedBatch,buildCompletedClass,buildReportCards,type CompletedClassInput,type PrintBatch} from './printing/completedPrint';
 import {buildReportCardHtml,printReportCards,reportCardMap} from '../../workflows/swimming/report-cards/reportCards';
-import {RecordValue,StudentProgressModal} from './StudentProgressModal';
-import {ResultsClassCard,type ClassCardSwimmer} from './ResultsClassCard';
-import {findOddities,planOddityFix,loadIgnoredOddities,saveIgnoredOddities,type FixContext,type FixDirection,type FixPlan,type Oddity} from './oddities';
-import {ReportCardOdditiesModal,type OdditiesInstructorGroup} from './ReportCardOdditiesModal';
-import {PrintOptionsModal,defaultPrintChoices,type PrintChoices,type PrintTarget} from './PrintOptionsModal';
-import {loadCardAlign} from './cardAlign';
-import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './MarkReportCardModal';
-import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './AttendanceDays';
+import {RecordValue,StudentProgressModal} from './modals/StudentProgressModal';
+import {ResultsClassCard,type ClassCardSwimmer} from './components/ResultsClassCard';
+import {findOddities,planOddityFix,loadIgnoredOddities,saveIgnoredOddities,type FixContext,type FixDirection,type FixPlan,type Oddity} from './assessment/oddities';
+import {ReportCardOdditiesModal,type OdditiesInstructorGroup} from './modals/ReportCardOdditiesModal';
+import {PrintOptionsModal,defaultPrintChoices,type PrintChoices,type PrintTarget} from './modals/PrintOptionsModal';
+import {loadCardAlign} from './printing/cardAlign';
+import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './modals/MarkReportCardModal';
+import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './components/AttendanceDays';
 import {buildSessionTitle} from '../../shared/session/sessionTitle';
-import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './cardMarking';
+import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './assessment/cardMarking';
 import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
-import {describeOutcome,hasOutcome,outcomeOf} from './outcomes';
-import {ResultsReadGuard,assignmentKey,snapshotWithout,withoutClasses} from '../../state/api/resultsReads';
+import {describeOutcome,hasOutcome,outcomeOf} from './assessment/outcomes';
+import {ResultsReadGuard,assignmentKey,snapshotWithout,withoutClasses} from '../../state/api/results/resultsReads';
 /** New marks, attendance and fixes save in the current curriculum version; older results are translated when read (see translate.ts). */
 const V=CURRENT_CURRICULUM_VERSION;
 export function SupervisorResults(){
@@ -59,7 +59,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  const [printFor,setPrintFor]=useState<PrintFor|null>(null),[printChoices,setPrintChoices]=useState<PrintChoices>(defaultPrintChoices);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(true),[rosterWarning,setRosterWarning]=useState('');
  const [choices,setChoices]=useState<Record<string,string>>({});const mounted=useRef(true),working=useRef(false);
- // Guards of every read below (account, role, session, dataset, assignment, class): see state/api/resultsReads.ts. Holds no data.
+ // Guards of every read below (account, role, session, dataset, assignment, class): see state/api/results/resultsReads.ts. Holds no data.
  const guardRef=useRef<ResultsReadGuard|null>(null);if(!guardRef.current)guardRef.current=new ResultsReadGuard({supervisor,sessionId:session.id},ownClassIds);
  const guard=guardRef.current;guard.configure({supervisor,sessionId:session.id},ownClassIds);
  const privateEpoch=useRef(0);const uncertainWrite=useRef(new UncertainResultWrite());
@@ -115,7 +115,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   const epoch=privateEpoch.current;
   const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor&&!newMode?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
   const r=all&&ownClassIds?{...all,courses:all.courses.filter(c=>ownClassIds.includes(c.classId))}:all;
-  // A class revoked while this load was on its way is not shown (see state/api/resultsReads.ts).
+  // A class revoked while this load was on its way is not shown (see state/api/results/resultsReads.ts).
   const shown=(x:api.ResultRegistry|null)=>{const drop=guard.revoked(ticket);return x&&drop.size?{...x,courses:withoutClasses(x.courses,drop)}:x;};
   if(mounted.current&&guard.live(ticket)){setRegistry(shown(r));setGrants(g.grants);}
   // Results only exist for registered classes, so load them class by class (see resultsByClass).

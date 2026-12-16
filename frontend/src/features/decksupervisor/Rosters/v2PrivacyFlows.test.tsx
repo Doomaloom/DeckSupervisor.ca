@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { webcrypto } from "node:crypto";
 import type React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import {
     customRostersV2Api,
     enrolmentsApi,
@@ -19,7 +19,7 @@ import { MemoryKeyProvider } from "../../../platform/private-workspace";
 import { ControlledClock } from "../../../platform/private-workspace/testing/controlledClock";
 import { FakeIndexedDbBackend } from "../../../platform/private-workspace/testing/fakeIndexedDb";
 import { installRecordingWebStorage } from "../../../platform/private-workspace/testing/fakeWebStorage";
-import { SWIMMING } from "../../../state/api/accountCapabilities";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import { useCustomRostersPanelLogic } from "./CustomRostersPanel/CustomRostersPanel.logic";
 import { useCustomRosters } from "./hooks/useCustomRosters";
 import { useRosterEdits } from "./hooks/useRosterEdits";
@@ -47,23 +47,23 @@ const authState = vi.hoisted(() => ({
     },
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: () => authState,
 }));
-vi.mock("../../../app/DayContext", () => ({
+vi.mock("../../../app/providers/DayContext", () => ({
     useDay: () => ({ selectedDay: "Sa" }),
 }));
-vi.mock("../../../app/useCurrentSession", () => ({
+vi.mock("../../../app/hooks/useCurrentSession", () => ({
     useCurrentSession: () => ({
         access: { mode: "owner", allowRosterEdits: true },
         sessionId: SESSION_ID,
         session: null,
     }),
 }));
-vi.mock("../../../app/useCurrentTeam", () => ({
+vi.mock("../../../app/hooks/useCurrentTeam", () => ({
     useCurrentTeam: () => ({ currentTeamId: TEAM_ID, currentTeam: { name: "Aquatics" } }),
 }));
-vi.mock("../../../app/useCurrentTerm", () => ({
+vi.mock("../../../app/hooks/useCurrentTerm", () => ({
     useCurrentTerm: () => ({ currentTerm: { key: "fall:2026", label: "Fall 2026", season: "Fall", year: 2026 } }),
 }));
 vi.mock("../../../lib/browser/appNotice", () => ({

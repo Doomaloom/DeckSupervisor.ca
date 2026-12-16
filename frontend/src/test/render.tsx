@@ -1,7 +1,7 @@
 import React from "react";
 import { render, type RenderOptions } from "@testing-library/react";
 import { Provider } from "react-redux";
-import { StoreProvider } from "../app/StoreProvider";
+import { StoreProvider } from "../app/providers/StoreProvider";
 import { type AppStore, createAppStore } from "../app/store";
 
 export type CustomRenderOptions = Omit<RenderOptions, "wrapper"> & {

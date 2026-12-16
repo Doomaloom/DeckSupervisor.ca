@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 import { staffApi, type StaffAppointments } from "../../../lib/serverApi";
 import { Programmers, StaffRecords } from "./Admin";
 import { Action, button, panel } from "./Controls";

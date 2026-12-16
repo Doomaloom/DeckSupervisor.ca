@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildPrivatePackage, type PrivateExportClass } from './buildPrivatePackage';
 import type { PrivateStudent } from '../../../../shared/rosters/privateRoster';
-import type { ResultRegistry } from '../../../../lib/api/results';
+import type { ResultRegistry } from '../../../../lib/api/results/results';
 const cls: PrivateExportClass = { id: 'class', code: '101', name: 'Swimmer 1', level: 'Swimmer 1', startTime: '09:00', location: 'Pool', instructorId: 'teacher', instructor: 'Pat' };
 const roster = [{ class_id: 'class', enrolment_id: 'enrolment', name: 'Swimmer', level: 'Swimmer 1', phone: 'secret' }] as PrivateStudent[];
 const registry: ResultRegistry = { schemaVersion: 1, sessionId: 'session', datasetId: 'dataset', courses: [{ classId: 'class', sourceId: 'course', instructorId: 'teacher', lessonDates: ['2026-09-01'], swimmers: [{ sourceId: 'source', enrollmentId: 'enrolment', matchKey: 'opaque' }] }] };

@@ -1,5 +1,5 @@
 import { rosterToStudents } from "../../../../shared/rosters/rosterProcessing";
-import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosterPrintUpdates";
+import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosters/rosterPrintUpdates";
 import { getStudentsForDay } from "../../../../lib/storage/storage";
 import { buildAttendancePrintItems, buildRosterGroups } from "../../Rosters/utils";
 

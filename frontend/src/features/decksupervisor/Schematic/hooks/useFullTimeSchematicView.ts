@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { useCurrentTeam } from "../../../../app/useCurrentTeam";
-import { useCurrentTerm } from "../../../../app/useCurrentTerm";
+import { useCurrentTeam } from "../../../../app/hooks/useCurrentTeam";
+import { useCurrentTerm } from "../../../../app/hooks/useCurrentTerm";
 import { getExtractedClassesForScope, onExtractedClassesUpdated, } from "../../../../lib/storage/extractedClassesStorage";
-import { loadSchematics as readSchematics } from "../../../../state/api/schematicsLoader";
-import { isSupersededRead, loadTeamSessions as readTeamSessions } from "../../../../state/api/sessionsLoader";
-import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
+import { loadSchematics as readSchematics } from "../../../../state/api/planning/schematicsLoader";
+import { isSupersededRead, loadTeamSessions as readTeamSessions } from "../../../../state/api/sessions/sessionsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessions/sessionsScope";
 import { getStudentsForDay, onStudentsUpdated } from "../../../../lib/storage/storage";
 import { dayNames, SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../../shared/schedule/constants";
 import { buildTimeLabels, timeToMinutes } from "../../../../shared/schedule/time";

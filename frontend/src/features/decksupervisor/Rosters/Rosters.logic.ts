@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useDay } from "../../../app/DayContext";
+import { useDay } from "../../../app/providers/DayContext";
 
-import { useCurrentTeam } from "../../../app/useCurrentTeam";
+import { useCurrentTeam } from "../../../app/hooks/useCurrentTeam";
 
-import { useCurrentTerm } from "../../../app/useCurrentTerm";
+import { useCurrentTerm } from "../../../app/hooks/useCurrentTerm";
 
-import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 
 import { getStoredItem } from "../../../lib/storage/browserStorage";
 
@@ -66,17 +66,17 @@ import type {
     V2RosterStudent,
 } from "./types";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
-import { useCurrentSession } from "../../../app/useCurrentSession";
+import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
 import { fetchCsvAnalyze, sessionMatchApi, workspaceKeysApi, rosterEditsV2Api } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
-import { trackMatchedSessionRosters } from "../../../lib/api/rosterPrintUpdates";
+import { trackMatchedSessionRosters } from "../../../lib/api/rosters/rosterPrintUpdates";
 
-import { managesSwimming, SWIMMING } from "../../../state/api/accountCapabilities";
+import { managesSwimming, SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 
 import {
     parseRosterCsvLocal,

@@ -2,7 +2,7 @@ import { useRef } from "react";
 
 import HandoffPanel from "./HandoffPanel";
 import type { EnrolmentReviewBannerItem } from "./types";
-import { usePrivateWorkspace, type PrivateWorkspaceContextValue } from "../../../app/PrivateWorkspaceContext";
+import { usePrivateWorkspace, type PrivateWorkspaceContextValue } from "../../../app/providers/PrivateWorkspaceContext";
 
 function PrivateWorkspaceStatusBanner({
     workspace,

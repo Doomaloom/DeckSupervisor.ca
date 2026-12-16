@@ -35,17 +35,17 @@ const mocks = vi.hoisted(() => ({
     },
     instructors: ["QA Instructor"],
 }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => mocks.auth }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => mocks.auth }));
 vi.mock(
-    "../../../app/useCurrentSession",
+    "../../../app/hooks/useCurrentSession",
     () => ({ useCurrentSession: () => mocks.session }),
 );
 vi.mock(
-    "../../../app/useCurrentTeam",
+    "../../../app/hooks/useCurrentTeam",
     () => ({ useCurrentTeam: () => ({ currentTeamId: null }) }),
 );
 vi.mock(
-    "../../../app/useCurrentTerm",
+    "../../../app/hooks/useCurrentTerm",
     () => ({ useCurrentTerm: () => ({ currentTerm: null }) }),
 );
 vi.mock(

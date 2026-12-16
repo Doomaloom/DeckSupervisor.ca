@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT roster-provenance storage (loadedRosterSession:<day>) and the
 // print-update roster snapshot key (print-update-rosters:<sessionId>): key shape and backend only.
 import { getLoadedRosterSession, setLoadedRosterSession } from "./loadedRosterSession";
-import { loadUploadedPrintRosters, trackUploadedRosters } from "../api/rosterPrintUpdates";
+import { loadUploadedPrintRosters, trackUploadedRosters } from "../api/rosters/rosterPrintUpdates";
 import { setStorageScope } from "./storageScope";
 
 const sync = vi.hoisted(() => vi.fn());

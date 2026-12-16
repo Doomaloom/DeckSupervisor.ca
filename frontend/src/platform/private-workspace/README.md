@@ -2,7 +2,7 @@
 
 Framework-free library that keeps customer names and other private working data encrypted at rest in the
 browser, locked when unattended, and gone when expired. It imports nothing from `features/`, `workflows/`,
-`app/`, `lib/`, React or Redux. React uses it through [PrivateWorkspaceContext](../../app/PrivateWorkspaceContext.tsx).
+`app/`, `lib/`, React or Redux. React uses it through [PrivateWorkspaceContext](../../app/providers/PrivateWorkspaceContext.tsx).
 
 Source tags: `PRIV` = `docs/architecture/privacy.md`, `DEC` = `docs/architecture/decisions.md`,
 `AUTH` = `docs/architecture/authentication.md`, `FE` = `docs/architecture/frontend.md`,

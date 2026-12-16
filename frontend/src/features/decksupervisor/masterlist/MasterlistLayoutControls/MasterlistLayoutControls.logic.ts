@@ -1,5 +1,5 @@
 import type { AccountCapabilities } from "../../../../lib/serverApi";
-import type { WorkflowCapabilities } from "../../../../state/api/accountCapabilities";
+import type { WorkflowCapabilities } from "../../../../state/api/accounts/accountCapabilities";
 import type { MasterlistAlphabeticalNameBasis, MasterlistLayout, } from "../../../../types/app";
 import {
     canIncludeMasterlistContactColumns,

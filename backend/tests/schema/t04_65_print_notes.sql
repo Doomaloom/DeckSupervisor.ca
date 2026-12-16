@@ -1,5 +1,5 @@
 -- t04_65 print baselines, print updates and session notes (M5-4, migrations 0203, 0221, 0250): the
--- ported assertions of backend/tests/rls_roster_print_updates.sql (first import sets a baseline; a changed
+-- ported assertions of backend/tests/rls/rls_roster_print_updates.sql (first import sets a baseline; a changed
 -- roster queues the class; an unchanged re-upload keeps the pending revision; confirming revision 2 leaves
 -- revision 3 queued; absent classes become empty), gated on the live predicates, plus the class_details
 -- allow-list and the session note rules. Fixture: fixtures/content_world.sql.

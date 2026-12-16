@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import Staff from "./Staff";
 
 const auth = vi.hoisted(() => ({ role: "instructor" }));
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: () => ({ capabilities: { accountId: "me", roles: [{ role: auth.role }] } }),
 }));
 

@@ -1,7 +1,7 @@
 import current from './curriculum.json';
 import previous from './curriculum-previous.json';
 import rawMigration from './curriculum-migration.json';
-import type {ResultRecord} from '../../../../lib/api/results';
+import type {ResultRecord} from '../../../../lib/api/results/results';
 
 /**
  * Results saved before the report-card curriculum are translated when read, never rewritten: each old attempt becomes

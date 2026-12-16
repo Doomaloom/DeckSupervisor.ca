@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
     instructors: ["QA Instructor"],
 }));
 vi.mock(
-    "../../../app/AuthContext",
+    "../../../app/providers/AuthContext",
     () => ({
         useAuth: () => ({
             accountType: "part_time",
@@ -36,15 +36,15 @@ vi.mock(
     }),
 );
 vi.mock(
-    "../../../app/useCurrentSession",
+    "../../../app/hooks/useCurrentSession",
     () => ({ useCurrentSession: () => mocks.session }),
 );
 vi.mock(
-    "../../../app/useCurrentTeam",
+    "../../../app/hooks/useCurrentTeam",
     () => ({ useCurrentTeam: () => ({ currentTeamId: null }) }),
 );
 vi.mock(
-    "../../../app/useCurrentTerm",
+    "../../../app/hooks/useCurrentTerm",
     () => ({ useCurrentTerm: () => ({ currentTerm: null }) }),
 );
 vi.mock(

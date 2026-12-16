@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentSessionId, setCurrentSessionId } from "../../../lib/storage/sessionStorage";
-import { DayProvider } from "../../../app/DayContext";
+import { DayProvider } from "../../../app/providers/DayContext";
 import { customRender } from "../../../test/render";
 import ManageSessionsPage from "./ManageSessions.component";
 
@@ -21,11 +21,11 @@ const mocks = vi.hoisted(() => ({
     lookupLinkAccount: vi.fn(),
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: mocks.useAuth,
 }));
 
-vi.mock("../../../state/api/teams", () => ({
+vi.mock("../../../state/api/staffing/teams", () => ({
     readCurrentTeams: mocks.readCurrentTeams,
 }));
 

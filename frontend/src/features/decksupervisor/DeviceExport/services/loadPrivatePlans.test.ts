@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { loadPrivatePlans } from './loadPrivatePlans';
-import type { ResultRegistry } from '../../../../lib/api/results';
+import type { ResultRegistry } from '../../../../lib/api/results/results';
 const fetchPlan=vi.hoisted(()=>vi.fn());
 vi.mock('../../../../lib/serverApi',()=>({fetchFreshLessonPlan:fetchPlan}));
 it('loads only assigned classes and registered dates and projects approved fields',async()=>{

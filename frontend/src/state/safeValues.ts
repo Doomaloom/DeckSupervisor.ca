@@ -9,7 +9,7 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Ids made in the browser when randomUUID is unavailable: `<epoch ms>-<hex>`.
 const LOCAL_ID = /^\d{10,14}-[0-9a-f]{1,16}$/i;
-// The grammar of `parseTermKey` in app/useCurrentTerm.ts (letters, a hyphen, four digits). A test pins the two together.
+// The grammar of `parseTermKey` in app/hooks/useCurrentTerm.ts (letters, a hyphen, four digits). A test pins the two together.
 const TERM_KEY = /^[a-z]+-\d{4}$/i;
 const WEEKDAYS = new Set([
     "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",

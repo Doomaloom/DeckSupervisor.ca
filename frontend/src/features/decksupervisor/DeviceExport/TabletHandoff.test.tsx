@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { TabletHandoff } from './TabletHandoff';
 const m = vi.hoisted(() => ({ clear: () => {}, lookup: vi.fn(), prepare: vi.fn(), store: vi.fn(), cancel: vi.fn(), start: vi.fn(), status: vi.fn(), confirm: vi.fn(), workspace: { isLocked:false, accountId:'sender', workspace:{}, onClear:(fn:()=>void)=>{m.clear=fn; return ()=>{};} } }));
-vi.mock('../../../app/PrivateWorkspaceContext',()=>({usePrivateWorkspace:()=>m.workspace}));
+vi.mock('../../../app/providers/PrivateWorkspaceContext',()=>({usePrivateWorkspace:()=>m.workspace}));
 vi.mock('../../../lib/serverApi',()=>({sessionsApi:{lookupLinkAccount:m.lookup},handoffsApi:{prepare:m.prepare,storeContent:m.store,cancel:m.cancel,startTablet:m.start,tabletStatus:m.status,confirmTablet:m.confirm}}));
 const pkg = {schemaVersion:1 as const,kind:'rec-tablet-classes' as const,datasetId:'dataset',instructor:'Pat',courses:[{sourceId:'course',name:'Splash',level:'Splash',startTime:'09:00',location:'Pool',lessonDates:['2026-09-01'],swimmers:[{sourceId:'swimmer',name:'Private Name',level:'Splash'}]}]};
 const key = Buffer.from(Array.from({length:32},(_,i)=>i)).toString('base64');

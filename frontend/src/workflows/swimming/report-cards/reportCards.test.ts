@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {buildReportCardHtml,levelSkills,recommendedNextLevel,reportCardMarks,type ReportCardMap} from './reportCards';
-import type {ResultRecord} from '../../../lib/api/results';
+import type {ResultRecord} from '../../../lib/api/results/results';
 
 import {CURRENT_CURRICULUM_VERSION as V} from '../curriculum/results/translate';
 let n=0;

@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountCapabilities } from "../../../lib/serverApi";
-import { SWIMMING } from "../../../state/api/accountCapabilities";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import { setStorageScope } from "../../../lib/storage/storageScope";
 import type { PlannerDataset, PlannerParticipant } from "../../../types/planner";
 import {
@@ -44,9 +44,9 @@ const mocks = vi.hoisted(() => ({
     workspace: { isLocked: false, workspace: null, onClear: () => () => {} },
 }));
 
-vi.mock("../../../app/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => mocks.workspace }));
+vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => mocks.workspace }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: () => mocks.auth,
 }));
 

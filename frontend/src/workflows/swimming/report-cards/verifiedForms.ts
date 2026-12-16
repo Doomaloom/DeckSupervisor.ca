@@ -1,4 +1,4 @@
-import type { ReportCardForm } from '../../../lib/api/results';
+import type { ReportCardForm } from '../../../lib/api/results/results';
 import { reportCardMap, type ReportCardMap } from './reportCards';
 
 const SWIMMING = '00000000-0000-0000-0000-000000005001';

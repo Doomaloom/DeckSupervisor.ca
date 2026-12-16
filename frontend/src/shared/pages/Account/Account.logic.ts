@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
 import { acceptTeamInvite, declineTeamInvite } from "../../../lib/serverApi";
 
-import { invalidateAccountData, readAccountData } from "../../../state/api/account";
+import { invalidateAccountData, readAccountData } from "../../../state/api/accounts/account";
 
-import { invalidateTeams } from "../../../state/api/teams";
+import { invalidateTeams } from "../../../state/api/staffing/teams";
 
 type InviteEntry = {
     id: string;

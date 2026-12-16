@@ -1,7 +1,7 @@
 // Synthetic handoff fixture for the local rollback rehearsal.
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { api, createSwimmingSession, linkSwimmingClasses, seedSwimmingStaff } from './new-schema-qa.mjs';
+import { api, createSwimmingSession, linkSwimmingClasses, seedSwimmingStaff } from './schema-qa/new-schema-qa.mjs';
 const { supervisor, instructor } = await seedSwimmingStaff('rollback-handoff');
 const session = await createSwimmingSession(supervisor, {year:2041, start_date:'2041-01-01', end_date:'2041-03-31'});
 await linkSwimmingClasses(supervisor, session, instructor, [{code:'RB101',start_time:'09:00',end_time:'09:30'}]);

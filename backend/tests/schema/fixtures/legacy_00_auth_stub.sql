@@ -1,6 +1,6 @@
 -- Synthetic OLD database, step 1 (identity rehearsal M5-8): the Supabase `auth` surface the legacy
 -- SQL expects, for an EMPTY disposable database in its own throwaway cluster. Superset of
--- backend/tests/rls_bootstrap.sql (same roles, auth.users, auth.uid, auth.role) with the columns
+-- backend/tests/rls/rls_bootstrap.sql (same roles, auth.users, auth.uid, auth.role) with the columns
 -- the new schema's importer reads (email, email_confirmed_at, banned_until). TEST ONLY.
 \set ON_ERROR_STOP on
 create role anon nologin;

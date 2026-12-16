@@ -1,4 +1,4 @@
--- t05_20 results basic port (M5-5): the first half of backend/tests/rls_results_sync.sql (lines 1-129)
+-- t05_20 results basic port (M5-5): the first half of backend/tests/rls/rls_results_sync.sql (lines 1-129)
 -- on the new sessions, classes and predicates: registry, idempotent operations, conflicts, aliases,
 -- capability expiry, reassignment and revocation, benchmark timing, historical corrections.
 -- Persona numbers: '2' supervisor of S1, '7' instructor A (Jo), '9' unassigned (see fixtures/results_world.sql).

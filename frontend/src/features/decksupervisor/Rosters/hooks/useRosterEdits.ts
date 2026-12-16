@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAuth } from "../../../../app/AuthContext";
-import { usePrivateWorkspace } from "../../../../app/PrivateWorkspaceContext";
+import { useAuth } from "../../../../app/providers/AuthContext";
+import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import {
     applySavedLevelEditsToStoredRoster,
     deleteRosterStudentLevelEdit,
     setRosterClassLevel,
     upsertRosterStudentLevelEdit,
-} from "../../../../lib/api/rosterEdits";
+} from "../../../../lib/api/rosters/rosterEdits";
 import { rosterEditsV2Api } from "../../../../lib/serverApi";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { formatLevelName } from "../../../../shared/levels/formatLevelName";
-import { invalidateRosterEdits, withRosterEditsLoaderScope } from "../../../../state/api/rosterEdits";
-import { isSupersededRead } from "../../../../state/api/sessionsLoader";
-import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessionsScope";
+import { invalidateRosterEdits, withRosterEditsLoaderScope } from "../../../../state/api/rosters/rosterEdits";
+import { isSupersededRead } from "../../../../state/api/sessions/sessionsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessions/sessionsScope";
 import type { Student } from "../../../../types/app";
 import type { V2RosterStudent } from "../types";
 import {

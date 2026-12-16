@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
     createTeamInvite: vi.fn(),
 }));
 vi.mock(
-    "../../../app/AuthContext",
+    "../../../app/providers/AuthContext",
     () => ({
         useAuth: () => ({
             accountType: "full_time",

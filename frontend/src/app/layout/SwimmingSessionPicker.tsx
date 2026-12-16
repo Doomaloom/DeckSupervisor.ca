@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "../AuthContext";
-import { useDay } from "../DayContext";
+import { useAuth } from "../providers/AuthContext";
+import { useDay } from "../providers/DayContext";
 import { onSessionDataWritten } from "../../lib/sessionDataEvents";
 import { sessionsApi, type SwimmingSession } from "../../lib/serverApi";
 import { getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId } from "../../lib/storage/sessionStorage";

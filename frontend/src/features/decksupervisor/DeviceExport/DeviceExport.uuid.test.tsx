@@ -8,11 +8,11 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppStore } from "../../../app/store";
-import type { SessionRecord } from "../../../app/useCurrentSession";
+import type { SessionRecord } from "../../../app/hooks/useCurrentSession";
 import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import { setStorageScope } from "../../../lib/storage/storageScope";
 import { authResolved, identityChanged } from "../../../state/actions";
-import { resetSharedReads } from "../../../state/api/accountLoader";
+import { resetSharedReads } from "../../../state/api/accounts/accountLoader";
 import { sweepOnIdentityChange } from "../../../state/identityCleanup";
 import { scopeSelectionsLoaded } from "../../../state/slices/selectionSlice";
 import { classes, session as baseSession, students } from "../../../test/deviceExportFixtures";
@@ -41,8 +41,8 @@ const mocks = vi.hoisted(() => ({
     fetchPlans: vi.fn(),
 }));
 
-vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: mocks.current }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ isGuest: mocks.isGuest, legacyAccount: true, user: mocks.user }) }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: mocks.current }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ isGuest: mocks.isGuest, legacyAccount: true, user: mocks.user }) }));
 vi.mock("./services/loadExportCourses", () => ({ loadExportCourses: vi.fn() }));
 vi.mock("./services/exportStorage", async (orig) => ({
     ...await orig<typeof import("./services/exportStorage")>(),

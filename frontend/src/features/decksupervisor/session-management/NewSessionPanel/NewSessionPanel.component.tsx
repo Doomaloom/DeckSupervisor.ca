@@ -1,4 +1,4 @@
-import type { TeamRecord } from "../../../../app/useCurrentTeam";
+import type { TeamRecord } from "../../../../app/hooks/useCurrentTeam";
 import InstructorListEditor from "../InstructorListEditor/InstructorListEditor.component";
 import SessionFormFields from "../SessionFormFields/SessionFormFields.component";
 

@@ -32,10 +32,10 @@ const h = vi.hoisted(() => ({
     attendance: vi.fn(),
 }));
 
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ profile: { first_name: "  Dana " }, isGuest: true, capabilities: h.newSchema ? {} : undefined }) }));
-vi.mock("../../../app/DayContext", () => ({ useDay: () => ({ selectedDay: h.day }) }));
-vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ session: h.session }) }));
-vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ profile: { first_name: "  Dana " }, isGuest: true, capabilities: h.newSchema ? {} : undefined }) }));
+vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: h.day }) }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: () => ({ session: h.session }) }));
+vi.mock("../../../app/hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("./hooks/useSessionInstructors", () => ({ useSessionInstructors: () => h.instructors }));
 vi.mock("../Schematic/hooks/useSchematicSchedule", () => ({ useSchematicSchedule: (_day: string, enabled: boolean) => { h.scheduleCalls.push(enabled); return h.schedule; } }));
 vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: h.notice }));

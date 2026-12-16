@@ -44,8 +44,8 @@ Run from the repository root with local Go dependencies, installed frontend depe
 (cd backend && go build ./... && go vet ./... && go test -count=1 ./...)
 bash scripts/test-rls.sh
 mkdir -p tmp/backend-qa
-bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-browser.mjs tmp/backend-qa/instructor
-QA_OUTPUT_DIR="$PWD/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-links.mjs
+bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-browser.mjs tmp/backend-qa/instructor
+QA_OUTPUT_DIR="$PWD/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-links.mjs
 bash scripts/instructor-qa.sh bash scripts/test-results-roundtrip.sh
 ```
 
@@ -86,7 +86,7 @@ Use [the route table](backend-rewrite-plan-2026-12.md#appendix-a-route-table) fo
 | Device sharing | Login required to create, 503 on initial auth outage. Verify bound package checks, stripped reserved keys, import-only unbound redemption, independent grants per redemption, heartbeat/close by host token and continued validity of existing grants after close. |
 | Results | Cookies scope browser operations. Device sync uses separate read/upload capabilities and service-side validation. Preserve missing registry 404, outage 502, stale conflict 409, revoke 204 and scoped reads. Check one transaction per operation, mixed receipts, duplicate IDs, rejected retry and tombstones. |
 
-Keep the [results contract](../results-sync-contract.md) together with [current outcome tests](../../backend/tests/rls_results_sync.sql#L673-L738). A website `outcome:<enrollmentId>` may contain `pass`, `nextLevel` and `hideResult`. Verify authorized writes, conflicts and deletes. Device writes must fail and device records, conflicts and history must omit outcomes. Check old and current curricula. Never substitute an administrator token for a caller to make a test pass.
+Keep the [results contract](../results-sync-contract.md) together with [current outcome tests](../../backend/tests/rls/rls_results_sync.sql#L673-L738). A website `outcome:<enrollmentId>` may contain `pass`, `nextLevel` and `hideResult`. Verify authorized writes, conflicts and deletes. Device writes must fail and device records, conflicts and history must omit outcomes. Check old and current curricula. Never substitute an administrator token for a caller to make a test pass.
 
 ### Size and timing matrix
 

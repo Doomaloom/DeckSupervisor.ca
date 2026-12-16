@@ -12,7 +12,7 @@ import {
     type PlannerShareV2Meta,
     updatePlannerShareDetails,
 } from "../../../../lib/serverApi";
-import { createRoomSyncCoordinator, getRoomIdentityEpoch, isTransientRoomFailure, readWithHttpStatus, startRoomPoll, subscribeRoomIdentityEpoch } from "../../../../state/api/plannerRoom";
+import { createRoomSyncCoordinator, getRoomIdentityEpoch, isTransientRoomFailure, readWithHttpStatus, startRoomPoll, subscribeRoomIdentityEpoch } from "../../../../state/api/planning/plannerRoom";
 import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
 import { isConflictError } from "../../session-management/utils/swimmingSessions";
 

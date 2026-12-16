@@ -25,11 +25,11 @@ const mocks = vi.hoisted(() => ({
     closeShare: vi.fn(),
 }));
 vi.mock(
-    "../../../app/useCurrentSession",
+    "../../../app/hooks/useCurrentSession",
     () => ({ useCurrentSession: mocks.current }),
 );
 vi.mock(
-    "../../../app/AuthContext",
+    "../../../app/providers/AuthContext",
     () => ({ useAuth: () => ({ isGuest: mocks.isGuest, legacyAccount: !mocks.isGuest, user: mocks.isGuest ? null : { id: "export-test" } }) }),
 );
 vi.mock("./services/loadExportCourses", () => ({ loadExportCourses: vi.fn() }));

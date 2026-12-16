@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     useManageSessionForm: vi.fn(),
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: mocks.useAuth,
 }));
 

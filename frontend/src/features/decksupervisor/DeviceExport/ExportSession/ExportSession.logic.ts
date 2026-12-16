@@ -1,7 +1,7 @@
 import { recoverRegistry, registerResults, assertRegisteredRoster } from "../services/resultRegistry";
 import { loadExportPlans } from "../services/loadExportPlans";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type SessionRecord } from "../../../../app/useCurrentSession";
+import { type SessionRecord } from "../../../../app/hooks/useCurrentSession";
 import { onExtractedClassesBySessionUpdated } from "../../../../lib/storage/extractedClassesStorage";
 import { closeDeviceShare, createDeviceShare, type DeviceShareStarted, heartbeatDeviceShare, } from "../../../../lib/serverApi";
 import { getCurrentSessionId } from "../../../../lib/storage/sessionStorage";
@@ -11,8 +11,8 @@ import {
     currentDeviceExportEpoch,
     isSupersededDeviceExport,
     onDeviceExportIdentitySweep,
-} from "../../../../state/api/deviceExport";
-import { isSupersededRead } from "../../../../state/api/sessionsLoader";
+} from "../../../../state/api/devices/deviceExport";
+import { isSupersededRead } from "../../../../state/api/sessions/sessionsLoader";
 import { message } from "../DeviceExport.logic";
 import { buildPackage, type ExportCourse, newRegistry, parseDates, } from "../services/exportPackage";
 import { encryptRegistry, readBackup } from "../services/registryBackup";

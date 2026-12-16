@@ -1,11 +1,11 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { ExportRegistryLifecycle } from "./ExportRegistryLifecycle";
+import { ExportRegistryLifecycle } from "./providers/ExportRegistryLifecycle";
 import App from "./App";
-import { AuthProvider } from "./AuthContext";
-import { DayProvider } from "./DayContext";
-import { PrivateWorkspaceProvider } from "./PrivateWorkspaceContext";
-import { StoreProvider } from "./StoreProvider";
+import { AuthProvider } from "./providers/AuthContext";
+import { DayProvider } from "./providers/DayContext";
+import { PrivateWorkspaceProvider } from "./providers/PrivateWorkspaceContext";
+import { StoreProvider } from "./providers/StoreProvider";
 import { createAppStore } from "./store";
 import { registerStaleDeploymentRecovery } from "../lib/browser/recoverStaleDeployment";
 

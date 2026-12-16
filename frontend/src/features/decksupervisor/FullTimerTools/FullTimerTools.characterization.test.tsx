@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
     showAppNotice: vi.fn(),
 }));
 
-vi.mock("../../../app/useCurrentTeam", () => ({
+vi.mock("../../../app/hooks/useCurrentTeam", () => ({
     useCurrentTeam: () => ({
         teams: [{ id: "team-1", name: "Aquatics" }],
         currentTeamId: "team-1",
@@ -20,7 +20,7 @@ vi.mock("../../../app/useCurrentTeam", () => ({
         setCurrentTeamId: mocks.setCurrentTeamId,
     }),
 }));
-vi.mock("../../../app/useCurrentTerm", async (importOriginal) => ({
+vi.mock("../../../app/hooks/useCurrentTerm", async (importOriginal) => ({
     ...await importOriginal<object>(),
     useCurrentTerm: () => ({
         currentTermKey: "",
@@ -28,11 +28,11 @@ vi.mock("../../../app/useCurrentTerm", async (importOriginal) => ({
         clearCurrentTerm: mocks.clearCurrentTerm,
     }),
 }));
-vi.mock("../../../state/api/sessionsLoader", () => ({
+vi.mock("../../../state/api/sessions/sessionsLoader", () => ({
     isSupersededRead: () => false,
     loadTeamSessions: vi.fn().mockResolvedValue({ sessions: [] }),
 }));
-vi.mock("../../../state/api/sessionsScope", () => ({
+vi.mock("../../../state/api/sessions/sessionsScope", () => ({
     useSessionGeneration: () => 0,
     useSessionLoaderScope: () => () => ({ generation: 0, userId: "" }),
 }));

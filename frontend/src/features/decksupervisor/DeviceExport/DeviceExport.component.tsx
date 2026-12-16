@@ -1,5 +1,5 @@
 import { EmptyState, PageShell } from "../../../general-components";
-import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { PrivateExport } from "./PrivateExport";
 import { ExportSession } from "./ExportSession/ExportSession.component";
 

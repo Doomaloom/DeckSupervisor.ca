@@ -133,7 +133,7 @@ Hook usage across the tree: 211 `useState`, 158 `useEffect`, 116 `useMemo`, 0 `u
 | `SessionPlanning/SessionPlanning.logic.ts` | 656 | Dataset load, five near-identical share-or-local mutations, import, call workflow, save-state file, planned changes |
 | `Print/utils/printPayloads.ts` | 643 | Labels and dates, holiday calendar, roster grouping, masterlist body, schematic payload |
 | `SessionPlanning/PlannerCallModal/PlannerCallModal.component.tsx` | 620 | Mode toggle, two scripts, alternatives, outcome buttons |
-| `app/CsvImportFlowContext.tsx` | 600 | About 420 lines of async import pipeline plus modal state |
+| `app/csv-import/CsvImportFlowContext.tsx` | 600 | About 420 lines of async import pipeline plus modal state |
 | `StaffNotes/report/sections/SafetyFacilitySection/…component.tsx` | 598 | Four row lists using one repeated pattern; no logic file |
 | `StaffNotes/hooks/useSessionReports.ts` | 588 | Report state, CRUD, autosave, PDF export, guest mirror |
 | `StaffNotes/StaffNotes.logic.ts` | 552 | Tabs, guest loading, DB loading, note and todo CRUD |
@@ -257,10 +257,10 @@ Order matters: 2a first, because it touches scripts.
 
 Update in the same commit, because they read or write the old paths:
 
-- `frontend/scripts/generate-results-curriculum.mjs` (line 10)
-- `frontend/scripts/generate-lesson-skills.mjs` (lines 57, 97)
-- `frontend/scripts/test-lesson-plan-pdf.mjs` (lines 16, 19, 25)
-- `frontend/scripts/test-activity-library-browser.mjs` (lines 10, 66–68)
+- `frontend/scripts/generators/generate-results-curriculum.mjs` (line 10)
+- `frontend/scripts/generators/generate-lesson-skills.mjs` (lines 57, 97)
+- `frontend/scripts/browser-tests/test-lesson-plan-pdf.mjs` (lines 16, 19, 25)
+- `frontend/scripts/browser-tests/test-activity-library-browser.mjs` (lines 10, 66–68)
 - `frontend/attendance-print-fixture.html` (line 10) keeps loading `visualFixture`
 - the ActivityLibrary and report-cards READMEs
 
@@ -415,8 +415,8 @@ Run after every merge to the integration branch.
 | PDF parity | `scripts/pdf-parity/compare-pdfs.sh` against the Phase 0 renders | Payload or renderer drift |
 | Frozen names | The test added in Phase 0 | A changed storage key or event name |
 | Boundary rule | Search for `features/` imports under `shared/` and `lib/` | New violations |
-| Script paths | `node scripts/generate-results-curriculum.mjs` and `generate-lesson-skills.mjs` produce no diff | Scripts still pointing at old paths |
-| Browser scripts | `frontend/scripts/test-*.mjs`, run by the lead against a local instance | Print popup, download and deep-link behaviour |
+| Script paths | `node scripts/generators/generate-results-curriculum.mjs` and `generate-lesson-skills.mjs` produce no diff | Scripts still pointing at old paths |
+| Browser scripts | `frontend/scripts/browser-tests/test-*.mjs`, run by the lead against a local instance | Print popup, download and deep-link behaviour |
 
 **Rules that no gate fully enforces**
 
@@ -426,7 +426,7 @@ Run after every merge to the integration branch.
 - Downloads that already happen after an `await` (DeviceExport export and backup, FullTimerTools, StaffNotes PDF) keep that behaviour; do not add async steps before them.
 - Keep the `?share=`, `?popout=1` and `?session=` query parameters.
 - Keep `outcome:<enrollmentId>` record ids and the `RESULTS_*` message strings, which tests assert.
-- `DeviceExport/fixtures.ts` is loaded by path from `scripts/test-device-export.mjs` (line 16). Do not move it.
+- `DeviceExport/fixtures.ts` is loaded by path from `scripts/browser-tests/test-device-export.mjs` (line 16). Do not move it.
 
 ## 8. Bugs found during the survey
 
@@ -438,7 +438,7 @@ These are behaviour changes. Ship each as its own change, not inside a move or a
 | A single failed planner poll removes the participant id and ejects the user from the share | `usePlannerShareSession.ts`, the catch block in the polling effect | Verified in code |
 | Schematic PDF prefetch probably never hits, because the page builds a payload with a `deckSupervisorName` field the prefetch builder lacks | Two `buildSchematicPayload` implementations | Inferred, not observed |
 | Team page refetches owned teams whenever the active team changes | Effect at `Team.logic.ts:80` lists `activeTeamId` as a dependency | Verified in code |
-| `useCurrentSession` fetches once per consumer (30 files) | `app/useCurrentSession.ts` | Verified in code; fixed by Phase 6b step 2 |
+| `useCurrentSession` fetches once per consumer (30 files) | `app/hooks/useCurrentSession.ts` | Verified in code; fixed by Phase 6b step 2 |
 | `FullTimerTools.logic.ts:217` calls `fetch("/api/schematic-maker")` directly | Bypasses `serverApi` | Verified in code |
 
 ## 9. Planner share and the WebSocket prototype
@@ -586,7 +586,7 @@ Q = query, M = mutation. Totals for `serverApi`: 28 queries, 48 mutations.
 
 ## Appendix C: test dependencies to respect
 
-- `vi.mock` targets by count: `lib/serverApi` 24, `app/AuthContext` 14, `useCurrentSession` 7, `useCurrentTerm` 7, `useCurrentTeam` 6, `appNotice` 5, `DayContext` 4, `resultsApi` 4, `rosterPrintUpdates` 3, `rosterEditsApi` 3, `authClient` 3, `storage` 2.
-- Path-specific mocks that must follow their files: `app/routes.test.tsx` (lines 19, 20, 28), `Print.test.tsx` (lines 9, 10), `StaffNotes.test.tsx:50`, `Rosters.test.tsx` (lines 14–15), `Schematic.test.tsx:50`, the session-management hook mocks in the Dashboard and ManageSessions tests, `../../results/Results.component`, `../session/useInstructorClasses`, `../session/InstructorSessionContext`, and the `shared/report-cards/reportCards`, `attendance-print` and `pdf` mocks.
+- `vi.mock` targets by count: `lib/serverApi` 24, `app/providers/AuthContext` 14, `useCurrentSession` 7, `useCurrentTerm` 7, `useCurrentTeam` 6, `appNotice` 5, `DayContext` 4, `resultsApi` 4, `rosterPrintUpdates` 3, `rosterEditsApi` 3, `authClient` 3, `storage` 2.
+- Path-specific mocks that must follow their files: `app/__tests__/navigation/routes.test.tsx` (lines 19, 20, 28), `Print.test.tsx` (lines 9, 10), `StaffNotes.test.tsx:50`, `Rosters.test.tsx` (lines 14–15), `Schematic.test.tsx:50`, the session-management hook mocks in the Dashboard and ManageSessions tests, `../../results/Results.component`, `../session/useInstructorClasses`, `../session/InstructorSessionContext`, and the `shared/report-cards/reportCards`, `attendance-print` and `pdf` mocks.
 - `test/storage.ts` `installLocalStorage` is used by 15 tests and stubs `localStorage` only; 19 tests touch `sessionStorage` directly.
 - `test/render.tsx` `customRender` is used by 9 tests and has no provider wrapper today.

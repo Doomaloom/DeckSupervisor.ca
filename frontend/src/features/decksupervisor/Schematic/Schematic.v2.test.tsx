@@ -8,7 +8,7 @@ import {
     resolveStoredLayoutFromV2,
 } from "./utils/layoutV2";
 import type { AccountCapabilities } from "../../../lib/serverApi";
-import { SWIMMING } from "../../../state/api/accountCapabilities";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 
 const mocks = vi.hoisted(() => ({
     auth: {
@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => ({
     showAppNotice: vi.fn(),
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: () => mocks.auth,
 }));
 

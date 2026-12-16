@@ -1,4 +1,4 @@
-import type { SessionRecord } from "../../../../app/useCurrentSession";
+import type { SessionRecord } from "../../../../app/hooks/useCurrentSession";
 import { getTorontoDate } from "../../../../lib/torontoDate";
 import { isMiniSessionDay } from "../../../../shared/session/sessionDays";
 

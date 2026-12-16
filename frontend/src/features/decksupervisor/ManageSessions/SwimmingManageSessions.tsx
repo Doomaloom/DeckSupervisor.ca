@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useDay } from "../../../app/DayContext";
+import { useDay } from "../../../app/providers/DayContext";
 import { getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import {
     ActionButton,
@@ -26,8 +26,8 @@ import { formatSessionTermLabel, formatSessionTimeRange } from "../../../shared/
 import {
     SWIMMING,
     type WorkflowCapabilities,
-} from "../../../state/api/accountCapabilities";
-import { readCurrentTeams } from "../../../state/api/teams";
+} from "../../../state/api/accounts/accountCapabilities";
+import { readCurrentTeams } from "../../../state/api/staffing/teams";
 import {
     formatAccessBadge,
     getWeekdayLabel,

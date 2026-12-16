@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
 import { createSessionShare, createTeam, createTeamInvite, fetchMySessions, removeTeamMember, revokeTeamInvite, updateTeam } from "../../../lib/serverApi";
 
-import { invalidateTeams, readMemberTeams, readOwnedTeams, readTeamDetails, readTeamMembers } from "../../../state/api/teams";
+import { invalidateTeams, readMemberTeams, readOwnedTeams, readTeamDetails, readTeamMembers } from "../../../state/api/staffing/teams";
 
 import { getTorontoDate } from "../../../lib/torontoDate";
 

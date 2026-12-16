@@ -13,17 +13,17 @@ const mocks = vi.hoisted(() => ({
     showAppNotice: vi.fn(),
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: () => ({ accountType: "full_time", isGuest: false, user: { id: "user-1" } }),
 }));
-vi.mock("../../../app/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
-vi.mock("../../../app/useCurrentSession", () => ({
+vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({
     useCurrentSession: () => ({ access: { mode: "owner", allowRosterEdits: true }, sessionId: "", session: null }),
 }));
-vi.mock("../../../app/useCurrentTeam", () => ({
+vi.mock("../../../app/hooks/useCurrentTeam", () => ({
     useCurrentTeam: () => ({ currentTeamId: "team-1", currentTeam: { id: "team-1", name: "Aquatics" } }),
 }));
-vi.mock("../../../app/useCurrentTerm", () => ({
+vi.mock("../../../app/hooks/useCurrentTerm", () => ({
     useCurrentTerm: () => ({ currentTerm: { key: "fall-2026", season: "fall", year: 2026, label: "Fall 2026" } }),
 }));
 vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
@@ -31,7 +31,7 @@ vi.mock("../../../lib/serverApi", async (orig) => ({
     ...await orig<typeof import("../../../lib/serverApi")>(),
     fetchCsvAnalyze: mocks.fetchCsvAnalyze,
 }));
-vi.mock("../../../lib/api/rosterPrintUpdates", () => ({
+vi.mock("../../../lib/api/rosters/rosterPrintUpdates", () => ({
     trackMatchedSessionRosters: mocks.trackMatchedSessionRosters,
 }));
 vi.mock("./hooks/useRosterData", () => ({

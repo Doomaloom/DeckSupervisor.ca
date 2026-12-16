@@ -5,7 +5,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Provider } from "react-redux";
 import { createAppStore } from "../../../../app/store";
-import { trackUploadedRosters, loadUploadedPrintRosters } from "../../../../lib/api/rosterPrintUpdates";
+import { trackUploadedRosters, loadUploadedPrintRosters } from "../../../../lib/api/rosters/rosterPrintUpdates";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
 import type { ClassRoster } from "../../../../types/app";
 import { usePrintUpdatesModalLogic } from "./PrintUpdatesModal.logic";

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '../../../app/AuthContext';
+import { useAuth } from '../../../app/providers/AuthContext';
 import { sessionsApi } from '../../../lib/serverApi';
-import { resultRequest } from '../../../lib/api/results';
+import { resultRequest } from '../../../lib/api/results/results';
 
 type Total = { sessionId: string; sessionInstructorId: string; instructor: string; number_of_report_cards: number };
 

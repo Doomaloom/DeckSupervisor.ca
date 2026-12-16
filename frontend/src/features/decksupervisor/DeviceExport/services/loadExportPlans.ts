@@ -1,4 +1,4 @@
-import { type DeviceExportScope, loadDeviceLessonPlans } from "../../../../state/api/deviceExport";
+import { type DeviceExportScope, loadDeviceLessonPlans } from "../../../../state/api/devices/deviceExport";
 import { findCurriculumLevel, findPlanningSkill } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
 import type { ExportCourse } from "./exportPackage";
 

@@ -53,9 +53,9 @@ for target in "${targets[@]}"; do
   render_log="$work_root/$target/render.log"
   render_status=0
   if [[ "$target" == lesson ]]; then
-    (cd "$frontend" && node scripts/test-lesson-plan-pdf.mjs "$fresh") >"$render_log" 2>&1 || render_status=$?
+    (cd "$frontend" && node scripts/browser-tests/test-lesson-plan-pdf.mjs "$fresh") >"$render_log" 2>&1 || render_status=$?
   else
-    (cd "$frontend" && node scripts/run-attendance-html-visual.mjs "${render_args[@]}") >"$render_log" 2>&1 || render_status=$?
+    (cd "$frontend" && node scripts/browser-tests/run-attendance-html-visual.mjs "${render_args[@]}") >"$render_log" 2>&1 || render_status=$?
     if compgen -G "$render_dir/*.pdf" >/dev/null; then cp "$render_dir"/*.pdf "$fresh"/; fi
   fi
   if [[ "$target" == attendance ]]; then

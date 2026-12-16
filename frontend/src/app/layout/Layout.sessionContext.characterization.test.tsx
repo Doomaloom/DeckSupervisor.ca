@@ -10,7 +10,7 @@ import { setCurrentTeamId } from "../../lib/storage/teamStorage";
 import { setCurrentTermKey } from "../../lib/storage/termStorage";
 import { auth, type AuthValue, authState, installFetch, mockedUseAuth, renderShell } from "./__fixtures__/layoutShell";
 
-vi.mock("../AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
+vi.mock("../providers/AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
 vi.mock("../../features/decksupervisor/Print/services/printCachePrefetch", () => ({ prefetchSchematicPdfs: vi.fn() }));
 
 beforeEach(() => {

@@ -1,10 +1,10 @@
 import {useState} from 'react';
-import {usePrivateWorkspace} from '../../../app/PrivateWorkspaceContext';
+import {usePrivateWorkspace} from '../../../app/providers/PrivateWorkspaceContext';
 import HandoffPanel from '../../decksupervisor/Rosters/HandoffPanel';
 import {PageShell} from '../../../general-components';
-import {useAuth} from '../../../app/AuthContext';
+import {useAuth} from '../../../app/providers/AuthContext';
 import {useInstructorSession} from '../session/InstructorSessionContext';
-import {useCsvImportFlow} from '../../../app/CsvImportFlowContext';
+import {useCsvImportFlow} from '../../../app/csv-import/CsvImportFlowContext';
 import {formatSessionDisplayName} from '../../../shared/session/sessionLabels';
 import {ResultsView} from '../../results';
 /** The instructor entry point of the Results module: the assigned classes, the roster upload and the session come from the instructor workspace and are passed into ResultsView as props. */

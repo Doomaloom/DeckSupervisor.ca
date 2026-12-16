@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PrivateExport } from './PrivateExport';
 const mocks = vi.hoisted(() => ({ clear: () => {}, clears: [] as Array<() => void>, current: vi.fn(), registry: vi.fn(), roster: vi.fn(), plan: vi.fn(), workspace: { isLocked: false, accountId: 'account', workspace: {}, onClear: (fn: () => void) => { mocks.clears.push(fn); mocks.clear = () => mocks.clears.forEach(clear => clear()); return () => { mocks.clears = mocks.clears.filter(clear => clear !== fn); }; } } }));
-vi.mock('../../../app/PrivateWorkspaceContext', () => ({ usePrivateWorkspace: () => mocks.workspace }));
+vi.mock('../../../app/providers/PrivateWorkspaceContext', () => ({ usePrivateWorkspace: () => mocks.workspace }));
 vi.mock('../../../lib/serverApi', async (original) => ({ ...await original<typeof import('../../../lib/serverApi')>(), sessionsApi: { current: mocks.current }, fetchFreshLessonPlan: mocks.plan }));
-vi.mock('../../../lib/api/results', () => ({ fetchResultRegistry: mocks.registry }));
+vi.mock('../../../lib/api/results/results', () => ({ fetchResultRegistry: mocks.registry }));
 vi.mock('../../../shared/rosters/privateRoster', () => ({ loadRostersFromWorkspace: mocks.roster }));
 beforeEach(() => {
  mocks.plan.mockReset().mockResolvedValue({plan:{curriculum_level:null,rows:[{skill:'Float',activity:'Practice',location:'Pool',duration:5}]}});

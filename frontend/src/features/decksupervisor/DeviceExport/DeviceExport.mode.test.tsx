@@ -9,8 +9,8 @@ const mocks = vi.hoisted(() => ({
     legacy: vi.fn(() => <p>Legacy screen</p>),
     rebuilt: vi.fn(() => <p>Private screen</p>),
 }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: mocks.auth }));
-vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: mocks.session }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: mocks.auth }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: mocks.session }));
 vi.mock("./PrivateExport", () => ({ PrivateExport: mocks.rebuilt }));
 vi.mock("./ExportSession/ExportSession.component", () => ({ ExportSession: mocks.legacy }));
 

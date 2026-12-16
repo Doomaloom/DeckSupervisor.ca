@@ -40,7 +40,7 @@ The previously reported bulk-print consistency, guest import, date validation, a
 
 ## Automated validation
 
-- `bash scripts/test-rls.sh` from the repository root: passes, including 117 regression assertions, repeated installation/row preservation, and transaction rollback verification. `tests/rls_part_time_workflow.sql` adds application-shaped payloads, repeated saves, `RETURNING`, report-card replacement, and cleanup/cascade assertions.
+- `bash scripts/test-rls.sh` from the repository root: passes, including 117 regression assertions, repeated installation/row preservation, and transaction rollback verification. `tests/rls/rls_part_time_workflow.sql` adds application-shaped payloads, repeated saves, `RETURNING`, report-card replacement, and cleanup/cascade assertions.
 - `go test ./...` from `backend`: all packages pass, including new authenticated route and service-key selection tests.
 - `npm run test:run` from `frontend`: 46 files, 160 tests pass.
 - `npm run build` from `frontend`: passes, with existing bundle-size warnings.

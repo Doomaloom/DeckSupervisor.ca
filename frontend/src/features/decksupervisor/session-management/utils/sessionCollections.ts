@@ -1,4 +1,4 @@
-import { createTermKey, formatTermLabel } from "../../../../app/useCurrentTerm";
+import { createTermKey, formatTermLabel } from "../../../../app/hooks/useCurrentTerm";
 import { formatSessionDisplayName, getYearFromDate, } from "../../../../shared/session/sessionLabels";
 import { getEffectiveSourceLocations } from "../../../../shared/session/sourceLocations";
 import type { DbSessionEntry, LocalSessionEntry, SessionListItem, SessionTermOption, TeamTermSessionRow, } from "../types";

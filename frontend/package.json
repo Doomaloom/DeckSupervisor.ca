@@ -5,13 +5,13 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "generate:lesson-skills": "node scripts/generate-lesson-skills.mjs",
+        "generate:lesson-skills": "node scripts/generators/generate-lesson-skills.mjs",
         "build": "vite build",
         "preview": "vite preview",
         "test": "vitest",
         "test:watch": "vitest --watch",
         "test:run": "vitest run",
-        "test:attendance-html-visual": "node scripts/run-attendance-html-visual.mjs",
+        "test:attendance-html-visual": "node scripts/browser-tests/run-attendance-html-visual.mjs",
         "test:pdf-visual": "npm run test:attendance-html-visual",
         "check:deps": "node scripts/check-dependency-direction.mjs --baseline scripts/dependency-direction-baseline.json",
         "test:print-reference": "bash ../scripts/pdf-parity/compare-print-reference.sh"

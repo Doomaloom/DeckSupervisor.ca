@@ -1,0 +1,268 @@
+import React, {
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import {
+    type AuthUser,
+    bootstrapAuthSession,
+    type BrowserSession,
+    onAuthSessionChanged,
+    signInWithPassword,
+    signOut as signOutFromBackend,
+    signUpWithPassword,
+} from "../../lib/auth/authClient";
+import { type AccountCapabilities, updateProfile as updateProfileRequest } from "../../lib/serverApi";
+import { readAccountData } from "../../state/api/accounts/account";
+import {
+    deriveWorkflowCapabilities,
+    useCapabilitySync,
+} from "../../state/api/accounts/accountCapabilities";
+import { setStorageScope } from "../../lib/storage/storageScope";
+
+export type Profile = {
+    id: string;
+    email: string;
+    first_name: string;
+    last_name: string;
+    location?: string | null;
+    preferred_location?: string | null;
+    account_type?: "part_time" | "full_time";
+};
+
+type AuthContextValue = {
+    capabilities?: AccountCapabilities;
+    legacyAccount: boolean;
+    workflowCapabilities: { instructor: boolean; supervisor: boolean };
+    session: BrowserSession | null;
+    user: AuthUser | null;
+    profile: Profile | null;
+    loading: boolean;
+    isGuest: boolean;
+    accountType: NonNullable<Profile["account_type"]> | null;
+    needsProfile: boolean;
+    signIn: (email: string, password: string) => Promise<void>;
+    signUp: (email: string, password: string) => Promise<string>;
+    refreshProfile: () => Promise<void>;
+    completeProfile: (
+        firstName: string,
+        lastName: string,
+        location?: string,
+    ) => Promise<boolean>;
+    signOut: () => Promise<void>;
+    registerBeforeSignOut?: (hook: () => Promise<void> | void) => () => void;
+};
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+    const [session, setSession] = useState<BrowserSession | null>(null);
+    const [user, setUser] = useState<AuthUser | null>(null);
+    const [account, setAccount] = useState<{ profile: Profile; capabilities?: AccountCapabilities } | null>(null);
+    const profile = account?.profile ?? null;
+    const [loading, setLoading] = useState(true);
+    const [profileResolved, setProfileResolved] = useState(false);
+    const profileGeneration = useRef(0);
+    const beforeSignOutHooks = useRef(new Set<() => Promise<void> | void>());
+
+    const registerBeforeSignOut = useCallback((hook: () => Promise<void> | void) => {
+        beforeSignOutHooks.current.add(hook);
+        return () => {
+            beforeSignOutHooks.current.delete(hook);
+        };
+    }, []);
+
+    const loadProfile = useCallback(async (
+        activeUser: AuthUser | null,
+        options?: { fresh?: boolean },
+    ) => {
+        const generation = ++profileGeneration.current;
+        setAccount(null);
+        if (!activeUser) {
+            setProfileResolved(true);
+            return;
+        }
+        setProfileResolved(false);
+        try {
+            const data = await readAccountData(activeUser.id, options);
+            if (generation === profileGeneration.current) {
+                setAccount({ profile: data.profile, capabilities: data.capabilities });
+            }
+        } catch (error) {
+            console.error("Failed to load profile", error);
+            if (generation === profileGeneration.current) setAccount(null);
+        } finally {
+            if (generation === profileGeneration.current) {
+                setProfileResolved(true);
+            }
+        }
+    }, []);
+
+    useEffect(() => {
+        let mounted = true;
+        const applySession = async (nextSession: BrowserSession | null) => {
+            if (!mounted) {
+                return;
+            }
+            setSession(nextSession);
+            const nextUser = nextSession?.user ?? null;
+            setUser(nextUser);
+            setStorageScope(nextUser?.id ?? "guest");
+            await loadProfile(nextUser);
+            if (mounted) {
+                setLoading(false);
+            }
+        };
+
+        void bootstrapAuthSession()
+            .then(applySession)
+            .catch((error) => {
+                console.error("Failed to bootstrap auth session", error);
+                if (mounted) {
+                    setSession(null);
+                    setUser(null);
+                    setAccount(null);
+                    setProfileResolved(true);
+                    setStorageScope("guest");
+                    setLoading(false);
+                }
+            });
+        const unsubscribe = onAuthSessionChanged((nextSession) => {
+            void applySession(nextSession);
+        });
+
+        return () => {
+            mounted = false;
+            unsubscribe();
+        };
+    }, [loadProfile]);
+
+    const signIn = useCallback(async (email: string, password: string) => {
+        const nextSession = await signInWithPassword(email, password);
+        if (!nextSession) {
+            throw new Error("Failed to establish session");
+        }
+    }, []);
+
+    const signUp = useCallback(async (email: string, password: string) => {
+        const result = await signUpWithPassword(email, password);
+        return result.message ?? "";
+    }, []);
+
+    const refreshProfile = useCallback(async () => {
+        await loadProfile(user, { fresh: true });
+    }, [loadProfile, user]);
+
+    const completeProfile = useCallback(
+        async (firstName: string, lastName: string, location?: string) => {
+            if (!user) {
+                return false;
+            }
+            const payload: {
+                id: string;
+                email: string;
+                first_name: string;
+                last_name: string;
+                location?: string | null;
+            } = {
+                id: user.id,
+                email: user.email ?? "",
+                first_name: firstName,
+                last_name: lastName,
+            };
+            if (location !== undefined) {
+                payload.location = location ?? null;
+            }
+            try {
+                await updateProfileRequest(payload);
+            } catch (error) {
+                console.error("Failed to save profile", error);
+                return false;
+            }
+            await loadProfile(user, { fresh: true });
+            return true;
+        },
+        [loadProfile, user],
+    );
+
+    const signOut = useCallback(async () => {
+        profileGeneration.current += 1;
+        for (const hook of Array.from(beforeSignOutHooks.current)) {
+            try {
+                await hook();
+            } catch {
+                // Local cleanup/revocation must not block signing out.
+            }
+        }
+        if (user) sessionStorage.removeItem(`instructor-session:${user.id}`);
+        await signOutFromBackend();
+        setSession(null);
+        setUser(null);
+        setAccount(null);
+        setProfileResolved(true);
+        setStorageScope("guest");
+    }, [user]);
+
+    const workflowCapabilities = useMemo(
+        () => deriveWorkflowCapabilities(user, profile, account?.capabilities),
+        [user, profile, account],
+    );
+    useCapabilitySync(workflowCapabilities);
+
+    const value = useMemo<AuthContextValue>(
+        () => ({
+            capabilities: account?.capabilities?.accountId === user?.id && profile?.id === user?.id
+                ? account?.capabilities : undefined,
+            legacyAccount: Boolean(user && profile?.id === user.id &&
+                account?.capabilities === undefined &&
+                (profile.account_type === "part_time" || profile.account_type === "full_time")),
+            workflowCapabilities,
+            session,
+            user,
+            profile,
+            loading,
+            isGuest: !user,
+            accountType: profile?.account_type ?? null,
+            needsProfile: Boolean(
+                user && profileResolved &&
+                    (!profile?.first_name || !profile?.last_name),
+            ),
+            signIn,
+            signUp,
+            refreshProfile,
+            completeProfile,
+            signOut,
+            registerBeforeSignOut,
+        }),
+        [
+            account,
+            completeProfile,
+            loading,
+            profile,
+            profileResolved,
+            refreshProfile,
+            registerBeforeSignOut,
+            session,
+            signIn,
+            signOut,
+            signUp,
+            user,
+            workflowCapabilities,
+        ],
+    );
+
+    return <AuthContext.Provider value={value}>{children}
+    </AuthContext.Provider>;
+}
+
+export function useAuth() {
+    const context = useContext(AuthContext);
+    if (!context) {
+        throw new Error("useAuth must be used within AuthProvider");
+    }
+    return context;
+}

@@ -11,7 +11,7 @@ import { defineInstructorReadScenarios } from "./instructorReads.scenarios";
 
 const api = vi.hoisted(() => ({ fetchInstructorSessions: vi.fn(), fetchInstructorClasses: vi.fn() }));
 const auth = vi.hoisted(() => ({ userId: "user-a" }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ user: { id: auth.userId } }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ user: { id: auth.userId } }) }));
 vi.mock("../../../lib/serverApi", () => api);
 
 const selections = { sessionId: "", teamId: "", termKey: "", day: "" };

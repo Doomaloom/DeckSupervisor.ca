@@ -9,7 +9,7 @@ import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { authResolved, identityChanged } from "../../../../state/actions";
 import { sweepOnIdentityChange } from "../../../../state/identityCleanup";
 import { scopeSelectionsLoaded } from "../../../../state/slices/selectionSlice";
-import { resetSharedReads } from "../../../../state/api/accountLoader";
+import { resetSharedReads } from "../../../../state/api/accounts/accountLoader";
 import { installLocalStorage } from "../../../../test/storage";
 import type { CustomRoster, Student } from "../../../../types/app";
 import { useCustomRosters } from "./useCustomRosters";
@@ -20,7 +20,7 @@ const SESS_A = "00000000-0000-4000-8000-0000000000a1";
 const SESS_B = "00000000-0000-4000-8000-0000000000b1";
 
 const auth = vi.hoisted(() => ({ user: { id: "00000000-0000-4000-8000-00000000aaa1" } as { id: string } | null }));
-vi.mock("../../../../app/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
+vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
 const notices = vi.hoisted(() => ({ show: vi.fn() }));
 vi.mock("../../../../lib/browser/appNotice", () => ({ showAppNotice: notices.show }));
 

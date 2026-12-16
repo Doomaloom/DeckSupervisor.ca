@@ -1,6 +1,6 @@
 -- fixtures/results_world.sql (M5-5): helpers of the results tests, on top of fixtures/schedule_world.sql
 -- (included first, and t_sched.world() called, by every t05 file). Helpers live in schema t_res.
--- Persona numbers keep the numbering of the old results suite (backend/tests/rls_results_sync.sql)
+-- Persona numbers keep the numbering of the old results suite (backend/tests/rls/rls_results_sync.sql)
 -- so that the ported assertions read the same:
 --   '2' supervisor of S1 (Casey, account 7)      '7' instructor A (Jo, account 5, classes A and B)
 --   '8' instructor B (Dana, account 10, class C) '9' unassigned (Sam, account 9)

@@ -2,12 +2,12 @@ import { useContext, useSyncExternalStore } from "react";
 import { ReactReduxContext } from "react-redux";
 
 import { useDataVersion } from "../../../lib/api/useDataVersion";
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
-import { useCurrentSession } from "../../../app/useCurrentSession";
+import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
 import { getStorageScope, onStorageScopeChanged } from "../../../lib/storage/storageScope";
-import { selectDeviceExportGate } from "../../../state/api/deviceExport";
+import { selectDeviceExportGate } from "../../../state/api/devices/deviceExport";
 import type { RootState } from "../../../state/types";
 
 const NO_SUBSCRIBE = () => () => {};

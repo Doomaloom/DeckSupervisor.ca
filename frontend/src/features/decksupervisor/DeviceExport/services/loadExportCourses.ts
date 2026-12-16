@@ -1,12 +1,12 @@
-import type { SessionRecord } from "../../../../app/useCurrentSession";
+import type { SessionRecord } from "../../../../app/hooks/useCurrentSession";
 import { getCsvImportDatasetForSession } from "../../../../lib/storage/csvImportDatasetStorage";
 import { deriveCsvDataForSession } from "../../../../shared/rosters/csvImportReconcile";
 import { getExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
 import { getLoadedRosterSession } from "../../../../lib/storage/loadedRosterSession";
-import { applyPersistedLevelEdits, hashStudentNames, } from "../../../../lib/api/rosterEdits";
+import { applyPersistedLevelEdits, hashStudentNames, } from "../../../../lib/api/rosters/rosterEdits";
 import { fetchRosterEdits } from "../../../../lib/serverApi";
-import { loadSchematic } from "../../../../state/api/schematicsLoader";
-import type { LoaderScope } from "../../../../state/api/sessionsLoader";
+import { loadSchematic } from "../../../../state/api/planning/schematicsLoader";
+import type { LoaderScope } from "../../../../state/api/sessions/sessionsLoader";
 import { getInstructorsForDay, getStudentsForDay } from "../../../../lib/storage/storage";
 import { buildCourses } from "./exportPackage";
 

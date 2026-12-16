@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, matchRoutes, useLocation, useNavigate } from "react-router-dom";
-import { canManageStaff, managesSwimming } from "../../state/api/accountCapabilities";
-import { usePrivateWorkspace } from "../PrivateWorkspaceContext";
+import { canManageStaff, managesSwimming } from "../../state/api/accounts/accountCapabilities";
+import { usePrivateWorkspace } from "../providers/PrivateWorkspaceContext";
 import {
     AdjustmentsHorizontalIcon,
     ArrowDownTrayIcon,
@@ -19,18 +19,18 @@ import {
     UsersIcon,
     XMarkIcon,
 } from "@heroicons/react/24/outline";
-import { useDay } from "../DayContext";
-import { useAuth } from "../AuthContext";
-import { useCsvImportFlow } from "../CsvImportFlowContext";
-import { useCurrentSession } from "../useCurrentSession";
-import { useCurrentTeam } from "../useCurrentTeam";
-import { useCurrentTerm } from "../useCurrentTerm";
+import { useDay } from "../providers/DayContext";
+import { useAuth } from "../providers/AuthContext";
+import { useCsvImportFlow } from "../csv-import/CsvImportFlowContext";
+import { useCurrentSession } from "../hooks/useCurrentSession";
+import { useCurrentTeam } from "../hooks/useCurrentTeam";
+import { useCurrentTerm } from "../hooks/useCurrentTerm";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
-import { resolveCustomRosters } from "../../lib/api/customRosters";
+import { resolveCustomRosters } from "../../lib/api/rosters/customRosters";
 import { cleanupLegacyInstructorPdfCache } from "../../lib/cache/migrations/legacyInstructorPdfCacheCleanup";
-import { isSupersededRead } from "../../state/api/sessionsLoader";
-import { loadSchematic } from "../../state/api/schematicsLoader";
-import { useSessionLoaderScope } from "../../state/api/sessionsScope";
+import { isSupersededRead } from "../../state/api/sessions/sessionsLoader";
+import { loadSchematic } from "../../state/api/planning/schematicsLoader";
+import { useSessionLoaderScope } from "../../state/api/sessions/sessionsScope";
 import { onStorageScopeChanged } from "../../lib/storage/storageScope";
 import {
     getCustomRosterDayKey,

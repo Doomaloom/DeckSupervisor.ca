@@ -19,19 +19,19 @@ vi.mock("react-router-dom", () => ({
     useNavigate: mocks.useNavigate,
 }));
 
-vi.mock("../../../app/AuthContext", () => ({
+vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: mocks.useAuth,
 }));
 
-vi.mock("../../../app/CsvImportFlowContext", () => ({
+vi.mock("../../../app/csv-import/CsvImportFlowContext", () => ({
     useCsvImportFlow: mocks.useCsvImportFlow,
 }));
 
-vi.mock("../../../app/useCurrentTeam", () => ({
+vi.mock("../../../app/hooks/useCurrentTeam", () => ({
     useCurrentTeam: mocks.useCurrentTeam,
 }));
 
-vi.mock("../../../app/useCurrentTerm", () => ({
+vi.mock("../../../app/hooks/useCurrentTerm", () => ({
     useCurrentTerm: mocks.useCurrentTerm,
     formatTermLabel: (season: string, year: number) => `${season} ${year}`,
 }));

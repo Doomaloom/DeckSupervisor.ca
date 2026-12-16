@@ -127,7 +127,7 @@ From `frontend/`:
 ```bash
 npm run test:run -- src/features/decksupervisor/DeviceExport
 npm run build
-REC_TABLET_EXPORT_FIXTURES=/tmp/rec-tablet-contract node scripts/test-device-export.mjs
+REC_TABLET_EXPORT_FIXTURES=/tmp/rec-tablet-contract node scripts/browser-tests/test-device-export.mjs
 ```
 
 The browser script uses installed Chromium (`CHROME_PATH` overrides

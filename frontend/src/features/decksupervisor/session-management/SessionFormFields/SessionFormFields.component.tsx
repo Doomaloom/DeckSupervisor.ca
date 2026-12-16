@@ -1,4 +1,4 @@
-import type { TeamRecord } from "../../../../app/useCurrentTeam";
+import type { TeamRecord } from "../../../../app/hooks/useCurrentTeam";
 import SourceLocationsInput from "../SourceLocationsInput";
 import { MANUAL_SESSION_DAY_OPTIONS } from "../../../../shared/session/sessionDays";
 import { NO_TEAM_VALUE } from "../types";

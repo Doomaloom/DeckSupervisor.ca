@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { useAuth } from "../../../app/AuthContext";
-import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
+import { useAuth } from "../../../app/providers/AuthContext";
+import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { loadRostersFromWorkspace } from "../Rosters/v2RosterSync";
 import type { PrivateStudent } from "../../../shared/rosters/privateRoster";
 import { fetchInstructorClasses, sessionsApi, fetchSchematic, type SwimmingClass, type SwimmingSessionInstructor } from "../../../lib/serverApi";
@@ -9,11 +9,11 @@ import type { StoredCourseLayout } from "../Schematic/utils/layout";
 import { privatePrintStudents, privateSchematic } from "./utils/privatePrintAdapter";
 import { canPrintMasterlist } from "../masterlist/permissions";
 
-import { useDay } from "../../../app/DayContext";
+import { useDay } from "../../../app/providers/DayContext";
 
-import { useCurrentSession } from "../../../app/useCurrentSession";
+import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
-import { useCurrentTerm } from "../../../app/useCurrentTerm";
+import { useCurrentTerm } from "../../../app/hooks/useCurrentTerm";
 
 import { getCustomRosterDayKey, getCustomRostersForDay, getFormatOptions, getMasterlistDraftOptions, getStudentsForDay, setMasterlistDraftOptions, } from "../../../lib/storage/storage";
 
@@ -23,7 +23,7 @@ import { getStorageScope } from "../../../lib/storage/storageScope";
 
 import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
 
-import { applySavedLevelEditsToStoredRoster } from "../../../lib/api/rosterEdits";
+import { applySavedLevelEditsToStoredRoster } from "../../../lib/api/rosters/rosterEdits";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 

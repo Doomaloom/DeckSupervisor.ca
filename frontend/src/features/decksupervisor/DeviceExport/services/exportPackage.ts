@@ -1,5 +1,5 @@
 import type { LessonRow } from "../../../../lib/serverApi";
-import type { SessionRecord } from "../../../../app/useCurrentSession";
+import type { SessionRecord } from "../../../../app/hooks/useCurrentSession";
 import type { ExtractedClass, Student } from "../../../../types/app";
 import { sanitizeLevel } from "../../Rosters/utils";
 

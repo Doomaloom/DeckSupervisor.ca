@@ -1,4 +1,4 @@
--- t05_30 results audit port (M5-5): the "completion audit" half of backend/tests/rls_results_sync.sql
+-- t05_30 results audit port (M5-5): the "completion audit" half of backend/tests/rls/rls_results_sync.sql
 -- (lines 131-584 of the old suite) ported to the new sessions, classes, schedule entries and
 -- predicates, assertion for assertion. Personas keep the old numbering (see fixtures/results_world.sql).
 -- Where the model changed (the binding checks, grants that outlive their holder) the block says so

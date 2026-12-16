@@ -1,25 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
-import { useCurrentSession } from "../../../app/useCurrentSession";
+import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
-import { useCurrentTeam } from "../../../app/useCurrentTeam";
+import { useCurrentTeam } from "../../../app/hooks/useCurrentTeam";
 
-import { useCurrentTerm } from "../../../app/useCurrentTerm";
+import { useCurrentTerm } from "../../../app/hooks/useCurrentTerm";
 
-import { applySchematicAssignments, getSessionTermLabel, type SavedSchematicAssignments, syncReportCardsForDay, } from "../../../lib/api/reportCardSync";
+import { applySchematicAssignments, getSessionTermLabel, type SavedSchematicAssignments, syncReportCardsForDay, } from "../../../lib/api/results/reportCardSync";
 
 
-import { applyPersistedLevelEdits, hashStudentNames, } from "../../../lib/api/rosterEdits";
+import { applyPersistedLevelEdits, hashStudentNames, } from "../../../lib/api/rosters/rosterEdits";
 
-import { loadRosterEdits } from "../../../state/api/rosterEdits";
-import { isSupersededRead } from "../../../state/api/sessionsLoader";
-import { loadSchematic } from "../../../state/api/schematicsLoader";
-import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessionsScope";
-import { invalidateTotals, loadReportCardTotals } from "../../../state/api/totals";
+import { loadRosterEdits } from "../../../state/api/rosters/rosterEdits";
+import { isSupersededRead } from "../../../state/api/sessions/sessionsLoader";
+import { loadSchematic } from "../../../state/api/planning/schematicsLoader";
+import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessions/sessionsScope";
+import { invalidateTotals, loadReportCardTotals } from "../../../state/api/reporting/totals";
 
-import { useDay } from "../../../app/DayContext";
+import { useDay } from "../../../app/providers/DayContext";
 
 import { getStudentsForDay, onStudentsUpdated, setStudentsForDay, } from "../../../lib/storage/storage";
 

@@ -1,4 +1,4 @@
-import type { SessionRecord } from "../../../../app/useCurrentSession";
+import type { SessionRecord } from "../../../../app/hooks/useCurrentSession";
 import { fingerprint, type ExportCourse, type ExportRegistry } from "./exportPackage";
 
 // CSV imports mint fresh guest session IDs. The encrypted backup preserves the

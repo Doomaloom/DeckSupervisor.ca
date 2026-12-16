@@ -5,7 +5,7 @@ import {
 } from "react-router-dom";
 import InstructorLayout from "../features/instructor/InstructorLayout/InstructorLayout.component";
 import Layout from "./layout/Layout";
-import { CsvImportFlowProvider } from "./CsvImportFlowContext";
+import { CsvImportFlowProvider } from "./csv-import/CsvImportFlowContext";
 import AppRoutes from "./routes";
 import "../styles/index.css";
 

@@ -6,7 +6,7 @@ import SessionSelectionPanel from "../session-management/SessionSelectionPanel/S
 
 import { TutorialLibraryButton } from "../../../shared/tutorials/TutorialLibraryButton.component";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 import SwimmingDashboard from "./SwimmingDashboard";
 import { useDashboardLogic } from "./Dashboard.logic";
 

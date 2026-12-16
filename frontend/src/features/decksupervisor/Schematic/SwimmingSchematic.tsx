@@ -30,8 +30,8 @@ import {
     formatSessionTermLabel,
     formatSessionTimeRange,
 } from "../../../shared/session/sessionLabels";
-import { type WorkflowCapabilities } from "../../../state/api/accountCapabilities";
-import { useSessionStoreView } from "../../../state/api/sessionsScope";
+import { type WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
+import { useSessionStoreView } from "../../../state/api/sessions/sessionsScope";
 import {
     formatAccessBadge,
     getWeekdayLabel,

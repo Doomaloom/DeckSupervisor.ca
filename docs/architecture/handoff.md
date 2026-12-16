@@ -34,7 +34,7 @@ Keep all commits local. Use synthetic data and isolated services. Keep secrets a
 
 ### Evidence from the reviewed revision
 
-The readiness check used a temporary archive of `69061f9`, Node 26.14.0, TypeScript 5.9.3 and Go 1.27.4. It included the newer [bulk marking test](../../frontend/src/features/results/MarkReportCardModal.test.tsx). Both builds passed. The frontend build warned about large chunks. Go tests passed using local test servers. The archived copy used `-buildvcs=false` for Go build and test because it lacked Git metadata. Without the tablet curriculum, Vitest reported 957 passed and 5 skipped. With it, **962 passed in 138 files**. TypeScript reported 12 errors. Go vet reported seven captures of the same loop variable.
+The readiness check used a temporary archive of `69061f9`, Node 26.14.0, TypeScript 5.9.3 and Go 1.27.4. It included the newer [bulk marking test](../../frontend/src/features/results/modals/MarkReportCardModal.test.tsx). Both builds passed. The frontend build warned about large chunks. Go tests passed using local test servers. The archived copy used `-buildvcs=false` for Go build and test because it lacked Git metadata. Without the tablet curriculum, Vitest reported 957 passed and 5 skipped. With it, **962 passed in 138 files**. TypeScript reported 12 errors. Go vet reported seven captures of the same loop variable.
 
 The [frontend audit](../frontend-refactor/frontend-refactor-and-redux-audit-2026-12.md) and [backend audit](../backend-rewrite/backend-rewrite-audit-2026-12.md) document earlier browser, print and database runs at `b0e5772`. The separate [attendance review](delivery.md#attendance-print-review) reran the 23 fixtures at `69061f9`. Reproduce the checks on the implementation branch.
 
@@ -56,7 +56,7 @@ After review, take one isolated failing test and correction for Splash Private. 
 | B · PDF comparison | [compare-pdfs.sh](../../scripts/pdf-parity/compare-pdfs.sh) and new synthetic comparator tests in the same folder | One-page and ten-page documents compare correctly. A changed page, extra or missing file, missing page, failed command or empty metric fails. Preserve filtering, resolution and thresholds. |
 | C · Go tests | [extract_classes_test.go](../../backend/tasks/extract_classes_test.go) only | Each parallel case in the July mini-session test exercises its own input. Build, vet and uncached Go tests pass with the existing `go 1.21` directive. |
 
-Worker A owns `app/AuthContext.test.tsx`, `app/CsvImportFlowContext.tsx`, `app/useCurrentTeam.ts`, `components/Layout/Layout.tsx`, `components/PrintPopupBlockedNotice.tsx`, `lib/browserPrint.ts` and `lib/sessionPlanner.ts`. Keep changes limited to diagnosed errors. Leave the separate [CSV privacy change](delivery.md#2-isolate-immediate-privacy-fixes) for its own review.
+Worker A owns `app/providers/AuthContext.test.tsx`, `app/csv-import/CsvImportFlowContext.tsx`, `app/hooks/useCurrentTeam.ts`, `components/Layout/Layout.tsx`, `components/PrintPopupBlockedNotice.tsx`, `lib/browserPrint.ts` and `lib/sessionPlanner.ts`. Keep changes limited to diagnosed errors. Leave the separate [CSV privacy change](delivery.md#2-isolate-immediate-privacy-fixes) for its own review.
 
 ### Round 2. Repair browser tests
 
@@ -93,17 +93,17 @@ Run these checks separately from the website root at baseline and after integrat
 (cd backend && go vet ./...)
 (cd backend && go test -count=1 ./...)
 bash scripts/test-rls.sh
-(cd frontend && node scripts/test-device-export.mjs)
-(cd frontend && node scripts/test-activity-library-browser.mjs ../tmp/activity)
+(cd frontend && node scripts/browser-tests/test-device-export.mjs)
+(cd frontend && node scripts/browser-tests/test-activity-library-browser.mjs ../tmp/activity)
 mkdir -p tmp/backend-qa
-bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-browser.mjs tmp/backend-qa/instructor
-QA_OUTPUT_DIR="$PWD/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-links.mjs
+bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-browser.mjs tmp/backend-qa/instructor
+QA_OUTPUT_DIR="$PWD/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-links.mjs
 bash scripts/instructor-qa.sh bash scripts/test-results-roundtrip.sh
 ```
 
 - **Print.** Follow the revised frontend plan's F6 commands for attendance, marking, completed sheets, paired, odd, covers and lesson plans. Capture representative report cards manually. Compare the two unchanged runs to each other, then compare the candidate to that reference with the repaired comparator. Record historical differences separately. The [review](delivery.md#attendance-print-review) explains the 46 historical differences, required visual checks and the separate Splash Private correction. Preserve original files and thresholds. Treat new unexplained differences as failures.
 - **Generated files.** Run both F6 generators in a clean disposable copy with the tablet sibling. Check tracked and untracked changes across both frontend and backend. The lesson generator also writes JSON and SQL. Never run it in a worker's active tree.
-- **Evidence.** For each command report the revision, outcome, counts, skips and sanitized failure detail. Verify that the assertions ran. The [browser wrapper](../../scripts/instructor-qa.sh) omits the website-only outcomes migration. Retain the [separate SQL tests](../../backend/tests/rls_results_sync.sql#L673-L738) and report any browser coverage gap.
+- **Evidence.** For each command report the revision, outcome, counts, skips and sanitized failure detail. Verify that the assertions ran. The [browser wrapper](../../scripts/instructor-qa.sh) omits the website-only outcomes migration. Retain the [separate SQL tests](../../backend/tests/rls/rls_results_sync.sql#L673-L738) and report any browser coverage gap.
 
 **After each milestone**, save the reviewed revision, evidence and rollback point in the work log. Start the next milestone when its prerequisites pass. A failure blocks work that relies on the failed result. Diagnose it, preserve a failing test, retry and keep independent tasks moving. Never count a skipped check, unreliable baseline or weakened assertion as a pass.
 

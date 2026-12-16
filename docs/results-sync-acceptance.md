@@ -37,7 +37,7 @@ assignment changes are checked before every device request, including retries.
 Regenerate curriculum metadata together after a reviewed catalog change:
 
 - `cd frontend && npm run generate:lesson-skills` (also refreshes completed print mappings).
-- `node frontend/scripts/generate-results-curriculum.mjs ../rec-tablet/src/workflows/swimming/curriculum/catalog.json`.
+- `node frontend/scripts/generators/generate-results-curriculum.mjs ../rec-tablet/src/workflows/swimming/curriculum/catalog.json`.
 - `python3 scripts/generate-result-curriculum.py ../rec-tablet/src/workflows/swimming/curriculum/catalog.json`.
 
 Review the benchmark limits against the tablet's `benchmarks.go` as well as criterion
@@ -53,7 +53,7 @@ Run from the website repository:
 (cd backend && GOCACHE=/tmp/rec-tec-backend-check go test ./...)
 bash scripts/test-rls.sh
 bash scripts/instructor-qa.sh bash scripts/test-results-roundtrip.sh
-bash scripts/instructor-qa.sh node frontend/scripts/test-instructor-browser.mjs "$PWD/tmp/results-sync/instructor-browser"
+bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-browser.mjs "$PWD/tmp/results-sync/instructor-browser"
 ```
 
 The local QA wrapper creates disposable PostgreSQL, fake synthetic authentication,
@@ -236,7 +236,7 @@ still needs `SUPABASE_SERVICE_ROLE_KEY` before device upload can work.
 
 | Requirement | Authoritative checks |
 | --- | --- |
-| Canonical identity, fresh-browser recovery, changed names/contact, duplicates, transfers and legacy IDs | `frontend/src/features/results/identity.test.ts`, `Results.audit.test.tsx`, `DeviceExport/services/resultRegistry.test.ts` and `resultRegistry.audit.test.ts`, `backend/tests/rls_results_sync.sql` |
+| Canonical identity, fresh-browser recovery, changed names/contact, duplicates, transfers and legacy IDs | `frontend/src/features/results/identity/identity.test.ts`, `Results.audit.test.tsx`, `DeviceExport/services/resultRegistry.test.ts` and `resultRegistry.audit.test.ts`, `backend/tests/rls/rls_results_sync.sql` |
 | Assignment isolation, expired/revoked grants, wrong-session upload, upload-only capability, forged guest envelopes | Backend results handler tests (`results_sync_test.go`, `results_sync_audit_test.go`) and `rls_results_sync.sql`; the SQL checks authorization before returning even a previously accepted receipt |
 | Atomic outbox, draft exclusion, correction/undo/reset, interrupted retry and idempotency | Tablet `repository/sync_test.go` and `sync_audit_test.go`, including injected outbox-write failure, interrupted HTTP receipt, rejected receipts, batch cap and wire-format/privacy |
 | Offline logout, another instructor's login, same-name profile isolation and rename | Tablet `next/runtime/results_sync_test.go` and `results_sync_audit_test.go` |

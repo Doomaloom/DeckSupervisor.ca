@@ -1,13 +1,13 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SWIMMING } from "../../state/api/accountCapabilities";
+import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
 import { setCurrentSessionId } from "../../lib/storage/sessionStorage";
 import { setSelectedDay, setStudentsForDay } from "../../lib/storage/storage";
 import type { Student } from "../../types/app";
 import { auth, type AuthValue, installFetch, mockedUseAuth, renderShell } from "./__fixtures__/layoutShell";
 import type { AccountCapabilities } from "../../lib/serverApi";
 
-vi.mock("../AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
+vi.mock("../providers/AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
 vi.mock("../../features/decksupervisor/Print/services/printCachePrefetch", () => ({
     prefetchSchematicPdfs: vi.fn(),
 }));

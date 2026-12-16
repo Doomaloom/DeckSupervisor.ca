@@ -38,7 +38,7 @@ import {
     managesSwimming,
     SWIMMING,
     type WorkflowCapabilities,
-} from "../../../state/api/accountCapabilities";
+} from "../../../state/api/accounts/accountCapabilities";
 import {
     formatAccessBadge,
     getWeekdayLabel,

@@ -1,4 +1,4 @@
-import { loadUploadedPrintRosters } from "../../../lib/api/rosterPrintUpdates";
+import { loadUploadedPrintRosters } from "../../../lib/api/rosters/rosterPrintUpdates";
 import { getStudentsForDay } from "../../../lib/storage/storage";
 import type { InstructorClass, InstructorSession } from "../../../lib/serverApi";
 

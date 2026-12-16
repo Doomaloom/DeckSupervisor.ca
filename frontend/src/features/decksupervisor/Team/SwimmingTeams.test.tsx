@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SWIMMING } from "../../../state/api/accountCapabilities";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import SwimmingTeams from "./SwimmingTeams";
 
 const mockApi = vi.hoisted(() => ({
@@ -33,7 +33,7 @@ vi.mock("../../../lib/serverApi", async () => {
     };
 });
 
-vi.mock("../../../state/api/teams", () => ({
+vi.mock("../../../state/api/staffing/teams", () => ({
     readOwnedTeams: mockApi.readOwnedTeams,
     readMemberTeams: mockApi.readMemberTeams,
     readTeamDetails: mockApi.readTeamDetails,
@@ -41,7 +41,7 @@ vi.mock("../../../state/api/teams", () => ({
     invalidateTeams: mockApi.invalidateTeams,
 }));
 
-vi.mock("../../../state/api/account", () => ({
+vi.mock("../../../state/api/accounts/account", () => ({
     invalidateAccountData: mockApi.invalidateAccountData,
 }));
 

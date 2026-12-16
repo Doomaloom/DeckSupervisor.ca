@@ -56,7 +56,7 @@ Results currently imports instructor session logic and supervisor export utiliti
 
 Under [D12–D14](decisions.md#q7-identity-and-sign-in-policy), a new account opens as **Instructor**. Under [D24](staffing.md#accounts-schedules-and-teams), keep planning, activities and workouts available on an account with no Team. Show linked classes alongside personal tools. A designated supervisor can create and manage their own session with no Team selected. Keep session ownership, schedule links and Team invitations separate in the interface.
 
-Today [React](../../frontend/src/app/AuthContext.tsx) derives both workflows from part-time or full-time status. Some [routes](../../frontend/src/app/routes.tsx) also check for full-time employment. Replace those assumptions with the actions the service permits in the selected workspace. Show central admins the programmer appointment action. Show programmers the supervisor action only for eligible part-time staff in their area of responsibility.
+Today [React](../../frontend/src/app/providers/AuthContext.tsx) derives both workflows from part-time or full-time status. Some [routes](../../frontend/src/app/routes.tsx) also check for full-time employment. Replace those assumptions with the actions the service permits in the selected workspace. Show central admins the programmer appointment action. Show programmers the supervisor action only for eligible part-time staff in their area of responsibility.
 
 For example, a Camps group leader might have permission to check in one group. The check-in module needs the group and the allowed actions. It should work without adding a branch for each job title. If a grant changes, refresh the workspace and close views that lost access. The [service](backend.md#registration-and-role-changes) checks every action independently.
 
@@ -130,7 +130,7 @@ The program keeps the template in its original scope when the programmer leaves.
 [D20](decisions.md#q4-state-management) selects Redux Toolkit for shared state. Use a single store in the application shell. Let modules register their own slices and reviewed queries through their public interfaces.
 
 - **Shared state** coordinates reviewed selections, permissions for display and save indicators. No new persistent Redux store is proposed.
-- **Modules** define their API operations and own updates. For example, Attendance would submit a mark through the [Results API](../../frontend/src/lib/api/results.ts) and use the receipt to update Results. The two screens should never submit the same edit independently.
+- **Modules** define their API operations and own updates. For example, Attendance would submit a mark through the [Results API](../../frontend/src/lib/api/results/results.ts) and use the receipt to update Results. The two screens should never submit the same edit independently.
 - **Components** own temporary interactions such as focus and open menus. Keep confidential data in separate, scoped services, outside Redux state, actions, query metadata, logs and diagnostics. [D29–D31](decisions.md#q3-locks-outages-and-retention) set separate limits for roster recovery, pending edits and handoffs.
 
 **First integration.** Load print-update status for one session through RTK Query. Allow only reviewed class codes, change indicators, revisions and timestamps. Join the roster privately when printing. Test simultaneous readers, stale replies, logout and failed requests. Migrate other shared resources one at a time. Keep one owner per resource and preserve existing cache behaviour or document a deliberate change.

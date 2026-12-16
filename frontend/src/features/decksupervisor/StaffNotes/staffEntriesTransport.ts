@@ -7,9 +7,9 @@ import {
     updateSessionNote,
     updateSessionReport,
 } from "../../../lib/serverApi";
-import { invalidateNotes, loadSessionNotes } from "../../../state/api/notes";
-import { invalidateReports, loadSessionReports } from "../../../state/api/reports";
-import type { LoaderScope } from "../../../state/api/sessionsLoader";
+import { invalidateNotes, loadSessionNotes } from "../../../state/api/staffing/notes";
+import { invalidateReports, loadSessionReports } from "../../../state/api/reporting/reports";
+import type { LoaderScope } from "../../../state/api/sessions/sessionsLoader";
 import {
     createId,
     mapSessionNoteRow,

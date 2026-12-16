@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useCurrentSession } from '../../../app/useCurrentSession';
-import { usePrivateWorkspace } from '../../../app/PrivateWorkspaceContext';
+import { useCurrentSession } from '../../../app/hooks/useCurrentSession';
+import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
 import { sessionsApi, schematicsV2Api, type SchematicAssignmentV2 } from '../../../lib/serverApi';
-import { resultRequest } from '../../../lib/api/results';
+import { resultRequest } from '../../../lib/api/results/results';
 import { loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
 import { TermReportCardTotals } from './TermReportCardTotals';
 

@@ -43,7 +43,7 @@
 </thead>
 <tbody>
 <tr>
-<td data-label="Tool"><a href="../../frontend/src/app/CsvImportFlowContext.tsx">Main roster</a></td>
+<td data-label="Tool"><a href="../../frontend/src/app/csv-import/CsvImportFlowContext.tsx">Main roster</a></td>
 <td data-label="Current behaviour"><a href="../../frontend/src/lib/serverApi.ts">CSV analysis</a> uploads the file, including for guests. Some imports keep rosters for every candidate session in the browser.</td>
 <td data-label="Proposed browser processing">Parse, validate and group locally. Match sessions using schedule details. Keep only the authorized selection after confirmation, including multiple sessions when required for a full-time view.</td>
 </tr>
@@ -71,7 +71,7 @@
 <ul>
 <li><strong>Report card totals.</strong> Go receives student records and <a href="../../backend/internal/http/handlers/report_cards.go#L38">counts them by instructor</a>. Send counts and session context instead. Flag missing instructors before replacing totals.</li>
 <li><strong>Print updates.</strong> Go receives class rosters to <a href="../../backend/internal/services/rosterupdates/hash.go">detect changes</a>. Compute the change indicator locally and send it with class details. In local checks the mock database received totals or hash metadata for these two flows, even though Go received attendee details.</li>
-<li><strong>Custom rosters and level edits.</strong> <a href="../../frontend/src/lib/api/customRosters.ts">Saving and resolving groups</a> sends names. <a href="../../frontend/src/lib/api/rosterEdits.ts">Individual level edits</a> use name hashes. Prefer opaque references scoped to the session. Test reimports and duplicate names before replacing matching logic. Treat hashes as sensitive because <a href="https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-sharing/anonymisation/pseudonymisation/">predictable inputs can be guessed</a>.</li>
+<li><strong>Custom rosters and level edits.</strong> <a href="../../frontend/src/lib/api/rosters/customRosters.ts">Saving and resolving groups</a> sends names. <a href="../../frontend/src/lib/api/rosters/rosterEdits.ts">Individual level edits</a> use name hashes. Prefer opaque references scoped to the session. Test reimports and duplicate names before replacing matching logic. Treat hashes as sensitive because <a href="https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-sharing/anonymisation/pseudonymisation/">predictable inputs can be guessed</a>.</li>
 <li><strong>Planner collaboration.</strong> A guest collaborator received identifying fields in a local check. Downloaded saves included <a href="../../backend/internal/services/plannerimport/service.go">IDs containing names and phone numbers</a>. Current <a href="../../backend/internal/services/plannershare/service.go">in-memory rooms</a> have a 24-hour expiry with cleanup on requests. Use opaque IDs, restrict contact details to approved tasks and review saved files separately.</li>
 <li><strong>Staff notes and reports.</strong> <a href="../../backend/internal/http/handlers/staff_entries.go">Signed-in saves</a> persist text and report fields. Staff could type identifying information into those fields. Review field design, visibility, exports and deletion for each custom template.</li>
 <li><strong>Outputs.</strong> Preview recipients and fields before sharing tablet packages, drafting email, downloading backups or printing attendance sheets and report cards. A browser lock cannot recall a download, an email draft or a printed page.</li>

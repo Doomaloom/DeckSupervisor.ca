@@ -105,7 +105,7 @@ The app signs in through the Go backend and stores its session in HTTP-only cook
 
 Session creation and custom-roster server operations retain their existing authorization checks and service-client behavior. Their service credential must be a service-role JWT or a Supabase secret key. The backend selects a valid key kind from `SUPABASE_SERVICE_ROLE_KEY`, then the legacy `SUPABASE_SERVICE_KEY`; publishable/anon keys are never accepted as service credentials. Keep these variables server-side.
 
-The [September 20 part-time QA report](../backend/tests/part_time_qa.md) records local policy tests, hosted API checks, browser results, cleanup, and remaining unrelated workflow defects. The tested permission failures were repaired in application authentication/configuration; `supabase_rls_reset.sql` did not require further changes. The regression suite now includes application payloads and repeated writes in `backend/tests/rls_part_time_workflow.sql`.
+The [September 20 part-time QA report](../backend/tests/part_time_qa.md) records local policy tests, hosted API checks, browser results, cleanup, and remaining unrelated workflow defects. The tested permission failures were repaired in application authentication/configuration; `supabase_rls_reset.sql` did not require further changes. The regression suite now includes application payloads and repeated writes in `backend/tests/rls/rls_part_time_workflow.sql`.
 
 
 References: [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [PostgreSQL CREATE POLICY](https://www.postgresql.org/docs/current/sql-createpolicy.html), [PostgreSQL CREATE FUNCTION](https://www.postgresql.org/docs/current/sql-createfunction.html).

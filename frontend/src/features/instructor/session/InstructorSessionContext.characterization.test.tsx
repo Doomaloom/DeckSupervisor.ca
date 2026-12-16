@@ -8,7 +8,7 @@ import { InstructorSessionProvider, useInstructorSession } from "./InstructorSes
 
 const api = vi.hoisted(() => ({ fetchInstructorSessions: vi.fn(), fetchInstructorClasses: vi.fn() }));
 const auth = vi.hoisted(() => ({ userId: "user-a" }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ user: { id: auth.userId } }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ user: { id: auth.userId } }) }));
 vi.mock("../../../lib/serverApi", () => api);
 
 type Call = { op: "get" | "set" | "remove"; key: string; value?: string };

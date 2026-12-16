@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useCurrentSession } from "../../../../app/useCurrentSession";
+import { useCurrentSession } from "../../../../app/hooks/useCurrentSession";
 
 export function useSessionInstructors(active: boolean) {
     const [names, setNames] = useState<string[]>([]);

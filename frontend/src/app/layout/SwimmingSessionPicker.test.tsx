@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { DayProvider } from "../DayContext";
+import { DayProvider } from "../providers/DayContext";
 import { getCurrentSessionId } from "../../lib/storage/sessionStorage";
 import { getSelectedDay } from "../../lib/storage/storage";
 import { SwimmingSessionPicker } from "./SwimmingSessionPicker";
 
 const mocks = vi.hoisted(() => ({ mine: vi.fn(), auth: vi.fn() }));
-vi.mock("../AuthContext", () => ({ useAuth: mocks.auth }));
+vi.mock("../providers/AuthContext", () => ({ useAuth: mocks.auth }));
 vi.mock("../../lib/serverApi", () => ({ sessionsApi: { mine: mocks.mine } }));
 
 beforeEach(() => {

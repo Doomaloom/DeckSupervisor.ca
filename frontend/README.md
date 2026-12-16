@@ -17,12 +17,19 @@ The supervisor and instructor workspaces share one React application. A useful w
 | [features](src/features/) | Supervisor and instructor screens, coverage and Results. Look here first for a change to a user action. |
 | [state](src/state/) | Redux slices and RTK Query endpoints. The bridge keeps selected account, day, team and session information in sync with existing browser services. |
 | [lib](src/lib/) | HTTP, auth, storage and browser helpers. [serverApi.ts](src/lib/serverApi.ts) re-exports service functions from api/. Some screens call them directly. Other screens use state/api endpoints that call those services. |
-| [platform/private-workspace](src/platform/private-workspace/) | Encrypted local records, keys, locking, expiry and pending edits. [PrivateWorkspaceContext](src/app/PrivateWorkspaceContext.tsx) connects this service to React. |
+| [platform/private-workspace](src/platform/private-workspace/) | Encrypted local records, keys, locking, expiry and pending edits. [PrivateWorkspaceContext](src/app/providers/PrivateWorkspaceContext.tsx) connects this service to React. |
 | [shared](src/shared/) | Helpers used across screens, including rosters, CSV, schedules, tutorials and PDF rendering |
 | [workflows/swimming](src/workflows/swimming/) | Swimming-specific curriculum, attendance templates, lesson printing, approved report-card maps and form verification |
 | [general-components](src/general-components/) | Portable controls without session or roster knowledge |
 | [components](src/components/) | The popup-blocked notice used by Rosters and Print. App-specific shared controls also live in shared/components. |
 | [styles](src/styles/), [types](src/types/), [test](src/test/) | Global styling, TypeScript definitions and shared test setup. Most tests sit next to the code they cover. |
+
+## Finding related files
+
+- [App providers](src/app/providers/) supply state to React. [Hooks](src/app/hooks/) read the current session, team and term. The [CSV import flow](src/app/csv-import/) includes guest session creation. [App tests](src/app/__tests__/) cover navigation, store behavior, teams and integration.
+- [Results](src/features/results/) keeps the screen and its public entry point together. Use [assessment](src/features/results/assessment/) for marks and progress, [identity](src/features/results/identity/) for matching, [printing](src/features/results/printing/) for output, and [modals](src/features/results/modals/) or [components](src/features/results/components/) for UI. Screen-level tests live in [__tests__](src/features/results/__tests__/).
+- The [HTTP services](src/lib/api/) and [state loaders](src/state/api/) share domain names. For example, [the Results client](src/lib/api/results/results.ts) sends requests and [the Results read guard](src/state/api/results/resultsReads.ts) checks whether a response is still current.
+- Keep unit tests beside the code they exercise. Use a feature's test directory for scenarios that span multiple modules.
 
 ## Example of how the pieces interact
 
@@ -32,12 +39,12 @@ The [RTK Query cache](src/state/api/baseApi.ts) lives in memory. A private roste
 
 ## Tablet export and recovery
 
-[Device Export](src/features/decksupervisor/DeviceExport/DeviceExport.logic.ts) checks the server version, account and session before choosing an export flow. The rebuilt workflow uses [PrivateExport](src/features/decksupervisor/DeviceExport/PrivateExport.tsx). Legacy export IDs stay in memory and use [encrypted ID backups](src/features/decksupervisor/DeviceExport/README.md) for portable recovery. [ExportRegistryLifecycle](src/app/ExportRegistryLifecycle.tsx) handles cleanup and the recovery prompt for older browsers. The [storage inventory](../docs/swimming-rebuild/browser-storage.md) records which other data can survive a reload.
+[Device Export](src/features/decksupervisor/DeviceExport/DeviceExport.logic.ts) checks the server version, account and session before choosing an export flow. The rebuilt workflow uses [PrivateExport](src/features/decksupervisor/DeviceExport/PrivateExport.tsx). Legacy export IDs stay in memory and use [encrypted ID backups](src/features/decksupervisor/DeviceExport/README.md) for portable recovery. [ExportRegistryLifecycle](src/app/providers/ExportRegistryLifecycle.tsx) handles cleanup and the recovery prompt for older browsers. The [storage inventory](../docs/swimming-rebuild/browser-storage.md) records which other data can survive a reload.
 
 ## Outside src
 
 - [public](public/) contains static assets served by URL. Report-card images can be selected through maps, so a filename search alone can miss their use.
-- [scripts](scripts/) contains generators, browser journeys and dependency checks. [test-fixtures](test-fixtures/) and [attendance-print-fixture.html](attendance-print-fixture.html) support reproducible tests.
+- [scripts](scripts/) contains [generators](scripts/generators/), [schema QA](scripts/schema-qa/), [browser checks](scripts/browser-tests/) and [benchmarks](scripts/benchmarks/). [test-fixtures](test-fixtures/) and [attendance-print-fixture.html](attendance-print-fixture.html) support reproducible tests.
 - [package.json](package.json) defines commands. Vite builds the application, Vitest runs tests and Tailwind supplies styles. Run `npm run check:deps`, `npm run test:run` and `npm run build` here.
 - Local node_modules, dist and tmp directories hold dependencies, build output and scratch files. The [archive](../archive/) is outside the application.
 

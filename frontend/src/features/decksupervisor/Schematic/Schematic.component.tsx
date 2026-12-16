@@ -1,4 +1,4 @@
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
 import { dayNames } from "../../../shared/schedule/constants";
 

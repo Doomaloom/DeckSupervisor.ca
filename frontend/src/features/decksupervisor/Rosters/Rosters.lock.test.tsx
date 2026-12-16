@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import RostersPage from "./Rosters.component";
 
 const mocks = vi.hoisted(() => ({ locked: false, useLogic: vi.fn() }));
-vi.mock("../../../app/PrivateWorkspaceContext", () => ({
+vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({
     usePrivateWorkspace: () => ({ isLocked: mocks.locked, pendingEditsSummary: { count: 0 }, unlock: vi.fn() }),
 }));
 vi.mock("./Rosters.logic", () => ({ useRostersLogic: mocks.useLogic }));

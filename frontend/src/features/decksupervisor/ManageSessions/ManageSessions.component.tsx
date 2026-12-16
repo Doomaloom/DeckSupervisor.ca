@@ -4,7 +4,7 @@ import SessionFormFields from "../session-management/SessionFormFields/SessionFo
 
 import SessionSummaryCard from "../session-management/SessionSummaryCard/SessionSummaryCard.component";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 import SwimmingManageSessions from "./SwimmingManageSessions";
 import { useManageSessionsLogic } from "./ManageSessions.logic";
 

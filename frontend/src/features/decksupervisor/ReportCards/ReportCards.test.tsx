@@ -5,11 +5,11 @@ import ReportCards from "./ReportCards.component";
 const state = vi.hoisted(() => ({ accountType: "part_time", currentTeamId: "", currentTerm: null as {
         label: string;
     } | null, fetchReportCardTotals: vi.fn() }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ accountType: state.accountType, isGuest: true, user: null }) }));
-vi.mock("../../../app/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
-vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ access: { mode: "none" }, session: null, sessionId: "" }) }));
-vi.mock("../../../app/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: state.currentTeamId, currentTeam: { name: "Aquatics" } }) }));
-vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: state.currentTerm }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ accountType: state.accountType, isGuest: true, user: null }) }));
+vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: () => ({ access: { mode: "none" }, session: null, sessionId: "" }) }));
+vi.mock("../../../app/hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: state.currentTeamId, currentTeam: { name: "Aquatics" } }) }));
+vi.mock("../../../app/hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: state.currentTerm }) }));
 vi.mock("../../../lib/serverApi", () => ({ fetchReportCardTotals: state.fetchReportCardTotals }));
 beforeEach(() => { installLocalStorage(); state.accountType = "part_time"; state.currentTeamId = ""; state.currentTerm = null; state.fetchReportCardTotals.mockReset().mockResolvedValue({ totals: [] }); });
 it("shows the empty day roster without fetching employee totals", () => { render(<ReportCards />); expect(screen.getByRole("heading", { name: "Report Cards" })).toBeVisible(); expect(screen.getByText(/No students/)).toBeVisible(); expect(state.fetchReportCardTotals).not.toHaveBeenCalled(); });

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Mocked boundaries: the auth context value (useAuth) and global fetch. Everything else is real.
 import { ALL_ROUTE_PATHS, auth, type AuthValue, authState, installFetch, mockedUseAuth, renderShell } from "./__fixtures__/layoutShell";
 
-vi.mock("../AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
+vi.mock("../providers/AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
 vi.mock("../../features/decksupervisor/Print/services/printCachePrefetch", () => ({ prefetchSchematicPdfs: vi.fn() }));
 
 beforeEach(() => {

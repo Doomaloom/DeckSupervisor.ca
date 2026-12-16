@@ -25,6 +25,6 @@ The review covers the active frontend under `frontend/src` and public scripts. I
 
 ## Regression checks
 
-From `frontend`, run `node_modules/.bin/vitest run src/lib/storage src/app/PrivateWorkspaceContext.test.tsx src/app/CsvImportFlowContext src/features/results src/features/decksupervisor/StaffNotes src/features/decksupervisor/SessionPlanning src/features/decksupervisor/Rosters src/features/decksupervisor/Print src/features/decksupervisor/DeviceExport`.
+From `frontend`, run `node_modules/.bin/vitest run src/lib/storage src/app/providers/PrivateWorkspaceContext.test.tsx src/app/csv-import/CsvImportFlowContext src/features/results src/features/decksupervisor/StaffNotes src/features/decksupervisor/SessionPlanning src/features/decksupervisor/Rosters src/features/decksupervisor/Print src/features/decksupervisor/DeviceExport`.
 
 For a shared-device rehearsal, import distinct synthetic names and phones as guest and two accounts. Inspect both Web Storage areas and IndexedDB before and after lock, sign-out, account switch, reload and history restoration. Verify old synthetic copies stay unchanged until reviewed, a pending response cannot restore names after lock, and export backups preserve identity mappings. Repeat on two tabs with one account changing during recovery.

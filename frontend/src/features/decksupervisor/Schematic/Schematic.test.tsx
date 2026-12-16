@@ -8,7 +8,7 @@ const state = vi.hoisted(() => ({
     schedule: {} as Record<string, unknown>,
 }));
 vi.mock(
-    "../../../app/AuthContext",
+    "../../../app/providers/AuthContext",
     () => ({
         useAuth: () => ({
             accountType: state.accountType,
@@ -17,17 +17,17 @@ vi.mock(
     }),
 );
 vi.mock(
-    "../../../app/DayContext",
+    "../../../app/providers/DayContext",
     () => ({ useDay: () => ({ selectedDay: "Mo", setSelectedDay: vi.fn() }) }),
 );
 vi.mock(
-    "../../../app/useCurrentSession",
+    "../../../app/hooks/useCurrentSession",
     () => ({
         useCurrentSession: () => ({ access: { mode: "none" }, session: null }),
     }),
 );
 vi.mock(
-    "../../../app/useCurrentTeam",
+    "../../../app/hooks/useCurrentTeam",
     () => ({
         useCurrentTeam: () => ({
             currentTeam: { name: "Synthetic team" },
@@ -36,7 +36,7 @@ vi.mock(
     }),
 );
 vi.mock(
-    "../../../app/useCurrentTerm",
+    "../../../app/hooks/useCurrentTerm",
     () => ({ useCurrentTerm: () => ({ currentTerm: { label: "Fall 2026" } }) }),
 );
 vi.mock(

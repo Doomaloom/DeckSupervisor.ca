@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 
-import { useAuth } from "../../../app/AuthContext";
+import { useAuth } from "../../../app/providers/AuthContext";
 
 export function useInstructorLayoutLogic({ children }: { children: ReactNode }) {
     const { user, loading, workflowCapabilities } = useAuth();

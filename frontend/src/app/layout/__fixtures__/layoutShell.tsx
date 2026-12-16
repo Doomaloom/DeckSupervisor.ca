@@ -2,8 +2,8 @@ import { render } from "@testing-library/react";
 import React from "react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { vi } from "vitest";
-import { CsvImportFlowProvider } from "../../CsvImportFlowContext";
-import { DayProvider } from "../../DayContext";
+import { CsvImportFlowProvider } from "../../csv-import/CsvImportFlowContext";
+import { DayProvider } from "../../providers/DayContext";
 import Layout from "../Layout";
 
 // Shared harness for the Layout characterization tests. The real Layout, DayProvider, CsvImportFlowProvider,

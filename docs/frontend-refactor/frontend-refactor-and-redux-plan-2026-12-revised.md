@@ -174,7 +174,7 @@ Run from `frontend/` in a disposable checkout. Use separate clean output directo
 npm run test:run -- --maxWorkers=4
 npx tsc --noEmit
 npm run build
-node scripts/generate-results-curriculum.mjs
+node scripts/generators/generate-results-curriculum.mjs
 npm run generate:lesson-skills
 git status --short --untracked-files=all
 npm run test:attendance-html-visual
@@ -183,9 +183,9 @@ npm run test:attendance-html-visual -- completed-all
 npm run test:attendance-html-visual -- paired
 npm run test:attendance-html-visual -- odd
 npm run test:attendance-html-visual -- covers
-node scripts/test-lesson-plan-pdf.mjs ../tmp/lesson-plans
-node scripts/test-activity-library-browser.mjs ../tmp/activity
-node scripts/test-device-export.mjs
+node scripts/browser-tests/test-lesson-plan-pdf.mjs ../tmp/lesson-plans
+node scripts/browser-tests/test-activity-library-browser.mjs ../tmp/activity
+node scripts/browser-tests/test-device-export.mjs
 ```
 
 Capture the tree before and after generation. Require no generated changes anywhere, including `backend/internal/curriculum/levels.json`, `archive/backend/supabase_lesson_plan_curriculum.sql` and the completed print map. Preserve both catalog versions and lesson aliases. Run the generator in a clean copy of the candidate commit so intentional moves are already present.

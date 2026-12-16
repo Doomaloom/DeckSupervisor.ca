@@ -7,7 +7,7 @@
 
 Read the [runner guide](README.md). Use the supplied `BASE_URL`, private credentials, and run manifest. All actions below use visible UI.
 
-Session A is the disposable Monday session at QA Pool A, with `session-a-rosters.csv` loaded. See [setup](setup.md) for exact records and assignments. Complete [instructor linking](ds-12-link-instructor-accounts.md). INSTRUCTOR_A has courses 91001, 91003, and 91004; INSTRUCTOR_B has 91002. Complete in-04. Use a 390 × 844 viewport configured by browser UI or computer-use viewport controls, at 100% zoom.
+Session A is the disposable Monday session at QA Pool A, with `session-a-rosters.csv` loaded. See [setup](setup.md) for exact records and assignments. Complete [instructor linking](deck-supervisor/ds-12-link-instructor-accounts.md). INSTRUCTOR_A has courses 91001, 91003, and 91004; INSTRUCTOR_B has 91002. Complete in-04. Use a 390 × 844 viewport configured by browser UI or computer-use viewport controls, at 100% zoom.
 
 ## Steps and expected results
 

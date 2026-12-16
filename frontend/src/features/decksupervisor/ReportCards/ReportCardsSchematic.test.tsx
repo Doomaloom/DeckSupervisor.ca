@@ -7,13 +7,13 @@ import type { Student } from "../../../types/app";
 import ReportCards from "./ReportCards.component";
 
 const api = vi.hoisted(() => ({ fetchSchematic: vi.fn(), syncReportCards: vi.fn(), fetchReportCardTotals: vi.fn() }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ accountType: "part_time", isGuest: false, user: { id: "u1" } }) }));
-vi.mock("../../../app/DayContext", () => ({ useDay: () => ({ selectedDay: "Thursday" }) }));
-vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: () => ({ access: { mode: "owner" }, session: { team_id: null, session_season: "Fall", session_year: 2026, start_date: "2026-09-17" }, sessionId: "thu" }) }));
-vi.mock("../../../app/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: "", currentTeam: null }) }));
-vi.mock("../../../app/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ accountType: "part_time", isGuest: false, user: { id: "u1" } }) }));
+vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: "Thursday" }) }));
+vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: () => ({ access: { mode: "owner" }, session: { team_id: null, session_season: "Fall", session_year: 2026, start_date: "2026-09-17" }, sessionId: "thu" }) }));
+vi.mock("../../../app/hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: "", currentTeam: null }) }));
+vi.mock("../../../app/hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("../../../lib/serverApi", () => api);
-vi.mock("../../../lib/api/rosterEdits", () => ({
+vi.mock("../../../lib/api/rosters/rosterEdits", () => ({
     fetchRosterLevelEdits: vi.fn().mockResolvedValue([]), fetchRosterStudentEdits: vi.fn().mockResolvedValue([]),
     hashStudentNames: vi.fn().mockResolvedValue(new Map()), applyPersistedLevelEdits: (students: Student[]) => students,
 }));

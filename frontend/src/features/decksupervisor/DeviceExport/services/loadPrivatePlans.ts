@@ -1,5 +1,5 @@
 import { fetchFreshLessonPlan } from '../../../../lib/serverApi';
-import type { ResultRegistry } from '../../../../lib/api/results';
+import type { ResultRegistry } from '../../../../lib/api/results/results';
 import { findCurriculumLevel, findPlanningSkill } from '../../../../workflows/swimming/curriculum/planning/lessonSkills';
 import type { PrivateExportClass } from './buildPrivatePackage';
 

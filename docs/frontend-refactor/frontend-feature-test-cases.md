@@ -42,9 +42,9 @@ From frontend:
 npm run test:run
 npm run build
 npx tsc --noEmit
-node scripts/test-activity-library-browser.mjs /tmp/activity-library-qa
-node scripts/test-device-export.mjs
-node scripts/test-lesson-plan-pdf.mjs /tmp/lesson-plan-pdf
+node scripts/browser-tests/test-activity-library-browser.mjs /tmp/activity-library-qa
+node scripts/browser-tests/test-device-export.mjs
+node scripts/browser-tests/test-lesson-plan-pdf.mjs /tmp/lesson-plan-pdf
 npm run test:attendance-html-visual
 ```
 

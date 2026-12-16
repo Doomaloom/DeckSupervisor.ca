@@ -15,7 +15,7 @@ const { courses } = vi.hoisted(() => ({
     }],
 }));
 
-vi.mock("../../../../app/useCurrentSession", () => ({
+vi.mock("../../../../app/hooks/useCurrentSession", () => ({
     useCurrentSession: () => ({
         access: { mode: "guest" },
         session: null,

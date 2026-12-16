@@ -9,7 +9,7 @@ import {session,classes,students} from '../../../../test/deviceExportFixtures';
 import {installLocalStorage} from '../../../../test/storage';
 import {setStorageScope} from '../../../../lib/storage/storageScope';
 const mocks=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),classes:vi.fn()}));
-vi.mock('../../../../lib/api/results',()=>({fetchResultRegistry:mocks.get,putResultRegistry:mocks.put,fetchResultClasses:mocks.classes}));
+vi.mock('../../../../lib/api/results/results',()=>({fetchResultRegistry:mocks.get,putResultRegistry:mocks.put,fetchResultClasses:mocks.classes}));
 let courses:ExportCourse[],a:ExportCourse,b:ExportCourse;
 const A=courseSourceId(session.id,'004201'),B=courseSourceId(session.id,'004203');
 beforeEach(()=>{

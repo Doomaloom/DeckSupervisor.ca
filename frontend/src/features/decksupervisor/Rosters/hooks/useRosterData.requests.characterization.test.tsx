@@ -4,7 +4,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { webcrypto } from "node:crypto";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applySavedLevelEditsToStoredRoster } from "../../../../lib/api/rosterEdits";
+import { applySavedLevelEditsToStoredRoster } from "../../../../lib/api/rosters/rosterEdits";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { gate, installFakeBackend, jsonResponse, textResponse } from "../../../../test/fakeBackend";
