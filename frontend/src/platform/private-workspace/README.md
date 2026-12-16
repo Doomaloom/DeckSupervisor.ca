@@ -2,7 +2,7 @@
 
 Framework-free library that keeps customer names and other private working data encrypted at rest in the
 browser, locked when unattended, and gone when expired. It imports nothing from `features/`, `workflows/`,
-`app/`, `lib/`, React or Redux. It is NOT wired into the application yet.
+`app/`, `lib/`, React or Redux. React uses it through [PrivateWorkspaceContext](../../app/PrivateWorkspaceContext.tsx).
 
 Source tags: `PRIV` = `docs/architecture/privacy.md`, `DEC` = `docs/architecture/decisions.md`,
 `AUTH` = `docs/architecture/authentication.md`, `FE` = `docs/architecture/frontend.md`,
@@ -87,7 +87,7 @@ Citations are `file:line` in this tree. Test names are `file > name` under this 
 - Handoff: the sender's `KeyProvider.create` issues the handoff key; the recipient's `release` happens only at a successful
   server claim (D31). The library never exports a key; the server holds the key record, the ciphertext goes in a separate table.
 
-## What the later wiring must supply
+## Integration responsibilities
 
 1. A `KeyProvider` over `workspace_keys` and the handoff key record (`create`, `release`, optional `assertAccess` for the reauthentication check).
 2. `schemaEpoch` (the data version string) and the scope (`{kind:'account', accountId}` or `{kind:'guest'}`), re-supplied through

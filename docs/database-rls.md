@@ -1,5 +1,7 @@
 # Database RLS replacement
 
+> **Legacy database only.** This guide applies to the archived SQL. For the rebuilt schema, use the [ordered migrations](../backend/migrations/README.md).
+
 ## Roster print updates upgrade
 
 Apply [`archive/backend/supabase_roster_print_updates.sql`](../archive/backend/supabase_roster_print_updates.sql)
