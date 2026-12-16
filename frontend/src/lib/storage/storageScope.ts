@@ -1,3 +1,4 @@
+import { clearParticipantStorage } from "./participantStorage";
 import { getStoredItem, setStoredItem } from "./browserStorage";
 
 const SCOPE_KEY = "cob:storageScope";
@@ -20,6 +21,7 @@ export function getStorageScope(): string {
 }
 
 export function setStorageScope(scope: string) {
+    if (cachedScope !== scope) clearParticipantStorage();
     cachedScope = scope || DEFAULT_SCOPE;
     if (typeof window === "undefined") {
         return;

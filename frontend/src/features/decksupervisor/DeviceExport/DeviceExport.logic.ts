@@ -1,6 +1,7 @@
-import { useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useSyncExternalStore } from "react";
 import { ReactReduxContext } from "react-redux";
 
+import { useDataVersion } from "../../../lib/api/useDataVersion";
 import { useAuth } from "../../../app/AuthContext";
 
 import { useCurrentSession } from "../../../app/useCurrentSession";
@@ -19,11 +20,9 @@ export const message = (error: unknown) =>
         ? error.message
         : "Unable to prepare the export. Please try again.";
 export function useDeviceExportLogic() {
-    const { session, sessionId, loading } = useCurrentSession();
-    const { isGuest, user } = useAuth();
-    const [scope, setScope] = useState(getStorageScope);
+    const { isGuest, user, legacyAccount, capabilities, workflowCapabilities, loading: authLoading } = useAuth();
+    const scope = useSyncExternalStore(onStorageScopeChanged, getStorageScope);
     const store = useContext(ReactReduxContext)?.store;
-    const hasStore = Boolean(store);
     const gateSnapshot = useSyncExternalStore(
         store ? store.subscribe : NO_SUBSCRIBE,
         () => (store ? JSON.stringify(selectDeviceExportGate(store.getState() as RootState)) : ""),
@@ -31,13 +30,25 @@ export function useDeviceExportLogic() {
     const gate = gateSnapshot
         ? (JSON.parse(gateSnapshot) as ReturnType<typeof selectDeviceExportGate>)
         : null;
-    useEffect(() => onStorageScopeChanged(setScope), []);
+    const version = useDataVersion(`${gate?.generation ?? 0}:${user?.id ?? "guest"}`);
+    const verified = !authLoading && (!gate || (gate.ready && gate.authenticated === !isGuest)) &&
+        (isGuest
+            ? version === "legacy" && !user && scope === "guest" && capabilities === undefined
+            : user?.id && scope === user.id && (
+                (version === "legacy" && legacyAccount && capabilities === undefined) ||
+                (version === "rebuilt" && capabilities?.accountId === user.id &&
+                    capabilities.emailConfirmed === true &&
+                    (workflowCapabilities?.supervisor === true || workflowCapabilities?.instructor === true))
+            ));
+    const { session, sessionId, loading, access } = useCurrentSession({ enabled: Boolean(verified) });
+    if (authLoading || version === "loading" || (gate && !gate.ready)) {
+        return { view: "loading" as const };
+    }
+    if (!verified) return { view: "blocked" as const };
     if (
         loading ||
         (session && session.id !== sessionId) ||
-        (hasStore && gate && !gate.ready) ||
-        (hasStore &&
-            gate?.ready &&
+        (gate?.ready &&
             gate.authenticated &&
             gate.session.kind === "selected" &&
             sessionId &&
@@ -48,8 +59,13 @@ export function useDeviceExportLogic() {
     if (!session || !sessionId) {
         return { view: "empty" as const };
     }
+    const allowed = version === "rebuilt"
+        ? ["responsible", "oversight", "linked", "covering"]
+        : isGuest ? ["guest"] : ["owner", "shared"];
+    if (!allowed.includes(access?.mode)) return { view: "blocked" as const };
     return {
         view: "ready" as const,
+        version,
         scope,
         sessionId,
         session,

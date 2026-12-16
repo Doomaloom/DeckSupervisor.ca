@@ -1,3 +1,4 @@
+import { getStoredItem, setStoredItem } from "../lib/storage/browserStorage";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { webcrypto } from "node:crypto";
 import type React from "react";
@@ -130,7 +131,12 @@ describe("PrivateWorkspaceContext", () => {
         expect(idb.rows()).toHaveLength(0);
         expect(window.localStorage.length).toBe(0);
 
+        const key = "cob:guest:studentsBySession";
+        setStoredItem(key, SECRET_NAME);
+        expect(getStoredItem(key)).toBe(SECRET_NAME);
+        expect(window.sessionStorage.getItem(key)).toBeNull();
         act(() => result.current.lockNow());
+        expect(getStoredItem(key)).toBeNull();
         expect(result.current.isLocked).toBe(true);
         expect(() => result.current.peekRoster(handle)).toThrow();
     });
@@ -209,10 +215,24 @@ describe("PrivateWorkspaceContext", () => {
         expect(window.localStorage.length).toBe(0);
         expect(idb.dumpText()).not.toContain(SECRET_NAME);
 
+        const volatileKeys = [
+            "cob:user-1:csvImportDatasetsBySession", "cob:user-1:studentsBySession",
+            "cob:user-1:customRostersByDay", "cob:user-1:sessionPlannerDataset",
+            "cob:user-1:print-update-rosters:s", "cob:full-time-rosters:t",
+            "cob:full-time-request-list:t:fall",
+        ];
+        for (const key of volatileKeys) {
+            setStoredItem(key, SECRET_NAME);
+            expect(getStoredItem(key)).toBe(SECRET_NAME);
+            expect(window.sessionStorage.getItem(key)).toBeNull();
+        }
+
         // Lock drops decrypted records immediately
         act(() => result.current.lockNow());
         expect(result.current.isLocked).toBe(true);
         expect(() => result.current.peekRoster(rosterHandle)).toThrow();
+
+        for (const key of volatileKeys) expect(getStoredItem(key)).toBeNull();
 
         // Unlock restores encrypted roster via key release
         const restored = await act(async () => result.current.unlock());
@@ -226,7 +246,14 @@ describe("PrivateWorkspaceContext", () => {
         expect(summary.pendingEditsRetained).toBe(1);
         expect(summary.warn).toBe(true);
 
+        const oldPackage = `cob:${ACCOUNT_A}:result-display-package:${WORK_SESSION}`;
+        window.localStorage.setItem(oldPackage, "legacy package");
+        window.sessionStorage.setItem(volatileKeys[0], "legacy CSV");
+        for (const key of volatileKeys) setStoredItem(key, SECRET_NAME);
         const signOutResult = await act(async () => result.current.completeSignOut());
+        for (const key of volatileKeys) expect(getStoredItem(key)).toBeNull();
+        expect(window.localStorage.getItem(oldPackage)).toBe("legacy package");
+        expect(window.sessionStorage.getItem(volatileKeys[0])).toBe("legacy CSV");
         expect(signOutResult.rosterDiscarded).toBe(1);
         expect(signOutResult.pendingEditsRetained).toBe(1);
         expect(workspaceKeysApi.revoke).toHaveBeenCalledWith("sign_out", "roster");

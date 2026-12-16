@@ -1,3 +1,4 @@
+import { clearExportRegistries } from "./exportStorage";
 // Completion-audit regressions for canonical identity publication and recovery.
 import {createHash,webcrypto} from 'node:crypto';
 import {beforeEach,expect,it,vi} from 'vitest';
@@ -11,7 +12,9 @@ const mocks=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),classes:vi.fn()}));
 vi.mock('../../../../lib/api/results',()=>({fetchResultRegistry:mocks.get,putResultRegistry:mocks.put,fetchResultClasses:mocks.classes}));
 let courses:ExportCourse[],a:ExportCourse,b:ExportCourse;
 const A=courseSourceId(session.id,'004201'),B=courseSourceId(session.id,'004203');
-beforeEach(()=>{vi.stubGlobal('crypto',webcrypto);installLocalStorage();localStorage.clear();setStorageScope('registry-audit');courses=buildCourses(session,classes,students);a=courses.find(c=>c.code==='004201')!;b=courses.find(c=>c.code==='004203')!;mocks.get.mockReset().mockResolvedValue(null);mocks.put.mockReset().mockResolvedValue({});mocks.classes.mockReset().mockResolvedValue({classes:courses.map(c=>({id:`class-${c.code}`,code:c.code,instructorId:`instructor-${c.instructor}`}))});});
+beforeEach(()=>{
+    clearExportRegistries();
+vi.stubGlobal('crypto',webcrypto);installLocalStorage();localStorage.clear();setStorageScope('registry-audit');courses=buildCourses(session,classes,students);a=courses.find(c=>c.code==='004201')!;b=courses.find(c=>c.code==='004203')!;mocks.get.mockReset().mockResolvedValue(null);mocks.put.mockReset().mockResolvedValue({});mocks.classes.mockReset().mockResolvedValue({classes:courses.map(c=>({id:`class-${c.code}`,code:c.code,instructorId:`instructor-${c.instructor}`}))});});
 const personal=()=>courses.flatMap(c=>c.students.flatMap(s=>[s.name,s.phone]));
 const local=(people:Record<string,{sourceId:string;courseId:string;name:string}>):ExportRegistry=>({...newRegistry(session.id),datasetId:'decksupervisor:existing',people});
 

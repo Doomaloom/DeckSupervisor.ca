@@ -115,25 +115,26 @@ describe("roster cache per session", () => {
         expect(getStudentsForDay("Tu").map((s) => s.name)).toEqual(["Morning"]);
     });
 
-    it("moves a weekday-only roster to the session that uploaded it", () => {
+    it("leaves old weekday-only rows untouched even with a matching session", () => {
         writeLegacyRoster([swimmer("Morning", "1")]);
         setLoadedRosterSession("Tu", "morning");
 
         expect(getStudentsForDay("Tu", "evening")).toEqual([]);
         expect(legacyRoster().Tu).toHaveLength(1);
-        expect(getStudentsForDay("Tu", "morning").map((s) => s.name)).toEqual(["Morning"]);
-        expect(window.sessionStorage.getItem(getScopedKey("studentsByDay"))).toBeNull();
+        expect(getStudentsForDay("Tu", "morning")).toEqual([]);
+        expect(legacyRoster().Tu).toHaveLength(1);
         expect(getStudentsForDay("Tu", "evening")).toEqual([]);
     });
 
-    it("without an upload record, moves it only to the session whose classes it matches", () => {
+    it("does not infer permission to read a saved roster from matching class codes", () => {
         writeLegacyRoster([swimmer("Morning", "1"), swimmer("Also morning", "3")]);
         setExtractedClassesForSession("morning", [classFor("1"), classFor("3")]);
         setExtractedClassesForSession("mixed", [classFor("1")]);
 
         expect(getStudentsForDay("Tu", "no-classes")).toEqual([]);
         expect(getStudentsForDay("Tu", "mixed")).toEqual([]);
-        expect(getStudentsForDay("Tu", "morning")).toHaveLength(2);
+        expect(getStudentsForDay("Tu", "morning")).toHaveLength(0);
+        expect(legacyRoster().Tu).toHaveLength(2);
         expect(getStudentsForDay("Tu", "mixed")).toEqual([]);
     });
 });

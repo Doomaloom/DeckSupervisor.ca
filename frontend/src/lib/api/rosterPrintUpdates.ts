@@ -1,3 +1,4 @@
+import { participantRevision } from "../storage/participantStorage";
 import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 import { getStoredItem, setStoredItem } from "../storage/browserStorage";
 import { getScopedKey } from "../storage/storageScope";
@@ -33,9 +34,11 @@ export function loadUploadedPrintRosters(sessionId: string): Record<string, Uplo
 }
 
 // Only hashes and class metadata leave the database RPC. Student rows stay in
-// the browser's existing user-scoped session storage, alongside other rosters.
+// memory alongside other rosters. A late response cannot restore cleared rows.
 export async function trackUploadedRosters(sessionId: string, classes: ClassRoster[]) {
+    const revision = participantRevision();
     const response = await syncRosterClassHashes(sessionId, classes);
+    if (participantRevision() !== revision) throw new Error("The roster workspace changed.");
     const byCode = new Map(classes.map((roster) => [roster.code.trim(), roster]));
     const snapshots: Record<string, UploadedPrintRoster> = {};
     for (const row of response.classes) {

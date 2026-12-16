@@ -1,3 +1,4 @@
+import { clearExportRegistries } from "./adapters/deviceExport";
 // Completion-audit regressions. Unlike Results.test.tsx these leave lib/api/results unmocked and
 // intercept fetch, so every assertion is made against the real request the browser would send.
 import {act,render,screen,waitFor,within} from '@testing-library/react';
@@ -37,6 +38,8 @@ const results=(records:ResultRecord[],over:Partial<Results>={}):Results=>({schem
 const json=(r:Reply)=>new Response(r.status===204?null:r.text??JSON.stringify(r.body??{}),{status:r.status});
 
 beforeEach(async()=>{
+    clearExportRegistries();
+
  vi.stubGlobal('crypto',webcrypto);installLocalStorage();localStorage.clear();setStorageScope('results-audit');
  course=buildCourses(session,classes,students).find(c=>c.code==='004201')!;
  const [harrold,johnny]=course.students.filter(s=>!s.waitlist);
@@ -445,7 +448,7 @@ it('resolves names from a local class package without sending it anywhere, and r
  const user=userEvent.setup();show(false);
  expect((await screen.findAllByText('Unresolved student (enrollme)',{selector:'strong'}))[0]).toBeVisible();
  expect(screen.getByText(/Load this session’s class package below to resolve names/)).toBeVisible();
- const input=screen.getByLabelText('Load local class package to resolve names (stays in this browser)');
+ const input=screen.getByLabelText('Load local class package to resolve names (this view only)');
  await waitFor(()=>expect(input).toBeEnabled());
  await user.upload(input,file('another-dataset'));
  expect(await screen.findByRole('alert')).toHaveTextContent('Choose a class package from this registered session.');

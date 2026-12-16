@@ -133,6 +133,11 @@ it("imports a signed-out roster from the analyzed CSV without another request", 
         ["Avery Test", "Jordan"],
         ["Blair Test", "Jordan"],
     ]);
+    expect(JSON.stringify(window.sessionStorage)).not.toMatch(/Avery Test|Blair Test|csvImportDatasetsBySession|studentsBySession/);
+    setStorageScope("another-account");
+    setStorageScope("guest");
+    expect(loadSessions()).toEqual([]);
+    expect(getStudentsForDay("Th", sessions[0].id)).toEqual([]);
 });
 
 it("does not create a guest session when the selected candidate has no roster", async () => {

@@ -1,5 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { ExportRegistryLifecycle } from "./ExportRegistryLifecycle";
 import App from "./App";
 import { AuthProvider } from "./AuthContext";
 import { DayProvider } from "./DayContext";
@@ -25,6 +26,7 @@ root.render(
         <StoreProvider store={store}>
             <AuthProvider>
                 <PrivateWorkspaceProvider>
+                    <ExportRegistryLifecycle />
                     <DayProvider>
                         <App />
                     </DayProvider>

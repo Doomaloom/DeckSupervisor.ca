@@ -1,3 +1,4 @@
+import {getParticipantItem,setParticipantItem} from '../../lib/storage/participantStorage';
 import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
 import {CRITERION_TICK_THRESHOLD,reportCardMarks} from '../../workflows/swimming/report-cards/reportCards';
 import type {ResultOperation,ResultPayload,ResultRecord} from '../../lib/api/results';
@@ -225,10 +226,10 @@ export function planOddityFix(oddity:Oddity,records:ResultRecord[],direction:Fix
 }
 const skillNameOf=(o:Oddity,skillId:string)=>o.criteria.find(c=>c.skillId===skillId)?.skillName??skillNames[skillId]??skillId;
 
-/** Ignored oddity ids live in this browser only; any storage or JSON problem reads as "nothing ignored". */
+/** Ignored oddity IDs live only in this workspace’s memory; any storage or JSON problem reads as "nothing ignored". */
 export function loadIgnoredOddities(storageKey:string):Set<string>{
- try{const v=JSON.parse(localStorage.getItem(storageKey)??'[]');return new Set(Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[]);}catch{return new Set();}
+ try{const v=JSON.parse(getParticipantItem(storageKey)??'[]');return new Set(Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[]);}catch{return new Set();}
 }
 export function saveIgnoredOddities(storageKey:string,ids:Set<string>):void{
- try{localStorage.setItem(storageKey,JSON.stringify([...ids]));}catch{/* storage unavailable: the choice just is not remembered */}
+ setParticipantItem(storageKey,JSON.stringify([...ids]));
 }

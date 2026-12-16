@@ -1,3 +1,4 @@
+import { clearParticipantStorage } from "../../../lib/storage/participantStorage";
 // Characterization tests: pin CURRENT behaviour of the Print page hook (usePrintLogic):
 // popup open order, Day 1 three windows, partial blocking, retry closures, payloads and error texts.
 import { act, renderHook } from "@testing-library/react";
@@ -434,6 +435,7 @@ describe("Day 1 error states", () => {
     });
 
     it("no roster: exact notice, nothing opened", async () => {
+        clearParticipantStorage();
         sessionStorage.clear();
         const { result } = renderHook(() => usePrintLogic());
         await day1(result);
@@ -566,6 +568,7 @@ describe("schematic print", () => {
     });
 
     it("no current session id: the cache refuses with its own message and the window is closed", async () => {
+        clearParticipantStorage();
         sessionStorage.clear();
         const { result } = renderHook(() => usePrintLogic());
         await schematic(result);
@@ -610,6 +613,7 @@ describe("masterlist print", () => {
         const a = renderHook(() => usePrintLogic());
         await act(async () => { await a.result.current.handlePrintMasterlist(); });
         h.day = "Mo";
+        clearParticipantStorage();
         sessionStorage.clear();
         const b = renderHook(() => usePrintLogic());
         await act(async () => { await b.result.current.handlePrintMasterlist(); });
@@ -705,6 +709,7 @@ describe("instructor sheets", () => {
         h.day = "Mo";
         const b = renderHook(() => usePrintLogic());
         await act(async () => { await b.result.current.handlePrintInstructorSheet(""); });
+        clearParticipantStorage();
         sessionStorage.clear();
         const c = renderHook(() => usePrintLogic());
         await act(async () => { await c.result.current.handlePrintInstructorSheet("Alex"); await c.result.current.handlePrintAllInstructorSheets(); });
@@ -806,6 +811,7 @@ describe("preview object URLs", () => {
         expect(b.result.current.masterlistPreviewError).toBe("Preview failed");
         expect(URL.createObjectURL).not.toHaveBeenCalled();
         b.unmount();
+        clearParticipantStorage();
         sessionStorage.clear();
         const c = renderHook(() => usePrintLogic());
         act(() => { c.result.current.setActiveModal("masterlist"); });

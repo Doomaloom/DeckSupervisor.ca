@@ -1,3 +1,4 @@
+import { getStoredItem } from "../../../lib/storage/browserStorage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT full-time planning storage keys (team/term, no-term fallback).
 import { setStorageScope } from "../../../lib/storage/storageScope";
@@ -121,13 +122,11 @@ describe("full-time values", () => {
     it("writes the request list as JSON and normalizes entries on read", () => {
         const entries = [{ id: "r1", firstName: "Testy", lastName: "McFake", phone: "", instructor: "", accommodated: false, reason: "", reasonNote: "" }] as never;
         saveFullTimeRequestEntries("team-1", "", entries);
-        expect(session.writes()).toEqual([
-            { op: "set", key: "cob:full-time-request-list:team-1:no-term", value: JSON.stringify(entries) },
-        ]);
+        expect(session.writes()).toEqual([]);
         const loaded = loadFullTimeRequestEntries("team-1", "");
         expect(loaded).toHaveLength(1);
         expect(loaded[0]).toMatchObject({ id: "r1", firstName: "Testy", lastName: "McFake" });
-        session.values.set("cob:full-time-request-list:team-1:no-term", JSON.stringify([{}]));
+        saveFullTimeRequestEntries("team-1", "", [{}] as never);
         expect(loadFullTimeRequestEntries("team-1", "")[0].id).toBe("request-0");
     });
 
@@ -136,13 +135,12 @@ describe("full-time values", () => {
         vi.setSystemTime(new Date("2026-09-01T12:00:00.000Z"));
         saveStoredFullTimeRosters("team-1", "fake.csv", []);
         vi.useRealTimers();
-        expect(session.writes()).toEqual([
-            {
-                op: "set",
-                key: "cob:full-time-rosters:team-1",
-                value: '{"fileName":"fake.csv","importedAt":"2026-09-01T12:00:00.000Z","classes":[]}',
-            },
-        ]);
+        expect(session.writes()).toEqual([]);
+        expect(JSON.parse(getStoredItem("cob:full-time-rosters:team-1")!)).toEqual({
+            fileName: "fake.csv", importedAt: "2026-09-01T12:00:00.000Z", classes: [],
+        });
+        setStorageScope("user-2");
+        expect(getStoredItem("cob:full-time-rosters:team-1")).toBeNull();
         expect(local.calls).toEqual([]);
     });
 });
@@ -154,17 +152,17 @@ describe("failure modes", () => {
         expect(loadFullTimeInstructorAssignments("t", "x")).toEqual({});
         expect(loadFullTimeRequestEntries("t", "x")).toEqual([]);
         expect(console.error).toHaveBeenCalledWith("Failed to load full-time instructor assignments", expect.any(SyntaxError));
-        expect(console.error).toHaveBeenCalledWith("Failed to load full-time request list", expect.any(SyntaxError));
+        expect(session.values.get("cob:full-time-request-list:t:x")).toBe("{bad");
         session.behaviour.get = securityError;
         expect(loadFullTimeInstructorAssignments("t", "x")).toEqual({});
         expect(loadFullTimeRequestEntries("t", "x")).toEqual([]);
     });
 
-    it("blocked or full writes throw", () => {
+    it("only persisted instructor assignments are affected by blocked or full storage", () => {
         session.behaviour.set = quotaError;
         expect(() => saveFullTimeInstructorAssignments("t", "x", assignments)).toThrowError(expect.objectContaining({ name: "QuotaExceededError" }));
         session.behaviour.set = securityError;
-        expect(() => saveFullTimeRequestEntries("t", "x", [])).toThrowError(expect.objectContaining({ name: "SecurityError" }));
-        expect(() => saveStoredFullTimeRosters("t", "f", [])).toThrowError(expect.objectContaining({ name: "SecurityError" }));
+        expect(() => saveFullTimeRequestEntries("t", "x", [])).not.toThrow();
+        expect(() => saveStoredFullTimeRosters("t", "f", [])).not.toThrow();
     });
 });

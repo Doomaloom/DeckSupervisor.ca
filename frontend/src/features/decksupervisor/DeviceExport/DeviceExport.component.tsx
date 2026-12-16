@@ -1,14 +1,17 @@
 import { EmptyState, PageShell } from "../../../general-components";
+import { usePrivateWorkspace } from "../../../app/PrivateWorkspaceContext";
 import { PrivateExport } from "./PrivateExport";
 import { ExportSession } from "./ExportSession/ExportSession.component";
-import { useAuth } from "../../../app/AuthContext";
 
 import { Link } from "react-router-dom";
 
 import { useDeviceExportLogic } from "./DeviceExport.logic";
 export default function DeviceExportPage() {
     const viewModel = useDeviceExportLogic();
-    const { capabilities, loading } = useAuth();
+    const workspace = usePrivateWorkspace();
+    if (viewModel.view === "blocked") {
+        return <p role="alert">Cannot verify export access. Check your account and session, then reload the page.</p>;
+    }
     if (viewModel.view === "loading") {
         return <p role="status">Loading selected session…</p>;
     }
@@ -30,7 +33,11 @@ export default function DeviceExportPage() {
             </PageShell>
         );
     }
-    if (!loading && capabilities === undefined) {
+    if (workspace.state !== "unlocked" || (workspace.workspace &&
+        (workspace.isGuest !== viewModel.isGuest || (!viewModel.isGuest && workspace.accountId !== viewModel.userId)))) {
+        return <p role="status">Unlock your private workspace to review a package.</p>;
+    }
+    if (viewModel.version === "legacy") {
         return <ExportSession key={`${viewModel.generation}:${viewModel.scope}:${viewModel.sessionId}`} session={viewModel.session} isGuest={viewModel.isGuest} scope={viewModel.scope} generation={viewModel.generation} userId={viewModel.userId} />;
     }
     return <PrivateExport key={`${viewModel.generation}:${viewModel.scope}:${viewModel.sessionId}`} sessionId={viewModel.sessionId} />;

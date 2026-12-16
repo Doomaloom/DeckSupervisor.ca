@@ -1,4 +1,5 @@
-// Characterization tests: pin CURRENT guest staff-note behaviour (browser-stored drafts,
+import { getStoredItem, setStoredItem } from "../../../lib/storage/browserStorage";
+// Characterization tests: pin CURRENT guest staff-note behaviour (memory-only drafts,
 // storage keys, no network writes) and the report-export payload, before StaffNotes is split.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,7 +85,7 @@ const networkWrites = () =>
     ].reduce((sum, fn) => sum + fn.mock.calls.length, 0);
 
 const key = (tab: string) => `cob:guest:notes::guest-sess::${tab}`;
-const stored = (tab: string) => JSON.parse(stubStorage.getItem(key(tab)) ?? "null");
+const stored = (tab: string) => JSON.parse(getStoredItem(key(tab)) ?? "null");
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -102,13 +103,14 @@ afterEach(() => {
 });
 
 describe("guest staff notes", () => {
-    it("adds and deletes notes in local storage under the scoped key with no network call", async () => {
+    it("adds and deletes notes in memory under the scoped key with no network call", async () => {
         render(<StaffNotesPage />);
         fireEvent.change(screen.getByPlaceholderText("Write a note"), {
             target: { value: "  Guest note  " },
         });
         fireEvent.click(screen.getByRole("button", { name: "Add Note" }));
         await screen.findByText("Guest note");
+        expect(memory.size).toBe(0);
         const rows = stored("general");
         expect(rows).toHaveLength(1);
         expect(Object.keys(rows[0]).sort()).toEqual(["createdAt", "id", "text"]);
@@ -140,7 +142,7 @@ describe("guest staff notes", () => {
         expect(networkWrites()).toBe(0);
     });
 
-    it("adds, toggles and deletes todos in local storage with no network call", async () => {
+    it("adds, toggles and deletes todos in memory with no network call", async () => {
         render(<StaffNotesPage />);
         fireEvent.click(screen.getByRole("button", { name: "Todo" }));
         fireEvent.change(screen.getByPlaceholderText("Add a todo item"), {
@@ -159,7 +161,7 @@ describe("guest staff notes", () => {
     });
 
     it("loads stored notes again after remount and does not see another scope's notes", async () => {
-        stubStorage.setItem(
+        setStoredItem(
             key("general"),
             JSON.stringify([{ id: "n1", createdAt: "2026-09-01T10:00:00Z", text: "Kept" }]),
         );
@@ -175,7 +177,7 @@ describe("guest staff notes", () => {
 
     it("creates, normalizes, autosaves and deletes guest reports locally without the network", async () => {
         const created = "2026-09-01T10:00:00.000Z";
-        stubStorage.setItem(
+        setStoredItem(
             key("report"),
             JSON.stringify([
                 { id: "old", title: "", reportData: {}, createdAt: created },
@@ -200,7 +202,7 @@ describe("guest staff notes", () => {
         expect(select.options[1].textContent).toMatch(/^Untitled report - /);
 
         fireEvent.change(title, { target: { value: "Edited locally" } });
-        await screen.findByText(/^Saved locally at /, {}, { timeout: 2500 });
+        await screen.findByText(/^Saved in memory at /, {}, { timeout: 2500 });
         const afterSave = stored("report");
         expect(afterSave.map((r: { id: string }) => r.id)).toEqual(["new", "old"]);
         expect(afterSave[0].title).toBe("Edited locally");
@@ -212,7 +214,7 @@ describe("guest staff notes", () => {
         expect(withNew[0].title).toMatch(/^Report - /);
         expect(withNew[0].authorName).toBe("Guest");
         expect(withNew[0].sessionContext).toBe("Monday Fall 2026 | Pool");
-        await screen.findByText("Saved locally");
+        await screen.findByText("Saved in memory");
 
         vi.spyOn(window, "confirm").mockReturnValue(true);
         fireEvent.click(screen.getByRole("button", { name: "Delete Report" }));

@@ -56,10 +56,11 @@ func SetTestHandler(template string, h http.Handler) {
 // is invalid answers 500 for the whole API (Check reports it at start-up). A
 // route the guard cannot classify makes Install panic: it is a start-up
 // error, never a route left unguarded.
-func Install(r *mux.Router, api *handlers.API) {
+// It returns the installed version, or an empty string on configuration failure.
+func Install(r *mux.Router, api *handlers.API) string {
 	m, err := api.ConfigSource().Load().NewMode()
 	if !m.Enabled && err == nil {
-		return
+		return "1"
 	}
 	if err != nil {
 		_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
@@ -68,7 +69,7 @@ func Install(r *mux.Router, api *handlers.API) {
 			})
 			return nil
 		})
-		return
+		return ""
 	}
 	g := guard.New(guard.Options{AllowedOrigins: m.AllowedOrigins, Key: m.SessionKey, Idle: m.Idle, Absolute: m.Absolute, Now: api.Now, OnExpire: providerLogout(api)})
 	tablet, err := tabletrendezvous.New(api.Now)
@@ -100,6 +101,7 @@ func Install(r *mux.Router, api *handlers.API) {
 	if err != nil {
 		panic(err)
 	}
+	return "2"
 }
 
 // providerLogout ends the provider session of an expired browser session, best

@@ -1,3 +1,4 @@
+import { setStorageScope } from "../../../lib/storage/storageScope";
 // UUID mirror tests for Resource 4 through the real store selection path (StoreProvider + AuthProvider + DayProvider
 // + bridge) so non-UUID characterization fixtures do not leave the store-selection path unverified.
 import React from "react";
@@ -10,7 +11,7 @@ import { StoreProvider } from "../../../app/StoreProvider";
 import { createAppStore } from "../../../app/store";
 import { useCurrentSession } from "../../../app/useCurrentSession";
 import { signOut as clientSignOut } from "../../../lib/auth/authClient";
-import { getStudentsForDay } from "../../../lib/storage/storage";
+import { getStudentsForDay, setStudentsForDay } from "../../../lib/storage/storage";
 import { clearSessionLoader } from "../../../state/api/sessionsLoader";
 import { type Account, createAccountBackend } from "../../../test/accountHarness";
 import { jsonResponse, textResponse } from "../../../test/fakeBackend";
@@ -135,7 +136,8 @@ describe("UUID store-path mirrors for Resource 4", () => {
             schedule: "Morning", name: "Pat Fake", phone: "", instructor: "Coach Amy", level: "Splash 4",
             registered_level: "Splash 4", waitlist: false,
         };
-        sessionStorage.setItem(`cob:${OWNER.id}:studentsBySession`, JSON.stringify({ [UUID_SESSION]: { Th: [student] } }));
+        setStorageScope(OWNER.id);
+        setStudentsForDay("Th", [student], UUID_SESSION);
         backend.fake.route(`GET /api/schematics/${UUID_SESSION}`, () => jsonResponse({ schematic: null }));
         backend.fake.route(`GET /api/roster-edits?sessionId=${UUID_SESSION}`, () =>
             jsonResponse({ rosterEdits: [{ code: "1001", level: "Splash 5" }], studentEdits: [] }));
@@ -182,7 +184,8 @@ describe("UUID store-path mirrors for Resource 4", () => {
             schedule: "Morning", name: "Swimmer a", phone: "", instructor: "", level: "Splash 4",
             registered_level: "Splash 4", waitlist: false,
         };
-        sessionStorage.setItem(`cob:${OWNER.id}:studentsBySession`, JSON.stringify({ [UUID_SESSION]: { Th: [student] } }));
+        setStorageScope(OWNER.id);
+        setStudentsForDay("Th", [student], UUID_SESSION);
         backend.fake.route(`GET /api/roster-edits?sessionId=${UUID_SESSION}`, () => jsonResponse({ rosterEdits: [], studentEdits: [] }));
         backend.fake.route(`GET /api/schematics/${UUID_SESSION}`, () => jsonResponse({ schematic: { data: null } }));
 

@@ -36,6 +36,7 @@ export type Profile = {
 
 type AuthContextValue = {
     capabilities?: AccountCapabilities;
+    legacyAccount: boolean;
     workflowCapabilities: { instructor: boolean; supervisor: boolean };
     session: BrowserSession | null;
     user: AuthUser | null;
@@ -216,6 +217,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         () => ({
             capabilities: account?.capabilities?.accountId === user?.id && profile?.id === user?.id
                 ? account?.capabilities : undefined,
+            legacyAccount: Boolean(user && profile?.id === user.id &&
+                account?.capabilities === undefined &&
+                (profile.account_type === "part_time" || profile.account_type === "full_time")),
             workflowCapabilities,
             session,
             user,

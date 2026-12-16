@@ -259,13 +259,15 @@ export function ExportSession(props: {
                     Keep IDs for repeat exports
                 </h3>
                 <p className="my-3 text-sm">
-                    This browser saves export IDs so reordering rosters or
-                    editing skill levels keeps device progress attached to the
-                    same enrollment. Save a backup after exports. Restore it
-                    before exporting this session from another browser or after
-                    clearing browser data. The backup contains swimmer names and
-                    matching signatures; keep it with your class files.
+                    IDs in this tab clear on reload or sign-out. Save an encrypted backup after exporting.
+                    For a repeat guest export, import the original roster, then restore the backup before editing dates.
+                    Confirm the original IDs only for the same session. Keep your passphrase separately, as it cannot be recovered.
+                    Older unencrypted ID backups can be restored without a passphrase.
                 </p>
+                <label className="block mb-3">Backup passphrase (at least 12 characters)
+                    <TextInput type="password" autoComplete="new-password" value={viewModel.password}
+                        onChange={event => viewModel.setPassword(event.target.value)} />
+                </label>
                 <div className="flex flex-wrap items-center gap-4">
                     <ActionButton
                         className="max-lg:min-h-11"

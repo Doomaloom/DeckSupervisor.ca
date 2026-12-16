@@ -173,6 +173,10 @@ try {
         await page.locator('iframe[title$="preview"]').first().waitFor();
         await page.screenshot({path:resolve(output,`${name}-print.png`),fullPage:true});
         await navLink(page, "Attendance");
+        await openMenuIfMobile(page);
+        await page.getByRole("button", { name: "Unlock workspace", exact: true }).click();
+        await page.getByRole("button", { name: "Lock workspace", exact: true }).waitFor();
+        if (isMobile(page)) await page.getByRole("button", { name: "Close menu", exact: true }).click();
         await page.getByRole("heading", {name:"Attendance and results",exact:true}).waitFor();
         await openMenuIfMobile(page);
         await page.getByRole("button", { name: "Logout", exact: true }).click();

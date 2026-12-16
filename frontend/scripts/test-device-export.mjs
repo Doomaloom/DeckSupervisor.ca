@@ -69,38 +69,47 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route(
         (url) => url.pathname.startsWith("/api/"),
-        (route) => route.fulfill({ json: { session: null } }),
+        (route) => new URL(route.request().url()).pathname === "/api/health"
+            ? route.fulfill({ headers: { "X-Data-Version": "1" }, json: { status: "ok" } })
+            : route.fulfill({ json: { session: null } }),
     );
-    await page.addInitScript(({ session, classes, students }) => {
-        if (sessionStorage.getItem("device-export-seeded")) return;
-        sessionStorage.setItem("device-export-seeded", "true");
-        sessionStorage.setItem("cob:storageScope", "guest");
-        sessionStorage.setItem("cob:guest:currentSessionId", session.id);
-        sessionStorage.setItem("cob:guest:selectedDay", session.session_day);
-        sessionStorage.setItem(
-            "cob:guest:sessions",
-            JSON.stringify([{
-                id: session.id,
-                sessionDay: session.session_day,
+    const importGuestRoster = async () => {
+        await page.getByText(/Select a session and load its class data/).waitFor();
+        return page.evaluate(async ({ session, classes, students }) => {
+            const { createGuestSessionFromCandidate } = await import("/src/app/guestCsvSession.ts");
+            const { setCurrentSessionId } = await import("/src/lib/storage/sessionStorage.ts");
+            const { setExtractedClassesForSession } = await import("/src/lib/storage/extractedClassesStorage.ts");
+            const { setStudentsForDay } = await import("/src/lib/storage/storage.ts");
+            const { id } = createGuestSessionFromCandidate({
+                dayOfWeek: session.session_day,
                 sessionSeason: session.session_season,
                 sessionYear: session.session_year,
                 startDate: session.start_date,
                 endDate: session.end_date,
+                sessionStartTime24: session.session_start_time24,
+                sessionEndTime24: session.session_end_time24,
                 location: session.location,
-                sourceLocations: session.source_locations,
-                instructors: session.instructors,
-            }]),
-        );
-        sessionStorage.setItem(
-            "cob:guest:extractedClassesBySession",
-            JSON.stringify({ [session.id]: classes }),
-        );
-        sessionStorage.setItem(
-            "cob:guest:studentsByDay",
-            JSON.stringify({ [session.session_day]: students }),
-        );
-    }, { session, students, classes });
+                rawLocations: session.source_locations,
+            }, "guest-roster-test.csv");
+            setExtractedClassesForSession(id, classes);
+            setStudentsForDay(session.session_day, students, id);
+            setCurrentSessionId(id);
+            return id;
+        }, { session, students, classes });
+    };
+    const restoreGuest = async filename => {
+        await page.getByRole("option", { name: "Alex", exact: true }).waitFor({state:"attached"});
+        await page.getByLabel(/Backup passphrase/).fill("test guest backup");
+        page.once("dialog", async dialog => {
+            assert.match(dialog.message(), /Restore the original guest export IDs/);
+            await dialog.accept();
+        });
+        await page.getByLabel("Restore ID backup").setInputFiles(resolve(output, filename));
+        await page.getByText("Export IDs restored for this session.").waitFor();
+    };
     await page.goto(`${base}/device-exports`);
+    const originalId = await importGuestRoster();
+    page.once("dialog", dialog => dialog.accept());
     await page.getByRole("option", { name: "Alex", exact: true }).waitFor({
         state: "attached",
     });
@@ -129,10 +138,14 @@ try {
         path: resolve(output, "device-exports.png"),
         fullPage: true,
     });
+    const passphrase = "test guest backup";
+    await page.getByLabel(/Backup passphrase/).fill(passphrase);
     const backupPending = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download ID backup" }).click();
     await (await backupPending).saveAs(resolve(output, "ids.json"));
-    await page.evaluate(() => localStorage.clear());
+    assert(!/Harrold|Johnny|decksupervisor/.test(await readFile(resolve(output, "ids.json"), "utf8")));
+    assert(!await page.evaluate(() => /Harrold|Johnny|rec-tablet-export/.test(JSON.stringify([localStorage,sessionStorage]))));
+    await page.getByLabel(/Backup passphrase/).fill(passphrase);
     await page.getByLabel("Restore ID backup").setInputFiles(
         resolve(output, "ids.json"),
     );
@@ -144,26 +157,14 @@ try {
             id: `changed-${i}`,
             level: student.name === "Harrold" ? "Splash2A" : student.level,
         }));
-    // The app adopted the legacy studentsByDay seed into session-scoped storage
-    // on first load, so later roster changes go to studentsBySession[session][day].
-    const adopted = await page.evaluate(() => ({
-        legacy: sessionStorage.getItem("cob:guest:studentsByDay"),
-        scoped: JSON.parse(
-            sessionStorage.getItem("cob:guest:studentsBySession") || "{}",
-        ),
-    }));
-    assert.equal(adopted.legacy, null);
-    assert.equal(
-        adopted.scoped[session.id]?.[session.session_day]?.length,
-        students.length,
-    );
     const updateRoster = async (rows) => {
-        await page.evaluate(({ rows, day, sessionId }) => {
+        await page.evaluate(async ({ rows, day, sessionId }) => {
+            const { getStoredItem, setStoredItem } = await import("/src/lib/storage/browserStorage.ts");
             const all = JSON.parse(
-                sessionStorage.getItem("cob:guest:studentsBySession") || "{}",
+                getStoredItem("cob:guest:studentsBySession") || "{}",
             );
             all[sessionId] = { ...(all[sessionId] ?? {}), [day]: rows };
-            sessionStorage.setItem(
+            setStoredItem(
                 "cob:guest:studentsBySession",
                 JSON.stringify(all),
             );
@@ -172,7 +173,7 @@ try {
                     detail: { day, sessionId },
                 }),
             );
-        }, { rows, day: session.session_day, sessionId: session.id });
+        }, { rows, day: session.session_day, sessionId: originalId });
         await page.getByText("Loading classes and saved assignments…").waitFor({
             state: "hidden",
         });
@@ -190,20 +191,44 @@ try {
     await updateRoster(students);
     assert.deepEqual(await download("returned.json"), initial);
     await page.reload();
-    await page.getByRole("option", { name: "Alex", exact: true }).waitFor({
-        state: "attached",
-    });
+    const reimportId = await importGuestRoster();
+    assert.notEqual(reimportId, originalId);
+    await restoreGuest("ids.json");
     assert.deepEqual(await download("reloaded.json"), initial);
-    await page.evaluate(() => {
-        sessionStorage.setItem(
-            "cob:guest:currentSessionId",
-            "unloaded-session",
-        );
-        window.dispatchEvent(
-            new CustomEvent("cob:current-session-changed", {
-                detail: { id: "unloaded-session" },
-            }),
-        );
+    // Simulate an older browser with a guest registry and require proof plus
+    // a verified encrypted copy before the original can be removed.
+    const legacyKey = `cob:guest:rec-tablet-export:${originalId}`;
+    await page.evaluate(async ({sessionId, key}) => {
+        const { loadRegistry } = await import("/src/features/decksupervisor/DeviceExport/services/exportStorage.ts");
+        const {guestSchedule, ...legacy} = loadRegistry(sessionId);
+        localStorage.setItem(key, JSON.stringify(legacy));
+    }, {sessionId: reimportId, key: legacyKey});
+    await page.reload();
+    await page.getByLabel(/Dataset ID from your original/).fill("wrong guest");
+    await page.getByLabel(/Recovery passphrase/).fill(passphrase);
+    await page.getByRole("button", {name: "Save encrypted copy"}).click();
+    await page.getByText(/Cannot verify the old IDs/).waitFor();
+    assert(await page.evaluate(key => !!localStorage.getItem(key), legacyKey));
+    await page.getByLabel(/Dataset ID from your original/).fill(initial.datasetId);
+    await page.getByLabel(/Recovery passphrase/).fill(passphrase);
+    const migration = page.waitForEvent("download");
+    await page.getByRole("button", {name: "Save encrypted copy"}).click();
+    await (await migration).saveAs(resolve(output, "migration.json"));
+    assert(await page.evaluate(key => !!localStorage.getItem(key), legacyKey));
+    // Interrupt recovery before verification. The same old record must remain.
+    await page.reload();
+    await page.getByLabel(/Dataset ID from your original/).fill(initial.datasetId);
+    await page.getByLabel(/Recovery passphrase/).fill(passphrase);
+    await page.getByLabel(/Verify backup and remove old copy/).setInputFiles(resolve(output, "migration.json"));
+    await page.getByText(/Backup verified/).waitFor();
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), legacyKey), null);
+    const migratedId = await importGuestRoster();
+    assert.notEqual(migratedId, originalId);
+    await restoreGuest("migration.json");
+    assert.deepEqual(await download("migrated.json"), initial);
+    await page.evaluate(async () => {
+        const { setCurrentSessionId } = await import("/src/lib/storage/sessionStorage.ts");
+        setCurrentSessionId("unloaded-session");
     });
     await page.getByText(
         "Select a session and load its class data to export instructor lessons.",
@@ -211,7 +236,7 @@ try {
     assert.equal(await exportButton.count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-        `Browser route, downloads, reload, ID restore, roster updates and session switching passed. Artifacts: ${output}`,
+        `Browser route, downloads, reload, ID restore, migration, roster updates and session switching passed. Artifacts: ${output}`,
     );
 } finally {
     await browser?.close();

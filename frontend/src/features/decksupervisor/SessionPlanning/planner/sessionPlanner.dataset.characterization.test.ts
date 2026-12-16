@@ -473,7 +473,7 @@ describe("alternatives and capacity helpers", () => {
     });
 });
 
-describe("normalisation on save and load (session storage round trip)", () => {
+describe("normalisation on save and load (memory round trip)", () => {
     const store = new Map<string, string>();
     beforeEach(() => {
         store.clear();
@@ -496,6 +496,7 @@ describe("normalisation on save and load (session storage round trip)", () => {
             callRecords: { orphan: { participantId: "orphan", status: "called" } as never },
         });
         savePlannerDataset(ds);
+        expect([...store.values()].join("")).not.toContain("Ann Fake");
         const loaded = loadPlannerDataset()!;
         expect(loaded.classes.map((c) => [c.classKey, c.laneIndex, c.plannedMoveType, c.plannedMoveTime, c.plannedMoveTargetClassKey])).toEqual([
             ["A", 0, "new_time", "6:00 PM", ""],

@@ -1,3 +1,4 @@
+import { clearParticipantStorage } from "../lib/storage/participantStorage";
 import React, {
     createContext,
     useCallback,
@@ -419,6 +420,7 @@ export function PrivateWorkspaceProvider({
             env,
             persistence: scope.kind === "guest" ? "memory" : persistence,
         });
+        ws.onClear(clearParticipantStorage);
         workspaceRef.current = ws;
         setLocalTeamRoster(null);
 
@@ -458,6 +460,7 @@ export function PrivateWorkspaceProvider({
         return () => {
             active = false;
             unsubscribe();
+            clearParticipantStorage();
             ws.dispose();
             if (workspaceRef.current === ws) {
                 workspaceRef.current = null;

@@ -14,7 +14,7 @@ import {registerWorkspaceClass,usePrivateWorkspace} from '../../app/PrivateWorks
 import type {RecordHandle} from '../../platform/private-workspace';
 import * as api from '../../lib/api/results';
 import {getScopedKey} from '../../lib/storage/storageScope';
-import {loadExportCourses,loadRegistry,saveRegistry,newRegistry,recoverRegistry,courseSourceId,type ExportCourse} from './adapters/deviceExport';
+import {loadExportCourses,loadRegistry,saveRegistry,registryOwnerGuard,newRegistry,recoverRegistry,courseSourceId,type ExportCourse} from './adapters/deviceExport';
 import {loadRostersFromWorkspace} from '../../shared/rosters/privateRoster';
 import {resolveLocalIdentities,bindLocalAlias,localNamesFromPackage,resolvePrivateIdentities,type LocalIdentity} from './identity';
 import {openAttendancePrintWindow} from '../../workflows/swimming/print/attendance/openAttendancePrintWindow';
@@ -47,8 +47,8 @@ export function SupervisorResults(){
 type ResultsViewProps = {session:SessionRecord;supervisor?:boolean;ownClassIds?:string[];newMode?:boolean;onUploadCsv?:(done:()=>void)=>void};
 export function ResultsView(props:ResultsViewProps){
  const workspace=usePrivateWorkspace();
- if(props.newMode&&workspace.isLocked)return <Notice>Unlock the private workspace to view attendance and results.</Notice>;
- return <ResultsContent {...props}/>;
+ if(workspace.isLocked)return <Notice>Unlock the private workspace to view attendance and results.</Notice>;
+ return <ResultsContent key={getScopedKey(`results:${props.session.id}:${!!props.newMode}`)} {...props}/>;
 }
 function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMode=false}:ResultsViewProps){
  const workspace=usePrivateWorkspace();
@@ -96,8 +96,21 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   if(!receiptsMatch(review.operations,response.receipts)||response.receipts.some(r=>!['accepted','already_accepted','pending_review'].includes(r.status)))throw new Error('Some edits were not accepted. Review current results before retrying.');
   await workspace.discardRecord(review.handle);setReview(null);if(pendingHandle.current?.id===review.handle.id){pendingHandle.current=null;uncertainWrite.current=new UncertainResultWrite();}
  }
- const displayKey=()=>getScopedKey(`result-display-package:${session.id}`);
- function savedPackages():unknown[]{const text=localStorage.getItem(displayKey());if(!text)return [];const parsed:unknown=JSON.parse(text);return Array.isArray(parsed)?parsed:[parsed];}
+ const displayKey=getScopedKey(`result-display-package:${session.id}`);
+ const imports=useRef<unknown[]>([]);
+ const [cleanupCopy,setCleanupCopy]=useState<string|null>(null);
+ function legacyPackages(text:string|null):unknown[]{
+  if(!text)return [];
+  const parsed:unknown=JSON.parse(text);
+  return Array.isArray(parsed)?parsed:[parsed];
+ }
+ function removeReviewedCopy(){
+  if(!cleanupCopy||getScopedKey(`result-display-package:${session.id}`)!==displayKey)return;
+  if(!window.confirm("Remove this session’s matching class packages from browser storage? Keep your original files to reload names after leaving Results."))return;
+  if(localStorage.getItem(displayKey)!==cleanupCopy)throw new Error("Saved packages changed. Reload and review the files again.");
+  localStorage.removeItem(displayKey);
+  setCleanupCopy(null);
+ }
  async function refresh(ticket=guard.begin()){
   const epoch=privateEpoch.current;
   const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor&&!newMode?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
@@ -107,11 +120,16 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   if(mounted.current&&guard.live(ticket)){setRegistry(shown(r));setGrants(g.grants);}
   // Results only exist for registered classes, so load them class by class (see resultsByClass).
   const d=r?await resultsByClass(session.id,[...new Set(r.courses.map(c=>c.classId))]):{schemaVersion:1 as const,records:[],conflicts:[],history:[]};
+  if(!mounted.current||epoch!==privateEpoch.current||!guard.live(ticket))return;
   let resolved:LocalIdentity[]=[],warning='';
   if(r&&newMode){const roster=await loadRostersFromWorkspace({sessionId:session.id,workspace});resolved=resolvePrivateIdentities(roster?.students??[],r);const excluded=new Set((roster?.students??[]).filter(s=>s.waitlist&&s.enrolment_id).map(s=>s.enrolment_id));for(const course of r.courses)course.swimmers=course.swimmers.filter(s=>!excluded.has(s.enrollmentId));if(!resolved.length)warning=workspace.isLocked?'Unlock the private workspace to view names.':'Import or receive this session’s roster to view names.';}
   if(r&&!newMode){try{const courses=await loadExportCourses(session,!supervisor);if(supervisor)await recoverRegistry(session.id,courses);resolved=await resolveLocalIdentities(session.id,courses,r)}catch(e){warning=`Load this session’s class package below to resolve names. ${errorMessage(e)}`;}
-   try{const saved=savedPackages();for(const pkg of saved.reverse()){const imported=localNamesFromPackage(pkg,r);resolved=[...resolved,...imported.filter(i=>!resolved.some(j=>j.enrollmentId===i.enrollmentId))];}}catch{warning='Saved local names could not be matched. Load a current class package.';}}
-  if(!mounted.current||!guard.claim(ticket)||(newMode&&epoch!==privateEpoch.current))return;const admitted=shown(r);setReview(current=>current&&current.operations.some(op=>!admitted?.courses.some(c=>c.classId===op.classId&&c.swimmers.some(swimmer=>swimmer.enrollmentId===op.enrollmentId)))?null:current);setRegistry(admitted);setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
+   for(const pkg of [...imports.current].reverse()){
+    try{const imported=localNamesFromPackage(pkg,r);resolved.push(...imported.filter(i=>!resolved.some(j=>j.enrollmentId===i.enrollmentId)));}
+    catch{warning='Load a current class package.';}
+   }
+  }
+  if(!mounted.current||!guard.claim(ticket)||epoch!==privateEpoch.current)return;const admitted=shown(r);setReview(current=>current&&current.operations.some(op=>!admitted?.courses.some(c=>c.classId===op.classId&&c.swimmers.some(swimmer=>swimmer.enrollmentId===op.enrollmentId)))?null:current);setRegistry(admitted);setData(snapshotWithout(d,guard.revoked(ticket)));setGrants(g.grants);setIdentities(resolved);setRosterWarning(warning);
  }
  useEffect(()=>{mounted.current=true;const ticket=guard.begin();void refresh(ticket).catch(e=>{if(mounted.current&&guard.live(ticket)&&guard.isLatest(ticket)){setError(errorMessage(e));if(denied(e))clearPrivateView()}}).finally(()=>{if(mounted.current&&guard.isLatest(ticket))setBusy(false)});return()=>{mounted.current=false}},[session.id,supervisor,newMode,workspace.isLocked]);
  function clearPrivateView(){
@@ -174,9 +192,9 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  const lastSupervisor=useRef(supervisor);
  useEffect(()=>{
   if(lastSupervisor.current===supervisor)return;lastSupervisor.current=supervisor;
-  dataRef.current=null;registryRef.current=null;setRegistry(null);setData(null);setGrants([]);setIdentities([]);setRosterWarning('');setOpen(null);setMarking(null);setPrintFor(null);setBusy(true);
+  imports.current=[];setCleanupCopy(null);dataRef.current=null;registryRef.current=null;setRegistry(null);setData(null);setGrants([]);setIdentities([]);setRosterWarning('');setOpen(null);setMarking(null);setPrintFor(null);setBusy(true);
  },[supervisor]);
- useEffect(()=>workspace.onClear(()=>{if(!newMode)return;privateEpoch.current++;setIdentities([]);setReview(null);setOpen(null);setMarking(null);setPrintFor(null);setPrintReport(null);}),[workspace.onClear,newMode]);
+ useEffect(()=>workspace.onClear(()=>{imports.current=[];setCleanupCopy(null);setIgnoredOddities(new Set());clearPrivateView();}),[workspace.onClear,workspace.workspace,newMode]);
  // Reset on revocation: a class that leaves the instructor's assigned classes disappears from the view at once, with what was read for it.
  const assignedKey=assignmentKey(ownClassIds),lastAssigned=useRef(assignedKey);
  useEffect(()=>{
@@ -239,13 +257,32 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   if(!registry||identity.ambiguous)throw new Error('Indistinguishable duplicate entries must be corrected in the source roster first.');
   const saved=registry.courses.find(c=>c.sourceId===courseSourceId(session.id,identity.course.code));
   if(!saved)throw new Error('Share this new class first to register its identity.');
+  const checkOwner=registryOwnerGuard();
   const choice=choices[identity.matchKey];if(!choice)throw new Error('Choose an existing enrollment or explicitly create a new enrollment.');
   let sourceId:string;
   if(choice==='new'){sourceId=crypto.randomUUID();await api.putResultRegistry({...registry,courses:registry.courses.map(c=>c===saved?{...c,swimmers:[...c.swimmers,{sourceId,enrollmentId:crypto.randomUUID(),matchKey:identity.matchKey}]}:c)});}
   else{const prior=saved.swimmers.find(s=>s.enrollmentId===choice);if(!prior)throw new Error('The selected enrollment changed. Refresh and review again.');sourceId=prior.sourceId;await api.reconcileResultIdentity(session.id,{courseId:saved.sourceId,swimmerId:sourceId,enrollmentId:prior.enrollmentId,matchKey:identity.matchKey});}
+  checkOwner();
   const local=loadRegistry(session.id)??{...newRegistry(session.id),datasetId:registry.datasetId};saveRegistry(bindLocalAlias(local,identity,sourceId));
  }
- async function importNames(file:File){if(!registry)return;if(file.size>10*1024*1024)throw new Error('Package exceeds 10 MB.');const text=await file.text(),pkg:unknown=JSON.parse(text),names=localNamesFromPackage(pkg,registry);const previous=savedPackages();localStorage.setItem(displayKey(),JSON.stringify([...previous,pkg]));setIdentities(names);setRosterWarning('');}
+ async function importNames(file:File){
+  if(!registry||newMode)return;
+  if(file.size>10*1024*1024)throw new Error('Package exceeds 10 MB.');
+  const epoch=privateEpoch.current;
+  const text=await file.text();
+  if(!mounted.current||epoch!==privateEpoch.current||registryRef.current!==registry||getScopedKey(`result-display-package:${session.id}`)!==displayKey)return;
+  const pkg:unknown=JSON.parse(text),names=localNamesFromPackage(pkg,registry);
+  if(!names.length)throw new Error('No registered swimmers matched this package.');
+  imports.current.push(pkg);
+  setIdentities(items=>[...names,...items.filter(item=>!names.some(name=>name.enrollmentId===item.enrollmentId))]);setRosterWarning('');setCleanupCopy(null);
+  // Offer removal only after every saved package has an exact re-import.
+  try{
+   const stored=localStorage.getItem(displayKey),saved=legacyPackages(stored);
+   const uploaded=new Set(imports.current.map(item=>JSON.stringify(item)));
+   if(saved.length&&saved.every(item=>uploaded.has(JSON.stringify(item))))setCleanupCopy(stored);
+  }catch{/* An unreadable legacy copy must stay untouched. */}
+ }
+
  // Instructor by instructor, each instructor's classes in time order, like the deck schedule.
  const byInstructor=(targets:ClassView[])=>[...targets].sort((a,b)=>a.instructor.localeCompare(b.instructor)||(a.info?.startTime??'').localeCompare(b.info?.startTime??'')||a.code.localeCompare(b.code));
  const completedInput=(c:ClassView,d:api.Results):CompletedClassInput&{label:string}=>({course:c.course,data:d,label:`${c.code} ${c.title} (${c.instructor})`,swimmers:byName(c.course.swimmers.filter(s=>s.active!==false),s=>s.enrollmentId).map(s=>({enrollmentId:s.enrollmentId,local:localFor(s.enrollmentId)}))});
@@ -379,9 +416,10 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   <div className="flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch">
    <ActionButton className="max-lg:min-h-11 max-md:order-2" disabled={busy} onClick={()=>void run(async()=>{})}>Refresh submissions</ActionButton>
    {onUploadCsv&&<ActionButton className="max-lg:min-h-11 max-md:order-1 max-md:min-h-12 max-md:text-base" variant="primary" disabled={busy} onClick={()=>onUploadCsv(()=>{void run(async()=>{}).then(()=>{if(mounted.current)setNotice('Roster loaded.')})})}>Upload CSV</ActionButton>}
+   {!newMode&&cleanupCopy&&<Notice>All saved class packages for this session match files you loaded. <button type="button" disabled={busy} onClick={()=>void run(async()=>removeReviewedCopy(),false)}>Remove matching browser copies</button></Notice>}
    {/* Without a roster upload of its own (the supervisor page), a phone shows the package picker as a full-width button: the picker itself is invisible on top of it. */}
-   {!newMode&&(onUploadCsv?<label className="flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:hidden"><span>Load local class package to resolve names (stays in this browser)</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (stays in this browser)" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>
-   :<label className={`flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:relative max-md:order-1 max-md:min-h-12 max-md:items-center max-md:justify-center max-md:rounded-2xl max-md:bg-primary max-md:text-base max-md:text-white ${busy||!registry?'max-md:opacity-60':''}`}><span className="max-md:hidden">Load local class package to resolve names (stays in this browser)</span><span aria-hidden="true" className="md:hidden">Upload CSV</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (stays in this browser)" className="max-md:absolute max-md:inset-0 max-md:h-full max-md:w-full max-md:cursor-pointer max-md:opacity-0" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>)}
+   {!newMode&&(onUploadCsv?<label className="flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:hidden"><span>Load local class package to resolve names (this view only)</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (this view only)" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>
+   :<label className={`flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:relative max-md:order-1 max-md:min-h-12 max-md:items-center max-md:justify-center max-md:rounded-2xl max-md:bg-primary max-md:text-base max-md:text-white ${busy||!registry?'max-md:opacity-60':''}`}><span className="max-md:hidden">Load local class package to resolve names (this view only)</span><span aria-hidden="true" className="md:hidden">Upload CSV</span><input type="file" accept=".json,application/json" aria-label="Load local class package to resolve names (this view only)" className="max-md:absolute max-md:inset-0 max-md:h-full max-md:w-full max-md:cursor-pointer max-md:opacity-0" disabled={busy||!registry} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>importNames(file))}}/></label>)}
   </div>
   {!registry?<p>{busy?'Loading classes…':newMode?'No classes available for this session.':'No registered tablet identities yet. Start authenticated sharing in Device Exports.'}</p>:<>
    <div data-component="results-filters-bar" className={`grid min-w-0 gap-4 rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md md:grid-cols-3 md:p-6${supervisor?'':' max-md:hidden'}`}>
@@ -403,7 +441,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
      onAttendance={(enrollmentId,date,status)=>void run(()=>attendance(c.course,enrollmentId,date,status))}/>)}
    </div>
    {supervisor&&<>
-    {!newMode&&<><h3 className="text-xl font-semibold">Identity reconciliation</h3><p>Unchanged entries recover automatically. Confirm spelling or contact changes. A transfer creates a new enrollment in its destination class; earlier results stay in the original class.</p>
+    {!newMode&&<><h3 className="text-xl font-semibold">Identity reconciliation</h3><p>Load this session’s roster or original class packages to resolve names. Confirm spelling or contact changes. A transfer creates a new enrollment in its destination class. Earlier results stay in the original class.</p>
     {identities.filter(i=>!i.enrollmentId).map((i,index)=><div key={`${i.matchKey}:${index}`} className="border p-3"><p>{i.course.code}: {i.name} — unresolved</p>{i.ambiguous?<p>Indistinguishable duplicate. Correct the source roster before reconciling.</p>:<><Select className="max-lg:text-base" aria-label={`Identity for ${i.name}`} value={choices[i.matchKey]??''} onChange={e=>setChoices({...choices,[i.matchKey]:e.target.value})}><option value="">Choose identity</option><option value="new">New student or transfer: new enrollment</option>{registry.courses.find(c=>c.sourceId===courseSourceId(session.id,i.course.code))?.swimmers.map(s=><option key={s.enrollmentId} value={s.enrollmentId}>Same student: {nameFor(s.enrollmentId)} [{s.sourceId.slice(0,8)}]</option>)}</Select><ActionButton className="max-lg:min-h-11" disabled={busy} onClick={()=>void run(()=>reconcile(i))}>Confirm reconciliation</ActionButton></>}</div>)}
     </>}<h3 className="text-xl font-semibold">Conflicts requiring review</h3>
     {unresolvedConflicts.length===0&&<p>No conflicts to review.</p>}

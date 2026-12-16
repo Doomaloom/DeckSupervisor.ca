@@ -17,9 +17,9 @@ vi.mock("./DayContext", () => ({ DayProvider: function DayProvider() { return nu
 vi.mock("../lib/browser/recoverStaleDeployment", () => ({ registerStaleDeploymentRecovery: mocks.recovery }));
 
 const nameOf = (el: ReactElement) => (typeof el.type === "string" ? el.type : (el.type as { name?: string }).name ?? String(el.type));
-function chain(el: ReactElement): string[] {
-    const child = Children.toArray((el.props as { children?: React.ReactNode }).children).find(isValidElement);
-    return [nameOf(el), ...(child ? chain(child as ReactElement) : [])];
+function treeNames(el: ReactElement): string[] {
+    const children = Children.toArray((el.props as { children?: React.ReactNode }).children).filter(isValidElement);
+    return [nameOf(el), ...children.flatMap(child => treeNames(child as ReactElement))];
 }
 
 beforeEach(() => {
@@ -36,14 +36,14 @@ afterEach(() => {
 
 describe("application root (main.tsx)", () => {
     // B1/X1 (D5, D29–D31): PrivateWorkspaceProvider wraps DayProvider inside AuthProvider.
-    it("renders React.StrictMode > StoreProvider > AuthProvider > PrivateWorkspaceProvider > DayProvider > App into #root", async () => {
+    it("mounts export recovery and DayProvider > App under the authenticated private workspace", async () => {
         await import("./main");
         expect(mocks.createRoot).toHaveBeenCalledTimes(1);
         expect(mocks.createRoot).toHaveBeenCalledWith(document.getElementById("root"));
         expect(mocks.render).toHaveBeenCalledTimes(1);
         const tree = mocks.render.mock.calls[0][0] as ReactElement;
         expect(tree.type).toBe(React.StrictMode);
-        expect(chain(tree).slice(1)).toEqual(["StoreProvider", "AuthProvider", "PrivateWorkspaceProvider", "DayProvider", "App"]);
+        expect(treeNames(tree).slice(1)).toEqual(["StoreProvider", "AuthProvider", "PrivateWorkspaceProvider", "ExportRegistryLifecycle", "DayProvider", "App"]);
     });
 
     it("registers stale-deployment recovery before creating the root", async () => {

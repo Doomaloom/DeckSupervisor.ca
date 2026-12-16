@@ -1,3 +1,4 @@
+import {setParticipantItem} from '../../lib/storage/participantStorage';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {installLocalStorage} from '../../test/storage';
 import curriculum from '../../workflows/swimming/curriculum/results/curriculum.json';
@@ -252,9 +253,9 @@ describe('ignored oddities storage',()=>{
   expect(loadIgnoredOddities('missing')).toEqual(new Set());
  });
  it('tolerates bad JSON and non-array values',()=>{
-  localStorage.setItem('k','{nope');expect(loadIgnoredOddities('k')).toEqual(new Set());
-  localStorage.setItem('k','{"a":1}');expect(loadIgnoredOddities('k')).toEqual(new Set());
-  localStorage.setItem('k','["a",3,null]');expect(loadIgnoredOddities('k')).toEqual(new Set(['a']));
+  setParticipantItem('k','{nope');expect(loadIgnoredOddities('k')).toEqual(new Set());
+  setParticipantItem('k','{"a":1}');expect(loadIgnoredOddities('k')).toEqual(new Set());
+  setParticipantItem('k','["a",3,null]');expect(loadIgnoredOddities('k')).toEqual(new Set(['a']));
  });
  it('tolerates a throwing localStorage',()=>{
   vi.stubGlobal('localStorage',{getItem:()=>{throw new Error('blocked');},setItem:()=>{throw new Error('full');}});

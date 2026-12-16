@@ -1,3 +1,5 @@
+import { clearExportRegistries } from "./services/exportStorage";
+vi.mock("../../../lib/api/useDataVersion", () => ({ useDataVersion: () => "legacy" }));
 // UUID mirror tests for DeviceExport through a real Redux store (production store-gated path).
 import { webcrypto } from "node:crypto";
 import { Provider } from "react-redux";
@@ -40,7 +42,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: mocks.current }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ isGuest: mocks.isGuest, user: mocks.user }) }));
+vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ isGuest: mocks.isGuest, legacyAccount: true, user: mocks.user }) }));
 vi.mock("./services/loadExportCourses", () => ({ loadExportCourses: vi.fn() }));
 vi.mock("./services/exportStorage", async (orig) => ({
     ...await orig<typeof import("./services/exportStorage")>(),
@@ -71,6 +73,7 @@ const renderWithStore = () =>
     );
 
 beforeEach(() => {
+    clearExportRegistries();
     resetSharedReads();
     vi.stubGlobal("crypto", webcrypto);
     installLocalStorage();
@@ -80,7 +83,7 @@ beforeEach(() => {
     setCurrentSessionId(SESS_A);
     mocks.isGuest = false;
     mocks.user = { id: USER_A };
-    mocks.current.mockReturnValue({ session: sessionA, sessionId: SESS_A, loading: false });
+    mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; }, session: sessionA, sessionId: SESS_A, loading: false });
     vi.mocked(loadExportCourses).mockReset().mockResolvedValue(buildCourses(sessionA, classes, students));
     vi.mocked(recoverRegistry).mockReset().mockResolvedValue(newRegistry(SESS_A));
     vi.mocked(registerResults).mockReset().mockResolvedValue({} as never);
@@ -144,7 +147,7 @@ describe("DeviceExport UUID & store-gated path", () => {
             mocks.user = { id: USER_B };
             setStorageScope(USER_B);
             setCurrentSessionId(SESS_B);
-            mocks.current.mockReturnValue({ session: sessionB, sessionId: SESS_B, loading: false });
+            mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; }, session: sessionB, sessionId: SESS_B, loading: false });
             vi.mocked(loadExportCourses).mockResolvedValue([]);
             vi.mocked(recoverRegistry).mockResolvedValue(newRegistry(SESS_B));
             sweepOnIdentityChange();

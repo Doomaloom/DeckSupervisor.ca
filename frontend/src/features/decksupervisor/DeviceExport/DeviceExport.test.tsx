@@ -1,3 +1,5 @@
+import { clearExportRegistries } from "./services/exportStorage";
+vi.mock("../../../lib/api/useDataVersion", () => ({ useDataVersion: () => "legacy" }));
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
@@ -28,7 +30,7 @@ vi.mock(
 );
 vi.mock(
     "../../../app/AuthContext",
-    () => ({ useAuth: () => ({ isGuest: mocks.isGuest }) }),
+    () => ({ useAuth: () => ({ isGuest: mocks.isGuest, legacyAccount: !mocks.isGuest, user: mocks.isGuest ? null : { id: "export-test" } }) }),
 );
 vi.mock("./services/loadExportCourses", () => ({ loadExportCourses: vi.fn() }));
 vi.mock(
@@ -53,6 +55,9 @@ const show = () =>
         </MemoryRouter>,
     );
 beforeEach(() => {
+    clearExportRegistries();
+    vi.stubGlobal("confirm", () => true);
+
     mocks.isGuest = true;
     mocks.recover.mockReset().mockResolvedValue(newRegistry(session.id));
     mocks.register.mockReset().mockResolvedValue({});
@@ -60,9 +65,9 @@ beforeEach(() => {
     installLocalStorage();
     window.localStorage.clear();
     window.sessionStorage.clear();
-    setStorageScope("export-test");
+    setStorageScope("guest");
     setCurrentSessionId(session.id);
-    mocks.current.mockReturnValue({
+    mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; },
         session,
         sessionId: session.id,
         loading: false,
@@ -107,10 +112,11 @@ it("downloads only the chosen instructor with edited dates without a review conf
         "2026-09-04",
         "2026-09-18",
     ]);
+    await user.type(screen.getByLabelText(/Backup passphrase/), "example password");
     await user.click(
         screen.getByRole("button", { name: "Download ID backup" }),
     );
-    expect(mocks.download.mock.calls[1][0].kind).toBe("rec-tablet-export-ids");
+    await waitFor(() => expect(mocks.download.mock.calls[1]?.[0].kind).toBe("rec-tablet-encrypted-ids"));
     await user.selectOptions(screen.getByRole("combobox"), "Sam");
     expect(download).toBeEnabled();
 });
@@ -123,7 +129,7 @@ it("clears old instructor choices and suppresses old async results when session 
     );
     const view = show();
     const next = { ...session, id: "other-session", session_day: "Mo" };
-    mocks.current.mockReturnValue({
+    mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; },
         session: next,
         sessionId: next.id,
         loading: false,
@@ -141,23 +147,14 @@ it("clears old instructor choices and suppresses old async results when session 
         .toBeInTheDocument();
     expect(mocks.download).not.toHaveBeenCalled();
 });
-it("does not download if browser persistence fails", async () => {
+it("does not create new guest IDs when the user chooses to restore a backup", async () => {
+    vi.stubGlobal("confirm", () => false);
     const user = userEvent.setup();
     show();
     await user.selectOptions(await screen.findByRole("combobox"), "Alex");
-    const spy = vi.spyOn(window.localStorage, "setItem").mockImplementation(
-        () => {
-            throw new Error("Storage is full");
-        },
-    );
-    await user.click(
-        screen.getByRole("button", { name: "Download instructor classes" }),
-    );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Storage is full",
-    );
+    await user.click(screen.getByRole("button", { name: "Download instructor classes" }));
     expect(mocks.download).not.toHaveBeenCalled();
-    spy.mockRestore();
+    expect(loadRegistry(session.id)).toBeNull();
 });
 it("shows a retryable error instead of enabling exports with a failed load", async () => {
     vi.mocked(loadExportCourses).mockRejectedValue(
@@ -178,7 +175,7 @@ it("shows a retryable error instead of enabling exports with a failed load", asy
     await screen.findByRole("option", { name: "Alex" });
 });
 it("requires a selected session and never uses a stale session record", () => {
-    mocks.current.mockReturnValue({
+    mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; },
         session: null,
         sessionId: "",
         loading: false,
@@ -186,7 +183,7 @@ it("requires a selected session and never uses a stale session record", () => {
     const view = show();
     expect(screen.getByText(/Select a session and load/)).toBeInTheDocument();
     expect(loadExportCourses).not.toHaveBeenCalled();
-    mocks.current.mockReturnValue({
+    mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; },
         session,
         sessionId: "new-session",
         loading: false,
@@ -228,6 +225,8 @@ it("starts temporary sharing without requiring every instructor to be reviewed",
 
 it("binds authenticated shares only after registering canonical identities", async () => {
     mocks.isGuest = false;
+    setStorageScope("export-test");
+    setCurrentSessionId(session.id);
     const user = userEvent.setup();
     show();
     const start = await screen.findByRole("button", {name: "Start Session and Create Codes"});
@@ -277,6 +276,8 @@ it("keeps guest sharing and guest downloads unbound, without any results registr
 
 it("does not create an authenticated share when identities cannot be registered", async () => {
     mocks.isGuest = false;
+    setStorageScope("export-test");
+    setCurrentSessionId(session.id);
     mocks.register.mockRejectedValue(
         new Error("Class 004201 needs one saved instructor assignment before sharing."),
     );

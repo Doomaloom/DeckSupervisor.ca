@@ -533,10 +533,10 @@ export function useRostersLogic() {
         }
         setFullTimeUploadError("");
         setFullTimeUploading(true);
+        const epoch = scopeRef.current.epoch;
         try {
+            if (!scopeIsCurrent(epoch)) throw new Error("Unlock the workspace before importing.");
             if (useNewSchema) {
-                const epoch = scopeRef.current.epoch;
-                if (!scopeIsCurrent(epoch)) throw new Error("Unlock the workspace before importing.");
                 const text = await file.text();
                 if (!scopeIsCurrent(epoch)) return;
                 const parsed = parseRosterCsvLocal(text);
@@ -605,6 +605,7 @@ export function useRostersLogic() {
                         teamId: currentTeamId,
                     },
             );
+            if (!scopeIsCurrent(epoch)) return;
             const classes = (analyzed.rosters ?? []).map((roster) => ({
                 ...roster,
                 instructor: "",
@@ -617,6 +618,7 @@ export function useRostersLogic() {
                 analyzed.candidates ?? [],
                 analyzed.rostersByCandidateKey ?? {},
             );
+            if (!scopeIsCurrent(epoch)) return;
             setFullTimeRosterClasses(classes);
             setFullTimeRosterFileName(file.name);
             saveStoredFullTimeRosters(currentTeamId, file.name, classes);

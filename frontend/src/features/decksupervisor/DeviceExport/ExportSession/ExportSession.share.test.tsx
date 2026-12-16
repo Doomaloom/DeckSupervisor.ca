@@ -1,3 +1,4 @@
+import { clearExportRegistries } from "../services/exportStorage";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { webcrypto } from "node:crypto";
 import { MemoryRouter } from "react-router-dom";
@@ -40,14 +41,17 @@ const forbidden = () => new Error("host token is invalid\n");
 const offline = () => new TypeError("Failed to fetch");
 
 beforeEach(() => {
+    clearExportRegistries();
+    vi.stubGlobal("confirm", () => true);
+
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.stubGlobal("crypto", webcrypto);
     installLocalStorage();
     window.localStorage.clear();
     window.sessionStorage.clear();
-    setStorageScope("export-test");
+    setStorageScope("guest");
     setCurrentSessionId(session.id);
-    mocks.current.mockReturnValue({ session, sessionId: session.id, loading: false });
+    mocks.current.mockReturnValue({ access: { mode: "guest" }, session, sessionId: session.id, loading: false });
     mocks.createShare.mockReset().mockResolvedValue({
         id: "share-1",
         hostToken: "host-token",
@@ -176,3 +180,5 @@ it("still ends the share when leaving the page", async () => {
     view.unmount();
     expect(mocks.closeShare).toHaveBeenCalledWith("share-1", "host-token");
 });
+
+vi.mock("../../../../lib/api/useDataVersion", () => ({ useDataVersion: () => "legacy" }));

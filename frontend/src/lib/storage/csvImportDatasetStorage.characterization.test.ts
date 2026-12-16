@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 describe("CSV import dataset per session", () => {
-    it("writes csvImportDatasetsBySession[sessionId] to scoped session storage, with no event", () => {
+    it("writes csvImportDatasetsBySession[sessionId] to scoped memory, with no event", () => {
         const seen: string[] = [];
         const names = ["cob:user-1:csv-import-updated", "cob:user-1:csvImportDatasetsBySession"];
         const listeners = names.map((n) => {
@@ -79,9 +79,7 @@ describe("CSV import dataset per session", () => {
         });
         setCsvImportDatasetForSession("sess-1", dataset);
         names.forEach((n, i) => window.removeEventListener(n, listeners[i]));
-        expect(session.writes()).toEqual([
-            { op: "set", key: "cob:user-1:csvImportDatasetsBySession", value: JSON.stringify({ "sess-1": dataset }) },
-        ]);
+        expect(session.calls).toEqual([]);
         expect(local.calls).toEqual([]);
         expect(seen).toEqual([]);
         expect(getCsvImportDatasetForSession("sess-1")).toEqual(dataset);
@@ -91,7 +89,7 @@ describe("CSV import dataset per session", () => {
         setCsvImportDatasetForSession("a", dataset);
         setCsvImportDatasetForSession("b", { ...dataset, fileName: "second.csv" });
         setCsvImportDatasetForSession("a", { ...dataset, fileName: "third.csv" });
-        expect(Object.keys(JSON.parse(session.values.get("cob:user-1:csvImportDatasetsBySession")!))).toEqual(["a", "b"]);
+        expect(session.calls).toEqual([]);
         expect(getCsvImportDatasetForSession("a")?.fileName).toBe("third.csv");
         expect(getCsvImportDatasetForSession("b")?.fileName).toBe("second.csv");
         expect(getCsvImportDatasetForSession("c")).toBeNull();
@@ -109,30 +107,26 @@ describe("CSV import dataset per session", () => {
         session.values.set("csvImportDatasetsBySession", JSON.stringify({ s: dataset }));
         session.calls.length = 0;
         expect(getCsvImportDatasetForSession("s")).toBeNull();
-        expect(session.calls).toEqual([{ op: "get", key: "cob:user-1:csvImportDatasetsBySession" }]);
+        expect(session.calls).toEqual([]);
     });
 
-    it("malformed JSON and blocked reads return null and log; a write then replaces the bad value", () => {
-        session.values.set("cob:user-1:csvImportDatasetsBySession", "oops");
+    it.each(["oops","null",JSON.stringify({s:dataset})])("leaves previous browser values intact", (old) => {
+        const key = "cob:user-1:csvImportDatasetsBySession";
+        session.values.set(key,old);
         expect(getCsvImportDatasetForSession("s")).toBeNull();
-        expect(console.error).toHaveBeenCalledWith("Failed to parse csv import datasets by session", expect.any(SyntaxError));
+        setCsvImportDatasetForSession("s",dataset);
+        expect(session.values.get(key)).toBe(old);
+        expect(session.calls).toEqual([]);
+    });
+
+    it("keeps uploads in memory when storage is blocked or full and clears them on account changes", () => {
         session.behaviour.get = securityError;
-        expect(getCsvImportDatasetForSession("s")).toBeNull();
-        session.behaviour.get = undefined;
-        setCsvImportDatasetForSession("s", dataset);
-        expect(session.values.get("cob:user-1:csvImportDatasetsBySession")).toBe(JSON.stringify({ s: dataset }));
-    });
-
-    // characterization: current behaviour, see report
-    it("a stored JSON null makes the read throw a TypeError (not treated as malformed)", () => {
-        session.values.set("cob:user-1:csvImportDatasetsBySession", "null");
-        expect(() => getCsvImportDatasetForSession("s")).toThrow(TypeError);
-    });
-
-    it("blocked or full writes throw", () => {
         session.behaviour.set = quotaError;
-        expect(() => setCsvImportDatasetForSession("s", dataset)).toThrowError(expect.objectContaining({ name: "QuotaExceededError" }));
-        session.behaviour.set = securityError;
-        expect(() => setCsvImportDatasetForSession("s", dataset)).toThrowError(expect.objectContaining({ name: "SecurityError" }));
+        setCsvImportDatasetForSession("s", dataset);
+        expect(getCsvImportDatasetForSession("s")).toEqual(dataset);
+        session.behaviour.set = undefined;
+        setStorageScope("user-2");
+        setStorageScope("user-1");
+        expect(getCsvImportDatasetForSession("s")).toBeNull();
     });
 });

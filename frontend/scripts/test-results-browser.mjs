@@ -23,14 +23,30 @@ try{
  const page=await context.newPage();await login(page);
  await page.getByRole('button',{name:'Select Existing Session',exact:true}).click();
  await page.getByRole('button').filter({hasText:'Synthetic Pool A'}).click();
- await page.goto(base+'/results');await page.getByRole('heading',{name:'Attendance and results',exact:true}).waitFor();
+ await page.goto(base+'/results');
+ const picker=page.getByLabel('Load local class package to resolve names (this view only)',{exact:true});
+ const unlockResults=async()=>{
+  await page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
+  await page.getByRole('heading',{name:'Attendance and results',exact:true}).waitFor();
+  await page.locator('input[aria-label="Load local class package to resolve names (this view only)"]:enabled').waitFor({state:'attached'});
+ };
+ await unlockResults();
  const pkg={schemaVersion:1,kind:'rec-tablet-classes',datasetId:fixture.datasetId,instructor:'Alex',courses:[{sourceId:fixture.courseSourceId,name:'Synthetic QA Class',level:'Splash1',startTime:'09:00',location:'Pool',lessonDates:[fixture.lessonDate],swimmers:[{sourceId:fixture.swimmerSourceId,name:'Synthetic QA Swimmer'}]}]};
- await page.waitForFunction(()=>{const input=document.querySelector('input[type=file]');return input&&!input.disabled;});
- await page.getByLabel('Load local class package to resolve names (stays in this browser)').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pkg))});
+ const loadNames=()=>picker.setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pkg))});
+ await loadNames();
  // The Class dropdown is gone: the Results view lists class cards, each tagged with its class id (ResultsClassCard.tsx).
  const card=page.locator(`section[data-component="results-class-card"][data-class-id="${fixture.classId}"]`);
  assert.equal(await card.count(),1,'exactly one class card carries the fixture class id');
  const swimmerRow=card.locator('[data-component="results-student-row"]').filter({has:page.locator('strong',{hasText:/^Synthetic QA Swimmer$/})});
+ await swimmerRow.waitFor();
+ assert.equal(await swimmerRow.count(),1);
+ // A package supplies display names only until the view is closed.
+ await page.reload();
+ await unlockResults();
+ await card.waitFor();
+ assert.equal(await swimmerRow.count(),0,'imported swimmer names must not return after reload');
+ assert.equal(await page.evaluate(()=>[localStorage,sessionStorage].some(storage=>Object.values(storage).some(value=>value.includes('Synthetic QA Swimmer')))),false,'no imported swimmer names in browser storage');
+ await loadNames();
  await swimmerRow.waitFor();
  assert.equal(await swimmerRow.count(),1);
  const dialog=page.getByRole('dialog',{name:'Synthetic QA Swimmer',exact:true});
@@ -107,7 +123,7 @@ try{
  const otherBody=await response.text();
  for(const secret of [fixture.classId,fixture.enrollmentId,fixture.attemptId])assert.equal(otherBody.includes(secret),false,'instructor B response must not mention the first account\'s class, swimmer or attempt');
  assert.equal(response.status(),403,'instructor B must be refused with 403');assert.equal(otherBody.trim(),'Request not authorized or invalid','instructor B refusal text');
- evidence.checks=['tablet accepted criteria and attendance','corrected revision and tombstone history','browser correction revision 3','stale conflict pending review','supervisor incoming resolution revision 4','accepted progress excludes deleted and unsuccessful attempts','desktop/mobile no horizontal overflow','completed print marks match canonical server','instructor B isolated'];
+ evidence.checks=['local names require re-import after reload','tablet accepted criteria and attendance','corrected revision and tombstone history','browser correction revision 3','stale conflict pending review','supervisor incoming resolution revision 4','accepted progress excludes deleted and unsuccessful attempts','desktop/mobile no horizontal overflow','completed print marks match canonical server','instructor B isolated'];
  evidence.printRows=rows;evidence.finalResults=data;evidence.crossAccountStatus=response.status();
  await writeFile(resolve(out,'results.json'),JSON.stringify(evidence,null,2));console.log(JSON.stringify({passed:true,checks:evidence.checks,output:out},null,2));
 }finally{await browser.close();}

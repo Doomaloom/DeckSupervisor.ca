@@ -1,3 +1,4 @@
+import { clearExportRegistries } from "./adapters/deviceExport";
 // Characterization tests: pin CURRENT device/browser identity for Results: how the export registry (the "device identity" that
 // ties a swimmer to a stable opaque id) is created, stored, reused and recovered, and what is sent to the server.
 // exportStorage.characterization.test.ts pins the storage key and write/refusal rules; this file adds creation, package ids,
@@ -41,6 +42,8 @@ const remoteRegistry = (over: Record<string, unknown> = {}) => ({
 const keyOfLocal = () => `cob:identity-char:rec-tablet-export:${SESSION}`;
 
 beforeEach(() => {
+    clearExportRegistries();
+
     vi.stubGlobal("crypto", webcrypto);
     installLocalStorage();
     window.sessionStorage.clear();
@@ -96,10 +99,10 @@ describe("creation", () => {
 });
 
 describe("storage and reuse", () => {
-    it("saving puts the JSON in LOCAL storage under cob:<scope>:rec-tablet-export:<session> and loading returns it", () => {
+    it("saving keeps the identity only in memory", () => {
         const registry = newRegistry(SESSION);
         saveRegistry(registry);
-        expect(JSON.parse(localStorage.getItem(keyOfLocal())!)).toEqual(registry);
+        expect(localStorage.getItem(keyOfLocal())).toBeNull();
         expect(loadRegistry(SESSION)).toEqual(registry);
     });
 
@@ -125,12 +128,11 @@ describe("storage and reuse", () => {
         );
     });
 
-    it("what is persisted locally holds the swimmer's NAME (so recovery can show it) but never the phone number", async () => {
+    it("no personal data is persisted locally", async () => {
         const built = await buildPackage(SESSION, "Fake Teacher", [course([student("Pat Fake", "555-0101")])], newRegistry(SESSION));
         saveRegistry(built.registry);
         const stored = localStorage.getItem(keyOfLocal())!;
-        expect(stored).toContain("Pat Fake");
-        expect(stored).not.toContain("555-0101");
+        expect(stored).toBeNull();
     });
 
     it("waitlisted swimmers get no identity", async () => {
@@ -208,28 +210,10 @@ describe("recovery when the local identity is missing, malformed or blocked", ()
         expect((await recoverRegistry(SESSION, [pat()])).people[KEY_PAT].sourceId).toBe("old-key");
     });
 
-    it("malformed JSON in storage throws the parser's SyntaxError (not swallowed); nothing is requested for the swimmers and nothing is overwritten", async () => {
+    it("blocks recovery until the owner migrates old IDs, including invalid ones", async () => {
         localStorage.setItem(keyOfLocal(), "{not json");
-        await expect(recoverRegistry(SESSION, [pat()])).rejects.toBeInstanceOf(SyntaxError);
+        await expect(recoverRegistry(SESSION, [])).rejects.toThrow("Recover this session");
         expect(localStorage.getItem(keyOfLocal())).toBe("{not json");
-    });
-
-    it("a stored value of the wrong shape (another session, wrong kind, missing people) is refused with the backup text", async () => {
-        for (const bad of [
-            { ...newRegistry("another-session") },
-            { ...newRegistry(SESSION), kind: "something-else" },
-            { schemaVersion: 1, kind: "rec-tablet-export-ids", sessionId: SESSION, datasetId: "d" },
-            { ...newRegistry(SESSION), people: [] },
-        ]) {
-            localStorage.setItem(keyOfLocal(), JSON.stringify(bad));
-            await expect(recoverRegistry(SESSION, [pat()])).rejects.toThrow("Choose an export ID backup for this selected session.");
-        }
-    });
-
-    it("an invalid fingerprint inside people is refused as 'Invalid export ID backup.'", async () => {
-        const bad = { ...newRegistry(SESSION), people: { "not-hex": { sourceId: "a", courseId: "b", name: "Pat Fake" } } };
-        localStorage.setItem(keyOfLocal(), JSON.stringify(bad));
-        await expect(recoverRegistry(SESSION, [pat()])).rejects.toThrow("Invalid export ID backup.");
     });
 
     it("blocked storage throws the browser's error; a missing localStorage object throws the explanatory text", async () => {

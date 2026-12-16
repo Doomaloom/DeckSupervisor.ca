@@ -70,15 +70,13 @@ afterEach(() => {
 });
 
 describe("planner dataset storage", () => {
-    it("writes the normalized dataset as JSON under cob:<scope>:sessionPlannerDataset in session storage, once, with no event", () => {
+    it("writes the normalized dataset as JSON under cob:<scope>:sessionPlannerDataset in memory, with no event", () => {
         const seen: string[] = [];
         const listener = (e: Event) => seen.push(e.type);
         window.addEventListener("cob:user-1:students-updated", listener);
         savePlannerDataset(dataset as never);
         window.removeEventListener("cob:user-1:students-updated", listener);
-        expect(session.writes()).toEqual([
-            { op: "set", key: "cob:user-1:sessionPlannerDataset", value: JSON.stringify(dataset) },
-        ]);
+        expect(session.writes()).toEqual([]);
         expect(local.calls).toEqual([]);
         expect(seen).toEqual([]);
         expect(loadPlannerDataset()).toEqual(dataset);
@@ -89,21 +87,24 @@ describe("planner dataset storage", () => {
         session.values.set("sessionPlannerDataset", JSON.stringify(dataset));
         session.calls.length = 0;
         expect(loadPlannerDataset()).toBeNull();
-        expect(session.calls).toEqual([{ op: "get", key: "cob:user-1:sessionPlannerDataset" }]);
+        expect(session.calls).toEqual([]);
     });
 
-    it("malformed JSON reads as null and logs; the bad value is left in place", () => {
+    it("malformed browser JSON is ignored; the bad value is left in place", () => {
         session.values.set("cob:user-1:sessionPlannerDataset", "{bad");
         expect(loadPlannerDataset()).toBeNull();
-        expect(console.error).toHaveBeenCalledWith("Failed to parse planner dataset", expect.any(SyntaxError));
+        expect(console.error).not.toHaveBeenCalled();
         expect(session.values.get("cob:user-1:sessionPlannerDataset")).toBe("{bad");
     });
 
-    // characterization: current behaviour, see report
-    it("blocked reads throw from loadPlannerDataset (the read is outside its try); blocked or full writes throw", () => {
+    it("works when web storage is blocked and clears on identity changes", () => {
         session.behaviour.get = securityError;
-        expect(() => loadPlannerDataset()).toThrowError(expect.objectContaining({ name: "SecurityError" }));
         session.behaviour.set = quotaError;
-        expect(() => savePlannerDataset(dataset as never)).toThrowError(expect.objectContaining({ name: "QuotaExceededError" }));
+        savePlannerDataset(dataset as never);
+        expect(loadPlannerDataset()).toEqual(dataset);
+        session.behaviour.set = undefined;
+        setStorageScope("user-2");
+        setStorageScope("user-1");
+        expect(loadPlannerDataset()).toBeNull();
     });
 });

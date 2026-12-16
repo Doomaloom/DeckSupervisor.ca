@@ -1,3 +1,4 @@
+import { getStoredItem, setStoredItem } from "../../../../lib/storage/browserStorage";
 import { getScopedKey } from "../../../../lib/storage/storageScope";
 import type { TabKey } from "../types";
 
@@ -7,24 +8,23 @@ export const buildStorageKey = (sessionId: string, tab: TabKey) =>
     `${NOTES_STORAGE_PREFIX()}::${sessionId}::${tab}`;
 
 export const loadJson = <T>(key: string, fallback: T): T => {
-    if (typeof window === "undefined") {
+    if (!key.startsWith("cob:guest:notes::")) {
         return fallback;
     }
     try {
-        const value = window.localStorage.getItem(key);
+        const value = getStoredItem(key);
         if (!value) {
             return fallback;
         }
         return JSON.parse(value) as T;
-    } catch (error) {
-        console.error(`Failed to parse ${key} from localStorage`, error);
+    } catch {
         return fallback;
     }
 };
 
 export const saveJson = <T>(key: string, value: T) => {
-    if (typeof window === "undefined") {
+    if (!key.startsWith("cob:guest:notes::")) {
         return;
     }
-    window.localStorage.setItem(key, JSON.stringify(value));
+    setStoredItem(key, JSON.stringify(value));
 };

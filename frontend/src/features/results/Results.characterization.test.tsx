@@ -2,8 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-// Characterization tests: pin CURRENT Results page browser storage in LOCAL storage:
-// result-display-package:<sessionId> (an array of packages) and results-oddities-ignored:<sessionId>.
+// Old browser entries must stay untouched unless the owner verifies the original files.
 import { ResultsView } from "./Results.component";
 import { session as exportSession } from "../../test/deviceExportFixtures";
 import { setStorageScope } from "../../lib/storage/storageScope";
@@ -89,45 +88,78 @@ afterEach(() => {
 });
 
 describe("Results page storage", () => {
-    it("reads ignored oddities from the scoped local-storage key on mount and never writes it unprompted", async () => {
+    it("does not read or write old ignored oddities on mount", async () => {
         render(<ResultsView session={exportSession} supervisor />);
         await waitFor(() => expect(mocks.registry).toHaveBeenCalled());
-        expect(local.calls).toContainEqual({ op: "get", key: ODDITY_KEY });
+        expect(local.calls).not.toContainEqual({ op: "get", key: ODDITY_KEY });
         expect(local.writes().filter((c) => c.key === ODDITY_KEY)).toEqual([]);
     });
 
-    it("an uploaded class package is stored as a JSON ARRAY in local storage and later uploads append", async () => {
+    it("successive uploads resolve names only for the mounted view", async () => {
         const user = userEvent.setup();
-        render(<ResultsView session={exportSession} supervisor />);
-        const input = await screen.findByLabelText("Load local class package to resolve names (stays in this browser)");
+        const page = render(<ResultsView session={exportSession} supervisor />);
+        const input = await screen.findByLabelText("Load local class package to resolve names (this view only)");
         await waitFor(() => expect(input).toBeEnabled());
         await user.upload(input, file(pkg("Testy McFake")));
         await screen.findByText("Testy McFake", { selector: "strong" });
-        expect(local.writes()).toEqual([{ op: "set", key: DISPLAY_KEY, value: JSON.stringify([pkg("Testy McFake")]) }]);
+        expect(local.writes()).toEqual([]);
         expect(session.writes().filter((c) => c.key.includes("result-display"))).toEqual([]);
 
         await user.upload(input, file(pkg("Sample Person")));
         await screen.findByText("Sample Person", { selector: "strong" });
-        expect(local.writes()).toHaveLength(2);
-        expect(local.values.get(DISPLAY_KEY)).toBe(JSON.stringify([pkg("Testy McFake"), pkg("Sample Person")]));
+        expect(local.writes()).toEqual([]);
+        expect(JSON.stringify(session.writes())).not.toMatch(/Testy McFake|Sample Person/);
+        page.unmount();
+        render(<ResultsView session={exportSession} supervisor />);
+        await screen.findAllByText(/Unresolved student/);
+        expect(screen.queryByText("Sample Person")).toBeNull();
     });
 
-    // characterization: current behaviour, see report
-    it("a legacy single-object value is wrapped into an array by the next upload, and read as one package", async () => {
-        local.values.set(DISPLAY_KEY, JSON.stringify(pkg("Legacy Fake")));
+    it("only removes a reviewed legacy copy after matching re-import and confirmation", async () => {
+        const original = JSON.stringify(pkg("Legacy Fake"));
+        local.values.set(DISPLAY_KEY, original);
         const user = userEvent.setup();
         render(<ResultsView session={exportSession} supervisor />);
-        await screen.findByText("Legacy Fake", { selector: "strong" });
-        const input = screen.getByLabelText("Load local class package to resolve names (stays in this browser)");
+        await screen.findAllByText(/Unresolved student/);
+        expect(screen.queryByText("Legacy Fake")).toBeNull();
+        expect(local.calls).not.toContainEqual({ op: "get", key: DISPLAY_KEY });
+        const input = screen.getByLabelText("Load local class package to resolve names (this view only)");
         await user.upload(input, file(pkg("Testy McFake")));
-        await waitFor(() => expect(local.writes()).toHaveLength(1));
-        expect(local.values.get(DISPLAY_KEY)).toBe(JSON.stringify([pkg("Legacy Fake"), pkg("Testy McFake")]));
+        await screen.findByText("Testy McFake", { selector: "strong" });
+        expect(local.values.get(DISPLAY_KEY)).toBe(original);
+        expect(screen.queryByText("Remove matching browser copies")).toBeNull();
+        await user.upload(input, file(pkg("Legacy Fake")));
+        const remove = await screen.findByText("Remove matching browser copies");
+        await waitFor(() => expect(remove).toBeEnabled());
+        vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+        await user.click(remove);
+        expect(local.values.get(DISPLAY_KEY)).toBe(original);
+        await user.click(remove);
+        expect(local.values.has(DISPLAY_KEY)).toBe(false);
+        expect(local.writes()).toEqual([]);
+    });
+
+    it("leaves a browser copy changed by another tab untouched", async () => {
+        local.values.set(DISPLAY_KEY, JSON.stringify([pkg("Old")]));
+        const user = userEvent.setup();
+        render(<ResultsView session={exportSession} supervisor />);
+        const input = await screen.findByLabelText(/Load local class package/);
+        await waitFor(() => expect(input).toBeEnabled());
+        await user.upload(input, file(pkg("Old")));
+        const remove = await screen.findByText("Remove matching browser copies");
+        await waitFor(() => expect(remove).toBeEnabled());
+        const replacement = JSON.stringify([pkg("Different")]);
+        local.values.set(DISPLAY_KEY, replacement);
+        vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+        await user.click(remove);
+        expect(await screen.findByRole("alert")).toHaveTextContent("Saved packages changed");
+        expect(local.values.get(DISPLAY_KEY)).toBe(replacement);
     });
 
     it("a package from another dataset is rejected and nothing is stored", async () => {
         const user = userEvent.setup();
         render(<ResultsView session={exportSession} supervisor />);
-        const input = await screen.findByLabelText("Load local class package to resolve names (stays in this browser)");
+        const input = await screen.findByLabelText("Load local class package to resolve names (this view only)");
         await waitFor(() => expect(input).toBeEnabled());
         await user.upload(input, file({ ...pkg("Other Fake"), datasetId: "another-dataset" }));
         await screen.findByRole("alert");

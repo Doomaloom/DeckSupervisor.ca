@@ -34,7 +34,7 @@ export type CreatedReportOutcome = {
 
 /**
  * Single storage/transport interface for StaffNotes (plan F5, resource 4):
- * guest mode reads and writes `localStorage`; signed-in mode reads through the
+ * guest mode keeps drafts in memory; signed-in mode reads through the
  * shared account-scoped loaders (`loadSessionNotes`, `loadSessionReports`) and
  * writes through `serverApi`, bumping the resource write epoch on success.
  */
@@ -144,7 +144,7 @@ export function createGuestStaffEntriesTransport(params: {
             return {
                 title,
                 updatedAt: nowIso,
-                status: `Saved locally at ${new Date(nowIso).toLocaleTimeString()}`,
+                status: `Saved in memory at ${new Date(nowIso).toLocaleTimeString()}`,
             };
         },
         async createReport({ title, reportData, currentReports }) {
@@ -159,7 +159,7 @@ export function createGuestStaffEntriesTransport(params: {
                 sessionContext: currentSessionContext || undefined,
             };
             saveJson(buildStorageKey(sessionId, "report"), [entry, ...currentReports]);
-            return { entry, status: "Saved locally" };
+            return { entry, status: "Saved in memory" };
         },
         async deleteReport(id, currentReports) {
             saveJson(

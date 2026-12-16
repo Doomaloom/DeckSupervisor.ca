@@ -1,3 +1,4 @@
+import { clearExportRegistries, loadRegistry } from "./adapters/deviceExport";
 // Characterization tests: pin CURRENT Results read/write sync behaviour against the REAL lib/api/results and a mocked global fetch:
 // per-class reads (order, concurrency, partial failure), receipt handling, attendance taps, refusals, late responses and restarts.
 // Results.audit.test.tsx already pins happy paths, single rejections, rapid taps on one day and conflict resolution; this file
@@ -108,6 +109,8 @@ function route(call: Call): Reply {
 }
 
 beforeEach(async () => {
+    clearExportRegistries();
+
     vi.stubGlobal("crypto", webcrypto);
     installLocalStorage();
     window.sessionStorage.clear();
@@ -298,7 +301,7 @@ describe("reads: late and out-of-order responses", () => {
     });
 
     // characterization: current behaviour, see report
-    it("without a remount, switching the session id lets the OLD session's slower answer overwrite the new session's registry and data", async () => {
+    it("switching the session id drops the previous session's slower answer even if the caller supplies no key", async () => {
         const other = { ...session, id: "other-session" };
         const g = gate();
         server.registry!.courses = classRegistry(1) as never;
@@ -310,8 +313,8 @@ describe("reads: late and out-of-order responses", () => {
         view.rerender(<ResultsView session={other} supervisor />);
         await waitFor(() => expect(document.querySelector('[data-class-id="other-class"]')).not.toBeNull());
         await act(async () => { g.open(); });
-        await waitFor(() => expect(document.querySelector('[data-class-id="class-0"]')).not.toBeNull());
-        expect(document.querySelector('[data-class-id="other-class"]')).toBeNull();
+        expect(document.querySelector('[data-class-id="class-0"]')).toBeNull();
+        expect(document.querySelector('[data-class-id="other-class"]')).not.toBeNull();
     });
 
     it("the production pages key the view by user and session, so a remount drops the old load: the stale answer is ignored", async () => {
@@ -733,6 +736,9 @@ describe("refusal for another account (403) and what is retained", () => {
         mocks.roster.mockRejectedValue(new Error("No local roster"));
         server.results = results([record({ recordId: `attendance:enrollment-h:${DATE}`, kind: "attendance", payload: { status: "present" } })]);
         const view = render(<ResultsView key="a:s" session={session} supervisor />);
+        const input = await screen.findByLabelText(/Load local class package/);
+        await waitFor(() => expect(input).toBeEnabled());
+        await userEvent.setup().upload(input, new File([JSON.stringify(pkg(LOCAL_A))], "classes.json", { type: "application/json" }));
         expect(await screen.findByText(LOCAL_A, { selector: "strong" })).toBeVisible();
 
         // Account B signs in: the scope changes, the page is remounted, and the server refuses B.
@@ -838,10 +844,11 @@ describe("device identity on the page", () => {
         expect(screen.getAllByText(/Unresolved student/).length).toBeGreaterThan(0);
     });
 
-    it("a supervisor with no local identity recovers it from the server on load and stores it under the scoped key", async () => {
+    it("a supervisor with no local identity recovers it from the server on load and keeps it only in memory", async () => {
         show(true);
-        await waitFor(() => expect(localStorage.getItem(REGISTRY_KEY)).not.toBeNull());
-        const stored = JSON.parse(localStorage.getItem(REGISTRY_KEY)!);
+        await waitFor(() => expect(loadRegistry(session.id)).not.toBeNull());
+        expect(localStorage.getItem(REGISTRY_KEY)).toBeNull();
+        const stored = loadRegistry(session.id)!;
         expect(stored).toMatchObject({ kind: "rec-tablet-export-ids", sessionId: session.id, datasetId: "synthetic-dataset" });
         expect(Object.values(stored.people).map((p: any) => p.sourceId).sort()).toEqual(["source-h", "source-j"]);
     });

@@ -108,15 +108,14 @@ describe("print-update-rosters:<sessionId>", () => {
         students: [{ name: "Testy McFake", phone: "", level: "Splash 1", instructor: "Fake Instructor" }],
     };
 
-    it("stores one JSON snapshot map per session, in session storage, under the scoped key", async () => {
+    it("stores one JSON snapshot map per session, in memory, under the scoped key", async () => {
         sync.mockResolvedValue({
             classes: [{ code: "111", roster_hash: "h1", class_details: { ...roster, students: undefined } }],
         });
         await trackUploadedRosters("sess-1", [roster]);
         expect(sync).toHaveBeenCalledWith("sess-1", [roster]);
-        expect(session.writes()).toHaveLength(1);
-        expect(session.writes()[0].key).toBe("cob:user-1:print-update-rosters:sess-1");
-        expect(JSON.parse(session.writes()[0].value!)).toEqual({
+        expect(session.writes()).toEqual([]);
+        expect(loadUploadedPrintRosters("sess-1")).toEqual({
             "111": { hash: "h1", roster: { ...roster } },
         });
         expect(local.calls).toEqual([]);
@@ -147,9 +146,18 @@ describe("print-update-rosters:<sessionId>", () => {
         expect(loadUploadedPrintRosters("s")).toEqual({});
     });
 
-    it("a quota failure on the write rejects after the server sync succeeded", async () => {
+    it("browser quota does not affect in-memory snapshots", async () => {
         sync.mockResolvedValue({ classes: [] });
         session.behaviour.set = quotaError;
-        await expect(trackUploadedRosters("s", [])).rejects.toMatchObject({ name: "QuotaExceededError" });
+        await expect(trackUploadedRosters("s", [])).resolves.toBeUndefined();
+    });
+
+    it("discards a pending upload even after switching back to the same account", async () => {
+        sync.mockResolvedValue({ classes: [{ code: "111", roster_hash: "h1", class_details: roster }] });
+        const upload = trackUploadedRosters("s", [roster]);
+        setStorageScope("guest");
+        setStorageScope("user-1");
+        await expect(upload).rejects.toThrow("workspace changed");
+        expect(loadUploadedPrintRosters("s")).toEqual({});
     });
 });

@@ -6,7 +6,7 @@ import React from "react";
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshSession, signOut as clientSignOut } from "../lib/auth/authClient";
-import { setCurrentSessionId } from "../lib/storage/sessionStorage";
+import { saveSessions, setCurrentSessionId } from "../lib/storage/sessionStorage";
 import { type Account, createAccountBackend } from "../test/accountHarness";
 import { gate, jsonResponse, textResponse } from "../test/fakeBackend";
 import { AuthProvider, useAuth } from "./AuthContext";
@@ -156,9 +156,12 @@ describe("same-user token refresh", () => {
 
 describe("what a consumer shows", () => {
     it("guest: local session, no request", async () => {
-        sessionStorage.setItem("cob:guest:sessions", JSON.stringify([{ id: "g1", sessionDay: "Monday", sessionSeason: "fall", startDate: "", endDate: "", instructors: [], location: "GUEST-POOL" }]));
-        sessionStorage.setItem("cob:guest:currentSessionId", "g1");
         await mount(["layout", "page"]);
+        act(() => {
+            saveSessions([{ id: "g1", sessionDay: "Monday", sessionSeason: "fall", startDate: "", endDate: "", instructors: [], location: "GUEST-POOL" }]);
+            setCurrentSessionId("g1");
+        });
+        expect(sessionStorage.getItem("cob:guest:sessions")).toBeNull();
         await settle();
         expect(shown.layout).toMatchObject({ sessionId: "g1", location: "GUEST-POOL", mode: "guest", loading: false });
         expect(reads()).toEqual([]);

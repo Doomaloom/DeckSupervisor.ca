@@ -35,6 +35,8 @@ type ClassPackage = {
     >;
 };
 export type ExportRegistry = {
+    guestSchedule?: string;
+    accountBackup?: boolean;
     schemaVersion: 1;
     kind: "rec-tablet-export-ids";
     sessionId: string;
@@ -228,6 +230,7 @@ export function readRegistry(text: string, sessionId: string): ExportRegistry {
         value.sessionId !== sessionId || !value.people ||
         typeof value.people !== "object" || Array.isArray(value.people)
     ) throw new Error("Choose an export ID backup for this selected session.");
+    required(value.sessionId, "Session ID");
     required(value.datasetId, "Dataset ID");
     const ids = new Set<string>();
     for (const [fingerprint, person] of Object.entries(value.people)) {

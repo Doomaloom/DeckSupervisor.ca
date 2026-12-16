@@ -2,7 +2,13 @@
 
 Eight Astra reviewers examined control implementations and existing tests around revision `e3bf686`. This is a source review with selected local checks. Production settings, hosted credentials, live provider behavior and third-party dependency advisories were outside this review. It does not certify release readiness.
 
-## Priorities before rollout
+## Browser storage follow-up
+
+The original review below describes the pre-fix version. New export registries now stay in page memory, and downloadable ID backups use passphrase encryption. The [storage inventory](browser-storage.md) lists the affected caches and remaining historical copies. See [the recovery instructions](../../frontend/src/features/decksupervisor/DeviceExport/README.md) before clearing a browser profile. The app does not silently delete existing records.
+
+Device Exports asks the installed backend for its mode using `/api/health?include=data-version`. The ordinary health response stays unchanged. When mode or authorization cannot be confirmed the page blocks export. A deployment must serve the updated backend before the updated frontend can enable exports.
+
+## Original priorities before rollout
 
 1. **Verify private data handling on shared devices.** [DeviceExport](../../frontend/src/features/decksupervisor/DeviceExport/DeviceExport.component.tsx) selects ExportSession when loading has finished and account capabilities are undefined. That path puts participant names in [registry entries](../../frontend/src/features/decksupervisor/DeviceExport/services/exportPackage.ts) and writes the account-scoped registry to [localStorage](../../frontend/src/features/decksupervisor/DeviceExport/services/exportStorage.ts). Account scoping does not encrypt it. [PrivateExport](../../frontend/src/features/decksupervisor/DeviceExport/PrivateExport.tsx) instead loads the private roster through the workspace. Confirm missing capabilities and guest behavior, and verify logout and account switching against old browser profiles. Plan migration to opaque IDs or protected storage while preserving identity mappings. Do not silently discard existing exports or queues.
 2. **Confirm the deployed mode and identity boundary.** [Configuration](../../backend/internal/config/newmode.go) defaults to legacy mode. Verify DATA_VERSION=2, approved HTTPS origins, proxy header handling, consistent signing keys and clocks, hosted grants and auth triggers. Exercise recovery, sign-out, role revocation and reauthentication with the actual provider in staging.

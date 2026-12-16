@@ -1,5 +1,7 @@
+import { clearExportRegistries } from "./services/exportStorage";
+vi.mock("../../../lib/api/useDataVersion", () => ({ useDataVersion: () => "legacy" }));
 // Characterization tests: pin DeviceExport backup/restore, enrollment registration before publication, and session-switch cleanup.
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
 import { MemoryRouter } from "react-router-dom";
@@ -26,7 +28,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../app/useCurrentSession", () => ({ useCurrentSession: mocks.current }));
-vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ isGuest: mocks.isGuest, user: mocks.isGuest ? null : { id: "user-1" } }) }));
+vi.mock("../../../app/AuthContext", () => ({ useAuth: () => ({ isGuest: mocks.isGuest, legacyAccount: true, user: mocks.isGuest ? null : { id: "user-1" } }) }));
 vi.mock("./services/loadExportCourses", () => ({ loadExportCourses: vi.fn() }));
 vi.mock("./services/exportStorage", async (orig) => ({
     ...await orig<typeof import("./services/exportStorage")>(),
@@ -53,6 +55,8 @@ const show = () =>
     );
 
 beforeEach(() => {
+    clearExportRegistries();
+
     vi.stubGlobal("crypto", webcrypto);
     installLocalStorage();
     window.localStorage.clear();
@@ -60,7 +64,7 @@ beforeEach(() => {
     setStorageScope("user-1");
     setCurrentSessionId(session.id);
     mocks.isGuest = false;
-    mocks.current.mockReturnValue({ session, sessionId: session.id, loading: false });
+    mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; }, session, sessionId: session.id, loading: false });
     mocks.recover.mockReset().mockResolvedValue(newRegistry(session.id));
     mocks.register.mockReset().mockResolvedValue({});
     mocks.assertRegistered.mockReset().mockResolvedValue(undefined);
@@ -91,9 +95,10 @@ describe("DeviceExport backup/restore and publication guards", () => {
             dates: { "004201": ["2026-09-04", "2026-09-11"] },
         };
         saveRegistry(seeded);
+        await user.type(screen.getByLabelText(/Backup passphrase/), "example password");
 
         await user.click(screen.getByRole("button", { name: "Download ID backup" }));
-        expect(mocks.download).toHaveBeenCalledWith(seeded, `rec-tablet-ids-${session.id}.json`);
+        await waitFor(() => expect(mocks.download).toHaveBeenCalledWith(expect.objectContaining({kind: "rec-tablet-encrypted-ids"}), `rec-tablet-ids-${session.id}.json`));
         expect(screen.getByRole("status")).toHaveTextContent("Downloaded export ID backup");
 
         // Restore with an updated backup updates stored registry & dates input
@@ -114,13 +119,40 @@ describe("DeviceExport backup/restore and publication guards", () => {
         expect(screen.getByLabelText("Lesson dates for 004201")).toHaveValue("2026-09-18");
     });
 
+    it("clears the passphrase and ignores backup and restore completions after a lock", async () => {
+        show();
+        await screen.findByRole("option", { name: "Alex" });
+        const original = newRegistry(session.id);
+        saveRegistry(original);
+        const password = screen.getByLabelText(/Backup passphrase/);
+        fireEvent.change(password, { target: { value: "a long test passphrase" } });
+        const backup = await import("./services/registryBackup");
+        const encrypt = vi.spyOn(backup, "encryptRegistry");
+        fireEvent.click(screen.getByRole("button", { name: "Download ID backup" }));
+        expect(encrypt).toHaveBeenCalled();
+        act(clearExportRegistries);
+        await act(async () => { await encrypt.mock.results[0].value; });
+        encrypt.mockRestore();
+        expect(password).toHaveValue("");
+        expect(mocks.download).not.toHaveBeenCalled();
+        expect(screen.queryByRole("option", { name: "Alex" })).toBeNull();
+
+        let resolve!: (text: string) => void;
+        const pending = new Promise<string>(done => { resolve = done; });
+        const file = { size: 100, text: () => pending };
+        fireEvent.change(screen.getByLabelText("Restore ID backup"), { target: { files: [file] } });
+        act(clearExportRegistries);
+        await act(async () => { resolve(JSON.stringify(original)); await pending; });
+        expect(loadRegistry(session.id)).toBeNull();
+    });
+
     it("rejects oversized or wrong-session backup files without modifying local storage", async () => {
         show();
         await screen.findByRole("option", { name: "Alex" });
         const restoreInput = screen.getByLabelText("Restore ID backup") as HTMLInputElement;
 
         const bigFile = new File(["x"], "big.json", { type: "application/json" });
-        Object.defineProperty(bigFile, "size", { value: 10 * 1024 * 1024 + 1 });
+        Object.defineProperty(bigFile, "size", { value: 15 * 1024 * 1024 });
         fireEvent.change(restoreInput, { target: { files: [bigFile] } });
         expect(await screen.findByRole("alert")).toHaveTextContent("ID backup is too large.");
 
@@ -160,7 +192,7 @@ describe("DeviceExport backup/restore and publication guards", () => {
         await waitFor(() => expect(mocks.createShare).toHaveBeenCalledTimes(1));
 
         const nextSession = { ...session, id: "other-session" };
-        mocks.current.mockReturnValue({ session: nextSession, sessionId: nextSession.id, loading: false });
+        mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; }, session: nextSession, sessionId: nextSession.id, loading: false });
         setCurrentSessionId(nextSession.id);
         view.rerender(
             <MemoryRouter>

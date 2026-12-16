@@ -45,6 +45,19 @@ func TestDefaultModeInventoryUnchangedAndNewModeAdds(t *testing.T) {
 	}
 }
 
+func TestHealthAdvertisesInstalledDataVersion(t *testing.T) {
+	for version, api := range map[string]*handlers.API{
+		"1": handlers.NewAPI(handlers.Deps{Config: src(nil)}),
+		"2": newModeAPI(),
+	} {
+		w := httptest.NewRecorder()
+		httpapi.NewRouterFor(api).ServeHTTP(w, httptest.NewRequest("GET", "/api/health?include=data-version", nil))
+		if w.Code != http.StatusOK || w.Header().Get("X-Data-Version") != version || w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("mode %s: %d %v", version, w.Code, w.Header())
+		}
+	}
+}
+
 func TestInvalidModeRefusesToStart(t *testing.T) {
 	for _, env := range []map[string]string{
 		{"DATA_VERSION": "3"},

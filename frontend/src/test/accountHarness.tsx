@@ -47,6 +47,8 @@ export function createAccountBackend(accounts: Account[], options: { sessionExtr
         const key = `${req.method} ${req.path.startsWith("/api/sessions/current/") ? "/api/sessions/current/:id" : req.path}`;
         if (outage && key !== "POST /api/auth/sign-out") return held(key, textResponse("provider unavailable", 503));
         switch (key) {
+            case "GET /api/health?include=data-version":
+                return new Response('{"status":"ok"}', { headers: { "X-Data-Version": "1" } });
             case "GET /api/auth/session":
                 return held(key, current ? jsonResponse({ session: sessionBody(current) }) : textResponse("Unauthorized", 401));
             case "POST /api/auth/sign-in": {

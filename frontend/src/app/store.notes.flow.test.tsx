@@ -1,3 +1,4 @@
+import { onStorageScopeChanged, setStorageScope } from "../lib/storage/storageScope";
 // F5 resource 4, flow & privacy tests: real StoreProvider, AuthProvider, DayProvider, store bridge, and
 // synthetic backend with UUID ids. Covers guest -> A -> B -> A with delayed answers, same-user token refresh,
 // provider outage with markers, unmount during pending read, no stuck loading flags, zero storage writes from
@@ -16,7 +17,7 @@ import { useRosterData } from "../features/decksupervisor/Rosters/hooks/useRoste
 import { useRosterEdits } from "../features/decksupervisor/Rosters/hooks/useRosterEdits";
 import StaffNotesPage from "../features/decksupervisor/StaffNotes/StaffNotes.component";
 import { refreshSession, signOut as clientSignOut } from "../lib/auth/authClient";
-import { getStudentsForDay } from "../lib/storage/storage";
+import { getStudentsForDay, setStudentsForDay } from "../lib/storage/storage";
 import { clearSessionLoader, sessionLoaderStats } from "../state/api/sessionsLoader";
 import { type Account, createAccountBackend, PASSWORD } from "../test/accountHarness";
 import { gate, jsonResponse, textResponse } from "../test/fakeBackend";
@@ -349,10 +350,12 @@ describe("ReportCards flow: full-time loading/isolation and part-time UUID store
             schedule: "Morning", name: "Swimmer Private", phone: "", instructor: "", level: "Splash 4",
             registered_level: "Splash 4", waitlist: false,
         };
-        sessionStorage.setItem(
-            "cob:user-a:studentsBySession",
-            JSON.stringify({ [A.sessionId]: { Th: [student] } }),
-        );
+        const stop = onStorageScopeChanged(scope => {
+            if (scope === A.id) {
+                stop();
+                setStudentsForDay("Th", [student], A.sessionId);
+            }
+        });
         backend.fake.route(`GET /api/roster-edits?sessionId=${A.sessionId}`, () =>
             jsonResponse({ rosterEdits: [], studentEdits: [] }));
         backend.fake.route(`GET /api/schematics/${A.sessionId}`, () =>
@@ -375,14 +378,8 @@ describe("Rosters flow: UUID store path, A -> B isolation, and late save guard",
             schedule: "Morning", name: "Swimmer Private", phone: "", instructor: "Coach Amy", level: "Splash 4",
             registered_level: "Splash 4", waitlist: false,
         };
-        sessionStorage.setItem(
-            "cob:user-a:studentsBySession",
-            JSON.stringify({ [A.sessionId]: { Th: [student] } }),
-        );
-        sessionStorage.setItem(
-            "cob:user-b:studentsBySession",
-            JSON.stringify({ [B.sessionId]: { Th: [{ ...student, id: "sb" }] } }),
-        );
+        setStorageScope(A.id);
+        setStudentsForDay("Th", [student], A.sessionId);
         const heldSaveA = gate<void>();
         backend.fake.route(`GET /api/schematics/${A.sessionId}`, () => jsonResponse({ schematic: null }));
         backend.fake.route(`GET /api/schematics/${B.sessionId}`, () => jsonResponse({ schematic: null }));
@@ -421,6 +418,9 @@ describe("Rosters flow: UUID store path, A -> B isolation, and late save guard",
         expect(result.current.edits.saveStates["1001"]?.status).toBe("saving");
 
         await act(async () => { await auth!.signIn(B.email, PASSWORD); });
+        await waitFor(() => expect(auth?.user?.id).toBe(B.id));
+        expect(getStudentsForDay("Th", A.sessionId)).toEqual([]);
+        act(() => setStudentsForDay("Th", [{ ...student, id: "sb" }], B.sessionId));
         await waitFor(() => expect(result.current.data.students[0]?.id).toBe("sb"));
         // Identity switch resets saveStates so B never sees A's stuck "saving" indicator.
         expect(result.current.edits.saveStates["1001"]).toBeUndefined();

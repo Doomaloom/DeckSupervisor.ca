@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Mocked boundaries: the auth context value (useAuth), global fetch (served through the real serverApi and
 // customRostersApi) and prefetchSchematicPdfs (it renders PDFs through the network and an IndexedDB cache; the test
 // observes its arguments instead).
+import { getStoredItem } from "../../lib/storage/browserStorage";
+import { clearParticipantStorage } from "../../lib/storage/participantStorage";
 import { saveSessions, setCurrentSessionId } from "../../lib/storage/sessionStorage";
 import { setCustomRostersForDay, setSelectedDay, setStudentsForDay } from "../../lib/storage/storage";
 import type { CustomRoster, Student } from "../../types/app";
@@ -21,6 +23,7 @@ const nextId = (prefix: string) => `${prefix}-${++counter}`;
 
 beforeEach(() => {
     sessionStorage.clear();
+    clearParticipantStorage();
     mocks.prefetch.mockReset();
     mocks.prefetch.mockResolvedValue(undefined);
 });
@@ -255,7 +258,7 @@ describe("print cache prefetch for a signed-in caller", () => {
 });
 
 describe("custom roster sync", () => {
-    it("a signed-in caller's resolved rosters are stored under the scoped customRostersByDay key as day::session", async () => {
+    it("keeps resolved custom rosters in scoped memory by day and session", async () => {
         const id = nextId("sync");
         const { calls } = installFetch({
             "/api/teams/current": { teams: [] }, [`/api/sessions/current/${id}`]: serverSession(id),
@@ -265,10 +268,11 @@ describe("custom roster sync", () => {
         setSelectedDay("Th");
         setStudentsForDay("Th", [student("s1")], id);
         renderShell("/", auth.partTime());
-        await waitFor(() => expect(sessionStorage.getItem("cob:guest:customRostersByDay")).not.toBeNull());
+        await waitFor(() => expect(getStoredItem("cob:guest:customRostersByDay")).not.toBeNull());
         // with a selected day the sync effect and the prefetch each POST a resolve
         await waitFor(() => expect(calls.filter((c) => c.path === "/api/custom-rosters/resolve")).toHaveLength(2));
-        expect(JSON.parse(sessionStorage.getItem("cob:guest:customRostersByDay")!)).toEqual({ [`Th::${id}`]: [roster] });
+        expect(sessionStorage.getItem("cob:guest:customRostersByDay")).toBeNull();
+        expect(JSON.parse(getStoredItem("cob:guest:customRostersByDay")!)).toEqual({ [`Th::${id}`]: [roster] });
     });
 
     it("an empty resolve with nothing stored writes nothing", async () => {
@@ -283,6 +287,7 @@ describe("custom roster sync", () => {
         renderShell("/", auth.partTime());
         await waitFor(() => expect(calls.filter((c) => c.path === "/api/custom-rosters/resolve").length).toBeGreaterThan(0));
         await act(async () => undefined);
+        expect(getStoredItem("cob:guest:customRostersByDay")).toBeNull();
         expect(sessionStorage.getItem("cob:guest:customRostersByDay")).toBeNull();
     });
 
@@ -296,6 +301,7 @@ describe("custom roster sync", () => {
         renderShell("/", auth.guest());
         await act(async () => undefined);
         expect(calls).toEqual([]);
+        expect(getStoredItem("cob:guest:customRostersByDay")).toBeNull();
         expect(sessionStorage.getItem("cob:guest:customRostersByDay")).toBeNull();
     });
 });

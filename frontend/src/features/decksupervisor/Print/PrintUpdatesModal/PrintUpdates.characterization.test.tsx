@@ -101,7 +101,8 @@ describe("requests sent to the print-update routes", () => {
         expect(calls[0].url).toBe("/api/sessions/session-a/roster-hashes");
         expect(calls[0].init.method).toBe("POST");
         expect(JSON.parse(calls[0].init.body!)).toEqual({ classes: [roster] });
-        const stored = JSON.parse(sessionStorage.getItem("cob:print-updates:print-update-rosters:session-a")!);
+        expect(sessionStorage.getItem("cob:print-updates:print-update-rosters:session-a")).toBeNull();
+        const stored = loadUploadedPrintRosters("session-a");
         expect(stored).toEqual({
             "A-1": { hash: "hash-1", roster: { code: "A-1", serviceName: "Splash 1", day: "Mo", time: "09:00 - 09:30", location: "Pool", schedule: "8 weeks", instructor: "Alex", students: roster.students } },
         });

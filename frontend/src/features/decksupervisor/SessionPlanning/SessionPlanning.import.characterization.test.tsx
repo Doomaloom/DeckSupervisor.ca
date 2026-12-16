@@ -1,3 +1,4 @@
+import { getStoredItem } from "../../../lib/storage/browserStorage";
 // Characterization tests: pin CURRENT frontend behaviour of the two-file planner import (real serverApi, mocked fetch).
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -111,7 +112,7 @@ function mountLogic() {
 }
 
 describe("useSessionPlanningLogic.handlePlannerImport", () => {
-    it("success: dataset is the server dataset, persisted under the scoped key, status summarises counts and appends warnings, error cleared", async () => {
+    it("success: dataset is the server dataset, held in scoped memory, status summarises counts and appends warnings, error cleared", async () => {
         fetchMock.mockImplementation(async () => jsonResponse(importResponse));
         const { result } = mountLogic();
         expect(result.current.dataset).toBeNull();
@@ -124,7 +125,8 @@ describe("useSessionPlanningLogic.handlePlannerImport", () => {
         );
         expect(result.current.isInfoPanelOpen).toBe(true);
         expect(result.current.shouldShowPlanner).toBe(true);
-        expect(JSON.parse(storageValues.get(SCOPED_DATASET_KEY) as string)).toEqual(importResponse.dataset);
+        expect(storageValues.has(SCOPED_DATASET_KEY)).toBe(false);
+        expect(JSON.parse(getStoredItem(SCOPED_DATASET_KEY)!)).toEqual(importResponse.dataset);
     });
 
     it("sets 'Analyzing...' while the request is in flight", async () => {

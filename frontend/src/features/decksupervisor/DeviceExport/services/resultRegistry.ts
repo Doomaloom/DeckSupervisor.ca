@@ -1,18 +1,22 @@
 import {fetchResultRegistry,putResultRegistry,fetchResultClasses,type ResultRegistry,type ResultIdentity} from '../../../../lib/api/results';
 import {fingerprint,type ExportCourse,type ExportRegistry,newRegistry} from './exportPackage';
-import {loadRegistry,saveRegistry} from './exportStorage';
+import {loadRegistry,saveRegistry,registryOwnerGuard} from './exportStorage';
 export const courseSourceId=(session:string,code:string)=>`session:${session}:course:${code}`;
 export const studentMatchKey=(sourceId:string,student:{name:string;phone:string})=>fingerprint([sourceId,student.name.trim(),student.phone.trim()]);
 export const matchesKey=(identity:ResultIdentity,key:string)=>identity.matchKey===key||!!identity.matchKeys?.includes(key);
 /** Durable registry stores opaque signatures only. Resolve personal display data locally. */
 export async function recoverRegistry(sessionId:string,courses:ExportCourse[]):Promise<ExportRegistry>{
- const remote=await fetchResultRegistry(sessionId),local=loadRegistry(sessionId);
+ const checkOwner=registryOwnerGuard();
+ const remote=await fetchResultRegistry(sessionId);
+ checkOwner();
+ const local=loadRegistry(sessionId);
  if(!remote)return local??newRegistry(sessionId);
  if(local&&local.datasetId!==remote.datasetId)throw new Error('Saved export IDs differ from the registered session. Restore the original ID backup.');
  const registry=local??{...newRegistry(sessionId),datasetId:remote.datasetId};
  for(const course of courses){const saved=remote.courses.find(c=>c.sourceId===courseSourceId(sessionId,course.code));if(!saved)continue;
  for(const student of course.students){const key=await studentMatchKey(saved.sourceId,student);const matches=saved.swimmers.filter(s=>matchesKey(s,key));if(matches.length===1)registry.people[key]={sourceId:matches[0].sourceId,courseId:saved.sourceId,name:student.name.trim()};}
  registry.dates={...registry.dates,[course.code]:saved.lessonDates};}
+ checkOwner();
  saveRegistry(registry);return registry;
 }
 export async function assertRegisteredRoster(sessionId:string,courses:ExportCourse[]){

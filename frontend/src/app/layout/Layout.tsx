@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, matchRoutes, useLocation, useNavigate } from "react-router-dom";
 import { canManageStaff, managesSwimming } from "../../state/api/accountCapabilities";
 import { usePrivateWorkspace } from "../PrivateWorkspaceContext";
 import {
@@ -48,6 +48,16 @@ type LayoutProps = {
     children: React.ReactNode;
 };
 
+const privatePages = [
+    "/manage-sessions", "/rosters", "/staff-notes",
+    "/print", "/report-cards", "/schematic", "/session-planning",
+].map(path => ({ path }));
+
+const guestPrivatePages = [...privatePages, { path: "/device-exports" }];
+const legacyPrivatePages = [
+    ...privatePages, { path: "/team" }, { path: "/requests" }, { path: "/full-timer-tools" },
+];
+
 const attemptedPrintPrefetches = new Set<string>();
 
 function Layout({ children }: LayoutProps) {
@@ -57,6 +67,7 @@ function Layout({ children }: LayoutProps) {
         accountType,
         isGuest,
         loading: authLoading,
+        legacyAccount,
         capabilities,
         workflowCapabilities,
         completeProfile,
@@ -66,6 +77,29 @@ function Layout({ children }: LayoutProps) {
         user,
     } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
+    const privateLocked = !capabilities && (privateWorkspace.state !== "unlocked" ||
+        Boolean(privateWorkspace.workspace && (isGuest !== privateWorkspace.isGuest ||
+            (!isGuest && privateWorkspace.accountId !== user?.id))));
+    const [unlockFailed, setUnlockFailed] = useState(false);
+    const unlock = () => {
+        setUnlockFailed(false);
+        void privateWorkspace.unlock().catch(() => setUnlockFailed(true));
+    };
+    const protectedPage = privateLocked && matchRoutes(isGuest ? guestPrivatePages : legacyPrivatePages, location);
+    let page = children;
+    if (protectedPage && (privateWorkspace.state === "preparing" || authLoading)) {
+        page = <p role="status">Preparing workspace…</p>;
+    } else if (protectedPage) {
+        page = <section className="p-6">
+            <p role="status">{isGuest
+                ? "Guest workspace locked. Temporary data has been cleared."
+                : "Private workspace locked. Unlock to continue."}</p>
+            <button className="mt-3 rounded-xl bg-primary px-4 py-2 text-white" type="button" onClick={unlock}>
+                {isGuest ? "Unlock workspace" : "Unlock private view"}
+            </button>
+            {unlockFailed && <p role="alert">Unable to unlock. Please reload the page and try again.</p>}
+        </section>;
+    }
     const confirmPrivateSignOut = () => {
         const summary = privateWorkspace.prepareSignOut?.();
         return !summary?.pendingEditsRetained || window.confirm('Signing out clears locally stored names. Pending edits remain encrypted for up to 24 hours and must be reviewed before saving. Continue?');
@@ -73,7 +107,7 @@ function Layout({ children }: LayoutProps) {
     const scopeOf = useSessionLoaderScope(user?.id);
     const { requestCsvFile } = useCsvImportFlow();
     const { loading: currentSessionLoading, session: currentSession } =
-        useCurrentSession({ enabled: !capabilities });
+        useCurrentSession({ enabled: !capabilities && !privateLocked });
     const { currentTeam, loading: teamLoading } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -156,7 +190,7 @@ function Layout({ children }: LayoutProps) {
 
     useEffect(() => {
         const sessionId = currentSession?.id;
-        if (capabilities || !selectedDay || !user || !sessionId) {
+        if (privateLocked || capabilities || !selectedDay || !user || !sessionId) {
             return;
         }
         const students = getStudentsForDay(selectedDay, sessionId);
@@ -189,14 +223,14 @@ function Layout({ children }: LayoutProps) {
         return () => {
             active = false;
         };
-    }, [capabilities, currentSession?.id, selectedDay, user, scopeVersion]);
+    }, [privateLocked, capabilities, currentSession?.id, selectedDay, user, scopeVersion]);
 
     useEffect(() => {
         const sessionId = currentSession?.id?.trim() ?? "";
         const targetDay = (selectedDay || currentSession?.session_day || "")
             .trim();
         if (
-            capabilities || currentSessionLoading || !currentSession || !sessionId || !targetDay
+            privateLocked || capabilities || currentSessionLoading || !currentSession || !sessionId || !targetDay
         ) {
             return;
         }
@@ -280,6 +314,7 @@ function Layout({ children }: LayoutProps) {
         };
     }, [
         capabilities,
+        privateLocked,
         currentSession,
         currentSessionLoading,
         selectedDay,
@@ -481,7 +516,7 @@ function Layout({ children }: LayoutProps) {
                         </button>
                     </div>
                 ) : null}
-                <div className="flex min-h-0 flex-1">{children}</div>
+                <div className="flex min-h-0 flex-1">{page}</div>
                 </main>
 
                 {needsProfile
@@ -653,10 +688,11 @@ function Layout({ children }: LayoutProps) {
                             className="flex h-12 items-center justify-center rounded-[10px] border border-dashed border-white/50 bg-white/10 px-2 text-center text-sm font-medium text-accent transition hover:-translate-y-0.5 hover:bg-hover"
                             onClick={() => {
                                 setIsMobileNavOpen(false);
-                                requestCsvFile();
+                                if (privateLocked) unlock();
+                                else requestCsvFile();
                             }}
                         >
-                            Upload Roster
+                            {privateLocked ? "Unlock to upload roster" : "Upload Roster"}
                         </button>
                     </div>
                 )}
@@ -729,13 +765,13 @@ function Layout({ children }: LayoutProps) {
                                             Instructor View
                                         </Link>
                                     )}
-                                    {capabilities && !isGuest && (
+                                    {(capabilities || legacyAccount) && !isGuest && (
                                         <button
                                             type="button"
                                             className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
                                             onClick={() => {
                                                 if (privateWorkspace.isLocked) {
-                                                    void privateWorkspace.unlock().catch(() => {});
+                                                    unlock();
                                                 } else {
                                                     privateWorkspace.lockNow("manual");
                                                 }
@@ -840,7 +876,7 @@ function Layout({ children }: LayoutProps) {
                     </div>
                 ) : null}
                 {user && !isGuest && <ContextualHelp key={user.id} path={location.pathname} />}
-                <div className="flex min-h-0 flex-1">{children}</div>
+                <div className="flex min-h-0 flex-1" key={privateLocked && location.pathname === "/" ? "locked" : "active"}>{page}</div>
             </main>
 
             {needsProfile

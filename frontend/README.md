@@ -30,6 +30,10 @@ For supervisor printing, follow [Print.logic.ts](src/features/decksupervisor/Pri
 
 The [RTK Query cache](src/state/api/baseApi.ts) lives in memory. A private roster has its own storage and lock lifecycle. Clearing a query cache alone cannot replace workspace locking. Legacy reads still support the previous schema and rollback tests.
 
+## Tablet export and recovery
+
+[Device Export](src/features/decksupervisor/DeviceExport/DeviceExport.logic.ts) checks the server version, account and session before choosing an export flow. The rebuilt workflow uses [PrivateExport](src/features/decksupervisor/DeviceExport/PrivateExport.tsx). Legacy export IDs stay in memory and use [encrypted ID backups](src/features/decksupervisor/DeviceExport/README.md) for portable recovery. [ExportRegistryLifecycle](src/app/ExportRegistryLifecycle.tsx) handles cleanup and the recovery prompt for older browsers. The [storage inventory](../docs/swimming-rebuild/browser-storage.md) records which other data can survive a reload.
+
 ## Outside src
 
 - [public](public/) contains static assets served by URL. Report-card images can be selected through maps, so a filename search alone can miss their use.

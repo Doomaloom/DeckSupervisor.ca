@@ -6,9 +6,7 @@ import type {
     ScheduleConfig,
     Student,
 } from "../../types/app";
-import { getStoredItem, removeStoredItem, setStoredItem } from "./browserStorage";
-import { getExtractedClassesForSession } from "./extractedClassesStorage";
-import { getLoadedRosterSession } from "./loadedRosterSession";
+import { getStoredItem, setStoredItem } from "./browserStorage";
 import { getCurrentSessionId } from "./sessionStorage";
 import { getScopedKey } from "./storageScope";
 
@@ -16,9 +14,6 @@ const selectedDayKey = () => getScopedKey("selectedDay");
 // Roster rows are cached per session, then per weekday: two sessions on the
 // same weekday must never share or overwrite each other's swimmers.
 const studentsKey = () => getScopedKey("studentsBySession");
-// Before triage W10 rows were cached by weekday only. Entries are moved into
-// a session's cache once they can be attributed to it (adoptLegacyStudents).
-const legacyStudentsKey = () => getScopedKey("studentsByDay");
 const instructorsKey = () => getScopedKey("instructorsByDay");
 const formatOptionsKey = () => getScopedKey("formatOptions");
 const masterlistDraftOptionsKey = () => getScopedKey("masterlistDraftOptions");
@@ -147,46 +142,6 @@ function loadStudentsBySession(): StudentsBySession {
     return loadJson<StudentsBySession>(studentsKey(), {});
 }
 
-function rowsMatchSessionClasses(rows: Student[], sessionId: string) {
-    const codes = new Set(
-        getExtractedClassesForSession(sessionId)
-            .map((entry) => entry.courseCode.trim())
-            .filter(Boolean),
-    );
-    return codes.size > 0 && rows.every((row) => codes.has(row.code.trim()));
-}
-
-// Move a weekday-only entry into this session's cache when it provably belongs
-// to it: the upload recorded this session, or (for uploads older than that
-// record) every row is one of this session's classes. Otherwise leave it.
-function adoptLegacyStudents(day: string, sessionId: string): Student[] | null {
-    if (!sessionId) {
-        return null;
-    }
-    const legacy = loadJson<StudentsByDay>(legacyStudentsKey(), {});
-    const rows = legacy[day];
-    if (!Array.isArray(rows) || rows.length === 0) {
-        return null;
-    }
-    const owner = getLoadedRosterSession(day);
-    const belongs = owner
-        ? owner === sessionId
-        : rowsMatchSessionClasses(rows, sessionId);
-    if (!belongs) {
-        return null;
-    }
-    const all = loadStudentsBySession();
-    all[sessionId] = { ...(all[sessionId] ?? {}), [day]: rows };
-    saveJson(studentsKey(), all);
-    delete legacy[day];
-    if (Object.keys(legacy).length === 0) {
-        removeStoredItem(legacyStudentsKey());
-    } else {
-        saveJson(legacyStudentsKey(), legacy);
-    }
-    return rows;
-}
-
 export function getStudentsByDay(sessionId?: string): StudentsByDay {
     return loadStudentsBySession()[resolveRosterSessionId(sessionId)] ?? {};
 }
@@ -195,12 +150,7 @@ export function getStudentsForDay(day: string, sessionId?: string): Student[] {
     if (!day) {
         return [];
     }
-    const id = resolveRosterSessionId(sessionId);
-    const cached = getStudentsByDay(id)[day];
-    if (cached) {
-        return cached;
-    }
-    return adoptLegacyStudents(day, id) ?? [];
+    return getStudentsByDay(sessionId)[day] ?? [];
 }
 
 // `silent` saves without telling listeners to reload, for a page that already

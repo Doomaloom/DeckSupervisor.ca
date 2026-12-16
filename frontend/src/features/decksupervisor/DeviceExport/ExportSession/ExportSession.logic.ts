@@ -14,8 +14,10 @@ import {
 } from "../../../../state/api/deviceExport";
 import { isSupersededRead } from "../../../../state/api/sessionsLoader";
 import { message } from "../DeviceExport.logic";
-import { buildPackage, type ExportCourse, MAX_EXPORT_BYTES, newRegistry, parseDates, } from "../services/exportPackage";
-import { downloadJSON, exportFilename, loadRegistry, restoreRegistry, saveRegistry, } from "../services/exportStorage";
+import { buildPackage, type ExportCourse, newRegistry, parseDates, } from "../services/exportPackage";
+import { encryptRegistry, readBackup } from "../services/registryBackup";
+import { guestSchedule, validateGuestRestore } from "../services/guestRestore";
+import { bindGuestRegistry, downloadJSON, exportFilename, loadRegistry, restoreRegistry, saveRegistry, } from "../services/exportStorage";
 import { loadExportCourses } from "../services/loadExportCourses";
 type ShareStatus = { tone: "info" | "warning"; text: string };
 // The device-share API answers 404 "shared device session not found" once a share expired, was closed or the
@@ -39,6 +41,7 @@ export function useExportSessionLogic({
     generation?: number;
     userId?: string;
 }) {
+    const [password, setPassword] = useState("");
     const [courses, setCourses] = useState<ExportCourse[]>([]);
     const [instructor, setInstructor] = useState("");
     const [dates, setDates] = useState<Record<string, string>>({});
@@ -56,10 +59,11 @@ export function useExportSessionLogic({
     const working = useRef(false);
     const loaderScope = { generation: storeGeneration, userId };
     useEffect(() => {
-        return onDeviceExportIdentitySweep(() => {
+        const clear = () => {
             generation.current++;
             working.current = false;
             setCourses([]);
+            setPassword("");
             setInstructor("");
             setDates({});
             setShareSession(null);
@@ -69,7 +73,13 @@ export function useExportSessionLogic({
             setBusy(false);
             setError("");
             setNotice("");
-        });
+        };
+        const off = onDeviceExportIdentitySweep(clear);
+        window.addEventListener("export-ids-cleared", clear);
+        return () => {
+            off();
+            window.removeEventListener("export-ids-cleared", clear);
+        };
     }, []);
     useEffect(() => {
         const refresh = () => {
@@ -77,12 +87,14 @@ export function useExportSessionLogic({
             setLoading(true);
             setRevision((value) => value + 1);
         };
+        window.addEventListener("export-ids-migrated", refresh);
         const offStudents = onStudentsUpdated(refresh);
         const offClasses = onExtractedClassesBySessionUpdated((id) => {
             if (id === session.id) refresh();
         });
         return () => {
             generation.current++;
+            window.removeEventListener("export-ids-migrated", refresh);
             offStudents();
             offClasses();
         };
@@ -142,6 +154,12 @@ export function useExportSessionLogic({
         dates[course.code] ?? course.lessonDates.join("\n");
     const currentSession = () =>
         session.id === getCurrentSessionId() && scope === getStorageScope();
+    const guestRegistry = () => {
+        const existing = loadRegistry(session.id);
+        if (existing) return existing;
+        if (!window.confirm("Create new guest IDs? If you have exported this session before, cancel and restore your ID backup to keep swimmer progress. New IDs last only until reload or sign-out.")) return null;
+        return newRegistry(session.id);
+    };
     const exportClasses = async () => {
         if (
             working.current || loading || shareSession || shareBusy ||
@@ -165,9 +183,10 @@ export function useExportSessionLogic({
                 lessonDates: parseDates(dateText(course)),
             }));
             if (!isCurrent()) return;
-            const registry = isGuest ? (loadRegistry(session.id) ?? newRegistry(session.id)) : await recoverRegistry(session.id, courses);
+            const registry = isGuest ? guestRegistry() : await recoverRegistry(session.id, courses);
+            if (!registry) return;
             const result = await buildPackage(
-                session.id,
+                registry.sessionId,
                 instructor,
                 reviewed,
                 registry,
@@ -185,7 +204,7 @@ export function useExportSessionLogic({
                 exportFilename(instructor, session.id),
             );
             setNotice(
-                `Downloaded ${result.package.courses.length} classes for ${instructor}. ${isGuest ? "Save an ID backup before moving to another browser." : "Registered IDs will recover in another browser with the same roster."}`,
+                `Downloaded ${result.package.courses.length} classes for ${instructor}. ${isGuest ? "Save an encrypted ID backup now. Reloading clears guest IDs." : "Registered IDs will recover in another browser with the same roster."}`,
             );
         } catch (cause) {
             if (isSupersededRead(cause) || isSupersededDeviceExport(cause)) return;
@@ -212,7 +231,8 @@ export function useExportSessionLogic({
             current === generation.current &&
             startedEpoch === currentDeviceExportEpoch();
         try {
-            let registry = isGuest ? (loadRegistry(session.id) ?? newRegistry(session.id)) : await recoverRegistry(session.id, courses);
+            let registry = isGuest ? guestRegistry() : await recoverRegistry(session.id, courses);
+            if (!registry) return;
             if (!isCurrent()) return;
             const packages: Array<{ instructor: string; package: unknown }> =
                 [];
@@ -229,7 +249,7 @@ export function useExportSessionLogic({
                         lessonDates: parseDates(dateText(course)),
                     }));
                 const result = await buildPackage(
-                    session.id,
+                    registry.sessionId,
                     name,
                     reviewed,
                     registry,
@@ -335,7 +355,8 @@ export function useExportSessionLogic({
             if (open) void closeDeviceShare(id, token).catch(() => undefined);
         };
     }, [shareSession?.id, shareSession?.hostToken]);
-    const backup = () => {
+    const backup = async () => {
+        const current = generation.current;
         try {
             if (!currentSession()) return;
             const registry = loadRegistry(session.id);
@@ -344,8 +365,14 @@ export function useExportSessionLogic({
                     "Export classes first to create this session’s saved IDs.",
                 );
             }
+            const backupData = isGuest
+                ? { ...registry, guestSchedule: await guestSchedule(session, courses) }
+                : { ...registry, accountBackup: true };
+            const protectedIDs = await encryptRegistry(backupData, password);
+            if (current !== generation.current || !currentSession()) return;
+            setPassword("");
             downloadJSON(
-                registry,
+                protectedIDs,
                 `rec-tablet-ids-${session.id.replace(/[^a-zA-Z0-9_-]/g, "-")
                 }.json`,
             );
@@ -354,18 +381,24 @@ export function useExportSessionLogic({
             );
             setError("");
         } catch (cause) {
-            setError(message(cause));
+            if (current === generation.current && currentSession()) setError(message(cause));
         }
     };
     const restore = async (file: File) => {
         const startedEpoch = currentDeviceExportEpoch();
+        const current = generation.current;
         try {
-            if (file.size > MAX_EXPORT_BYTES) {
-                throw new Error("ID backup is too large.");
+            const incoming = await readBackup(file, password, isGuest ? undefined : session.id);
+            const rebind = isGuest && incoming.sessionId !== session.id;
+            if (rebind) await validateGuestRestore(incoming, session, courses);
+            if (!currentSession() || current !== generation.current || startedEpoch !== currentDeviceExportEpoch()) return;
+            if (rebind) {
+                if (!window.confirm("Restore the original guest export IDs for this matching roster? Use this only for a re-import of the same session.")) return;
+                bindGuestRegistry(incoming, session.id);
+            } else {
+                restoreRegistry(JSON.stringify(incoming), session.id);
             }
-            const text = await file.text();
-            if (!currentSession() || startedEpoch !== currentDeviceExportEpoch()) return;
-            restoreRegistry(text, session.id);
+            setPassword("");
             const registry = loadRegistry(session.id);
             setDates(
                 Object.fromEntries(
@@ -377,7 +410,7 @@ export function useExportSessionLogic({
             setError("");
             setNotice("Export IDs restored for this session.");
         } catch (cause) {
-            if (currentSession() && startedEpoch === currentDeviceExportEpoch()) setError(message(cause));
+            if (current === generation.current && currentSession() && startedEpoch === currentDeviceExportEpoch()) setError(message(cause));
         }
     };
     return {
@@ -403,7 +436,7 @@ export function useExportSessionLogic({
         exportClasses,
         endShare,
         startShare,
-        backup,
+        password, setPassword, backup,
         restore,
     };
 

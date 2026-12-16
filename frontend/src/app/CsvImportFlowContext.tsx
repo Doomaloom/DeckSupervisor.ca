@@ -1,3 +1,4 @@
+import { clearParticipantStorage } from "../lib/storage/participantStorage";
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ReactReduxContext } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -56,12 +57,8 @@ import {
     getStudentsForDay,
     setStudentsForDay,
 } from "../lib/storage/storage";
-import {
-    loadSessions,
-    saveSessions,
-    setCurrentSessionId,
-    type StoredSessionEntry,
-} from "../lib/storage/sessionStorage";
+import { setCurrentSessionId } from "../lib/storage/sessionStorage";
+import { createGuestSessionFromCandidate, createLocalId } from "./guestCsvSession";
 import type {
     ClassRoster,
     CsvMatchedSession,
@@ -127,13 +124,6 @@ const emptyState: ModalState = {
 // the error class name is ever written to the console.
 function safeErrorName(error: unknown) {
     return error instanceof Error ? error.name : "UnknownError";
-}
-
-function createLocalId() {
-    if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-        return crypto.randomUUID();
-    }
-    return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 function buildInstructorUploadConfig(day: string): InstructorEntry[] {
@@ -204,10 +194,13 @@ export function CsvImportFlowProvider(
         analyzeAbortRef.current?.abort();
         analyzeAbortRef.current = null;
         targetRef.current = null;
+        matchedV2SessionsRef.current = [];
         if (mountedRef.current) {
             setState(emptyState);
         }
     };
+
+    useEffect(() => privateWorkspace.onClear?.(resetOnIdentityChange), [privateWorkspace.onClear, privateWorkspace.workspace]);
 
     const identityMarker = `${storeView.generation}:${user?.id ?? ""}:${isGuest ? "guest" : "auth"}`;
     const previousIdentityRef = useRef(identityMarker);
@@ -221,6 +214,7 @@ export function CsvImportFlowProvider(
     useEffect(() => {
         mountedRef.current = true;
         const offSweep = onCsvIdentitySweep(() => {
+            clearParticipantStorage();
             resetOnIdentityChange();
         });
         return () => {
@@ -382,45 +376,6 @@ export function CsvImportFlowProvider(
                 analyzeAbortRef.current = null;
             }
         }
-    };
-
-    const createGuestSessionFromCandidate = (
-        candidate: CsvSessionCandidate,
-        fileName: string,
-    ): CsvSessionRecord => {
-        const id = createLocalId();
-        const nextSession: StoredSessionEntry = {
-            id,
-            sessionDay: candidate.dayOfWeek,
-            sessionSeason: candidate.sessionSeason,
-            sessionYear: candidate.sessionYear || null,
-            startDate: candidate.startDate || "",
-            endDate: candidate.endDate || "",
-            sessionStartTime24: candidate.sessionStartTime24 || null,
-            sessionEndTime24: candidate.sessionEndTime24 || null,
-            location: candidate.location || null,
-            sourceLocations: normalizeSessionLocations(candidate.rawLocations),
-            instructors: [],
-            rosterFileName: fileName,
-        };
-        const sessions = loadSessions();
-        sessions.push(nextSession);
-        saveSessions(sessions);
-        return {
-            id,
-            team_id: null,
-            created_by: "",
-            session_day: nextSession.sessionDay,
-            session_season: nextSession.sessionSeason,
-            session_year: nextSession.sessionYear ?? null,
-            start_date: nextSession.startDate || null,
-            end_date: nextSession.endDate || null,
-            location: nextSession.location ?? null,
-            source_locations: nextSession.sourceLocations ?? [],
-            session_start_time24: nextSession.sessionStartTime24 ?? null,
-            session_end_time24: nextSession.sessionEndTime24 ?? null,
-            instructors: [],
-        };
     };
 
     const createRemoteSessionFromCandidate = async (
@@ -723,7 +678,7 @@ export function CsvImportFlowProvider(
                 candidate,
             );
             // Guests use the same analyzed rosters as signed-in users; their
-            // names stay in this browser and nothing is tracked on the server.
+            // names stay in memory and nothing is tracked on the server.
             if (!isGuest) {
                 await trackUploadedRosters(targetSession.id, candidateRosters);
                 if (!isCurrent()) {
