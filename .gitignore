@@ -44,8 +44,8 @@ backend/bin/
 /backend/server
 backend/tmp/
 
-old_app/node_modules/
-old_app/.cache/
+archive/old_app/node_modules/
+archive/old_app/.cache/
 
 /Pasted image.png
 /Activity library.pdf

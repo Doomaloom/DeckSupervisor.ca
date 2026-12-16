@@ -1,14 +1,14 @@
 \set ON_ERROR_STOP on
-\ir ../supabase_lesson_plans.sql
-\ir ../supabase_lesson_plans.sql
-\ir ../supabase_lesson_plan_curriculum.sql
-\ir ../supabase_lesson_plan_curriculum.sql
-\ir ../supabase_lesson_plan_workouts.sql
-\ir ../supabase_lesson_plan_workouts.sql
-\ir ../supabase_lesson_plan_activities.sql
-\ir ../supabase_lesson_plan_activities.sql
-\ir ../supabase_lesson_plan_equipment.sql
-\ir ../supabase_lesson_plan_equipment.sql
+\ir ../../archive/backend/supabase_lesson_plans.sql
+\ir ../../archive/backend/supabase_lesson_plans.sql
+\ir ../../archive/backend/supabase_lesson_plan_curriculum.sql
+\ir ../../archive/backend/supabase_lesson_plan_curriculum.sql
+\ir ../../archive/backend/supabase_lesson_plan_workouts.sql
+\ir ../../archive/backend/supabase_lesson_plan_workouts.sql
+\ir ../../archive/backend/supabase_lesson_plan_activities.sql
+\ir ../../archive/backend/supabase_lesson_plan_activities.sql
+\ir ../../archive/backend/supabase_lesson_plan_equipment.sql
+\ir ../../archive/backend/supabase_lesson_plan_equipment.sql
 begin;
 update sessions set session_day='Mo',start_date='2026-10-05',end_date='2026-10-26' where id='20000000-0000-0000-0000-000000000004';
 insert into instructor_assignments(session_id,id,name,account_id) values('20000000-0000-0000-0000-000000000004','50000000-0000-0000-0000-000000000001','Alex','00000000-0000-0000-0000-000000000007');

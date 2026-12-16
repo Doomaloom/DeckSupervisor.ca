@@ -33,7 +33,7 @@ fi
 # Force a failure AFTER old policies/grants have been removed, and prove the
 # transaction restores them. This event trigger exists only in this test DB.
 "${local_psql[@]}" -f "$repo_root/backend/tests/rls_rollback_setup.sql"
-if "${local_psql[@]}" -f "$repo_root/backend/supabase_rls_reset.sql" >"$test_root/rollback.log" 2>&1; then
+if "${local_psql[@]}" -f "$repo_root/archive/backend/supabase_rls_reset.sql" >"$test_root/rollback.log" 2>&1; then
   printf 'FAIL: expected injected migration failure\n' >&2
   exit 1
 fi

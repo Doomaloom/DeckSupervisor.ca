@@ -10,12 +10,12 @@ Under [D10 and D12](decisions.md#q7-identity-and-sign-in-policy), anyone can cre
 
 | Record | Proposed treatment |
 | --- | --- |
-| Account | Keep the Supabase Auth identity in place. [`profiles.id`](../../backend/supabase_tables.sql) references `auth.users.id`. |
+| Account | Keep the Supabase Auth identity in place. [`profiles.id`](../../archive/backend/supabase_tables.sql) references `auth.users.id`. |
 | Staff identity | Carry over verified account ID to staff ID links. Review conflicts. Names, emails and instructor labels alone are insufficient. |
 | Access | Establish employment status, elevated roles, management scopes, regular lists and duties afresh. Ignore previous account types and Team ownership. |
 | Operational data | Recreate centres, programs and schedules. Leave old sessions, reports, Results, shares and grants behind. Deleting records after retiring the old service requires separate authorization. |
 
-**Example.** One login linked to three [session instructor entries](../../backend/supabase_session_instructors.sql) can yield one verified staff link and zero class assignments. Check the optional `account_id` against the staff identity before accepting any match.
+**Example.** One login linked to three [session instructor entries](../../archive/backend/supabase_session_instructors.sql) can yield one verified staff link and zero class assignments. Check the optional `account_id` against the staff identity before accepting any match.
 
 ### One migration history
 
@@ -29,8 +29,8 @@ This review covers website revision `69061f9`. Production records and settings w
 
 | Current records | What a redesign must account for |
 | --- | --- |
-| [Sessions](../../backend/supabase_tables_update.sql) can have several location labels and no Team. | Distinguish pools within a centre from separate centres. |
-| [Session instructors](../../backend/supabase_session_instructors.sql) can lack accounts. [Shares](../../backend/supabase_schema_reconcile.sql) identify a session, date and recipient. | A dated share alone cannot identify the original duty or lessons covered. |
+| [Sessions](../../archive/backend/supabase_tables_update.sql) can have several location labels and no Team. | Distinguish pools within a centre from separate centres. |
+| [Session instructors](../../archive/backend/supabase_session_instructors.sql) can lack accounts. [Shares](../../archive/backend/supabase_schema_reconcile.sql) identify a session, date and recipient. | A dated share alone cannot identify the original duty or lessons covered. |
 | [SyncReportCards](../../backend/internal/http/handlers/report_cards.go#L38) clears rows by label, weekday, author and Team before inserting replacements. | Both Saturday sessions can match that deletion. The [database trial](backend.md#two-sessions-on-the-same-weekday) illustrates the key collision. |
 
 ## Proposed relationships
@@ -71,7 +71,7 @@ Arrows point to dependent records. The dashed line connects an instructor's duty
 | Shift and meeting | A dated work interval and a class occurrence within it | Require start before end. Meetings fit inside the shift and match its centre and program. A shift can span sessions. |
 | Duty | One holder, role and shift | For instructors reference the schedule entry, for supervisors the active designation. Instructor meetings must belong to the shift. Preserve the original duty through substitutions. |
 
-The [current instructor projection](../../backend/supabase_session_instructors.sql) copies names into assignments, sessions and schematics. Store layout coordinates with instructor IDs and look up names for display.
+The [current instructor projection](../../archive/backend/supabase_session_instructors.sql) copies names into assignments, sessions and schematics. Store layout coordinates with instructor IDs and look up names for display.
 
 Cedar Swimming and Birch Camps together must deny Cedar Camps. Check the pairing in API authorization, database row policies and totals. Review scope for each new program.
 
@@ -99,7 +99,7 @@ Save one nonnegative card count per session and session instructor, with author 
 
 Use opaque enrolment IDs scoped to class and session for groups, level edits and marks. Exclude participant names and contacts. Protect matching hashes. Under [D8](privacy.md#boundaries-for-an-explicit-handoff), authorized programmers get schedules and totals immediately on another device. Names require local reimport or explicit handoff.
 
-For sessions created after launch, use the [Results contract](../results-sync-contract.md) to keep dataset, course, source, class and enrolment IDs stable across reimports. Preserve inactive enrolments and corrected aliases. Keep revision history, deletions, conflict decisions and unique operation receipts per session so retries apply once. Check new [tablet grants](../../backend/internal/http/handlers/results_sharing.go) against expiry, revocation and current assignments. Keep [website outcomes](../../backend/supabase_results_outcomes.sql) out of tablet responses.
+For sessions created after launch, use the [Results contract](../results-sync-contract.md) to keep dataset, course, source, class and enrolment IDs stable across reimports. Preserve inactive enrolments and corrected aliases. Keep revision history, deletions, conflict decisions and unique operation receipts per session so retries apply once. Check new [tablet grants](../../backend/internal/http/handlers/results_sharing.go) against expiry, revocation and current assignments. Keep [website outcomes](../../archive/backend/supabase_results_outcomes.sql) out of tablet responses.
 
 ### Short-lived customer data
 

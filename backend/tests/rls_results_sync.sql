@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
-\ir ../supabase_results_sync.sql
-\ir ../supabase_results_sync.sql
+\ir ../../archive/backend/supabase_results_sync.sql
+\ir ../../archive/backend/supabase_results_sync.sql
 begin;
 -- All participant identifiers below are synthetic and no names enter result storage.
 insert into public.session_instructors(session_id,id,name,account_id,position) values('20000000-0000-0000-0000-000000000004','50000000-0000-0000-0000-000000000009','','00000000-0000-0000-0000-000000000007',99);
@@ -632,7 +632,7 @@ create function public.audit_reject_curriculum() returns trigger language plpgsq
 create trigger audit_reject_curriculum before insert on public.result_curriculum for each statement execute function public.audit_reject_curriculum();
 \echo 'EXPECTED: the next application of supabase_results_sync.sql fails (injected) and prints errors'
 \set ON_ERROR_STOP off
-\ir ../supabase_results_sync.sql
+\ir ../../archive/backend/supabase_results_sync.sql
 \set ON_ERROR_STOP on
 \echo 'END of expected injected-failure output'
 select pg_temp.assert_true(has_table_privilege('anon','public.result_grants','SELECT') and has_function_privilege('authenticated','public.result_mint(uuid,uuid,jsonb)','EXECUTE') and not pg_temp.result_acl_ok(),'failed migration is atomic: its revokes were rolled back, nothing half-applied');
@@ -640,10 +640,10 @@ select pg_temp.assert_true(pg_temp.result_fingerprint()=(select data from audit_
 drop trigger audit_reject_curriculum on public.result_curriculum;
 drop function public.audit_reject_curriculum();
 -- 2) Re-applying over live data preserves it and closes every leaked privilege.
-\ir ../supabase_results_sync.sql
+\ir ../../archive/backend/supabase_results_sync.sql
 select pg_temp.assert_true(pg_temp.result_fingerprint()=(select data from audit_migration),'re-applying the migration preserves every result row (records, history, conflicts, receipts, grants, registry, curriculum)');
 select pg_temp.assert_true(pg_temp.result_acl_ok() and not has_table_privilege('anon','public.result_grants','SELECT') and not has_function_privilege('authenticated','public.result_mint(uuid,uuid,jsonb)','EXECUTE') and not has_function_privilege('anon','public.result_snapshot(uuid,uuid,text)','EXECUTE'),'re-applying the migration removes leaked table, PUBLIC and function grants');
-\ir ../supabase_results_sync.sql
+\ir ../../archive/backend/supabase_results_sync.sql
 select pg_temp.assert_true(pg_temp.result_fingerprint()=(select data from audit_migration) and pg_temp.result_acl_ok(),'a further application is a no-op');
 begin;
 set local role service_role;
@@ -675,7 +675,7 @@ select pg_temp.assert_true(not exists(select 1 from public.result_datasets) and 
 -- callers) must never receive or write an outcome.
 -- ===========================================================================
 create temp table outcome_src as select proname,md5(prosrc) src from pg_proc where pronamespace='public'::regnamespace and proname in ('result_validate','result_apply','result_snapshot');
-\ir ../supabase_results_outcomes.sql
+\ir ../../archive/backend/supabase_results_outcomes.sql
 select pg_temp.assert_true((select count(*) from pg_proc p join outcome_src o using(proname) where p.pronamespace='public'::regnamespace and md5(p.prosrc)=o.src)=3,'outcomes migration matches the canonical functions');
 select pg_temp.assert_true(has_function_privilege('authenticated','public.result_snapshot(uuid,uuid,text)','EXECUTE') and has_function_privilege('service_role','public.result_apply(uuid,jsonb,text)','EXECUTE') and not has_function_privilege('authenticated','public.result_validate(jsonb,uuid)','EXECUTE') and not has_function_privilege('anon','public.result_snapshot(uuid,uuid,text)','EXECUTE'),'outcomes migration keeps the result grants');
 drop table outcome_src;

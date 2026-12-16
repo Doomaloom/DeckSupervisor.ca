@@ -46,7 +46,7 @@ One exception to the usual user-scoped database calls is [session creation](../.
 
 ## Registration and role changes
 
-Today [profiles](../../backend/supabase_tables.sql#L8) default to `part_time`. The [account response](../../backend/internal/http/handlers/account.go#L13) sets both workflow flags for both employment types. Those flags describe available screens. They cannot establish who appointed a supervisor or where a programmer works.
+Today [profiles](../../archive/backend/supabase_tables.sql#L8) default to `part_time`. The [account response](../../backend/internal/http/handlers/account.go#L13) sets both workflow flags for both employment types. Those flags describe available screens. They cannot establish who appointed a supervisor or where a programmer works.
 
 **Contract for D12–D15.** Apply these rules when the new staffing and identity services replace the old Team model.
 
@@ -54,7 +54,7 @@ Today [profiles](../../backend/supabase_tables.sql#L8) default to `part_time`. T
 2. **Appoint.** Use a separate operation for each allowed appointment. Check the actor, target staff record, employment and applicable program and place. Only a central admin can appoint a programmer. A programmer can designate a part-time employee as supervisor. For [Swimming](decisions.md#q2-permissions-and-coverage), the designation applies citywide while the programmer's own management scope stays local. Save each grant and its audit entry together. Handle retries without issuing duplicate grants.
 3. **Open a workspace.** For a Swimming supervisor, check eligibility and a current assignment or coverage for the requested shift. An eligible substitute can work outside their regular centres. Return permitted actions for this assignment. Enforce them again on the server and in database policies. A client presenting a role name, an old Team membership or a previous appointment cannot use that as proof of access.
 
-**Check before rollout.** The repository's [request assignment policy](../../backend/supabase_rls_reset.sql#L409-L417) lets every signed-in account read [event, location, term and instructor fields](../../backend/supabase_tables.sql#L60-L69). Confirm the deployed policy separately. Limit these records to authorized work and test both API and database access with a new public account. Repeat for a [new Camps role](database.md#role-catalogue) with no permission to view Swimming.
+**Check before rollout.** The repository's [request assignment policy](../../archive/backend/supabase_rls_reset.sql#L409-L417) lets every signed-in account read [event, location, term and instructor fields](../../archive/backend/supabase_tables.sql#L60-L69). Confirm the deployed policy separately. Limit these records to authorized work and test both API and database access with a new public account. Repeat for a [new Camps role](database.md#role-catalogue) with no permission to view Swimming.
 
 **Schedule links and Teams.** Keep the [two operations independent](staffing.md#accounts-schedules-and-teams). A designated supervisor can create a session, link instructor accounts and assign classes without a Team. On creation bind the supervisor to the new session only. Choosing a centre cannot grant access to existing work at that centre. A programmer's invitation changes membership only after acceptance. A class link works without a citywide staff record and never adds the person to a Team. Test a withdrawn invitation, a removed membership and an unlinked class separately.
 
@@ -82,7 +82,7 @@ For each action, the API should [check access on every request](https://cheatshe
 
 ### Two sessions on the same weekday
 
-The [current totals update](../../backend/internal/http/handlers/report_cards.go#L38) clears a group of rows by author, term label, weekday and Team before saving counts. The [unique index](../../backend/supabase_tables.sql) adds instructor name. Neither includes the session ID.
+The [current totals update](../../backend/internal/http/handlers/report_cards.go#L38) clears a group of rows by author, term label, weekday and Team before saving counts. The [unique index](../../archive/backend/supabase_tables.sql) adds instructor name. Neither includes the session ID.
 
 In an isolated PostgreSQL trial using the [repository fixtures](../../backend/tests/rls_bootstrap.sql), Saturday lessons at 09:00 and 13:00 were distinct sessions. The two counts below shared a term, author, Team and instructor.
 
@@ -107,10 +107,10 @@ Under [D32](decisions.md#q2-permissions-and-coverage), check a programmer's curr
 
 The [current results contract](../results-sync-contract.md) gives the browser and tablet a shared history within each system. Under [D11](decisions.md#q6-database-strategy), the new system starts without prior participant identities, results, tablet grants or queued edits. Devices need fresh class packages. Apply the compatibility rules below to records created in the same system.
 
-A [class package](../../frontend/src/features/decksupervisor/DeviceExport/services/exportPackage.ts) contains participant names. At tablet revision `a202064`, the importer in `src/workflows/swimming/repository/transfer.go` writes them to local SQLite. Website sign-out cannot erase an imported tablet database. The [results tables](../../backend/supabase_results_sync.sql) retain linkable enrolment IDs, matching hashes, marks and history. These records still require access controls.
+A [class package](../../frontend/src/features/decksupervisor/DeviceExport/services/exportPackage.ts) contains participant names. At tablet revision `a202064`, the importer in `src/workflows/swimming/repository/transfer.go` writes them to local SQLite. Website sign-out cannot erase an imported tablet database. The [results tables](../../archive/backend/supabase_results_sync.sql) retain linkable enrolment IDs, matching hashes, marks and history. These records still require access controls.
 
 - **Identity.** Keep dataset, class and enrolment IDs stable across reimports. Preserve inactive enrolments and explicit corrections to matching. A renamed swimmer should retain earlier attendance.
 - **Grants.** Go [checks package bindings](../../backend/internal/http/handlers/results_sharing.go) against the registry. An unbound package permits import only. Each bound redemption issues separate read and upload credentials. Closing a share leaves issued grants in force. Expiry, revocation and current assignments still apply.
-- **Revisions.** Each operation carries a unique ID and the revision edited. Retrying an accepted operation must not duplicate it. Competing edits go to review. The server rejects a supervisor's resolution if a newer revision arrived during review. Preserve deletion history and [website-only outcomes](../../backend/supabase_results_outcomes.sql).
+- **Revisions.** Each operation carries a unique ID and the revision edited. Retrying an accepted operation must not duplicate it. Competing edits go to review. The server rejects a supervisor's resolution if a newer revision arrived during review. Preserve deletion history and [website-only outcomes](../../archive/backend/supabase_results_outcomes.sql).
 
 [Delivery and verification](delivery.md) covers testing these contracts before changing either client.

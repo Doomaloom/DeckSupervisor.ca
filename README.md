@@ -73,7 +73,7 @@ The app supports:
   - Supabase for shared operational state
   - Scoped local storage for guest and user-specific browser data
 
-For a complete, repeatable RLS update, use [`backend/supabase_rls_reset.sql`](backend/supabase_rls_reset.sql). See [database permissions and application instructions](docs/database-rls.md) before running it.
+For a complete, repeatable RLS update, use [`archive/backend/supabase_rls_reset.sql`](archive/backend/supabase_rls_reset.sql). See [database permissions and application instructions](docs/database-rls.md) before running it.
 
 ### Deployment Topology
 
@@ -190,14 +190,14 @@ a catalog change, run `npm run generate:lesson-skills` from `frontend` with the
 sibling `rec-tablet` checkout available. Commit the generated files together.
 
 Before deploying the updated lesson-plan API and frontend, apply
-`backend/supabase_lesson_plan_curriculum.sql` after `backend/supabase_lesson_plans.sql`.
+`archive/backend/supabase_lesson_plan_curriculum.sql` after `archive/backend/supabase_lesson_plans.sql`.
 The migration can be reapplied and leaves existing plans with a null curriculum
 level. Private and unrecognized classes choose one curriculum for the weekly plan;
 that choice is saved with the plan. Existing saved skill text is retained.
 
 ### Instructor session titles
 
-Reapply `backend/supabase_instructor.sql` before deploying the instructor title
+Reapply `archive/backend/supabase_instructor.sql` before deploying the instructor title
 update. Its transaction recreates `instructor_sessions()` with the session start
 and end times and restores the authenticated-only grants. The instructor view
 uses the same title formatter as the supervisor view; sessions without times

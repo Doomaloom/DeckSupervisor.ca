@@ -15,14 +15,14 @@ $$;
 grant usage on schema auth, public to anon, authenticated, service_role;
 grant execute on all functions in schema auth to anon, authenticated, service_role;
 
-\ir ../supabase_tables.sql
-\ir ../supabase_tables_update.sql
+\ir ../../archive/backend/supabase_tables.sql
+\ir ../../archive/backend/supabase_tables_update.sql
 
 -- The original base file used profile_id/uid; the historical update attempted
 -- p_profile_id/p_uid and fails with CREATE OR REPLACE's argument-name rule.
 -- Installing the base file here exercises compatibility with that older state.
-\ir ../supabase_rls.sql
-\ir ../supabase_invite_rpc.sql
+\ir ../../archive/backend/supabase_rls.sql
+\ir ../../archive/backend/supabase_invite_rpc.sql
 
 create table public.unrelated_test_table (id integer);
 alter table public.unrelated_test_table enable row level security;

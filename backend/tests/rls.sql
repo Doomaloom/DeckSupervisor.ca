@@ -42,8 +42,8 @@ begin
 end;
 $$;
 create temporary table original_data as select pg_temp.app_data() as snapshot;
-\ir ../supabase_rls_reset.sql
-\ir ../supabase_rls_reset.sql
+\ir ../../archive/backend/supabase_rls_reset.sql
+\ir ../../archive/backend/supabase_rls_reset.sql
 select pg_temp.assert_true((select snapshot from original_data) = pg_temp.app_data(), 'upgrade and rerun preserve every application row');
 select pg_temp.assert_true((select count(*) = 14 from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relrowsecurity and c.relname <> 'unrelated_test_table'), 'all 14 app tables have RLS');

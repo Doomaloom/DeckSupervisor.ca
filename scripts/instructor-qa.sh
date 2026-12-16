@@ -16,11 +16,11 @@ initdb -D "$qa_root/data" -U postgres --auth=trust --no-locale --encoding=UTF8 >
 pg_ctl -D "$qa_root/data" -l "$qa_root/postgres.log" -o "-k $qa_root -p 55440 -c listen_addresses=''" -w start >/dev/null
 psql -X -h "$qa_root" -p 55440 -U postgres -d postgres -v ON_ERROR_STOP=1 -q \
  -f "$qa_repo/backend/tests/rls_bootstrap.sql" -f "$qa_repo/backend/tests/rls.sql" \
- -f "$qa_repo/backend/supabase_instructor.sql" -f "$qa_repo/backend/supabase_lesson_plans.sql" -f "$qa_repo/backend/supabase_lesson_plan_curriculum.sql" -f "$qa_repo/backend/supabase_lesson_plan_workouts.sql" \
- -f "$qa_repo/backend/tests/instructor-qa/fixtures.sql" -f "$qa_repo/backend/supabase_session_instructors.sql" >"$qa_root/fixture.log" 2>&1
+ -f "$qa_repo/archive/backend/supabase_instructor.sql" -f "$qa_repo/archive/backend/supabase_lesson_plans.sql" -f "$qa_repo/archive/backend/supabase_lesson_plan_curriculum.sql" -f "$qa_repo/archive/backend/supabase_lesson_plan_workouts.sql" \
+ -f "$qa_repo/backend/tests/instructor-qa/fixtures.sql" -f "$qa_repo/archive/backend/supabase_session_instructors.sql" >"$qa_root/fixture.log" 2>&1
 for qa_migration in supabase_lesson_plan_activities.sql supabase_lesson_plan_equipment.sql supabase_results_sync.sql; do
- if [[ -f "$qa_repo/backend/$qa_migration" ]]; then
-  psql -X -h "$qa_root" -p 55440 -U postgres -d postgres -v ON_ERROR_STOP=1 -q -f "$qa_repo/backend/$qa_migration" >>"$qa_root/fixture.log" 2>&1
+ if [[ -f "$qa_repo/archive/backend/$qa_migration" ]]; then
+  psql -X -h "$qa_root" -p 55440 -U postgres -d postgres -v ON_ERROR_STOP=1 -q -f "$qa_repo/archive/backend/$qa_migration" >>"$qa_root/fixture.log" 2>&1
  fi
 done
 (cd "$qa_repo/backend"; GOCACHE=/tmp/cob-go-cache go build -o "$qa_root/api" ./cmd/instructor-qa)

@@ -2,7 +2,7 @@
 
 ## Roster print updates upgrade
 
-Apply [`backend/supabase_roster_print_updates.sql`](../backend/supabase_roster_print_updates.sql)
+Apply [`archive/backend/supabase_roster_print_updates.sql`](../archive/backend/supabase_roster_print_updates.sql)
 after the base RLS reset and before deploying the roster upload / Print Updates
 feature. The migration is transactional and repeatable. It creates
 `roster_class_hashes` and `roster_print_updates`, with `(session_id, code)` primary
@@ -44,13 +44,13 @@ recorded as migration `20261008152305_roster_print_updates`. Verified both table
 session/course primary keys, foreign keys, RLS policies, authenticated RPC access,
 and denial of anonymous access and direct authenticated table writes.
 
-Use [`backend/supabase_rls_reset.sql`](../backend/supabase_rls_reset.sql) as the single policy installation/update script. It supersedes the three historical RLS/invite scripts; do not run those afterward. It covers all 14 application tables defined in this repository. The script does not provision missing tables, change application records, or touch policies on other tables or Supabase-managed schemas.
+Use [`archive/backend/supabase_rls_reset.sql`](../archive/backend/supabase_rls_reset.sql) as the single policy installation/update script. It supersedes the three historical RLS/invite scripts; do not run those afterward. It covers all 14 application tables defined in this repository. The script does not provision missing tables, change application records, or touch policies on other tables or Supabase-managed schemas.
 
 ## Apply
 
-1. Confirm the existing database has the current application schema. For a **new, empty database**, apply `backend/supabase_tables.sql` followed by `backend/supabase_tables_update.sql` first. The existing schema reconciliation/update scripts contain data updates and deduplication; they are not prerequisites to rerun on an already current database.
+1. Confirm the existing database has the current application schema. For a **new, empty database**, apply `archive/backend/supabase_tables.sql` followed by `archive/backend/supabase_tables_update.sql` first. The existing schema reconciliation/update scripts contain data updates and deduplication; they are not prerequisites to rerun on an already current database.
 2. Review the permission matrix below, including the deliberately preserved global scope of request assignments. The replacement removes **every existing policy on the 14 named tables**, including policies added manually in Supabase.
-3. Open Supabase **SQL Editor**, select the `postgres` role, paste the **entire** contents of `backend/supabase_rls_reset.sql`, and run once. All replacement changes are in one transaction. A SQL error or the 5-second lock timeout rolls them back; correct the issue and rerun the entire file. In clients that retain a failed transaction, run `ROLLBACK` first.
+3. Open Supabase **SQL Editor**, select the `postgres` role, paste the **entire** contents of `archive/backend/supabase_rls_reset.sql`, and run once. All replacement changes are in one transaction. A SQL error or the 5-second lock timeout rolls them back; correct the issue and rerun the entire file. In clients that retain a failed transaction, run `ROLLBACK` first.
 4. The final result should list 14 tables with `rls_enabled = true` and policy counts of 3 for profiles/teams/team_members, 2 for team_invites, and 4 for the other tables. The `app_private` schema must remain outside Supabase's exposed API schemas (the standard configuration already excludes it).
 
 After application, check sign-in/profile loading, team invitations, coverage recipient selection, session/schematic saves, roster overrides, and report creation through the app. Local tests use the repository schema; they cannot establish whether a hosted database has additional custom policies, views, triggers, columns, or role grants. This work has not applied SQL to a hosted project.
@@ -111,9 +111,9 @@ References: [Supabase RLS](https://supabase.com/docs/guides/database/postgres/ro
 ## Session instructor roster and autosave
 
 After the base schema and `supabase_rls_reset.sql` are installed, apply
-`backend/supabase_instructor.sql`, then `backend/supabase_lesson_plans.sql` and
+`archive/backend/supabase_instructor.sql`, then `archive/backend/supabase_lesson_plans.sql` and
 any lesson-plan extensions used by the installation, then the entire
-`backend/supabase_session_instructors.sql` as `postgres`. Deploy the updated API
+`archive/backend/supabase_session_instructors.sql` as `postgres`. Deploy the updated API
 and frontend after the database update. When rerunning the earlier instructor
 script, rerun the session instructor script afterward: it replaces schematic
 saving with the roster-aware implementation.
@@ -145,8 +145,8 @@ Owners can read the roster and search part-time accounts by name or email,
 including existing team members and pending invitees. Shared viewers cannot read
 account details or change the roster. Guest names save locally without account links.
 
-Workout builder rollout: apply `backend/supabase_lesson_plan_workouts.sql` after
-`backend/supabase_lesson_plan_curriculum.sql`, before deploying the workout-aware
+Workout builder rollout: apply `archive/backend/supabase_lesson_plan_workouts.sql` after
+`archive/backend/supabase_lesson_plan_curriculum.sql`, before deploying the workout-aware
 API and frontend. It extends the existing row validator to accept optional
 version 1 workout metadata with required warm-up, main-set and cool-down arrays,
 up to 100 sets total, and bounded whole-number distances and timing. Legacy
@@ -154,13 +154,13 @@ text rows and existing ownership policies remain compatible. The migration is
 transactional and safe to reapply.
 
 Multiple activity entries per lesson-plan row require
-`backend/supabase_lesson_plan_activities.sql` after the workout migration and
+`archive/backend/supabase_lesson_plan_activities.sql` after the workout migration and
 before deploying the updated API and frontend. It permits optional custom and
 library entries while keeping the combined activity text for existing plans and
 PDFs. The migration is safe to reapply.
 
 Equipment and tablet lesson-plan export require
-`backend/supabase_lesson_plan_equipment.sql` after the activities migration,
+`archive/backend/supabase_lesson_plan_equipment.sql` after the activities migration,
 before deploying the updated API/frontend. The migration accepts optional
 per-row equipment arrays (up to 50 distinct items, 100 characters each), retains
 older plans, and grants session editors read access for device exports without

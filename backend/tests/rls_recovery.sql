@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
-\ir ../supabase_recovery.sql
-\ir ../supabase_recovery.sql
+\ir ../../archive/backend/supabase_recovery.sql
+\ir ../../archive/backend/supabase_recovery.sql
 begin;
 set role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000007","role":"authenticated"}',true);

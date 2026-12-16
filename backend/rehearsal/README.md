@@ -28,7 +28,7 @@ seconds. Exit status is 0 only if every check passed and every negative control 
 ## What it builds
 
 1. **Old database** (`swimtest_old`): `backend/tests/schema/fixtures/legacy_00_auth_stub.sql` (roles
-   and an `auth` stub, a superset of `rls_bootstrap.sql`), then the legacy `backend/supabase_*.sql`
+   and an `auth` stub, a superset of `rls_bootstrap.sql`), then the legacy `archive/backend/supabase_*.sql`
    files in the order of `scripts/instructor-qa.sh` / `scripts/test-rls.sh` (tables, RLS, RPCs,
    instructor, lesson plans, session instructors, results, recovery, roster print), then
    `legacy_10_accounts.sql` (12 accounts and legacy profiles) and `legacy_20_work.sql` (a Team with

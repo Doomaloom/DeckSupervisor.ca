@@ -10,7 +10,7 @@ Under [D10 and D12](decisions.md#q7-identity-and-sign-in-policy), **anyone can r
 
 Under [D11](decisions.md#q6-database-strategy), only accounts and verified staff identity links carry into a [new schema](database.md). The proposal gives each retained account a fresh Instructor role. Elevated roles, assignments, tablet grants and operational records do not carry over. No migration or account changes are authorized.
 
-**Proposed implementation.** Have the server assign Instructor exactly once per provider and account ID, including when signup retries. Ignore role requests in [user-editable metadata](https://supabase.com/docs/guides/database/postgres/row-level-security). Keep schedule links independent of Team membership. The [profile schema](../../backend/supabase_tables.sql) makes email unique, but matching addresses alone cannot establish a staff link.
+**Proposed implementation.** Have the server assign Instructor exactly once per provider and account ID, including when signup retries. Ignore role requests in [user-editable metadata](https://supabase.com/docs/guides/database/postgres/row-level-security). Keep schedule links independent of Team membership. The [profile schema](../../archive/backend/supabase_tables.sql) makes email unique, but matching addresses alone cannot establish a staff link.
 
 **Test with synthetic accounts.** Repeat signup, confirm email and reset the password. Check for one Instructor role and no shared records at each step. Repeat with a retained former programmer. Their verified staff link should survive without restoring elevated access.
 
@@ -40,7 +40,7 @@ The [reset form](../../frontend/src/shared/pages/ResetPassword/ResetPassword.com
 
 Use [NIST SP 800-63B-4, section 3.1.1](https://pages.nist.gov/800-63-4/sp800-63b.html) as the baseline. Require 15 characters wherever a password alone can sign someone in. The eight-character minimum applies only when a second factor is always required. Support at least 64 characters, spaces, paste and password managers. Reject common, predictable and compromised passwords. Avoid mandatory character combinations and routine password changes. Require a change if there is evidence of compromise. Check [provider capabilities](https://supabase.com/docs/guides/auth/password-security) and test identical rules at registration and reset, including long Unicode passphrases.
 
-Keep the generic recovery reply, [server-selected redirect](../../backend/internal/services/auth/recovery.go), encrypted recovery cookie and [single-use grant](../../backend/supabase_recovery.sql). The grant lasts at most 15 minutes after verification. The original email link has its own provider lifetime.
+Keep the generic recovery reply, [server-selected redirect](../../backend/internal/services/auth/recovery.go), encrypted recovery cookie and [single-use grant](../../archive/backend/supabase_recovery.sql). The grant lasts at most 15 minutes after verification. The original email link has its own provider lifetime.
 
 - Recovery counters live in one Go process. Verify [provider rate limits](https://supabase.com/docs/guides/auth/rate-limits) behind the proxy and coordinate account throttling across instances. Check that several staff sharing one connection can still sign in.
 - The [reset page](../../frontend/src/shared/pages/ResetPassword/ResetPassword.logic.ts) removes the link secret after verification. Exclude it from logs, analytics and referrers. Test [consistent responses and timing](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html), concurrent submissions, expired links and a reset notification to the account owner.
@@ -56,7 +56,7 @@ Test all four roles without MFA enrolment. Verify that recovery preserves curren
 
 ## Who can work a shift
 
-Today [React](../../frontend/src/app/AuthContext.tsx) exposes both workflows to both account types. [Database policies](../../backend/supabase_instructor.sql) check session editing rights or active instructor links for class reads.
+Today [React](../../frontend/src/app/AuthContext.tsx) exposes both workflows to both account types. [Database policies](../../archive/backend/supabase_instructor.sql) check session editing rights or active instructor links for class reads.
 
 Under [D13 and D14](decisions.md#q2-permissions-and-coverage), a central administrator designates programmers. Programmers can mark part-time staff as supervisors. Programs can add roles as they grow. Camps may need a different structure.
 
@@ -66,4 +66,4 @@ Under [D15](decisions.md#q2-permissions-and-coverage), Swimming supervisor eligi
 
 Under [D9 and D25–D27](decisions.md#q2-permissions-and-coverage), only an accepted arrangement grants substitute access. Check it on every request, including exports and handoff claims. Enforce the covered role and interval from 30 minutes before to 30 minutes after the shift. Test a cancellation after the preparation window begins. Retain the review history.
 
-A [tablet code](../../backend/internal/http/handlers/device_shares.go) retrieves a package. It establishes no individual staff identity. [Results grants](../../backend/supabase_results_sync.sql) default to 12 hours for reads and 30 days for uploads. As documented in the sibling tablet project's `README.md` under “Shift login and logout” at `a202064`, logout retains local work. Queued uploads can retry at another instructor's login. On reassignment or offboarding, remove affected assignments, revoke related tablet grants and verify that each access path closes. Keep pending work attributed to its original assignment and require review if authorization has ended.
+A [tablet code](../../backend/internal/http/handlers/device_shares.go) retrieves a package. It establishes no individual staff identity. [Results grants](../../archive/backend/supabase_results_sync.sql) default to 12 hours for reads and 30 days for uploads. As documented in the sibling tablet project's `README.md` under “Shift login and logout” at `a202064`, logout retains local work. Queued uploads can retry at another instructor's login. On reassignment or offboarding, remove affected assignments, revoke related tablet grants and verify that each access path closes. Keep pending work attributed to its original assignment and require review if authorization has ended.

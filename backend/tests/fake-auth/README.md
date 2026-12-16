@@ -48,7 +48,7 @@ Missing `apikey`: 401 `{"message":"No API key found in request",…}`; wrong: 40
 
 ### Minimal PostgREST (synthetic, in memory)
 
-Needed only by the recovery flow (`backend/supabase_recovery.sql`): `POST /rest/v1/rpc/register_recovery_grant`, `POST /rest/v1/rpc/claim_recovery_grant`, `POST /rest/v1/rpc/finish_recovery_grant`, `GET /rest/v1/password_recovery_grants?id=eq.X&state=eq.pending`. They need a valid user token (else 401 `PGRST301`) and implement the one-use ledger (pending, claimed, used; owner only; 15 minute cap). The Go server stamps `p_expires` with wall time; the fake keeps only the lifetime and applies it on its virtual clock. Every other `/rest/v1/…` path is 404. Nothing else is served: no profile read happens in sign-up, sign-in, session or sign-out.
+Needed only by the recovery flow (`archive/backend/supabase_recovery.sql`): `POST /rest/v1/rpc/register_recovery_grant`, `POST /rest/v1/rpc/claim_recovery_grant`, `POST /rest/v1/rpc/finish_recovery_grant`, `GET /rest/v1/password_recovery_grants?id=eq.X&state=eq.pending`. They need a valid user token (else 401 `PGRST301`) and implement the one-use ledger (pending, claimed, used; owner only; 15 minute cap). The Go server stamps `p_expires` with wall time; the fake keeps only the lifetime and applies it on its virtual clock. Every other `/rest/v1/…` path is 404. Nothing else is served: no profile read happens in sign-up, sign-in, session or sign-out.
 
 ## Tokens and sessions
 

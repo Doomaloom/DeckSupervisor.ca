@@ -1,7 +1,7 @@
 # New Swimming schema: migrations
 
 The ordered history of the rebuilt schema (Milestone 5). It builds a separate, empty database
-beside the old one; the old `backend/supabase_*.sql` files are never edited and no old binary is
+beside the old one; the old `archive/backend/supabase_*.sql` files are never edited and no old binary is
 pointed at a database built from these files. Names, keys and rules come from
 `docs/swimming-rebuild/schema-contract.md`; this file only says how to build, test and extend.
 

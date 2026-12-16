@@ -15,9 +15,9 @@ insert into public.instructor_plans(session_id,class_id,week,updated_by,rows) va
  ('20000000-0000-0000-0000-000000000004','60000000-0000-0000-0000-000000000001','2026-10-05','00000000-0000-0000-0000-000000000007','[]');
 update public.schematics set data='{"assignmentIds":["50000000-0000-0000-0000-000000000001","50000000-0000-0000-0000-000000000002","50000000-0000-0000-0000-000000000003"],"codes":["A","",""],"instructors":["Alex","Alex","Legacy"]}' where session_id='20000000-0000-0000-0000-000000000004';
 commit;
-\ir ../supabase_session_instructors.sql
+\ir ../../archive/backend/supabase_session_instructors.sql
 create temporary table roster_snapshot as select to_jsonb(i) row from public.session_instructors i;
-\ir ../supabase_session_instructors.sql
+\ir ../../archive/backend/supabase_session_instructors.sql
 select pg_temp.assert_true(not exists((select row from roster_snapshot except select to_jsonb(i) from session_instructors i) union (select to_jsonb(i) from session_instructors i except select row from roster_snapshot)), 'roster migration repeat preserves all rows');
 begin;
 set role authenticated;

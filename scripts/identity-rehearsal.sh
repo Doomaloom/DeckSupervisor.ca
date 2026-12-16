@@ -5,7 +5,7 @@
 #
 # Starts two PostgreSQL instances of its own (initdb in a temp directory, trust auth,
 # listen_addresses='' so there is NO TCP listener, unix socket inside the temp directory):
-#   old instance: synthetic OLD database built from the legacy backend/supabase_*.sql files
+#   old instance: synthetic OLD database built from the legacy archive/backend/supabase_*.sql files
 #   new instance: two NEW databases built ONLY through scripts/db-build.sh (A: uninterrupted
 #                 import; B: abrupt stop, real kill -9, rerun)
 # then: import -> interrupted import -> rerun -> replay x2 -> assertions -> pause writes /
@@ -79,14 +79,14 @@ oldpsql -d postgres -c "create database swimtest_old" >/dev/null
 # build order follows scripts/instructor-qa.sh and scripts/test-rls.sh (tables, RLS, RPCs, instructor, plans, links, results, recovery)
 legacy_files=(
   "$fix/legacy_00_auth_stub.sql"
-  "$repo_root/backend/supabase_tables.sql" "$repo_root/backend/supabase_tables_update.sql"
-  "$repo_root/backend/supabase_rls.sql" "$repo_root/backend/supabase_invite_rpc.sql" "$repo_root/backend/supabase_rls_reset.sql"
-  "$repo_root/backend/supabase_instructor.sql" "$repo_root/backend/supabase_lesson_plans.sql"
-  "$repo_root/backend/supabase_lesson_plan_curriculum.sql" "$repo_root/backend/supabase_lesson_plan_workouts.sql"
-  "$repo_root/backend/supabase_session_instructors.sql" "$repo_root/backend/supabase_lesson_plan_activities.sql"
-  "$repo_root/backend/supabase_lesson_plan_equipment.sql" "$repo_root/backend/supabase_results_sync.sql"
-  "$repo_root/backend/supabase_results_outcomes.sql" "$repo_root/backend/supabase_recovery.sql"
-  "$repo_root/backend/supabase_roster_print_updates.sql"
+  "$repo_root/archive/backend/supabase_tables.sql" "$repo_root/archive/backend/supabase_tables_update.sql"
+  "$repo_root/archive/backend/supabase_rls.sql" "$repo_root/archive/backend/supabase_invite_rpc.sql" "$repo_root/archive/backend/supabase_rls_reset.sql"
+  "$repo_root/archive/backend/supabase_instructor.sql" "$repo_root/archive/backend/supabase_lesson_plans.sql"
+  "$repo_root/archive/backend/supabase_lesson_plan_curriculum.sql" "$repo_root/archive/backend/supabase_lesson_plan_workouts.sql"
+  "$repo_root/archive/backend/supabase_session_instructors.sql" "$repo_root/archive/backend/supabase_lesson_plan_activities.sql"
+  "$repo_root/archive/backend/supabase_lesson_plan_equipment.sql" "$repo_root/archive/backend/supabase_results_sync.sql"
+  "$repo_root/archive/backend/supabase_results_outcomes.sql" "$repo_root/archive/backend/supabase_recovery.sql"
+  "$repo_root/archive/backend/supabase_roster_print_updates.sql"
   "$fix/legacy_10_accounts.sql" "$fix/legacy_20_work.sql"
 )
 for f in "${legacy_files[@]}"; do

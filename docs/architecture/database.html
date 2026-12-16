@@ -44,7 +44,7 @@
 <tbody>
 <tr>
 <td data-label="Record">Account</td>
-<td data-label="Proposed treatment">Keep the Supabase Auth identity in place. <a href="../../backend/supabase_tables.sql"><code>profiles.id</code></a> references <code>auth.users.id</code>.</td>
+<td data-label="Proposed treatment">Keep the Supabase Auth identity in place. <a href="../../archive/backend/supabase_tables.sql"><code>profiles.id</code></a> references <code>auth.users.id</code>.</td>
 </tr>
 <tr>
 <td data-label="Record">Staff identity</td>
@@ -60,7 +60,7 @@
 </tr>
 </tbody>
 </table>
-</div><p><strong>Example.</strong> One login linked to three <a href="../../backend/supabase_session_instructors.sql">session instructor entries</a> can yield one verified staff link and zero class assignments. Check the optional <code>account_id</code> against the staff identity before accepting any match.</p>
+</div><p><strong>Example.</strong> One login linked to three <a href="../../archive/backend/supabase_session_instructors.sql">session instructor entries</a> can yield one verified staff link and zero class assignments. Check the optional <code>account_id</code> against the staff identity before accepting any match.</p>
 <h3 id="one-migration-history">One migration history<a class="anchor" href="#one-migration-history" aria-label="Link to One migration history">#</a></h3>
 <p>Use versioned <a href="https://supabase.com/docs/guides/deployment/database-migrations">PostgreSQL migrations</a> for application tables, indexes, functions, grants and row policies. The database owner orders the changes and reviews other workers' proposals. Keep historical SQL available to reproduce the reference system. Disable automatic creation of framework auth or session tables in the application schema. A clean environment should have a single command to build the new schema from an empty application database with local Supabase prerequisites.</p>
 <p>Check both a fresh install and an upgrade from the preceding migration. Replay the same synthetic identity import twice and verify stable counts. A conflicting link stays out of the approved mapping. Prove that old Team membership, tablet grants and sessions cannot authorize access in the new system.</p>
@@ -75,11 +75,11 @@
 </thead>
 <tbody>
 <tr>
-<td data-label="Current records"><a href="../../backend/supabase_tables_update.sql">Sessions</a> can have several location labels and no Team.</td>
+<td data-label="Current records"><a href="../../archive/backend/supabase_tables_update.sql">Sessions</a> can have several location labels and no Team.</td>
 <td data-label="What a redesign must account for">Distinguish pools within a centre from separate centres.</td>
 </tr>
 <tr>
-<td data-label="Current records"><a href="../../backend/supabase_session_instructors.sql">Session instructors</a> can lack accounts. <a href="../../backend/supabase_schema_reconcile.sql">Shares</a> identify a session, date and recipient.</td>
+<td data-label="Current records"><a href="../../archive/backend/supabase_session_instructors.sql">Session instructors</a> can lack accounts. <a href="../../archive/backend/supabase_schema_reconcile.sql">Shares</a> identify a session, date and recipient.</td>
 <td data-label="What a redesign must account for">A dated share alone cannot identify the original duty or lessons covered.</td>
 </tr>
 <tr>
@@ -180,7 +180,7 @@
 </tr>
 </tbody>
 </table>
-</div><p>The <a href="../../backend/supabase_session_instructors.sql">current instructor projection</a> copies names into assignments, sessions and schematics. Store layout coordinates with instructor IDs and look up names for display.</p>
+</div><p>The <a href="../../archive/backend/supabase_session_instructors.sql">current instructor projection</a> copies names into assignments, sessions and schematics. Store layout coordinates with instructor IDs and look up names for display.</p>
 <p>Cedar Swimming and Birch Camps together must deny Cedar Camps. Check the pairing in API authorization, database row policies and totals. Review scope for each new program.</p>
 <h2 id="coverage-that-can-be-reviewed-later">Coverage that can be reviewed later<a class="anchor" href="#coverage-that-can-be-reviewed-later" aria-label="Link to Coverage that can be reviewed later">#</a></h2>
 <p>Under <a href="decisions.html#q2-permissions-and-coverage">D9</a>, the absent supervisor or instructor arranges their own replacement. Link the original duty to a different eligible substitute account, the covered interval and any covered meetings. An instructor with a direct class link can arrange their own coverage without a Team or a separate employee record. Keep the named account distinct from any staff directory entry. For supervisor coverage require a current Swimming designation. Allow citywide substitutes. Check the arranger holds the duty and prevent overlapping replacements for the same work.</p>
@@ -194,7 +194,7 @@
 <p>Save one nonnegative card count per session and session instructor, with author and revision for audit. Check revision and assignment completeness before replacing totals atomically. A confirmed empty set clears only that session. Test that seven and five still total twelve after a change of author.</p>
 <h2 id="participant-identity-and-results-after-launch">Participant identity and Results after launch<a class="anchor" href="#participant-identity-and-results-after-launch" aria-label="Link to Participant identity and Results after launch">#</a></h2>
 <p>Use opaque enrolment IDs scoped to class and session for groups, level edits and marks. Exclude participant names and contacts. Protect matching hashes. Under <a href="privacy.html#boundaries-for-an-explicit-handoff">D8</a>, authorized programmers get schedules and totals immediately on another device. Names require local reimport or explicit handoff.</p>
-<p>For sessions created after launch, use the <a href="../results-sync-contract.md">Results contract</a> to keep dataset, course, source, class and enrolment IDs stable across reimports. Preserve inactive enrolments and corrected aliases. Keep revision history, deletions, conflict decisions and unique operation receipts per session so retries apply once. Check new <a href="../../backend/internal/http/handlers/results_sharing.go">tablet grants</a> against expiry, revocation and current assignments. Keep <a href="../../backend/supabase_results_outcomes.sql">website outcomes</a> out of tablet responses.</p>
+<p>For sessions created after launch, use the <a href="../results-sync-contract.md">Results contract</a> to keep dataset, course, source, class and enrolment IDs stable across reimports. Preserve inactive enrolments and corrected aliases. Keep revision history, deletions, conflict decisions and unique operation receipts per session so retries apply once. Check new <a href="../../backend/internal/http/handlers/results_sharing.go">tablet grants</a> against expiry, revocation and current assignments. Keep <a href="../../archive/backend/supabase_results_outcomes.sql">website outcomes</a> out of tablet responses.</p>
 <h3 id="short-lived-customer-data">Short-lived customer data<a class="anchor" href="#short-lived-customer-data" aria-label="Link to Short-lived customer data">#</a></h3>
 <p>Keep recovery key records separate from roster content and from <a href="privacy.html#proposed-lifecycle-for-a-shift">pending edits</a>. A transfer needs a random reference, sender and recipient accounts, the exact work and field scope, permission references, creation and expiry times, claim or revocation time and a reference to protected temporary content. Keep names and payloads out of permanent audit history. Constrain expiry to at most 15 minutes from creation. A conditional claim must require an unused, unrevoked, unexpired transfer and valid permissions in the same transaction. Serialize cancellation, access changes and claims. Test two simultaneous claims and expiry even with cleanup paused.</p>
 <h2 id="rehearse-the-transition">Rehearse the transition<a class="anchor" href="#rehearse-the-transition" aria-label="Link to Rehearse the transition">#</a></h2>

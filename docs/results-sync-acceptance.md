@@ -8,7 +8,7 @@ login on the tablet.
 
 1. Back up the database and apply the existing instructor, lesson-plan and
    session-instructor migrations required by the current application. Apply
-   `backend/supabase_results_sync.sql` afterwards. This additive migration can be
+   `archive/backend/supabase_results_sync.sql` afterwards. This additive migration can be
    reapplied; new result tables use RLS with writes restricted to scoped RPCs.
 2. Configure the backend's existing `SUPABASE_SERVICE_ROLE_KEY` (or supported
    service-key setting). Only server-side device-capability RPCs use it. No service
@@ -216,7 +216,7 @@ objective. Release gates at the end of this document remain open.
 ### Hosted migration, November 16, 2026
 
 At the owner's instruction, and without a prior backup by their choice,
-`backend/supabase_results_sync.sql` was applied to the hosted Supabase project
+`archive/backend/supabase_results_sync.sql` was applied to the hosted Supabase project
 (Decksupervisor.ca). The prerequisite instructor, lesson-plan, session-instructor
 and equipment objects were already present, so nothing else was applied.
 

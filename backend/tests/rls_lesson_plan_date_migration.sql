@@ -8,8 +8,8 @@ insert into public.instructor_classes(id,session_id,assignment_id,code,level,sta
 ('69900000-0000-0000-0000-000000000001','29900000-0000-0000-0000-000000000001','59900000-0000-0000-0000-000000000001','MIGRATION','Splash 1','09:00','09:30');
 insert into public.instructor_plans(session_id,class_id,week,rows,updated_by) values
 ('29900000-0000-0000-0000-000000000001','69900000-0000-0000-0000-000000000001','2026-10-05','[{"skill":"Float","activity":"Preserved","location":"Shallow end","duration":5}]','00000000-0000-0000-0000-000000000007');
-\ir ../supabase_lesson_plans.sql
-\ir ../supabase_lesson_plans.sql
+\ir ../../archive/backend/supabase_lesson_plans.sql
+\ir ../../archive/backend/supabase_lesson_plans.sql
 select pg_temp.assert_true((select count(*)=1 and min(week)='2026-10-06'::date and min(rows->0->>'activity')='Preserved'
  from public.instructor_plans where class_id='69900000-0000-0000-0000-000000000001'),'existing Monday plan moved to Tuesday and preserved on reapply');
 set role authenticated;

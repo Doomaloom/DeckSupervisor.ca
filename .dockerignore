@@ -9,3 +9,5 @@ backend/.DS_Store
 **/.DS_Store
 *.csv
 htmlsample.html
+
+/archive/

@@ -5,7 +5,7 @@ import {NEXT_LEVEL} from './levelProgression';
  * passes the level although some skills are not complete (`pass`) and/or recommends a next level (`nextLevel`, a curriculum level id).
  * `hideResult` leaves the result, the next level and the highlights off that swimmer's completed attendance sheet (report cards ignore it).
  * They change only the level result and the recommendation, never a skill box. Clearing all deletes the record (a tombstone).
- * The server never sends them to tablets (backend/supabase_results_outcomes.sql).
+ * The server never sends them to tablets (archive/backend/supabase_results_outcomes.sql).
  */
 export type Outcome={pass?:boolean;nextLevel?:string;hideResult?:boolean};
 

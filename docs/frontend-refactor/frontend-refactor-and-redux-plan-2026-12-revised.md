@@ -188,7 +188,7 @@ node scripts/test-activity-library-browser.mjs ../tmp/activity
 node scripts/test-device-export.mjs
 ```
 
-Capture the tree before and after generation. Require no generated changes anywhere, including `backend/internal/curriculum/levels.json`, `backend/supabase_lesson_plan_curriculum.sql` and the completed print map. Preserve both catalog versions and lesson aliases. Run the generator in a clean copy of the candidate commit so intentional moves are already present.
+Capture the tree before and after generation. Require no generated changes anywhere, including `backend/internal/curriculum/levels.json`, `archive/backend/supabase_lesson_plan_curriculum.sql` and the completed print map. Preserve both catalog versions and lesson aliases. Run the generator in a clean copy of the candidate commit so intentional moves are already present.
 
 The attendance runner writes `tmp/pdf-parity/html-current` under the repository root. The default attendance command also runs the historical comparison and may exit nonzero. Capture its status separately, verify the complete fixture list and report the actual differences against D34. Run the remaining checks independently. After rendering, use the following from that root with `BASELINE` pointing to the saved reference directory containing `html-current/` and `lesson-plans/`. Ensure Poppler and ImageMagick are present. Compare all fixtures, including manually captured representative report-card output.
 

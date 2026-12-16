@@ -29,7 +29,7 @@ Under [D21](decisions.md#q7-identity-and-sign-in-policy), each of these actions 
 
 **Example.** Jo has no Team. A deck supervisor links Jo to two classes in the schedule. Jo can use those classes even after declining a Team invitation. If the supervisor unlinks Jo, access through that link ends. Jo retains the account, personal work and unrelated assignments.
 
-This preserves the distinction between [Manage Session](../../frontend/src/features/decksupervisor/session-management/hooks/useManageSessionForm.ts), the [independent instructor search](../../backend/supabase_instructor.sql#L81-L97) and [Team invitations](../../backend/supabase_invite_rpc.sql). Use targeted account lookup for linking or inviting. A public account does not automatically appear in the citywide part-time directory.
+This preserves the distinction between [Manage Session](../../frontend/src/features/decksupervisor/session-management/hooks/useManageSessionForm.ts), the [independent instructor search](../../archive/backend/supabase_instructor.sql#L81-L97) and [Team invitations](../../archive/backend/supabase_invite_rpc.sql). Use targeted account lookup for linking or inviting. A public account does not automatically appear in the citywide part-time directory.
 
 **Revocation under D22.** Record which programmer designated a supervisor and the management assignment used. That programmer may revoke the designation only while still responsible. A central admin may revoke it even after the original programmer leaves. Other programmers can end assignments they control. A citywide revocation ends affected supervisor access, flags upcoming shifts for replacement and preserves the history, instructor duties and Teams.
 
@@ -69,7 +69,7 @@ The current [Team workflow](../workflows.md) groups members and available locati
 
 Coverage today applies to a session for a Toronto calendar date. The [coverage picker](../../frontend/src/features/decksupervisor/Team/Team.logic.ts) lists teammates, though the database share rule does not require team membership. A recipient can contribute notes and reports. A separate option permits roster level edits. The schematic stays read-only.
 
-Current [database rules](../../backend/supabase_rls_reset.sql) let all signed-in users read request assignments and all full-time users change them. The proposed design would check the assignment's centre and program as well.
+Current [database rules](../../archive/backend/supabase_rls_reset.sql) let all signed-in users read request assignments and all full-time users change them. The proposed design would check the assignment's centre and program as well.
 
 ## What a returning employee sees
 

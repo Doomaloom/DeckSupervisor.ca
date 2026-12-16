@@ -101,7 +101,7 @@ Plans refresh through renewed sharing/login.
 
 Website:
 
-- `backend/supabase_results_sync.sql`: additive/repeatable schema, scoped RPCs,
+- `archive/backend/supabase_results_sync.sql`: additive/repeatable schema, scoped RPCs,
   identity registry, grant hashes, revisions, conflict handling, timing validation.
 - `backend/internal/http/handlers/results_sync.go`: results HTTP interfaces.
 - `backend/tests/rls_results_sync.sql`: authorization, privacy, idempotency,
@@ -236,7 +236,7 @@ test a different tablet checkout.
 ## Migration and compatibility
 
 Apply the existing instructor/lesson-plan/session-instructor migrations first,
-then `backend/supabase_results_sync.sql`. Deploy compatible API/frontend, then
+then `archive/backend/supabase_results_sync.sql`. Deploy compatible API/frontend, then
 tablet. The SQL migration is additive and repeatable; tests ran on disposable
 databases only. Backend service credentials stay server-side. Existing import-only
 clients and full manual exports remain supported. See the contract for payloads,

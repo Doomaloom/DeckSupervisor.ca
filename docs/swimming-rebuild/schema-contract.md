@@ -8,7 +8,7 @@ All examples are synthetic: `example.test` emails, 555-01xx phones, zero-padded 
 
 **Where the new schema lives (Q1, accepted).** A separate local PostgreSQL database (not the old one), objects in schema `public`, helper objects in schema `app_private`, plus the `auth` stub of section 2. Old and new never share a database and no old binary is pointed at the new one (H:171). There is no expand/contract, no dual-write and no copy of old rows: only account identity and verified staff links are carried (D11, DB:5-24). Hosted placement (new project or schema) is a rollout decision and is not verified here.
 
-**One ordered history (D19, DB:22).** Files are `backend/migrations/NNNN_name.sql`, applied in ascending order by `scripts/db-build.sh` (M5-1), which records each file in `app_private.schema_migrations`. A clean database is built in one command; an upgrade test applies the first K files, inserts synthetic rows and applies the rest. Old SQL under `backend/supabase_*.sql` is never edited. Files are idempotent only where stated; the default is "run once, in order, in one transaction".
+**One ordered history (D19, DB:22).** Files are `backend/migrations/NNNN_name.sql`, applied in ascending order by `scripts/db-build.sh` (M5-1), which records each file in `app_private.schema_migrations`. A clean database is built in one command; an upgrade test applies the first K files, inserts synthetic rows and applies the rest. Old SQL under `archive/backend/supabase_*.sql` is never edited. Files are idempotent only where stated; the default is "run once, in order, in one transaction".
 
 **Number blocks (coordinator decision).** Each block belongs to one worker; no two workers write the same file or the same number.
 
@@ -27,7 +27,7 @@ Rules for the blocks:
 2. A block never alters a table that another block created (no `alter table` on foreign tables, except adding its own trigger or its own policy-free index named in this contract). Columns that a later block needs from an earlier table are already in this contract.
 3. Every table in a block is created with row level security enabled in the same migration that creates it; policies and grants for it are written by the same block (suggested file numbers below). The policy seal block only audits and revokes.
 4. Foreign keys point only to the same or an earlier block (checked, section 4). No cycle exists (proof, section 4).
-5. Table owner is the migration role; `SECURITY DEFINER` functions use `set search_path = ''` and schema-qualified names, as `backend/supabase_rls_reset.sql` does.
+5. Table owner is the migration role; `SECURITY DEFINER` functions use `set search_path = ''` and schema-qualified names, as `archive/backend/supabase_rls_reset.sql` does.
 
 Suggested file split inside each block (the owner may merge or split; numbers stay inside the block):
 
@@ -48,7 +48,7 @@ Suggested file split inside each block (the owner may merge or split; numbers st
 - Text domains: `public.label_text` (max 200 characters), `public.note_text` (max 2000), `public.sha256_hex` (64 lowercase hex). JSON columns have explicit size bounds in their definition. Every free-text column is bounded (replaces WL:152 "no limits").
 - Revision columns are `integer not null default 1`, bumped by the RPC that changes the row; RPCs that take `p_expected_revision` refuse stale values.
 - Soft delete policy: accounts are disabled (`auth.users.banned_until`), never deleted. Sessions are archived (`archived_at`), duties and shifts are cancelled (`cancelled_at`), links and appointments are retired or revoked (`retired_at`, `revoked_at`), schedule entries are deactivated (`active=false`). Hard `DELETE` is allowed only for: Team memberships and pending invitations, custom group members, draft rows, level edits, and the short-lived data of section 9. Foreign keys that carry history are `on delete restrict`; pure children use `cascade`; optional authorship uses `set null`.
-- Row policies use `(select auth.uid())` form and call `app_private` predicates, as `backend/supabase_rls_reset.sql` does.
+- Row policies use `(select auth.uid())` form and call `app_private` predicates, as `archive/backend/supabase_rls_reset.sql` does.
 - Tenancy keys are `program_id`, `centre_id`, `family_id`, `session_id`, `class_id`, and the account.
 
 ## 2. Roles, schemas and the `auth` stub surface the tests rely on
@@ -353,7 +353,7 @@ Key/value constants the clients read (schema epoch, sealed marker).
 
 Role catalogue with stable codes (DB:40).
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D12, D13, D14. **Replaces:** `profiles.account_type` check (`backend/supabase_tables.sql:7`).
+- **Block:** M5-1 (0001-0099). **Decisions:** D12, D13, D14. **Replaces:** `profiles.account_type` check (`archive/backend/supabase_tables.sql:7`).
 - **Build level:** 0.
 
 | Column | Definition |
@@ -411,7 +411,7 @@ Constraints:
 
 A recreation centre. Owns its time zone (D25).
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D25, Q14. **Replaces:** Hard-coded zone in policies (`backend/supabase_rls_reset.sql:124,141`).
+- **Block:** M5-1 (0001-0099). **Decisions:** D25, Q14. **Replaces:** Hard-coded zone in policies (`archive/backend/supabase_rls_reset.sql:124,141`).
 - **Build level:** 0.
 
 | Column | Definition |
@@ -439,7 +439,7 @@ Triggers on this table:
 
 Rooms and pools belong to a centre (DB:69).
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D3. **Replaces:** `sessions.location` / `source_locations` labels (`backend/supabase_tables_update.sql:7-30`).
+- **Block:** M5-1 (0001-0099). **Decisions:** D3. **Replaces:** `sessions.location` / `source_locations` labels (`archive/backend/supabase_tables_update.sql:7-30`).
 - **Build level:** 1.
 
 | Column | Definition |
@@ -508,7 +508,7 @@ Indexes:
 
 One row per account. Created only by the signup trigger or the importer helper, never by a client.
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D10, D12, D19. **Replaces:** `profiles` (`backend/supabase_tables.sql:3-10`): `account_type` and `location` removed, `preferred_location` added; guard replaces `app_private.guard_profile_account_type` (`backend/supabase_rls_reset.sql:198`).
+- **Block:** M5-1 (0001-0099). **Decisions:** D10, D12, D19. **Replaces:** `profiles` (`archive/backend/supabase_tables.sql:3-10`): `account_type` and `location` removed, `preferred_location` added; guard replaces `app_private.guard_profile_account_type` (`archive/backend/supabase_rls_reset.sql:198`).
 - **Build level:** 0.
 
 | Column | Definition |
@@ -617,7 +617,7 @@ Triggers on this table:
 
 Verified link between one account and one staff record (DB:65).
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D11, Q3. **Replaces:** new (the old schema has no verified link: `backend/supabase_instructor.sql:110` guard only checked account_type).
+- **Block:** M5-1 (0001-0099). **Decisions:** D11, Q3. **Replaces:** new (the old schema has no verified link: `archive/backend/supabase_instructor.sql:110` guard only checked account_type).
 - **Build level:** 1.
 
 | Column | Definition |
@@ -895,7 +895,7 @@ Triggers on this table:
 
 A Team: convenience grouping only. Never authorizes (D21, STAFF:163).
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D21, D24. **Replaces:** `teams` (`backend/supabase_tables.sql:12-17`); `owner_id` renamed, `available_locations` moved to team_centres.
+- **Block:** M5-1 (0001-0099). **Decisions:** D21, D24. **Replaces:** `teams` (`archive/backend/supabase_tables.sql:12-17`); `owner_id` renamed, `available_locations` moved to team_centres.
 - **Build level:** 1.
 
 | Column | Definition |
@@ -920,7 +920,7 @@ Constraints:
 
 Centres a Team lists as its places (replaces teams.available_locations text[]).
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D21. **Replaces:** `teams.available_locations` (`backend/supabase_tables_update.sql:4-5`).
+- **Block:** M5-1 (0001-0099). **Decisions:** D21. **Replaces:** `teams.available_locations` (`archive/backend/supabase_tables_update.sql:4-5`).
 - **Build level:** 2.
 
 | Column | Definition |
@@ -940,7 +940,7 @@ Constraints:
 
 Accepted membership.
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D21. **Replaces:** `team_members` (`backend/supabase_tables.sql:19-25`).
+- **Block:** M5-1 (0001-0099). **Decisions:** D21. **Replaces:** `team_members` (`archive/backend/supabase_tables.sql:19-25`).
 - **Build level:** 2.
 
 | Column | Definition |
@@ -962,7 +962,7 @@ Constraints:
 
 Invitation from a Team owner to an account.
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D21. **Replaces:** `team_invites` (`backend/supabase_tables.sql:27-34`).
+- **Block:** M5-1 (0001-0099). **Decisions:** D21. **Replaces:** `team_invites` (`archive/backend/supabase_tables.sql:27-34`).
 - **Build level:** 2.
 
 | Column | Definition |
@@ -987,7 +987,7 @@ Constraints:
 
 One-use recovery grant, unchanged (AUTH:43).
 
-- **Block:** M5-1 (0001-0099). **Decisions:** D10, AUTH:43. **Replaces:** `password_recovery_grants` (`backend/supabase_recovery.sql:3-6`): identical shape.
+- **Block:** M5-1 (0001-0099). **Decisions:** D10, AUTH:43. **Replaces:** `password_recovery_grants` (`archive/backend/supabase_recovery.sql:3-6`): identical shape.
 - **Build level:** 0.
 
 | Column | Definition |
@@ -1044,7 +1044,7 @@ Test-only clock shift read by app_private.clock(). Single row, 0 outside tests.
 
 A term schedule with a centre, a program, optional Team (DB:69).
 
-- **Block:** M5-3 (0100-0199). **Decisions:** D1, D15, D24. **Replaces:** `sessions` (`backend/supabase_schema_reconcile.sql:19-33`, `supabase_tables_update.sql:7-24`): `instructors jsonb`, `location`, `source_locations`, `session_day` text, `session_*_time24` text replaced; team_id optional.
+- **Block:** M5-3 (0100-0199). **Decisions:** D1, D15, D24. **Replaces:** `sessions` (`archive/backend/supabase_schema_reconcile.sql:19-33`, `supabase_tables_update.sql:7-24`): `instructors jsonb`, `location`, `source_locations`, `session_day` text, `session_*_time24` text replaced; team_id optional.
 - **Build level:** 5.
 
 | Column | Definition |
@@ -1095,7 +1095,7 @@ Triggers on this table:
 
 Stable schedule entry with an optional direct account link (DB:70). Replaces `sessions.instructors` and `instructor_assignments`.
 
-- **Block:** M5-3 (0100-0199). **Decisions:** D21, D24, D27. **Replaces:** `session_instructors` (`backend/supabase_session_instructors.sql:3-7`) and `instructor_assignments` (`supabase_instructor.sql:3-6`).
+- **Block:** M5-3 (0100-0199). **Decisions:** D21, D24, D27. **Replaces:** `session_instructors` (`archive/backend/supabase_session_instructors.sql:3-7`) and `instructor_assignments` (`supabase_instructor.sql:3-6`).
 - **Build level:** 6.
 
 | Column | Definition |
@@ -1122,7 +1122,7 @@ Indexes:
 
 Triggers on this table:
 
-- session_instructors_link_guard (before insert or update of account_id): target must have a usable account with confirmed email; no part-time requirement (replaces `backend/supabase_session_instructors.sql:136` check); caller must be the responsible supervisor or an overseeing programmer
+- session_instructors_link_guard (before insert or update of account_id): target must have a usable account with confirmed email; no part-time requirement (replaces `archive/backend/supabase_session_instructors.sql:136` check); caller must be the responsible supervisor or an overseeing programmer
 
 - **Tenancy:** session_id.
 - **Access:** Select: responsible supervisor, overseeing programmer; the linked account (own row). Insert/update/delete: only `replace_session_instructors`, `link_session_instructor`, `unlink_session_instructor` by the responsible supervisor or an overseeing programmer. Linking needs no Team and no staff record.
@@ -1133,7 +1133,7 @@ Triggers on this table:
 
 A recurring class in a session. Pool belongs to the session's centre.
 
-- **Block:** M5-3 (0100-0199). **Decisions:** D21, D24. **Replaces:** `instructor_classes` (`backend/supabase_instructor.sql:8-14`).
+- **Block:** M5-3 (0100-0199). **Decisions:** D21, D24. **Replaces:** `instructor_classes` (`archive/backend/supabase_instructor.sql:8-14`).
 - **Build level:** 7.
 
 | Column | Definition |
@@ -1277,7 +1277,7 @@ Indexes:
 
 An offer to cover a duty (DB:80-86). Versioned, conditional, never deleted.
 
-- **Block:** M5-3 (0100-0199). **Decisions:** D9, D25, D26, D27, Q11, Q15. **Replaces:** `session_shares` (`backend/supabase_tables_update.sql:68-81`, retired, not migrated: DB:33).
+- **Block:** M5-3 (0100-0199). **Decisions:** D9, D25, D26, D27, Q11, Q15. **Replaces:** `session_shares` (`archive/backend/supabase_tables_update.sql:68-81`, retired, not migrated: DB:33).
 - **Build level:** 8.
 
 | Column | Definition |
@@ -1379,7 +1379,7 @@ Triggers on this table:
 
 Layout of classes, spaces and instructors. Stores instructor IDs, never names (DB:74).
 
-- **Block:** M5-3 (0100-0199). **Decisions:** D2, DB:74. **Replaces:** `schematics` (`backend/supabase_schema_reconcile.sql:82-88`); adds revision (WL:160: no version check today).
+- **Block:** M5-3 (0100-0199). **Decisions:** D2, DB:74. **Replaces:** `schematics` (`archive/backend/supabase_schema_reconcile.sql:82-88`); adds revision (WL:160: no version check today).
 - **Build level:** 6.
 
 | Column | Definition |
@@ -1404,7 +1404,7 @@ Triggers on this table:
 
 Which instructor an event was requested for, scoped by program and centre (BE:57, STAFF:210).
 
-- **Block:** M5-3 (0100-0199). **Decisions:** D3, D7. **Replaces:** `request_assignments` (`backend/supabase_tables.sql:60-68`, policy `backend/supabase_rls_reset.sql:409-417`: all signed-in read).
+- **Block:** M5-3 (0100-0199). **Decisions:** D3, D7. **Replaces:** `request_assignments` (`archive/backend/supabase_tables.sql:60-68`, policy `archive/backend/supabase_rls_reset.sql:409-417`: all signed-in read).
 - **Build level:** 1.
 
 | Column | Definition |
@@ -1432,7 +1432,7 @@ Constraints:
 
 Weekly lesson plan rows for a class. Works with no Team (D24).
 
-- **Block:** M5-3 (0100-0199). **Decisions:** D24, D21. **Replaces:** `instructor_plans` (`backend/supabase_lesson_plans.sql:2-8`).
+- **Block:** M5-3 (0100-0199). **Decisions:** D24, D21. **Replaces:** `instructor_plans` (`archive/backend/supabase_lesson_plans.sql:2-8`).
 - **Build level:** 8.
 
 | Column | Definition |
@@ -1452,7 +1452,7 @@ Constraints:
 
 Triggers on this table:
 
-- lesson_plans_valid (before insert or update): port of `validate_instructor_plan` (`backend/supabase_lesson_plans.sql:46`) and workout validation (`supabase_lesson_plan_workouts.sql`); week must be an `instructor_weeks` date of the session
+- lesson_plans_valid (before insert or update): port of `validate_instructor_plan` (`archive/backend/supabase_lesson_plans.sql:46`) and workout validation (`supabase_lesson_plan_workouts.sql`); week must be an `instructor_weeks` date of the session
 
 - **Tenancy:** class_id.
 - **Access:** Select/insert/update: account with `can_open_class` (own link, or instructor coverage in window) via `save_lesson_plan(class, week, rows, expected_revision)`. Select only: responsible supervisor. Delete: nobody. Unlinking ends access immediately; plans stay with the class.
@@ -1466,7 +1466,7 @@ Triggers on this table:
 
 Versioned curriculum per program (DB:90).
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D4, D16. **Replaces:** `result_curriculum.version` (`backend/supabase_results_sync.sql:12`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D4, D16. **Replaces:** `result_curriculum.version` (`archive/backend/supabase_results_sync.sql:12`).
 - **Build level:** 1.
 
 | Column | Definition |
@@ -1491,7 +1491,7 @@ Constraints:
 
 Skill criteria by curriculum version.
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D4. **Replaces:** `result_curriculum` (`backend/supabase_results_sync.sql:12`); rows re-seeded from `backend/migrations-pending/20261124093431_result_curriculum_reportcards.sql` generator output.
+- **Block:** M5-4 (0200-0299). **Decisions:** D4. **Replaces:** `result_curriculum` (`archive/backend/supabase_results_sync.sql:12`); rows re-seeded from `backend/migrations-pending/20261124093431_result_curriculum_reportcards.sql` generator output.
 - **Build level:** 2.
 
 | Column | Definition |
@@ -1561,7 +1561,7 @@ Constraints:
 
 A session report template for one program and exactly one centre or family (D32). Survives author departure.
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D4, D32. **Replaces:** `session_reports` fixed form (`backend/supabase_schema_reconcile.sql:154-161`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D4, D32. **Replaces:** `session_reports` fixed form (`archive/backend/supabase_schema_reconcile.sql:154-161`).
 - **Build level:** 1.
 
 | Column | Definition |
@@ -1641,7 +1641,7 @@ Triggers on this table:
 
 A completed report bound to its session, author and exact template version.
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D4, D32, PRIV:28. **Replaces:** `session_reports` (`backend/supabase_schema_reconcile.sql:154`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D4, D32, PRIV:28. **Replaces:** `session_reports` (`archive/backend/supabase_schema_reconcile.sql:154`).
 - **Build level:** 6.
 
 | Column | Definition |
@@ -1695,7 +1695,7 @@ Per-session revision guard for the report-card totals (replace atomically).
 
 One non-negative card count per session and session instructor (DB:96, BE:83-94). Seven plus five equals twelve.
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D11, D32. **Replaces:** `report_cards` (`backend/supabase_tables.sql:48-58`; unique index omits session id, `supabase_tables.sql:65-70`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D11, D32. **Replaces:** `report_cards` (`archive/backend/supabase_tables.sql:48-58`; unique index omits session id, `supabase_tables.sql:65-70`).
 - **Build level:** 7.
 
 | Column | Definition |
@@ -1721,7 +1721,7 @@ Constraints:
 
 Opaque enrolment IDs scoped to a class and session (DB:100). No names, no contacts.
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D5, D8, D27. **Replaces:** `result_enrollments.enrollment_id` and name hashes (`backend/supabase_schema_reconcile.sql:214-222`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D5, D8, D27. **Replaces:** `result_enrollments.enrollment_id` and name hashes (`archive/backend/supabase_schema_reconcile.sql:214-222`).
 - **Build level:** 8.
 
 | Column | Definition |
@@ -1748,7 +1748,7 @@ Constraints:
 
 Match keys that let a reimport resolve to the same enrolment. Sensitive: treat as personal data (PRIV:26).
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D5, D8. **Replaces:** `result_aliases` (`backend/supabase_results_sync.sql:6`) and `student_name_hash` (unsalted SHA-256 of names, WL:159).
+- **Block:** M5-4 (0200-0299). **Decisions:** D5, D8. **Replaces:** `result_aliases` (`archive/backend/supabase_results_sync.sql:6`) and `student_name_hash` (unsalted SHA-256 of names, WL:159).
 - **Build level:** 9.
 
 | Column | Definition |
@@ -1772,7 +1772,7 @@ Constraints:
 
 A custom group built from fresh imports, keyed by enrolment IDs.
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D7, D27. **Replaces:** `custom_rosters` (`backend/supabase_tables.sql:36-46`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D7, D27. **Replaces:** `custom_rosters` (`archive/backend/supabase_tables.sql:36-46`).
 - **Build level:** 7.
 
 | Column | Definition |
@@ -1847,7 +1847,7 @@ Constraints:
 
 Level override for a whole class.
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D27. **Replaces:** `roster_level_edits` (`backend/supabase_schema_reconcile.sql:201-210`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D27. **Replaces:** `roster_level_edits` (`archive/backend/supabase_schema_reconcile.sql:201-210`).
 - **Build level:** 8.
 
 | Column | Definition |
@@ -1870,7 +1870,7 @@ Constraints:
 
 Level override for one enrolment.
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D5, D27. **Replaces:** `roster_student_level_edits` keyed by `student_name_hash` (`backend/supabase_schema_reconcile.sql:214`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D5, D27. **Replaces:** `roster_student_level_edits` keyed by `student_name_hash` (`archive/backend/supabase_schema_reconcile.sql:214`).
 - **Build level:** 9.
 
 | Column | Definition |
@@ -1897,7 +1897,7 @@ Constraints:
 
 Last accepted roster change indicator per class (computed in the browser).
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D5, D7. **Replaces:** `roster_class_hashes` (`backend/supabase_roster_print_updates.sql:4-10`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D5, D7. **Replaces:** `roster_class_hashes` (`archive/backend/supabase_roster_print_updates.sql:4-10`).
 - **Build level:** 8.
 
 | Column | Definition |
@@ -1922,7 +1922,7 @@ Constraints:
 
 Pending print update for a class (revision lets 'confirm rev 2 leaves rev 3 queued').
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D5. **Replaces:** `roster_print_updates` (`backend/supabase_roster_print_updates.sql:12-19`).
+- **Block:** M5-4 (0200-0299). **Decisions:** D5. **Replaces:** `roster_print_updates` (`archive/backend/supabase_roster_print_updates.sql:12-19`).
 - **Build level:** 9.
 
 | Column | Definition |
@@ -1940,7 +1940,7 @@ Pending print update for a class (revision lets 'confirm rev 2 leaves rev 3 queu
 
 Staff notes about a session. Staff reference replaces free-text employee names.
 
-- **Block:** M5-4 (0200-0299). **Decisions:** D5, D27. **Replaces:** `session_notes` (`backend/supabase_schema_reconcile.sql:141-149`); `employee_name` text replaced by subject_staff_id.
+- **Block:** M5-4 (0200-0299). **Decisions:** D5, D27. **Replaces:** `session_notes` (`archive/backend/supabase_schema_reconcile.sql:141-149`); `employee_name` text replaced by subject_staff_id.
 - **Build level:** 6.
 
 | Column | Definition |
@@ -1971,7 +1971,7 @@ Indexes:
 
 Dataset identity for a session (tablet contract).
 
-- **Block:** M5-5 (0300-0399). **Decisions:** D8, D11. **Replaces:** `result_datasets` (`backend/supabase_results_sync.sql:3`).
+- **Block:** M5-5 (0300-0399). **Decisions:** D8, D11. **Replaces:** `result_datasets` (`archive/backend/supabase_results_sync.sql:3`).
 - **Build level:** 6.
 
 | Column | Definition |
@@ -1987,7 +1987,7 @@ Dataset identity for a session (tablet contract).
 
 Course (class) identity in the results registry.
 
-- **Block:** M5-5 (0300-0399). **Decisions:** D8. **Replaces:** `result_courses` (`backend/supabase_results_sync.sql:4`): class_id now points to `classes`, instructor_id to `session_instructors`.
+- **Block:** M5-5 (0300-0399). **Decisions:** D8. **Replaces:** `result_courses` (`archive/backend/supabase_results_sync.sql:4`): class_id now points to `classes`, instructor_id to `session_instructors`.
 - **Build level:** 8.
 
 | Column | Definition |
@@ -2013,7 +2013,7 @@ Constraints:
 
 Enrolment per course with its source id (tablet contract field enrollmentId).
 
-- **Block:** M5-5 (0300-0399). **Decisions:** D8, DB:102. **Replaces:** `result_enrollments` (`backend/supabase_results_sync.sql:5`); `result_aliases` retired in favour of `enrolment_aliases`.
+- **Block:** M5-5 (0300-0399). **Decisions:** D8, DB:102. **Replaces:** `result_enrollments` (`archive/backend/supabase_results_sync.sql:5`); `result_aliases` retired in favour of `enrolment_aliases`.
 - **Build level:** 9.
 
 | Column | Definition |
@@ -2040,7 +2040,7 @@ Constraints:
 
 Tablet read and upload grants. Valid only while the creator and the instructor still have current authority.
 
-- **Block:** M5-5 (0300-0399). **Decisions:** D8, D27, D31. **Replaces:** `result_grants` (`backend/supabase_results_sync.sql:7`); `revoked boolean` replaced by revoked_at; checks against current assignment/coverage added.
+- **Block:** M5-5 (0300-0399). **Decisions:** D8, D27, D31. **Replaces:** `result_grants` (`archive/backend/supabase_results_sync.sql:7`); `revoked boolean` replaced by revoked_at; checks against current assignment/coverage added.
 - **Build level:** 9.
 
 | Column | Definition |
@@ -2082,7 +2082,7 @@ Triggers on this table:
 
 Current record per record id (attendance, attempts, outcomes). Includes website-only `outcome:<enrolmentId>` rows.
 
-- **Block:** M5-5 (0300-0399). **Decisions:** D8, D27, D30. **Replaces:** `result_records` (`backend/supabase_results_sync.sql:8`).
+- **Block:** M5-5 (0300-0399). **Decisions:** D8, D27, D30. **Replaces:** `result_records` (`archive/backend/supabase_results_sync.sql:8`).
 - **Build level:** 9.
 
 | Column | Definition |
@@ -2109,7 +2109,7 @@ Constraints:
 
 Every revision of every record, deletions included.
 
-- **Block:** M5-5 (0300-0399). **Decisions:** D8. **Replaces:** `result_history` (`backend/supabase_results_sync.sql:9`).
+- **Block:** M5-5 (0300-0399). **Decisions:** D8. **Replaces:** `result_history` (`archive/backend/supabase_results_sync.sql:9`).
 - **Build level:** 6.
 
 | Column | Definition |
@@ -2131,7 +2131,7 @@ Constraints:
 
 Unique operation receipts per session so retries apply once.
 
-- **Block:** M5-5 (0300-0399). **Decisions:** D8, D30. **Replaces:** `result_operations` (`backend/supabase_results_sync.sql:10`); adds received_at.
+- **Block:** M5-5 (0300-0399). **Decisions:** D8, D30. **Replaces:** `result_operations` (`archive/backend/supabase_results_sync.sql:10`); adds received_at.
 - **Build level:** 6.
 
 | Column | Definition |
@@ -2155,7 +2155,7 @@ Constraints:
 
 Conflicts awaiting a supervisor's decision.
 
-- **Block:** M5-5 (0300-0399). **Decisions:** D8, D27. **Replaces:** `result_conflicts` (`backend/supabase_results_sync.sql:11`); resolution now constrained (WL:155).
+- **Block:** M5-5 (0300-0399). **Decisions:** D8, D27. **Replaces:** `result_conflicts` (`archive/backend/supabase_results_sync.sql:11`); resolution now constrained (WL:155).
 - **Build level:** 8.
 
 | Column | Definition |
@@ -2418,9 +2418,9 @@ Triggers on this table:
 | `public.create_team` | `(p_name text, p_program uuid, p_centres uuid[])` | `uuid` | definer | authenticated (programmer with an active scope in the program) | Creates Team, team_centres; every centre must lie inside the caller's active scopes of the program (amended after security review). | D21 |
 | `public.update_team` | `(p_team uuid, p_name text)` | `void` | definer | authenticated (owner) | Name only. | D21 |
 | `public.create_team_invite` | `(p_team uuid, p_invitee uuid)` | `uuid` | definer | authenticated (owner) | Pending invite; invitee must be account_confirmed; re-invite resets declined/revoked to pending. | D21 |
-| `public.accept_team_invite` | `(invite_id uuid)` | `void` | definer | authenticated (invitee) | Port of `backend/supabase_rls_reset.sql:421`. Inserts team_members; no effect on session links. | D21 |
-| `public.decline_team_invite` | `(invite_id uuid)` | `void` | definer | authenticated (invitee) | Port of `backend/supabase_rls_reset.sql:443`. | D21 |
-| `public.revoke_team_invite` | `(invite_id uuid)` | `void` | definer | authenticated (owner) | Port of `backend/supabase_rls_reset.sql:463`. | D21 |
+| `public.accept_team_invite` | `(invite_id uuid)` | `void` | definer | authenticated (invitee) | Port of `archive/backend/supabase_rls_reset.sql:421`. Inserts team_members; no effect on session links. | D21 |
+| `public.decline_team_invite` | `(invite_id uuid)` | `void` | definer | authenticated (invitee) | Port of `archive/backend/supabase_rls_reset.sql:443`. | D21 |
+| `public.revoke_team_invite` | `(invite_id uuid)` | `void` | definer | authenticated (owner) | Port of `archive/backend/supabase_rls_reset.sql:463`. | D21 |
 | `public.remove_team_member` | `(p_team uuid, p_account uuid)` | `void` | definer | authenticated (owner or the member) | Deletes the membership only. | D21 |
 | `public.register_recovery_grant` | `(p_id text, p_expires timestamptz)` | `void` | definer | authenticated | Registers a grant (expiry within 15 minutes). At most 5 live grants per account; a duplicate id is a silent no-op that returns like a fresh one; `claim_recovery_grant(p_id text) returns boolean` and `finish`/`use_recovery_grant` require a usable account (amended after security review). | AUTH:43 |
 | `public.my_staff_record` | `()` | `table(id uuid, staff_ref text, display_name text, employment_status text, active boolean)` | definer, stable | authenticated | The caller's own staff record in full (the only way to read `staff_ref`). Added after security review. | D11 |
@@ -2452,9 +2452,9 @@ Triggers on this table:
 | `public.create_session` | `(p_fields jsonb)` | `uuid` | definer | authenticated | p_fields keys allowed: program_id, centre_id, team_id, season, year, start_date, end_date, weekday, start_time, end_time. Unknown keys refused (no mass assignment). Binds the creator as supervisor_designation_id only to this session; a centre choice grants nothing on existing work. | D1, D24 |
 | `public.update_session` | `(p_session uuid, p_fields jsonb, p_expected_revision integer)` | `public.sessions` | definer | authenticated (can_manage_session) | Allow-list as create_session minus program_id; centre_id only before the first shift. Stale revision refused. Partial bodies never null other columns. | D24 |
 | `public.archive_session` | `(p_session uuid)` | `void` | definer | authenticated (can_manage_session) | Sets archived_at. | D5 |
-| `public.replace_session_instructors` | `(p_session uuid, p_roster jsonb, p_expected_revision integer)` | `setof public.session_instructors` | definer | authenticated (can_manage_session) | Port of `backend/supabase_session_instructors.sql:82`; array of {id?, display_name, position}; links preserved by id. | D21 |
+| `public.replace_session_instructors` | `(p_session uuid, p_roster jsonb, p_expected_revision integer)` | `setof public.session_instructors` | definer | authenticated (can_manage_session) | Port of `archive/backend/supabase_session_instructors.sql:82`; array of {id?, display_name, position}; links preserved by id. | D21 |
 | `public.replace_classes` | `(p_session uuid, p_classes jsonb)` | `setof public.classes` | definer | authenticated (can_manage_session) | Upserts by (session_id, code); never deletes (active=false). | D24 |
-| `public.link_session_instructor` | `(p_session uuid, p_session_instructor uuid, p_account uuid)` | `void` | definer | authenticated (can_manage_session) | Sets account_id; needs account_confirmed target; refuses a second active link of the same account in the session; replaces `link_session_instructor_assignment` (`backend/supabase_session_instructors.sql:121`) without the part-time check. Works with no Team and no staff record. | D21, D24 |
+| `public.link_session_instructor` | `(p_session uuid, p_session_instructor uuid, p_account uuid)` | `void` | definer | authenticated (can_manage_session) | Sets account_id; needs account_confirmed target; refuses a second active link of the same account in the session; replaces `link_session_instructor_assignment` (`archive/backend/supabase_session_instructors.sql:121`) without the part-time check. Works with no Team and no staff record. | D21, D24 |
 | `public.unlink_session_instructor` | `(p_session uuid, p_session_instructor uuid)` | `void` | definer | authenticated (can_manage_session) | Clears the link; access through it ends at once; invalidates outstanding handoffs and grants that rely on it (M5-5/M5-6 triggers). | D21 |
 | `public.materialise_shifts` | `(p_session uuid, p_dates date[])` | `integer` | definer | authenticated (can_manage_session) | Creates shifts, meetings, instructor duties and the supervisor duty from the session's weekly pattern in the centre time zone; idempotent; returns shifts created. | D15, D25 |
 | `public.cancel_shift` | `(p_shift uuid)` | `void` | definer | authenticated (can_manage_session) | Sets cancelled_at; ends all coverage; invalidates handoffs. | D26 |
@@ -2466,7 +2466,7 @@ Triggers on this table:
 | `public.revoke_coverage` | `(p_request uuid, p_expected_version integer)` | `void` | definer | authenticated (can_manage_session, any time) | pending or accepted -> revoked, ended_at = now; manager intervention. Central admin has no operational access and is refused. | D26 |
 | `public.expire_coverage_offers` | `()` | `integer` | definer | service_role only | Marks pending requests past expires_at as expired; returns count. Expiry is also enforced at accept time, so cleanup being paused never lets an expired offer work. | D25 |
 | `public.list_vacancies` | `(p_program uuid, p_from timestamptz, p_to timestamptz)` | `table(duty_id uuid, shift_id uuid, reason text)` | definer | authenticated (overseeing programmer) | Duties without a currently eligible holder (revoked designation, unlinked instructor). | D22 |
-| `public.save_schematic` | `(p_session uuid, p_data jsonb, p_expected_revision integer)` | `public.schematics` | definer | authenticated (can_manage_session) | Revision-checked upsert; trigger refuses name keys. Replaces `save_instructor_schematic` (`backend/supabase_instructor.sql:33`). | D2 |
+| `public.save_schematic` | `(p_session uuid, p_data jsonb, p_expected_revision integer)` | `public.schematics` | definer | authenticated (can_manage_session) | Revision-checked upsert; trigger refuses name keys. Replaces `save_instructor_schematic` (`archive/backend/supabase_instructor.sql:33`). | D2 |
 | `public.save_lesson_plan` | `(p_class uuid, p_week date, p_rows jsonb, p_expected_revision integer)` | `public.lesson_plans` | definer | authenticated (can_open_class) | Revision-checked upsert (port of can_plan_class and the validators). | D24 |
 | `public.session_public_fields` | `(view over sessions)` | `view` | security_invoker | authenticated | View of sessions without supervisor_designation_id and created_by_account_id for linked/covering instructors. | D27 |
 | `public.coverage_history` | `(view over coverage_requests joined to coverage_events)` | `view` | security_invoker | authenticated | History rows visible to arranger, substitute, responsible supervisor, overseeing programmer. Columns: ids, role, centre, program, times, status, version, event actor capacity. No names, no roster. | D9 |
@@ -2485,8 +2485,8 @@ Triggers on this table:
 | `public.save_custom_roster_group` | `(p_group uuid, p_session uuid, p_label text, p_weekday smallint, p_class_ids uuid[], p_enrolment_ids uuid[], p_expected_revision integer)` | `uuid` | definer | authenticated (can_open_supervisor) | Replaces members atomically. | D7 |
 | `public.set_class_level` | `(p_class uuid, p_level text)` | `void` | definer | authenticated (can_open_supervisor) | Class level edit; instructors refused. | D27 |
 | `public.set_enrolment_level` | `(p_class uuid, p_enrolment uuid, p_level text)` | `void` | definer | authenticated (can_open_supervisor) | Enrolment level edit; null level deletes the edit. | D27 |
-| `public.sync_print_baselines` | `(p_session uuid, p_classes jsonb)` | `void` | definer | authenticated (can_open_supervisor) | Port of `backend/supabase_roster_print_updates.sql:33`; keyed by class id and versioned hash; first import sets a baseline; absent classes become empty; row order irrelevant. | D5 |
-| `public.resolve_print_updates` | `(p_session uuid, p_updates jsonb)` | `void` | definer | authenticated (can_open_supervisor) | Port of `backend/supabase_roster_print_updates.sql:75`; confirming revision 2 leaves revision 3 queued. | D5 |
+| `public.sync_print_baselines` | `(p_session uuid, p_classes jsonb)` | `void` | definer | authenticated (can_open_supervisor) | Port of `archive/backend/supabase_roster_print_updates.sql:33`; keyed by class id and versioned hash; first import sets a baseline; absent classes become empty; row order irrelevant. | D5 |
+| `public.resolve_print_updates` | `(p_session uuid, p_updates jsonb)` | `void` | definer | authenticated (can_open_supervisor) | Port of `archive/backend/supabase_roster_print_updates.sql:75`; confirming revision 2 leaves revision 3 queued. | D5 |
 | `app_private.class_details_ok` | `(p_details jsonb)` | `boolean` | invoker, immutable | all | Keys limited to code, level, weekday, start_time, end_time, capacity, registered, waitlist, pool. | D5 |
 
 
@@ -2494,14 +2494,14 @@ Triggers on this table:
 
 | Function | Signature | Returns | Security | Execute | Semantics | Decisions |
 | --- | --- | --- | --- | --- | --- | --- |
-| `app_private.can_use_results` | `(p_account uuid, p_session uuid, p_class uuid, p_at timestamptz default null)` | `boolean` | definer, stable | authenticated, service_role | can_open_class(p_account,p_class) OR can_open_supervisor(p_account,p_session). Replaces `result_class_access` (`backend/supabase_results_sync.sql:18`). | D27 |
-| `app_private.check_result_grant` | `(p_token text, p_reading boolean)` | `public.result_grants` | definer | service_role only | Port of `result_check_grant` (`backend/supabase_results_sync.sql:21`) with: revoked_at null, both expiries, creator still can_open_supervisor, every class still the instructor's and still open to the instructor's current account or coverage (coverage ended refuses uploads), clamped to coverage access_end. | D8, D27 |
-| `public.result_registry` | `(p_session uuid, p_body jsonb default null, p_reconcile boolean default false)` | `jsonb` | definer | authenticated | Port of `backend/supabase_results_sync.sql:29`; uses enrolments and enrolment_aliases; supervisor only. | D8 |
-| `public.result_validate` | `(op jsonb, p_session uuid)` | `boolean` | definer | none | Port incl. outcome kind (`backend/supabase_results_outcomes.sql:17`). | D8 |
+| `app_private.can_use_results` | `(p_account uuid, p_session uuid, p_class uuid, p_at timestamptz default null)` | `boolean` | definer, stable | authenticated, service_role | can_open_class(p_account,p_class) OR can_open_supervisor(p_account,p_session). Replaces `result_class_access` (`archive/backend/supabase_results_sync.sql:18`). | D27 |
+| `app_private.check_result_grant` | `(p_token text, p_reading boolean)` | `public.result_grants` | definer | service_role only | Port of `result_check_grant` (`archive/backend/supabase_results_sync.sql:21`) with: revoked_at null, both expiries, creator still can_open_supervisor, every class still the instructor's and still open to the instructor's current account or coverage (coverage ended refuses uploads), clamped to coverage access_end. | D8, D27 |
+| `public.result_registry` | `(p_session uuid, p_body jsonb default null, p_reconcile boolean default false)` | `jsonb` | definer | authenticated | Port of `archive/backend/supabase_results_sync.sql:29`; uses enrolments and enrolment_aliases; supervisor only. | D8 |
+| `public.result_validate` | `(op jsonb, p_session uuid)` | `boolean` | definer | none | Port incl. outcome kind (`archive/backend/supabase_results_outcomes.sql:17`). | D8 |
 | `public.result_apply` | `(p_session uuid, op jsonb, p_token text default null)` | `jsonb` | definer | authenticated, service_role | Account path checks can_use_results; token path uses check_result_grant; token callers cannot write outcome records. Retry of an applied operation id returns the stored receipt. | D8, D30 |
 | `public.result_snapshot` | `(p_session uuid default null, p_class uuid default null, p_token text default null)` | `json` | definer | authenticated, service_role | Account path filters by can_use_results; token path filters by grant; outcome records, conflicts and history withheld from token responses. | D8 |
 | `public.result_admin` | `(p_session uuid, p_action text, p_body jsonb default '{}'::jsonb)` | `jsonb` | definer | authenticated | actions classes, grants, revoke, resolve; supervisor (can_open_supervisor) only; resolve validates choice in ('current','incoming') and expected revision; revoke of unknown grant returns an error (WL:155 fixed). | D8, D27 |
-| `public.result_mint` | `(p_session uuid, p_creator uuid, p_body jsonb)` | `jsonb` | definer | service_role only | Port of `backend/supabase_results_sync.sql:205`; creator must pass can_open_supervisor now; classes must belong to the instructor's current link. | D8, D31 |
+| `public.result_mint` | `(p_session uuid, p_creator uuid, p_body jsonb)` | `jsonb` | definer | service_role only | Port of `archive/backend/supabase_results_sync.sql:205`; creator must pass can_open_supervisor now; classes must belong to the instructor's current link. | D8, D31 |
 | `app_private.revoke_grants_for_link` | `()` | `trigger` | definer | none | Trigger function attached by M5-5 to session_instructors (account_id change, active false) and coverage_requests (ended_at set): sets result_grants.revoked_at for affected grants. Reinstatement does not clear revoked_at. | D31 |
 
 
@@ -2568,29 +2568,29 @@ Participant names, contact details, medical details or birth dates in any table,
 
 | Old object | Source | New object | Notes |
 | --- | --- | --- | --- |
-| `profiles.account_type` | `backend/supabase_tables.sql:7` | `staff.employment_status`, `account_roles`, `staff_roles` | replaced; authority no longer from a flag |
-| `profiles.location` | `backend/supabase_tables_update.sql:1-2` | `profiles.preferred_location` | confers no authority |
-| `app_private.is_full_time`, `is_team_owner`, `is_team_member`, `can_read_session`, `can_edit_roster` | `backend/supabase_rls_reset.sql:41-146` | `manages`, `session_responsible`, `can_open_*` | Team membership no longer authorizes |
-| `public.can_edit_session`, `can_read_session` | `backend/supabase_rls_reset.sql:148-164` | `can_manage_session`, `can_open` | |
-| `guard_profile_account_type` | `backend/supabase_rls_reset.sql:198` | `profiles_guard`, `account_roles_guard` | |
-| `teams`, `team_members`, `team_invites` | `backend/supabase_tables.sql:12-34` | same names, new columns | kept, demoted (D21) |
-| `accept/decline/revoke_team_invite`, `search_invitable_part_time_profiles` | `backend/supabase_rls_reset.sql:421-500` | same RPCs, `lookup_account` | search replaced (WL:146) |
-| `sessions` (+ `instructors jsonb`) | `backend/supabase_schema_reconcile.sql:19-33` | `sessions`, `session_instructors`, `classes` | |
-| `instructor_assignments`, `instructor_classes` | `backend/supabase_instructor.sql:3-14` | `session_instructors`, `classes` | |
-| `session_instructors` | `backend/supabase_session_instructors.sql:3-7` | `session_instructors` | part-time requirement removed |
-| `session_shares` | `backend/supabase_tables_update.sql:68-81` | `coverage_requests`, `coverage_meetings`, `coverage_events` | retired, not migrated (DB:33) |
-| `schematics` | `backend/supabase_schema_reconcile.sql:82-88` | `schematics` | revision added, names forbidden |
-| `instructor_plans` | `backend/supabase_lesson_plans.sql:2-8` | `lesson_plans` | |
-| `session_notes` | `backend/supabase_schema_reconcile.sql:141-149` | `session_notes` | `employee_name` text becomes `subject_staff_id` |
-| `session_reports` | `backend/supabase_schema_reconcile.sql:154-161` | `report_templates`, `_drafts`, `_versions`, `report_submissions` | |
-| `report_cards` | `backend/supabase_tables.sql:48-58` | `report_card_count_sets`, `report_card_counts` | unique key now includes the session |
-| `request_assignments` | `backend/supabase_tables.sql:60-68` | `request_assignments` | scoped by program and centre |
-| `custom_rosters` | `backend/supabase_tables.sql:36-46` | `custom_roster_groups`, `_group_classes`, `_members` | enrolment IDs |
-| `roster_level_edits`, `roster_student_level_edits` | `backend/supabase_schema_reconcile.sql:201-222` | `roster_class_level_edits`, `roster_enrolment_level_edits` | name hash retired |
-| `roster_class_hashes`, `roster_print_updates` | `backend/supabase_roster_print_updates.sql:4-19` | `print_baselines`, `print_updates` | keyed by class id |
-| `result_*` (9 tables), RPCs | `backend/supabase_results_sync.sql`, `supabase_results_outcomes.sql` | same names except `result_aliases` (-> `enrolment_aliases`) | re-keyed, stricter grants |
-| `result_curriculum` | `backend/supabase_results_sync.sql:12` | `curriculum_versions`, `curriculum_skills` | |
-| `password_recovery_grants` | `backend/supabase_recovery.sql:3` | same | unchanged |
+| `profiles.account_type` | `archive/backend/supabase_tables.sql:7` | `staff.employment_status`, `account_roles`, `staff_roles` | replaced; authority no longer from a flag |
+| `profiles.location` | `archive/backend/supabase_tables_update.sql:1-2` | `profiles.preferred_location` | confers no authority |
+| `app_private.is_full_time`, `is_team_owner`, `is_team_member`, `can_read_session`, `can_edit_roster` | `archive/backend/supabase_rls_reset.sql:41-146` | `manages`, `session_responsible`, `can_open_*` | Team membership no longer authorizes |
+| `public.can_edit_session`, `can_read_session` | `archive/backend/supabase_rls_reset.sql:148-164` | `can_manage_session`, `can_open` | |
+| `guard_profile_account_type` | `archive/backend/supabase_rls_reset.sql:198` | `profiles_guard`, `account_roles_guard` | |
+| `teams`, `team_members`, `team_invites` | `archive/backend/supabase_tables.sql:12-34` | same names, new columns | kept, demoted (D21) |
+| `accept/decline/revoke_team_invite`, `search_invitable_part_time_profiles` | `archive/backend/supabase_rls_reset.sql:421-500` | same RPCs, `lookup_account` | search replaced (WL:146) |
+| `sessions` (+ `instructors jsonb`) | `archive/backend/supabase_schema_reconcile.sql:19-33` | `sessions`, `session_instructors`, `classes` | |
+| `instructor_assignments`, `instructor_classes` | `archive/backend/supabase_instructor.sql:3-14` | `session_instructors`, `classes` | |
+| `session_instructors` | `archive/backend/supabase_session_instructors.sql:3-7` | `session_instructors` | part-time requirement removed |
+| `session_shares` | `archive/backend/supabase_tables_update.sql:68-81` | `coverage_requests`, `coverage_meetings`, `coverage_events` | retired, not migrated (DB:33) |
+| `schematics` | `archive/backend/supabase_schema_reconcile.sql:82-88` | `schematics` | revision added, names forbidden |
+| `instructor_plans` | `archive/backend/supabase_lesson_plans.sql:2-8` | `lesson_plans` | |
+| `session_notes` | `archive/backend/supabase_schema_reconcile.sql:141-149` | `session_notes` | `employee_name` text becomes `subject_staff_id` |
+| `session_reports` | `archive/backend/supabase_schema_reconcile.sql:154-161` | `report_templates`, `_drafts`, `_versions`, `report_submissions` | |
+| `report_cards` | `archive/backend/supabase_tables.sql:48-58` | `report_card_count_sets`, `report_card_counts` | unique key now includes the session |
+| `request_assignments` | `archive/backend/supabase_tables.sql:60-68` | `request_assignments` | scoped by program and centre |
+| `custom_rosters` | `archive/backend/supabase_tables.sql:36-46` | `custom_roster_groups`, `_group_classes`, `_members` | enrolment IDs |
+| `roster_level_edits`, `roster_student_level_edits` | `archive/backend/supabase_schema_reconcile.sql:201-222` | `roster_class_level_edits`, `roster_enrolment_level_edits` | name hash retired |
+| `roster_class_hashes`, `roster_print_updates` | `archive/backend/supabase_roster_print_updates.sql:4-19` | `print_baselines`, `print_updates` | keyed by class id |
+| `result_*` (9 tables), RPCs | `archive/backend/supabase_results_sync.sql`, `supabase_results_outcomes.sql` | same names except `result_aliases` (-> `enrolment_aliases`) | re-keyed, stricter grants |
+| `result_curriculum` | `archive/backend/supabase_results_sync.sql:12` | `curriculum_versions`, `curriculum_skills` | |
+| `password_recovery_grants` | `archive/backend/supabase_recovery.sql:3` | same | unchanged |
 | in-memory device share registry | `backend/internal/http/handlers/device_shares.go` | `handoffs` (kind `device_package`) | |
 | in-memory planner shares | `backend/internal/services/plannershare/` | no table | stays process-local (M6 B2) |
 
@@ -2654,7 +2654,7 @@ The sources name concepts and rules, not DDL. Where they are silent, the contrac
 | U11 | Lifetime of an unfinished handoff draft | Cleared by purge if no content within 5 minutes | PRIV:36 says an unfinished draft is cleared, no figure |
 | U12 | A centre in more than one family | Allowed; a scope on any family it belongs to applies | STAFF:38 does not forbid it; denial would need extra rules |
 | U13 | Can a supervisor resign the designation | No; only the appointing programmer (while responsible) or ADMIN | D22 names those two only |
-| U14 | Personal lesson plans or workouts not tied to a class | Not stored server-side; plans attach to a class the account can open | The old schema has no such table (`backend/supabase_lesson_plans.sql`) |
+| U14 | Personal lesson plans or workouts not tied to a class | Not stored server-side; plans attach to a class the account can open | The old schema has no such table (`archive/backend/supabase_lesson_plans.sql`) |
 | U15 | A tablet has no account, yet D31 wants a named recipient | Device package handoff: recipient is the instructor account the work belongs to; the tablet redeems with the one-time ref plus a claim secret; all other handoff checks apply; tablet code format is not changed here (tablet read-only, unverified) | WL:153 asks for the 15-minute single-use handoff to replace unauthenticated redeem |
 | U16 | Can a programmer create sessions | Yes, `supervisor_designation_id` null until a supervisor is assigned; overseeing programmer manages it | STAFF:87 lets programmers manage schedules |
 | U17 | Who creates Teams | An account holding an active programmer role | STAFF:25 says programmers invite staff |

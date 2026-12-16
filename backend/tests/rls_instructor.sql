@@ -1,7 +1,7 @@
 -- TEST ONLY: follows rls.sql in the same disposable database connection.
 \set ON_ERROR_STOP on
-\ir ../supabase_instructor.sql
-\ir ../supabase_instructor.sql
+\ir ../../archive/backend/supabase_instructor.sql
+\ir ../../archive/backend/supabase_instructor.sql
 begin;
 update sessions set session_start_time24='16:00',session_end_time24='20:00' where id='20000000-0000-0000-0000-000000000004';
 set role authenticated;

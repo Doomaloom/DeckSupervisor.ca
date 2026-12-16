@@ -1,6 +1,6 @@
 # Results sync v1
 
-All JSON uses camelCase. Apply `backend/supabase_results_sync.sql` after session-instructor migrations. Server device RPCs require SUPABASE_SERVICE_ROLE_KEY. Website RPCs use the authenticated caller. No participant names/contact data are persisted.
+All JSON uses camelCase. Apply `archive/backend/supabase_results_sync.sql` after session-instructor migrations. Server device RPCs require SUPABASE_SERVICE_ROLE_KEY. Website RPCs use the authenticated caller. No participant names/contact data are persisted.
 
 GET/PUT `/api/sessions/{sessionId}/result-identities`: `{schemaVersion:1,sessionId,datasetId,courses:[{sourceId,classId,instructorId,lessonDates:[],swimmers:[{sourceId,enrollmentId,matchKey,matchKeys?:[],active?:boolean}]}]}`. GET includes historical inactive enrollments with active:false; PUT active:false remains inactive. GET 404 before registration; read scoped by active assignment. Supervisor PUT preserves browser source IDs and immutable dataset/class/enrollment identities; omitted enrollments inactive. matchKey is opaque lowercase SHA256. Explicit supervisor POST `.../result-identities/reconcile` `{courseId,swimmerId,enrollmentId,matchKey}` adds an alias. GET `.../result-classes` returns supervisor-only `{classes:[{id,code,instructorId}]}` for initial mapping.
 

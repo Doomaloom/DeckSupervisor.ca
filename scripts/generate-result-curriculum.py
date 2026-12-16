@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refresh immutable result criterion IDs from reviewed Rectab catalogs.
 Usage: python3 scripts/generate-result-curriculum.py [--migration OUT.sql] CATALOG.json [CATALOG.json ...]
-Every catalog gets a frozen insert block in backend/supabase_results_sync.sql (list older versions first;
+Every catalog gets a frozen insert block in archive/backend/supabase_results_sync.sql (list older versions first;
 old rows must stay so old records keep validating). With --migration, the LAST catalog's rows are also
 written as a standalone idempotent insert-only file (no begin/commit) for applying to an existing database.
 Benchmark timing limits in result_validate must also track benchmarks.go.
@@ -30,7 +30,7 @@ catalogs = [json.loads(Path(a).read_text()) for a in args]
 versions = [c['version'] for c in catalogs]
 if len(set(versions)) != len(versions):
     sys.exit('duplicate catalog versions: ' + ', '.join(versions))
-path = Path(__file__).resolve().parent.parent / 'backend/supabase_results_sync.sql'
+path = Path(__file__).resolve().parent.parent / 'archive/backend/supabase_results_sync.sql'
 content = path.read_text().split(MARK)[0]
 for catalog in catalogs:
     content += MARK + catalog['version'] + '.\n' + rows(catalog)
