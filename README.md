@@ -2,6 +2,8 @@
 
 A full-stack operations platform for aquatics programs, built to turn raw roster exports into actionable schedules, print packets, and team-wide reporting workflows.
 
+[Swimming design guide and interactive ERD](docs/design/index.html) · Open the downloaded HTML file in a browser. [Markdown chapters and build instructions](docs/design/README.md)
+
 ## Project Overview
 
 DeckSupervisor solves a real operational problem: program supervisors often juggle disconnected tools for lesson scheduling, attendance sheets, instructor coverage, and report card planning.

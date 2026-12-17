@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swimming · Design guide</title>
+<style>/*CSS*/</style>
+<header><a class="brand" href="#home"><svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true"><path d="M1 8Q7 2 13 8T25 8T37 8M1 16Q7 10 13 16T25 16T37 16M1 24Q7 18 13 24T25 24T37 24" fill="none" stroke="currentColor" stroke-width="3"/></svg>Swimming</a>
+<nav><a href="#home">Design guide</a><a href="#erd">Database ERD</a></nav>
+<button id="find">Search <kbd>/</kbd></button></header>
+<main id="view"></main>
+<dialog id="search"><div class="row"><input id="term" type="search" placeholder="Search features, source paths, tables or columns" aria-label="Search guide"><button id="close">Close</button></div><div id="hits"></div></dialog>
+<script>const data=/*DATA*/;
+/*JS*/</script></html>
