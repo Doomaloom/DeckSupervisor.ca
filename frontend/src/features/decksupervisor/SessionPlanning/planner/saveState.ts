@@ -1,10 +1,49 @@
 import type { PlannerCallRecordUpdate, PlannerClassMoveType, PlannerClassStatus, PlannerDataset, PlannerParticipantCallRecord } from "../../../../types/planner";
 import { normalizePlannerCallRecord, normalizePlannerClassLanes, normalizePlannerClassMove, sortPlannerClasses } from "./dataset";
+import { sha256HexFallback } from "../../../../shared/csv/localRosterCsv";
 
-export const PLANNER_SAVE_STATE_VERSION = 1;
+export const PLANNER_SAVE_STATE_VERSION = 2;
+
+type RosterMapping = { digest: string; ids: string[] };
+
+// Use positions in the imported roster snapshot, including after a merge or
+// room round trip. Hash the whole ordered roster locally, never individual contacts.
+function rosterDigest(dataset: PlannerDataset, ids: string[]) {
+    const rows = dataset.participants.map((p) => [
+        p.classKey, p.eventId, p.serviceName, p.name, p.phone, p.email, p.age, p.attendeeStatus,
+    ]);
+    const uniqueRows = new Set(rows.map((row) => JSON.stringify(row)));
+    if (uniqueRows.size !== rows.length) {
+        return undefined;
+    }
+    return sha256HexFallback(new TextEncoder().encode(JSON.stringify([ids, rows])));
+}
+
+function rosterMapping(dataset: PlannerDataset): RosterMapping | undefined {
+    const ids = dataset.participants.map((p) => p.id);
+    if (!ids.length || ids.some((id) => !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))) {
+        return undefined;
+    }
+    const digest = rosterDigest(dataset, ids);
+    return digest ? { ids, digest } : undefined;
+}
+
+function matchParticipants(dataset: PlannerDataset, state: PlannerSaveState) {
+    const ids = dataset.participants.map((p) => p.id);
+    const matches = new Map(ids.map((id) => [id, id]));
+    const roster = state.roster;
+    if (state.version !== PLANNER_SAVE_STATE_VERSION || !roster?.digest || roster.ids.length !== ids.length ||
+        new Set(roster.ids).size !== ids.length || matches.size !== ids.length ||
+        roster.ids.some((id, index) => matches.has(id) && id !== ids[index]) ||
+        roster.digest !== rosterDigest(dataset, roster.ids)) {
+        return matches;
+    }
+    return new Map(roster.ids.map((id, index) => [id, ids[index]]));
+}
 
 export type PlannerSaveState = {
     version: number;
+    roster?: RosterMapping;
     exportedAt: string;
     shareDisplayName: string;
     locationOverrides: Record<string, string>;
@@ -30,6 +69,7 @@ export type PlannerSaveState = {
 
 export type PlannerSaveStateApplyResult = {
     dataset: PlannerDataset;
+    matchedState: PlannerSaveState;
     matchedClasses: number;
     skippedClasses: number;
     matchedCallRecords: number;
@@ -47,6 +87,7 @@ export function buildPlannerSaveState(args: {
 }): PlannerSaveState {
     return {
         version: PLANNER_SAVE_STATE_VERSION,
+        roster: rosterMapping(args.dataset),
         exportedAt: new Date().toISOString(),
         shareDisplayName: args.shareDisplayName.trim(),
         locationOverrides: normalizeLocationOverrides(args.locationOverrides),
@@ -112,12 +153,17 @@ export function parsePlannerSaveState(text: string): PlannerSaveState {
     }
 
     const state = parsed as Partial<PlannerSaveState>;
-    if (state.version !== PLANNER_SAVE_STATE_VERSION) {
+    if (state.version !== 1 && state.version !== PLANNER_SAVE_STATE_VERSION) {
         throw new Error("This planner state file version is not supported.");
     }
 
     return {
         version: state.version,
+        roster: state.version === 2 && Array.isArray(state.roster?.ids) &&
+            state.roster.ids.every((id) => typeof id === "string") &&
+            typeof state.roster.digest === "string"
+            ? { ids: state.roster.ids, digest: state.roster.digest }
+            : undefined,
         exportedAt: typeof state.exportedAt === "string"
             ? state.exportedAt
             : "",
@@ -168,7 +214,10 @@ export function applyPlannerSaveState(
     const classKeySet = new Set(
         dataset.classes.map((plannerClass) => plannerClass.classKey),
     );
-    const participantIdSet = new Set(Object.keys(dataset.callRecords));
+    const matches = matchParticipants(dataset, state);
+    const matchedRecords: Record<string, PlannerParticipantCallRecord> = {};
+    const matchedClassesOnly = <T,>(entries: Record<string, T>) =>
+        Object.fromEntries(Object.entries(entries).filter(([key]) => classKeySet.has(key)));
 
     let matchedClasses = 0;
     const nextClasses = dataset.classes.map((plannerClass) => {
@@ -201,7 +250,11 @@ export function applyPlannerSaveState(
     const nextCallRecords: Record<string, PlannerParticipantCallRecord> = {
         ...dataset.callRecords,
     };
-    Object.entries(state.callRecords).forEach(([participantId, record]) => {
+    Object.entries(state.callRecords).forEach(([savedId, record]) => {
+        const participantId = matches.get(savedId);
+        if (!participantId || !Object.prototype.hasOwnProperty.call(dataset.callRecords, participantId)) {
+            return;
+        }
         const existingRecord = dataset.callRecords[participantId];
         if (!existingRecord) {
             return;
@@ -217,6 +270,7 @@ export function applyPlannerSaveState(
             },
             existingRecord.classKey,
         );
+        matchedRecords[participantId] = nextCallRecords[participantId];
     });
 
     return {
@@ -226,6 +280,15 @@ export function applyPlannerSaveState(
                 sortPlannerClasses,
             ),
             callRecords: nextCallRecords,
+        },
+        matchedState: {
+            ...state,
+            roster: undefined,
+            classStatuses: matchedClassesOnly(state.classStatuses),
+            classLaneIndexes: matchedClassesOnly(state.classLaneIndexes),
+            classMoves: matchedClassesOnly(state.classMoves),
+            classBarcodeCancelledAt: matchedClassesOnly(state.classBarcodeCancelledAt),
+            callRecords: matchedRecords,
         },
         matchedClasses,
         skippedClasses: Array.from(
@@ -237,11 +300,7 @@ export function applyPlannerSaveState(
             ]),
         ).filter((classKey) => !classKeySet.has(classKey)).length,
         matchedCallRecords,
-        skippedCallRecords:
-            Object.keys(state.callRecords).filter((participantId) =>
-                !participantIdSet.has(participantId)
-            )
-                .length,
+        skippedCallRecords: Object.keys(state.callRecords).length - matchedCallRecords,
     };
 }
 

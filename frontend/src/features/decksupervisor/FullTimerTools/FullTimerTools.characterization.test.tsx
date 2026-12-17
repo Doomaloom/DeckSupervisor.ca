@@ -2,6 +2,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadTeamSessions } from "../../../state/api/sessions/sessionsLoader";
 import FullTimerTools from "./FullTimerTools.component";
 
 const mocks = vi.hoisted(() => ({
@@ -31,10 +32,6 @@ vi.mock("../../../app/hooks/useCurrentTerm", async (importOriginal) => ({
 vi.mock("../../../state/api/sessions/sessionsLoader", () => ({
     isSupersededRead: () => false,
     loadTeamSessions: vi.fn().mockResolvedValue({ sessions: [] }),
-}));
-vi.mock("../../../state/api/sessions/sessionsScope", () => ({
-    useSessionGeneration: () => 0,
-    useSessionLoaderScope: () => () => ({ generation: 0, userId: "" }),
 }));
 vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
 
@@ -81,6 +78,7 @@ describe("FullTimerTools binary spreadsheet download", () => {
         expect(Array.from(body.keys())).toEqual(["csv_file"]);
         expect((body.get("csv_file") as File).name).toBe("master.csv");
 
+        expect(loadTeamSessions).toHaveBeenCalledTimes(1);
         expect(createObjectURL).toHaveBeenCalledTimes(1);
         expect((createObjectURL.mock.calls[0][0] as Blob).size).toBe(4);
         expect(clickSpy).toHaveBeenCalledTimes(1);

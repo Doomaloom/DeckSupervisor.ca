@@ -58,7 +58,7 @@ insert into t_support.ids values ('S9', public.create_session(jsonb_build_object
   'start_date', '2040-04-01', 'end_date', '2040-06-30', 'weekday', 6, 'start_time', '09:00', 'end_time', '12:00')));
 select t_support.eq((select count(*) from public.replace_session_instructors(t_support.id('S9'), '[{"display_name":"Zed"}]', t_sched.rev(t_support.id('S9')))), 1::bigint, 't03_update_centre (setup: one entry)');
 insert into t_support.ids select 'e9', id from public.session_instructors where session_id = t_support.id('S9');
-select count(*) from public.replace_classes(t_support.id('S9'), jsonb_build_array(jsonb_build_object('code', 'Q', 'level', 'L', 'session_instructor_id', t_support.id('e9'), 'start_time', '10:00', 'end_time', '10:30')));
+select count(*) from public.replace_classes(t_support.id('S9'), jsonb_build_array(jsonb_build_object('code', 'Q', 'level', 'L', 'session_instructor_id', t_support.id('e9'), 'start_time', '10:00', 'end_time', '10:30')), t_sched.rev(t_support.id('S9')));
 select t_support.denies($$select public.update_session(t_support.id('S9'), jsonb_build_object('centre_id', t_support.id('birch')), t_sched.rev(t_support.id('S9')))$$, '55000', 't03_update_centre a session with classes and no shift yet cannot move either', 'only before');
 select t_support.as_owner();
 

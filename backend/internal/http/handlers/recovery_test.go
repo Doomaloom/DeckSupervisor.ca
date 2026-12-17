@@ -101,6 +101,13 @@ func TestRecoveryVerificationPolicyRetryReplayAndNewLogin(t *testing.T) {
 			}
 			if r.Method == "PUT" {
 				writes++
+				switch writes {
+				case 2:
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				case 3:
+					panic(http.ErrAbortHandler)
+				}
 				if body["password"] == "ProviderReject!" {
 					w.WriteHeader(422)
 					io.WriteString(w, `{"msg":"Weak password"}`)
@@ -169,15 +176,24 @@ func TestRecoveryVerificationPolicyRetryReplayAndNewLogin(t *testing.T) {
 		t.Fatal("mismatch updated password")
 	}
 	reject := recoveryRequest("POST", "/api/auth/recovery/reset", `{"password":"ProviderReject!","confirm_password":"ProviderReject!"}`, cookie, "192.0.2.63")
-	if reject.Code != 400 || grantState != "pending" {
+	if reject.Code != 400 || !strings.Contains(reject.Body.String(), "stronger") || grantState != "pending" {
 		t.Fatal("provider policy rejection discarded recovery")
 	}
-	good := recoveryRequest("POST", "/api/auth/recovery/reset", `{"password":"new-strong-password","confirm_password":"new-strong-password"}`, cookie, "192.0.2.63")
+	retry := func() *httptest.ResponseRecorder {
+		return recoveryRequest("POST", "/api/auth/recovery/reset", `{"password":"new-strong-password","confirm_password":"new-strong-password"}`, cookie, "192.0.2.63")
+	}
+	for _, failure := range []string{"503", "transport"} {
+		out := retry()
+		if out.Code != 503 || !strings.Contains(out.Body.String(), "Try again") || grantState != "pending" {
+			t.Fatalf("%s: reset %d %s state %s", failure, out.Code, out.Body, grantState)
+		}
+	}
+	good := retry()
 	if good.Code != 200 || grantState != "used" {
 		t.Fatalf("reset %d %s", good.Code, good.Body)
 	}
 	reused := recoveryRequest("POST", "/api/auth/recovery/reset", `{"password":"another-password","confirm_password":"another-password"}`, cookie, "192.0.2.63")
-	if reused.Code != 400 || writes != 2 {
+	if reused.Code != 400 || writes != 4 {
 		t.Fatal("reset cookie replay succeeded")
 	}
 	usedLink := recoveryRequest("POST", "/api/auth/recovery/verify", `{"token_hash":"valid-hash"}`, nil, "192.0.2.62")

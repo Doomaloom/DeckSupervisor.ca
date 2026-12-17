@@ -80,7 +80,6 @@ export function useSessionPlanningLogic() {
         clearPrivateShare,
         captureShareGeneration,
         runSharedWrite,
-        currentShareVersion,
         isPopout,
         isSharedMode,
         isShareHost,
@@ -223,7 +222,7 @@ export function useSessionPlanningLogic() {
     };
 
     const applySharedMutation = async (
-        task: () => Promise<
+        task: (version: number) => Promise<
             { session: PlannerShareSession } | PlannerShareV2MutationResponse
         >,
         fallbackError: string,
@@ -265,11 +264,11 @@ export function useSessionPlanningLogic() {
         }
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
-                () =>
+                (version) =>
                     isV2
                         ? plannerSharesV2Api.classStatus(shareCode, {
                             participantId: shareParticipantId,
-                            version: currentShareVersion,
+                            version,
                             classKey,
                             status,
                         })
@@ -295,11 +294,11 @@ export function useSessionPlanningLogic() {
         }
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
-                () =>
+                (version) =>
                     isV2
                         ? plannerSharesV2Api.classLanes(shareCode, {
                             participantId: shareParticipantId,
-                            version: currentShareVersion,
+                            version,
                             classLaneIndexes: laneIndexes,
                         })
                         : updatePlannerShareClassLanes(shareCode, {
@@ -330,11 +329,11 @@ export function useSessionPlanningLogic() {
         }
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
-                () =>
+                (version) =>
                     isV2
                         ? plannerSharesV2Api.classMove(shareCode, {
                             participantId: shareParticipantId,
-                            version: currentShareVersion,
+                            version,
                             classKey,
                             plannedMoveType: update.plannedMoveType ?? "",
                             plannedMoveTime: update.plannedMoveTime ?? "",
@@ -369,11 +368,11 @@ export function useSessionPlanningLogic() {
         }
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
-                () =>
+                (version) =>
                     isV2
                         ? plannerSharesV2Api.classMetadata(shareCode, {
                             participantId: shareParticipantId,
-                            version: currentShareVersion,
+                            version,
                             classKey,
                             barcodeCancelledAt: update.barcodeCancelledAt ?? "",
                         })
@@ -402,11 +401,11 @@ export function useSessionPlanningLogic() {
         }
         if (shareCode && shareParticipantId) {
             await applySharedMutation(
-                () =>
+                (version) =>
                     isV2
                         ? plannerSharesV2Api.callRecord(shareCode, {
                             participantId: shareParticipantId,
-                            version: currentShareVersion,
+                            version,
                             participantRecordId: participantId,
                             update,
                         })
@@ -532,11 +531,11 @@ export function useSessionPlanningLogic() {
 
             if (shareCode && shareParticipantId) {
                 if (isV2) {
-                    const outcome = await runSharedWrite(() =>
+                    const outcome = await runSharedWrite((version) =>
                         plannerSharesV2Api.saveState(shareCode, {
                             participantId: shareParticipantId,
-                            version: currentShareVersion,
-                            ...plannerSaveStateToSharePayload(importedState),
+                            version,
+                            ...plannerSaveStateToSharePayload(localRestoreResult.matchedState),
                         })
                     );
                     if (!outcome.applied || generation !== importGeneration.current) {
@@ -547,7 +546,7 @@ export function useSessionPlanningLogic() {
                     const outcome = await runSharedWrite(() =>
                         applyPlannerShareSaveState(shareCode, {
                             participantId: shareParticipantId,
-                            ...plannerSaveStateToSharePayload(importedState),
+                            ...plannerSaveStateToSharePayload(localRestoreResult.matchedState),
                         })
                     );
                     if (!outcome.applied || generation !== importGeneration.current) {

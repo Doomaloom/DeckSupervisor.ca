@@ -61,7 +61,7 @@ begin
   select id into v_si from public.session_instructors where session_id = v_s;
   insert into t_support.ids values ('si_am', v_si);
   perform public.link_session_instructor(v_s, v_si, t_support.uid(5));
-  select id into v_c from public.replace_classes(v_s, jsonb_build_array(jsonb_build_object('code', 'A', 'level', 'Swimmer 1',
+  select id into v_c from t_sched.seed_classes(v_s, jsonb_build_array(jsonb_build_object('code', 'A', 'level', 'Swimmer 1',
     'session_instructor_id', v_si, 'start_time', '10:00', 'end_time', '10:30'))) limit 1;
   insert into t_support.ids values ('cAM', v_c);
   v_s := public.create_session(jsonb_build_object('program_id', v_sw, 'centre_id', t_support.id('cedar'), 'season', 'Winter', 'year', 2040,
@@ -71,7 +71,7 @@ begin
   select id into v_si from public.session_instructors where session_id = v_s;
   insert into t_support.ids values ('si_pm', v_si);
   perform public.link_session_instructor(v_s, v_si, t_support.uid(5));
-  select id into v_c from public.replace_classes(v_s, jsonb_build_array(jsonb_build_object('code', 'A', 'level', 'Swimmer 1',
+  select id into v_c from t_sched.seed_classes(v_s, jsonb_build_array(jsonb_build_object('code', 'A', 'level', 'Swimmer 1',
     'session_instructor_id', v_si, 'start_time', '14:00', 'end_time', '14:30'))) limit 1;
   insert into t_support.ids values ('cPM', v_c);
   perform t_support.as_owner();

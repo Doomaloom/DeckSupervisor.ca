@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
 import { handoffsApi, sessionsApi } from '../../../lib/serverApi';
+import type { RequestError } from '../../../lib/http/request';
 import type { buildPrivatePackage } from './services/buildPrivatePackage';
 
 type Package = ReturnType<typeof buildPrivatePackage>;
-type Prepared = { id: string; ref: string; expires: string };
+type Prepared = { id: string; ref: string; expires: string; cancellation?: 'pending' | 'failed' };
 type Pairing = { id: string; code: string; expires: string; serverUrl: string };
 
 /** Same AES-GCM envelope used by roster handoffs: IV || ciphertext, bound to the handoff ID. */
@@ -32,6 +33,7 @@ export function TabletHandoff({ sessionId, pkg, classIds }: { sessionId: string;
     const [handoffId, setHandoffId] = useState('');
     const [ref, setRef] = useState('');
     const [pairing, setPairing] = useState<Pairing | null>(null);
+    const [retrying, setRetrying] = useState(false);
     const [attempt, setAttempt] = useState('');
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
@@ -41,7 +43,7 @@ export function TabletHandoff({ sessionId, pkg, classIds }: { sessionId: string;
         scope.current = { sessionId, accountId: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace }; epoch.current++;
     }
     useEffect(() => {
-        const clear = () => { epoch.current++; setEmail(''); setRecipientId(''); setRecipientName(''); setPrepared(null); setHandoffId(''); setRef(''); setPairing(null); setAttempt(''); setBusy(false); setMessage(''); };
+        const clear = () => { epoch.current++; setEmail(''); setRecipientId(''); setRecipientName(''); setPrepared(null); setHandoffId(''); setRef(''); setPairing(null); setAttempt(''); setRetrying(false); setBusy(false); setMessage(''); };
         clear(); const off = workspace.onClear(clear);
         return () => { epoch.current++; off(); };
     }, [sessionId, workspace.accountId, workspace.isLocked, workspace.workspace, workspace.onClear]);
@@ -53,16 +55,60 @@ export function TabletHandoff({ sessionId, pkg, classIds }: { sessionId: string;
     }, [prepared]);
     useEffect(() => {
         if (!pairing) return;
-        const started = epoch.current; let active = true; let inFlight = false;
-        const poll = () => {
-            if (!active || inFlight) return;
-            if (Date.now() >= Date.parse(pairing.expires)) { setPairing(null); setAttempt(''); setMessage('The tablet code expired. Start again.'); return; }
-            inFlight = true;
-            void handoffsApi.tabletStatus(pairing.id).then(result => { if (active && epoch.current === started) setAttempt(result.pending ? result.attempt_id : ''); }, () => { if (active && epoch.current === started) { setAttempt(''); setPairing(null); setMessage('The tablet request is no longer available. Start again.'); } }).finally(() => { inFlight = false; });
+        const started = epoch.current;
+        const deadline = Date.parse(pairing.expires);
+        let active = true;
+        let inFlight = false;
+        const current = () => active && epoch.current === started;
+        const end = (message: string) => {
+            if (!current()) return;
+            active = false;
+            setPairing(null);
+            setAttempt('');
+            setRetrying(false);
+            setMessage(message);
         };
-        poll(); const timer = window.setInterval(poll, 1000);
-        return () => { active = false; window.clearInterval(timer); };
+        const expire = () => end('The tablet code expired. Start again.');
+        const poll = async () => {
+            if (!current() || inFlight) return;
+            if (Date.now() >= deadline) return expire();
+            inFlight = true;
+            try {
+                const result = await handoffsApi.tabletStatus(pairing.id);
+                if (!current()) return;
+                if (Date.now() >= deadline) return expire();
+                setRetrying(false);
+                setAttempt(result.pending ? result.attempt_id : '');
+            } catch (error) {
+                if (!current()) return;
+                setAttempt('');
+                const status = (error as RequestError | undefined)?.status;
+                if (status && status >= 400 && status < 500 && ![408, 425, 429].includes(status)) {
+                    end('The tablet request is no longer available. Start again.');
+                } else {
+                    setRetrying(true);
+                }
+            } finally {
+                inFlight = false;
+            }
+        };
+        void poll();
+        const timer = window.setInterval(() => void poll(), 1000);
+        const expiry = window.setTimeout(expire, Math.max(0, deadline - Date.now()));
+        return () => { active = false; window.clearInterval(timer); window.clearTimeout(expiry); };
     }, [pairing]);
+    const cancel = async () => {
+        if (!prepared || prepared.cancellation === 'pending' || workspace.isLocked) return;
+        const started = epoch.current;
+        const pending = { ...prepared, cancellation: 'pending' as const };
+        setPrepared(pending);
+        try {
+            await handoffsApi.cancel(pending.id);
+            if (epoch.current === started) setPrepared(current => current === pending ? null : current);
+        } catch {
+            if (epoch.current === started) setPrepared(current => current === pending ? { ...pending, cancellation: 'failed' } : current);
+        }
+    };
     const lookup = async () => {
         const started = epoch.current; setBusy(true); setMessage('');
         try { const result = await sessionsApi.lookupLinkAccount(sessionId, email.trim()); if (epoch.current === started) { setRecipientId(result.account.id); setRecipientName(result.account.display_name || email); } }
@@ -93,7 +139,7 @@ export function TabletHandoff({ sessionId, pkg, classIds }: { sessionId: string;
     const confirm = async () => {
         if (!pairing || !attempt || busy || workspace.isLocked) return;
         const started = epoch.current; setBusy(true); setMessage('');
-        try { await handoffsApi.confirmTablet(pairing.id, attempt); if (epoch.current === started) { setPairing(null); setAttempt(''); setHandoffId(''); setMessage('Tablet request approved.'); } }
+        try { await handoffsApi.confirmTablet(pairing.id, attempt); if (epoch.current === started) { setPairing(null); setAttempt(''); setRetrying(false); setHandoffId(''); setMessage('Tablet request approved.'); } }
         catch (error) { if (epoch.current === started) { setAttempt(''); setMessage(error instanceof Error ? error.message : 'Could not approve the tablet request.'); } }
         finally { if (epoch.current === started) setBusy(false); }
     };
@@ -104,13 +150,14 @@ export function TabletHandoff({ sessionId, pkg, classIds }: { sessionId: string;
             <button type="button" disabled={busy || !!prepared || !email.trim()} onClick={() => void lookup()}>Look up recipient</button>
             {recipientName && <p>Recipient: {recipientName}</p>}
             <button type="button" disabled={busy || !recipientId || !pkg || !!prepared} onClick={() => void prepare()}>Prepare encrypted package</button>
-            {prepared && <div><p>Give the named recipient both values. Expires {prepared.expires}.</p><p>Handoff ID: <code>{prepared.id}</code></p><p>Reference: <code>{prepared.ref}</code></p><button type="button" onClick={() => { const id = prepared.id; setPrepared(null); void handoffsApi.cancel(id).catch(() => setMessage('Could not cancel the handoff.')); }}>Cancel handoff</button></div>}
+            {prepared && <div><p>Give the named recipient both values. Expires {prepared.expires}.</p><p>Handoff ID: <code>{prepared.id}</code></p><p>Reference: <code>{prepared.ref}</code></p><button type="button" disabled={prepared.cancellation === 'pending'} onClick={() => void cancel()}>Cancel handoff</button>
+                {prepared.cancellation === 'failed' && <p role="alert">Cancellation is unconfirmed. The recipient may still collect the package. Try cancelling again.</p>}</div>}
         </div>
         <div><h3 className="font-semibold">Approve a tablet request</h3><p>Enter the handoff ID and reference sent to you. Privately configure the Share Server URL on the tablet you can physically verify, then enter the code there. Treat the URL like a password.</p>
             <label>Handoff ID <input value={handoffId} disabled={busy || !!pairing} onChange={e => setHandoffId(e.target.value)} /></label>
             <label>Handoff reference <input value={ref} disabled={busy || !!pairing} onChange={e => setRef(e.target.value)} /></label>
             <button type="button" disabled={busy || !!pairing || !handoffId.trim() || !/^[a-f0-9]{64}$/i.test(ref.trim())} onClick={() => void start()}>Start tablet request</button>
-            {pairing && <div><p>Share Server URL: <code>{pairing.serverUrl}</code></p><p>Copy this address only to the tablet in front of you. Do not post it or share it through public channels. The tablet saves its configured address; a new address is required for each pairing.</p><p>Tablet code: <strong>{pairing.code}</strong> (expires {pairing.expires})</p><p>{attempt ? 'A tablet is waiting. Verify it is the tablet in front of you before approving.' : 'Waiting for the tablet to enter the code.'}</p><button type="button" disabled={busy || !attempt} onClick={() => void confirm()}>Approve this tablet</button></div>}
+            {pairing && <div><p>Share Server URL: <code>{pairing.serverUrl}</code></p><p>Copy this address only to the tablet in front of you. Do not post it or share it through public channels. The tablet saves its configured address; a new address is required for each pairing.</p><p>Tablet code: <strong>{pairing.code}</strong> (expires {pairing.expires})</p><p>{retrying ? 'Could not check the tablet. Retrying…' : attempt ? 'A tablet is waiting. Verify it is the tablet in front of you before approving.' : 'Waiting for the tablet to enter the code.'}</p><button type="button" disabled={busy || !attempt} onClick={() => void confirm()}>Approve this tablet</button></div>}
         </div>{message && <p role="status">{message}</p>}
     </section>;
 }

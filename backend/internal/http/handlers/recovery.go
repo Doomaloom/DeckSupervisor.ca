@@ -294,7 +294,14 @@ func (h *API) ResetRecoveredPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err = service.UpdateRecoveredPassword(r.Context(), data.Token, body.Password); err != nil {
 		_ = client.RPC(r.Context(), "finish_recovery_grant", map[string]any{"p_id": data.Grant, "p_success": false}, nil)
-		http.Error(w, "Password rejected by your account's policy. Choose a stronger password and try again.", 400)
+		switch {
+		case errors.Is(err, authsvc.ErrAuthUnavailable):
+			http.Error(w, "Password reset is temporarily unavailable. Try again in a moment.", http.StatusServiceUnavailable)
+		case errors.Is(err, authsvc.ErrPasswordPolicy):
+			http.Error(w, "Password rejected by your account's policy. Choose a stronger password and try again.", 400)
+		default:
+			http.Error(w, recoveryInvalid, http.StatusBadRequest)
+		}
 		return
 	}
 	// A failed ledger finalization leaves the grant claimed, which also prevents replay.

@@ -143,6 +143,7 @@ try {
         await classesForm.getByLabel("Class 2 end").fill("10:30");
         await classesForm.getByRole("button", { name: "Save classes" }).click();
         await page.getByText("Classes saved.", { exact: true }).waitFor();
+        await page.getByText("Revision 3", { exact: true }).waitFor();
 
         // Direct link Jordan to plain instructor by exact email lookup (NO Team, NO staff record).
         const linkSection = page.getByLabel("Direct Instructor Account Links");
@@ -243,22 +244,22 @@ try {
         await editForm.getByLabel("Season").selectOption("Spring");
         await editForm.getByRole("button", { name: "Save session", exact: true }).click();
         await page.getByText("Session saved.", { exact: true }).waitFor();
-        await page.getByText("Revision 3", { exact: true }).waitFor();
+        await page.getByText("Revision 4", { exact: true }).waitFor();
 
-        // Bump revision behind the scenes via programmer API so the UI's revision (3) is stale.
+        // Bump revision behind the scenes via programmer API so the UI's revision (4) is stale.
         const bumpRes = await swimProg.client.request(`/api/sessions/${sessionId}`, {
             method: "PATCH",
-            body: { season: "Summer", expected_revision: 3 },
+            body: { season: "Summer", expected_revision: 4 },
         });
         assert.equal(bumpRes.status, 200, bumpRes.raw);
-        assert.equal(bumpRes.json.session.revision, 4);
+        assert.equal(bumpRes.json.session.revision, 5);
 
         expectNext409();
         await editForm.getByLabel("Season").selectOption("Fall");
         await editForm.getByRole("button", { name: "Save session", exact: true }).click();
         await page.getByText(/Session was updated elsewhere\. Reload to get the latest revision\./).waitFor();
         await page.getByRole("button", { name: "Reload session", exact: true }).click();
-        await page.getByText("Revision 4", { exact: true }).waitFor();
+        await page.getByText("Revision 5", { exact: true }).waitFor();
 
         // Unlink Jordan directly and verify DB, API, and Instructor UI immediately lose access.
         const linkSection = page.getByLabel("Direct Instructor Account Links");

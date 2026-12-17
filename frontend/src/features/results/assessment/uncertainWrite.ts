@@ -43,3 +43,12 @@ export class UncertainResultWrite {
         }) };
     }
 }
+
+/** Legacy single corrections consume only the first receipt. Batches require exact IDs. */
+export function summarizeReceipts(receipts: ResultReceipt[], operations?: ResultOperation[]) {
+    const considered = operations ? receipts : receipts.slice(0, 1);
+    const complete = operations ? receiptsMatch(operations, receipts) : considered.length === 1;
+    const refused = considered.filter(r => !['accepted', 'already_accepted', 'pending_review'].includes(r.status));
+    const delivered = complete && refused.length === 0;
+    return { complete, delivered, refused, pending: delivered && considered.some(r => r.status === 'pending_review') };
+}

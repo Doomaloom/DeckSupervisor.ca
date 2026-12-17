@@ -72,6 +72,8 @@ function Layout({ children }: LayoutProps) {
         workflowCapabilities,
         completeProfile,
         needsProfile,
+        profileLoadFailed,
+        refreshProfile,
         profile,
         signOut,
         user,
@@ -97,7 +99,7 @@ function Layout({ children }: LayoutProps) {
             <button className="mt-3 rounded-xl bg-primary px-4 py-2 text-white" type="button" onClick={unlock}>
                 {isGuest ? "Unlock workspace" : "Unlock private view"}
             </button>
-            {unlockFailed && <p role="alert">Unable to unlock. Please reload the page and try again.</p>}
+            {unlockFailed && <p role="alert">Unable to unlock. Check your connection and try again.</p>}
         </section>;
     }
     const confirmPrivateSignOut = () => {
@@ -478,6 +480,16 @@ function Layout({ children }: LayoutProps) {
         isCurrentPage(item.to)
     )?.label ?? getMobileFallbackName(location.pathname);
 
+    if (profileLoadFailed) {
+        return (
+            <main className="p-6 text-center">
+                <p role="alert">We couldn’t load your profile.</p>
+                <button className="m-3 underline" onClick={() => void refreshProfile()}>Retry</button>
+                <button className="m-3 underline" onClick={() => void signOut()}>Sign out</button>
+            </main>
+        );
+    }
+
     if (isPlannerPopout) {
         return (
             <div
@@ -504,13 +516,13 @@ function Layout({ children }: LayoutProps) {
                         role="status"
                         className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-secondary/30 bg-accent px-4 py-2 text-xs font-semibold text-secondary"
                     >
-                        <span>Private workspace locked. Saved rosters are hidden until unlocked.</span>
+                        {unlockFailed
+                            ? <span role="alert">Unable to unlock. Check your connection and try again.</span>
+                            : <span>Private workspace locked. Saved rosters are hidden until unlocked.</span>}
                         <button
                             type="button"
                             className="rounded-xl bg-primary px-3 py-1 text-white"
-                            onClick={() => {
-                                void privateWorkspace.unlock().catch(() => {});
-                            }}
+                            onClick={unlock}
                         >
                             Unlock
                         </button>
@@ -863,13 +875,13 @@ function Layout({ children }: LayoutProps) {
                         role="status"
                         className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-secondary/30 bg-accent px-4 py-2 text-xs font-semibold text-secondary"
                     >
-                        <span>Private workspace locked. Saved rosters are hidden until unlocked.</span>
+                        {unlockFailed
+                            ? <span role="alert">Unable to unlock. Check your connection and try again.</span>
+                            : <span>Private workspace locked. Saved rosters are hidden until unlocked.</span>}
                         <button
                             type="button"
                             className="rounded-xl bg-primary px-3 py-1 text-white"
-                            onClick={() => {
-                                void privateWorkspace.unlock().catch(() => {});
-                            }}
+                            onClick={unlock}
                         >
                             Unlock
                         </button>

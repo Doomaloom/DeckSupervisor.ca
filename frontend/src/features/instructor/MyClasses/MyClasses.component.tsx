@@ -63,7 +63,7 @@ export default function MyClasses() {
                                 slotHeight={slotHeight}
                                 rowBorderClassName="border-secondary/20"
                             />
-                            {assignments.map((id) => (
+                            {assignments.map((id, index) => (
                                 <div
                                     key={id}
                                     className="min-w-[clamp(13rem,15vw,19rem)] flex-1"
@@ -76,7 +76,7 @@ export default function MyClasses() {
                                     >
                                         {classes.find((c) =>
                                             c.assignment_id === id
-                                        )?.instructor}
+                                        )?.instructor?.trim() || `Coverage ${index + 1}`}
                                     </div>
                                     <div
                                         className="relative border-l border-secondary/20"

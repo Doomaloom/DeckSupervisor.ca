@@ -211,9 +211,10 @@ const notifySessionWrite = <T>(promise: Promise<T>): Promise<T> =>
     });
 
 export const sessionsApi = {
-    mine: () =>
+    mine: (signal?: AbortSignal) =>
         request<{ sessions: SwimmingSession[]; centres: SwimmingCentre[] }>(
             "/api/sessions/mine",
+            signal ? { signal } : undefined,
         ),
     current: (sessionId: string) =>
         request<{
@@ -276,13 +277,13 @@ export const sessionsApi = {
                 },
             ),
         ),
-    replaceClasses: (sessionId: string, classes: SwimmingClassInput[]) =>
+    replaceClasses: (sessionId: string, classes: SwimmingClassInput[], expectedRevision: number) =>
         notifySessionWrite(
-            request<{ classes: SwimmingClass[] }>(
+            request<{ classes: SwimmingClass[]; revision: number }>(
                 `/api/sessions/${encodeURIComponent(sessionId)}/classes`,
                 {
                     method: "PUT",
-                    body: { classes },
+                    body: { classes, expected_revision: expectedRevision },
                 },
             ),
         ),

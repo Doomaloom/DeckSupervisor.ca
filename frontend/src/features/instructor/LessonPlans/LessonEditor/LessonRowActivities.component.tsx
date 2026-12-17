@@ -102,7 +102,6 @@ export default function LessonRowActivities({ row, i, edit, editActivities, setW
                                                 ? `Activity / drill ${i + 1}`
                                                 : `Activity / drill ${i + 1}, activity ${activityIndex + 1}`}
                                             className="w-full min-w-48 text-center max-lg:text-base"
-                                            maxLength={10000}
                                             value={entry.text}
                                             onChange={(e) => editActivities(
                                                 i,

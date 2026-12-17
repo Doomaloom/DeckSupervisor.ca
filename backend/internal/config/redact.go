@@ -36,3 +36,9 @@ func (staticSource) GoString() string { return "config.staticSource{" + Redacted
 
 // MarshalJSON implements json.Marshaler.
 func (staticSource) MarshalJSON() ([]byte, error) { return []byte(`"` + Redacted + `"`), nil }
+
+// NewMode contains the decoded session key.
+func (m NewMode) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, m.String()) }
+func (NewMode) String() string               { return "config.NewMode{" + Redacted + "}" }
+func (m NewMode) GoString() string           { return m.String() }
+func (NewMode) MarshalJSON() ([]byte, error) { return []byte(`"` + Redacted + `"`), nil }

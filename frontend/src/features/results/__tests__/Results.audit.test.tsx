@@ -752,3 +752,28 @@ it('shows only the classes linked to the signed-in account in the Instructor vie
  render(<ResultsView session={session} ownClassIds={['class-two']}/>);await waitFor(()=>expect(ids()).toEqual(['class-two']));
 });
 });
+it.each(['accepted','already_accepted'])('reconciles %s attendance against an open conflict and loads its history on progress',async status=>{
+ const recordId=`attendance:enrollment-h:${DATE}`;
+ const original=attempt({recordId,kind:'attendance',payload:{status:'present'}});
+ const conflict={id:'pending',operation:original,current:original,resolved:false};
+ server.results=results([original],{conflicts:[conflict]});
+ server.submit=c=>{
+  const receipt=storeOne(c.body.operations[0]);
+  const saved=server.results.records[0];
+  server.results.history=[{recordId,revision:4,record:saved}];
+  server.results.conflicts=[{...conflict,current:saved}];
+  return {status:200,body:{receipts:[{...receipt,status}]}};
+ };
+ const user=userEvent.setup();show(true);
+ const dialog=await openMark(user);
+ await user.click(dayBtn(dialog,1,'Fri Sep 4','absent'));
+ await within(dialog).findByText('Saved');
+ await user.click(within(dialog).getByRole('button',{name:'Close marking'}));
+ expect(screen.getByText('Current accepted').parentElement).toHaveTextContent('Attendance: absent');
+ expect(getsOfResults()).toBe(1);
+ await user.click(screen.getByRole('button',{name:'Open skill progress for Harrold'}));
+ expect(await screen.findAllByText('Revision 4 · '+DATE)).toHaveLength(1);
+ await user.click(screen.getByRole('button',{name:'Close skill progress'}));
+ await user.click(screen.getByRole('button',{name:'Keep current'}));
+ expect(sent('POST','/results/conflicts/pending/resolve')[0].body.expectedRevision).toBe(4);
+});

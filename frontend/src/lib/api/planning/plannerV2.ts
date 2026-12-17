@@ -10,13 +10,12 @@ import type {
 export type PlannerShareV2Meta = {
     code?: string;
     shareUrl?: string;
-    allowedAccountIds?: string[];
-    hostParticipantId?: string;
-    participants?: PlannerShareParticipant[];
+    hostParticipantId: string;
+    participants: Pick<PlannerShareParticipant, "id" | "displayName" | "isHost">[];
     locationOverrides?: Record<string, string>;
     callbackPhoneNumber?: string;
     ccEmail?: string;
-    expiresAt?: string;
+    expiresAt: string;
 };
 
 export type PlannerShareV2CreateBody = {
@@ -34,7 +33,6 @@ export type PlannerShareV2CreateResponse = PlannerShareV2Meta & {
     version: number;
     dataset: PlannerDataset;
     shareUrl: string;
-    allowedAccountIds: string[];
 };
 
 export type PlannerShareV2JoinResponse = PlannerShareV2Meta & {
@@ -45,7 +43,7 @@ export type PlannerShareV2JoinResponse = PlannerShareV2Meta & {
 
 export type PlannerShareV2PollResponse = PlannerShareV2Meta & {
     version: number;
-    dataset?: PlannerDataset;
+    dataset?: PlannerDataset | null;
     unchanged?: boolean;
 };
 

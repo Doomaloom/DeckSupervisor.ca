@@ -604,15 +604,16 @@ describe("mixed receipts for a swimmer's skill ticks (one request, several opera
         expect(sent("POST", "/results")[0].body.operations).toHaveLength(3);
     });
 
-    // characterization: current behaviour, see report
-    it("accepted + already_accepted + pending_review saves with 'some changes need supervisor review', but the popup does NOT move on (only 'saved' moves it, despite the type's comment)", async () => {
+    it("mixed delivery advances with the previous swimmer's review notice and does not resubmit on close", async () => {
         server.submit = receipts([{ status: "accepted", revision: 1 }, { status: "already_accepted", revision: 1 }, { status: "pending_review" }]);
         const user = userEvent.setup();
         await tickAndLeave(user);
         expect(await screen.findByText("Saved marks for Harrold; some changes need supervisor review.")).toBeVisible();
-        await new Promise((r) => setTimeout(r, 50));
-        expect(screen.queryByRole("dialog", { name: "Mark student: Johnny" })).not.toBeInTheDocument();
-        expect(screen.getByRole("dialog", { name: "Mark student: Harrold" })).toBeVisible();
+        const next = await screen.findByRole("dialog", { name: "Mark student: Johnny" });
+        await user.click(within(next).getByRole("button", { name: "Close marking" }));
+        await openMark(user);
+        await user.click(screen.getByRole("button", { name: "Close marking" }));
+        expect(sent("POST", "/results")).toHaveLength(1);
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 

@@ -302,7 +302,7 @@ export async function createSwimmingSession(supervisor, options = {}) {
 
 export async function linkSwimmingClasses(supervisor, session, instructor, classes) {
     const base = `/api/sessions/${session.id}`;
-    const { instructors: [entry] } = await api(supervisor, `${base}/instructors`, {
+    const { instructors: [entry], revision } = await api(supervisor, `${base}/instructors`, {
         method: "PUT",
         body: { roster: [{ display_name: "Jordan", position: 1 }], expected_revision: session.revision },
     });
@@ -311,7 +311,7 @@ export async function linkSwimmingClasses(supervisor, session, instructor, class
     });
     await api(supervisor, `${base}/classes`, {
         method: "PUT",
-        body: { classes: classes.map((row) => ({
+        body: { expected_revision: revision, classes: classes.map((row) => ({
             ...row, level: "Swimmer 1", session_instructor_id: entry.id,
         })) },
     });

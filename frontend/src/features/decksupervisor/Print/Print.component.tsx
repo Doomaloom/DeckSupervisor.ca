@@ -107,7 +107,8 @@ function PrintPage() {
 
             {activeModal === "updates" && (
                 <PrintUpdatesModal
-                    key={currentSession?.id ?? "no-session"}
+                    key={viewModel.updateScope}
+                    sheets={viewModel.updateSheets}
                     sessionId={currentSession?.id ?? null}
                     sessionTitle={sessionTitle}
                     isGuest={isGuest}

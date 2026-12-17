@@ -10,6 +10,7 @@ import type {
 import { timeToMinutes } from "../../../../shared/schedule/time";
 import { normalizeTimeInput } from "../../session-management/utils/swimmingSessions";
 import type { Course } from "../types";
+import { coursesOverlap } from "./courses";
 import type { StoredCourseLayout } from "./layout";
 
 const UUID_PATTERN =
@@ -54,6 +55,7 @@ export function coursesFromSwimmingClasses(
                 : rawEndMinutes + 24 * 60;
             const runningTime = Math.max(endMinutes - startMinutes, 0);
             return {
+                classId: normalizeSchematicUuid(cls.id),
                 code: cls.code,
                 level: cls.level || cls.code,
                 runningTime,
@@ -74,11 +76,7 @@ export function resolveStoredLayoutFromV2(
 ): StoredCourseLayout | null {
     const activeClasses = classes.filter((cls) => cls.active !== false);
     const activeInstructors = instructors.filter((inst) => inst.active !== false);
-    const classById = new Map(
-        activeClasses
-            .filter((cls): cls is SwimmingClass & { id: string } => Boolean(cls.id))
-            .map((cls) => [cls.id.toLowerCase(), cls]),
-    );
+    const validIds = new Set(activeClasses.map((cls) => normalizeSchematicUuid(cls.id)));
     const instructorById = new Map(
         activeInstructors.map((inst) => [inst.id.toLowerCase(), inst]),
     );
@@ -91,7 +89,7 @@ export function resolveStoredLayoutFromV2(
 
         const instructorIds: (string | null)[] = [];
         const instructorNames: string[] = [];
-        const codes: string[] = [];
+        const classIds: string[][] = [];
 
         for (const assignment of sorted) {
             const normalizedInstId = normalizeSchematicUuid(assignment.instructorId);
@@ -99,22 +97,19 @@ export function resolveStoredLayoutFromV2(
                 ? instructorById.get(normalizedInstId)
                 : undefined;
             const resolvedInstructorId = instructor ? instructor.id : null;
-            const resolvedCodes = (assignment.classIds ?? [])
-                .map((classId) => {
-                    const normalized = normalizeSchematicUuid(classId);
-                    return normalized ? classById.get(normalized)?.code ?? "" : "";
-                })
-                .filter(Boolean);
+            const resolvedIds = (assignment.classIds ?? [])
+                .map(normalizeSchematicUuid)
+                .filter((id): id is string => !!id && validIds.has(id));
 
             instructorIds.push(resolvedInstructorId);
             instructorNames.push(instructor?.display_name ?? "");
-            codes.push(resolvedCodes.join(","));
+            classIds.push(resolvedIds);
         }
 
         return {
             instructorIds,
             instructors: instructorNames,
-            codes,
+            classIds,
         };
     }
 
@@ -127,41 +122,42 @@ export function resolveStoredLayoutFromV2(
     for (const cls of activeClasses) {
         const key = cls.session_instructor_id?.toLowerCase() ?? "";
         const list = classesByInstructor.get(key) ?? [];
-        list.push(cls.code);
+        const id = normalizeSchematicUuid(cls.id);
+        if (id) list.push(id);
         classesByInstructor.set(key, list);
     }
 
     const orderedInstructorIds: (string | null)[] = [];
     const orderedInstructorNames: string[] = [];
-    const orderedCodes: string[] = [];
+    const orderedClassIds: string[][] = [];
 
     for (const inst of activeInstructors) {
-        const instCodes = classesByInstructor.get(inst.id.toLowerCase()) ?? [];
-        if (instCodes.length === 0 && activeClasses.length > 0) {
+        const instClassIds = classesByInstructor.get(inst.id.toLowerCase()) ?? [];
+        if (instClassIds.length === 0 && activeClasses.length > 0) {
             continue;
         }
         orderedInstructorIds.push(inst.id);
         orderedInstructorNames.push(inst.display_name);
-        orderedCodes.push(instCodes.join(","));
+        orderedClassIds.push(instClassIds);
         classesByInstructor.delete(inst.id.toLowerCase());
     }
 
-    for (const [key, remainingCodes] of classesByInstructor.entries()) {
-        if (remainingCodes.length === 0) continue;
+    for (const [key, remainingClassIds] of classesByInstructor.entries()) {
+        if (remainingClassIds.length === 0) continue;
         const inst = key ? instructorById.get(key) : undefined;
         orderedInstructorIds.push(inst ? inst.id : null);
         orderedInstructorNames.push(inst?.display_name ?? "");
-        orderedCodes.push(remainingCodes.join(","));
+        orderedClassIds.push(remainingClassIds);
     }
 
-    if (orderedCodes.length === 0) {
+    if (orderedClassIds.length === 0) {
         return null;
     }
 
     return {
         instructorIds: orderedInstructorIds,
         instructors: orderedInstructorNames,
-        codes: orderedCodes,
+        classIds: orderedClassIds,
     };
 }
 
@@ -206,12 +202,16 @@ export function buildSchematicLayoutV2(args: {
     cover?: boolean;
 }): SchematicLayoutV2 {
     const activeClasses = args.classes.filter((cls) => cls.active !== false);
-    const classIdByCode = new Map<string, string>();
+    if (args.columns.length > 200) {
+        throw new Error("Schematics support up to 200 columns. Remove extra columns before saving.");
+    }
+    if ((args.spaces?.length ?? 0) > 200) {
+        throw new Error("Schematics support up to 200 spaces. Remove extra spaces before saving.");
+    }
     const validClassIds = new Set<string>();
     for (const cls of activeClasses) {
         const normalizedId = normalizeSchematicUuid(cls.id);
         if (normalizedId) {
-            classIdByCode.set(cls.code.trim().toLowerCase(), normalizedId);
             validClassIds.add(normalizedId);
         }
     }
@@ -224,16 +224,22 @@ export function buildSchematicLayoutV2(args: {
     );
 
     const assignments: SchematicAssignmentV2[] = [];
-    for (let index = 0; index < args.columns.length && assignments.length < 200; index += 1) {
+    for (let index = 0; index < args.columns.length; index += 1) {
         const column = args.columns[index] ?? [];
         const rawInstructorId = normalizeSchematicUuid(args.instructorIds[index]);
         const instructorId = rawInstructorId && validInstructorIds.has(rawInstructorId)
             ? rawInstructorId
             : undefined;
-        const classIds = column
-            .map((course) => classIdByCode.get(course.code.trim().toLowerCase()))
-            .filter((id): id is string => Boolean(id))
-            .slice(0, 50);
+        if (column.length > 50) {
+            throw new Error(`Column ${index + 1} has ${column.length} classes. Move classes to another column to meet the limit of 50.`);
+        }
+        const classIds = column.map((course) => {
+            const id = normalizeSchematicUuid(course.classId);
+            if (!id || !validClassIds.has(id)) {
+                throw new Error(`Class ${course.code} is unavailable. Reload the session before saving.`);
+            }
+            return id;
+        });
 
         const entry: SchematicAssignmentV2 = {
             classIds,
@@ -251,8 +257,7 @@ export function buildSchematicLayoutV2(args: {
         .map((space) =>
             sanitizeSchematicSpaceV2(space, validClassIds, validInstructorIds)
         )
-        .filter((space): space is SchematicSpaceV2 => Boolean(space))
-        .slice(0, 200);
+        .filter((space): space is SchematicSpaceV2 => Boolean(space));
 
     const layout: SchematicLayoutV2 = {
         version: 1,
@@ -263,4 +268,30 @@ export function buildSchematicLayoutV2(args: {
         layout.cover = Boolean(args.cover);
     }
     return layout;
+}
+
+export function findInstructorOverlaps(columns: Course[][], instructorIds: (string | null)[]) {
+    const byInstructor = new Map<string, Course[]>();
+    columns.forEach((column, index) => {
+        const id = instructorIds[index];
+        if (!id) return;
+        const courses = byInstructor.get(id) ?? [];
+        courses.push(...column);
+        byInstructor.set(id, courses);
+    });
+
+    const conflicts = new Set<Course>();
+    for (const courses of byInstructor.values()) {
+        courses.sort((a, b) => a.startMinutes - b.startMinutes);
+        // The longest-running prior interval catches nested overlaps as well.
+        let latestEnd: Course | undefined;
+        for (const course of courses) {
+            if (latestEnd && coursesOverlap(latestEnd, course)) {
+                conflicts.add(latestEnd);
+                conflicts.add(course);
+            }
+            if (!latestEnd || course.endMinutes > latestEnd.endMinutes) latestEnd = course;
+        }
+    }
+    return conflicts;
 }

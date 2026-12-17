@@ -28,6 +28,9 @@ export type CoverageActorCapacity =
     | "system";
 
 export type SessionShift = {
+    can_cancel: boolean;
+    affected_sessions?: number;
+    affected_requests?: number;
     id: string;
     centre_id: string;
     program_id: string;

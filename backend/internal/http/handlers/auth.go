@@ -9,8 +9,9 @@ import (
 )
 
 type authCredentialsRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email             string `json:"email"`
+	Password          string `json:"password"`
+	ExpectedAccountID string `json:"expected_account_id,omitempty"`
 }
 
 type browserSessionResponse struct {
@@ -39,6 +40,10 @@ func (h *API) SignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.ExpectedAccountID != "" && session.User.ID != req.ExpectedAccountID {
+		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
+		return
+	}
 	service.SetSessionCookies(w, r, session, refreshToken)
 	writeJSON(w, map[string]any{"session": toBrowserSession(session), "user": session.User})
 }

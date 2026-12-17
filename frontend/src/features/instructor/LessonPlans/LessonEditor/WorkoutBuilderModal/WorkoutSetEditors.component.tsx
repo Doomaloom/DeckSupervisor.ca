@@ -1,18 +1,19 @@
 import { ActionButton, Select, Textarea, TextInput, } from "../../../../../general-components";
 
-import { type Workout, type WorkoutSection, type WorkoutSet, sectionLabels } from "../../../../../shared/workouts/workout";
+import { type WorkoutSection, sectionLabels } from "../../../../../shared/workouts/workout";
 
-import { activities } from "./WorkoutBuilderModal.logic";
+import { activities, type DraftSet, type DraftWorkout } from "./WorkoutBuilderModal.logic";
 
 export default function WorkoutSetEditors({ section, draft, update, edit }: {
     section: WorkoutSection;
-    draft: Workout;
-    update: (section: WorkoutSection, sets: WorkoutSet[]) => void;
-    edit: (section: WorkoutSection, index: number, patch: Partial<WorkoutSet>) => void;
+    draft: DraftWorkout;
+    update: (section: WorkoutSection, sets: DraftSet[]) => void;
+    edit: (section: WorkoutSection, index: number, patch: Partial<DraftSet>) => void;
 }) {
     return (
         <>
     {draft.sections[section].map((set, index) => {
+        const custom = set.customActivity ?? !activities.includes(set.activity);
         const label = `${sectionLabels[section]} ${section === "mainSet" ? "" : "set "
             }${index + 1}`;
         return (
@@ -129,20 +130,14 @@ export default function WorkoutSetEditors({ section, draft, update, edit }: {
                         Stroke / drill<Select
                             className="block w-full max-lg:text-base"
                             aria-label={`${label} activity`}
-                            value={activities.includes(
-                                set.activity,
-                            )
-                                ? set.activity
-                                : "custom"}
-                            onChange={(event) =>
+                            value={custom ? "custom" : set.activity}
+                            onChange={(event) => {
+                                const value = event.target.value;
                                 edit(section, index, {
-                                    activity: event.target
-                                        .value ===
-                                        "custom"
-                                        ? ""
-                                        : event.target
-                                            .value,
-                                })}
+                                    customActivity: value === "custom",
+                                    activity: value === "custom" ? "" : value,
+                                });
+                            }}
                         >
                             {activities.map((value) => (
                                 <option key={value}>
@@ -190,7 +185,7 @@ export default function WorkoutSetEditors({ section, draft, update, edit }: {
                             </option>
                         </Select>
                     </label>
-                    {!activities.includes(set.activity) && (
+                    {custom && (
                         <label className="space-y-1 text-sm sm:col-span-2">
                             Custom activity<TextInput
                                 className="block w-full max-lg:text-base"
@@ -199,9 +194,8 @@ export default function WorkoutSetEditors({ section, draft, update, edit }: {
                                 value={set.activity}
                                 onChange={(event) =>
                                     edit(section, index, {
-                                        activity:
-                                            event.target
-                                                .value,
+                                        customActivity: true,
+                                        activity: event.target.value,
                                     })}
                             />
                         </label>

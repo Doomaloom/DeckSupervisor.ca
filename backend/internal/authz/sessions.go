@@ -802,18 +802,8 @@ func ReplaceSessionInstructors(ctx context.Context, c Caller, sessionID string, 
 		}
 	}
 
-	var revRows []struct {
-		Revision int `json:"revision"`
-	}
-	rev := expectedRevision + 1
-	if err := c.Get(ctx, "/rest/v1/sessions", url.Values{
-		"id":     {"eq." + sessionID},
-		"select": {"revision"},
-		"limit":  {"1"},
-	}, &revRows); err == nil && len(revRows) > 0 {
-		rev = revRows[0].Revision
-	}
-	return out, rev, nil
+	// The RPC checks the revision under lock and touches the session exactly once.
+	return out, expectedRevision + 1, nil
 }
 
 func LinkSessionInstructor(ctx context.Context, c Caller, sessionID, instructorID string, accountID *string) (*SessionInstructor, error) {
@@ -855,9 +845,9 @@ func LinkSessionInstructor(ctx context.Context, c Caller, sessionID, instructorI
 	return &rows[0], nil
 }
 
-func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, classes []ClassInput) ([]SessionClass, error) {
+func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, classes []ClassInput, expectedRevision int) ([]SessionClass, int, error) {
 	if !validID(sessionID) || classes == nil || len(classes) > 200 {
-		return nil, ErrInvalid
+		return nil, 0, ErrInvalid
 	}
 	entries := make([]map[string]any, 0, len(classes))
 	for _, cl := range classes {
@@ -868,16 +858,16 @@ func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, clas
 		if instID == "" {
 			instID = cl.InstructorID
 		} else if cl.InstructorID != "" && cl.InstructorID != instID {
-			return nil, ErrInvalid
+			return nil, 0, ErrInvalid
 		}
 		if !validID(instID) || strings.TrimSpace(cl.Code) == "" || strings.TrimSpace(cl.Level) == "" ||
 			strings.TrimSpace(cl.StartTime) == "" || strings.TrimSpace(cl.EndTime) == "" {
-			return nil, ErrInvalid
+			return nil, 0, ErrInvalid
 		}
 		var pool any
 		if cl.PoolID != nil && *cl.PoolID != "" {
 			if !validID(*cl.PoolID) {
-				return nil, ErrInvalid
+				return nil, 0, ErrInvalid
 			}
 			pool = *cl.PoolID
 		}
@@ -893,10 +883,11 @@ func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, clas
 
 	var rows []SessionClass
 	if err := c.RPC(ctx, "replace_classes", map[string]any{
-		"p_session": sessionID,
-		"p_classes": entries,
+		"p_session":           sessionID,
+		"p_classes":           entries,
+		"p_expected_revision": expectedRevision,
 	}, &rows); err != nil {
-		return nil, Map(err)
+		return nil, 0, Map(err)
 	}
 	out := make([]SessionClass, 0, len(rows))
 	for _, r := range rows {
@@ -904,5 +895,5 @@ func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, clas
 			out = append(out, r)
 		}
 	}
-	return out, nil
+	return out, expectedRevision + 1, nil
 }

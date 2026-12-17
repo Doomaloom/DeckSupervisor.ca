@@ -1,0 +1,11 @@
+{
+  "version": "c2-reviewed",
+  "levels": [
+    { "id": "Splash1", "skills": [
+      { "id": "Splash1:roll", "subskills": [{ "id": "Splash1:roll:1" }, { "id": "Splash1:roll:2" }] }
+    ] },
+    { "id": "Splash2", "skills": [
+      { "id": "Splash2:float", "subskills": [{ "id": "Splash2:float:1" }] }
+    ] }
+  ]
+}

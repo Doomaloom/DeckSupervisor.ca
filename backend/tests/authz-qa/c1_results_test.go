@@ -43,7 +43,7 @@ func TestC1ResultsAndCountsThroughAPI(t *testing.T) {
 					ID string `json:"id"`
 				} `json:"classes"`
 			}
-			json.Unmarshal([]byte(call(sup, "PUT", "sessions/"+id+"/classes", map[string]any{"classes": []map[string]any{{"code": "C1", "level": "Swimmer 1", "pool_id": pool, "instructor_id": entry, "start_time": "09:00", "end_time": "09:30"}}}, 200)), &classes)
+			json.Unmarshal([]byte(call(sup, "PUT", "sessions/"+id+"/classes", map[string]any{"expected_revision": 2, "classes": []map[string]any{{"code": "C1", "level": "Swimmer 1", "pool_id": pool, "instructor_id": entry, "start_time": "09:00", "end_time": "09:30"}}}, 200)), &classes)
 			class := classes.Classes[0].ID
 			call(sup, "POST", "sessions/"+id+"/shifts", map[string]any{"dates": []string{"2040-01-07"}}, 200)
 			var enrolled struct {

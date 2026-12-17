@@ -198,12 +198,18 @@ describe("shell placement", () => {
         expect(screen.queryByTestId("layout")).toBeNull();
     });
 
-    // characterization: current behaviour, see report
-    it("treats any path that merely starts with /instructor as instructor shell (not-found inside InstructorLayout)", async () => {
-        await mountAt("/instructors-extra");
+    it("places mixed-case My Classes links inside the instructor session provider", async () => {
+        await mountAt("/Instructor/my-classes?session=s2");
         const workspace = await screen.findByTestId("instructor-workspace");
-        expect(within(workspace).getByRole("heading", { name: "Page not found" })).toBeVisible();
-        expect(screen.queryByTestId("layout")).toBeNull();
+        expect(within(workspace).getByText("MyClasses")).toBeVisible();
+        await waitFor(() => expect(sessionStorage.getItem("instructor-session:user-a")).toBe("s2"));
+    });
+
+    it("keeps unrelated paths in the default shell", async () => {
+        await mountAt("/instructors-extra");
+        const layout = screen.getByTestId("layout");
+        expect(within(layout).getByRole("heading", { name: "Page not found" })).toBeVisible();
+        expect(screen.queryByTestId("instructor-workspace")).toBeNull();
     });
 
     // characterization: current behaviour, see report

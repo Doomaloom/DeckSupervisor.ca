@@ -26,7 +26,7 @@ function Management({ admin, programmer }: { admin: boolean; programmer: boolean
 
     return <div className="mx-auto max-w-5xl space-y-5 p-5 text-sm text-slate-800 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:text-base [&_h3]:font-semibold [&_input:not([type=checkbox])]:block [&_input]:max-w-full [&_input]:rounded-lg [&_input]:border [&_input]:p-2 [&_select]:block [&_select]:max-w-full [&_select]:rounded-lg [&_select]:border [&_select]:p-2 [&_label]:max-w-full">
         <h1 className="text-2xl font-bold">Staff management</h1>
-        {admin && <StaffRecords />}
+        {admin && <StaffRecords refresh={refresh} />}
         {failed ? <div role="alert">Couldn’t load appointments. <button className={button} onClick={refresh}>Retry</button></div>
             : !data && <p>Loading appointments…</p>}
         {data && <>

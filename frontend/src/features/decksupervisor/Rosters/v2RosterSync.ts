@@ -15,6 +15,7 @@ import {
     computeEmptyRosterHash,
     deriveStudentMatchKey,
     normalizeEventId,
+    validateRosterReplacement,
 } from "../../../shared/csv/csvUtils";
 import type { ClassRoster, Student } from "../../../types/app";
 import type { EnrolmentReviewBannerItem, V2RosterStudent } from "./types";
@@ -68,6 +69,7 @@ export async function registerRostersInWorkspace(params: {
 
     const assertCurrent = () => { if (!shouldContinue()) throw new Error("Roster import was cancelled because the workspace changed."); };
     assertCurrent();
+    validateRosterReplacement(rosters);
     const classByCode = new Map<string, V2ServerClassMeta>();
     for (const cls of serverClasses) {
         const norm = normalizeEventId(cls.code);
@@ -189,10 +191,11 @@ export async function registerRostersInWorkspace(params: {
         await resultRosterApi.replace(roster.classId, roster.revision, roster.enrolmentIds);
     }
     assertCurrent();
+    let printRevisions: Record<string, string> | undefined;
     if (syncPrintHashes && baselineClasses.length > 0) {
         const emptyHash = await computeEmptyRosterHash();
         assertCurrent();
-        await printUpdatesV2Api.syncHashes(sessionId, baselineClasses, emptyHash);
+        printRevisions = (await printUpdatesV2Api.syncHashes(sessionId, baselineClasses, emptyHash))?.revisions;
     }
 
     assertCurrent();
@@ -201,6 +204,7 @@ export async function registerRostersInWorkspace(params: {
         handle = await workspace.putRoster(sessionId, {
             sessionId,
             updatedAt: Date.now(),
+            printRevisions,
             students,
             reviewItems,
         } satisfies V2StoredRosterPayload);

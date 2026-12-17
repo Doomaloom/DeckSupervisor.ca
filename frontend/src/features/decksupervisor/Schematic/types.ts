@@ -1,4 +1,5 @@
 export type Course = {
+    classId?: string;
     code: string;
     level: string;
     runningTime: number;
@@ -17,3 +18,8 @@ export type DragState = {
     codes: string[];
     columnIndex: number;
 };
+
+// Imported schedules only have a code. Swimming classes use their stable UUID.
+export function courseKey(course: Course) {
+    return course.classId ?? course.code;
+}

@@ -1,3 +1,4 @@
+import { verifyWorkspacePassword } from "../verify-workspace-password.mjs";
 // Disposable local environment only: scripts/instructor-qa.sh must be running.
 import { chromium } from "playwright-core";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -175,6 +176,7 @@ try {
         await navLink(page, "Attendance");
         await openMenuIfMobile(page);
         await page.getByRole("button", { name: "Unlock workspace", exact: true }).click();
+        await verifyWorkspacePassword(page);
         await page.getByRole("button", { name: "Lock workspace", exact: true }).waitFor();
         if (isMobile(page)) await page.getByRole("button", { name: "Close menu", exact: true }).click();
         await page.getByRole("heading", {name:"Attendance and results",exact:true}).waitFor();

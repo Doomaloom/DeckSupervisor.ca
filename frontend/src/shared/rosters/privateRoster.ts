@@ -27,6 +27,7 @@ export type V2StoredRosterPayload = {
     sessionId: string;
     updatedAt: number;
     students: PrivateStudent[];
+    printRevisions?: Record<string, string>;
     reviewItems?: PrivateReviewItem[];
     handoffId?: string;
     classes?: HandoffClassSnapshot[];
@@ -98,6 +99,9 @@ export async function loadRostersFromWorkspace(params: {
     const overridden = new Set(classes.map(([id]) => id));
     return {
         ...latest,
+        // Class handoffs replace the students without certifying a print revision.
+        printRevisions: Object.fromEntries(Object.entries(latest?.printRevisions ?? {})
+            .filter(([id]) => !overridden.has(id))),
         sessionId,
         updatedAt: Math.max(latest?.updatedAt ?? 0, ...classes.map(([, p]) => p.updatedAt ?? 0)),
         students: [

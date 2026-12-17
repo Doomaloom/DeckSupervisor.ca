@@ -24,39 +24,6 @@ const (
 	maxMakerTimestampRunes = 64
 )
 
-type routeSpec struct {
-	path    string
-	method  string
-	handler http.HandlerFunc
-}
-
-func replaceOrAddRoutes(r *mux.Router, specs []routeSpec) {
-	matched := make([]bool, len(specs))
-	_ = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
-		tpl, err := route.GetPathTemplate()
-		if err != nil {
-			return nil
-		}
-		methods, err := route.GetMethods()
-		if err != nil || len(methods) != 1 {
-			return nil
-		}
-		for i, sp := range specs {
-			if !matched[i] && sp.path == tpl && sp.method == methods[0] {
-				route.HandlerFunc(sp.handler)
-				matched[i] = true
-				break
-			}
-		}
-		return nil
-	})
-	for i, sp := range specs {
-		if !matched[i] {
-			r.HandleFunc(sp.path, sp.handler).Methods(sp.method)
-		}
-	}
-}
-
 func (s *server) registerSchematics(r *mux.Router) {
 	replaceOrAddRoutes(r, []routeSpec{
 		{path: "/api/schematics", method: "GET", handler: s.getSchematics},

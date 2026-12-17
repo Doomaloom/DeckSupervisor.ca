@@ -59,6 +59,7 @@ interface Tracked {
     readonly createdAtWall: number;
     readonly expiresAtWall: number;
     readonly life: Countdown;
+    keyLife?: Countdown;
     /** True once the timestamps were proven by a successful authenticated decrypt (or written by this page). */
     authenticated: boolean;
 }
@@ -123,6 +124,7 @@ export class PrivateWorkspace {
     private readonly clearHooks = new Set<() => void>();
     private readonly inflight = new Set<Promise<unknown>>();
     private disposed = false;
+    private signingOut = false;
     private lastPurgeFailed = false;
     private scopeVersion = 0;
     private presenceToken = 0;
@@ -424,13 +426,14 @@ export class PrivateWorkspace {
      * server (expiry, current permission). Returns fresh handles for the roster records that survived.
      */
     async unlock(options: { permissionEndsAtWall?: number | null } = {}): Promise<RecordHandle[]> {
+        const generation = this.generation;
         await this.prepare();
+        this.sameGeneration(generation);
         this.requireReady();
         if (this.state === "unlocked") return this.listHandles("roster");
         if (this.state !== "locked") fail("locked");
         const scope = this.scope;
         if (!scope) fail("not-ready");
-        const generation = this.generation;
         if (scope.kind === "account") {
             if (!this.env.page.isOnline()) fail("offline");
             await this.provider?.assertAccess?.(scope.accountId);
@@ -443,13 +446,14 @@ export class PrivateWorkspace {
         try {
             return await this.restoreRoster(generation);
         } catch (error) {
-            this.lock("manual");
+            if (generation === this.generation) this.lock("manual");
             throw error;
         }
     }
 
     private async restoreRoster(generation: number): Promise<RecordHandle[]> {
         const records = await this.ownRecords("roster");
+        this.sameGeneration(generation);
         const byWork = new Map<string, Array<{ key: string; record: StoredRecord }>>();
         for (const item of records) {
             const list = byWork.get(item.record.workId) ?? [];
@@ -458,10 +462,13 @@ export class PrivateWorkspace {
         }
         const handles: RecordHandle[] = [];
         for (const [workId, items] of byWork) {
+            this.sameGeneration(generation);
             try {
                 await this.ensureKey("roster", workId, false);
             } catch (error) {
-                if (error instanceof WorkspaceError && error.code === "offline") throw error;
+                this.sameGeneration(generation);
+                if (!(error instanceof WorkspaceError) ||
+                    !["key-missing", "key-expired", "key-denied"].includes(error.code)) throw error;
                 await this.retire(items.map((i) => ({ key: i.key, purpose: "roster" as const })), "key-unavailable");
                 continue;
             }
@@ -470,12 +477,15 @@ export class PrivateWorkspace {
                 const handle = this.adoptHandle(item.key, item.record);
                 try {
                     await this.load(handle);
+                    this.sameGeneration(generation);
                     handles.push(handle);
                 } catch (error) {
+                    this.sameGeneration(generation);
                     if (!(error instanceof WorkspaceError) || error.code !== "integrity-failure") throw error;
                 }
             }
         }
+        this.sameGeneration(generation);
         return handles;
     }
 
@@ -507,7 +517,7 @@ export class PrivateWorkspace {
     // ---------------------------------------------------------------- records
 
     private requireReady(): void {
-        if (this.state === "preparing" || this.scope === null) fail("not-ready");
+        if (this.signingOut || this.disposed || this.state === "preparing" || this.scope === null) fail("not-ready");
         if (this.state === "unavailable") fail("unavailable");
     }
 
@@ -582,12 +592,17 @@ export class PrivateWorkspace {
         this.assertAlive(entry.key);
         const key = await this.ensureKey(entry.purpose, entry.workId, false);
         this.sameGeneration(generation);
+        // The stored deadline is authenticated. Apply a shorter live grant separately.
+        const tracked = this.tracked.get(entry.key);
+        if (tracked && entry.purpose === "roster" && key.life.remaining() < (tracked.keyLife ?? tracked.life).remaining()) {
+            tracked.keyLife = key.life;
+            this.scheduleExpiry();
+        }
         try {
             const value = await this.sealer!.open(key.key, this.slotOf(stored), stored.iv, stored.ciphertext);
             this.sameGeneration(generation);
             this.assertAlive(entry.key);
             entry.revision = stored.revision;
-            const tracked = this.tracked.get(entry.key);
             if (tracked) tracked.authenticated = true;
             this.plain.set(handle.id, value);
             return value as T;
@@ -768,11 +783,12 @@ export class PrivateWorkspace {
      * revision, expiry, edit ID). Locks first, so nothing is readable even if a deletion fails.
      */
     async signOut(): Promise<SignOutResult> {
-        await this.preparePromise?.catch(() => undefined);
         const summary = this.summarizeSignOut();
         this.scopeVersion++;
+        this.signingOut = true;
         this.lock("sign-out");
         this.locker.announceSignOut();
+        await this.preparePromise?.catch(() => undefined);
         this.releasePresence();
         this.permission = null;
         this.permissionAtWall = null;
@@ -817,6 +833,7 @@ export class PrivateWorkspace {
         }
         if (this.scope !== null) await this.signOut();
         this.scope = next;
+        this.signingOut = false;
         this.scopeVersion++;
         this.tracked.clear();
         this.preparePromise = null;
@@ -922,11 +939,12 @@ export class PrivateWorkspace {
         } catch (error) {
             throw error instanceof WorkspaceError ? error : new WorkspaceError("offline");
         }
-        const entry = await keyring.adopt(purpose, workId, released);
         if (generation !== this.generation) {
-            keyring.drop(purpose, workId);
+            released.material.fill(0);
             fail("locked");
         }
+        const entry = await keyring.adopt(purpose, workId, released);
+        this.sameGeneration(generation);
         return entry;
     }
 
@@ -1045,6 +1063,7 @@ export class PrivateWorkspace {
         const t = this.tracked.get(key);
         if (!t) return 0;
         let remaining = t.life.remaining();
+        if (t.keyLife) remaining = Math.min(remaining, t.keyLife.remaining());
         if (t.purpose !== "pending_edits" && this.permission) remaining = Math.min(remaining, this.permission.remaining());
         return remaining;
     }
@@ -1157,7 +1176,10 @@ export class PrivateWorkspace {
     /** Revoke in memory at once, then remove the bytes. Used for every purge of a known record. */
     private retire(items: Array<{ key: string; purpose: Purpose }>, reason: PurgeReason): Promise<void> {
         for (const item of items) this.forgetKey(item.key);
-        if (reason === "expired" && items.some((i) => i.purpose !== "pending_edits")) this.runClearHooks();
+        if (reason === "expired" && items.some(i => i.purpose === "roster") && this.state === "unlocked") {
+            this.emit({ type: "roster-expired" });
+        }
+        if (this.state === "unlocked" && reason === "expired" && items.some(i => i.purpose !== "pending_edits")) this.runClearHooks();
         return this.deleteFromStores(items.map((i) => ({ ...i, reason })));
     }
 

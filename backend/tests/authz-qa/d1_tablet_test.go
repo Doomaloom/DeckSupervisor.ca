@@ -79,7 +79,7 @@ func TestD1TabletRestartRetry(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"classes"`
 	}
-	_ = json.Unmarshal([]byte(call(sup, "PUT", "sessions/"+sid+"/classes", map[string]any{"classes": []map[string]any{{"code": "D1", "level": "Splash1", "pool_id": pool, "instructor_id": entry, "start_time": "09:00", "end_time": "09:30"}}}, 200)), &cs)
+	_ = json.Unmarshal([]byte(call(sup, "PUT", "sessions/"+sid+"/classes", map[string]any{"expected_revision": 2, "classes": []map[string]any{{"code": "D1", "level": "Splash1", "pool_id": pool, "instructor_id": entry, "start_time": "09:00", "end_time": "09:30"}}}, 200)), &cs)
 	class := cs.Classes[0].ID
 	call(sup, "POST", "sessions/"+sid+"/shifts", map[string]any{"dates": []string{"2040-01-07"}}, 200)
 	var en struct {

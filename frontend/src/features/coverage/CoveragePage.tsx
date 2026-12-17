@@ -770,15 +770,24 @@ function SessionShiftsSection({
                                         {shift.cancelled_at
                                             ? `Cancelled at ${shift.cancelled_at}`
                                             : "Scheduled"}{" "}
-                                        · {shiftMeetings.length} meeting(s) · {shiftDuties.length} duty/duties
+                                        · Meetings in this session ({shiftMeetings.length}) · Duties ({shiftDuties.length})
                                     </span>
                                 </div>
-                                {canManageSession && !shift.cancelled_at && (
+                                {shift.can_cancel && !shift.cancelled_at &&
+                                    shift.affected_sessions != null && shift.affected_requests != null && (
                                     <ActionButton
                                         size="sm"
                                         variant="danger"
                                         disabled={busyKey === `cancel-shift:${shift.id}`}
-                                        onClick={() => onCancelShift(shift.id)}
+                                        onClick={() => {
+                                            const message = [
+                                                `Cancel the entire shift from ${shift.starts_at} to ${shift.ends_at}?`,
+                                                `This affects ${shift.affected_sessions} session${shift.affected_sessions === 1 ? "" : "s"}.`,
+                                                `This revokes ${shift.affected_requests} pending or accepted coverage request${shift.affected_requests === 1 ? "" : "s"}.`,
+                                                "This cannot be undone.",
+                                            ].join("\n");
+                                            if (window.confirm(message)) onCancelShift(shift.id);
+                                        }}
                                     >
                                         Cancel shift
                                     </ActionButton>

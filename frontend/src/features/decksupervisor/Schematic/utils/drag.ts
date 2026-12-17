@@ -1,3 +1,4 @@
+import { courseKey } from "../types";
 import type { Course } from "../types";
 import { coursesOverlap } from "./courses";
 
@@ -59,10 +60,10 @@ export function canSwapSingleCourses(
     targetCourse: Course,
 ) {
     const nextSource = sourceColumn.filter((course) =>
-        course.code !== sourceCourse.code
+        courseKey(course) !== courseKey(sourceCourse)
     );
     const nextTarget = targetColumn.filter((course) =>
-        course.code !== targetCourse.code
+        courseKey(course) !== courseKey(targetCourse)
     );
     return canPlaceCourses(nextSource, [targetCourse]) &&
         canPlaceCourses(nextTarget, [sourceCourse]);

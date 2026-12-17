@@ -109,7 +109,35 @@ select t_support.denies($$select public.set_enrolment_level(t_support.id('cA'), 
 select t_support.denies($$select public.set_enrolment_level(t_support.id('cA'), gen_random_uuid(), 'Swimmer 3')$$, '42501', 't04_level an unknown enrolment reads the same', 'not allowed');
 select public.set_enrolment_level(t_support.id('cA'), (select enrolment_id from t_reg where match_key = t_content.key(1)), null);
 select t_support.eq((select count(*) from public.roster_enrolment_level_edits), 0::bigint, 't04_level a null level clears the enrolment edit');
+-- A failure after both writes must roll back the class and all overrides.
+select public.set_enrolment_level(t_support.id('cA'), enrolment_id, 'Swimmer 4')
+  from t_reg where match_key in (t_content.key(1), t_content.key(2));
+select t_support.as_owner();
+create function pg_temp.reject_bulk_delete() returns trigger language plpgsql as $$
+begin
+  raise exception 'injected delete failure' using errcode = '55000';
+end
+$$;
+create trigger reject_bulk_delete after delete on public.roster_enrolment_level_edits
+  for each statement execute function pg_temp.reject_bulk_delete();
+select t_support.as_user(t_support.uid(7));
+select t_support.denies($$select public.set_class_level(t_support.id('cA'), 'Swimmer 5')$$, '55000', 't04_level bulk assignment fails together', 'injected delete failure');
+select t_support.denies($$select public.set_class_level(t_support.id('cA'), null)$$, '55000', 't04_level reset fails together', 'injected delete failure');
+select t_support.eq((select level from public.roster_class_level_edits where class_id = t_support.id('cA')), 'Swimmer 2', 't04_level failure preserves the class edit');
+select t_support.eq((select count(*) from public.roster_enrolment_level_edits where class_id = t_support.id('cA') and level = 'Swimmer 4'), 2::bigint, 't04_level failure preserves both overrides');
+select t_support.as_owner();
+drop trigger reject_bulk_delete on public.roster_enrolment_level_edits;
+select t_support.as_user(t_support.uid(7));
+select public.set_class_level(t_support.id('cA'), 'Swimmer 5');
+select t_support.as_user(t_support.uid(5));
+select t_support.eq((select level from public.roster_class_level_edits where class_id = t_support.id('cA')), 'Swimmer 5', 't04_level reload sees the new class level');
+select t_support.eq((select count(*) from public.roster_enrolment_level_edits where class_id = t_support.id('cA')), 0::bigint, 't04_level reload sees no stale overrides');
+select t_support.as_user(t_support.uid(7));
+select public.set_enrolment_level(t_support.id('cA'), enrolment_id, 'Swimmer 6')
+  from t_reg where match_key in (t_content.key(1), t_content.key(2));
+select t_support.eq((select count(*) from public.roster_enrolment_level_edits where class_id = t_support.id('cA') and level = 'Swimmer 6'), 2::bigint, 't04_level later individual edits persist');
 select public.set_class_level(t_support.id('cA'), null);
+select t_support.eq((select count(*) from public.roster_enrolment_level_edits where class_id = t_support.id('cA')), 0::bigint, 't04_level reset removes both overrides');
 select t_support.eq((select count(*) from public.roster_class_level_edits), 0::bigint, 't04_level and the class edit');
 select public.set_class_level(t_support.id('cA'), 'Swimmer 2');
 select public.set_enrolment_level(t_support.id('cA'), (select enrolment_id from t_reg where match_key = t_content.key(2)), 'Swimmer 4');

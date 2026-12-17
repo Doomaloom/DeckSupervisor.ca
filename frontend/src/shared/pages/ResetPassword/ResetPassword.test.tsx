@@ -49,6 +49,11 @@ it("waits for submission, rejects mismatch, retries policy rejection and returns
     expect(await screen.findByRole("alert")).toHaveTextContent(
         "Password rejected by policy",
     );
+    api.resetRecoveredPassword.mockRejectedValueOnce(
+        new Error("Password reset is temporarily unavailable. Try again in a moment."),
+    );
+    await user.click(screen.getByRole("button", { name: "Reset password" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Try again in a moment"));
     api.resetRecoveredPassword.mockResolvedValue({ message: "Password reset" });
     await user.click(screen.getByRole("button", { name: "Reset password" }));
     expect(await screen.findByText("Sign in after reset")).toBeVisible();

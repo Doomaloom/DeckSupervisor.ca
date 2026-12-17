@@ -1,3 +1,4 @@
+import { courseKey } from "../types";
 import React from "react";
 
 import type { Course } from "../types";
@@ -5,6 +6,7 @@ import type { Course } from "../types";
 import { canPlaceCourses, canReplaceByStart, canSwapSingleCourses, findContiguousSwapIndices, } from "../utils/drag";
 
 export type SchematicBoardProps = {
+    overlaps?: ReadonlySet<Course>;
     columns: Course[][];
     instructors: string[];
     instructorIds?: (string | null)[];
@@ -59,9 +61,9 @@ export function useSchematicBoardLogic({
         const column = target.closest<HTMLElement>("[data-schematic-column]");
         if (!column) return null;
         const columnIndex = Number(column.dataset.schematicColumn);
-        const card = target.closest<HTMLElement>("[data-course-code]");
+        const card = target.closest<HTMLElement>("[data-course-key]");
         const course = columns[columnIndex]?.find(
-            (entry) => entry.code === card?.dataset.courseCode,
+            (entry) => courseKey(entry) === card?.dataset.courseKey,
         );
         return { columnIndex, course };
     };
@@ -77,10 +79,10 @@ export function useSchematicBoardLogic({
         }
         const sourceColumn = columns[draggedColumnIndex] ?? [];
         const movingCourses = sourceColumn.filter((course) =>
-            draggedCourseCodes.includes(course.code)
+            draggedCourseCodes.includes(courseKey(course))
         );
         const sourceAfterMove = sourceColumn.filter((course) =>
-            !draggedCourseCodes.includes(course.code)
+            !draggedCourseCodes.includes(courseKey(course))
         );
         const targetColumn = columns[target.columnIndex] ?? [];
         let affectedCourses: Course[] = [];
@@ -93,9 +95,7 @@ export function useSchematicBoardLogic({
         }
         if (target.course && movingCourses.length === 1) {
             const moving = movingCourses[0];
-            const targetIndex = targetColumn.findIndex((course) =>
-                course.code === target.course?.code
-            );
+            const targetIndex = targetColumn.indexOf(target.course);
             if (!target.course.isLockedToInstructor && targetIndex !== -1) {
                 const swapIndices = findContiguousSwapIndices(
                     targetColumn,
@@ -141,7 +141,7 @@ export function useSchematicBoardLogic({
                 )
             ) {
                 const remainingTarget = targetColumn.filter((course) =>
-                    !overlappingCourses.some((entry) => entry.code === course.code)
+                    !overlappingCourses.some((entry) => courseKey(entry) === courseKey(course))
                 );
                 if (
                     canPlaceCourses(remainingTarget, movingCourses) &&
@@ -151,7 +151,7 @@ export function useSchematicBoardLogic({
                 }
             }
         }
-        const nextCodes = affectedCourses.map((course) => course.code);
+        const nextCodes = affectedCourses.map((course) => courseKey(course));
         setHoveredCourseCodes((current) =>
             current.length === nextCodes.length &&
                 current.every((code) => nextCodes.includes(code))

@@ -133,7 +133,8 @@ describe("no private marker reaches the store, its actions, its cache keys or th
         await act(async () => {
             await handles.auth!.signIn(MARKERS.email, MARKERS.token).catch((e: Error) => void (message = e.message));
         });
-        expect(findMarkers(message).length).toBeGreaterThan(0); // the error reached the caller, as before
+        expect(message).toContain("Check your email and password");
+        expect(findMarkers(message)).toHaveLength(0);
         expect(recorder.scan()).toEqual({});
         expect(store.getState().auth.generation).toBe(0);
     });

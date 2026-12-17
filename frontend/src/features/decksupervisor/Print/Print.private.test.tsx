@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { usePrintLogic } from './Print.logic';
-const m = vi.hoisted(() => ({ manager: false, saved: vi.fn().mockResolvedValue({schematic:{data:{codes:['102','101'],instructors:['Other','Pat']}}}), pdf: vi.fn().mockResolvedValue(new Blob(['pdf'])), master: vi.fn().mockResolvedValue(new Blob(['pdf'])), attendance: vi.fn().mockResolvedValue({status:'printed'}), assigned: vi.fn().mockResolvedValue({classes:[{id:'c1'}]}), roster: vi.fn().mockResolvedValue({students:[{id:'s1',class_id:'c1',enrolment_id:'e1',name:'Allowed',phone:'555-secret',code:'101',day:'Mo',time:'09:00 - 09:30',service_name:'Splash 1',level:'Splash 1',location:'Pool',schedule:'',instructor:'Pat',waitlist:false},{id:'s2',class_id:'c2',enrolment_id:'e2',name:'Not assigned',phone:'other-secret',code:'102',day:'Mo',time:'09:30 - 10:00',service_name:'Splash 2',level:'Splash 2',location:'Pool',schedule:'',instructor:'Other',waitlist:false}]}), current: vi.fn().mockResolvedValue({instructors:[{id:'i1',display_name:'Pat',active:true},{id:'i2',display_name:'Other',active:true}],classes:[{id:'c1',code:'101',level:'Splash 1',start_time:'09:00',end_time:'09:30',session_instructor_id:'i1',active:true},{id:'c2',code:'102',level:'Splash 2',start_time:'09:30',end_time:'10:00',session_instructor_id:'i2',active:true}]}) }));
+const m = vi.hoisted(() => ({ manager: false, dialog: vi.fn().mockReturnValue(true), edits: vi.fn().mockResolvedValue({classes:[],enrolments:[]}), saved: vi.fn().mockResolvedValue({schematic:{data:{codes:['102','101'],instructors:['Other','Pat']}}}), pdf: vi.fn().mockResolvedValue(new Blob(['pdf'])), master: vi.fn().mockResolvedValue(new Blob(['pdf'])), attendance: vi.fn().mockResolvedValue({status:'printed'}), assigned: vi.fn().mockResolvedValue({classes:[{id:'c1'}]}), roster: vi.fn().mockResolvedValue({students:[{id:'s1',class_id:'c1',enrolment_id:'e1',name:'Allowed',phone:'555-secret',code:'101',day:'Mo',time:'09:00 - 09:30',service_name:'Splash 1',level:'Splash 1',location:'Pool',schedule:'',instructor:'Pat',waitlist:false},{id:'s2',class_id:'c2',enrolment_id:'e2',name:'Not assigned',phone:'other-secret',code:'102',day:'Mo',time:'09:30 - 10:00',service_name:'Splash 2',level:'Splash 2',location:'Pool',schedule:'',instructor:'Other',waitlist:false}]}), current: vi.fn().mockResolvedValue({instructors:[{id:'i1',display_name:'Pat',active:true},{id:'i2',display_name:'Other',active:true}],classes:[{id:'c1',code:'101',level:'Splash 1',start_time:'09:00',end_time:'09:30',session_instructor_id:'i1',active:true},{id:'c2',code:'102',level:'Splash 2',start_time:'09:30',end_time:'10:00',session_instructor_id:'i2',active:true}]}) }));
 vi.mock('../../../app/providers/AuthContext',()=>({useAuth:()=>({loading:false,isGuest:false,profile:{},capabilities:{emailConfirmed:true,roles:m.manager ? [] : [{role:'instructor',programId:null}],designations:m.manager ? [{programId:'swimming'}] : []}})}));
 vi.mock('../../../app/providers/DayContext',()=>({useDay:()=>({selectedDay:'Mo'})}));
 vi.mock('../../../app/hooks/useCurrentSession',()=>({useCurrentSession:()=>({session:{id:'session',session_day:'Mo',instructors:[],start_date:'2026-09-01'},access:{mode:m.manager ? 'responsible' : 'linked'}})}));
@@ -9,13 +9,13 @@ vi.mock('../../../app/hooks/useCurrentTerm',()=>({useCurrentTerm:()=>({currentTe
 vi.mock('../../../app/hooks/useCurrentTeam',()=>({useCurrentTeam:()=>({currentTeamId:''})}));
 const workspace = {isLocked:false,accountId:'account',state:'ready',listRosterHandles:()=>{},loadRoster:()=>{}};
 vi.mock('../../../app/providers/PrivateWorkspaceContext',()=>({usePrivateWorkspace:()=>workspace}));
-vi.mock('../Rosters/v2RosterSync',()=>({loadRostersFromWorkspace:m.roster}));
-vi.mock('../../../lib/serverApi',async (original)=>({...await original<typeof import('../../../lib/serverApi')>(),sessionsApi:{current:m.current},fetchInstructorClasses:m.assigned,fetchSchematic:m.saved}));
+vi.mock('../Rosters/v2RosterSync',async original=>({...await original<typeof import('../Rosters/v2RosterSync')>(),loadRostersFromWorkspace:m.roster}));
+vi.mock('../../../lib/serverApi',async (original)=>({...await original<typeof import('../../../lib/serverApi')>(),rosterEditsV2Api:{list:m.edits},sessionsApi:{current:m.current},fetchInstructorClasses:m.assigned,fetchSchematic:m.saved}));
 vi.mock('./hooks/useSessionInstructors',()=>({useSessionInstructors:()=>[]}));
 vi.mock('../Schematic/hooks/useSchematicSchedule',()=>({useSchematicSchedule:()=>({columns:[],instructors:[]})}));
 vi.mock('./services/printApi',()=>({fetchSchematicPdf:m.pdf,fetchMasterlistPdf:m.master,fetchMasterlistPreviewPdf:vi.fn(),fetchBlankPdf:vi.fn().mockResolvedValue(new Blob(['blank']))}));
 vi.mock('../../../lib/cache/printPdfCache',()=>({ensureCachedSchematicPdf:(_s:unknown,_d:unknown,_k:unknown,fn:()=>Promise<Blob>)=>fn()}));
-vi.mock('../../../lib/browser/browserPrint',()=>({openPrintWindow:()=>({close:vi.fn()}),openPdfPrintDialog:()=>true}));
+vi.mock('../../../lib/browser/browserPrint',()=>({openPrintWindow:()=>({close:vi.fn()}),openPdfPrintDialog:m.dialog}));
 vi.mock('../../../shared/pdf',()=>({mergePdfs:vi.fn().mockResolvedValue(new Blob(['merged']))}));
 vi.mock('../../../workflows/swimming/print/attendance/openAttendancePrintWindow',()=>({openAttendancePrintWindow:()=>({close:vi.fn()})}));
 vi.mock('../../../workflows/swimming/print/attendance/printAttendanceHtml',()=>({printAttendanceHtml:m.attendance}));
@@ -43,4 +43,76 @@ it('uses the saved v2 schematic for Day 1 and covers', async()=>{
  const options=m.attendance.mock.calls[0][2];
  expect(options.schematicCover.request.columns.map((column: {code:string}[])=>column.map(c=>c.code))).toEqual([['102'],['101']]);
  m.manager = false;
+});
+
+it('chooses edited templates from a raw upload while excluding contacts and unassigned classes', async () => {
+    m.attendance.mockClear();
+    const { students } = await m.roster();
+    m.roster.mockResolvedValueOnce({
+        printRevisions: { c1: 'v1', c2: 'v2' },
+        students: [...students, { ...students[0], id: 's3', enrolment_id: 'e3', name: 'Override' }],
+    });
+    m.edits.mockResolvedValueOnce({
+        classes: [{ class_id: 'c1', level: 'Splash 3' }],
+        enrolments: [{ class_id: 'c1', enrolment_id: 'e3', level: 'Splash 4' }],
+    });
+    const { result } = renderHook(() => usePrintLogic());
+    await waitFor(() => expect(result.current.instructorNames).toEqual(['Pat']));
+    await act(async () => { await result.current.handlePrintAllInstructorSheets(); });
+    const items = m.attendance.mock.calls[0][0].rosters;
+    expect(items).toMatchObject([
+        { template: 'Splash3', roster: { students: [{ name: 'Allowed' }] } },
+        { template: 'Splash4', roster: { students: [{ name: 'Override' }] } },
+    ]);
+    expect(JSON.stringify(items)).not.toMatch(/secret|Not assigned/);
+    expect(result.current.updateSheets?.get('c1')).toEqual({ revision: 'v1', items });
+    expect(result.current.updateSheets?.has('c2')).toBe(false);
+});
+
+it.each(['close', 'lock', 'access', 'late'])('invalidates blocked masterlists on %s', async mode => {
+    m.manager = true;
+    m.dialog.mockClear().mockReturnValue(false);
+    try {
+        const { result, rerender } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.instructorNames).toEqual(['Other', 'Pat']));
+        act(() => result.current.setActiveModal('masterlist'));
+        if (mode === 'late') {
+            let finish!: (pdf: Blob) => void;
+            m.master.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+            const pending = result.current.handlePrintMasterlist();
+            act(() => result.current.setActiveModal('instructors'));
+            await act(async () => { finish(new Blob(['contacts'])); await pending; });
+            expect(m.dialog).not.toHaveBeenCalled();
+        } else {
+            await act(async () => { await result.current.handlePrintMasterlist(); });
+            const job = result.current.blockedPrintJob!;
+            expect(job.pdfBlob).toBeInstanceOf(Blob);
+            if (mode === 'lock') workspace.isLocked = true;
+            if (mode === 'access') m.manager = false;
+            if (mode === 'close') {
+                act(() => result.current.setActiveModal(null));
+                act(() => result.current.setActiveModal('instructors'));
+            }
+            rerender();
+            const calls = m.master.mock.calls.length;
+            act(() => job.retry());
+            expect(m.master).toHaveBeenCalledTimes(calls);
+        }
+        expect(result.current.blockedPrintJob).toBeNull();
+    } finally {
+        workspace.isLocked = false;
+        m.manager = false;
+        m.dialog.mockReturnValue(true);
+    }
+});
+
+it('withholds the raw roster when the level edit read fails', async () => {
+    m.edits.mockRejectedValueOnce(new Error('Unavailable'));
+    m.attendance.mockClear();
+    const { result } = renderHook(() => usePrintLogic());
+    await act(async () => {});
+    expect(result.current.instructorNames).toEqual([]);
+    expect(result.current.updateSheets?.size).toBe(0);
+    await act(async () => { await result.current.handlePrintAllInstructorSheets(); });
+    expect(m.attendance).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
     ActionButton,
     Card,
@@ -88,7 +88,29 @@ function formatChoicesText(field: ReportField): string {
  * Program-agnostic report template builder (Modules 14, X5).
  * Manages (programId, centreId xor familyId) templates, draft revisions, live previews, and immutable versions.
  */
-export function ReportTemplateBuilder({
+export function ReportTemplateBuilder(props: ReportTemplateBuilderProps) {
+    return <ProgramTemplateBuilder key={props.programId} {...props} />;
+}
+
+function ChoiceEditor({ field, onChange }: {
+    field: ReportField;
+    onChange: (choices: ReportFieldChoice[]) => void;
+}) {
+    // Keep separators and unfinished labels while typing. The draft always has parsed choices.
+    const [raw, setRaw] = useState<string>();
+    return (
+        <TextInput
+            value={raw ?? formatChoicesText(field)}
+            onChange={(event) => {
+                setRaw(event.target.value);
+                onChange(parseChoicesText(event.target.value));
+            }}
+            onBlur={() => setRaw(undefined)}
+        />
+    );
+}
+
+function ProgramTemplateBuilder({
     programId,
     programLabel,
     centres,
@@ -106,7 +128,10 @@ export function ReportTemplateBuilder({
     const [draftRevision, setDraftRevision] = useState<number>(1);
     const [draftFields, setDraftFields] = useState<ReportField[]>([]);
     const [draftDirty, setDraftDirty] = useState(false);
+    const draftGeneration = useRef(0);
+    const editGeneration = useRef(0);
     const [loadingDraft, setLoadingDraft] = useState(false);
+    const [draftLoadFailed, setDraftLoadFailed] = useState(false);
     const [draftConflict, setDraftConflict] = useState(false);
 
     const [mode, setMode] = useState<BuilderMode>("edit");
@@ -212,14 +237,17 @@ export function ReportTemplateBuilder({
     }, [loadTemplates]);
 
     const loadDraft = useCallback(
-        async (templateId: string, signal?: { cancelled: boolean }) => {
+        async (templateId: string) => {
             if (!templateId) return;
+            const generation = ++draftGeneration.current;
+            setBusyAction("");
             setLoadingDraft(true);
+            setDraftLoadFailed(false);
             setDraftConflict(false);
             setStatusError("");
             try {
                 const draft = await api.getDraft(templateId);
-                if (signal?.cancelled) return;
+                if (generation !== draftGeneration.current) return;
                 const fields = Array.isArray(draft.fields) ? draft.fields : [];
                 setDraftRevision(draft.revision ?? 1);
                 setDraftFields(fields);
@@ -227,26 +255,26 @@ export function ReportTemplateBuilder({
                 setPreviewAnswers(buildInitialAnswers(fields));
                 setInspectedVersion(null);
             } catch (error) {
-                if (signal?.cancelled) return;
+                if (generation !== draftGeneration.current) return;
                 setDraftFields([]);
+                setDraftLoadFailed(true);
                 setStatusError(
                     error instanceof Error
                         ? error.message
                         : "Failed to load template draft.",
                 );
             } finally {
-                if (!signal?.cancelled) setLoadingDraft(false);
+                if (generation === draftGeneration.current) setLoadingDraft(false);
             }
         },
         [api],
     );
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!selectedTemplateId) return;
-        const signal = { cancelled: false };
-        void loadDraft(selectedTemplateId, signal);
+        void loadDraft(selectedTemplateId);
         return () => {
-            signal.cancelled = true;
+            ++draftGeneration.current;
         };
     }, [loadDraft, selectedTemplateId]);
 
@@ -301,6 +329,12 @@ export function ReportTemplateBuilder({
         } finally {
             setBusyAction("");
         }
+    };
+
+    const markEdited = () => {
+        ++editGeneration.current;
+        setDraftDirty(true);
+        setStatusMessage("");
     };
 
     const handleAddField = (event: FormEvent) => {
@@ -374,7 +408,7 @@ export function ReportTemplateBuilder({
 
         const updated = [...draftFields, nextField];
         setDraftFields(updated);
-        setDraftDirty(true);
+        markEdited();
         setPreviewAnswers(buildInitialAnswers(updated, previewAnswers));
         setNewFieldLabel("");
         setNewFieldHelp("");
@@ -385,7 +419,7 @@ export function ReportTemplateBuilder({
         setDraftFields((prev) =>
             prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
         );
-        setDraftDirty(true);
+        markEdited();
     };
 
     const moveField = (index: number, delta: -1 | 1) => {
@@ -397,19 +431,21 @@ export function ReportTemplateBuilder({
             copy.splice(target, 0, item);
             return copy;
         });
-        setDraftDirty(true);
+        markEdited();
     };
 
     const removeField = (index: number) => {
         setDraftFields((prev) => prev.filter((_, idx) => idx !== index));
-        setDraftDirty(true);
+        markEdited();
     };
 
     const handleSaveDraft = async () => {
         if (!selectedTemplate) return;
+        const generation = draftGeneration.current;
         setStatusError("");
         setStatusMessage("");
         setDraftConflict(false);
+        const edit = editGeneration.current;
         setBusyAction("save");
         try {
             const sanitized = draftFields.map(toPersistedField);
@@ -418,11 +454,14 @@ export function ReportTemplateBuilder({
                 draftRevision,
                 sanitized,
             );
-            setDraftFields(sanitized);
+            if (generation !== draftGeneration.current) return;
             setDraftRevision(res.revision);
+            if (edit !== editGeneration.current) return;
+            setDraftFields(sanitized);
             setDraftDirty(false);
             setStatusMessage(`Draft saved (revision ${res.revision}).`);
         } catch (error) {
+            if (generation !== draftGeneration.current) return;
             if (isReportConflictError(error)) {
                 setDraftConflict(true);
                 setStatusError(
@@ -434,12 +473,13 @@ export function ReportTemplateBuilder({
                 );
             }
         } finally {
-            setBusyAction("");
+            if (generation === draftGeneration.current) setBusyAction("");
         }
     };
 
     const handlePublish = async () => {
         if (!selectedTemplate) return;
+        const generation = draftGeneration.current;
         setStatusError("");
         setStatusMessage("");
         setDraftConflict(false);
@@ -454,6 +494,7 @@ export function ReportTemplateBuilder({
         setBusyAction("publish");
         try {
             const res = await api.publish(selectedTemplate.id, draftRevision);
+            if (generation !== draftGeneration.current) return;
             const versionNo = res.version_no;
             setTemplates((prev) =>
                 prev.map((t) =>
@@ -465,6 +506,7 @@ export function ReportTemplateBuilder({
             setStatusMessage(`Published version V${versionNo}.`);
             onTemplatesChanged?.();
         } catch (error) {
+            if (generation !== draftGeneration.current) return;
             if (isReportConflictError(error)) {
                 setDraftConflict(true);
                 setStatusError(
@@ -476,17 +518,19 @@ export function ReportTemplateBuilder({
                 );
             }
         } finally {
-            setBusyAction("");
+            if (generation === draftGeneration.current) setBusyAction("");
         }
     };
 
     const handleInspectVersion = async (versionNo: number) => {
         if (!selectedTemplate || !api.getVersion) return;
+        const generation = draftGeneration.current;
         setStatusError("");
         try {
             const version = await api.getVersion(selectedTemplate.id, versionNo);
-            setInspectedVersion(version);
+            if (generation === draftGeneration.current) setInspectedVersion(version);
         } catch (error) {
+            if (generation !== draftGeneration.current) return;
             setStatusError(
                 error instanceof Error ? error.message : "Failed to load published version.",
             );
@@ -519,7 +563,7 @@ export function ReportTemplateBuilder({
             {statusError && (
                 <Notice tone="danger" role="alert" className="flex flex-wrap items-center justify-between gap-2">
                     <span>{statusError}</span>
-                    {draftConflict && selectedTemplate && (
+                    {(draftConflict || draftLoadFailed) && selectedTemplate && (
                         <ActionButton
                             size="sm"
                             variant="outline"
@@ -606,7 +650,11 @@ export function ReportTemplateBuilder({
                         Select Template
                         <Select
                             value={selectedTemplateId}
-                            onChange={(e) => setSelectedTemplateId(e.target.value)}
+                            disabled={busyAction === "create" || busyAction === "publish"}
+                            onChange={(e) => {
+                                setStatusMessage("");
+                                setSelectedTemplateId(e.target.value);
+                            }}
                         >
                             {templates.map((tpl) => {
                                 const ver = getTemplateLatestVersionNo(tpl);
@@ -656,7 +704,7 @@ export function ReportTemplateBuilder({
                                     <ActionButton
                                         size="sm"
                                         variant="outline"
-                                        disabled={busyAction !== "" || loadingDraft}
+                                        disabled={busyAction !== "" || loadingDraft || draftLoadFailed}
                                         onClick={() => void handleSaveDraft()}
                                     >
                                         {busyAction === "save" ? "Saving…" : "Save Draft"}
@@ -664,7 +712,7 @@ export function ReportTemplateBuilder({
                                     <ActionButton
                                         size="sm"
                                         variant="primary"
-                                        disabled={busyAction !== "" || loadingDraft}
+                                        disabled={busyAction !== "" || loadingDraft || draftLoadFailed}
                                         onClick={() => void handlePublish()}
                                     >
                                         {busyAction === "publish" ? "Publishing…" : "Publish Version"}
@@ -676,7 +724,7 @@ export function ReportTemplateBuilder({
                                 <p role="status" className="text-sm text-secondary/75">
                                     Loading draft…
                                 </p>
-                            ) : mode === "preview" ? (
+                            ) : draftLoadFailed ? null : mode === "preview" ? (
                                 <div className="flex flex-col gap-3 rounded-2xl border border-secondary/15 bg-accent p-4">
                                     <p className="text-xs font-semibold uppercase tracking-wide text-secondary/70">
                                         Draft Preview ({draftFields.length} fields)
@@ -790,15 +838,9 @@ export function ReportTemplateBuilder({
                                                                 canonical === "multi_choice") && (
                                                                 <label className="flex flex-1 flex-col gap-1 text-xs font-semibold text-secondary">
                                                                     Choices (comma-separated)
-                                                                    <TextInput
-                                                                        value={formatChoicesText(field)}
-                                                                        onChange={(e) =>
-                                                                            updateFieldAt(index, {
-                                                                                choices: parseChoicesText(
-                                                                                    e.target.value,
-                                                                                ),
-                                                                            })
-                                                                        }
+                                                                    <ChoiceEditor
+                                                                        field={field}
+                                                                        onChange={(choices) => updateFieldAt(index, { choices })}
                                                                     />
                                                                 </label>
                                                             )}

@@ -105,5 +105,47 @@ check "plain offers: the refusal is the overlap error" "1" "$(grep -c 'overlappi
 check "plain offers: one holder per meeting (two meetings, one request)" "2 1" "$(q "select count(*) || ' ' || count(distinct request_id) from public.coverage_meetings where duty_id = t_support.id('d_jo') and holds")"
 check "plain offers: the winner is the first started" "accepted pending" "$(q "select (select status from public.coverage_requests where id = '$rj2') || ' ' || (select status from public.coverage_requests where id = '$rj1')")"
 
+# Race 3: S1 and S3 have different session locks but the same shift instants.
+# Hold the first insert uncommitted until the second transaction is waiting.
+psql_db "$db" -At >"$tmp/first" <<SQL &
+begin;
+select t_support.as_user(t_support.uid(7));
+select public.materialise_shifts(t_support.id('S1'), array['2040-01-14'::date]);
+\! touch "$tmp/inserted"
+\! for i in \$(seq 1 100); do [ -f "$tmp/release" ] && break; sleep 0.1; done
+commit;
+SQL
+first=$!
+for i in {1..100}; do [ -f "$tmp/inserted" ] && break; sleep 0.1; done
+psql_db "$db" -At >"$tmp/second" <<'SQL' &
+begin;
+set local application_name = 'second_materialisation';
+select t_support.as_user(t_support.uid(7));
+select public.materialise_shifts(t_support.id('S3'), array['2040-01-14'::date]);
+commit;
+SQL
+second=$!
+for i in {1..50}; do
+  blocked=$(q "select count(*) from pg_stat_activity where datname = current_database() and application_name = 'second_materialisation' and wait_event_type = 'Lock'")
+  [ "$blocked" = 1 ] && break
+  sleep 0.1
+done
+touch "$tmp/release"
+wait "$first"
+wait "$second"
+check "shared shift waits for the concurrent insert" 1 "$blocked"
+check "shared shift created once" "1 0" "$(tail -1 "$tmp/first") $(tail -1 "$tmp/second")"
+scope="centre_id = t_support.id('cedar') and starts_at = '2040-01-14 14:00Z'"
+check "one shift with both sessions' meetings and instructor duties" "1|2|4|3" "$(q "
+  select count(distinct sh.id), count(distinct c.session_id), count(distinct m.id), count(distinct d.id)
+  from (select id from public.shifts where $scope) sh
+  left join public.meetings m on m.shift_id = sh.id
+  left join public.classes c on c.id = m.class_id
+  left join public.duties d on d.shift_id = sh.id and d.session_instructor_id = c.session_instructor_id")"
+q "begin; select t_support.as_user(t_support.uid(7));
+   select public.cancel_shift((select id from public.shifts where $scope));
+   select public.materialise_shifts(t_support.id('S3'), array['2040-01-14'::date]); commit" >/dev/null
+check "cancelled shared shift stays cancelled without recreation" "1|1" "$(q "select count(*), count(cancelled_at) from public.shifts where $scope")"
+
 printf 'concurrency: %d failed\n' "$failed"
 [ "$failed" -eq 0 ]

@@ -1,3 +1,4 @@
+import { verifyWorkspacePassword } from "../verify-workspace-password.mjs";
 // Run via `bash scripts/schema-qa.sh node frontend/scripts/schema-qa/test-new-schema-b1.mjs`.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -80,7 +81,13 @@ await api(supervisor, "/api/roster-edits/level", {
 }, 204);
 const editsRes = await api(supervisor, `/api/roster-edits?sessionId=${session.id}`);
 assert.equal(editsRes.classes.length, 1);
-assert.equal(editsRes.enrolments.length, 1);
+assert.equal(editsRes.enrolments.length, 0);
+await api(supervisor, "/api/roster-edits/student", {
+    method: "POST", body: { class_id: classId, enrolment_id: alphaId, level: "Swimmer 2" },
+}, 204);
+const withOverride = await api(supervisor, `/api/roster-edits?sessionId=${session.id}`);
+assert.equal(withOverride.classes[0].level, "Swimmer 3");
+assert.equal(withOverride.enrolments[0].level, "Swimmer 2");
 assert.equal(queryAs(instructor, `select count(*) from public.roster_enrolment_level_edits where class_id = '${classId}'`), "1");
 await api(supervisor, "/api/roster-edits/class", { method: "DELETE", body: { class_id: classId } }, 204);
 await api(supervisor, "/api/roster-edits/class", { method: "POST", body: { class_id: classId } }, 404);
@@ -113,15 +120,18 @@ await api(supervisor, `/api/sessions/${session.id}/roster-hashes`, {
         empty_hash: sha256(""),
     },
 }, 204);
-await api(supervisor, `/api/sessions/${session.id}/roster-hashes`, {
+const sync = await api(supervisor, `/api/sessions/${session.id}/roster-hashes`, {
     method: "POST",
     body: {
+        include_revisions: true,
         classes: [{ class_id: classId, hash_version: 1, roster_hash: sha256("h2"), class_details: { code: "SW101" } }],
         empty_hash: sha256(""),
     },
-}, 204);
+}, 200);
 const updates = (await api(supervisor, `/api/sessions/${session.id}/print-updates`)).updates;
 assert.equal(updates.length, 1);
+assert.deepEqual(sync, { revisions: { [classId]: updates[0].revision } });
+assert.deepEqual(Object.keys(updates[0]).sort(), ["changed_at", "class_id", "code", "revision"]);
 await api(supervisor, `/api/sessions/${session.id}/print-updates/resolve`, {
     method: "POST", body: { updates: [{ class_id: classId, revision: updates[0].revision }] },
 }, 204);
@@ -223,6 +233,7 @@ try {
     await picker.locator(`option[value="${session.id}"]`).waitFor({ state: "attached" });
     await picker.selectOption(session.id);
     await supvUi.page.getByRole("button", { name: "Unlock workspace", exact: true }).click();
+    await verifyWorkspacePassword(supvUi.page);
     const upload = supvUi.page.getByRole("button", { name: "Import Roster CSV", exact: true });
     await upload.waitFor();
     const csv = [

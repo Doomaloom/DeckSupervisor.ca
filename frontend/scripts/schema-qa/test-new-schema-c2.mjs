@@ -1,4 +1,6 @@
 // Synthetic data only; run under scripts/schema-qa.sh.
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import assert from 'node:assert/strict';
 import { seedSwimmingStaff, createSwimmingSession, linkSwimmingClasses, signUp, signInViaUi, launchBrowser, api, psql, VITE_URL } from './new-schema-qa.mjs';
 
@@ -8,9 +10,14 @@ const session = await createSwimmingSession(supervisor);
 await linkSwimmingClasses(supervisor, session, instructor, [{ code:'A', start_time:'09:00', end_time:'09:30' }]);
 await api(supervisor, `/api/sessions/${session.id}/shifts`, { method: 'POST', body: { dates: ['2040-01-07'] } });
 const classId = psql(`select id from public.classes where session_id = '${session.id}' and code = 'A'`);
-const curriculum = await api(instructor, '/api/curriculum/00000000-0000-0000-0000-000000005001?version=templates-b50c7f987e101b7e');
-assert.equal(curriculum.version, 'templates-b50c7f987e101b7e');
-assert.ok(curriculum.skills.length > 0);
+const curriculumPath = '/api/curriculum/00000000-0000-0000-0000-000000005001';
+const rolls = ({skills}) => skills.map(skill => skill.skill_id).filter(id => id.startsWith('Splash1:7')).sort();
+const current = await api(instructor, curriculumPath);
+assert.equal(current.version, 'reportcards-1235f5a7e24f');
+assert.deepEqual(rolls(current), ['Splash1:7-back-to-front', 'Splash1:7-front-to-back']);
+const historical = await api(instructor, curriculumPath + '?version=templates-b50c7f987e101b7e');
+assert.equal(historical.version, 'templates-b50c7f987e101b7e');
+assert.deepEqual(rolls(historical), ['Splash1:7']);
 const path = `/api/instructor/sessions/${session.id}/classes/${classId}/plans/2040-01-07`;
 assert.equal((await outsider.client.request(path)).status, 403);
 const auth = await fetch('http://127.0.0.1:18086/auth/v1/token?grant_type=password', {method:'POST',headers:{'Content-Type':'application/json','apikey':process.env.QA_ANON_KEY},body:JSON.stringify({email:instructor.email,password:'Synthetic-test-only-42!'})}).then(r=>r.json());
@@ -73,3 +80,25 @@ try {
     await context.close();
     console.log('PASS: standalone instructor saved and reloaded a lesson plan; outsider denied');
 } finally { await browser.close(); }
+
+// Publish a third version in the disposable QA database after checking both seeds.
+const release = execFileSync('python3', [
+    fileURLToPath(new URL('../../../scripts/generate-result-curriculum.py', import.meta.url)),
+    '--swimming-release', '-', '--retire', current.version,
+    fileURLToPath(new URL('./c2-curriculum.json', import.meta.url)),
+], {encoding: 'utf8'});
+psql(`begin;\n${release}\ncommit;`);
+const published = await api(instructor, curriculumPath);
+assert.equal(published.version, 'c2-reviewed');
+assert.deepEqual(published.skills, [
+    {level: 'Splash1', skill_id: 'Splash1:roll', criteria: ['Splash1:roll:1', 'Splash1:roll:2']},
+    {level: 'Splash2', skill_id: 'Splash2:float', criteria: ['Splash2:float:1']},
+]);
+assert.deepEqual(published.skills, JSON.parse(psql(`
+    select json_agg(json_build_object('level', level, 'skill_id', skill_id, 'criteria', criteria) order by level, skill_id)
+    from public.result_curriculum where version = 'c2-reviewed'`)));
+assert.equal(psql(`select version from public.curriculum_versions
+    where program_id = '00000000-0000-0000-0000-000000005001' and retired_at is null`), published.version);
+for (const prior of [current, historical]) {
+    assert.deepEqual(await api(instructor, curriculumPath + '?version=' + prior.version), prior);
+}

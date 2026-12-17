@@ -1,4 +1,4 @@
-// Characterization tests: pin CURRENT planner save-state v1 (build, serialise, parse, apply).
+// Characterization tests: planner save-state (build, serialise, parse, apply).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlannerDataset } from "../../../../types/planner";
 import {
@@ -75,7 +75,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const EXPECTED_TEXT = `{
-  "version": 1,
+  "version": 2,
   "exportedAt": "2026-10-05T08:00:00.000Z",
   "shareDisplayName": "Fake Supervisor",
   "locationOverrides": {
@@ -151,9 +151,9 @@ const EXPECTED_TEXT = `{
   }
 }`;
 
-describe("save-state v1 export", () => {
-    it("the version marker is the number 1", () => {
-        expect(PLANNER_SAVE_STATE_VERSION).toBe(1);
+describe("save-state v2 export", () => {
+    it("the version marker is the number 2", () => {
+        expect(PLANNER_SAVE_STATE_VERSION).toBe(2);
     });
 
     it("serialises to this exact 2-space JSON text: field order, trimmed strings, one entry per class and call record", () => {
@@ -204,7 +204,7 @@ function buildPlannerSaveStateFor() {
     return buildPlannerSaveState(buildArgs(plannedDataset()));
 }
 
-describe("save-state v1 round trip", () => {
+describe("save-state v2 round trip", () => {
     it("text -> parse yields the same state, and applying it to a freshly imported dataset restores the planned dataset exactly", () => {
         const state = buildPlannerSaveStateFor();
         const parsed = parsePlannerSaveState(plannerSaveStateToText(state));
@@ -263,7 +263,7 @@ describe("loading malformed or wrong-version files", () => {
         ['"text"', "The planner state file is invalid."],
         ["[]", "This planner state file version is not supported."],
         ["{}", "This planner state file version is not supported."],
-        ['{"version":2}', "This planner state file version is not supported."],
+        ['{"version":3}', "This planner state file version is not supported."],
         ['{"version":0}', "This planner state file version is not supported."],
         ['{"version":"1"}', "This planner state file version is not supported."],
     ])("rejects %j with %j", (text, message) => {

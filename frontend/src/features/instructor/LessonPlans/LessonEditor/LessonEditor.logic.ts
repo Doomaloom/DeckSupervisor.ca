@@ -1,9 +1,10 @@
+import { exceedsActivityLimit } from "../../../../shared/workouts/workout";
 import { DRAFT_DISCARD_EVENT, draftKey } from "../draftDiscard";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
 import { getStorageScope } from "../../../../lib/storage/storageScope";
-import { fetchLessonPlan, type LessonRow, saveLessonPlan, } from "../../../../lib/serverApi";
+import { fetchFreshLessonPlan, fetchLessonPlan, type LessonRow, saveLessonPlan, } from "../../../../lib/serverApi";
 import { rowActivities, rowsForSave, planContent, withDefaultWorkout } from "./lessonRows";
 import { curriculumLevels, defaultWorkoutText, findCurriculumLevel, isWorkoutSkill, } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
 type RowDrag = {
@@ -46,6 +47,12 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
+    const [conflict, setConflict] = useState<"loading" | "failed" | {
+        revision: number;
+        rows: LessonRow[];
+        level: string;
+        missing: boolean;
+    } | null>(null);
     const [retry, setRetry] = useState(0);
     const generation = useRef(0);
     const revision = useRef<number | undefined>(undefined);
@@ -56,13 +63,14 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         planContent(persistableRows, assignedLevel ? null : curriculumLevel || null),
         [persistableRows, assignedLevel, curriculumLevel]
     );
-    const dirty = !loading && content !== savedContent;
+    const changedDuringSave = saving && pending.current?.key === contextKey && pending.current.sent !== content;
+    const dirty = !loading && (content !== savedContent || changedDuringSave || conflict !== null);
     const latestContent = useRef(content);
     latestContent.current = content;
     if (pending.current?.key === contextKey) {
         pending.current.dirty = dirty;
         pending.current.content = content;
-        pending.current.error = error;
+        pending.current.error = conflict ? "Revision conflict" : error;
     }
     const blocker = useBlocker(dirty);
     useEffect(() => {
@@ -83,6 +91,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         };
         window.addEventListener(DRAFT_DISCARD_EVENT, discard);
         let current = true;
+        setConflict(null);
         setSaving(false);
         setLoading(true);
         setError("");
@@ -141,7 +150,45 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         };
     }, [dirty]);
     useEffect(() => {
-        if (loading || saving || error || !dirty) return;
+        if (conflict !== "loading") return;
+        let current = true;
+        fetchFreshLessonPlan(sessionId, classId, week).then(({ plan, revision }) => {
+            if (!current) return;
+            const latest = revision ?? plan?.revision;
+            if (latest === undefined) {
+                setConflict("failed");
+                return;
+            }
+            setConflict({
+                revision: latest,
+                rows: (plan?.rows ?? []).map(withDefaultWorkout),
+                level: plan?.curriculum_level ?? "",
+                missing: !plan,
+            });
+        }).catch(() => {
+            if (current) setConflict("failed");
+        });
+        return () => { current = false; };
+    }, [conflict, sessionId, classId, week]);
+    function resolveConflict(choice: "draft" | "saved") {
+        if (!conflict || typeof conflict === "string") return;
+        revision.current = conflict.revision;
+        if (pending.current) {
+            pending.current.revision = conflict.revision;
+            pending.current.sent = undefined;
+            pending.current.inflight = undefined;
+        }
+        setSavedContent(planContent(rowsForSave(conflict.rows), assignedLevel ? null : conflict.level || null));
+        setMissing(conflict.missing);
+        if (choice === "saved") {
+            setRows(conflict.rows);
+            setCurriculumLevel(conflict.level);
+            setError("");
+        }
+        setConflict(null);
+    }
+    useEffect(() => {
+        if (loading || saving || error || conflict || !dirty) return;
         const saveGeneration = generation.current;
         const timer = window.setTimeout(async () => {
             setSaving(true);
@@ -172,9 +219,11 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
                     setMissing(false);
                 }
             } catch (e) {
-                // A failure for content that has since been edited is stale:
-                // leave the error unset so the newest content is saved next.
-                if (generation.current === saveGeneration && latestContent.current === content) {
+                if (generation.current !== saveGeneration) return;
+                // A stale revision affects every edit based on it, including newer keystrokes.
+                if ((e as { status?: number } | null)?.status === 409) {
+                    setConflict("loading");
+                } else if (latestContent.current === content) {
                     setError(e instanceof Error
                         ? e.message
                         : "Autosave failed.");
@@ -184,7 +233,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
             }
         }, 100);
         return () => window.clearTimeout(timer);
-    }, [sessionId, classId, week, loading, saving, error, dirty,
+    }, [sessionId, classId, week, loading, saving, error, conflict, dirty,
         content]);
     useEffect(() => () => {
         if (dragTimer.current !== null) window.clearTimeout(dragTimer.current);
@@ -198,8 +247,8 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
     function editActivities(i: number, activities: NonNullable<LessonRow["activities"]>) {
         const activity = activities.filter((entry) => entry.text.trim())
             .map((entry) => entry.text).join("\n\n");
-        if (activity.length > 10000) {
-            setError("Activities in one row cannot exceed 10,000 characters.");
+        if (exceedsActivityLimit(activity)) {
+            setError("Activities in one row cannot exceed 10,000 bytes.");
             return;
         }
         edit(i, { activities, activity });
@@ -208,7 +257,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         const activity = defaultWorkoutText(skill);
         if (activity) {
             if (
-                rows[i].activities?.some((entry) => entry.text.trim()) &&
+                (rows[i].workout || rowActivities(rows[i]).some((entry) => entry.text.trim())) &&
                 !window.confirm(
                     "This skill has a set workout. Choosing it will remove the activities in this row. Continue?",
                 )
@@ -405,6 +454,9 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
     }
     return {
         view: "ready" as const,
+        conflict,
+        resolveConflict,
+        retryConflict: () => setConflict("loading"),
         handleRowPointerUp,
         handleRowPointerMove,
         handleRowPointerDown,

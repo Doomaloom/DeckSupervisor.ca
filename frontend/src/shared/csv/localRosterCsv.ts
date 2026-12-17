@@ -13,6 +13,7 @@ import {
     parseCsvText,
 } from "./csvUtils";
 
+const ATTENDEE_HEADERS = ["AttendeeName", "Attendee Name", "Name"];
 const CSV_HEADER_OPTIONS = { stripNonAlphanumeric: true } as const;
 
 const WEEKDAY_FROM_ISO: Record<number, string> = {
@@ -63,15 +64,20 @@ export function normalizeStudentNameForRoster(name: string): string {
 
 export function normalizeMatchKeyInput(name: string, phone = ""): string {
     const normalizedName = normalizeStudentNameForRoster(name)
+        .normalize("NFC")
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
+        .normalize("NFC")
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
         .trim();
+    if (!/[\p{L}\p{N}]/u.test(normalizedName)) {
+        throw new Error("Each attendee name must include a letter or number.");
+    }
     const digits = phone.replace(/\D+/g, "");
     return `${normalizedName}|${digits}`;
 }
 
 // Pure JS SHA-256 fallback so deterministic 64-hex keys work even if WebCrypto subtle is absent.
-function sha256HexFallback(bytes: Uint8Array): string {
+export function sha256HexFallback(bytes: Uint8Array): string {
     const K = new Uint32Array([
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
         0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -422,6 +428,30 @@ export function validateRosterCsvText(text: string): string[][] {
     return rows;
 }
 
+// Schedule-only exports can be parsed for planning, but cannot replace a roster.
+export function validateRosterReplacement(rosters: ClassRoster[]): void {
+    const seen = new Set<string>();
+    for (const roster of rosters) {
+        const code = normalizeEventId(roster.code);
+        if (seen.has(code)) {
+            throw new Error(`Multiple schedules for class ${code} would replace the same roster. Upload a single block.`);
+        }
+        seen.add(code);
+        const booking = roster.csvBooking;
+        if (booking && !booking.hasAttendeeColumn) {
+            throw new Error("The attendee name column is missing. Export the complete roster and try again.");
+        }
+        const booked = roster.students.filter(student => !student.waitlist).length;
+        if (booking?.missingName) {
+            throw new Error(`Class ${code} is missing an attendee name. Export the complete roster and try again.`);
+        }
+        if (booking?.invalidTotal || (booking?.booked !== undefined && booking.booked !== booked)) {
+            throw new Error(`The booked total for class ${code} does not match its named attendees. Export the complete roster and try again.`);
+        }
+        for (const student of roster.students) normalizeMatchKeyInput(student.name);
+    }
+}
+
 export function parseRosterCsvLocal(
     text: string,
     options?: {
@@ -434,10 +464,13 @@ export function parseRosterCsvLocal(
     const fallbackDay = options?.fallbackDay?.trim() ?? "";
     const instructorMap = options?.instructorMap ?? {};
 
+    const hasAttendeeColumn = hasAnyCsvHeader(headerIndex, ATTENDEE_HEADERS, CSV_HEADER_OPTIONS);
     type ClassAcc = {
         cls: ExtractedClass;
         roster: RosterStudent[];
-        bookedCount: number;
+        csvBooking: NonNullable<ClassRoster["csvBooking"]>;
+        startIso: string;
+        endIso: string;
         waitlistCount: number;
         timeRange: string;
     };
@@ -508,8 +541,8 @@ export function parseRosterCsvLocal(
         if (!startParsed.time24 || !endParsed.time24) continue;
 
         const scheduleDates = parseScheduleDateRange(eventSchedule);
-        const startIso = startParsed.dateIso || scheduleDates.startIso;
-        const endIso = endParsed.dateIso || scheduleDates.endIso;
+        const startIso = scheduleDates.startIso || startParsed.dateIso;
+        const endIso = scheduleDates.endIso || endParsed.dateIso;
         const { season, year } = seasonAndYearFromIso(
             scheduleDates.startIso || startIso || endIso,
         );
@@ -525,6 +558,8 @@ export function parseRosterCsvLocal(
             season.trim().toLowerCase(),
             String(year),
             location.trim().toLowerCase(),
+            startIso,
+            endIso,
         ].join("|");
 
         const key = `${bucketKey}|${courseCode}|${startParsed.time24}|${endParsed.time24}`;
@@ -551,19 +586,25 @@ export function parseRosterCsvLocal(
                     waitlistCount: 0,
                 },
                 roster: [],
-                bookedCount: 0,
+                csvBooking: { hasAttendeeColumn },
+                startIso,
+                endIso,
                 waitlistCount: 0,
                 timeRange: `${startParsed.time24}-${endParsed.time24}`,
             };
             classMap.set(key, acc);
         }
 
-        const bookedRaw = Number.parseInt(
-            getCsvHeaderValue(row, headerIndex, ["Booked"], CSV_HEADER_OPTIONS),
-            10,
-        );
-        if (Number.isFinite(bookedRaw) && bookedRaw > acc.bookedCount) {
-            acc.bookedCount = bookedRaw;
+        const bookedRaw = getCsvHeaderValue(row, headerIndex, ["Booked"], CSV_HEADER_OPTIONS);
+        const booking = acc.csvBooking;
+        if (bookedRaw) {
+            const total = Number(bookedRaw);
+            if (!/^\d+$/.test(bookedRaw) || !Number.isSafeInteger(total) ||
+                (booking.booked !== undefined && booking.booked !== total)) {
+                booking.invalidTotal = true;
+            } else {
+                booking.booked = total;
+            }
         }
 
         const status = getCsvHeaderValue(
@@ -583,7 +624,7 @@ export function parseRosterCsvLocal(
             getCsvHeaderValue(
                 row,
                 headerIndex,
-                ["AttendeeName", "Attendee Name", "Name"],
+                ATTENDEE_HEADERS,
                 CSV_HEADER_OPTIONS,
             ),
         );
@@ -599,6 +640,8 @@ export function parseRosterCsvLocal(
                 waitlist,
             });
             if (waitlist) acc.waitlistCount += 1;
+        } else if (booking.booked !== 0 || status || phone || age) {
+            booking.missingName = true;
         }
     }
 
@@ -611,7 +654,7 @@ export function parseRosterCsvLocal(
 
     const byBucket = new Map<string, BucketItem[]>();
     for (const acc of classMap.values()) {
-        const studentCount = acc.bookedCount > 0 ? acc.bookedCount : acc.roster.length;
+        const studentCount = acc.csvBooking.booked ?? (acc.roster.length - acc.waitlistCount);
         const cls: ExtractedClass = {
             ...acc.cls,
             studentCount,
@@ -630,9 +673,10 @@ export function parseRosterCsvLocal(
             studentCount,
             waitlistCount: acc.waitlistCount,
             students: acc.roster,
+            csvBooking: acc.csvBooking,
         };
         const list = byBucket.get(cls.sessionKey) ?? [];
-        list.push({ cls, roster, startIso: "", endIso: "" });
+        list.push({ cls, roster, startIso: acc.startIso, endIso: acc.endIso });
         byBucket.set(cls.sessionKey, list);
     }
 
@@ -719,8 +763,8 @@ export function parseRosterCsvLocal(
                 dayOfWeek: first.dayOfWeek,
                 sessionSeason: first.sessionSeason,
                 sessionYear: first.sessionYear,
-                startDate: "",
-                endDate: "",
+                startDate: seg[0].startIso,
+                endDate: seg[0].endIso,
                 location: first.location,
                 sessionStartTime24: segStart,
                 sessionEndTime24: segEnd,
@@ -738,8 +782,8 @@ export function parseRosterCsvLocal(
                 dayOfWeek: first.dayOfWeek,
                 sessionSeason: first.sessionSeason,
                 sessionYear: first.sessionYear,
-                startDate: "",
-                endDate: "",
+                startDate: seg[0].startIso,
+                endDate: seg[0].endIso,
                 location: first.location,
                 sessionStartTime24: segStart,
                 sessionEndTime24: segEnd,
@@ -813,7 +857,10 @@ export function matchLocalCsvToSessions(
         const candSeason = candidate.sessionSeason.trim().toLowerCase();
         const candLoc = candidate.location.trim().toLowerCase();
 
-        const match = serverSessions.find((session) => {
+        const matches = serverSessions.filter((session) => {
+            if (session.archived_at) return false;
+            if (candidate.startDate && session.end_date && candidate.startDate > session.end_date) return false;
+            if (candidate.endDate && session.start_date && candidate.endDate < session.start_date) return false;
             const sessionDay = WEEKDAY_FROM_ISO[session.weekday] ?? "";
             if (sessionDay && candDay && sessionDay !== candDay) {
                 return false;
@@ -858,7 +905,24 @@ export function matchLocalCsvToSessions(
             return true;
         });
 
-        if (!match) return candidate;
+        const codes = new Set(candidate.courseCodes.map(normalizeEventId));
+        const matchingCodes = matches.filter(session => session.classes?.some(cls =>
+            cls.active !== false && codes.has(normalizeEventId(cls.code)),
+        ));
+        const compatible = matchingCodes.length
+            ? matchingCodes
+            : matches.filter(session => !codes.size || !session.classes?.length);
+        if (matches.length && !compatible.length) {
+            throw new Error("No active class codes match the CSV schedule. Check the class codes before importing.");
+        }
+        const exact = compatible.filter(session => candidate.startDate && candidate.endDate &&
+            candidate.startDate === session.start_date && candidate.endDate === session.end_date);
+        const finalists = exact.length ? exact : compatible;
+        if (finalists.length > 1) {
+            throw new Error("Multiple sessions match this CSV. Check the schedule dates and class codes before importing.");
+        }
+        const [match] = finalists;
+        if (!match) return { ...candidate, matchedSession: null };
 
         const dayLabel = WEEKDAY_FROM_ISO[match.weekday] ?? candidate.dayOfWeek;
         const label = [
@@ -866,6 +930,7 @@ export function matchLocalCsvToSessions(
             match.season ?? "",
             match.year ? String(match.year) : "",
             match.centre_name ?? candidate.location,
+            [candidate.startDate, candidate.endDate].filter(Boolean).join(" to "),
         ]
             .filter(Boolean)
             .join(" ");

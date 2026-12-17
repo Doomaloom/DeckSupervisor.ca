@@ -101,11 +101,32 @@ describe("what is requested", () => {
         await respond(0, json({ ...planBody("c1"), revision: 3 }));
         await edit({ duration: 10 });
         await tick(100);
-        expect((puts()[0].init?.headers as Record<string, string>)["X-Lesson-Plan-Revision"]).toBe("3");
+        expect(new Headers(puts()[0].init?.headers).get("X-Lesson-Plan-Revision")).toBe("3");
         await respond(1, json({ plan: { ...planBody("c1").plan, revision: 4 } }));
         await edit({ duration: 15 });
         await tick(100);
-        expect((puts()[1].init?.headers as Record<string, string>)["X-Lesson-Plan-Revision"]).toBe("4");
+        expect(new Headers(puts()[1].init?.headers).get("X-Lesson-Plan-Revision")).toBe("4");
+    });
+
+    it("retains later edits after a conflict and only retries against the reviewed revision", async () => {
+        mount();
+        await flush();
+        await respond(0, json({ ...planBody("c1"), revision: 1 }));
+        await edit({ duration: 10 });
+        await tick(100);
+        await edit({ duration: 15 });
+        await respond(1, text("Revision conflict", 409));
+        expect(gets()).toHaveLength(2);
+        await respond(2, json({ ...planBody("c1", [{ ...row, duration: 20 }]), revision: 2 }));
+        await edit({ duration: 25 });
+        await tick(500);
+        expect(puts()).toHaveLength(1);
+        expect(logic.conflict).toMatchObject({ revision: 2, rows: [{ duration: 20 }] });
+        expect(logic.rows[0].duration).toBe(25);
+        act(() => logic.resolveConflict!("draft"));
+        await tick(100);
+        expect(new Headers(puts()[1].init?.headers).get("X-Lesson-Plan-Revision")).toBe("2");
+        expect(JSON.parse(String(puts()[1].init?.body)).rows[0].duration).toBe(25);
     });
 
     it("path segments are URL-encoded", async () => {
@@ -436,7 +457,28 @@ describe("unmount and switching with a dirty draft", () => {
         await respond(1, json({ plan: { ...planBody("c1").plan, revision: 2 } }));
         expect(puts()).toHaveLength(2);
         expect(JSON.parse(String(puts()[1].init?.body)).rows[0].duration).toBe(15);
-        expect((puts()[1].init?.headers as Record<string, string>)["X-Lesson-Plan-Revision"]).toBe("2");
+        expect(new Headers(puts()[1].init?.headers).get("X-Lesson-Plan-Revision")).toBe("2");
+    });
+
+    it.each([false, true])("blocks week navigation for a pending revert, discard %s", async (discard) => {
+        mount();
+        await flush();
+        await respond(0, json({ ...planBody("c1"), revision: 1 }));
+        await edit({ duration: 10 });
+        await tick(100);
+        await edit({ duration: 5 });
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(discard);
+        await act(async () => { await router.navigate("/?week=2026-10-12"); });
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(router.state.location.search).toBe(discard ? "?week=2026-10-12" : "");
+        if (discard) act(() => setProps({ ...base, week: "2026-10-12" }));
+        await respond(1, json({ plan: { ...planBody("c1").plan, revision: 2 } }));
+        await tick(500);
+        expect(puts()).toHaveLength(discard ? 1 : 2);
+        if (!discard) {
+            expect(JSON.parse(String(puts()[1].init?.body)).rows[0].duration).toBe(5);
+            expect(new Headers(puts()[1].init?.headers).get("X-Lesson-Plan-Revision")).toBe("2");
+        }
     });
 
     it("does not flush an old account draft after the storage identity changes", async () => {

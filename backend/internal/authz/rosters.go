@@ -501,32 +501,10 @@ func ClearClassLevel(ctx context.Context, c Caller, classID string) error {
 	if !validID(classID) {
 		return ErrInvalid
 	}
-	if err := voidResult(ctx, c, "set_class_level", map[string]any{
+	return voidResult(ctx, c, "set_class_level", map[string]any{
 		"p_class": classID,
 		"p_level": nil,
-	}); err != nil {
-		return err
-	}
-	edits, err := allRows[struct {
-		EnrolmentID string `json:"enrolment_id"`
-	}](ctx, c, "roster_enrolment_level_edits", url.Values{
-		"class_id": {"eq." + classID},
-		"select":   {"enrolment_id"},
-		"order":    {"enrolment_id"},
 	})
-	if err != nil {
-		return err
-	}
-	for _, edit := range edits {
-		if err := voidResult(ctx, c, "set_enrolment_level", map[string]any{
-			"p_class":     classID,
-			"p_enrolment": edit.EnrolmentID,
-			"p_level":     nil,
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // ClearEnrolmentLevel clears a single enrolment level edit.
@@ -657,8 +635,9 @@ type RosterHashClassInput struct {
 
 // SyncRosterHashesInput is the payload for POST /api/sessions/{sessionId}/roster-hashes.
 type SyncRosterHashesInput struct {
-	Classes   []RosterHashClassInput `json:"classes"`
-	EmptyHash *string                `json:"empty_hash"`
+	IncludeRevisions bool                   `json:"include_revisions"`
+	Classes          []RosterHashClassInput `json:"classes"`
+	EmptyHash        *string                `json:"empty_hash"`
 }
 
 func validDetailLabel(v string) bool {
@@ -767,6 +746,36 @@ func SyncRosterHashes(ctx context.Context, c Caller, sessionID string, in SyncRo
 		args["p_empty_hash"] = *in.EmptyHash
 	}
 	return voidResult(ctx, c, "sync_print_baselines", args)
+}
+
+// MatchingPrintRevisions binds only the uploaded classes to their pending revisions.
+// Another upload can commit after sync. Read digest and revision together so a
+// replacement with different content never certifies this device's snapshot.
+func MatchingPrintRevisions(ctx context.Context, c Caller, classes []RosterHashClassInput) (map[string]string, error) {
+	ids := make([]string, 0, len(classes))
+	hashes := make(map[string]string, len(classes))
+	for _, cl := range classes {
+		ids = append(ids, cl.ClassID)
+		hashes[cl.ClassID] = cl.RosterHash
+	}
+	rows, err := scheduleRows[struct {
+		ClassID  string `json:"class_id"`
+		Revision string `json:"revision"`
+		Hash     string `json:"roster_hash"`
+	}](ctx, c, "print_updates", "class_id", ids, url.Values{
+		"select": {"class_id,revision,roster_hash"},
+		"order":  {"class_id"},
+	})
+	if err != nil {
+		return nil, Map(err)
+	}
+	revisions := make(map[string]string)
+	for _, row := range rows {
+		if hash, ok := hashes[row.ClassID]; ok && hash == row.Hash {
+			revisions[row.ClassID] = row.Revision
+		}
+	}
+	return revisions, nil
 }
 
 // PrintUpdateResolveItem identifies one print update revision to mark resolved.

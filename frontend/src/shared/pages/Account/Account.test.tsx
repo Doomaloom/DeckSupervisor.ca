@@ -23,6 +23,13 @@ it("saves the profile and rejects missing required names", async () => {
     expect(screen.getByText("Please enter your first and last name.")).toBeVisible();
     expect(mocks.completeProfile).toHaveBeenCalledOnce();
 });
+it("explicitly clears the location when the user empties the field", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.clear(screen.getByPlaceholderText("Default work location"));
+    await user.click(screen.getByRole("button", { name: "Save Profile" }));
+    expect(mocks.completeProfile).toHaveBeenCalledWith("Alex", "River", null);
+});
 it("shows an error instead of success when the profile save fails", async () => {
     mocks.completeProfile.mockResolvedValue(false);
     const user = userEvent.setup();

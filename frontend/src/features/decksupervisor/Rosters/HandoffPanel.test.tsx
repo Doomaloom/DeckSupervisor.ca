@@ -308,7 +308,7 @@ describe("HandoffPanel", () => {
         expect(screen.getByLabelText("Handoff Reference Code")).toHaveValue("");
     });
 
-    it("does not save a claim whose workspace was locked while content was in flight", async () => {
+    it.each(["lock", "remove", "reorder"])("checks claim scope during delayed content delivery on %s", async (change) => {
         const user = userEvent.setup();
         const key = randomKeyBase64();
         const ciphertext = await encryptHandoffPayload(key, HANDOFF_ID, {
@@ -321,15 +321,33 @@ describe("HandoffPanel", () => {
         let wsCtx!: ReturnType<typeof usePrivateWorkspace>;
         function Capture() { wsCtx = usePrivateWorkspace(); return null; }
         const memKeys = new MemoryKeyProvider(() => clock.wallNow(), (bytes) => webcrypto.getRandomValues(bytes));
-        render(<PrivateWorkspaceProvider accountId={ACCOUNT_B} isGuest={false} keyProvider={memKeys} autoUnlock env={{ clock, crypto: webcrypto as unknown as Crypto, indexedDB: idb.factory(), createChannel: null, locks: null }}>
-            <Capture /><HandoffPanel sessionId={SESSION_ID} classes={[]} />
-        </PrivateWorkspaceProvider>);
+        const onClaimed = vi.fn();
+        const env = { clock, crypto: webcrypto as unknown as Crypto, indexedDB: idb.factory(), createChannel: null, locks: null };
+        const panel = (ids: string[]) => <PrivateWorkspaceProvider accountId={ACCOUNT_B} isGuest={false} keyProvider={memKeys} autoUnlock env={env}>
+            <Capture />
+            {change === "lock"
+                ? <HandoffPanel sessionId={SESSION_ID} classes={[]} onClaimedRoster={onClaimed} />
+                : <HandoffPanel sessionId={SESSION_ID} claimOnly allowedClassIds={ids} onClaimedRoster={onClaimed} />}
+        </PrivateWorkspaceProvider>;
+        const { rerender } = render(panel([CLASS_ID, "other"]));
         await waitFor(() => expect(screen.getByLabelText("Handoff Reference Code")).not.toBeDisabled());
         await user.type(screen.getByLabelText("Handoff Reference Code"), "c".repeat(64));
         await user.click(screen.getByRole("button", { name: "Claim Handoff" }));
         await waitFor(() => expect(handoffsApi.readContent).toHaveBeenCalled());
-        act(() => wsCtx.lockNow());
-        await act(async () => { await wsCtx.unlock(); deliver({ ciphertext }); });
+        if (change === "lock") {
+            act(() => wsCtx.lockNow());
+            await act(async () => { await wsCtx.unlock(); });
+        } else {
+            rerender(panel(change === "remove" ? ["other"] : ["other", CLASS_ID, CLASS_ID]));
+        }
+        await act(async () => { deliver({ ciphertext }); });
+        if (change === "reorder") {
+            await waitFor(() => expect(onClaimed).toHaveBeenCalledTimes(1));
+            expect(await wsCtx.listRosterHandles()).toHaveLength(1);
+            return;
+        }
+        expect(screen.getByLabelText("Handoff Reference Code")).toHaveValue("");
+        expect(onClaimed).not.toHaveBeenCalled();
         expect(await wsCtx.listRosterHandles()).toEqual([]);
         expect(screen.queryByText(/Claimed encrypted handoff/)).toBeNull();
     });

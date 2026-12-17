@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useDay } from "../../../app/providers/DayContext";
 import { getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId } from "../../../lib/storage/sessionStorage";
@@ -260,21 +260,25 @@ function InstructorLinkRow({
     onError: (message: string) => void;
 }) {
     const [email, setEmail] = useState("");
-    const [match, setMatch] = useState<SessionLinkAccount>();
+    const lookupVersion = useRef(0);
+    const [match, setMatch] = useState<{ account: SessionLinkAccount; email: string }>();
     const [working, setWorking] = useState(false);
 
     async function handleLookup(event: FormEvent) {
         event.preventDefault();
         const trimmed = email.trim();
         if (!trimmed || working || busy) return;
+        const version = ++lookupVersion.current;
         setWorking(true);
         setMatch(undefined);
         onError("");
         try {
             const { account } = await sessionsApi.lookupLinkAccount(sessionId, trimmed);
-            setMatch(account);
+            if (lookupVersion.current === version) setMatch({ account, email: trimmed });
         } catch {
-            onError("No confirmed account matched that exact email.");
+            if (lookupVersion.current === version) {
+                onError("No confirmed account matched that exact email.");
+            }
         } finally {
             setWorking(false);
         }
@@ -338,6 +342,7 @@ function InstructorLinkRow({
                                 aria-label={`Account email for ${instructor.display_name || instructor.id}`}
                                 value={email}
                                 onChange={(e) => {
+                                    lookupVersion.current++;
                                     setEmail(e.target.value);
                                     setMatch(undefined);
                                 }}
@@ -351,14 +356,14 @@ function InstructorLinkRow({
                             Find account
                         </ActionButton>
                     </form>
-                    {match && (
+                    {match && match.email === email.trim() && (
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-accent px-3 py-2 text-sm">
-                            <span>{match.display_name || email}</span>
+                            <span>{match.account.display_name || match.email}</span>
                             <ActionButton
                                 size="sm"
                                 variant="primary"
                                 disabled={busy || working}
-                                onClick={() => void handleLink(match.id)}
+                                onClick={() => void handleLink(match.account.id)}
                             >
                                 Link instructor
                             </ActionButton>
@@ -520,6 +525,7 @@ function SessionWorkspace({
             });
             const updatedSession: SwimmingSession = response?.session ?? {
                 ...session,
+                centre_name: centres.find((centre) => centre.id === draft.centre_id)?.name,
                 centre_id: draft.centre_id,
                 team_id: draft.team_id || null,
                 season: draft.season || null,
@@ -531,10 +537,32 @@ function SessionWorkspace({
                 end_time: draft.end_time,
                 revision: session.revision + 1,
             };
-            setDetail({ ...detail, session: updatedSession });
+            const moved = updatedSession.centre_id !== session.centre_id;
+            setDetail({ ...detail, session: updatedSession, pools: moved ? [] : detail.pools });
             setDraft(draftFromSession(updatedSession));
             onSessionUpdated(updatedSession);
             setStatusMessage("Session saved.");
+            if (moved) {
+                setClassRows((rows) => rows.map((row) => ({ ...row, pool_id: "" })));
+                try {
+                    const refreshed = await sessionsApi.current(session.id);
+                    if (
+                        refreshed.session.id !== updatedSession.id ||
+                        refreshed.session.centre_id !== updatedSession.centre_id ||
+                        refreshed.session.revision < updatedSession.revision
+                    ) {
+                        setConflictDetected(true);
+                        setErrorMessage("Reload the session to get the latest pools for this centre.");
+                        return;
+                    }
+                    setDetail((current) => current?.session === updatedSession
+                        ? { ...current, pools: refreshed.pools ?? [] }
+                        : current);
+                } catch {
+                    setConflictDetected(true);
+                    setErrorMessage("Could not load pools for the new centre. Reload the session to retry.");
+                }
+            }
         } catch (err) {
             if (isConflictError(err)) {
                 setConflictDetected(true);
@@ -629,6 +657,7 @@ function SessionWorkspace({
         setStatusMessage("");
         setErrorMessage("");
         try {
+            setConflictDetected(false);
             const payload = classRows.map((row) => ({
                 code: row.code.trim(),
                 level: row.level.trim(),
@@ -640,11 +669,14 @@ function SessionWorkspace({
             const response = await sessionsApi.replaceClasses(
                 session.id,
                 payload,
+                session.revision,
             );
             const activeClasses = (response.classes ?? []).filter(
                 (row) => row.active !== false,
             );
-            setDetail({ ...detail, classes: activeClasses });
+            const updatedSession = { ...session, revision: response.revision };
+            setDetail({ ...detail, session: updatedSession, classes: activeClasses });
+            onSessionUpdated(updatedSession);
             setClassRows(
                 activeClasses.map((row, idx) => ({
                     clientKey: `cls-${idx}-${row.id ?? row.code}`,
@@ -657,8 +689,13 @@ function SessionWorkspace({
                 })),
             );
             setStatusMessage("Classes saved.");
-        } catch {
-            setErrorMessage("Could not save classes.");
+        } catch (err) {
+            if (isConflictError(err)) {
+                setConflictDetected(true);
+                setErrorMessage("Session was updated elsewhere. Reload to get the latest revision.");
+            } else {
+                setErrorMessage("Could not save classes.");
+            }
         } finally {
             setBusy(false);
         }

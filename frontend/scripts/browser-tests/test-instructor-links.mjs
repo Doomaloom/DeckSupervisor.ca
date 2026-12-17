@@ -1,3 +1,4 @@
+import { verifyWorkspacePassword } from "../verify-workspace-password.mjs";
 // Disposable local environment only: scripts/instructor-qa.sh must be running.
 import { chromium } from "playwright-core";
 import { resolve } from "node:path";
@@ -110,6 +111,7 @@ try {
     assert.equal(saveSchematic.status(), 200);
     await page.goto(base + "/manage-sessions");
     await page.getByRole("button", { name: "Unlock private view" }).click();
+    await verifyWorkspacePassword(page);
     const panel = page.getByRole("region", { name: "Session Instructors" });
     await panel.getByLabel("Number of instructors").waitFor();
     assert.equal(
@@ -132,6 +134,7 @@ try {
     );
     await page.reload();
     await page.getByRole("button", { name: "Unlock private view" }).click();
+    await verifyWorkspacePassword(page);
     await panel.getByLabel("Instructor 1 name").waitFor();
     assert.equal(
         await panel.getByLabel("Instructor 1 name").inputValue(),

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	authsvc "cob-aquatics/internal/services/auth"
 )
@@ -14,8 +13,9 @@ import (
 // codes instead of provider text. The default mode keeps the legacy handlers.
 
 type credentials struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email             string `json:"email"`
+	Password          string `json:"password"`
+	ExpectedAccountID string `json:"expected_account_id,omitempty"`
 }
 
 type browserSession struct {
@@ -58,6 +58,30 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 		failCode(w, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}
+	if req.ExpectedAccountID != "" {
+		if session.User.ID != req.ExpectedAccountID {
+			_ = svc.SignOutLocal(r.Context(), session.AccessToken)
+			failCode(w, http.StatusUnauthorized, "invalid_credentials")
+			return
+		}
+		// A foreground request started before the password challenge can still
+		// finish and reissue its envelope. Keep a live, verified session paired
+		// with that envelope and retire the temporary password grant.
+		if token := s.guard.ActiveAccess(r); token != "" {
+			current, _, err := svc.SessionFromCookies(r.Context(), token, "")
+			if err == nil {
+				if session.AccessToken != token {
+					_ = svc.SignOutLocal(r.Context(), session.AccessToken)
+				}
+				if current.User.ID != req.ExpectedAccountID {
+					failCode(w, http.StatusUnauthorized, "invalid_credentials")
+					return
+				}
+				ok2(w, map[string]any{"session": toBrowserSession(current), "user": current.User})
+				return
+			}
+		}
+	}
 	svc.SetSessionCookies(w, r, session, refresh)
 	ok2(w, map[string]any{"session": toBrowserSession(session), "user": session.User})
 }
@@ -74,7 +98,7 @@ func (s *server) signUp(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, authsvc.ErrAuthUnavailable):
 		failCode(w, http.StatusServiceUnavailable, "unavailable")
 		return
-	case err != nil && strings.Contains(strings.ToLower(err.Error()), "already"):
+	case authsvc.IsDuplicateSignUp(err):
 		ok2(w, map[string]string{"message": confirmMessage})
 		return
 	case err != nil:

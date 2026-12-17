@@ -25,11 +25,14 @@ func TestApprovalRequiresLiveAttempt(t *testing.T) {
 	if _, _, err := s.Begin(code, "wrong-secret", "bystander"); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("code alone opened rendezvous")
 	}
-	if _, ok := s.Pending(code); ok {
+	if attempt, ok := s.Status(code, secret); !ok || attempt != "" {
 		t.Fatal("wrong secret created pending attempt")
 	}
 	if e = s.Approve(code, "guess"); !errors.Is(e, ErrUnavailable) {
 		t.Fatal("approved without request")
+	}
+	if _, ok := s.Status(code, "previous issuance"); ok {
+		t.Fatal("stale issuance returned current status")
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex

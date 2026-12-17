@@ -35,16 +35,27 @@ vi.mock("../session/useInstructorClasses", async () => {
     return { ...actual, default: () => state };
 });
 it("renders class metadata and an accessible stable-ID lesson link without roster counts", () => {
+    state.classes.push(
+        { ...state.classes[0], id: "class-b", assignment_id: "column-b", instructor: "", code: "B" },
+        { ...state.classes[0], id: "class-c", assignment_id: "column-c", instructor: " ", code: "C" },
+    );
     render(
         <MemoryRouter>
             <MyClasses />
         </MemoryRouter>,
     );
-    expect(screen.getByRole("link", { name: /Plan Swimmer 1/ }))
+    expect(screen.getByRole("link", { name: /Plan Swimmer 1.*A$/ }))
         .toHaveAttribute(
             "href",
             "/instructor/lesson-plans?session=session-a&class=class-a",
         );
+    for (const [index, code] of ["B", "C"].entries()) {
+        const heading = screen.getByText(`Coverage ${index + 2}`);
+        expect(heading).toBeVisible();
+        expect(heading.parentElement?.querySelector("a")).toHaveAttribute(
+            "href", `/instructor/lesson-plans?session=session-a&class=class-${code.toLowerCase()}`,
+        );
+    }
     expect(screen.getByText("Alex")).toBeVisible();
     expect(screen.queryByRole("combobox", { name: "Session" })).not
         .toBeInTheDocument();

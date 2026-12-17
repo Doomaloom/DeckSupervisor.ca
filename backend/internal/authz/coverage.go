@@ -11,6 +11,9 @@ import (
 )
 
 type Shift struct {
+	CanCancel            bool    `json:"can_cancel"`
+	AffectedSessions     *int    `json:"affected_sessions,omitempty"`
+	AffectedRequests     *int    `json:"affected_requests,omitempty"`
 	ID                   string  `json:"id"`
 	CentreID             string  `json:"centre_id"`
 	ProgramID            string  `json:"program_id"`
@@ -300,8 +303,24 @@ func SessionShifts(ctx context.Context, c Caller, sessionID string) (*SessionShi
 	if err != nil {
 		return nil, Map(err)
 	}
-	if shifts != nil {
-		res.Shifts = shifts
+	shiftActions := map[string]Shift{}
+	for ids := range slices.Chunk(shiftIDs, 64) {
+		var rows []Shift
+		if err := c.RPC(ctx, "coverage_shift_actions", map[string]any{"p_shifts": ids}, &rows); err != nil {
+			return nil, Map(err)
+		}
+		for _, row := range rows {
+			shiftActions[row.ID] = row
+		}
+	}
+	for _, shift := range shifts {
+		action := shiftActions[shift.ID]
+		if shift.CancelledAt == nil && action.CanCancel {
+			shift.CanCancel = true
+			shift.AffectedSessions = action.AffectedSessions
+			shift.AffectedRequests = action.AffectedRequests
+		}
+		res.Shifts = append(res.Shifts, shift)
 	}
 
 	duties, err := scheduleRows[Duty](ctx, c, "duties", "shift_id", shiftIDs, url.Values{

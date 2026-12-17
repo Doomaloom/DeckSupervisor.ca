@@ -76,7 +76,7 @@ func Install(r *mux.Router, api *handlers.API) string {
 	if err != nil {
 		panic("newmode: cannot initialize tablet rendezvous")
 	}
-	s := &server{api: api, lookups: newLimiter(api.Now, m.LookupPerMinute, m.LookupPerHour), tablet: tablet, tabletPending: make(map[string]tabletApproval)}
+	s := &server{guard: g, api: api, lookups: newLimiter(api.Now, m.LookupPerMinute, m.LookupPerHour), tablet: tablet, tabletPending: make(map[string]tabletApproval)}
 	s.register(r)
 
 	err = r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {

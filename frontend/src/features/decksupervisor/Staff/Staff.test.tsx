@@ -97,3 +97,32 @@ it("warns about citywide consequences and submits a permitted revocation", async
         method: "POST", body: JSON.stringify({ reason: "citywide_revocation" }),
     }));
 });
+
+it("refreshes names and assignments after staff saves and link retirement", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const data = structuredClone(appointments);
+    const { user, fetch } = mount("central_admin", data);
+    await screen.findByText("Jo · Swimming");
+    data.programmers[0].displayName = "Jordan";
+    await user.type(screen.getByLabelText("Staff reference"), "S1");
+    await user.type(screen.getByLabelText("Display name"), "Jordan");
+    await user.selectOptions(screen.getByLabelText("Employment"), "full_time");
+    await user.click(screen.getByText("Save staff record"));
+    await screen.findByText("Jordan · Swimming");
+
+    await user.type(screen.getByLabelText("Link ID"), "link1");
+    await user.selectOptions(screen.getByLabelText("Reason"), "relinked");
+    await user.click(screen.getByText("Retire link"));
+    await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === "/api/appointments")).toHaveLength(3));
+    expect(screen.getByText("Jordan · Swimming")).toBeInTheDocument();
+    expect(screen.getByText("End assignment")).toBeInTheDocument();
+
+    data.programmers = [];
+    await user.clear(screen.getByLabelText("Link ID"));
+    await user.type(screen.getByLabelText("Link ID"), "link2");
+    await user.selectOptions(screen.getByLabelText("Reason"), "employment_ended");
+    await user.click(screen.getByText("Retire link"));
+    await waitFor(() => expect(screen.queryByText("End appointment")).toBeNull());
+    expect(screen.queryByText("End assignment")).toBeNull();
+    expect(screen.queryByText("Jordan · Swimming")).toBeNull();
+});

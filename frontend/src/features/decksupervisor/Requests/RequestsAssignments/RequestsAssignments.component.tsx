@@ -14,6 +14,7 @@ export default function RequestsAssignments({ model }: Props) {
         handleEditAssignment,
         handleDeleteAssignment,
     } = model;
+    const fixedLocation = model.useNewSchema && Boolean(assignmentDraft.id);
     const formRef = useRef<HTMLFormElement>(null);
     const revealFormOnSmallScreen = () => { if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1023.98px)").matches) { formRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -71,6 +72,8 @@ export default function RequestsAssignments({ model }: Props) {
                     <input
                         className="rounded-xl border border-secondary/30 bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
                         value={assignmentDraft.location}
+                        readOnly={fixedLocation}
+                        list={model.useNewSchema && !fixedLocation ? "assignment-centres" : undefined}
                         onChange={(event) =>
                             setAssignmentDraft((current) => ({
                                 ...current,
@@ -79,6 +82,14 @@ export default function RequestsAssignments({ model }: Props) {
                         placeholder="Pool / facility"
                     />
                 </label>
+                {fixedLocation && (
+                    <p className="text-sm">To change location, delete this assignment and recreate it at the correct centre.</p>
+                )}
+                {model.useNewSchema && !fixedLocation && (
+                    <datalist id="assignment-centres">
+                        {model.centreNames.map(name => <option key={name} value={name} />)}
+                    </datalist>
+                )}
                 <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
                     Instructor
                     <input

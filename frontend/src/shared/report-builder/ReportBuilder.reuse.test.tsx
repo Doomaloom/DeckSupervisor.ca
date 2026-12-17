@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { validateAnswers } from "./utils";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -121,6 +122,119 @@ afterEach(() => {
 });
 
 describe("X5: Shared Report Builder reuse & version immutability", () => {
+    function renderDrafts() {
+        const server = createInMemoryReportServer();
+        const transport = server.transportFor(new Set([CAMPS_PROGRAM_ID]));
+        for (const id of ["A", "B"]) {
+            server.templates.set(id, { id, program_id: CAMPS_PROGRAM_ID, title: id });
+            server.drafts.set(id, { revision: 1, fields: [{ id: "field", type: "text", label: id + " label" }] });
+        }
+        const builder = <ReportTemplateBuilder programId={CAMPS_PROGRAM_ID} centres={[]} families={[]} transport={transport} />;
+        render(builder);
+        return { server, transport, builder };
+    }
+
+    it.each(["success", "conflict"])("ignores a late save %s from another draft", async (result) => {
+        const { transport } = renderDrafts();
+        let settle!: () => void;
+        const save = vi.spyOn(transport, "saveDraft").mockImplementationOnce(() =>
+            new Promise((resolve, reject) => {
+                settle = () => result === "success"
+                    ? resolve({ revision: 2 })
+                    : reject(Object.assign(new Error("stale"), { status: 409 }));
+            }),
+        );
+        await screen.findByDisplayValue("A label");
+        fireEvent.click(screen.getByText("Save Draft"));
+        fireEvent.change(screen.getByLabelText("Select Template"), { target: { value: "B" } });
+        await screen.findByDisplayValue("B label");
+        await act(async () => settle());
+        expect(screen.queryByText(/Draft saved|Draft changed elsewhere/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByText("Save Draft"));
+        await screen.findByText(/Draft saved/);
+        expect(save).toHaveBeenLastCalledWith("B", 1, [expect.objectContaining({ label: "B label" })]);
+    });
+
+    it("requires a successful load before saving a different template", async () => {
+        const { transport } = renderDrafts();
+        await screen.findByDisplayValue("A label");
+        vi.spyOn(transport, "getDraft").mockRejectedValueOnce(new Error("Load failed"));
+        fireEvent.change(screen.getByLabelText("Select Template"), { target: { value: "B" } });
+        await screen.findByText("Load failed");
+        expect(screen.getByRole("button", { name: "Save Draft" })).toBeDisabled();
+        fireEvent.click(screen.getByText("Reload Draft"));
+        await screen.findByDisplayValue("B label");
+        expect(screen.getByRole("button", { name: "Save Draft" })).toBeEnabled();
+    });
+
+    it("keeps edits made while saving and uses the returned revision", async () => {
+        const { transport } = renderDrafts();
+        const original = transport.saveDraft;
+        let finish!: () => void;
+        const save = vi.spyOn(transport, "saveDraft").mockImplementationOnce((...args) =>
+            new Promise((resolve) => { finish = () => resolve(original(...args)); }),
+        );
+        const input = await screen.findByDisplayValue("A label");
+        fireEvent.click(screen.getByText("Save Draft"));
+        fireEvent.change(input, { target: { value: "New label" } });
+        await act(async () => finish());
+        expect(screen.getByText(/Draft revision 2 \(unsaved changes\)/)).toBeInTheDocument();
+        fireEvent.click(screen.getByText("Save Draft"));
+        await screen.findByText(/Draft saved/);
+        expect(save).toHaveBeenLastCalledWith("A", 2, [expect.objectContaining({ label: "New label" })]);
+    });
+
+    it("preserves typed separators and normalizes choice labels on save and reopen", async () => {
+        const user = userEvent.setup();
+        const { server, builder } = renderDrafts();
+        await screen.findByDisplayValue("A label");
+        await user.type(screen.getByLabelText("Field Label"), "Status");
+        await user.selectOptions(screen.getByLabelText("Field Type"), "choice");
+        await user.click(screen.getByRole("button", { name: "Add Field" }));
+        const input = screen.getByLabelText("Choices (comma-separated)");
+        await user.type(input, ",  All clear! ");
+        expect(input).toHaveValue("Good, Needs attention,  All clear! ");
+        await user.click(screen.getByRole("button", { name: "Move field Status up" }));
+        await user.click(screen.getByText("Save Draft"));
+        await screen.findByText(/Draft saved/);
+        expect(server.drafts.get("A")?.fields[0].choices?.map((choice) => choice.label))
+            .toEqual(["Good", "Needs attention", "All clear!"]);
+        cleanup();
+        render(builder);
+        await screen.findByDisplayValue("Good, Needs attention, All clear!");
+    });
+
+    it("checks required columns for each row and preserves numeric zero", async () => {
+        const table: ReportField = {
+            id: "staff", type: "table", label: "Staff", columns: [
+                { id: "role", type: "text", label: "Role", required: true },
+                { id: "count", type: "number", label: "Count", required: true },
+                { id: "shift", type: "choice", label: "Shift", required: true, options: ["AM", "PM"] },
+                { id: "note", type: "text", label: "Note" },
+            ],
+        };
+        const row = { role: "guard", count: 0, shift: "am" };
+        expect(validateAnswers([table], {}).valid).toBe(true);
+        expect(validateAnswers([table], { staff: [row, { ...row, role: " \t" }] }).errors.staff)
+            .toMatch(/row 2.*Role is required/);
+        expect(validateAnswers([table], { staff: [{ ...row, count: JSON.parse("null") }] }).valid).toBe(false);
+        const submit = vi.fn();
+        render(<ReportSubmissionForm sessionId="s" templateId="A" onSubmit={submit}
+            version={{ title: "Test", version_no: 1, fields: [table] }} />);
+        fireEvent.click(screen.getByText("Add Row"));
+        fireEvent.click(screen.getByText("Submit Report"));
+        expect(screen.getByText(/row 1.*Role is required/)).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Role"), { target: { value: "guard" } });
+        fireEvent.change(screen.getByLabelText("Count"), { target: { value: "0" } });
+        fireEvent.click(screen.getByText("Submit Report"));
+        expect(screen.getByText(/row 1.*Shift is required/)).toBeInTheDocument();
+        expect(submit).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText("Shift"), { target: { value: "am" } });
+        fireEvent.change(screen.getByLabelText("Note"), { target: { value: " " } });
+        await act(async () => { fireEvent.click(screen.getByText("Submit Report")); });
+        expect(submit).toHaveBeenCalledWith(expect.objectContaining({ answers: { staff: [row] } }));
+    });
+
     it("publishes V1, preserves V1 on old submissions after successor publishes V2, and handles 409 draft/submission conflicts", async () => {
         const user = userEvent.setup();
         const server = createInMemoryReportServer();

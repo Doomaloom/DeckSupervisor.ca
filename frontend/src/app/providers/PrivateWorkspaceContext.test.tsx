@@ -1,9 +1,11 @@
 import { getStoredItem, setStoredItem } from "../../lib/storage/browserStorage";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import { webcrypto } from "node:crypto";
 import type React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { workspaceKeysApi } from "../../lib/serverApi";
+import { fetchAccountData, workspaceKeysApi } from "../../lib/serverApi";
+import { bootstrapAuthSession, getCurrentSession, signInWithPassword, signOut } from "../../lib/auth/authClient";
+import { FakeBroadcastHub, FakePage } from "../../platform/private-workspace/testing/fakeBrowser";
 import { MemoryKeyProvider } from "../../platform/private-workspace";
 import { ControlledClock } from "../../platform/private-workspace/testing/controlledClock";
 import { FakeIndexedDbBackend } from "../../platform/private-workspace/testing/fakeIndexedDb";
@@ -66,6 +68,91 @@ describe("PrivateWorkspaceContext", () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+    });
+
+    it("uses a password sign-in once and requires the same person after a manual, idle or reload lock", async () => {
+        const email = "staff@example.invalid";
+        const page = new FakePage();
+        const session = { user: { id: ACCOUNT_A, email } };
+        const auth = vi.fn().mockImplementation(async () => Response.json({ session }));
+        vi.stubGlobal("fetch", auth);
+        const account = { profile: { id: ACCOUNT_A, email, first_name: "A", last_name: "B" } };
+        vi.mocked(fetchAccountData).mockResolvedValue(account);
+        const key = { key_ref: "test-key", key: toBase64(makeRandomBytes()), expires_at: new Date(clock.wall + 3_600_000).toISOString() };
+        vi.mocked(workspaceKeysApi.issue).mockResolvedValue(key);
+        vi.mocked(workspaceKeysApi.release).mockResolvedValue(key);
+        const mount = () => renderHook(() => usePrivateWorkspace(), {
+            wrapper: ({ children }: { children: React.ReactNode }) => (
+                <PrivateWorkspaceProvider accountId={ACCOUNT_A} isGuest={false}
+                    env={{ clock, page, crypto: webcrypto as unknown as Crypto, indexedDB: idb.factory(), createChannel: null, locks: null }}>
+                    {children}
+                </PrivateWorkspaceProvider>
+            ),
+        });
+        const submit = async () => {
+            fireEvent.change(await screen.findByLabelText("Account password"), { target: { value: "password" } });
+            fireEvent.click(screen.getByRole("button", { name: "Verify password" }));
+        };
+        await signInWithPassword(email, "password");
+        const first = mount();
+        await waitFor(() => expect(first.result.current.isLocked).toBe(false));
+        expect(auth).toHaveBeenCalledTimes(1);
+        await act(async () => { await first.result.current.putRoster(WORK_SESSION, SECRET_NAME); });
+        act(() => first.result.current.lockNow());
+        page.goOffline();
+        await act(async () => { await expect(first.result.current.unlock()).rejects.toMatchObject({ code: "offline" }); });
+        page.goOnline();
+        const cancelled = first.result.current.unlock().catch(error => error.code);
+        fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+        expect(await cancelled).toBe("locked");
+        expect(first.result.current.isLocked).toBe(true);
+        const denied = first.result.current.unlock().catch(error => error.code);
+        auth.mockResolvedValueOnce(Response.json({ session: { user: { id: ACCOUNT_B, email } } }));
+        await submit();
+        await screen.findByText(/Unable to verify your account/);
+        expect(getCurrentSession()?.user.id).toBe(ACCOUNT_A);
+        expect(fetchAccountData).toHaveBeenCalledTimes(1);
+        vi.mocked(fetchAccountData).mockResolvedValueOnce({ profile: { ...account.profile, id: ACCOUNT_B } });
+        await submit();
+        expect(await denied).toBe("key-denied");
+        expect(workspaceKeysApi.release).not.toHaveBeenCalled();
+        expect(first.result.current.isLocked).toBe(true);
+        const unlocked = first.result.current.unlock();
+        await submit();
+        await act(async () => { await unlocked; });
+        expect(workspaceKeysApi.release).toHaveBeenCalledTimes(1);
+        await act(async () => { await clock.advance(600_000); });
+        expect(first.result.current.isLocked).toBe(true);
+        const idle = first.result.current.unlock();
+        await submit();
+        await act(async () => { await idle; });
+        expect(workspaceKeysApi.release).toHaveBeenCalledTimes(2);
+        first.unmount();
+        await bootstrapAuthSession();
+        const reload = mount();
+        await waitFor(() => expect(reload.result.current.state).toBe("locked"));
+        const recovery = reload.result.current.unlock();
+        vi.mocked(workspaceKeysApi.release).mockResolvedValueOnce({
+            ...key, expires_at: new Date(clock.wall + 4 * 60_000).toISOString(),
+        });
+        await submit();
+        const [handle] = await act(async () => recovery);
+        expect(reload.result.current.peekRoster(handle)).toBe(SECRET_NAME);
+        act(() => reload.result.current.setLocalTeamRoster({ teamId: "team", sessionId: WORK_SESSION, classes: [] }));
+        page.goOffline();
+        await act(async () => { await clock.advance(4 * 60_000); });
+        expect(reload.result.current.localTeamRoster).toBeNull();
+        expect(reload.result.current.isLocked).toBe(true);
+        expect(() => reload.result.current.peekRoster(handle)).toThrow();
+        reload.unmount();
+        await signOut();
+    });
+
+    it.each([401, 429, 500, undefined])("treats %s release failures as retryable", async status => {
+        vi.mocked(workspaceKeysApi.release).mockRejectedValueOnce({ status });
+        await expect(createWorkspaceKeyProvider().release({
+            accountId: ACCOUNT_A, workId: WORK_SESSION, purpose: "roster", schemaEpoch: "2",
+        })).rejects.toMatchObject({ code: "offline" });
     });
 
     it("issues a class-scoped key for a partial assignment", async () => {
@@ -163,13 +250,17 @@ describe("PrivateWorkspaceContext", () => {
             keyBytes.set(`${kind}:${session_id}`, entry);
             return { key_ref: entry.ref, key: entry.b64, expires_at: entry.expiresAt };
         });
-        vi.mocked(workspaceKeysApi.revoke).mockResolvedValue({ revoked: 1 });
+        let failRevoke!: () => void;
+        vi.mocked(workspaceKeysApi.revoke).mockReturnValue(new Promise((_, reject) => {
+            failRevoke = () => reject(new Error("network lost"));
+        }));
+        const hub = new FakeBroadcastHub();
 
         const provider = createWorkspaceKeyProvider({
             onVerifyAccess: vi.fn().mockResolvedValue(undefined),
         });
 
-        const { result } = renderHook(() => usePrivateWorkspace(), {
+        const mount = () => renderHook(() => usePrivateWorkspace(), {
             wrapper: ({ children }: { children: React.ReactNode }) => (
                 <PrivateWorkspaceProvider
                     accountId={ACCOUNT_A}
@@ -179,7 +270,7 @@ describe("PrivateWorkspaceContext", () => {
                         clock,
                         crypto: webcrypto as unknown as Crypto,
                         indexedDB: idb.factory(),
-                        createChannel: null,
+                        createChannel: hub.factory(),
                         locks: null,
                     }}
                 >
@@ -188,6 +279,7 @@ describe("PrivateWorkspaceContext", () => {
             ),
         });
 
+        const { result } = mount();
         await waitFor(() => expect(result.current.state).toBe("locked"));
         expect(result.current.isLocked).toBe(true);
 
@@ -250,7 +342,26 @@ describe("PrivateWorkspaceContext", () => {
         window.localStorage.setItem(oldPackage, "legacy package");
         window.sessionStorage.setItem(volatileKeys[0], "legacy CSV");
         for (const key of volatileKeys) setStoredItem(key, SECRET_NAME);
-        const signOutResult = await act(async () => result.current.completeSignOut());
+        const sibling = mount().result;
+        await waitFor(() => expect(sibling.current.state).toBe("locked"));
+        const [peer] = await act(async () => sibling.current.unlock());
+        const clearPreview = vi.fn();
+        result.current.onClear(clearPreview);
+        sibling.current.onClear(clearPreview);
+        let signOut!: ReturnType<typeof result.current.completeSignOut>;
+        let settled = false;
+        await act(async () => {
+            signOut = result.current.completeSignOut().finally(() => { settled = true; });
+        });
+        expect(result.current.isLocked).toBe(true);
+        expect(sibling.current.isLocked).toBe(true);
+        expect(() => sibling.current.peekRoster(peer)).toThrow();
+        expect(clearPreview).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(idb.rows().every(([, row]) =>
+            (row as { purpose?: string }).purpose === "pending_edits")).toBe(true));
+        expect(settled).toBe(false);
+        failRevoke();
+        const signOutResult = await act(async () => signOut);
         for (const key of volatileKeys) expect(getStoredItem(key)).toBeNull();
         expect(window.localStorage.getItem(oldPackage)).toBe("legacy package");
         expect(window.sessionStorage.getItem(volatileKeys[0])).toBe("legacy CSV");

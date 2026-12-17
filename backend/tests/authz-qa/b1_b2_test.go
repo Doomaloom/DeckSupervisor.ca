@@ -68,6 +68,7 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			}, 200)
 
 			clsResp := call(supv, "PUT", "sessions/"+sessID+"/classes", map[string]any{
+				"expected_revision": 2,
 				"classes": []map[string]any{{
 					"code": "SW-B1", "level": "Swimmer 1", "pool_id": cedarPool,
 					"instructor_id": instID, "start_time": "09:00", "end_time": "09:30",
@@ -122,6 +123,11 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			call(supv, "POST", "roster-edits/student", map[string]any{"class_id": classID, "enrolment_id": enrBeta, "level": "Swimmer 2"}, 204)
 			call(supv, "POST", "roster-edits/level", map[string]any{"class_id": classID, "level": "Swimmer 3"}, 204)
 			editsBody := call(supv, "GET", "roster-edits?sessionId="+sessID, nil, 200)
+			if strings.Contains(editsBody, "Swimmer 2") || !strings.Contains(editsBody, "Swimmer 3") {
+				t.Fatalf("class assignment should replace previous overrides, got %s", editsBody)
+			}
+			call(supv, "POST", "roster-edits/student", map[string]any{"class_id": classID, "enrolment_id": enrBeta, "level": "Swimmer 2"}, 204)
+			editsBody = call(supv, "GET", "roster-edits?sessionId="+sessID, nil, 200)
 			if !strings.Contains(editsBody, "Swimmer 2") || !strings.Contains(editsBody, "Swimmer 3") {
 				t.Fatalf("expected edits in GET /api/roster-edits, got %s", editsBody)
 			}
@@ -294,6 +300,7 @@ func TestB2SchematicsMakerAndPlannerV2(t *testing.T) {
 			}, 200)
 
 			clsResp := call(supv, "PUT", "sessions/"+sessID+"/classes", map[string]any{
+				"expected_revision": 2,
 				"classes": []map[string]any{{
 					"code": "SW-B2", "level": "Swimmer 2", "pool_id": cedarPool,
 					"instructor_id": instID, "start_time": "10:00", "end_time": "10:30",

@@ -6,9 +6,16 @@ import { getExtractedClassesForScope, getExtractedClassesForSession } from "../.
 import { getStudentsForDay } from "../../lib/storage/storage";
 import { setStorageScope } from "../../lib/storage/storageScope";
 import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
-import { CsvImportFlowProvider } from "./CsvImportFlowContext";
+import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext";
 
 const mocks = vi.hoisted(() => ({
+    workspace: { isLocked: true, unlock: vi.fn(), putRoster: vi.fn() },
+    match: vi.fn(),
+    register: vi.fn(),
+    replace: vi.fn(),
+    syncHashes: vi.fn(),
+    onImported: vi.fn(),
+    deriveKey: vi.fn(),
     navigate: vi.fn(),
     fetchCsvAnalyze: vi.fn(),
     createSession: vi.fn(),
@@ -16,7 +23,7 @@ const mocks = vi.hoisted(() => ({
     trackUploadedRosters: vi.fn(),
     syncReportCardsForDay: vi.fn(),
     showAppNotice: vi.fn(),
-    auth: { accountType: "part_time" as string | null, isGuest: false, user: { id: "user-a" } as { id: string } | null },
+    auth: { capabilities: undefined as object | undefined, accountType: "part_time" as string | null, isGuest: false, user: { id: "user-a" } as { id: string } | null },
     teamId: "",
     term: null as { season: string; year: number; key: string } | null,
 }));
@@ -26,7 +33,17 @@ vi.mock("../providers/AuthContext", () => ({ useAuth: () => mocks.auth }));
 vi.mock("../providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.fn() }) }));
 vi.mock("../hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: mocks.teamId }) }));
 vi.mock("../hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: mocks.term }) }));
+vi.mock("../providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => mocks.workspace }));
+vi.mock("../../shared/csv/csvUtils", async (original) => ({
+    ...await original<typeof import("../../shared/csv/csvUtils")>(),
+    deriveStudentMatchKey: mocks.deriveKey,
+}));
 vi.mock("../../lib/serverApi", () => ({
+    sessionMatchApi: { match: mocks.match },
+    enrolmentsApi: { register: mocks.register },
+    resultRosterApi: { get: async () => ({ revision: 1, enrolmentIds: ["old"] }), replace: mocks.replace },
+    printUpdatesV2Api: { syncHashes: mocks.syncHashes },
+    sanitizePrintClassDetails: (details: unknown) => details,
     fetchCsvAnalyze: mocks.fetchCsvAnalyze,
     createSession: mocks.createSession,
     fetchSchematic: mocks.fetchSchematic,
@@ -128,7 +145,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
     setStorageScope("user-a");
-    mocks.auth = { accountType: "part_time", isGuest: false, user: { id: "user-a" } };
+    mocks.auth = { capabilities: undefined, accountType: "part_time", isGuest: false, user: { id: "user-a" } };
     mocks.teamId = "";
     mocks.term = null;
     mocks.trackUploadedRosters.mockResolvedValue(undefined);
@@ -248,7 +265,7 @@ describe("CsvImportFlowContext characterization", () => {
         });
         expect(await screen.findByText("loading")).toBeInTheDocument();
 
-        mocks.auth = { accountType: "part_time", isGuest: false, user: { id: "user-b" } };
+        mocks.auth = { capabilities: undefined, accountType: "part_time", isGuest: false, user: { id: "user-b" } };
         setStorageScope("user-b");
         view.rerender(
             <CsvImportFlowProvider>
@@ -261,5 +278,85 @@ describe("CsvImportFlowContext characterization", () => {
         });
         expect(screen.queryByRole("button", { name: "import thu" })).not.toBeInTheDocument();
         expect(screen.queryByText("loading")).not.toBeInTheDocument();
+    });
+});
+
+describe("private CSV imports", () => {
+    const csv = [
+        "EventID,Day,Time,Schedule,Booked,Name",
+        "101,Sa,09:00 - 09:30,2026-09-05 to 2026-09-26,1,First",
+        "102,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Second",
+    ].join("\n");
+    const sessions = ["101", "102"].map((id, index) => ({
+        id, weekday: 6, start_time: "09:00", end_time: "09:30",
+        start_date: index ? "2026-10-03" : "2026-09-05",
+        end_date: index ? "2026-10-24" : "2026-09-26",
+        classes: [{ id: "class-" + id, code: id }],
+    }));
+
+    function Target() {
+        const { requestCsvFile } = useCsvImportFlow();
+        return <button onClick={() => requestCsvFile({ sessionId: "102", onImported: mocks.onImported })}>target</button>;
+    }
+    const tree = () => <CsvImportFlowProvider><Target /></CsvImportFlowProvider>;
+    function start(text = csv, targeted = true) {
+        const view = render(tree());
+        if (targeted) fireEvent.click(screen.getByText("target"));
+        fireEvent.change(view.container.querySelector("input")!, {
+            target: { files: [{ name: "roster.csv", text: async () => text }] },
+        });
+        return view;
+    }
+    beforeEach(() => {
+        mocks.auth.capabilities = {};
+        mocks.match.mockResolvedValue({ sessions });
+        mocks.deriveKey.mockResolvedValue("key");
+        mocks.register.mockResolvedValue({ enrolments: [{ match_key: "key", enrolment_id: "new" }] });
+        mocks.syncHashes.mockResolvedValue({ revisions: { "class-102": "2" } });
+    });
+
+    it("imports the second block into its target and keeps the revision proof", async () => {
+        start();
+        await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+        expect(mocks.replace).toHaveBeenCalledWith("class-102", 1, ["new"]);
+        expect(mocks.workspace.putRoster).toHaveBeenCalledWith("102", expect.objectContaining({
+            students: [expect.objectContaining({ name: "Second" })], printRevisions: { "class-102": "2" },
+        }));
+    });
+
+    it("rejects a targeted tie without writing or creating a session", async () => {
+        mocks.match.mockResolvedValue({ sessions: [...sessions, { ...sessions[1], id: "tie" }] });
+        start();
+        expect(await screen.findByText(/multiple sessions/i)).toBeInTheDocument();
+        expect(mocks.createSession).not.toHaveBeenCalled();
+        expect(mocks.register).not.toHaveBeenCalled();
+        expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
+    });
+
+    it("rejects truncated targeted uploads before registration", async () => {
+        start(csv.replace("1,Second", "2,Second"));
+        expect(await screen.findByText(/booked total/i)).toBeInTheDocument();
+        expect(mocks.register).not.toHaveBeenCalled();
+        expect(mocks.replace).not.toHaveBeenCalled();
+        expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
+    });
+
+    it.each(["deriveKey", "syncHashes", "untargeted syncHashes"] as const)("cancels on user switch during %s", async stage => {
+        let finish!: () => void;
+        const pending = stage === "deriveKey" ? mocks.deriveKey : mocks.syncHashes;
+        pending.mockImplementationOnce(() => new Promise<string>(resolve => { finish = () => resolve("key"); }));
+        const targeted = stage !== "untargeted syncHashes";
+        const view = start(csv, targeted);
+        if (!targeted) fireEvent.click((await screen.findAllByText(/^import /))[0]);
+        await waitFor(() => expect(pending).toHaveBeenCalledOnce());
+        mocks.auth.user = { id: "user-b" };
+        view.rerender(tree());
+        await act(async () => { finish(); });
+        if (stage === "deriveKey") expect(mocks.register).not.toHaveBeenCalled();
+        expect(mocks.workspace.unlock).not.toHaveBeenCalled();
+        expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
+        expect(mocks.showAppNotice).not.toHaveBeenCalled();
+        expect(mocks.onImported).not.toHaveBeenCalled();
+        expect(mocks.navigate).not.toHaveBeenCalled();
     });
 });

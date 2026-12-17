@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getCurrentSession, signInWithPassword, signOut } from "./authClient";
+import { consumeFreshSignIn, bootstrapAuthSession, refreshSession, onAuthSessionChanged, getCurrentSession, signInWithPassword, signOut } from "./authClient";
 
 const user = { id: "u1", email: "a@b.c" };
 
@@ -30,6 +30,36 @@ describe("authClient background refresh", () => {
         vi.unstubAllGlobals();
     });
 
+    it.each(["timer", "explicit", "bootstrap"])("orders logout after a deferred %s check", async mode => {
+        let resolve!: (response: Response) => void;
+        const pending = new Promise<Response>(done => { resolve = done; });
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce(sessionResponse(1))
+            .mockReturnValueOnce(pending)
+            .mockResolvedValueOnce(new Response(null, { status: 204 }));
+        vi.stubGlobal("fetch", fetchMock);
+        await signInWithPassword(user.email, "pw");
+        const listener = vi.fn();
+        const stop = onAuthSessionChanged(listener);
+        if (mode === "timer") await vi.advanceTimersByTimeAsync(60_000);
+        const check = mode === "bootstrap" ? bootstrapAuthSession() : refreshSession();
+        const done = signOut();
+        expect(consumeFreshSignIn(user.id)).toBe(false);
+        expect(getCurrentSession()).toBeNull();
+        await expect(refreshSession()).resolves.toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        resolve(sessionResponse(2));
+        await expect(check).resolves.toBeNull();
+        await done;
+        expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+            "/api/auth/sign-in", "/api/auth/session", "/api/auth/sign-out",
+        ]);
+        expect(listener.mock.calls).toEqual([[null]]);
+        expect(getCurrentSession()).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
+        stop();
+    });
+
     it("asks the server to store refreshed cookies after the token expires", async () => {
         const now = Math.floor(Date.now() / 1000);
         const fetchMock = vi
@@ -55,7 +85,7 @@ describe("authClient background refresh", () => {
         const fetchMock = vi
             .fn()
             .mockResolvedValueOnce(sessionResponse(now + 3600))
-            .mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }));
+            .mockResolvedValueOnce(new Response("Bad gateway", { status: 503 }));
         vi.stubGlobal("fetch", fetchMock);
 
         await signInWithPassword("a@b.c", "pw");

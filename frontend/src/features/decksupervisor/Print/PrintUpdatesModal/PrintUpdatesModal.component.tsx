@@ -1,7 +1,38 @@
 import PrintModalShell from "../PrintModalShell/PrintModalShell.component";
 import { Props, actionClass, secondaryClass, usePrintUpdatesModalLogic } from "./PrintUpdatesModal.logic";
-function PrintUpdatesModal(props: Props) {
-    const viewModel = usePrintUpdatesModalLogic(props);
+import { usePrivatePrintUpdates, type PrivateSheets } from "./usePrivatePrintUpdates";
+import type { ClassRoster } from "../../../../types/app";
+
+function PrintUpdatesModal(props: Props & { sheets?: PrivateSheets }) {
+    return props.sheets
+        ? <PrivateModal {...props} sheets={props.sheets} />
+        : <LegacyModal {...props} />;
+}
+
+function LegacyModal(props: Props) {
+    const model = usePrintUpdatesModalLogic(props);
+    return <Queue {...model} rowKey={row => row.code} rosterFor={row => model.snapshots[row.code]?.roster} />;
+}
+
+function PrivateModal(props: Props & { sheets: PrivateSheets }) {
+    return <Queue {...usePrivatePrintUpdates(props)} />;
+}
+
+type QueueModel<Row> = Omit<ReturnType<typeof usePrintUpdatesModalLogic>,
+    "updates" | "selectedUpdates" | "printedRows" | "setPrintedRows" | "ready" | "snapshots" | "print" | "dismiss" | "view" | "markPrinted"> & {
+    updates: Row[];
+    selectedUpdates: Row[];
+    printedRows: Row[] | null;
+    setPrintedRows: (value: null) => void;
+    markPrinted: () => unknown;
+    ready: (row: Row) => boolean;
+    print: (rows: Row[]) => unknown;
+    dismiss: (rows: Row[]) => unknown;
+    rowKey: (row: Row) => string;
+    rosterFor: (row: Row) => ClassRoster | undefined;
+};
+
+function Queue<Row extends { code: string }>(viewModel: QueueModel<Row>) {
     const {
         onClose,
         busy,
@@ -19,7 +50,7 @@ function PrintUpdatesModal(props: Props) {
         refresh,
         selectedUpdates,
         setSelected,
-        snapshots,
+        rowKey, rosterFor,
         selected,
         ready,
         print,
@@ -57,14 +88,15 @@ function PrintUpdatesModal(props: Props) {
                                 ? !error && <p className="mt-4 rounded-2xl border border-secondary/20 bg-bg p-4 text-sm">No classes are waiting to be printed. The first roster upload establishes the baseline; later student changes appear here.</p>
                                 : <div className="mt-4 space-y-3">
                                     <label className="flex items-center gap-3 text-sm font-semibold">
-                                        <input type="checkbox" checked={selectedUpdates.length === updates.length} disabled={controlsDisabled} onChange={(event) => setSelected(event.target.checked ? updates.map((row) => row.code) : [])} />
+                                        <input type="checkbox" checked={selectedUpdates.length === updates.length} disabled={controlsDisabled} onChange={(event) => setSelected(event.target.checked ? updates.map(rowKey) : [])} />
                                         Select all
                                     </label>
                                     {updates.map((row) => {
-                                        const roster = snapshots[row.code]?.roster;
-                                        return <div key={row.code} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-secondary/20 bg-bg p-4">
+                                        const roster = rosterFor(row);
+                                        const id = rowKey(row);
+                                        return <div key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-secondary/20 bg-bg p-4">
                                             <label className="flex min-w-0 items-start gap-3">
-                                                <input type="checkbox" aria-label={`Select class ${row.code}`} checked={selected.includes(row.code)} disabled={controlsDisabled} onChange={(event) => setSelected((codes) => event.target.checked ? [...codes, row.code] : codes.filter((code) => code !== row.code))} className="mt-1" />
+                                                <input type="checkbox" aria-label={`Select class ${row.code}`} checked={selected.includes(id)} disabled={controlsDisabled} onChange={(event) => setSelected((codes) => event.target.checked ? [...codes, id] : codes.filter((code) => code !== id))} className="mt-1" />
                                                 <span>
                                                     <span className="block font-semibold">{row.code}{roster ? ` · ${roster.serviceName}` : ""}</span>
                                                     {roster && <span className="block text-sm text-secondary/70">{[roster.day, roster.time, roster.location].filter(Boolean).join(" · ")}</span>}

@@ -1,4 +1,4 @@
-import { act } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customRender, screen, waitFor } from "../../test/render";
 import { AuthProvider, useAuth } from "./AuthContext";
@@ -53,10 +53,14 @@ function createDeferred<T>(): Deferred<T> {
 }
 
 function AuthStateProbe() {
-    const { loading, needsProfile } = useAuth();
+    const { loading, needsProfile, profileLoadFailed, workflowCapabilities, refreshProfile, completeProfile } = useAuth();
 
     return (
         <div>
+            <button onClick={() => void refreshProfile()}>Retry</button>
+            <button onClick={() => void completeProfile("First", "User")}>Complete</button>
+            {profileLoadFailed && <p>Profile unavailable</p>}
+            {workflowCapabilities.supervisor && <p>Supervisor</p>}
             <span data-testid="loading">{loading ? "loading" : "ready"}</span>
             <span data-testid="needs-profile">
                 {needsProfile ? "yes" : "no"}
@@ -194,6 +198,25 @@ describe("AuthContext", () => {
         );
     });
 
+    it("withholds permissions and completion after a failed team read, then retries", async () => {
+        const user = { id: "retry", email: "retry@example.com" };
+        bootstrapAuthSession.mockResolvedValue({ user });
+        fetchAccountData.mockRejectedValueOnce(new Error("Teams failed")).mockResolvedValueOnce({
+            profile: { ...user, first_name: "Pat", last_name: "River", account_type: "full_time" },
+        });
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        customRender(<AuthProvider><AuthStateProbe /></AuthProvider>);
+        await screen.findByText("Profile unavailable");
+        log.mockRestore();
+        expect(screen.getByTestId("needs-profile")).toHaveTextContent("no");
+        expect(screen.queryByText("Supervisor")).toBeNull();
+        fireEvent.click(screen.getByText("Complete"));
+        fireEvent.click(screen.getByText("Retry"));
+        await screen.findByText("Supervisor");
+        expect(screen.getByTestId("needs-profile")).toHaveTextContent("no");
+        expect(updateProfile).not.toHaveBeenCalled();
+    });
+
     it("reports needsProfile after profile loading resolves for an incomplete account", async () => {
         bootstrapAuthSession.mockResolvedValue({
             token_type: "bearer",
@@ -206,6 +229,7 @@ describe("AuthContext", () => {
                 id: "user-3",
                 email: "incomplete@example.com",
                 first_name: "",
+                preferred_location: "Pool",
                 last_name: "User",
                 account_type: "part_time",
             },
@@ -221,5 +245,7 @@ describe("AuthContext", () => {
             expect(screen.getByTestId("loading")).toHaveTextContent("ready")
         );
         expect(screen.getByTestId("needs-profile")).toHaveTextContent("yes");
+        await act(async () => { fireEvent.click(screen.getByText("Complete")); });
+        expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ location: "Pool" }));
     });
 });

@@ -365,8 +365,9 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                             • v{shareSession.version}
                                         </p>
                                         <p className="mt-1 text-sm text-secondary/70">
-                                            Expires {new Date(shareSession.expiresAt)
-                                                .toLocaleString()}
+                                            {shareSession.expiresAt
+                                                ? `Expires ${new Date(shareSession.expiresAt).toLocaleString()}`
+                                                : "Expiry unavailable"}
                                         </p>
                                         {shareNotice
                                             ? (

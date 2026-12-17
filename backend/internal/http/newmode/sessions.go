@@ -191,19 +191,20 @@ func (s *server) replaceClasses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Classes []authz.ClassInput `json:"classes"`
+		Classes          []authz.ClassInput `json:"classes"`
+		ExpectedRevision *int               `json:"expected_revision"`
 	}
 	if !decodeLimit(w, r, &body, false, 256<<10) {
 		return
 	}
-	if body.Classes == nil {
+	if body.Classes == nil || body.ExpectedRevision == nil {
 		fail(w, authz.ErrInvalid)
 		return
 	}
-	rows, err := authz.ReplaceSessionClasses(r.Context(), c, routeparams.Param(r, "sessionId"), body.Classes)
+	rows, rev, err := authz.ReplaceSessionClasses(r.Context(), c, routeparams.Param(r, "sessionId"), body.Classes, *body.ExpectedRevision)
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
-	ok(w, http.StatusOK, map[string]any{"classes": rows})
+	ok(w, http.StatusOK, map[string]any{"classes": rows, "revision": rev})
 }

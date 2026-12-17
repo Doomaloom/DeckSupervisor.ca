@@ -203,7 +203,7 @@ export default function WorkoutBuilderModal(props: {
                     onClick={() => {
                         const message = workoutError(draft);
                         setError(message);
-                        if (!message) onUse(structuredClone(draft));
+                        if (!message) onUse();
                     }}
                 >
                     Use workout

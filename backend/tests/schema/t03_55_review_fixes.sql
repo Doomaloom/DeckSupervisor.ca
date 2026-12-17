@@ -99,7 +99,7 @@ select t_support.eq(t_sched.opens(9), 'A,B', 't03_coverage_inactive the substitu
 select t_support.as_user(t_support.uid(2));
 select count(*) from public.replace_classes(t_support.id('S1'), jsonb_build_array(
   jsonb_build_object('code', 'B', 'level', 'L', 'session_instructor_id', t_support.id('si_jo'), 'start_time', '10:30', 'end_time', '11:00'),
-  jsonb_build_object('code', 'C', 'level', 'L', 'session_instructor_id', t_support.id('si_dana'), 'start_time', '10:00', 'end_time', '10:30')));
+  jsonb_build_object('code', 'C', 'level', 'L', 'session_instructor_id', t_support.id('si_dana'), 'start_time', '10:00', 'end_time', '10:30')), t_sched.rev(t_support.id('S1')));
 select t_support.as_owner();
 select t_support.eq(t_sched.opens(9), 'B', 't03_coverage_inactive a class dropped from the session is no longer opened through coverage');
 select t_support.as_user(t_support.uid(2));

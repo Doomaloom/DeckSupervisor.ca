@@ -55,6 +55,7 @@ const slotOf = (purpose: Purpose, workId: string) => `${purpose}\u0000${workId}`
 /** In-memory holder of live keys. Clearing it is the "keys dropped" half of a lock. */
 export class Keyring {
     private readonly entries = new Map<string, KeyEntry>();
+    private generation = 0;
 
     constructor(
         private readonly guard: ClockGuard,
@@ -76,19 +77,25 @@ export class Keyring {
             released.material.fill(0);
             throw new WorkspaceError("key-expired");
         }
+        const generation = this.generation;
+        const life = new CountdownImpl(this.guard, remaining);
         const key = await importNonExtractable(this.crypto, released.material);
+        if (generation !== this.generation) throw new WorkspaceError("locked");
+        if (life.remaining() <= 0) throw new WorkspaceError("key-expired");
         const entry: KeyEntry = {
             key,
             keyRef: released.keyRef,
             expiresAtWall: released.expiresAtWall,
-            life: new CountdownImpl(this.guard, remaining),
+            life,
         };
         this.entries.set(slotOf(purpose, workId), entry);
         return entry;
     }
 
     async generateLocal(purpose: Purpose, workId: string): Promise<KeyEntry> {
+        const generation = this.generation;
         const key = await generateLocalKey(this.crypto);
+        if (generation !== this.generation) throw new WorkspaceError("locked");
         const entry: KeyEntry = {
             key,
             keyRef: "local",
@@ -110,6 +117,7 @@ export class Keyring {
     }
 
     clear(): void {
+        this.generation++;
         this.entries.clear();
     }
 

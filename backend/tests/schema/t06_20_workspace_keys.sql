@@ -128,7 +128,13 @@ insert into t_support.ids select 'rq', id from public.offer_coverage(t_support.i
 select t_support.as_user(t_support.uid(9));
 select public.accept_coverage(t_support.id('rq'), 1);
 select t_sched.at('2040-01-07 10:00');
+select t_support.eq((select expires_at from public.issue_workspace_key('roster', t_support.id('S1'), t_support.id('cA'))),
+  '2040-01-07 12:30:00-05'::timestamptz, 't06_coverage_end issue reports the earlier deadline');
 insert into t_support.ids select 'k_sam', key_ref from public.issue_workspace_key('roster', t_support.id('S1'), t_support.id('cA'));
+select t_support.eq((select expires_at from public.issue_workspace_key('roster', t_support.id('S1'), t_support.id('cA'))),
+  '2040-01-07 12:30:00-05'::timestamptz, 't06_coverage_end reuse reports the earlier deadline');
+select t_support.eq((select expires_at from public.release_workspace_key('roster', t_support.id('cA')::text)),
+  '2040-01-07 12:30:00-05'::timestamptz, 't06_coverage_end release reports the earlier deadline');
 select t_support.as_owner();
 select t_support.eq((select not_after from public.workspace_keys where id = t_support.id('k_sam')), '2040-01-07 12:30:00-05'::timestamptz, 't06_coverage_end the substitute''s key is capped at the coverage end (shift end + 30 min)');
 select t_sched.at('2040-01-07 12:29:59');

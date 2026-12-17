@@ -27,12 +27,12 @@ export type HandoffPayload = {
 
 export type HandoffPanelProps = {
     sessionId: string;
-    classes: HandoffRosterClass[];
     defaultDay?: string;
-    claimOnly?: boolean;
-    allowedClassIds?: string[];
     onClaimedRoster?: (payload: HandoffPayload) => void;
-};
+} & (
+    | { claimOnly: true; allowedClassIds: string[]; classes?: never }
+    | { claimOnly?: false; classes: HandoffRosterClass[]; allowedClassIds?: never }
+);
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -166,7 +166,7 @@ function formatRemainingCountdown(expiresAtIso: string, nowMs: number): string {
 
 export default function HandoffPanel({
     sessionId,
-    classes,
+    classes = [],
     onClaimedRoster,
     claimOnly = false,
     allowedClassIds,
@@ -194,9 +194,10 @@ export default function HandoffPanel({
     const [status, setStatus] = useState("");
     const [nowMs, setNowMs] = useState(() => Date.now());
     const mountedRef = useRef(true);
-    const claimScope = useRef({ sessionId, accountId: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, epoch: 0 });
-    if (claimScope.current.sessionId !== sessionId || claimScope.current.accountId !== workspace.accountId || claimScope.current.locked !== workspace.isLocked || claimScope.current.workspace !== workspace.workspace) {
-        claimScope.current = { sessionId, accountId: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, epoch: claimScope.current.epoch + 1 };
+    const assignmentKey = claimOnly ? JSON.stringify([...new Set(allowedClassIds)].sort()) : null;
+    const claimScope = useRef({ assignmentKey, sessionId, accountId: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, epoch: 0 });
+    if (claimScope.current.assignmentKey !== assignmentKey || claimScope.current.sessionId !== sessionId || claimScope.current.accountId !== workspace.accountId || claimScope.current.locked !== workspace.isLocked || claimScope.current.workspace !== workspace.workspace) {
+        claimScope.current = { assignmentKey, sessionId, accountId: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, epoch: claimScope.current.epoch + 1 };
     }
 
     useEffect(() => {
@@ -226,7 +227,7 @@ export default function HandoffPanel({
     // Scope changes invalidate all displayed handoff and recipient data.
     useEffect(() => {
         clearSensitiveState();
-    }, [workspace.isLocked, workspace.accountId, sessionId, workspace.workspace]);
+    }, [assignmentKey, workspace.isLocked, workspace.accountId, sessionId, workspace.workspace]);
 
     useEffect(() => {
         return workspace.onClear(() => {

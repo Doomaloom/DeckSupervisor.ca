@@ -8,6 +8,7 @@ import {
     hasAnyCsvHeader,
     matchLocalCsvToSessions,
     normalizeCsvHeader,
+    normalizeMatchKeyInput,
     parseCsvText,
     parseRosterCsvLocal,
 } from "./csvUtils";
@@ -160,5 +161,46 @@ describe("localRosterCsv helpers", () => {
         expect(h1).toBe(h2);
         expect(empty).toMatch(/^[0-9a-f]{64}$/);
         expect(empty).not.toBe(h1);
+    });
+});
+
+describe("roster identity and schedule blocks", () => {
+    it("preserves the ASCII key and canonical Unicode equivalents, rejecting unusable names", async () => {
+        expect(normalizeMatchKeyInput("Smith, Alice", "555-0100")).toBe("alice smith|5550100");
+        expect(await deriveStudentMatchKey({ name: "José" })).toBe(await deriveStudentMatchKey({ name: "Jose\u0301" }));
+        expect(normalizeMatchKeyInput("李明 क़")).toBe("李明 क़|");
+        await expect(deriveStudentMatchKey({ name: "---", phone: "123" })).rejects.toThrow(/name/);
+    });
+
+    const parsed = parseRosterCsvLocal([
+        "EventID,Day,EventTime,Schedule",
+        "101,Tuesday,17:00 - 17:30,From 2026-09-08 to 2026-09-29",
+        "102,Tuesday,17:00 - 17:30,From 2026-10-06 to 2026-10-27",
+    ].join("\n"));
+    const sessions = parsed.candidates.map(candidate => ({
+        id: candidate.courseCodes[0], program_id: "program", centre_id: "centre",
+        weekday: 2, start_time: "17:00", end_time: "18:00",
+        start_date: candidate.startDate, end_date: candidate.endDate,
+    }));
+
+    it("separates consecutive blocks and resolves dates in either response order", () => {
+        expect(parsed.sessions.map(session => session.startDate)).toEqual(["2026-09-08", "2026-10-06"]);
+        for (const order of [sessions, [...sessions].reverse()]) {
+            const matches = matchLocalCsvToSessions(parsed.candidates, order);
+            expect(matches.map(c => c.matchedSession?.id)).toEqual(["101", "102"]);
+        }
+    });
+
+    it("uses active normalized codes when dates cannot distinguish sessions and rejects ties", () => {
+        const sameDates = sessions.map(session => ({
+            ...session, start_date: "", end_date: "",
+            classes: [session.id, "102"].map((code, index) => ({
+                id: code, code: "00" + code, level: "1", session_instructor_id: "i",
+                start_time: "17:00", end_time: "17:30", active: index === 0,
+            })),
+        }));
+        expect(matchLocalCsvToSessions(parsed.candidates, sameDates).map(c => c.matchedSession?.id)).toEqual(["101", "102"]);
+        expect(() => matchLocalCsvToSessions([parsed.candidates[1]], [sameDates[0]])).toThrow(/active class codes/i);
+        expect(() => matchLocalCsvToSessions(parsed.candidates, [sessions[0], { ...sessions[0], id: "tie" }])).toThrow(/multiple sessions/i);
     });
 });

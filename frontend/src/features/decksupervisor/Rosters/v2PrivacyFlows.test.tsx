@@ -25,6 +25,7 @@ import { useCustomRosters } from "./hooks/useCustomRosters";
 import { useRosterEdits } from "./hooks/useRosterEdits";
 import { useRostersLogic } from "./Rosters.logic";
 import { registerRostersInWorkspace } from "./v2RosterSync";
+import { parseRosterCsvLocal } from "../../../shared/csv/csvUtils";
 import type { V2RosterStudent } from "./types";
 
 const ACCOUNT_A = "00000000-0000-4000-8000-0000000000a1";
@@ -161,6 +162,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         const { result } = renderHook(() => usePrivateWorkspace(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.isLocked).toBe(false));
 
+        vi.mocked(printUpdatesV2Api.syncHashes).mockResolvedValueOnce({ revisions: { [CLASS_ID]: "revision-1" } });
         const res = await act(async () =>
             registerRostersInWorkspace({
                 sessionId: SESSION_ID,
@@ -185,6 +187,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             })
         );
 
+        expect(await result.current.loadRoster(res.handle!)).toMatchObject({ printRevisions: { [CLASS_ID]: "revision-1" } });
         const sentKeys = vi.mocked(enrolmentsApi.register).mock.calls[0][1];
         expect(sentKeys.every((k) => /^[0-9a-f]{64}$/.test(k))).toBe(true);
         expect(JSON.stringify(sentKeys)).not.toContain("Alice");
@@ -257,7 +260,118 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         await waitFor(() =>
             expect(rosterEditsV2Api.setClassLevel).toHaveBeenCalledWith(CLASS_ID, "Swimmer 3")
         );
+        await act(async () => result.current.handleSetAllToLevel("101", "Swimmer 1"));
+        await waitFor(() => expect(rosterEditsV2Api.clearClass).toHaveBeenCalledWith(CLASS_ID));
+        expect(rosterEditsV2Api.clearStudent).not.toHaveBeenCalled();
         expect(storage.local.writes).toBe(0);
+    });
+
+    const group = (id: string, weekday: number | null, label = id) => ({
+        id, weekday, label, session_id: SESSION_ID, class_ids: [CLASS_ID],
+        enrolment_ids: [ENR_1], revision: 1,
+    });
+
+    it("keeps weekday and session-wide groups distinct through edits, conflicts and reloads", async () => {
+        const groups = [group("Monday", 1), group("Tuesday", 2), group("Shared", null)];
+        vi.mocked(customRostersV2Api.list).mockResolvedValue({ groups });
+        vi.mocked(customRostersV2Api.save).mockImplementation(async (input) => ({
+            group: { ...input, revision: input.expected_revision + 1 },
+        }));
+        const { result, rerender } = renderHook((day) => useCustomRosters(day, [], SESSION_ID), {
+            initialProps: "Mo",
+        });
+        const ids = () => result.current.customRosters.map((r) => r.id);
+        await waitFor(() => expect(ids()).toEqual(["Monday", "Shared"]));
+        await act(async () => result.current.saveCustomRosters([
+            ...result.current.customRosters.map((r) => ({ ...r, serviceName: r.id + " Updated" })),
+            { ...result.current.customRosters[0], id: GROUP_1, serviceName: "New Group" },
+        ]));
+        expect(vi.mocked(customRostersV2Api.save).mock.calls.map(([r]) => [r.id, r.weekday]))
+            .toEqual([["Monday", 1], ["Shared", null], [GROUP_1, 1]]);
+        vi.mocked(customRostersV2Api.save).mockRejectedValueOnce({ status: 409 });
+        await act(async () => result.current.saveCustomRosters(result.current.customRosters.map(
+            (r) => r.id === "Monday" ? { ...r, serviceName: "Conflict" } : r,
+        )));
+        expect(ids()).toEqual(["Monday", "Shared"]);
+        rerender("Tu");
+        await waitFor(() => expect(ids()).toEqual(["Tuesday", "Shared"]));
+        await act(async () => result.current.saveCustomRosters([
+            result.current.customRosters[1],
+            { ...result.current.customRosters[0], id: "New", serviceName: "New Tuesday" },
+        ]));
+        expect(customRostersV2Api.save).toHaveBeenLastCalledWith(expect.objectContaining({ weekday: 2 }));
+        expect(customRostersV2Api.remove).toHaveBeenCalledTimes(1);
+        expect(customRostersV2Api.remove).toHaveBeenCalledWith("Tuesday", 1);
+        rerender("Mo");
+        await waitFor(() => expect(ids()).toEqual(["Monday", "Shared"]));
+    });
+
+    it.each([
+        ["session", "success"], ["session", "failure"],
+        ["day", "success"], ["day", "failure"],
+        ["save", "success"], ["save", "failure"],
+    ])("ignores late saves after a newer %s (%s)", async (change, outcome) => {
+        const original = group(GROUP_1, null, "Original");
+        vi.mocked(customRostersV2Api.list).mockResolvedValue({ groups: [original] });
+        let resolve!: (value: { group: typeof original }) => void;
+        let reject!: (error: Error) => void;
+        vi.mocked(customRostersV2Api.save).mockImplementationOnce(() =>
+            new Promise((ok, fail) => { resolve = ok; reject = fail; }));
+        const { result, rerender } = renderHook(
+            ({ day, session }) => useCustomRosters(day, [], session),
+            { initialProps: { day: "Mo", session: SESSION_ID } },
+        );
+        const name = () => result.current.customRosters[0]?.serviceName;
+        await waitFor(() => expect(name()).toBe("Original"));
+        const rename = (serviceName: string) =>
+            result.current.saveCustomRosters([{ ...result.current.customRosters[0], serviceName }]);
+        let pending!: Promise<void>;
+        act(() => { pending = rename("Pending"); });
+        const latest = { ...original, label: "Latest", revision: 2 };
+        if (change === "save") {
+            vi.mocked(customRostersV2Api.save).mockResolvedValueOnce({ group: latest });
+            await act(async () => rename("Latest"));
+        } else {
+            vi.mocked(customRostersV2Api.list).mockResolvedValueOnce({ groups: [latest] });
+            rerender(change === "day" ? { day: "Tu", session: SESSION_ID } : { day: "Mo", session: "other" });
+        }
+        await waitFor(() => expect(name()).toBe("Latest"));
+        await act(async () => {
+            if (outcome === "failure") reject(new Error("Offline"));
+            else resolve({ group: original });
+            await pending;
+        });
+        expect(name()).toBe("Latest");
+        expect(showAppNotice).not.toHaveBeenCalled();
+        await act(async () => result.current.saveCustomRosters([]));
+        expect(customRostersV2Api.remove).toHaveBeenCalledWith(GROUP_1, 2);
+    });
+
+    it("discards a pending conflict refresh after sign-out", async () => {
+        const groups = [group(GROUP_1, null)];
+        vi.mocked(customRostersV2Api.list).mockResolvedValueOnce({ groups });
+        let resolve!: (value: { groups: typeof groups }) => void;
+        vi.mocked(customRostersV2Api.list).mockImplementationOnce(() =>
+            new Promise((ok) => { resolve = ok; }));
+        vi.mocked(customRostersV2Api.save).mockRejectedValueOnce({ status: 409 });
+        const { result, rerender } = renderHook(() => useCustomRosters("Mo", [], SESSION_ID));
+        await waitFor(() => expect(result.current.customRosters).toHaveLength(1));
+        let pending!: Promise<void>;
+        act(() => {
+            pending = result.current.saveCustomRosters([
+                { ...result.current.customRosters[0], serviceName: "Conflict" },
+            ]);
+        });
+        await waitFor(() => expect(customRostersV2Api.list).toHaveBeenCalledTimes(2));
+        const user = authState.user;
+        try {
+            Object.assign(authState, { user: null });
+            rerender();
+            await act(async () => { resolve({ groups }); await pending; });
+            expect(result.current.customRosters).toEqual([]);
+        } finally {
+            authState.user = user;
+        }
     });
 
     it("guards v2 custom rosters against stale background loads, symbol-only labels, and 409 conflicts (FD-39)", async () => {
@@ -357,6 +471,39 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(result.current.customRosters[0].serviceName).toBe("Server Group");
     });
 
+    it.each(["tie", "incomplete"])("preflights both team blocks before any writes for %s", async issue => {
+        authState.accountType = "full_time";
+        vi.spyOn(window, "confirm").mockReturnValue(true);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const sessions = ["101", "102"].map((code, index) => ({
+            id: code, program_id: SWIMMING, centre_id: "c1", weekday: 6,
+            start_date: index ? "2026-10-03" : "2026-09-05",
+            end_date: index ? "2026-10-24" : "2026-09-26",
+            start_time: "09:00", end_time: "09:30",
+            classes: [{ id: code, code, level: "1", session_instructor_id: "i", start_time: "09:00", end_time: "09:30" }],
+        }));
+        if (issue === "tie") sessions.push({ ...sessions[1], id: "other" });
+        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions });
+        const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
+        await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
+        const file = new File([[
+            "EventID,Day,Time,Schedule,Booked,Name",
+            "101,Sa,09:00 - 09:30,2026-09-05 to 2026-09-26,1,Alice",
+            `102,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,${issue === "tie" ? 1 : 2},Bob`,
+        ].join("\n")], "team.csv");
+        await act(async () => {
+            if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);
+        });
+        expect(result.current.view === "fullTime" && result.current.fullTimeUploadError)
+            .toMatch(issue === "tie" ? /multiple sessions/i : /booked total/i);
+        expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
+        expect(enrolmentsApi.register).not.toHaveBeenCalled();
+        expect(resultRosterApi.replace).not.toHaveBeenCalled();
+        expect(printUpdatesV2Api.syncHashes).not.toHaveBeenCalled();
+        expect(result.current.workspace.localTeamRoster).toBeNull();
+        vi.restoreAllMocks();
+    });
+
     it("full-time v2 upload parses locally without /api/analyzeCSV and avoids plaintext storage", async () => {
         authState.accountType = "full_time";
         vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -450,6 +597,40 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         const roster = await result.current.workspace.loadRoster<{ students: Array<{ code: string }> }>(handles[0]);
         expect(roster.students.map((student) => student.code)).toEqual(["101"]);
         authState.capabilities.roles = roles;
+    });
+
+    it("clears request drafts and rejects stale imports across lock and unlock", async () => {
+        authState.accountType = "full_time";
+        const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
+        await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
+        const model = () => {
+            if (result.current.view !== "fullTime") throw new Error("Expected full-time roster");
+            return result.current;
+        };
+        const csv = "First Name,Last Name,Phone Number,Instructor Name\nPrivate,Name,555-0187,Coach";
+        await act(async () => model().handleImportFullTimeRequests(new File([csv], "requests.csv")));
+        expect(model().fullTimeRequestEntries).toHaveLength(1);
+        let finish!: (value: string) => void;
+        const file = { text: () => new Promise<string>(resolve => { finish = resolve; }) } as File;
+        let pending!: Promise<void>;
+        act(() => {
+            model().handleFullTimeRequestDraftChange("firstName", "Private");
+            model().handleFullTimeRequestDraftChange("phone", "555-0187");
+            pending = model().handleImportFullTimeRequests(file);
+        });
+        expect(model().fullTimeRequestDraft.phone).toBe("555-0187");
+        act(() => result.current.workspace.lockNow());
+        expect(model().fullTimeRequestEntries).toEqual([]);
+        expect(model().fullTimeRequestDraft.phone).toBe("");
+        const text = vi.fn();
+        await act(async () => model().handleImportFullTimeRequests({ text } as unknown as File));
+        expect(text).not.toHaveBeenCalled();
+        await act(async () => { await result.current.workspace.unlock(); });
+        await act(async () => { finish(csv); await pending; });
+        expect(model().fullTimeRequestEntries).toEqual([]);
+        expect(model().fullTimeRequestDraft.firstName).toBe("");
+        expect(showAppNotice).not.toHaveBeenCalled();
+        expect(storage.local.writes + storage.session.writes).toBe(0);
     });
 
     it("discards a Team CSV if the workspace locks while the file is being read", async () => {
@@ -640,6 +821,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             session_id: SESSION_ID,
             label: "Swimmer 2",
             session_instructor_id: "inst-2",
+            weekday: null,
             class_ids: [CLASS_2],
             enrolment_ids: [ENR_2],
             expected_revision: 1,
@@ -656,5 +838,54 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             ]);
         });
         expect(result.current.hook.customRosters[0].serviceName).toBe("Swimmer 2");
+    });
+});
+
+describe("CSV roster replacement", () => {
+    const putRoster = vi.fn();
+    const upload = (csv: string) => registerRostersInWorkspace({
+        sessionId: SESSION_ID,
+        serverClasses: [{ id: CLASS_ID, code: "101" }, { id: "second", code: "102" }],
+        workspace: { isLocked: false, putRoster },
+        rosters: parseRosterCsvLocal(csv).rosters,
+    });
+    const header = "EventID,Day,Time,Booked,Name,Status,Phone\n";
+    const first = "101,Sa,09:00 - 09:30,1,Alice,Booked,123\n";
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(resultRosterApi.get).mockResolvedValue({ revision: 1, enrolmentIds: [ENR_1] });
+        vi.mocked(enrolmentsApi.register).mockImplementation(async (_id, keys) => ({
+            enrolments: keys.map(key => ({ match_key: key, enrolment_id: key })), review: [],
+        }));
+    });
+
+    it.each([
+        "EventID,Day,Time,Booked\n101,Sa,09:00 - 09:30,8",
+        header + first + "102,Sa,09:00 - 09:30,2,Bob,Booked,",
+        header + first + "102,Sa,09:00 - 09:30,1,,Booked,",
+        header + first + "102,Sa,09:00 - 09:30,1,---,Booked,",
+        header + first + "102,Sa,09:00 - 09:30,1,Bob,Waiting,",
+    ])("rejects incomplete input before any class is changed (%#)", async csv => {
+        await expect(upload(csv)).rejects.toThrow(/attendee|booked/i);
+        expect(enrolmentsApi.register).not.toHaveBeenCalled();
+        expect(resultRosterApi.replace).not.toHaveBeenCalled();
+        expect(printUpdatesV2Api.syncHashes).not.toHaveBeenCalled();
+        expect(putRoster).not.toHaveBeenCalled();
+    });
+
+    it.each([",,", "Alice,Waiting,123"])("allows an explicit zero with %s", async attendee => {
+        await upload(header + "101,Sa,09:00 - 09:30,0," + attendee);
+        expect(resultRosterApi.replace).toHaveBeenCalledWith(CLASS_ID, 1, []);
+        expect(putRoster).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["", "5550100"])("keeps successive Unicode identities distinct with phone %s", async phone => {
+        for (const name of ["李明", "王华"]) {
+            await upload(header + `101,Sa,09:00 - 09:30,1,${name},Booked,${phone}`);
+        }
+        const replacements = vi.mocked(resultRosterApi.replace).mock.calls;
+        expect(replacements).toHaveLength(2);
+        expect(replacements[0][2]).not.toEqual(replacements[1][2]);
     });
 });

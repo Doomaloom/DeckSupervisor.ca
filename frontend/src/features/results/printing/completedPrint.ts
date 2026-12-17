@@ -8,10 +8,10 @@ import {reportCardMap,reportCardMarks,type ReportCardMap,type ReportCardPrint} f
 import {hasOutcome,outcomeOf} from '../assessment/outcomes';
 
 type CompletedSwimmer={enrollmentId:string;local?:LocalIdentity};
-export type CompletedClassInput={course:api.ResultCourse;swimmers:CompletedSwimmer[];data:api.Results};
+export type CompletedClassInput={instructor?:string;course:api.ResultCourse;swimmers:CompletedSwimmer[];data:api.Results};
 
 /** Builds one class's completed sheets, or throws the reason it cannot print yet. Swimmers arrive in blank-sheet order. */
-export function buildCompletedClass({course,swimmers,data}:CompletedClassInput,options?:CompletedPrintOptions):AttendancePrintItem[]{
+export function buildCompletedClass({course,swimmers,data,instructor}:CompletedClassInput,options?:CompletedPrintOptions):AttendancePrintItem[]{
  assertClassPrintable({course,swimmers,data});
  const accepted=data.records.filter(r=>r.classId===course.classId&&!r.deleted);
  if(!accepted.some(r=>r.curriculumVersion===CURRENT_CURRICULUM_VERSION||r.curriculumVersion===PREVIOUS_CURRICULUM_VERSION))throw new Error('Completed printing needs submitted results from the current or previous curriculum version.');
@@ -21,7 +21,7 @@ export function buildCompletedClass({course,swimmers,data}:CompletedClassInput,o
  return [...groups].map(([template,group])=>{const info=group[0].local!.course;
   // The roster's own class time and location, as the Print page's blank sheet prints them; a class package has only the start time.
   const csv=info.students.find(s=>s.time);
-  return {template,roster:{code:info.code,level:template,serviceName:info.name,time:csv?.time??info.startTime,instructor:info.instructor,location:csv?.location??info.location,schedule:course.lessonDates.join(', '),completed:{curriculumVersion:COMPLETED_PRINT_CURRICULUM_VERSION,lessonDates:course.lessonDates,...(options?{options}:{})},
+  return {template,roster:{code:info.code,level:template,serviceName:info.name,time:csv?.time??info.startTime,instructor:info.instructor||instructor||'',location:csv?.location??info.location,schedule:course.lessonDates.join(', '),completed:{curriculumVersion:COMPLETED_PRINT_CURRICULUM_VERSION,lessonDates:course.lessonDates,...(options?{options}:{})},
   students:group.map(s=>{const attendance:Record<string,'present'|'absent'|'unmarked'>={},mine=accepted.filter(r=>r.enrollmentId===s.enrollmentId);
    for(const r of mine)if(r.kind==='attendance'&&r.payload.status)attendance[r.lessonDate]=r.payload.status;
    // Old and new results count together per current skill; the sheet's own columns are the previous skills.
@@ -68,7 +68,7 @@ export function buildReportCards(input:CompletedClassInput&{session:string;curri
   if(!map){skippedSwimmers.push({name:local.name,reason:`no report card scan for ${level.id} yet`,error:`There is no report card scan for ${local.name}’s level (${level.id}) yet.`});continue;}
   const records=data.records.filter(r=>r.enrollmentId===s.enrollmentId&&r.classId===course.classId);
   const outcome=outcomeOf(records,s.enrollmentId);
-  items.push({map,participant:local.name,instructor:local.course.instructor,date,session,marks:reportCardMarks(records,level.id,curriculumVersion),...(hasOutcome(outcome)?{outcome}:{})});
+  items.push({map,participant:local.name,instructor:local.course.instructor||input.instructor||'',date,session,marks:reportCardMarks(records,level.id,curriculumVersion),...(hasOutcome(outcome)?{outcome}:{})});
  }
  if(!items.length)throw new Error(skippedSwimmers.length===1?skippedSwimmers[0].error:`No report cards can be printed: ${skippedSwimmers.map(s=>`${s.name} (${s.reason})`).join('; ')}.`);
  return {items,skippedSwimmers};

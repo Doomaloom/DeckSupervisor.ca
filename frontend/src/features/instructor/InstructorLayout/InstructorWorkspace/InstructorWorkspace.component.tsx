@@ -1,6 +1,6 @@
 import { ArrowDownTrayIcon, ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
 import { type ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, matchPath, NavLink } from "react-router-dom";
 import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { ContextualHelp } from "../../../../shared/tutorials/ContextualHelp";
 import { Card, PageShell } from "../../../../general-components";
@@ -46,7 +46,11 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         "/instructor/print",
         ...(capabilities ? ["/instructor/coverage", "/device-exports"] : []),
     ];
-    const pathIndex = navPaths.indexOf(location.pathname);
+    const matches = (path: string) => !!matchPath(path, location.pathname);
+    const isHome = matches("/instructor");
+    const isCoverage = matches("/instructor/coverage");
+    const requiresSession = !isHome && !isCoverage && !matches("/instructor/activity-library");
+    const pathIndex = navPaths.findIndex(matches);
     const mobilePageName = pathIndex >= 0 ? navLabels[pathIndex] : "Page";
     return (
         <div className="min-h-screen bg-bg text-secondary md:flex md:h-screen md:overflow-hidden">
@@ -118,7 +122,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                 ? sessionLabel(session)
                                 : "No session selected"}
                     </div>
-                    {location.pathname !== "/instructor" &&
+                    {!isHome &&
                         state.sessionError && (
                             <div role="alert" className="text-sm">
                                 {state.sessionError}{" "}
@@ -228,14 +232,11 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                 </div>
             </aside>
             <main
-                key={location.pathname === "/instructor/coverage" ? user!.id : `${user!.id}:${state.accessRevision}`}
+                key={isCoverage ? user!.id : `${user!.id}:${state.accessRevision}`}
                 className="min-w-0 flex-1 p-4 md:overflow-y-auto md:p-8"
             >
                 <ContextualHelp key={user!.id} path={location.pathname} />
-                {location.pathname !== "/instructor" &&
-                    location.pathname !== "/instructor/activity-library" &&
-                    location.pathname !== "/instructor/coverage" &&
-                    !state.sessionId
+                {requiresSession && !state.sessionId
                     ? (
                         <PageShell>
                             <Card>

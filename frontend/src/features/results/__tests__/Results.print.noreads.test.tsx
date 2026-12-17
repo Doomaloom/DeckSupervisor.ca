@@ -68,7 +68,7 @@ describe.each([
     ["instructor", { supervisor: false, ownClassIds: ["class-one"] }],
 ])("%s view", (_role, props) => {
     const loaded = async () => {
-        render(<ResultsView session={session} {...props} />);
+        render(<ResultsView session={{ ...session, instructors: [{ id: "instructor-one", name: "Linked Teacher" }] }} {...props} />);
         const open = await screen.findByRole("button", { name: "Print for 004201" });
         await waitFor(() => expect(open).toBeEnabled());
         await waitFor(() => expect(screen.getByRole("button", { name: "Refresh submissions" })).toBeEnabled());
@@ -90,6 +90,9 @@ describe.each([
 
     it("printing completed sheets, printing report cards, a failed print and a blocked popup send no request", async () => {
         const user = userEvent.setup();
+        const localInstructor = props.supervisor ? "" : "Local Teacher";
+        course = { ...course, instructor: localInstructor };
+        const expectedInstructor = localInstructor || "Linked Teacher";
         const open = await loaded();
         const before = requests.length;
         const printNow = async (tab: "Attendance" | "Report Card") => {
@@ -104,6 +107,9 @@ describe.each([
         await printNow("Report Card");
         await waitFor(() => expect(mocks.cards).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Print: / })).not.toBeInTheDocument());
+        expect(mocks.print.mock.calls[0][0].rosters[0].roster.instructor).toBe(expectedInstructor);
+        expect(mocks.cards.mock.calls[0][0]).toContain('>' + expectedInstructor + '</span>');
+        expect(course.instructor).toBe(localInstructor);
         mocks.print.mockResolvedValue({ status: "failed", error: new Error("Template failed to load") });
         await printNow("Attendance");
         expect(await screen.findByRole("alert")).toHaveTextContent("Template failed to load");

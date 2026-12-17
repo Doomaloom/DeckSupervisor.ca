@@ -28,3 +28,21 @@ export function resolvePrivateIdentities(students: import('../../../shared/roste
  }
  return result;
 }
+
+export function projectPrivateRoster(students: import('../../../shared/rosters/privateRoster').PrivateStudent[], registry: ResultRegistry, locked: boolean) {
+ const active = new Set<string>(), waitlisted = new Set<string>();
+ for (const student of students) {
+  if (!student.class_id || !student.enrolment_id) continue;
+  (student.waitlist ? waitlisted : active).add(JSON.stringify([student.class_id,student.enrolment_id]));
+ }
+ const courses = registry.courses.map(course => ({
+  ...course, swimmers: course.swimmers.filter(swimmer => {
+   const key = JSON.stringify([course.classId,swimmer.enrollmentId]);
+   return active.has(key) || !waitlisted.has(key);
+  }),
+ }));
+ const visible = {...registry,courses};
+ const identities = resolvePrivateIdentities(students,visible);
+ const warning = identities.length ? '' : locked ? 'Unlock the private workspace to view names.' : 'Import or receive this session’s roster to view names.';
+ return {registry:visible,identities,warning};
+}

@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountCapabilities } from "../../../lib/serverApi";
 import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import FullTimerTools from "./FullTimerTools.component";
-import { parseSchematicMakerCsv } from "./FullTimerTools.logic";
+import { useFullTimerToolsLogic, parseSchematicMakerCsv } from "./FullTimerTools.logic";
 
 const mocks = vi.hoisted(() => ({
     auth: {
@@ -18,19 +18,26 @@ const mocks = vi.hoisted(() => ({
         } as AccountCapabilities,
         workflowCapabilities: { instructor: false, supervisor: true },
     },
+    currentTeamId: "",
+    currentTermKey: "",
+    loadTeamSessions: vi.fn(),
     setCurrentTeamId: vi.fn(),
     clearCurrentTerm: vi.fn(),
     setCurrentTermKey: vi.fn(),
     showAppNotice: vi.fn(),
 }));
 
+vi.mock("../../../state/api/sessions/sessionsLoader", async importOriginal => ({
+    ...await importOriginal<object>(),
+    loadTeamSessions: mocks.loadTeamSessions,
+}));
 vi.mock("../../../app/providers/AuthContext", () => ({
     useAuth: () => mocks.auth,
 }));
 vi.mock("../../../app/hooks/useCurrentTeam", () => ({
     useCurrentTeam: () => ({
         teams: [{ id: "team-1", name: "Aquatics" }],
-        currentTeamId: "",
+        currentTeamId: mocks.currentTeamId,
         currentTeam: null,
         loading: false,
         setCurrentTeamId: mocks.setCurrentTeamId,
@@ -39,7 +46,7 @@ vi.mock("../../../app/hooks/useCurrentTeam", () => ({
 vi.mock("../../../app/hooks/useCurrentTerm", async (importOriginal) => ({
     ...await importOriginal<object>(),
     useCurrentTerm: () => ({
-        currentTermKey: "",
+        currentTermKey: mocks.currentTermKey,
         setCurrentTermKey: mocks.setCurrentTermKey,
         clearCurrentTerm: mocks.clearCurrentTerm,
     }),
@@ -56,6 +63,8 @@ const SAMPLE_CSV = [
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.currentTeamId = "";
+    mocks.currentTermKey = "";
     mocks.auth = {
         user: { id: "sup-1" },
         capabilities: {
@@ -72,6 +81,48 @@ beforeEach(() => {
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+});
+
+describe("FullTimerTools term reconciliation", () => {
+    const sessions = ["winter", "fall"].map(session_season => ({ session_season, session_year: 2026 }));
+
+    it("preserves a valid second term while loading and after a failed team read", async () => {
+        mocks.currentTeamId = "team-1";
+        mocks.currentTermKey = "fall-2026";
+        let finish!: () => void;
+        mocks.loadTeamSessions.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ sessions }); }));
+        const { result, rerender } = renderHook(useFullTimerToolsLogic);
+        expect(mocks.clearCurrentTerm).not.toHaveBeenCalled();
+        await act(async () => finish());
+        expect(result.current.selectedTerm?.key).toBe("fall-2026");
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        mocks.loadTeamSessions.mockRejectedValueOnce(new Error("offline"));
+        mocks.currentTeamId = "team-2";
+        rerender();
+        await waitFor(() => expect(result.current.sessionsLoading).toBe(false));
+        expect(mocks.clearCurrentTerm).not.toHaveBeenCalled();
+        expect(mocks.setCurrentTermKey).not.toHaveBeenCalled();
+    });
+
+    it.each(["success", "failure"])("ignores stale %s and clears only on confirmed empty results", async outcome => {
+        mocks.currentTeamId = "team-1";
+        let finish!: () => void;
+        mocks.loadTeamSessions.mockReturnValueOnce(new Promise((resolve, reject) => {
+            finish = () => outcome === "success" ? resolve({ sessions: [] }) : reject(new Error("obsolete"));
+        }));
+        const { result, rerender } = renderHook(useFullTimerToolsLogic);
+        mocks.currentTeamId = "team-2";
+        mocks.loadTeamSessions.mockResolvedValueOnce({ sessions });
+        rerender();
+        await waitFor(() => expect(mocks.setCurrentTermKey).toHaveBeenCalledWith("winter-2026"));
+        await act(async () => finish());
+        expect(result.current.sessionTermYears).toEqual([2026]);
+        expect(mocks.clearCurrentTerm).not.toHaveBeenCalled();
+        mocks.currentTeamId = "team-3";
+        mocks.loadTeamSessions.mockResolvedValueOnce({ sessions: [] });
+        rerender();
+        await waitFor(() => expect(mocks.clearCurrentTerm).toHaveBeenCalledOnce());
+    });
 });
 
 describe("FullTimerTools v2 JSON schematic-maker", () => {

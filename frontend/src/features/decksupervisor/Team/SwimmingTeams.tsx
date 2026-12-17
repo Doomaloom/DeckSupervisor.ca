@@ -94,7 +94,7 @@ export default function SwimmingTeams({ userId, canManage }: Props) {
                     {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
             </label>
-            <TeamPanel key={team.id} team={team} owner={owned.includes(team)} userId={userId} changed={changed} />
+            <TeamPanel key={`${team.id}:${revision}`} team={team} owner={owned.includes(team)} userId={userId} changed={changed} />
         </Card>}
     </PageShell>;
 }
@@ -143,8 +143,6 @@ function TeamPanel({ team, owner, userId, changed }: {
             const { account } = await lookupTeamAccount(team.id, email.trim());
             if (account.id === userId || members?.some(m => m.account_id === account.id)) {
                 setMessage("This person is already on the team.");
-            } else if (invites.some(i => i.invitee_account_id === account.id)) {
-                setMessage("An invitation is already pending.");
             } else setMatch(account);
         } catch {
             setMessage("No account could be confirmed. Check the exact email or try again later.");
@@ -153,6 +151,7 @@ function TeamPanel({ team, owner, userId, changed }: {
         }
     }
 
+    const pending = invites.find(i => i.invitee_account_id === match?.id);
     return <fieldset disabled={busy} className="min-w-0 space-y-5">
         {message && <p role="status">{message} <ActionButton onClick={() => refresh(n => n + 1)}>Reload team</ActionButton></p>}
         {!members && !message && <p role="status">Loading members…</p>}
@@ -173,7 +172,11 @@ function TeamPanel({ team, owner, userId, changed }: {
             </form>
             {match && <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{match.display_name || email}</span>
-                <ActionButton onClick={() => write(() => createTeamInvite(team.id, match.id))}>Send invitation</ActionButton>
+                {pending
+                    ? <ActionButton variant="outline" onClick={() => write(() => revokeTeamInvite(pending.id))}>
+                        Revoke pending invitation
+                    </ActionButton>
+                    : <ActionButton onClick={() => write(() => createTeamInvite(team.id, match.id))}>Send invitation</ActionButton>}
             </div>}
             <h3 className="text-lg font-semibold">Pending invitations ({invites.length})</h3>
             {invites.map(i => <div key={i.id} className="flex flex-wrap items-center justify-between gap-2">

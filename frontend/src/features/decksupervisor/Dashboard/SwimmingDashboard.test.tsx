@@ -260,7 +260,9 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         });
 
         const { rerender } = renderDashboard();
-        expect(await screen.findByText("No shifts assigned yet.")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "My Account" })).toHaveAttribute("href", "/account");
+        expect(screen.queryByRole("link", { name: /Instructor|Staff Management|Manage Sessions/ })).toBeNull();
+        expect(screen.queryByText("Instructor Dashboard")).toBeNull();
         expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
         expect(mocks.mine).not.toHaveBeenCalled();
 
@@ -306,8 +308,53 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
 
         expect(await screen.findByText("Northside Pool")).toBeInTheDocument();
         expect(screen.getByText("Covering")).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Instructor/ })).toBeNull();
+        expect(screen.queryByText(/switch workspaces/)).toBeNull();
         expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
     });
+    it("offers staff management to a central admin without either workflow", () => {
+        mocks.useAuth.mockReturnValue({
+            user: { id: "user-1" },
+            loading: false,
+            capabilities: { ...capsBase, roles: [{ role: "central_admin", programId: null, scopes: [] }] },
+            workflowCapabilities: { instructor: false, supervisor: false },
+        });
+        renderDashboard();
+        expect(screen.getByRole("link", { name: "Staff Management" })).toHaveAttribute("href", "/staff");
+        expect(screen.queryByRole("link", { name: /Instructor|Manage Sessions/ })).toBeNull();
+        expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
+        expect(mocks.mine).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])("expires only temporary instructor links with supervisor access %s", async (supervisor) => {
+        vi.useFakeTimers();
+        try {
+            mocks.useAuth.mockReturnValue({
+                user: { id: "user-1" },
+                loading: false,
+                capabilities: capsBase,
+                workflowCapabilities: { instructor: true, supervisor },
+            });
+            mocks.mine.mockResolvedValue({ sessions: [] });
+            mocks.fetchInstructorSessions.mockResolvedValue({ sessions: [
+                { id: "expired", location: "Past Pool", windowEnd: new Date(Date.now() - 1).toISOString() },
+                { id: "temporary", location: "Temporary Pool", windowEnd: new Date(Date.now() + 1000).toISOString() },
+                { id: "permanent", location: "Permanent Pool" },
+            ] });
+            await act(async () => { renderDashboard(); });
+            expect(screen.queryByText("Past Pool")).toBeNull();
+            await act(async () => { vi.advanceTimersByTime(999); });
+            expect(screen.getByRole("link", { name: /Temporary Pool/ })).toBeVisible();
+            await act(async () => { vi.advanceTimersByTime(1); });
+            expect(screen.queryByText("Temporary Pool")).toBeNull();
+            expect(screen.getByRole("link", { name: /Permanent Pool/ })).toBeVisible();
+            expect(mocks.fetchInstructorSessions).toHaveBeenCalledOnce();
+            expect(mocks.mine).toHaveBeenCalledTimes(supervisor ? 1 : 0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("removes a temporary-only session at its coverage deadline", async () => {
         vi.useFakeTimers();
         try {

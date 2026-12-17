@@ -1,3 +1,4 @@
+import { verifyWorkspacePassword } from "../verify-workspace-password.mjs";
 // Synthetic browser imports; run with bash scripts/schema-qa.sh node frontend/scripts/schema-qa/test-new-schema-privacy-imports.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,6 +26,7 @@ try {
     }
     await ui.page.setViewportSize({width:1280,height:900});
     await ui.page.getByRole('button', {name:'Unlock workspace', exact:true}).click();
+    await verifyWorkspacePassword(ui.page);
     await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).waitFor();
     const inputs = ui.page.locator('input[type=file]');
     await inputs.nth(0).setInputFiles(file('First Name,Last Name,Instructor Requested,Day Of Week\nPRIVACYNAME,Test,Coach Alex,Saturday\n,,,Saturday'));
@@ -36,6 +38,7 @@ try {
     assert.equal(await ui.page.getByText(/Matched 1 request entr/).count(), 0, 'lock must clear request analysis');
     await ui.page.goto(`${VITE_URL}/session-planning`);
     await ui.page.getByRole('button', {name:'Unlock workspace', exact:true}).click();
+    await verifyWorkspacePassword(ui.page);
     await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).waitFor();
     // Reuse the exact documented export headers used by the planner contract test.
     const source = readFileSync(new URL('../../src/features/decksupervisor/SessionPlanning/SessionPlanning.v2.test.tsx', import.meta.url), 'utf8');

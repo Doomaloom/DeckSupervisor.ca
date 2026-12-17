@@ -2,6 +2,11 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { newWorkout, type Workout, type WorkoutSection, workoutSections, type WorkoutSet } from "../../../../../shared/workouts/workout";
 
+export type DraftSet = WorkoutSet & { customActivity?: boolean };
+export type DraftWorkout = Omit<Workout, "sections"> & {
+    sections: Record<WorkoutSection, DraftSet[]>;
+};
+
 export const activities = [
     "Choice of stroke",
     "Front crawl",
@@ -17,7 +22,7 @@ export function useWorkoutBuilderModalLogic({ initialWorkout, onUse, onClose }: 
     onUse: (workout: Workout) => void;
     onClose: () => void;
 }) {
-    const [draft, setDraft] = useState<Workout>(() =>
+    const [draft, setDraft] = useState<DraftWorkout>(() =>
         structuredClone(initialWorkout || newWorkout())
     );
     const baseline = useRef(JSON.stringify(draft));
@@ -43,7 +48,7 @@ export function useWorkoutBuilderModalLogic({ initialWorkout, onUse, onClose }: 
         ) return;
         onClose();
     }
-    function update(section: WorkoutSection, sets: WorkoutSet[]) {
+    function update(section: WorkoutSection, sets: DraftSet[]) {
         setError("");
         setDraft((current) => ({
             ...current,
@@ -53,7 +58,7 @@ export function useWorkoutBuilderModalLogic({ initialWorkout, onUse, onClose }: 
     function edit(
         section: WorkoutSection,
         index: number,
-        patch: Partial<WorkoutSet>,
+        patch: Partial<DraftSet>,
     ) {
         update(
             section,
@@ -80,7 +85,13 @@ export function useWorkoutBuilderModalLogic({ initialWorkout, onUse, onClose }: 
         edit,
         setCount,
         error,
-        onUse,
+        onUse() {
+            const workout = structuredClone(draft);
+            for (const section of workoutSections) {
+                for (const set of workout.sections[section]) delete set.customActivity;
+            }
+            onUse(workout);
+        },
     };
 
 }

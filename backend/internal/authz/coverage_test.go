@@ -115,6 +115,9 @@ func TestSessionShiftsFiltersSharedShiftDuties(t *testing.T) {
 
 	m := &sessMock{
 		rpcFn: func(name string, args map[string]any) (string, error) {
+			if name == "coverage_shift_actions" && slices.Equal(args["p_shifts"].([]string), []string{shift1}) {
+				return `[{"id":"` + shift1 + `","can_cancel":true,"affected_sessions":2,"affected_requests":0}]`, nil
+			}
 			if name != "coverage_duty_actions" || !slices.Equal(args["p_duties"].([]string), []string{dutyInst, dutySupv}) {
 				t.Fatalf("unexpected RPC %s: %v", name, args)
 			}
@@ -153,6 +156,9 @@ func TestSessionShiftsFiltersSharedShiftDuties(t *testing.T) {
 	}
 	if len(res.Shifts) != 1 || len(res.Meetings) != 1 || len(res.Duties) != 2 || len(res.CoverageRequests) != 1 || len(res.CoverageMeetings) != 1 {
 		t.Fatalf("unexpected counts: %+v", res)
+	}
+	if sh := res.Shifts[0]; !sh.CanCancel || sh.AffectedSessions == nil || *sh.AffectedSessions != 2 || sh.AffectedRequests == nil || *sh.AffectedRequests != 0 {
+		t.Fatalf("unexpected shift action: %+v", sh)
 	}
 	if res.Meetings[0].SessionInstructorID == nil || *res.Meetings[0].SessionInstructorID != sessTestInst1 ||
 		!res.Duties[0].CanOffer || res.Duties[0].CanManage || !res.Duties[1].CanManage {

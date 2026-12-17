@@ -6,6 +6,7 @@ import { LessonEditor } from "./LessonPlans.component";
 import { curriculumLevels, defaultWorkoutText } from "../../../workflows/swimming/curriculum/planning/lessonSkills";
 const api = vi.hoisted(() => ({
     fetchLessonPlan: vi.fn(),
+    fetchFreshLessonPlan: vi.fn(),
     saveLessonPlan: vi.fn(),
 }));
 vi.mock("../../../lib/serverApi", () => api);
@@ -69,6 +70,24 @@ it("saves changed content once after 100 ms idle, without saving on load or repe
         vi.useRealTimers();
     }
 });
+it("offers the latest plan for review and adopts it without writing the draft", async () => {
+    const row = { skill: "", activity: "Practice", location: "Lane", duration: 5 };
+    api.fetchLessonPlan.mockResolvedValue({ plan: { rows: [row] }, revision: 1 });
+    api.saveLessonPlan.mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }));
+    api.fetchFreshLessonPlan.mockRejectedValueOnce(new Error("Offline"))
+        .mockResolvedValueOnce({ plan: { rows: [{ ...row, activity: "Other editor" }], revision: 2 } });
+    setup();
+    const activity = await screen.findByLabelText("Activity / drill 1");
+    fireEvent.change(activity, { target: { value: "My draft" } });
+    fireEvent.click(await screen.findByText("Retry loading the latest plan"));
+    expect(await screen.findByText(/Other editor/)).toBeVisible();
+    expect(activity).toHaveValue("My draft");
+    fireEvent.click(screen.getByText("Discard my draft and use saved plan"));
+    expect(activity).toHaveValue("Other editor");
+    cleanup();
+    expect(api.saveLessonPlan).toHaveBeenCalledTimes(1);
+});
+
 it("compares the total activity duration with the lesson length as rows change", async () => {
     api.fetchLessonPlan.mockResolvedValue({
         plan: {
@@ -153,6 +172,37 @@ it("autosaves edited rows without newly added untouched rows", async () => {
         null,
     ));
 });
+it.each([
+    { library: "", limit: 5000 },
+    { library: "Kick", limit: 4997 }, // Four bytes plus the two newline separators.
+])("enforces 10,000 UTF-8 bytes including library text '$library'", async ({ library, limit }) => {
+    const activities = [
+        ...(library ? [{ kind: "library", text: library }] : []),
+        { kind: "custom", text: "Practice" },
+    ];
+    api.fetchLessonPlan.mockResolvedValue({ plan: { rows: [{
+        skill: "", activity: activities.map(entry => entry.text).join("\n\n"),
+        activities, location: "Lane", duration: 5,
+    }] } });
+    setup();
+    const input = await screen.findByLabelText(library ? "Activity / drill 1, activity 2" : "Activity / drill 1");
+    const valid = "é".repeat(limit);
+    vi.useFakeTimers();
+    try {
+        fireEvent.change(input, { target: { value: valid + "é" } });
+        expect(screen.getByText(/10,000 bytes/)).toBeVisible();
+        await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+        expect(api.saveLessonPlan).not.toHaveBeenCalled();
+        fireEvent.change(input, { target: { value: valid } });
+        await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+        expect(api.saveLessonPlan).toHaveBeenCalledTimes(1);
+        expect(api.saveLessonPlan.mock.lastCall?.[3][0].activity)
+            .toBe(library ? library + "\n\n" + valid : valid);
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
 it("adds, saves, and removes multiple custom activities in one row", async () => {
     const user = userEvent.setup();
     setup();
@@ -717,6 +767,10 @@ it("builds and saves custom workouts, reopening the builder fresh while preservi
             within(dialog).getByLabelText("Cool-down set 2 distance"),
             "50",
         );
+        await user.selectOptions(within(dialog).getByLabelText("Cool-down set 2 activity"), "custom");
+        const stroke = within(dialog).getByLabelText("Cool-down set 2 custom activity");
+        await user.type(stroke, "Front crawl");
+        expect(stroke).toHaveFocus();
         await user.click(
             within(dialog).getByRole("button", {
                 name: "Move Cool-down set 2 up",
@@ -729,6 +783,8 @@ it("builds and saves custom workouts, reopening the builder fresh while preservi
                 name: "Delete Cool-down set 2",
             }),
         );
+        await user.type(within(dialog).getByLabelText("Cool-down set 1 custom activity"), " sprint");
+        expect(within(dialog).getByLabelText("Workout preview")).toHaveTextContent("Front crawl sprint");
         await user.click(
             within(dialog).getByRole("button", { name: "Use workout" }),
         );
@@ -736,6 +792,10 @@ it("builds and saves custom workouts, reopening the builder fresh while preservi
         expect(summary).toContain("Total distance: 550 m");
         await waitFor(() => expect(api.saveLessonPlan).toHaveBeenCalled());
         const rows = api.saveLessonPlan.mock.calls[0][3];
+        expect(rows[0].workout.sections.coolDown[0]).toEqual({
+            repetitions: 1, distance: 50, activity: "Front crawl sprint", notes: "",
+        });
+        expect(rows[0].activity).toContain("Front crawl sprint");
         expect(rows[0]).toMatchObject({
             skill: workoutSkill,
             location: "Deep end",
@@ -818,9 +878,21 @@ it("only offers the builder for catalog workout skills and confirms conversion w
             screen.queryByRole("button", { name: "Use custom workout for row 1" }),
         )
             .not.toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "Use custom workout for row 1" }))
-            .not
-            .toBeInTheDocument();
+        await waitFor(() => expect(api.saveLessonPlan.mock.lastCall?.[3][0]).toMatchObject({
+            skill: ordinary, activity: text,
+        }));
+        const saves = api.saveLessonPlan.mock.calls.length;
+        confirm.mockReturnValue(false);
+        await user.selectOptions(screen.getByLabelText("Skill 1"), workoutSkill);
+        expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("remove the activities"));
+        expect(screen.getByLabelText("Skill 1")).toHaveValue(ordinary);
+        expect(screen.getByLabelText("Activity / drill 1")).toHaveValue(text);
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
+        expect(api.saveLessonPlan).toHaveBeenCalledTimes(saves);
+        confirm.mockReturnValue(true);
+        await user.selectOptions(screen.getByLabelText("Skill 1"), workoutSkill);
+        await waitFor(() => expect(api.saveLessonPlan).toHaveBeenCalledTimes(saves + 1));
+        expect(api.saveLessonPlan.mock.lastCall?.[3][0].activity).toBe(defaultWorkoutText(workoutSkill));
     } finally {
         confirm.mockRestore();
         restore();

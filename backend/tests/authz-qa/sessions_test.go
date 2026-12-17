@@ -195,8 +195,13 @@ func TestSessionsLifecycleAndAccessModes(t *testing.T) {
 				t.Fatalf("link lost on roster update: %s", mgrInsts)
 			}
 
+			call(supv, "PUT", "sessions/"+supvSID+"/instructors", map[string]any{
+				"expected_revision": revAfterRoster, "roster": []any{},
+			}, 409)
+			call(supv, "PUT", "sessions/"+supvSID+"/classes", map[string]any{"classes": []any{}}, 400)
 			// Classes: wrong-centre pool rejected, valid centre pool accepted.
 			call(supv, "PUT", "sessions/"+supvSID+"/classes", map[string]any{
+				"expected_revision": revAfterRoster + 1,
 				"classes": []map[string]any{{
 					"code":          "C1",
 					"level":         "Swimmer 1",
@@ -207,6 +212,7 @@ func TestSessionsLifecycleAndAccessModes(t *testing.T) {
 				}},
 			}, 409)
 			call(supv, "PUT", "sessions/"+supvSID+"/classes", map[string]any{
+				"expected_revision": revAfterRoster + 1,
 				"classes": []map[string]any{{
 					"code":          "C1",
 					"level":         "Swimmer 1",
@@ -216,6 +222,10 @@ func TestSessionsLifecycleAndAccessModes(t *testing.T) {
 					"end_time":      "10:00",
 				}},
 			}, 200)
+
+			call(supv, "PUT", "sessions/"+supvSID+"/classes", map[string]any{
+				"expected_revision": revAfterRoster + 1, "classes": []any{},
+			}, 409)
 
 			// Linked instructor sees session (mode: linked) & own instructor row WITHOUT account_id.
 			plainCurrRaw := call(plain, "GET", "sessions/current/"+supvSID, nil, 200)
@@ -246,6 +256,7 @@ func TestSessionsLifecycleAndAccessModes(t *testing.T) {
 			pt1InstID := roster2["instructors"].([]any)[0].(map[string]any)["id"].(string)
 			call(proga, "PUT", "sessions/"+progSID+"/instructors/"+pt1InstID+"/link", map[string]any{"account_id": W.accounts["pt1"]}, 200)
 			call(proga, "PUT", "sessions/"+progSID+"/classes", map[string]any{
+				"expected_revision": roster2["revision"],
 				"classes": []map[string]any{{
 					"code":          "P1",
 					"level":         "Swimmer 2",
@@ -321,7 +332,7 @@ begin
     v_sid, jsonb_build_array(jsonb_build_object('display_name', 'Plain Teacher', 'position', 0)), 1) si limit 1;
   perform public.link_session_instructor(v_sid, v_inst, v_plain);
   select c.id into v_cls from public.replace_classes(
-    v_sid, jsonb_build_array(jsonb_build_object('code', 'COV-1', 'level', 'Swimmer 1', 'session_instructor_id', v_inst, 'start_time', '09:30', 'end_time', '10:00'))) c limit 1;
+    v_sid, jsonb_build_array(jsonb_build_object('code', 'COV-1', 'level', 'Swimmer 1', 'session_instructor_id', v_inst, 'start_time', '09:30', 'end_time', '10:00')), 2) c limit 1;
   reset role;
   insert into public.shifts (centre_id, program_id, starts_at, ends_at, created_by_account_id)
     values (v_cedar, '%s', v_sh_start, v_sh_end, v_supv) returning id into v_sh;
@@ -420,7 +431,7 @@ begin
   select si.id into v_inst2 from public.replace_session_instructors(
     v_s2, jsonb_build_array(jsonb_build_object('display_name', 'S2 Teacher', 'position', 0)), 1) si limit 1;
   select c.id into v_cls2 from public.replace_classes(
-    v_s2, jsonb_build_array(jsonb_build_object('code', 'SUP-COV-2', 'level', 'Swimmer 1', 'session_instructor_id', v_inst2, 'start_time', '09:30', 'end_time', '10:00'))) c limit 1;
+    v_s2, jsonb_build_array(jsonb_build_object('code', 'SUP-COV-2', 'level', 'Swimmer 1', 'session_instructor_id', v_inst2, 'start_time', '09:30', 'end_time', '10:00')), 2) c limit 1;
   reset role;
 
   insert into public.shifts (centre_id, program_id, starts_at, ends_at, created_by_account_id)

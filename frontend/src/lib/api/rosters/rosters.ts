@@ -271,11 +271,12 @@ export const printUpdatesV2Api = {
         ),
 
     syncHashes: (sessionId: string, classes: PrintBaselineClassV2[], emptyHash?: string) =>
-        request<{ classes?: PrintBaselineClassV2[] } | void>(
+        request<{ revisions: Record<string, string> } | void>(
             `/api/sessions/${encodeURIComponent(sessionId)}/roster-hashes`,
             {
                 method: "POST",
                 body: {
+                    include_revisions: true,
                     classes: classes.map((entry) => ({
                         class_id: entry.class_id,
                         hash_version: entry.hash_version,
@@ -290,7 +291,7 @@ export const printUpdatesV2Api = {
         ),
 
     resolve: (sessionId: string, updates: Array<{ class_id: string; revision: string }>) =>
-        request<{ removed?: string[] } | void>(
+        request<void>(
             `/api/sessions/${encodeURIComponent(sessionId)}/print-updates/resolve`,
             {
                 method: "POST",

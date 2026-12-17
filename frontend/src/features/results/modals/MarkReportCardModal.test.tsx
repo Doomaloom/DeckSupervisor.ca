@@ -361,3 +361,20 @@ describe('keeping successful attempts as checks',()=>{
   expect(after[S]??0).toBe(0);expect(after[T]??0).toBe(0);
  });
 });
+
+it('clears a submitted review draft when refreshed revisions leave the same ticks',async()=>{
+ const user=userEvent.setup(),records=three('Splash1:1');
+ const props=baseProps({records,onSaveMarks:vi.fn(async()=>{
+  view.rerender(<MarkReportCardModal {...props} records={records.map(record=>({...record,revision:2}))}/>);
+  return 'review' as const;
+ })});
+ const view=render(<MarkReportCardModal {...props}/>);
+ await user.click(screen.getByRole('tab',{name:'Skills'}));
+ await user.click(box(skillSection('Splash1:1'),skills['Splash1:1']));
+ await user.click(next());
+ await waitFor(()=>expect(props.onNavigate).toHaveBeenCalledWith('e-dan',true));
+ expect(screen.getByText(/No pending changes/)).toBeVisible();
+ await user.click(screen.getByRole('button',{name:'Close marking'}));
+ expect(props.onSaveMarks).toHaveBeenCalledTimes(1);
+ expect(props.onClose).toHaveBeenCalledOnce();
+});

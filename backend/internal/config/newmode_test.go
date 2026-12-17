@@ -31,6 +31,20 @@ func TestNewModeSwitch(t *testing.T) {
 		e[k] = v
 		return load(e)
 	}
+	for origin, reason := range map[string]string{
+		"https://user:passwordMarker@hostMarker.test?token=queryMarker": "exact origin",
+		"https://hostMarker.test:443":                                   "default port",
+	} {
+		_, err := with(EnvAllowedOrigins, "https://app.example.test,"+origin).NewMode()
+		if err == nil || !strings.Contains(err.Error(), "ALLOWED_ORIGINS: entry 2") || !strings.Contains(err.Error(), reason) || strings.Contains(strings.ToLower(err.Error()), "marker") {
+			t.Errorf("expected safe %s diagnostic for second entry, got %v", reason, err)
+		}
+	}
+	for _, host := range []string{":8443", "app.example.test:65536", "app.example.test:0443", "app.example.test:08443", "app.example.test:"} {
+		if _, err := with(EnvAllowedOrigins, "https://"+host).NewMode(); err == nil {
+			t.Errorf("accepted invalid host or port %s", host)
+		}
+	}
 	for name, c := range map[string]Config{
 		"unknown version": with("DATA_VERSION", "3"), "version word": with("DATA_VERSION", "new"),
 		"no origins": with("ALLOWED_ORIGINS", ""), "wildcard": with("ALLOWED_ORIGINS", "*"), "wildcard host": with("ALLOWED_ORIGINS", "https://*.example.test"),
@@ -52,7 +66,8 @@ func TestNewModeSwitch(t *testing.T) {
 	if m, err := with("LOOKUP_RATE_PER_MINUTE", "3").NewMode(); err != nil || m.LookupPerMinute != 3 || m.LookupPerHour != 60 {
 		t.Errorf("lookup rate: %+v %v", m, err)
 	}
-	if m, err := with("ALLOWED_ORIGINS", "https://app.example.test:8443,http://localhost:3000").NewMode(); err != nil || len(m.AllowedOrigins) != 2 {
+	const origins = "https://app.example.test:8443,http://localhost:3000,https://[::1]:8443,https://app.example.test:65535"
+	if m, err := with(EnvAllowedOrigins, origins).NewMode(); err != nil || strings.Join(m.AllowedOrigins, ",") != origins {
 		t.Errorf("non-default ports: %+v %v", m, err)
 	}
 	if m, err := with("SESSION_IDLE_TIMEOUT", "5m").NewMode(); err != nil || m.Idle != 5*time.Minute {

@@ -278,6 +278,22 @@ describe("two tabs", () => {
         expect(b.locks.requests.filter((n) => n.includes("sweep")).length).toBe(3);
     });
 
+    it("sign-out cancels a sibling unlock waiting for authentication", async () => {
+        const b = new FakeBrowser();
+        const first = await b.openUnlocked();
+        const other = b.tab();
+        await other.workspace.prepare();
+        let verify!: () => void;
+        b.provider.assertAccess = () => new Promise(resolve => { verify = resolve; });
+        const recovery = other.workspace.unlock();
+        await flush();
+        await first.workspace.signOut();
+        verify();
+        await expect(recovery).rejects.toMatchObject({ code: "locked" });
+        expect(other.workspace.getState()).toBe("locked");
+        expect(b.provider.calls.release).toBe(0);
+    });
+
     it("a sign-out in one tab locks the other", async () => {
         const b = new FakeBrowser();
         const a = await b.openUnlocked();

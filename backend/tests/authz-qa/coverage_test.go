@@ -166,6 +166,7 @@ end $$;
 			call(supv, "PUT", "sessions/"+satSID+"/instructors/"+otherInstID+"/link", map[string]any{"account_id": instOtherID}, 200)
 
 			classesResp := decodeJSON(t, call(supv, "PUT", "sessions/"+satSID+"/classes", map[string]any{
+				"expected_revision": 2,
 				"classes": []map[string]any{
 					{"code": "SAT-1", "level": "Swimmer 1", "session_instructor_id": leadInstID, "start_time": "09:00", "end_time": "09:30"},
 					{"code": "SAT-2", "level": "Swimmer 2", "session_instructor_id": leadInstID, "start_time": "09:30", "end_time": "10:00"},
@@ -407,7 +408,7 @@ begin
   perform public.replace_classes(v_s, jsonb_build_array(
     jsonb_build_object('code', 'LIVE-1', 'level', 'Swimmer 1', 'session_instructor_id', v_inst1, 'start_time', '09:00', 'end_time', '09:30'),
     jsonb_build_object('code', 'LIVE-2', 'level', 'Swimmer 2', 'session_instructor_id', v_inst1, 'start_time', '09:30', 'end_time', '10:00'),
-    jsonb_build_object('code', 'LIVE-3', 'level', 'Swimmer 3', 'session_instructor_id', v_inst2, 'start_time', '10:00', 'end_time', '10:30')));
+    jsonb_build_object('code', 'LIVE-3', 'level', 'Swimmer 3', 'session_instructor_id', v_inst2, 'start_time', '10:00', 'end_time', '10:30')), 2);
   reset role;
 
   select id into v_c1 from public.classes where session_id = v_s and code = 'LIVE-1';
@@ -603,7 +604,7 @@ begin
   select si.id into v_inst from public.replace_session_instructors(
     v_s, jsonb_build_array(jsonb_build_object('display_name', 'Vac Teacher', 'position', 0)), 2) si limit 1;
   perform public.replace_classes(v_s, jsonb_build_array(
-    jsonb_build_object('code', 'VAC-1', 'level', 'Swimmer 1', 'session_instructor_id', v_inst, 'start_time', '09:00', 'end_time', '09:30')));
+    jsonb_build_object('code', 'VAC-1', 'level', 'Swimmer 1', 'session_instructor_id', v_inst, 'start_time', '09:00', 'end_time', '09:30')), 3);
   perform public.materialise_shifts(v_s, array['2040-05-05'::date]);
 end $$;
 select id from public.sessions where season = 'VacSat' order by created_at desc limit 1;

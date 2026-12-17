@@ -38,7 +38,7 @@ function PrivateWorkspaceStatusBanner({
                 <button
                     type="button"
                     className="rounded-xl bg-secondary px-4 py-2 text-sm font-semibold text-accent"
-                    onClick={() => void workspace.unlock()}
+                    onClick={() => void workspace.unlock().catch(() => {})}
                 >
                     Unlock Private Workspace
                 </button>

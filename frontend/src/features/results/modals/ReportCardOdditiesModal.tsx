@@ -3,7 +3,7 @@ import {ActionButton,ModalShell} from '../../../general-components';
 import type {FixDirection,FixPlan,Oddity,OdditySkill} from '../assessment/oddities';
 
 type OdditySwimmerGroup={enrollmentId:string;name:string;oddities:Oddity[]};
-type OdditiesClassGroup={classId:string;code:string;title:string;swimmers:OdditySwimmerGroup[]};
+type OdditiesClassGroup={needsRefresh?:boolean;classId:string;code:string;title:string;swimmers:OdditySwimmerGroup[]};
 export type OdditiesInstructorGroup={instructor:string;classes:OdditiesClassGroup[]};
 type ReportCardOdditiesModalProps={
  groups:OdditiesInstructorGroup[];ignored:Set<string>;busy:boolean;error?:string;notice?:string;
@@ -42,6 +42,7 @@ export function ReportCardOdditiesModal({groups,ignored,busy,error,notice,planFi
    <h4 className="text-xl font-semibold">{g.instructor}</h4>
    {g.classes.map(c=><div key={c.classId} className="mt-3">
     <h5 className="text-lg font-semibold">{c.code} {c.title}</h5>
+    {c.needsRefresh&&!busy&&<p>Close this window and refresh submissions before fixing this class again.</p>}
     {c.swimmers.map(s=><div key={s.enrollmentId} className="mt-2">
      <h6 className="font-semibold">{s.name}</h6>
      <ul className="mt-1 flex flex-col gap-3">{s.oddities.map(o=>{const isIgnored=ignored.has(o.id),active=preview?.id===o.id?preview.plan:null;
@@ -50,8 +51,8 @@ export function ReportCardOdditiesModal({groups,ignored,busy,error,notice,planFi
        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">{o.skills.map(k=><OdditySkillColumn key={k.skillId} skill={k}/>)}</div>
        <div className="mt-2 flex flex-wrap gap-2">
         {isIgnored?<ActionButton className={btn} variant="outline" size="sm" disabled={busy} aria-label={`Restore ${o.label} for ${s.name}`} onClick={()=>onRestore(o.id)}>Restore</ActionButton>:<>
-         <ActionButton className={btn} variant="outline" size="sm" disabled={busy} aria-label={`Tick ${o.label} everywhere for ${s.name}`} onClick={()=>setPreview({id:o.id,plan:planFix(o,'tick')})}>Tick everywhere</ActionButton>
-         <ActionButton className={btn} variant="outline" size="sm" disabled={busy} aria-label={`Untick ${o.label} everywhere for ${s.name}`} onClick={()=>setPreview({id:o.id,plan:planFix(o,'untick')})}>Untick everywhere</ActionButton>
+         <ActionButton className={btn} variant="outline" size="sm" disabled={busy||c.needsRefresh} aria-label={`Tick ${o.label} everywhere for ${s.name}`} onClick={()=>setPreview({id:o.id,plan:planFix(o,'tick')})}>Tick everywhere</ActionButton>
+         <ActionButton className={btn} variant="outline" size="sm" disabled={busy||c.needsRefresh} aria-label={`Untick ${o.label} everywhere for ${s.name}`} onClick={()=>setPreview({id:o.id,plan:planFix(o,'untick')})}>Untick everywhere</ActionButton>
          <ActionButton className={btn} variant="outline" size="sm" disabled={busy} aria-label={`Ignore ${o.label} for ${s.name}`} onClick={()=>onIgnore(o.id)}>Ignore</ActionButton></>}
         <ActionButton className={btn} variant="outline" size="sm" disabled={busy} aria-label={`Open skill progress for ${s.name}`} onClick={()=>onOpenProgress(c.classId,s.enrollmentId)}>Open progress</ActionButton>
        </div>
@@ -60,7 +61,7 @@ export function ReportCardOdditiesModal({groups,ignored,busy,error,notice,planFi
         {active.changes.length>0&&<ul className="mt-1 list-disc pl-5">{active.changes.map((x,i)=><li key={i}>{x}</li>)}</ul>}
         {active.warnings.length>0&&<ul className="mt-2 flex flex-col gap-1">{active.warnings.map((x,i)=><li key={i} role="note" className="rounded-card border-2 border-danger/30 bg-danger/10 p-2 font-semibold text-danger">{x}</li>)}</ul>}
         <div className="mt-3 flex flex-wrap gap-2">
-         <ActionButton className={btn} variant="primary" size="sm" disabled={busy||!active.possible} onClick={()=>{onApply(active);setPreview(null)}}>Apply fix</ActionButton>
+         <ActionButton className={btn} variant="primary" size="sm" disabled={busy||c.needsRefresh||!active.possible} onClick={()=>{onApply(active);setPreview(null)}}>Apply fix</ActionButton>
          <ActionButton className={btn} variant="outline" size="sm" onClick={()=>setPreview(null)}>Cancel</ActionButton>
         </div>
        </div>}

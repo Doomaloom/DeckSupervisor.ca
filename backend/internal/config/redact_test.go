@@ -48,3 +48,21 @@ func TestConfigAndSourcesRedact(t *testing.T) {
 		t.Fatal("redaction must not change field values")
 	}
 }
+
+func TestNewModeRedactsSessionKey(t *testing.T) {
+	mode := NewMode{SessionKey: []byte(marker)}
+	const want = "config.NewMode{[REDACTED]}"
+	for _, v := range []any{mode, &mode} {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
+			if got := fmt.Sprintf(verb, v); got != want {
+				t.Errorf("%T %s: got %q, want %q", v, verb, got, want)
+			}
+		}
+		if got, err := json.Marshal(v); err != nil || string(got) != `"[REDACTED]"` {
+			t.Errorf("%T JSON: %s, %v", v, got, err)
+		}
+	}
+	if mode.String() != want || mode.GoString() != want || string(mode.SessionKey) != marker {
+		t.Fatal("expected redacted strings and unchanged session key")
+	}
+}

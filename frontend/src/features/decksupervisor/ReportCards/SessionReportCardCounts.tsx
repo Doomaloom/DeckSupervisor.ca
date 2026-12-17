@@ -67,8 +67,15 @@ export function SessionReportCardCounts() {
                     throw new Error(workspace.isLocked ? 'Unlock the private workspace to calculate counts.' : 'Load this session’s roster to calculate counts.');
                 }
                 const counts = deriveCounts(roster.students, schematic.data.assignments);
-                const allowed = new Set(detail.instructors.map(i => i.id));
+                const allowed = new Set(detail.instructors.filter(i => i.active).map(i => i.id));
                 if (counts.some(c => !allowed.has(c.sessionInstructorId))) throw new Error('The saved Schematic contains an unavailable instructor.');
+                // A nonempty replacement needs every active entry. An empty one requires confirmation.
+                if (counts.length) {
+                    const booked = new Set(counts.map(c => c.sessionInstructorId));
+                    for (const sessionInstructorId of allowed) {
+                        if (!booked.has(sessionInstructorId)) counts.push({ sessionInstructorId, count: 0 });
+                    }
+                }
                 const represented = new Set([...roster.students.map(s => s.class_id), ...(roster.classes ?? []).map(c => c.class_id)]);
                 if (detail.classes.some(c => c.active !== false && !represented.has(c.id))) {
                     throw new Error('The roster does not account for every active class. Import a complete roster before updating counts.');
@@ -117,9 +124,11 @@ export function SessionReportCardCounts() {
                     {preview.length === 0 && <label><input type="checkbox" checked={confirmEmpty} onChange={e => setConfirmEmpty(e.target.checked)} /> Confirm there are no booked students</label>}
                     <button type="button" disabled={preview.length === 0 && !confirmEmpty} onClick={() => void save()}>Save calculated counts</button>
                 </div>}
-                <p>Session total: {snapshot.counts.reduce((n, c) => n + c.count, 0)}</p>
-                {snapshot.counts.map(c => <p key={c.sessionInstructorId}>{names[c.sessionInstructorId] ?? 'Instructor'}: {c.count}</p>)}
-                {snapshot.counts.length === 0 && <p>No booked students.</p>}
+                {snapshot.revision === 0 ? <p>No saved counts.</p> : <>
+                    <p>Session total: {snapshot.counts.reduce((n, c) => n + c.count, 0)}</p>
+                    {snapshot.counts.map(c => <p key={c.sessionInstructorId}>{names[c.sessionInstructorId] ?? 'Instructor'}: {c.count}</p>)}
+                    {snapshot.counts.length === 0 && <p>No booked students.</p>}
+                </>}
             </>}
         </>}
         <TermReportCardTotals sessionId={id} revision={snapshot?.revision} />

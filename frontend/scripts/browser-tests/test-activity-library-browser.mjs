@@ -67,6 +67,7 @@ const server = await createServer({
                     JSON.stringify(course)
                 }]});
       export const fetchLessonPlan=async()=>({plan});
+      export const fetchFreshLessonPlan=fetchLessonPlan;
       export const saveLessonPlan=async(_s,_c,week,rows,curriculum_level)=>{plan={week,rows:structuredClone(rows),curriculum_level};window.__savedPlan=plan;return {plan}};
     `;
             }

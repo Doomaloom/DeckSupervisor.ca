@@ -487,6 +487,45 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
         expect(mocks.submissions).not.toHaveBeenCalled();
     });
 
+    it.each(["covering", "responsible"])("respects the deletion deadline for a %s supervisor", async (access) => {
+        vi.useFakeTimers();
+        try {
+            mocks.useAuth.mockReturnValue(supervisorAuth());
+            const manager = access === "responsible";
+            mocks.mine.mockResolvedValue({
+                sessions: [{
+                    ...baseSession, access,
+                    archived_at: manager ? new Date().toISOString() : null,
+                    supervisorWindowEnd: manager ? undefined : new Date(Date.now() + 60_000).toISOString(),
+                }],
+                centres: [],
+            });
+            mocks.submissions.mockResolvedValue({ submissions: [{
+                id: "sub", session_id: "sess-1", template_id: "tpl", version_no: 1, revision: 2,
+                author_account_id: manager ? "other" : "sup-1",
+                created_at: new Date(Date.now() - 86_400_000 + (manager ? -1000 : 1000)).toISOString(),
+                title: "Report", fields: [{ id: "summary", type: "text", label: "Summary" }],
+                answers: { summary: "Daily summary" },
+            }] });
+            await act(async () => { customRender(<StaffNotesPage />); });
+            await act(async () => {
+                fireEvent.click(screen.getByRole("button", { name: "Session Reports" }));
+            });
+            await act(async () => { vi.advanceTimersByTime(999); });
+            const button = screen.getByRole("button", { name: "Delete Report" });
+            if (manager) {
+                await act(async () => { fireEvent.click(button); });
+                expect(mocks.removeSubmission).toHaveBeenCalledWith("sub", 2);
+            } else {
+                await act(async () => { vi.advanceTimersByTime(1); });
+                expect(screen.queryByRole("button", { name: "Delete Report" })).not.toBeInTheDocument();
+                expect(screen.getByRole("button", { name: "Save Changes" })).toBeEnabled();
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("closes report and print access at expiry while preserving a separate instructor link", async () => {
         vi.useFakeTimers();
         try {
@@ -502,6 +541,8 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
                 template_id: "template-1",
                 version_no: 1,
                 revision: 1,
+                author_account_id: "substitute",
+                created_at: new Date().toISOString(),
                 title: "Covered Report",
                 fields: [{ id: "summary", type: "text", label: "Summary" }],
                 answers: { summary: "Private report from coverage" },
@@ -517,6 +558,7 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
             await act(async () => {
                 fireEvent.click(screen.getByRole("button", { name: "Session Reports" }));
             });
+            expect(screen.getByRole("button", { name: "Delete Report" })).toBeEnabled();
             expect(screen.getByDisplayValue("Private report from coverage")).toBeInTheDocument();
             await act(async () => {
                 fireEvent.click(screen.getByRole("button", { name: "Print Report" }));
@@ -524,6 +566,7 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
 
             await act(async () => { vi.advanceTimersByTime(1000); });
             expect(screen.queryByDisplayValue("Private report from coverage")).not.toBeInTheDocument();
+            expect(screen.queryByRole("button", { name: "Delete Report" })).not.toBeInTheDocument();
             expect(screen.queryByRole("button", { name: "Session Reports" })).not.toBeInTheDocument();
             expect(screen.getByRole("option", { name: /Linked/ })).toBeInTheDocument();
             expect(screen.getByRole("button", { name: "Add Note" })).toBeEnabled();

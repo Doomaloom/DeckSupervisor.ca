@@ -1,3 +1,4 @@
+import { courseKey } from "../types";
 import type { Course } from "../types";
 import { canPlaceCourses } from "./drag";
 
@@ -9,7 +10,7 @@ export function sortCoursesByStart(courses: Course[]) {
 
 export function clearSelectionAndDrag(course: Course, columnIndex: number) {
     return {
-        codes: [course.code],
+        codes: [courseKey(course)],
         columnIndex,
     };
 }
@@ -40,7 +41,7 @@ export function findSwapCandidatesForBlock(
     }
 
     const remainingTargetCourses = targetColumn.filter(
-        (course) => !overlapping.some((entry) => entry.code === course.code),
+        (course) => !overlapping.some((entry) => courseKey(entry) === courseKey(course)),
     );
     if (!canPlaceCourses(remainingTargetCourses, movingCourses)) {
         return [];

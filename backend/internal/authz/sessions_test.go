@@ -330,7 +330,7 @@ func TestSessionMutationsAndErrorMapping(t *testing.T) {
 	if _, _, err := ReplaceSessionInstructors(ctx, badMock, id1, nil, 1); err != ErrInvalid {
 		t.Fatalf("nil roster: %v", err)
 	}
-	if _, err := ReplaceSessionClasses(ctx, badMock, id1, nil); err != ErrInvalid {
+	if _, _, err := ReplaceSessionClasses(ctx, badMock, id1, nil, 1); err != ErrInvalid {
 		t.Fatalf("nil classes: %v", err)
 	}
 
@@ -357,24 +357,41 @@ func TestSessionMutationsAndErrorMapping(t *testing.T) {
 	var capturedClasses []map[string]any
 	classMock := &sessMock{
 		rpcFn: func(name string, body map[string]any) (string, error) {
-			if name != "replace_classes" {
+			if name != "replace_classes" || body["p_expected_revision"] != 4 {
 				t.Fatalf("rpc %s", name)
 			}
 			capturedClasses = body["p_classes"].([]map[string]any)
 			return `[{"id":"` + id2 + `","session_id":"` + id1 + `","code":"A","level":"L1","session_instructor_id":"` + sessTestInst1 + `","start_time":"09:00:00","end_time":"09:30:00","active":true},{"id":"` + id3 + `","session_id":"` + id1 + `","code":"B","level":"L2","session_instructor_id":"` + sessTestInst1 + `","start_time":"09:30:00","end_time":"10:00:00","active":false}]`, nil
 		},
 	}
-	classes, err := ReplaceSessionClasses(ctx, classMock, id1, []ClassInput{{
+	classes, revision, err := ReplaceSessionClasses(ctx, classMock, id1, []ClassInput{{
 		Code: "A", Level: "L1", InstructorID: sessTestInst1, StartTime: "09:00", EndTime: "09:30",
-	}})
-	if err != nil {
-		t.Fatal(err)
+	}}, 4)
+	if err != nil || revision != 5 {
+		t.Fatalf("class revision = %d, error = %v", revision, err)
 	}
 	if len(capturedClasses) != 1 || capturedClasses[0]["session_instructor_id"] != sessTestInst1 {
 		t.Fatalf("captured classes = %+v", capturedClasses)
 	}
 	if len(classes) != 1 || classes[0].Code != "A" {
 		t.Fatalf("returned classes = %+v", classes)
+	}
+
+	// Neither writer may claim a revision from a later commit.
+	rosterMock := &sessMock{
+		getFn: func(path string, q url.Values) (string, error) {
+			t.Fatal("unexpected read after roster write")
+			return "", nil
+		},
+		rpcFn: func(name string, body map[string]any) (string, error) {
+			if name != "replace_session_instructors" || body["p_expected_revision"] != 5 {
+				t.Fatalf("rpc %s %v", name, body)
+			}
+			return "[]", nil
+		},
+	}
+	if _, rev, err := ReplaceSessionInstructors(ctx, rosterMock, id1, []RosterInstructorInput{}, revision); err != nil || rev != 6 {
+		t.Fatalf("roster revision = %d, error = %v", rev, err)
 	}
 
 	// TeamSessions uses allow-listed select and passes filters.

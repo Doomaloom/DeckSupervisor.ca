@@ -29,21 +29,21 @@ func (s *server) registerRosters(r *mux.Router) {
 	// Replace pre-existing legacy router.go routes in place so gorilla/mux
 	// never shadows newmode handlers behind earlier legacy registrations.
 	replace := map[rosterRouteKey]http.HandlerFunc{
-		{"/api/roster-edits", "GET"}:                              s.rosterEdits,
-		{"/api/roster-edits/level", "POST"}:                       s.setClassLevel,
-		{"/api/roster-edits/student", "POST"}:                     s.setStudentLevel,
-		{"/api/roster-edits/student", "DELETE"}:                   s.clearStudentLevel,
-		{"/api/roster-edits/class", "POST"}:                       s.retiredRoute,
-		{"/api/sessions/{sessionId}/print-updates", "GET"}:        s.printUpdates,
+		{"/api/roster-edits", "GET"}:                                s.rosterEdits,
+		{"/api/roster-edits/level", "POST"}:                         s.setClassLevel,
+		{"/api/roster-edits/student", "POST"}:                       s.setStudentLevel,
+		{"/api/roster-edits/student", "DELETE"}:                     s.clearStudentLevel,
+		{"/api/roster-edits/class", "POST"}:                         s.retiredRoute,
+		{"/api/sessions/{sessionId}/print-updates", "GET"}:          s.printUpdates,
 		{"/api/sessions/{sessionId}/print-updates/resolve", "POST"}: s.resolvePrintUpdates,
-		{"/api/sessions/{sessionId}/roster-hashes", "POST"}:       s.syncRosterHashes,
-		{"/api/custom-rosters", "POST"}:                           s.saveCustomRoster,
-		{"/api/custom-rosters/resolve", "POST"}:                   s.retiredRoute,
-		{"/api/custom-rosters/{id}", "DELETE"}:                    s.deleteCustomRoster,
-		{"/api/request-assignments", "GET"}:                       s.requestAssignments,
-		{"/api/request-assignments", "POST"}:                      s.createRequestAssignment,
-		{"/api/request-assignments/{id}", "PATCH"}:                s.updateRequestAssignment,
-		{"/api/request-assignments/{id}", "DELETE"}:               s.deleteRequestAssignment,
+		{"/api/sessions/{sessionId}/roster-hashes", "POST"}:         s.syncRosterHashes,
+		{"/api/custom-rosters", "POST"}:                             s.saveCustomRoster,
+		{"/api/custom-rosters/resolve", "POST"}:                     s.retiredRoute,
+		{"/api/custom-rosters/{id}", "DELETE"}:                      s.deleteCustomRoster,
+		{"/api/request-assignments", "GET"}:                         s.requestAssignments,
+		{"/api/request-assignments", "POST"}:                        s.createRequestAssignment,
+		{"/api/request-assignments/{id}", "PATCH"}:                  s.updateRequestAssignment,
+		{"/api/request-assignments/{id}", "DELETE"}:                 s.deleteRequestAssignment,
 	}
 	multiDispatch := map[string]http.HandlerFunc{
 		"/api/roster-edits/student":     s.rosterStudentLevel,
@@ -370,6 +370,15 @@ func (s *server) syncRosterHashes(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := authz.SyncRosterHashes(r.Context(), c, routeparams.Param(r, "sessionId"), body); err != nil {
 		fail(w, authz.Map(err))
+		return
+	}
+	if body.IncludeRevisions {
+		revisions, err := authz.MatchingPrintRevisions(r.Context(), c, body.Classes)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, map[string]any{"revisions": revisions})
 		return
 	}
 	noContent(w)

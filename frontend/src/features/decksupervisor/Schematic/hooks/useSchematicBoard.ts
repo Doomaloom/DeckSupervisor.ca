@@ -1,3 +1,4 @@
+import { courseKey } from "../types";
 import { useEffect, useRef, useState } from "react";
 import { showAppNotice } from "../../../../lib/browser/appNotice";
 import type { Course, DragState } from "../types";
@@ -32,11 +33,7 @@ export function useSchematicBoard({
     const extraEmptyColumns = useRef(0);
     const removedBaseColumns = useRef(new Set<number>());
     const baseColumnCount = useRef(0);
-    const storedLayoutKey = `${(storedLayout?.codes ?? []).join("\u0001")}::${(storedLayout?.instructors ?? []).join("\u0001")
-        }::${(storedLayout?.instructorIds ?? []).join("\u0001")}::${(storedLayout?.assignmentIds ?? []).join("\u0001")
-        }`;
-
-    const resetKey = `${allowStoredEmptyColumns}::${storedLayoutKey}`;
+    const resetKey = JSON.stringify([allowStoredEmptyColumns, storedLayout]);
     const previousLayoutKey = useRef(resetKey);
 
     useEffect(() => {
@@ -45,16 +42,18 @@ export function useSchematicBoard({
             removedBaseColumns.current.clear();
             previousLayoutKey.current = resetKey;
         }
-        const storedInstructorByCode = new Map(
-            (storedLayout?.codes ?? []).flatMap((codes, index) =>
-                codes.split(",").filter(Boolean).map((code) =>
+        const storedKeys = storedLayout?.classIds ??
+            storedLayout?.codes?.map((codes) => codes.split(",")) ?? [];
+        const storedInstructorByKey = new Map(
+            storedKeys.flatMap((keys, index) =>
+                keys.filter(Boolean).map((code) =>
                     [code, storedLayout?.instructorIds?.[index]] as const
                 )
             ),
         );
         const effectiveCourses = instructorRoster
             ? courses.map((course) => {
-                const storedId = storedInstructorByCode.get(course.code);
+                const storedId = storedInstructorByKey.get(courseKey(course));
                 if (storedId !== undefined) {
                     const row = instructorRoster.find((entry) =>
                         entry.id === storedId
@@ -145,7 +144,7 @@ export function useSchematicBoard({
     useEffect(() => {
         setSelectedCourseCodes((current) =>
             current.filter((code) =>
-                courses.some((course) => course.code === code)
+                courses.some((course) => courseKey(course) === code)
             )
         );
         setDragged((current) => {
@@ -153,7 +152,7 @@ export function useSchematicBoard({
                 return null;
             }
             const nextCodes = current.codes.filter((code) =>
-                courses.some((course) => course.code === code)
+                courses.some((course) => courseKey(course) === code)
             );
             if (nextCodes.length === 0) {
                 return null;
@@ -164,23 +163,23 @@ export function useSchematicBoard({
 
     const toggleCourseSelection = (course: Course, columnIndex: number) => {
         if (course.isLockedToInstructor) {
-            setSelectedCourseCodes([course.code]);
+            setSelectedCourseCodes([courseKey(course)]);
             return;
         }
         setSelectedCourseCodes((current) => {
-            if (current.includes(course.code)) {
-                return current.filter((code) => code !== course.code);
+            if (current.includes(courseKey(course))) {
+                return current.filter((code) => code !== courseKey(course));
             }
             const selectionIsFromSameColumn = current.length > 0 &&
                 current.every((code) =>
                     (columns[columnIndex] ?? []).some((entry) =>
-                        entry.code === code
+                        courseKey(entry) === code
                     )
                 );
             if (!selectionIsFromSameColumn) {
-                return [course.code];
+                return [courseKey(course)];
             }
-            return [...current, course.code];
+            return [...current, courseKey(course)];
         });
     };
 
@@ -192,10 +191,10 @@ export function useSchematicBoard({
             return;
         }
         const selectedInSameColumn = selectedCourseCodes.length > 0 &&
-            selectedCourseCodes.includes(course.code) &&
+            selectedCourseCodes.includes(courseKey(course)) &&
             selectedCourseCodes.every((code) =>
                 (columns[columnIndex] ?? []).some((entry) =>
-                    entry.code === code
+                    courseKey(entry) === code
                 )
             )
             ? selectedCourseCodes
@@ -217,7 +216,7 @@ export function useSchematicBoard({
             const sourceColumn = next[dragged.columnIndex];
             const movingCourses = sortCoursesByStart(
                 sourceColumn.filter((course) =>
-                    dragged.codes.includes(course.code)
+                    dragged.codes.includes(courseKey(course))
                 ),
             );
             if (
@@ -227,7 +226,7 @@ export function useSchematicBoard({
                 return current;
             }
             next[dragged.columnIndex] = sourceColumn.filter((course) =>
-                !dragged.codes.includes(course.code)
+                !dragged.codes.includes(courseKey(course))
             );
             const targetColumn = next[columnIndex];
             if (dragged.columnIndex === columnIndex) {
@@ -248,7 +247,7 @@ export function useSchematicBoard({
                 }
                 next[columnIndex] = sortCoursesByStart(
                     targetColumn.filter((course) =>
-                        !swapCourses.some((entry) => entry.code === course.code)
+                        !swapCourses.some((entry) => courseKey(entry) === courseKey(course))
                     ).concat(movingCourses),
                 );
                 next[dragged.columnIndex] = sortCoursesByStart([
@@ -276,7 +275,7 @@ export function useSchematicBoard({
         }
         if (
             dragged.columnIndex === targetColumnIndex &&
-            dragged.codes.includes(targetCourse.code)
+            dragged.codes.includes(courseKey(targetCourse))
         ) {
             setDragged(null);
             return;
@@ -290,11 +289,11 @@ export function useSchematicBoard({
             const next = current.map((column) => [...column]);
             const sourceColumn = next[dragged.columnIndex];
             const sourceIndex = sourceColumn.findIndex((course) =>
-                course.code === dragged.codes[0]
+                courseKey(course) === dragged.codes[0]
             );
             const targetColumn = next[targetColumnIndex];
             const targetIndex = targetColumn.findIndex((course) =>
-                course.code === targetCourse.code
+                courseKey(course) === courseKey(targetCourse)
             );
             if (sourceIndex === -1 || targetIndex === -1) {
                 return current;

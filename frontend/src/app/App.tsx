@@ -1,5 +1,6 @@
 import {
     createBrowserRouter,
+    matchPath,
     RouterProvider,
     useLocation,
 } from "react-router-dom";
@@ -18,7 +19,7 @@ function Workspace() {
             </div>
         );
     }
-    if (location.pathname.startsWith("/instructor")) {
+    if (matchPath("/instructor/*", location.pathname)) {
         return (
             <CsvImportFlowProvider>
                 <InstructorLayout>

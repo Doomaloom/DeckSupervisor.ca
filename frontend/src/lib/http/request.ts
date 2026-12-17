@@ -4,18 +4,38 @@ export type RequestOptions = Omit<RequestInit, "body"> & {
 
 export type RequestError = Error & { status?: number };
 
-export async function request<T>(path: string, options?: RequestOptions): Promise<T> {
-    const response = await fetch(path, {
-        credentials: "include",
-        headers: {
-            "Content-Type": "application/json",
-            ...(options?.headers ?? {}),
-        },
-        ...options,
-        body: options?.body === undefined
-            ? undefined
-            : JSON.stringify(options.body),
-    });
+// Keep the original rejection for callers that rely on its type or identity.
+const transportFailures = new WeakSet<object>();
+
+export function isTransportFailure(error: unknown): boolean {
+    return typeof error === "object" && error !== null && transportFailures.has(error);
+}
+
+function requestHeaders(input?: HeadersInit) {
+    if (!input) return { "Content-Type": "application/json" };
+    const headers = new Headers(input);
+    if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    return headers;
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const { headers, body, ...rest } = options;
+    const init = {
+        credentials: "include" as const,
+        ...rest,
+        headers: requestHeaders(headers),
+        body: body === undefined ? undefined : JSON.stringify(body),
+    };
+    let response: Response;
+    try {
+        response = await fetch(path, init);
+    } catch (error) {
+        if (!rest.signal?.aborted && typeof error === "object" && error !== null &&
+            (error as Error).name !== "AbortError") {
+            transportFailures.add(error);
+        }
+        throw error;
+    }
 
     if (!response.ok) {
         const message = await response.text();

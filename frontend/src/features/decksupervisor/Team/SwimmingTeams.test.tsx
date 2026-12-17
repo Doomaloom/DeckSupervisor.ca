@@ -125,6 +125,28 @@ describe("SwimmingTeams", () => {
         await waitFor(() => expect(mockApi.removeTeamMember).toHaveBeenCalledWith("team-1", "inst-1"));
     });
 
+    it("targets the pending invitation for the confirmed account and clears the match on edit", async () => {
+        const user = userEvent.setup();
+        mockApi.readTeamDetails.mockResolvedValueOnce({ invites: [
+            { id: "first", invitee_account_id: "acct-9" },
+            { id: "second", invitee_account_id: "acct-2" },
+        ] });
+        renderTeams("prog-1", true);
+        const email = await screen.findByLabelText("Exact account email");
+        await user.type(email, "sam@example.test");
+        await user.click(screen.getByText("Find account"));
+        await screen.findByText("Revoke pending invitation");
+        expect(screen.queryByText("Send invitation")).toBeNull();
+        await user.type(email, "x");
+        expect(screen.queryByText("Revoke pending invitation")).toBeNull();
+        await user.type(email, "{Backspace}");
+        await user.click(screen.getByText("Find account"));
+        await user.click(await screen.findByText("Revoke pending invitation"));
+        expect(mockApi.revokeTeamInvite).toHaveBeenCalledExactlyOnceWith("second");
+        await screen.findByText("Pending invitations (1)");
+        expect(screen.queryByText("Revoke pending invitation")).toBeNull();
+    });
+
     it("hides management controls for members, lets a member leave, and shows empty state when none", async () => {
         const user = userEvent.setup();
         mockApi.readMemberTeams.mockResolvedValueOnce({

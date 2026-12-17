@@ -32,6 +32,7 @@ export type V2RosterStudent = Student & {
 };
 
 export type V2CustomRoster = CustomRoster & {
+    weekday?: number | null;
     revision?: number;
     class_ids?: string[];
     enrolment_ids?: string[];

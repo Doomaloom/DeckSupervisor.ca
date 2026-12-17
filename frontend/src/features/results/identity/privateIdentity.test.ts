@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {resolvePrivateIdentities} from './identity';
+import {projectPrivateRoster,resolvePrivateIdentities} from './identity';
 import type {ResultRegistry} from '../../../lib/api/results/results';
 import type {PrivateStudent} from '../../../shared/rosters/privateRoster';
 
@@ -14,4 +14,15 @@ describe('protected roster identity',()=>{
   const duplicate={...registry,courses:[{...registry.courses[0],swimmers:[...registry.courses[0].swimmers,...registry.courses[0].swimmers]}]};
   expect(resolvePrivateIdentities([student],duplicate)).toEqual([]);
  });
+});
+it('copies frozen courses and hides only waitlist-only rows in the matching class',()=>{
+ const course=registry.courses[0];
+ const swimmers=[...course.swimmers,{...course.swimmers[0],enrollmentId:'waiting'},{...course.swimmers[0],enrollmentId:'unknown'}];
+ const frozen={...registry,courses:[Object.freeze({...course,swimmers})]};
+ Object.freeze(swimmers);
+ const projected=projectPrivateRoster([student,{...student,waitlist:true},{...student,enrolment_id:'waiting',waitlist:true},{...student,enrolment_id:'unknown',class_id:'elsewhere',waitlist:true}],frozen,false);
+ expect(projected.registry.courses[0].swimmers.map(s=>s.enrollmentId)).toEqual(['enrollment','unknown']);
+ expect(projected.identities.map(i=>i.name)).toEqual([student.name]);
+ expect(projected.warning).toBe('');
+ expect(swimmers).toHaveLength(3);
 });

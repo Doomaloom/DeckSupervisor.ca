@@ -484,3 +484,66 @@ describe("second review: planted-fault guards", () => {
         expect(a.workspace.peek<ReturnType<typeof sampleRoster>>(back).swimmers).toHaveLength(1);
     });
 });
+
+describe("workspace recovery boundaries", () => {
+    it.each(["create", "release"] as const)("applies a shorter %s deadline offline without changing the sealed record", async method => {
+        const b = new FakeBrowser();
+        b.clock.wall += 26 * MINUTE;
+        const deadline = b.clock.wall + 4 * MINUTE;
+        const original = b.provider[method].bind(b.provider);
+        b.provider[method] = async request => ({ ...await original(request), expiresAtWall: deadline });
+        const t = await b.openUnlocked();
+        let handle = await t.workspace.putRoster(WORK_1, sampleRoster());
+        const before = b.idb.dumpText();
+        if (method === "release") {
+            t.workspace.lock();
+            [handle] = await t.workspace.unlock();
+            expect(b.idb.dumpText()).toBe(before);
+        }
+        let visible = true;
+        t.workspace.onClear(() => { visible = false; });
+        t.page.goOffline();
+        await b.clock.advance(4 * MINUTE - 1);
+        expect(t.workspace.remainingMs(handle)).toBe(1);
+        expect(t.workspace.peek(handle)).toEqual(sampleRoster());
+        await b.clock.advance(1);
+        expect(visible).toBe(false);
+        expect(() => t.workspace.peek(handle)).toThrow();
+        expect(internals(t).keyring.size).toBe(0);
+        await t.workspace.settled();
+        expect(b.idb.rows()).toHaveLength(0);
+    });
+
+    it.each([true, false])("cancels interrupted recovery before a second release (rejection %s)", async reject => {
+        const b = new FakeBrowser();
+        const t = await b.openUnlocked();
+        await t.workspace.putRoster(WORK_1, sampleRoster());
+        await t.workspace.putRoster(WORK_2, sampleRoster());
+        t.workspace.lock();
+        const release = b.provider.release.bind(b.provider);
+        let resume!: () => void;
+        let started!: () => void;
+        const waiting = new Promise<void>(resolve => { started = resolve; });
+        let attempts = 0;
+        b.provider.release = async request => {
+            attempts++;
+            await new Promise<void>(resolve => { resume = resolve; started(); });
+            if (reject) throw new WorkspaceError("key-denied");
+            return release(request);
+        };
+        const restore = t.workspace.unlock();
+        await waiting;
+        t.workspace.lock();
+        resume();
+        await expect(restore).rejects.toMatchObject({ code: "locked" });
+        expect(attempts).toBe(1);
+        expect(internals(t).keyring.size).toBe(0);
+        expect(b.idb.rows()).toHaveLength(2);
+        b.provider.release = release;
+        expect(await t.workspace.unlock()).toHaveLength(2);
+        t.workspace.lock();
+        b.provider.release = async () => { throw new WorkspaceError("key-expired"); };
+        expect(await t.workspace.unlock()).toHaveLength(0);
+        expect(b.idb.rows()).toHaveLength(0);
+    });
+});

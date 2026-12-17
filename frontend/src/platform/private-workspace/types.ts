@@ -25,6 +25,7 @@ export type Scope =
 export type WorkspaceState = "preparing" | "locked" | "unlocked" | "unavailable";
 
 export type LockReason =
+    | "roster-expired"
     | "manual"
     | "idle"
     | "offline"
@@ -97,6 +98,7 @@ export type PurgeReason =
     | "retired";
 
 export type WorkspaceEvent =
+    | { readonly type: "roster-expired" }
     | { readonly type: "state"; readonly state: WorkspaceState }
     | { readonly type: "locked"; readonly reason: LockReason }
     | {

@@ -21,7 +21,7 @@ const authState = vi.hoisted(() => ({
         ],
         designations: [] as AccountCapabilities["designations"],
         staffLinked: true,
-    },
+    } as AccountCapabilities,
 }));
 
 vi.mock("../../../app/providers/AuthContext", () => ({
@@ -107,10 +107,12 @@ describe("Requests v2 local matching & scoped assignments", () => {
         const requestsCsv = [
             "First Name,Last Name,Instructor Requested,Day Of Week",
             "Alice,Smith,Coach Alex,Saturday",
+            "Bob,Jones,Coach Lee,Saturday",
         ].join("\n");
         const rosterCsv = [
             "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName",
             '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Loafer\'s Lake,"Smith, Alice"',
+            '102,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Lake,"Jones, Bob"',
         ].join("\n");
 
         const fileInputs = document.querySelectorAll('input[type="file"]');
@@ -127,7 +129,7 @@ describe("Requests v2 local matching & scoped assignments", () => {
         expect(fetchCsvAnalyze).not.toHaveBeenCalled();
 
         await user.click(screen.getByRole("button", { name: "Build Summary" }));
-        expect(await screen.findByText(/Matched 1 request entries/)).toBeVisible();
+        expect(await screen.findByText(/Matched 2 request entries/)).toBeVisible();
 
         await user.click(screen.getByRole("button", { name: "Auto Assign Missing" }));
         await waitFor(() =>
@@ -139,6 +141,99 @@ describe("Requests v2 local matching & scoped assignments", () => {
                 instructor_label: "Coach Alex",
             })
         );
+        expect(requestAssignmentsV2Api.create).toHaveBeenCalledTimes(1);
+        expect(await screen.findByText(/Skipped.*102 .*Lake/)).toBeVisible();
+    });
+
+    const assignment = {
+        id: "assign-1", program_id: SWIMMING, centre_id: CENTRE_ID, event_id: "101",
+        term: "Fall 2026", instructor_label: "Coach Alex",
+    };
+    const session = {
+        id: SESSION_ID, program_id: SWIMMING, centre_id: CENTRE_ID, centre_name: "Cedar",
+        weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14", start_time: "08:30", end_time: "12:00",
+    };
+
+    it("retains the schedule conflict guard when the facility name is unique", async () => {
+        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [session, { ...session, id: "second" }] });
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const user = userEvent.setup();
+        render(<Requests />);
+        const csv = [
+            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName",
+            '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Cedar,"Jones, Bob"',
+        ].join("\n");
+        await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1], new File([csv], "roster.csv", { type: "text/csv" }));
+        expect(await screen.findByText(/Multiple sessions match this CSV/)).toBeVisible();
+        expect(requestAssignmentsV2Api.create).not.toHaveBeenCalled();
+        vi.restoreAllMocks();
+    });
+
+    it("keeps family centres visible alongside a direct grant on load and upload", async () => {
+        authState.capabilities.roles[0].scopes.push({ familyId: "family" });
+        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [
+            session, { ...session, id: "second", centre_id: "other", centre_name: "Maple" },
+        ] });
+        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({ assignments: [
+            assignment, { ...assignment, id: "assign-2", centre_id: "other", event_id: "102" },
+        ] });
+        const user = userEvent.setup();
+        render(<Requests />);
+        await user.click(screen.getByRole("button", { name: "Assignments" }));
+        expect(await screen.findByText("Cedar")).toBeVisible();
+        expect(screen.getByText("Maple")).toBeVisible();
+        expect(requestAssignmentsV2Api.list).toHaveBeenCalledWith({ programId: SWIMMING, centreId: undefined });
+        const csv = [
+            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName",
+            '102,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Maple,"Jones, Bob"',
+        ].join("\n");
+        await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1], new File([csv], "roster.csv", { type: "text/csv" }));
+        expect(await screen.findByText(/Loaded 1 classes locally/)).toBeVisible();
+        expect(vi.mocked(sessionMatchApi.match).mock.calls).toEqual([
+            [{ programId: SWIMMING, centreId: undefined }],
+            [{ programId: SWIMMING, centreId: undefined }],
+        ]);
+        expect(screen.getByText("Cedar")).toBeVisible();
+        expect(screen.getByText("Maple")).toBeVisible();
+    });
+
+    it("keeps the original location on edit and requires a unique centre for new assignments", async () => {
+        const user = userEvent.setup();
+        authState.capabilities.roles[0].scopes.push({ familyId: "family" });
+        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [
+            session,
+            { ...session, id: "second", centre_id: "other", centre_name: "Maple" },
+            { ...session, id: "third", centre_id: "third", centre_name: " MAPLE " },
+        ] });
+        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({ assignments: [assignment] });
+        vi.mocked(requestAssignmentsV2Api.update).mockResolvedValue({ assignment });
+        vi.mocked(requestAssignmentsV2Api.create).mockResolvedValue({ assignment: { ...assignment, event_id: "102", id: "new" } });
+        render(<Requests />);
+        await user.click(screen.getByRole("button", { name: "Assignments" }));
+        await user.click(await screen.findByRole("button", { name: "Edit" }));
+        const location = screen.getByLabelText("Location");
+        expect(location).toHaveAttribute("readonly");
+        expect(location).toHaveValue("Cedar");
+        expect(screen.getByText(/delete this assignment and recreate/i)).toBeVisible();
+        await user.click(screen.getByRole("button", { name: "Update Assignment" }));
+        expect(requestAssignmentsV2Api.update).toHaveBeenCalledWith("assign-1", {
+            event_id: "101", term: "Fall 2026", instructor_label: "Coach Alex",
+        });
+        expect(screen.getByText("Cedar")).toBeVisible();
+        expect(location).not.toHaveAttribute("readonly");
+        await user.type(screen.getByLabelText("Event ID"), "102");
+        await user.type(screen.getByLabelText("Term"), "Fall 2026");
+        await user.type(screen.getByLabelText("Instructor"), "Coach Alex");
+        for (const value of ["Unknown", "Maple"]) {
+            await user.type(location, value);
+            await user.click(screen.getByRole("button", { name: "Save Assignment" }));
+            expect(await screen.findByText(/Enter a unique centre/)).toBeVisible();
+            expect(requestAssignmentsV2Api.create).not.toHaveBeenCalled();
+            await user.clear(location);
+        }
+        await user.type(location, "Cedar");
+        await user.click(screen.getByRole("button", { name: "Save Assignment" }));
+        expect(requestAssignmentsV2Api.create).toHaveBeenCalledWith(expect.objectContaining({ centre_id: CENTRE_ID }));
     });
 
     it("gates assignment mutations when caller lacks swimming programmer capability", async () => {

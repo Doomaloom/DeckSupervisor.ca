@@ -83,7 +83,7 @@ export function saveLessonPlan(
         }/plans/${encodeURIComponent(week)}`,
         {
             method: "PUT",
-            ...(revision === undefined ? {} : { headers: { "Content-Type": "application/json", "X-Lesson-Plan-Revision": String(revision) } }),
+            ...(revision === undefined ? {} : { headers: { "X-Lesson-Plan-Revision": String(revision) } }),
             body: {
                 rows,
                 ...(curriculumLevel !== undefined

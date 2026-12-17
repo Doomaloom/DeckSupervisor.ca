@@ -1,3 +1,4 @@
+import { request } from "../../../lib/http/request";
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -9,6 +10,10 @@ import { setStorageScope } from "../../../lib/storage/storageScope";
 import type { PlannerDataset, PlannerParticipant } from "../../../types/planner";
 import {
     analyzeSessionPlannerCsvText,
+    applyPlannerSaveState,
+    buildPlannerSaveState,
+    parsePlannerSaveState,
+    plannerSaveStateToText,
     mergePlannerDatasetsV2,
 } from "./planner";
 import { usePlannerShareSession } from "./hooks/usePlannerShareSession";
@@ -198,15 +203,62 @@ describe("SessionPlanning v2 browser CSV import & opaque IDs (FD-08)", () => {
         expect(fetchSpy).not.toHaveBeenCalled();
 
         expect(storage.has("cob:sup-1:sessionPlannerDataset")).toBe(false);
+        const uuid = "12345678-abcd-4abc-8abc-123456789abc";
+        vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(uuid);
         const parsed = analyzeSessionPlannerCsvText(activityCsv, "activity.csv", rosterCsv, "roster.csv").dataset;
         expect(parsed.participants).toHaveLength(1);
         const id = parsed.participants[0].id;
-        expect(id).toMatch(/^sw_[0-9a-f]+$/i);
+        expect(id).toBe(uuid);
         expect(id).not.toContain("Jane");
         expect(id).not.toContain("Doe");
         expect(id).not.toContain("905-555-0199");
         expect(id).not.toContain("91001");
+        vi.stubGlobal("crypto", { getRandomValues: (bytes: Uint8Array) => bytes.fill(0) });
+        const fallback = analyzeSessionPlannerCsvText(activityCsv, "activity.csv", rosterCsv, "roster.csv");
+        expect(fallback.dataset.participants[0].id).toBe("00000000-0000-4000-8000-000000000000");
     });
+});
+
+it("remaps only matching roster snapshots locally and in a shared room", async () => {
+    const parse = (name = "Jane Doe") => analyzeSessionPlannerCsvText(
+        [ACTIVITY_HEADER, buildActivityRow("91001", "Splash 1", 1)].join("\n"), "activity.csv",
+        [ROSTER_HEADER, buildRosterRow("91001", "Splash 1", 1, name, "Booked", "905-555-0199", "jane@example.com")].join("\n"), "roster.csv",
+    ).dataset;
+    const original = parse();
+    const oldId = original.participants[0].id;
+    original.callRecords[oldId].notes = "Confirmed";
+    original.callRecords[oldId].status = "reached";
+    const text = plannerSaveStateToText(buildPlannerSaveState({
+        dataset: original, shareDisplayName: "", locationOverrides: {}, callbackPhoneNumber: "",
+        selectedDay: "", selectedLocation: "", selectedClassKey: "",
+    }));
+    expect(text).not.toMatch(/Jane Doe|905-555-0199|jane@example/);
+    const state = parsePlannerSaveState(text);
+    const live = parse();
+    const id = live.participants[0].id;
+    expect(id).not.toBe(oldId);
+    const restored = applyPlannerSaveState(live, state);
+    expect(restored.dataset.callRecords[id]).toMatchObject({ participantId: id, notes: "Confirmed", status: "reached" });
+    expect(applyPlannerSaveState(parse("Other"), state).matchedCallRecords).toBe(0);
+    const ambiguous = { ...live, participants: [...live.participants, ...live.participants] };
+    expect(applyPlannerSaveState(ambiguous, state).matchedCallRecords).toBe(0);
+    const legacy = { ...state, version: 1 };
+    expect(applyPlannerSaveState(live, legacy).matchedCallRecords).toBe(0);
+    expect(applyPlannerSaveState(original, legacy).matchedCallRecords).toBe(1);
+
+    storage.set("plannerShareParticipant:ROOM01", "part-1");
+    mocks.poll.mockResolvedValueOnce({ version: 1, dataset: live });
+    mocks.saveState.mockResolvedValueOnce({ version: 2, dataset: restored.dataset });
+    const { result } = renderHook(() => useSessionPlanningLogic(), {
+        wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={["/?share=ROOM01"]}>{children}</MemoryRouter>,
+    });
+    await waitFor(() => expect(result.current.isSharedMode).toBe(true));
+    await act(async () => result.current.loadPlannerState(new File([text], "state.txt")));
+    const body = mocks.saveState.mock.calls[0][1];
+    expect(Object.keys(body.callRecords)).toEqual([id]);
+    expect(body.callRecords[id]).toMatchObject({ notes: "Confirmed", status: "reached" });
+    expect(JSON.stringify(body)).not.toContain(oldId);
+    expect(body).not.toHaveProperty("roster");
 });
 
 it("does not read or write legacy planner contact preferences in v2", async () => {
@@ -401,9 +453,15 @@ describe("SessionPlanning v2 share sync, stale poll guard, transient failures & 
             sourceFileName: "v1-stale.csv",
         };
 
+        const fetchMock = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+        vi.stubGlobal("fetch", fetchMock);
         mocks.poll
             .mockResolvedValueOnce({ version: 2, dataset: datasetV2, code: "ROOM01" })
-            .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+            .mockImplementationOnce(async () => {
+                expect(globalThis.fetch).toBe(fetchMock);
+                await Promise.resolve();
+                return request("/mock-poll");
+            })
             .mockResolvedValueOnce({ version: 1, dataset: datasetV1, code: "ROOM01" });
 
         const setDataset = vi.fn();
@@ -442,6 +500,41 @@ describe("SessionPlanning v2 share sync, stale poll guard, transient failures & 
         });
         expect(setDataset).toHaveBeenCalledTimes(1);
         expect(setDataset).toHaveBeenCalledWith(datasetV2);
+    });
+
+    it("refreshes display members without a dataset and drops queued writes on room change", async () => {
+        mocks.poll.mockReset();
+        vi.useFakeTimers();
+        storage.set("plannerShareParticipant:ROOM01", "part-1");
+        const dataset = { sessions: [], classes: [], participants: [], callRecords: {} };
+        const expiresAt = "2026-10-01T10:00:00Z";
+        const host = { id: "member-1", displayName: "Host", isHost: true };
+        const guest = { id: "member-2", displayName: "Guest", isHost: false };
+        mocks.poll.mockResolvedValueOnce({ version: 1, expiresAt, participants: [host], dataset })
+            .mockResolvedValueOnce({ version: 1, expiresAt, participants: [host, guest], unchanged: true, dataset: null });
+        const setDataset = vi.fn();
+        const setError = vi.fn();
+        const { result, rerender } = renderHook((code: string) => usePlannerShareSession({
+            location: { pathname: "/", search: "?share=" + code } as never,
+            navigate: vi.fn(), dataset: null, setDataset, setError,
+            loadLocalDataset: () => null, capabilities: mocks.auth.capabilities,
+        }), { initialProps: "ROOM01" });
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(result.current.shareSession?.participants).toEqual([host]);
+        await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+        expect(result.current.shareSession?.participants).toEqual([host, guest]);
+        expect(result.current.shareSession?.expiresAt).toBe(expiresAt);
+        expect(setDataset).toHaveBeenCalledTimes(1);
+
+        let finish!: (value: { version: number }) => void;
+        const first = result.current.runSharedWrite(() => new Promise<{ version: number }>(resolve => { finish = resolve; }));
+        const next = vi.fn(async () => ({ version: 3 }));
+        const second = result.current.runSharedWrite(next);
+        rerender("ROOM02");
+        finish({ version: 2 });
+        expect(await first).toEqual({ applied: false });
+        expect(await second).toEqual({ applied: false });
+        expect(next).not.toHaveBeenCalled();
     });
 
     it("passes allowedAccountIds on create and handles 409 conflict with Sync Latest recovery", async () => {
@@ -491,7 +584,11 @@ describe("SessionPlanning v2 share sync, stale poll guard, transient failures & 
             dataset: ds,
             code: "SHARE9",
         });
-        mocks.classStatus.mockRejectedValueOnce(
+        let finish!: (response: unknown) => void;
+        mocks.classStatus
+            .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+            .mockResolvedValueOnce({ version: 5, dataset: ds })
+            .mockRejectedValueOnce(
             Object.assign(new Error("conflict"), { status: 409 }),
         );
 
@@ -523,13 +620,24 @@ describe("SessionPlanning v2 share sync, stale poll guard, transient failures & 
             ),
         });
         await waitFor(() => expect(joined.current.isSharedMode).toBe(true));
-        await act(async () => joined.current.setClassStatus("c1", "cancelled"));
+        await act(async () => {
+            const first = joined.current.setClassStatus("c1", "pending_cancellation");
+            const second = joined.current.setClassStatus("c1", "cancelled");
+            expect(mocks.classStatus).toHaveBeenCalledTimes(1);
+            finish({ version: 4, dataset: ds });
+            await Promise.all([first, second]);
+        });
+        expect(mocks.classStatus.mock.calls.map(([, body]) => body.version)).toEqual([3, 4]);
+        expect(joined.current.shareSession?.version).toBe(5);
+        mocks.poll.mockResolvedValue({ version: 6, dataset: ds, code: "SHARE9" });
+        await act(async () => joined.current.setClassStatus("c1", "active"));
+        expect(mocks.classStatus.mock.calls.map(([, body]) => body.version)).toEqual([3, 4, 5]);
         expect(joined.current.shareConflict).toBe(true);
         expect(joined.current.error).toContain("409");
 
         await act(async () => joined.current.syncSharedPlanner());
         expect(joined.current.shareConflict).toBe(false);
-        expect(joined.current.shareSession?.version).toBe(3);
+        expect(joined.current.shareSession?.version).toBe(6);
     });
 });
 

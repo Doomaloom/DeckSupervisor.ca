@@ -9,6 +9,8 @@ import (
 	"net/url"
 )
 
+var ErrPasswordPolicy = errors.New("password rejected by policy")
+
 // RequestRecovery asks the provider to email a reset link. redirect is the
 // server-configured redirect (config.Config.RecoveryRedirectURL), validated by
 // the caller.
@@ -33,7 +35,7 @@ func (s *Service) recoveryRequest(ctx context.Context, method, path, token strin
 	data, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, method, s.supabaseURL+path, bytes.NewReader(data))
 	if err != nil {
-		return err
+		return ErrAuthUnavailable
 	}
 	req.Header.Set("apikey", s.anonKey)
 	req.Header.Set("Content-Type", "application/json")
@@ -42,10 +44,23 @@ func (s *Service) recoveryRequest(ctx context.Context, method, path, token strin
 	}
 	res, err := s.httpClient.Do(req)
 	if err != nil {
-		return err
+		return ErrAuthUnavailable
 	}
 	defer res.Body.Close()
+	if providerFailed(res.StatusCode) || res.StatusCode == http.StatusRequestTimeout {
+		return ErrAuthUnavailable
+	}
 	if res.StatusCode >= 400 {
+		if method == http.MethodPut && (res.StatusCode == http.StatusUnprocessableEntity || res.StatusCode == http.StatusBadRequest) {
+			var rejection struct {
+				Code    string `json:"error_code"`
+				Message string `json:"msg"`
+			}
+			_ = json.NewDecoder(res.Body).Decode(&rejection)
+			if rejection.Code == "weak_password" || rejection.Code == "same_password" || rejection.Message == "Weak password" {
+				return ErrPasswordPolicy
+			}
+		}
 		return errors.New("provider rejected password recovery request")
 	}
 	return nil

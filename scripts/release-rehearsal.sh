@@ -6,7 +6,8 @@
 #
 # Prints PASS / FAIL / NOT-RUN / INFO lines and exits non-zero on any FAIL.
 # Needs: go, python3, initdb/pg_ctl/psql (scripts/instructor-qa.sh), and for the
-# gates frontend/node_modules, chromium and the sibling rec-tablet checkout.
+# gates frontend/node_modules and chromium. The tablet gate also needs
+# REC_TEC_QA_TABLET or the sibling rec-tablet checkout.
 # Uses loopback ports 18080-18082 (QA harness) and ephemeral ports; PostgreSQL
 # socket port 55440. Run one rehearsal or QA script at a time.
 set -uo pipefail
@@ -103,14 +104,18 @@ gate() { # name, env stack, command...
 if (( with_gates )); then
  if [[ ! -d $repo/frontend/node_modules ]]; then
   notrun "6 gates: frontend/node_modules missing (run: cd frontend && npm ci)"
- elif [[ ! -d $repo/../rec-tablet ]]; then
-  notrun "6 tablet gate: sibling ../rec-tablet checkout missing"
  else
   mkdir -p "$repo/tmp"
+  tablet=${REC_TEC_QA_TABLET:-../rec-tablet}
+  [[ $tablet == /* ]] || tablet="$repo/$tablet"
   for stack in candidate legacy; do
    gate browser "$stack" bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-browser.mjs "tmp/backend-qa/instructor"
    gate links "$stack" env QA_OUTPUT_DIR="$repo/tmp/backend-qa/links" bash scripts/instructor-qa.sh node frontend/scripts/browser-tests/test-instructor-links.mjs
-   gate tablet-roundtrip "$stack" bash scripts/instructor-qa.sh bash scripts/test-results-roundtrip.sh
+   if [[ -d $tablet ]]; then
+    gate tablet-roundtrip "$stack" bash scripts/instructor-qa.sh bash scripts/test-results-roundtrip.sh
+   else
+    notrun "6 gate tablet-roundtrip on $stack stack (checkout missing at $tablet)"
+   fi
   done
  fi
 else

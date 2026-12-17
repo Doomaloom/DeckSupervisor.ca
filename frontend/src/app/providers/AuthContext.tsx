@@ -45,13 +45,14 @@ type AuthContextValue = {
     isGuest: boolean;
     accountType: NonNullable<Profile["account_type"]> | null;
     needsProfile: boolean;
+    profileLoadFailed: boolean;
     signIn: (email: string, password: string) => Promise<void>;
     signUp: (email: string, password: string) => Promise<string>;
     refreshProfile: () => Promise<void>;
     completeProfile: (
         firstName: string,
         lastName: string,
-        location?: string,
+        location?: string | null,
     ) => Promise<boolean>;
     signOut: () => Promise<void>;
     registerBeforeSignOut?: (hook: () => Promise<void> | void) => () => void;
@@ -65,8 +66,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [account, setAccount] = useState<{ profile: Profile; capabilities?: AccountCapabilities } | null>(null);
     const profile = account?.profile ?? null;
     const [loading, setLoading] = useState(true);
-    const [profileResolved, setProfileResolved] = useState(false);
+    const [profileStatus, setProfileStatus] = useState<"loading" | "ready" | "failed">("loading");
     const profileGeneration = useRef(0);
+    // A name-only save may overlap a fresh account read for the same user.
+    const knownPreference = useRef<{ id: string; location?: string | null } | null>(null);
     const beforeSignOutHooks = useRef(new Set<() => Promise<void> | void>());
 
     const registerBeforeSignOut = useCallback((hook: () => Promise<void> | void) => {
@@ -82,22 +85,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     ) => {
         const generation = ++profileGeneration.current;
         setAccount(null);
+        if (knownPreference.current?.id !== activeUser?.id) knownPreference.current = null;
         if (!activeUser) {
-            setProfileResolved(true);
+            setProfileStatus("ready");
             return;
         }
-        setProfileResolved(false);
+        setProfileStatus("loading");
         try {
             const data = await readAccountData(activeUser.id, options);
             if (generation === profileGeneration.current) {
+                knownPreference.current = {
+                    id: activeUser.id,
+                    location: data.profile?.preferred_location ?? data.profile?.location,
+                };
                 setAccount({ profile: data.profile, capabilities: data.capabilities });
+                setProfileStatus("ready");
             }
         } catch (error) {
-            console.error("Failed to load profile", error);
-            if (generation === profileGeneration.current) setAccount(null);
-        } finally {
             if (generation === profileGeneration.current) {
-                setProfileResolved(true);
+                console.error("Failed to load profile", error);
+                setProfileStatus("failed");
             }
         }
     }, []);
@@ -118,25 +125,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
         };
 
+        let notified = false;
         void bootstrapAuthSession()
-            .then(applySession)
+            .then(next => { if (!notified) return applySession(next); })
             .catch((error) => {
                 console.error("Failed to bootstrap auth session", error);
-                if (mounted) {
+                if (mounted && !notified) {
                     setSession(null);
                     setUser(null);
                     setAccount(null);
-                    setProfileResolved(true);
+                    setProfileStatus("ready");
                     setStorageScope("guest");
                     setLoading(false);
                 }
             });
         const unsubscribe = onAuthSessionChanged((nextSession) => {
+            notified = true;
             void applySession(nextSession);
         });
 
         return () => {
             mounted = false;
+            profileGeneration.current += 1;
             unsubscribe();
         };
     }, [loadProfile]);
@@ -158,10 +168,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, [loadProfile, user]);
 
     const completeProfile = useCallback(
-        async (firstName: string, lastName: string, location?: string) => {
-            if (!user) {
+        async (firstName: string, lastName: string, location?: string | null) => {
+            if (!user || profileStatus === "failed") {
                 return false;
             }
+            const generation = profileGeneration.current;
             const payload: {
                 id: string;
                 email: string;
@@ -174,8 +185,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 first_name: firstName,
                 last_name: lastName,
             };
-            if (location !== undefined) {
-                payload.location = location ?? null;
+            const preference = location === undefined && knownPreference.current?.id === user.id
+                ? knownPreference.current.location
+                : location;
+            if (preference !== undefined) {
+                payload.location = preference;
             }
             try {
                 await updateProfileRequest(payload);
@@ -183,27 +197,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 console.error("Failed to save profile", error);
                 return false;
             }
+            if (generation !== profileGeneration.current) return false;
             await loadProfile(user, { fresh: true });
             return true;
         },
-        [loadProfile, user],
+        [loadProfile, user, profileStatus],
     );
 
     const signOut = useCallback(async () => {
         profileGeneration.current += 1;
-        for (const hook of Array.from(beforeSignOutHooks.current)) {
-            try {
-                await hook();
-            } catch {
-                // Local cleanup/revocation must not block signing out.
-            }
+        const cleanup = Promise.allSettled(Array.from(beforeSignOutHooks.current, async hook => hook()));
+        try {
+            if (user) sessionStorage.removeItem(`instructor-session:${user.id}`);
+        } catch {
+            // Storage can be unavailable. Still clear the session and cookies.
         }
-        if (user) sessionStorage.removeItem(`instructor-session:${user.id}`);
-        await signOutFromBackend();
+        await signOutFromBackend(cleanup);
         setSession(null);
         setUser(null);
         setAccount(null);
-        setProfileResolved(true);
+        setProfileStatus("ready");
         setStorageScope("guest");
     }, [user]);
 
@@ -227,8 +240,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             loading,
             isGuest: !user,
             accountType: profile?.account_type ?? null,
+            profileLoadFailed: profileStatus === "failed",
             needsProfile: Boolean(
-                user && profileResolved &&
+                user && profileStatus === "ready" &&
                     (!profile?.first_name || !profile?.last_name),
             ),
             signIn,
@@ -243,7 +257,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             completeProfile,
             loading,
             profile,
-            profileResolved,
+            profileStatus,
             refreshProfile,
             registerBeforeSignOut,
             session,

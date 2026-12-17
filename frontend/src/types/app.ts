@@ -77,6 +77,12 @@ export type RosterStudent = {
 };
 
 export type ClassRoster = {
+    csvBooking?: {
+        hasAttendeeColumn: boolean;
+        booked?: number;
+        invalidTotal?: boolean;
+        missingName?: boolean;
+    };
     sessionKey?: string;
     code: string;
     serviceName: string;

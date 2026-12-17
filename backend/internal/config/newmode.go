@@ -124,18 +124,24 @@ func trivialKey(k []byte) bool {
 // scheme and host are lower-cased. An empty list is an error.
 func ParseOrigins(list string) ([]string, error) {
 	var out []string
-	for _, raw := range strings.Split(list, ",") {
+	for i, raw := range strings.Split(list, ",") {
 		raw = strings.TrimSpace(raw)
 		if raw == "" {
 			continue
 		}
 		u, err := url.Parse(raw)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || u.User != nil ||
 			u.Path != "" || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(raw, "*") || u.Opaque != "" {
-			return nil, fmt.Errorf("%q is not an exact origin", raw)
+			return nil, fmt.Errorf("entry %d must be an exact origin (http://host[:port] or https://host[:port])", i+1)
 		}
-		if (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
-			return nil, fmt.Errorf("%q names the default port, which browsers never send in an Origin: write %s://%s", raw, u.Scheme, u.Hostname())
+		if port := u.Port(); port != "" {
+			n, err := strconv.ParseUint(port, 10, 16)
+			if err != nil || strconv.FormatUint(n, 10) != port {
+				return nil, fmt.Errorf("entry %d requires a port from 0 to 65535 without leading zeros", i+1)
+			}
+			if (u.Scheme == "https" && n == 443) || (u.Scheme == "http" && n == 80) {
+				return nil, fmt.Errorf("entry %d must omit the default port", i+1)
+			}
 		}
 		out = append(out, strings.ToLower(u.Scheme)+"://"+strings.ToLower(u.Host))
 	}

@@ -89,9 +89,9 @@ export type PlannerShareParticipant = {
     id: string;
     displayName: string;
     isHost: boolean;
-    isGuest: boolean;
-    joinedAt: string;
-    lastSeenAt: string;
+    isGuest?: boolean;
+    joinedAt?: string;
+    lastSeenAt?: string;
 };
 
 export type PlannerShareSession = {

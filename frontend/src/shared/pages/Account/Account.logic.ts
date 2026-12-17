@@ -74,7 +74,7 @@ export function useAccountLogic() {
             const saved = await completeProfile(
                 trimmedFirst,
                 trimmedLast,
-                location.trim() || undefined,
+                location.trim() || null,
             );
             if (saved) setSaveMessage("Profile updated.");
             else setSaveError("Could not save your profile. Please try again.");

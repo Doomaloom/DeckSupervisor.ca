@@ -86,7 +86,10 @@ func TestMatchSessionsPermittedOnly(t *testing.T) {
 	// Invalid query params refuse before calling DB.
 	noCall := &sessMock{
 		getFn: func(path string, _ url.Values) (string, error) { t.Fatalf("unexpected get %s", path); return "", nil },
-		rpcFn: func(name string, _ map[string]any) (string, error) { t.Fatalf("unexpected rpc %s", name); return "", nil },
+		rpcFn: func(name string, _ map[string]any) (string, error) {
+			t.Fatalf("unexpected rpc %s", name)
+			return "", nil
+		},
 	}
 	if _, err := MatchSessions(ctx, noCall, "bad", "", "", nil); err != ErrInvalid {
 		t.Fatalf("bad programID = %v", err)
@@ -333,6 +336,10 @@ func TestRosterLevelEditsAndClear(t *testing.T) {
 	if err != nil || len(edits.Classes) != 1 || len(edits.Enrolments) != 1 {
 		t.Fatalf("RosterEdits = %+v, %v", edits, err)
 	}
+	m.getFn = func(string, url.Values) (string, error) {
+		t.Fatal("class edits must not fetch individual overrides")
+		return "", nil
+	}
 	if err := SetClassLevel(ctx, m, rostCls1, "Swimmer 3"); err != nil {
 		t.Fatalf("SetClassLevel = %v", err)
 	}
@@ -342,7 +349,7 @@ func TestRosterLevelEditsAndClear(t *testing.T) {
 	if err := ClearClassLevel(ctx, m, rostCls1); err != nil {
 		t.Fatalf("ClearClassLevel = %v", err)
 	}
-	if !slices.Equal(calls, []string{"set_class_level", "set_enrolment_level", "set_class_level", "set_enrolment_level"}) {
+	if !slices.Equal(calls, []string{"set_class_level", "set_enrolment_level", "set_class_level"}) {
 		t.Fatalf("rpc calls = %v", calls)
 	}
 
@@ -409,6 +416,15 @@ func TestPrintUpdatesAndSyncHashes(t *testing.T) {
 		EmptyHash: &hash,
 	}); err != nil {
 		t.Fatalf("SyncRosterHashes = %v", err)
+	}
+	m.getFn = func(path string, q url.Values) (string, error) {
+		return `[{"class_id":"` + rostCls1 + `","revision":"` + rostRev1 + `","roster_hash":"` + hash + `"}]`, nil
+	}
+	for _, uploaded := range []string{hash, strings.Repeat("b", 64)} {
+		revisions, err := MatchingPrintRevisions(ctx, m, []RosterHashClassInput{{ClassID: rostCls1, RosterHash: uploaded}})
+		if err != nil || (revisions[rostCls1] == rostRev1) != (uploaded == hash) {
+			t.Fatalf("unexpected revision binding %v, %v", revisions, err)
+		}
 	}
 	if err := ResolvePrintUpdates(ctx, m, rostSess1, []PrintUpdateResolveItem{{ClassID: rostCls1, Revision: rostRev1}}); err != nil {
 		t.Fatalf("ResolvePrintUpdates = %v", err)
@@ -485,7 +501,7 @@ func TestRequestAssignmentsUniformRefusal(t *testing.T) {
 			}
 			return `[{"id":"` + rostReq1 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre1 + `","event_id":"101","term":"Spring 2026","instructor_label":"Alex","created_by_account_id":"` + rostAcc + `","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]`, nil
 		},
-		patchFn: func(string, url.Values, any, string) (string, error) { return `[]`, nil },
+		patchFn:  func(string, url.Values, any, string) (string, error) { return `[]`, nil },
 		deleteFn: func(string, url.Values, string) (string, error) { return `[]`, nil },
 	}
 

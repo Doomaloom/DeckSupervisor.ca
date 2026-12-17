@@ -44,6 +44,7 @@ import {
     buildSchematicLayoutV2,
     canEditSchematicV2,
     coursesFromSwimmingClasses,
+    findInstructorOverlaps,
     resolveStoredLayoutFromV2,
 } from "./utils/layoutV2";
 
@@ -110,7 +111,7 @@ export default function SwimmingSchematic({
     const [reloadTick, setReloadTick] = useState(0);
 
     const [isSaving, setIsSaving] = useState(false);
-    const savingRef = useRef(false);
+    const savingRef = useRef<symbol | null>(null);
 
     useEffect(() => {
         if (selectedFromUrl && selectedFromUrl !== selectedSessionId) {
@@ -152,6 +153,7 @@ export default function SwimmingSchematic({
     }, [userId, capabilities.accountId]);
 
     useEffect(() => {
+        setIsSaving(false);
         if (!selectedSessionId) {
             setDetail(null);
             setSchematicLayout(null);
@@ -208,6 +210,7 @@ export default function SwimmingSchematic({
 
         return () => {
             active = false;
+            savingRef.current = null;
         };
     }, [selectedSessionId, reloadTick]);
 
@@ -272,8 +275,13 @@ export default function SwimmingSchematic({
         instructorRoster,
     });
 
+    const overlaps = useMemo(
+        () => findInstructorOverlaps(columns, instructorIds),
+        [columns, instructorIds],
+    );
+
     const boardSnapshot = JSON.stringify([
-        columns.map((column) => column.map((course) => course.code)),
+        columns.map((column) => column.map((course) => course.classId)),
         instructorIds,
         cover,
     ]);
@@ -353,26 +361,27 @@ export default function SwimmingSchematic({
 
     const handleSaveSchedule = async () => {
         if (savingRef.current || !detail || isReadOnly) return;
-        savingRef.current = true;
+        const request = Symbol();
+        savingRef.current = request;
         setIsSaving(true);
         setErrorMessage("");
         setStatusMessage("");
         setConflictDetected(false);
 
-        const nextLayout = buildSchematicLayoutV2({
-            columns,
-            instructorIds,
-            classes: detail.classes,
-            instructors: detail.instructors,
-            spaces,
-            cover,
-        });
-
         try {
+            const nextLayout = buildSchematicLayoutV2({
+                columns,
+                instructorIds,
+                classes: detail.classes,
+                instructors: detail.instructors,
+                spaces,
+                cover,
+            });
             const saved = await schematicsV2Api.save(detail.session.id, {
                 data: nextLayout,
                 expected_revision: revision,
             });
+            if (savingRef.current !== request) return;
             const record = unwrapSchematicRecord(saved);
             const nextRevision = record?.revision ?? revision + 1;
             const nextData = record?.data ?? nextLayout;
@@ -384,6 +393,7 @@ export default function SwimmingSchematic({
             setStatusMessage("Schematic saved.");
             showAppNotice("Schedule saved successfully!", "success");
         } catch (err) {
+            if (savingRef.current !== request) return;
             if (isConflictError(err)) {
                 setConflictDetected(true);
                 setErrorMessage(
@@ -398,8 +408,10 @@ export default function SwimmingSchematic({
                 showAppNotice(`Failed to save schedule: ${msg}`, "error");
             }
         } finally {
-            savingRef.current = false;
-            setIsSaving(false);
+            if (savingRef.current === request) {
+                savingRef.current = null;
+                setIsSaving(false);
+            }
         }
     };
 
@@ -525,7 +537,14 @@ export default function SwimmingSchematic({
                                 </Notice>
                             )}
 
+                            {overlaps.size > 0 && (
+                                <Notice tone="warning" role="status">
+                                    An instructor has overlapping classes. Review the highlighted classes
+                                    {" "}({Array.from(overlaps, (course) => course.code).join(", ")}).
+                                </Notice>
+                            )}
                             <SchematicBoard
+                                overlaps={overlaps}
                                 columns={columns}
                                 instructors={instructors}
                                 instructorIds={instructorIds}

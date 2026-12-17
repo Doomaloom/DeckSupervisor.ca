@@ -229,14 +229,14 @@ describe("console output of failed reads is exactly the existing lines", () => {
         app.view.unmount();
     });
 
-    it("a failed account read: exactly the existing provider line, once per profile load (bootstrap and session notification share one request)", async () => {
+    it("a failed account read: exactly the existing provider line, once for the shared bootstrap and session notification", async () => {
         setup("part_time");
         backend.setServerUser(A);
         backend.fake.route(ACCOUNT, async () => textResponse("Queue unavailable", 503));
         const app = mountTeamsApp(store, { strict: false });
         await app.ready();
         await settle(80);
-        expect(messages()).toEqual(['error: "Failed to load profile"', 'error: "Failed to load profile"']);
+        expect(messages()).toEqual(['error: "Failed to load profile"']);
         expect(count(ACCOUNT)).toBe(1);
         app.view.unmount();
     });

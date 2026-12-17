@@ -292,11 +292,14 @@ describe("SwimmingManageSessions", () => {
                 },
             ],
         });
+        let resolveFirst!: (value: unknown) => void;
+        mocks.lookupLinkAccount.mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }));
         mocks.lookupLinkAccount.mockResolvedValueOnce({
             account: { id: "acct-alex", display_name: "Alex Account" },
         });
         mocks.linkInstructor.mockResolvedValue({});
         mocks.replaceClasses.mockResolvedValueOnce({
+            revision: 5,
             classes: [
                 {
                     id: "cls-1",
@@ -334,10 +337,13 @@ describe("SwimmingManageSessions", () => {
         const linksSection = screen.getByRole("region", {
             name: "Direct Instructor Account Links",
         });
-        await user.type(
-            within(linksSection).getByLabelText("Account email for Alex Coach"),
-            "alex@example.test",
-        );
+        const email = within(linksSection).getByLabelText("Account email for Alex Coach");
+        await user.type(email, "previous@example.test");
+        await user.click(within(linksSection).getAllByRole("button", { name: "Find account" })[0]);
+        await user.clear(email);
+        await user.type(email, "alex@example.test");
+        await act(async () => resolveFirst({ account: { id: "previous" } }));
+        expect(within(linksSection).queryByRole("button", { name: "Link instructor" })).toBeNull();
         await user.click(within(linksSection).getAllByRole("button", { name: "Find account" })[0]);
 
         expect(mocks.lookupLinkAccount).toHaveBeenCalledWith("sess-1", "alex@example.test");
@@ -370,8 +376,48 @@ describe("SwimmingManageSessions", () => {
                     end_time: "11:00",
                     pool_id: "pool-1",
                 },
-            ]),
+            ], 4),
         );
+        await screen.findByText("Revision 5");
+        mocks.replaceClasses.mockRejectedValueOnce(Object.assign(new Error("stale"), { status: 409 }));
+        await user.click(screen.getByRole("button", { name: "Save classes" }));
+        expect(mocks.replaceClasses).toHaveBeenLastCalledWith("sess-1", expect.any(Array), 5);
+        await screen.findByRole("button", { name: "Reload session" });
+    });
+
+    it("keeps class drafts and refreshes pool choices after moving centres", async () => {
+        const user = userEvent.setup();
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        mocks.mine.mockResolvedValue({
+            centres: [{ id: "c-1", name: "Cedar Centre" }, { id: "c-2", name: "Lake Centre" }],
+            sessions: [baseSession],
+        });
+        const moved = { ...baseSession, centre_id: "c-2", centre_name: "Lake Centre", revision: 4 };
+        mocks.current.mockResolvedValueOnce({
+            session: baseSession,
+            access: { mode: "oversight" },
+            instructors: [{ id: "inst-1", display_name: "Alex", position: 0, active: true }],
+            classes: [],
+            pools: [{ id: "pool-1", name: "Old pool" }],
+        }).mockResolvedValueOnce({ session: moved, pools: [{ id: "pool-2", name: "New pool" }] });
+        mocks.update.mockResolvedValueOnce({ session: moved });
+        mocks.replaceClasses.mockResolvedValueOnce({ classes: [], revision: 5 });
+        renderPage("/manage-sessions?session=sess-1");
+        await user.click(await screen.findByRole("button", { name: "Add class" }));
+        await user.type(screen.getByLabelText("Class 1 code"), "A");
+        await user.type(screen.getByLabelText("Class 1 level"), "Swimmer 1");
+        const pool = screen.getByLabelText("Class 1 pool");
+        await user.selectOptions(pool, "pool-1");
+        await user.selectOptions(screen.getByLabelText("Centre"), "c-2");
+        await user.click(screen.getByRole("button", { name: "Save session" }));
+        await screen.findByText("New pool");
+        expect(screen.queryByText("Old pool")).toBeNull();
+        expect(pool).toHaveValue("");
+        await user.selectOptions(pool, "pool-2");
+        await user.click(screen.getByRole("button", { name: "Save classes" }));
+        expect(mocks.replaceClasses).toHaveBeenCalledWith("sess-1", [
+            expect.objectContaining({ code: "A", level: "Swimmer 1", pool_id: "pool-2" }),
+        ], 4);
     });
 
     it("renders read-only view for linked/covering access and clears state when userId swaps", async () => {

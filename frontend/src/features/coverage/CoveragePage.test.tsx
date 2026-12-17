@@ -269,6 +269,7 @@ describe("CoveragePage", () => {
             shifts: [
                 {
                     id: "shift-1",
+                    can_cancel: false,
                     centre_id: "c-1",
                     program_id: SWIMMING,
                     starts_at: "2026-06-20T09:00:00Z",
@@ -339,6 +340,7 @@ describe("CoveragePage", () => {
         const revokeBtn = await screen.findByRole("button", {
             name: "Revoke / Intervene",
         });
+        expect(screen.queryByRole("button", { name: "Cancel shift" })).not.toBeInTheDocument();
         await user.click(revokeBtn);
         await waitFor(() => {
             expect(mocks.revoke).toHaveBeenCalledWith("req-to-revoke", 7);
@@ -377,6 +379,7 @@ describe("CoveragePage", () => {
             shifts: [
                 {
                     id: "shift-10",
+                    can_cancel: false,
                     centre_id: "c-1",
                     program_id: SWIMMING,
                     starts_at: "2026-06-02T09:00:00Z",
@@ -521,7 +524,7 @@ describe("CoveragePage", () => {
         };
         const detail = {
             shifts: [{
-                id: "shift-1", centre_id: "c-1", program_id: SWIMMING,
+                id: "shift-1", can_cancel: false, centre_id: "c-1", program_id: SWIMMING,
                 starts_at: "2026-06-15T08:00:00Z", ends_at: "2026-06-15T08:30:00Z",
             }],
             meetings: [], duties: [], coverage_meetings: [], coverage_requests: [],
@@ -706,6 +709,9 @@ describe("CoveragePage", () => {
             shifts: [
                 {
                     id: "shift-20",
+                    can_cancel: true,
+                    affected_sessions: 2,
+                    affected_requests: 3,
                     centre_id: "c-1",
                     program_id: SWIMMING,
                     starts_at: "2026-06-03T09:00:00Z",
@@ -776,7 +782,14 @@ describe("CoveragePage", () => {
             });
         });
 
-        await user.click(screen.getByRole("button", { name: "Cancel shift" }));
+        const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+        const cancelShift = screen.getByRole("button", { name: "Cancel shift" });
+        await user.click(cancelShift);
+        expect(confirm).toHaveBeenCalledWith(expect.stringContaining("affects 2 sessions"));
+        expect(confirm).toHaveBeenCalledWith(expect.stringContaining("revokes 3 pending or accepted coverage requests"));
+        expect(mocks.cancelShift).not.toHaveBeenCalled();
+        await user.click(cancelShift);
+        confirm.mockRestore();
         await waitFor(() => {
             expect(mocks.cancelShift).toHaveBeenCalledWith("shift-20");
         });

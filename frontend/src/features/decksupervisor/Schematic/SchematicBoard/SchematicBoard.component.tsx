@@ -89,6 +89,7 @@ function SchematicBoard(props: SchematicBoardProps) {
                                 />
                                 {columns.map((column, columnIndex) => (
                                     <InstructorColumn
+                                        overlaps={props.overlaps}
                                         key={`column-${columnIndex}`}
                                         column={column}
                                         columnIndex={columnIndex}

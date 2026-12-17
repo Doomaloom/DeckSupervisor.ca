@@ -193,8 +193,11 @@ $(W 'app_private.key_ws_meta(uuid,text,text)' 'where k.account_id = p_account an
 SQL
 control "key release does not check live authority" t06_20_workspace_keys.sql \
   "t06_roster_revoked a roster key is refused after access is revoked (unlinked)" <<SQL
-$(W 'public.release_workspace_key(text,text)' 'if not exists (select 1 from app_private.handoff_standing(v_me, v_meta.o_session,
-                   app_private.work_classes(v_meta.o_session, v_meta.o_class), v_now)) then' 'if false then')
+$(W 'public.release_workspace_key(text,text)' 'if not found then
+    perform app_private.deny();
+  end if;' 'if false then
+    perform app_private.deny();
+  end if;')
 SQL
 control "a known end of coverage is not recorded on the key" t06_20_workspace_keys.sql \
   "t06_coverage_end the substitute's key is capped at the coverage end" <<SQL

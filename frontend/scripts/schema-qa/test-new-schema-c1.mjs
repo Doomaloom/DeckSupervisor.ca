@@ -1,3 +1,4 @@
+import { verifyWorkspacePassword } from "../verify-workspace-password.mjs";
 // Run against the disposable stack: bash scripts/schema-qa.sh node frontend/scripts/schema-qa/test-new-schema-c1.mjs
 import assert from 'node:assert/strict';
 import {CEDAR_CENTRE_ID,SWIMMING_PROGRAM_ID,VITE_URL,api,createSwimmingSession,launchBrowser,linkSwimmingClasses,psql,seedSwimmingStaff,signInViaUi,signUp} from './new-schema-qa.mjs';
@@ -14,6 +15,7 @@ await api(outsider,`/api/sessions/${session.id}/result-identities`,undefined,403
 const browser=await launchBrowser();try{
  const ui=await signInViaUi(browser,supervisor.email);const requests=[];ui.page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))requests.push({path:new URL(r.url()).pathname,body:r.postData()??''});});
  await ui.page.goto(`${VITE_URL}/rosters`);const picker=ui.page.getByRole('combobox',{name:'Current session'});await picker.locator(`option[value="${session.id}"]`).waitFor({state:'attached'});await picker.selectOption(session.id);await ui.page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
+ await verifyWorkspacePassword(ui.page);
  const csv=['EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone','C101,Splash 1,Saturday,9:00 AM - 9:30 AM,From 2040-01-01 to 2040-03-31,Cedar Pool,Synthetic C1 Swimmer,555-0199'].join('\n');
  const [file]=await Promise.all([ui.page.waitForEvent('filechooser'),ui.page.getByRole('button',{name:'Import Roster CSV',exact:true}).click()]);await file.setFiles({name:'c1-private.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});await ui.page.getByText('Synthetic C1 Swimmer',{exact:true}).waitFor();
  await ui.page.getByRole('link',{name:'Attendance and Results',exact:true}).click();await ui.page.getByRole('heading',{name:'Attendance and results'}).waitFor();await ui.page.getByText('Synthetic C1 Swimmer',{exact:true}).waitFor({timeout:6000}).catch(async e=>{console.error('Results view:',(await ui.page.locator('body').innerText()).replaceAll('Synthetic C1 Swimmer','[name]'));const registry=await api(supervisor,`/api/sessions/${session.id}/result-identities`);console.error('Registry:',JSON.stringify(registry));throw e});
@@ -48,7 +50,10 @@ const browser=await launchBrowser();try{
  await Promise.all([ui.page.waitForURL(`${VITE_URL}/`),ui.page.getByRole('button',{name:'Sign in',exact:true}).click()]);
  await ui.page.getByRole('link',{name:'Rosters',exact:true}).click();
  const repick=ui.page.getByRole('combobox',{name:'Current session'});await repick.locator(`option[value="${session.id}"]`).waitFor({state:'attached'});await repick.selectOption(session.id);
- await ui.page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
+ // This is same-page navigation after password sign-in. The initial workspace is already verified.
+ await ui.page.getByRole('button',{name:'Lock workspace',exact:true}).waitFor();
+ assert.equal(await ui.page.getByLabel('Account password').count(),0,'fresh sign-in should only require one password');
+ assert.equal(await ui.page.getByText('Synthetic C1 Swimmer',{exact:true}).count(),0,'sign-out must clear the old roster');
  const [fileAgain]=await Promise.all([ui.page.waitForEvent('filechooser'),ui.page.getByRole('button',{name:'Import Roster CSV',exact:true}).click()]);await fileAgain.setFiles({name:'c1-private.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
  await ui.page.getByText('Synthetic C1 Swimmer',{exact:true}).waitFor();
  await ui.page.getByRole('link',{name:'Attendance and Results',exact:true}).click();

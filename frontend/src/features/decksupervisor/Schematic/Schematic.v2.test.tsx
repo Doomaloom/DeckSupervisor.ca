@@ -1,10 +1,12 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SchematicPage from "./Schematic.component";
 import {
     buildSchematicLayoutV2,
+    coursesFromSwimmingClasses,
+    findInstructorOverlaps,
     resolveStoredLayoutFromV2,
 } from "./utils/layoutV2";
 import type { AccountCapabilities } from "../../../lib/serverApi";
@@ -114,6 +116,7 @@ const sessionClasses = [
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.saveSchematic.mockResolvedValue(undefined);
     mocks.auth = {
         user: { id: "user-sup-1" },
         capabilities: {
@@ -151,6 +154,7 @@ describe("Schematic v2 layout helpers", () => {
             columns: [
                 [
                     {
+                        classId: CLASS_ID_1,
                         code: "91001",
                         level: "Splash 1",
                         runningTime: 30,
@@ -163,6 +167,7 @@ describe("Schematic v2 layout helpers", () => {
                 ],
                 [
                     {
+                        classId: CLASS_ID_2,
                         code: "91002",
                         level: "Kicks 2",
                         runningTime: 30,
@@ -229,7 +234,7 @@ describe("Schematic v2 layout helpers", () => {
         expect(serialized).not.toContain("Splash 1");
     });
 
-    it("resolves instructor display names and class codes at render time from loaded session entities", () => {
+    it("resolves instructor display names and retains class IDs at render time from loaded session entities", () => {
         const stored = resolveStoredLayoutFromV2(
             {
                 version: 1,
@@ -249,7 +254,7 @@ describe("Schematic v2 layout helpers", () => {
         expect(stored).toEqual({
             instructorIds: [INSTRUCTOR_ID],
             instructors: ["Coach Secret Name"],
-            codes: ["91002,91001"],
+            classIds: [[CLASS_ID_2, CLASS_ID_1]],
         });
     });
 });
@@ -429,5 +434,193 @@ describe("schematicsV2Api HTTP contract", () => {
             }),
         );
         vi.unstubAllGlobals();
+    });
+});
+
+const SECOND_ID = "77777777-7777-4777-8777-777777777777";
+const secondInstructor = { ...sessionInstructors[0], id: SECOND_ID };
+
+function renderBoard(classes = sessionClasses) {
+    mocks.current.mockImplementation(async (id) => ({
+        session: { ...baseSession, id },
+        access: { mode: "responsible" },
+        instructors: [...sessionInstructors, secondInstructor],
+        classes,
+    }));
+    return render(<MemoryRouter><SchematicPage /></MemoryRouter>);
+}
+
+function dragToColumn(code: string, index: number) {
+    const tile = screen.getByText(code).closest("[data-course-key]")!;
+    const target = document.querySelector(`[data-schematic-column="${index}"]`);
+    Object.assign(tile, {
+        setPointerCapture: vi.fn(),
+        hasPointerCapture: () => false,
+        showPopover: vi.fn(),
+        hidePopover: vi.fn(),
+    });
+    const original = document.elementFromPoint;
+    document.elementFromPoint = vi.fn(() => target);
+    try {
+        const pointer = { pointerId: 1, isPrimary: true, button: 0 };
+        fireEvent.pointerDown(tile, pointer);
+        fireEvent.pointerMove(window, { ...pointer, clientX: 50 });
+        fireEvent.pointerUp(window, { ...pointer, clientX: 50 });
+    } finally {
+        document.elementFromPoint = original;
+    }
+}
+
+describe("Schematic v2 board persistence", () => {
+    it.each(["success", "conflict", "failure", "return to A"])(
+        "ignores an obsolete save after session changes (%s)",
+        async (result) => {
+            mocks.mine.mockResolvedValue({ sessions: [baseSession, { ...baseSession, id: SECOND_ID }] });
+            mocks.getSchematic.mockRejectedValueOnce({ status: 404 }).mockResolvedValue({
+                revision: 7,
+                data: { version: 1, assignments: [], spaces: [], cover: true },
+            });
+            let finish!: () => void;
+            mocks.saveSchematic.mockImplementationOnce(() => new Promise((resolve, reject) => {
+                finish = () => {
+                    if (result === "conflict") reject({ status: 409 });
+                    else if (result === "failure") reject(new Error("old error"));
+                    else resolve({ revision: 23, data: { assignments: [], cover: false } });
+                };
+            }));
+            renderBoard();
+            fireEvent.click(await screen.findByText("Save Schedule"));
+            fireEvent.change(screen.getByLabelText("Session"), { target: { value: SECOND_ID } });
+            await screen.findByText("Revision 7");
+            if (result === "return to A") {
+                fireEvent.change(screen.getByLabelText("Session"), { target: { value: SESSION_ID } });
+                await screen.findByText("Save Schedule");
+            }
+            let finishCurrent!: () => void;
+            mocks.saveSchematic.mockImplementationOnce(() => new Promise<void>((resolve) => {
+                finishCurrent = resolve;
+            }));
+            fireEvent.click(screen.getByText("Save Schedule"));
+            await act(async () => finish());
+            expect(screen.getByText("Saving...")).toBeDisabled();
+            expect(screen.getByText("Revision 7")).toBeInTheDocument();
+            expect(screen.getByLabelText("Include cover page")).toBeChecked();
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(mocks.showAppNotice).not.toHaveBeenCalled();
+            expect(mocks.saveSchematic).toHaveBeenLastCalledWith(
+                result === "return to A" ? SESSION_ID : SECOND_ID,
+                expect.objectContaining({
+                    expected_revision: 7,
+                    data: expect.objectContaining({ cover: true, assignments: [
+                        { instructorId: INSTRUCTOR_ID, classIds: [CLASS_ID_1, CLASS_ID_2], lane: 0, order: 0 },
+                    ] }),
+                }),
+            );
+            await act(async () => finishCurrent());
+            expect(screen.getByText("Revision 8")).toBeInTheDocument();
+        },
+    );
+
+    it("keeps 0123 and 123 distinct through grouping, selection, swap, save and reload", async () => {
+        const classes = [
+            { ...sessionClasses[0], code: "0123" },
+            { ...sessionClasses[1], code: "123", session_instructor_id: SECOND_ID },
+        ];
+        const board = renderBoard(classes);
+        const columnOf = (code: string) =>
+            screen.getByText(code).closest("[data-schematic-column]")?.getAttribute("data-schematic-column");
+        fireEvent.click(await screen.findByText("0123"));
+        expect(columnOf("0123")).toBe("0");
+        expect(columnOf("123")).toBe("1");
+        dragToColumn("0123", 1);
+        dragToColumn("123", 0);
+        fireEvent.click(screen.getByText("Save Schedule"));
+        const { data } = mocks.saveSchematic.mock.calls[0][1];
+        expect(data.assignments).toEqual([
+            { lane: 0, order: 0, instructorId: INSTRUCTOR_ID, classIds: [CLASS_ID_2] },
+            { lane: 1, order: 1, instructorId: SECOND_ID, classIds: [CLASS_ID_1] },
+        ]);
+        await screen.findByText("Revision 1");
+        board.unmount();
+        mocks.getSchematic.mockResolvedValue({ revision: 1, data });
+        renderBoard(classes);
+        await screen.findByText("0123");
+        expect(columnOf("0123")).toBe("1");
+        expect(columnOf("123")).toBe("0");
+    });
+
+    it("warns on overlapping instructor IDs after selection, reload and drag without blocking save", async () => {
+        const classes = [
+            sessionClasses[0],
+            { ...sessionClasses[1], session_instructor_id: SECOND_ID, start_time: "16:15" },
+        ];
+        const board = renderBoard(classes);
+        await screen.findByText("91002");
+        const warnings = () => screen.queryAllByTitle("Instructor has overlapping classes");
+        expect(warnings()).toHaveLength(0);
+        const select = screen.getAllByRole("combobox")[2];
+        fireEvent.change(select, { target: { value: INSTRUCTOR_ID } });
+        expect(warnings()).toHaveLength(2);
+        expect(screen.getByText(/overlapping classes.*91001, 91002/)).toBeInTheDocument();
+        fireEvent.click(screen.getByText("Save Schedule"));
+        await screen.findByText("Revision 1");
+        board.unmount();
+        mocks.getSchematic.mockResolvedValue({ revision: 1, data: mocks.saveSchematic.mock.calls[0][1].data });
+        renderBoard(classes);
+        await screen.findByText("91002");
+        expect(warnings()).toHaveLength(2);
+        fireEvent.click(screen.getByText("Add column"));
+        dragToColumn("91002", 2);
+        expect(warnings()).toHaveLength(0);
+        dragToColumn("91002", 1);
+        expect(warnings()).toHaveLength(2);
+        fireEvent.change(screen.getAllByRole("combobox")[2], { target: { value: "" } });
+        expect(warnings()).toHaveLength(0);
+    });
+
+    it("allows adjacent classes and ignores simultaneous unassigned classes", () => {
+        const [a, b] = coursesFromSwimmingClasses(sessionClasses);
+        expect(findInstructorOverlaps([[a], [b]], [INSTRUCTOR_ID, INSTRUCTOR_ID]).size).toBe(0);
+        expect(findInstructorOverlaps([[a], [{ ...a }]], [null, null]).size).toBe(0);
+    });
+
+    it("preserves 51 classes and saves all after moving one to another column", async () => {
+        const classes = Array.from({ length: 51 }, (_, i) => ({
+            ...sessionClasses[0],
+            id: CLASS_ID_1.slice(0, -3) + String(i).padStart(3, "0"),
+            code: String(1000 + i),
+        }));
+        renderBoard(classes);
+        await screen.findByText("1000");
+        fireEvent.click(screen.getByText("Add column"));
+        fireEvent.click(screen.getByText("Save Schedule"));
+        expect(screen.getByRole("alert")).toHaveTextContent(/Column 1 has 51.*50/);
+        expect(mocks.saveSchematic).not.toHaveBeenCalled();
+        expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+        dragToColumn("1050", 1);
+        fireEvent.click(screen.getByText("Save Schedule"));
+        await screen.findByText("Revision 1");
+        expect(mocks.saveSchematic.mock.calls[0][1].data.assignments).toEqual([
+            { lane: 0, order: 0, instructorId: INSTRUCTOR_ID, classIds: classes.slice(0, 50).map((c) => c.id) },
+            { lane: 1, order: 1, classIds: [classes[50].id] },
+        ]);
+    });
+
+    it("rejects 201 columns and saves the full 200 after correction", async () => {
+        const assignments = Array.from({ length: 200 }, (_, i) => ({
+            lane: i, order: i, classIds: i === 0 ? [CLASS_ID_1, CLASS_ID_2] : [],
+        }));
+        mocks.getSchematic.mockResolvedValue({ revision: 4, data: { version: 1, assignments, spaces: [] } });
+        renderBoard();
+        await screen.findByText("91001");
+        fireEvent.click(screen.getByText("Add column"));
+        fireEvent.click(screen.getByText("Save Schedule"));
+        expect(screen.getByRole("alert")).toHaveTextContent(/200 columns/);
+        expect(mocks.saveSchematic).not.toHaveBeenCalled();
+        expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText("Delete empty column 201"));
+        fireEvent.click(screen.getByText("Save Schedule"));
+        await screen.findByText("Revision 5");
+        expect(mocks.saveSchematic.mock.calls[0][1].data.assignments).toEqual(assignments);
     });
 });

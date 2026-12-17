@@ -54,6 +54,18 @@ select t_support.as_user(t_support.uid(7));
 select t_support.eq(public.replace_report_card_counts(t_support.id('S3'), 0, '[]'), 1, 't04_empty an empty set on a session with no totals creates the set at revision 1');
 select t_support.as_owner();
 
+-- A waitlist-only instructor still has an explicit zero until a confirmed empty replacement.
+savepoint waitlist_counts;
+select t_support.as_user(t_support.uid(7));
+select t_support.eq(public.replace_report_card_counts(t_support.id('S1'), 0, jsonb_build_array(
+    jsonb_build_object('session_instructor_id', t_support.id('si_jo'), 'count', 3),
+    jsonb_build_object('session_instructor_id', t_support.id('si_dana'), 'count', 0)
+)), 1, 't04_waitlist save every active instructor');
+select t_support.eq((select card_count from public.report_card_counts where session_instructor_id = t_support.id('si_dana')), 0, 't04_waitlist explicit zero survives');
+select t_support.eq(public.replace_report_card_counts(t_support.id('S1'), 1, '[]'), 2, 't04_waitlist confirm empty replacement');
+select t_support.eq(public.read_report_card_counts(t_support.id('S1'))->'counts', '[]'::jsonb, 't04_waitlist both rows cleared');
+rollback to waitlist_counts;
+
 -- ---- completeness, shape, stale revisions ---------------------------------------------------------------------------------------------
 select t_support.as_user(t_support.uid(7));
 select t_support.denies($$select public.replace_report_card_counts(t_support.id('S1'), 0, jsonb_build_array(jsonb_build_object('session_instructor_id', t_support.id('si_jo'), 'count', 3)))$$, '22023', 't04_complete an active entry without a count blocks the replacement', 'needs a count');

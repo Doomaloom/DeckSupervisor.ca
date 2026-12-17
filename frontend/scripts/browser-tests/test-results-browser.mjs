@@ -1,3 +1,4 @@
+import { verifyWorkspacePassword } from "../verify-workspace-password.mjs";
 // Synthetic, disposable provider only. Run via scripts/test-results-roundtrip.sh.
 import {chromium} from 'playwright-core';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
@@ -27,6 +28,7 @@ try{
  const picker=page.getByLabel('Load local class package to resolve names (this view only)',{exact:true});
  const unlockResults=async()=>{
   await page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
+  await verifyWorkspacePassword(page);
   await page.getByRole('heading',{name:'Attendance and results',exact:true}).waitFor();
   await page.locator('input[aria-label="Load local class package to resolve names (this view only)"]:enabled').waitFor({state:'attached'});
  };

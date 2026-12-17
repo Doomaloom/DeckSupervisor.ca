@@ -189,21 +189,21 @@ CLS=${CLS//JO/$JO}; CLS=${CLS//DANA/$DANA}
 CLS_NOA='[{"code":"B","level":"Swimmer 1","session_instructor_id":"JO","start_time":"10:30","end_time":"11:00"},{"code":"C","level":"Swimmer 2","session_instructor_id":"DANA","start_time":"10:00","end_time":"10:30"}]'
 CLS_NOA=${CLS_NOA//JO/$JO}; CLS_NOA=${CLS_NOA//DANA/$DANA}
 reactivate() { psql_db "$db" >/dev/null <<SQL
-begin; select t_support.as_user(t_support.uid(7)); select count(*) from public.replace_classes('$S1', '$CLS'::jsonb); commit;
+begin; select t_support.as_user(t_support.uid(7)); select count(*) from public.replace_classes('$S1', '$CLS'::jsonb, t_sched.rev('$S1')); commit;
 SQL
 }
 EN=$(q "select enrolment_id from public.register_enrolments(t_support.uid(7), '$CA', array['$KEY'])")
-res=$(race "$U7" "select count(*) from public.replace_classes('$S1', '$CLS_NOA'::jsonb);" "$SVC" "select * from public.register_enrolments(t_support.uid(7), '$CA', array['$(q "select t_content.key(2)")']);")
+res=$(race "$U7" "select count(*) from public.replace_classes('$S1', '$CLS_NOA'::jsonb, t_sched.rev('$S1'));" "$SVC" "select * from public.register_enrolments(t_support.uid(7), '$CA', array['$(q "select t_content.key(2)")']);")
 check "class dropped: register_enrolments waited for the session lock" "waited" "$(ok_waited "$res")"
 check "class dropped: and was then refused as inactive (the class is re-read under the lock)" "0 3 1" "${res% *} $(grep -c 'not active' "$tmp/b.err")"
 check "class dropped: no enrolment was added to the dropped class" "1" "$(q "select count(*) from public.enrolments where class_id = '$CA'")"
 reactivate
-res=$(race "$U7" "select count(*) from public.replace_classes('$S1', '$CLS_NOA'::jsonb);" "$U7" "select public.set_class_level('$CA', 'Swimmer 4');")
+res=$(race "$U7" "select count(*) from public.replace_classes('$S1', '$CLS_NOA'::jsonb, t_sched.rev('$S1'));" "$U7" "select public.set_class_level('$CA', 'Swimmer 4');")
 check "class dropped: set_class_level waited" "waited" "$(ok_waited "$res")"
 check "class dropped: and was refused" "1" "$(grep -c 'not active' "$tmp/b.err")"
 check "class dropped: no level edit landed in the dropped class" "0" "$(q "select count(*) from public.roster_class_level_edits where class_id = '$CA'")"
 reactivate
-res=$(race "$U7" "select count(*) from public.replace_classes('$S1', '$CLS_NOA'::jsonb);" "$U7" "select public.set_enrolment_level('$CA', '$EN', 'Swimmer 4');")
+res=$(race "$U7" "select count(*) from public.replace_classes('$S1', '$CLS_NOA'::jsonb, t_sched.rev('$S1'));" "$U7" "select public.set_enrolment_level('$CA', '$EN', 'Swimmer 4');")
 check "class dropped: set_enrolment_level waited" "waited" "$(ok_waited "$res")"
 check "class dropped: and was refused" "1" "$(grep -c 'not active' "$tmp/b.err")"
 check "class dropped: no enrolment level landed in the dropped class" "0" "$(q "select count(*) from public.roster_enrolment_level_edits where class_id = '$CA'")"

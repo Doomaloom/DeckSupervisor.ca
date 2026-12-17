@@ -136,6 +136,21 @@ describe("sealing", () => {
         expect(keyring.size).toBe(0);
     });
 
+    it("never adopts a key that expires or is cleared during import", async () => {
+        const clock = new ControlledClock();
+        const keyring = new Keyring(new ClockGuard(clock), nodeCrypto);
+        const adopt = () => keyring.adopt("roster", "w", {
+            keyRef: "k", material: rawKey(), expiresAtWall: clock.wall + 1000,
+        });
+        const expired = adopt();
+        clock.wall += 1000;
+        await expect(expired).rejects.toMatchObject({ code: "key-expired" });
+        const interrupted = adopt();
+        keyring.clear();
+        await expect(interrupted).rejects.toMatchObject({ code: "locked" });
+        expect(keyring.size).toBe(0);
+    });
+
     it("base64 helpers round-trip", () => {
         const bytes = nodeCrypto.getRandomValues(new Uint8Array(40));
         expect(Array.from(fromBase64(toBase64(bytes)))).toEqual(Array.from(bytes));

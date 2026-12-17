@@ -6,7 +6,8 @@ import { canPlaceCourses } from "./drag";
 export type StoredCourseLayout = {
     assignmentIds?: string[];
     instructorIds?: (string | null)[];
-    codes: string[];
+    codes?: string[];
+    classIds?: string[][];
     instructors: string[];
 };
 
@@ -35,43 +36,30 @@ function restoreStoredLayout(
     courses: Course[],
     stored: StoredCourseLayout | null,
 ): RestoredStoredLayout | null {
-    if (
-        !stored ||
-        (stored.codes.length === 0 && stored.instructors.length === 0)
-    ) {
-        return null;
-    }
+    if (!stored) return null;
+    const keys = stored.classIds ?? (stored.codes ?? []).map((codes) =>
+        codes.split(",").map((code) => normalizeCourseCodeForCompare(code))
+    );
+    const columnCount = Math.max(keys.length, stored.instructors.length);
+    if (!columnCount) return null;
 
-    const courseMap = new Map(
-        courses.map(
-            (course) => [normalizeCourseCodeForCompare(course.code), course],
-        ),
-    );
+    const keyFor = (course: Course) => stored.classIds
+        ? course.classId ?? ""
+        : normalizeCourseCodeForCompare(course.code);
+    const courseMap = new Map(courses.map((course) => [keyFor(course), course]));
     const seen = new Set<string>();
-    const columnCount = Math.max(
-        stored.codes.length,
-        stored.instructors.length,
-    );
     const columns: Course[][] = [];
     const instructors: string[] = [];
     const lockedInstructors: string[] = [];
 
     for (let index = 0; index < columnCount; index += 1) {
-        const columnCourses = (stored.codes[index] ?? "")
-            .split(",")
-            .map((code) => normalizeCourseCodeForCompare(code))
-            .map((code) => {
-                if (!code || seen.has(code)) {
-                    return null;
-                }
-                const course = courseMap.get(code);
-                if (!course) {
-                    return null;
-                }
-                seen.add(code);
-                return course;
-            })
-            .filter((course): course is Course => Boolean(course));
+        const columnCourses: Course[] = [];
+        for (const key of keys[index] ?? []) {
+            const course = courseMap.get(key);
+            if (!key || !course || seen.has(key)) continue;
+            seen.add(key);
+            columnCourses.push(course);
+        }
 
         const sortedColumn = sortCoursesByStart(columnCourses);
         const lockedInstructor = getLockedInstructorForColumn(sortedColumn);
@@ -86,7 +74,7 @@ function restoreStoredLayout(
         instructors,
         lockedInstructors,
         remainingCourses: courses.filter((course) =>
-            !seen.has(normalizeCourseCodeForCompare(course.code))
+            !seen.has(keyFor(course))
         ),
     };
 }

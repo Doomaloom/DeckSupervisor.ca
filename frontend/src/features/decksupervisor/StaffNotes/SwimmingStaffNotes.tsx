@@ -806,6 +806,18 @@ function SessionReports({ selectedSession, userId, templateChangeCount }: Sessio
         (version) => version.version_no === getTemplateLatestVersionNo(selectedTemplate),
     ) ?? null;
     const selectedSubmission = submissions.find((submission) => submission.id === selectedSubmissionId);
+    const authorDeadline = selectedSubmission && !isSessionManager && canSubmitReports &&
+        selectedSubmission.author_account_id === userId
+        ? Date.parse(selectedSubmission.created_at) + 24 * 60 * 60 * 1000
+        : NaN;
+    const canDeleteAsAuthor = Date.now() < authorDeadline;
+    const [, refreshDeadline] = useState(0);
+    useEffect(() => {
+        if (!canDeleteAsAuthor) return;
+        const delay = authorDeadline - Date.now();
+        const timer = window.setTimeout(() => refreshDeadline((tick) => tick + 1), delay);
+        return () => window.clearTimeout(timer);
+    }, [authorDeadline, canDeleteAsAuthor]);
     const selectedSubmissionVersion = selectedSubmission ? getSubmissionVersion(selectedSubmission) : null;
 
     return (
@@ -919,12 +931,7 @@ function SessionReports({ selectedSession, userId, templateChangeCount }: Sessio
                                                 userId ||
                                             !canSubmitReports
                                         }
-                                        canDelete={
-                                            (selectedSubmission.author_account_id ===
-                                                userId &&
-                                                !isSessionArchived) ||
-                                            isSessionManager
-                                        }
+                                        canDelete={isSessionManager || canDeleteAsAuthor}
                                         onUpdate={async (id, body) => {
                                             await reportsApi.updateSubmission(id, body);
                                             await loadSessionReportsData();

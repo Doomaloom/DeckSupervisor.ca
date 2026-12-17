@@ -66,7 +66,7 @@ select t_support.check(public.result_apply(t_res.sid(),pg_temp.result_op(7,3),'u
 select t_res.act('postgres');
 savepoint reassigned;
 select t_res.act('2');
-select count(*) from public.replace_classes(t_res.sid(), t_res.classes_json('{}', 'A', t_res.ins(2)));
+select count(*) from public.replace_classes(t_res.sid(), t_res.classes_json('{}', 'A', t_res.ins(2)), t_sched.rev(t_res.sid()));
 select t_res.act('service');
 select t_res.refused($q$select public.result_apply(t_res.sid(),pg_temp.result_op(7,3),'upload-secret')$q$,'reassignment invalidates even duplicate receipt');
 rollback to savepoint reassigned;

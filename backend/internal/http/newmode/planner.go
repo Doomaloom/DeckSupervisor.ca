@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"cob-aquatics/internal/authz"
 	"cob-aquatics/internal/http/handlers"
 	"cob-aquatics/internal/http/routeparams"
+	"cob-aquatics/internal/services/supabase"
 )
 
 const (
@@ -42,14 +44,16 @@ var (
 )
 
 type plannerParticipant struct {
-	id          string
-	accountID   string
-	displayName string
-	joinedAt    time.Time
-	lastSeenAt  time.Time
+	displayNumber int
+	id            string
+	accountID     string
+	displayName   string
+	joinedAt      time.Time
+	lastSeenAt    time.Time
 }
 
 type plannerShareV2 struct {
+	lastDisplayNumber   int
 	code                string
 	creatorAccountID    string
 	hostParticipantID   string
@@ -63,6 +67,42 @@ type plannerShareV2 struct {
 	version             int
 	dataset             map[string]any
 	participants        map[string]*plannerParticipant
+}
+
+type plannerDisplayMember struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName"`
+	IsHost      bool   `json:"isHost"`
+}
+
+// snapshotLocked copies only public member fields. The host token belongs to the host alone.
+func (sh *plannerShareV2) snapshotLocked(viewer string, unchanged bool) map[string]any {
+	members := make([]plannerDisplayMember, 0, len(sh.participants))
+	hostID := ""
+	for _, p := range sh.participants {
+		key := "member-" + strconv.Itoa(p.displayNumber)
+		host := p.id == sh.hostParticipantID
+		if host {
+			hostID = key
+			if p.id == viewer {
+				hostID = viewer
+			}
+		}
+		members = append(members, plannerDisplayMember{key, p.displayName, host})
+	}
+	sort.Slice(members, func(i, j int) bool { return members[i].ID < members[j].ID })
+	out := map[string]any{
+		"hostParticipantId": hostID, "participants": members, "expiresAt": sh.expiresAt,
+		"version": sh.version, "locationOverrides": cloneLocationOverridesMap(sh.locationOverrides),
+		"callbackPhoneNumber": sh.callbackPhoneNumber, "ccEmail": sh.ccEmail,
+	}
+	if unchanged {
+		out["unchanged"] = true
+		out["dataset"] = nil
+	} else {
+		out["dataset"] = clonePlannerMap(sh.dataset)
+	}
+	return out
 }
 
 type plannerV2Store struct {
@@ -223,6 +263,7 @@ func (s *server) plannerCreate(st *plannerV2Store) http.HandlerFunc {
 		shareURL := origin + "/session-planning?share=" + code
 		storedDataset := clonePlannerMap(body.Dataset)
 		sh := &plannerShareV2{
+			lastDisplayNumber:   1,
 			code:                code,
 			creatorAccountID:    c.User.ID,
 			hostParticipantID:   participantID,
@@ -237,32 +278,23 @@ func (s *server) plannerCreate(st *plannerV2Store) http.HandlerFunc {
 			dataset:             storedDataset,
 			participants: map[string]*plannerParticipant{
 				participantID: {
-					id:          participantID,
-					accountID:   c.User.ID,
-					displayName: displayName,
-					joinedAt:    now,
-					lastSeenAt:  now,
+					displayNumber: 1,
+					id:            participantID,
+					accountID:     c.User.ID,
+					displayName:   displayName,
+					joinedAt:      now,
+					lastSeenAt:    now,
 				},
 			},
 		}
 		st.shares[code] = sh
-		outDataset := clonePlannerMap(sh.dataset)
-		outLoc := cloneLocationOverridesMap(sh.locationOverrides)
+		out := sh.snapshotLocked(participantID, false)
 		st.mu.Unlock()
-
+		out["code"] = code
+		out["participantId"] = participantID
+		out["shareUrl"] = shareURL
 		w.Header().Set("Cache-Control", "no-store")
-		ok(w, http.StatusCreated, map[string]any{
-			"code":                code,
-			"participantId":       participantID,
-			"hostParticipantId":   participantID,
-			"version":             1,
-			"dataset":             outDataset,
-			"shareUrl":            shareURL,
-			"allowedAccountIds":   allowedList,
-			"locationOverrides":   outLoc,
-			"callbackPhoneNumber": cbPhone,
-			"ccEmail":             ccEmail,
-		})
+		ok(w, http.StatusCreated, out)
 	}
 }
 
@@ -320,31 +352,20 @@ func (s *server) plannerJoin(st *plannerV2Store) http.HandlerFunc {
 			fail(w, authz.ErrUpstream)
 			return
 		}
+		sh.lastDisplayNumber++
 		sh.participants[participantID] = &plannerParticipant{
-			id:          participantID,
-			accountID:   c.User.ID,
-			displayName: displayName,
-			joinedAt:    now,
-			lastSeenAt:  now,
+			displayNumber: sh.lastDisplayNumber,
+			id:            participantID,
+			accountID:     c.User.ID,
+			displayName:   displayName,
+			joinedAt:      now,
+			lastSeenAt:    now,
 		}
-		ver := sh.version
-		hostPID := sh.hostParticipantID
-		ds := clonePlannerMap(sh.dataset)
-		outLoc := cloneLocationOverridesMap(sh.locationOverrides)
-		cbPhone := sh.callbackPhoneNumber
-		ccEmail := sh.ccEmail
+		out := sh.snapshotLocked(participantID, false)
 		st.mu.Unlock()
-
+		out["participantId"] = participantID
 		w.Header().Set("Cache-Control", "no-store")
-		ok(w, http.StatusOK, map[string]any{
-			"participantId":       participantID,
-			"hostParticipantId":   hostPID,
-			"version":             ver,
-			"dataset":             ds,
-			"locationOverrides":   outLoc,
-			"callbackPhoneNumber": cbPhone,
-			"ccEmail":             ccEmail,
-		})
+		ok(w, http.StatusOK, out)
 	}
 }
 
@@ -399,37 +420,11 @@ func (s *server) plannerGet(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 		p.lastSeenAt = now
-		ver := sh.version
-		hostPID := sh.hostParticipantID
-		outLoc := cloneLocationOverridesMap(sh.locationOverrides)
-		cbPhone := sh.callbackPhoneNumber
-		ccEmail := sh.ccEmail
-		if hasSince && sinceVersion == ver {
-			st.mu.Unlock()
-			w.Header().Set("Cache-Control", "no-store")
-			ok(w, http.StatusOK, map[string]any{
-				"hostParticipantId":   hostPID,
-				"version":             ver,
-				"dataset":             nil,
-				"unchanged":           true,
-				"locationOverrides":   outLoc,
-				"callbackPhoneNumber": cbPhone,
-				"ccEmail":             ccEmail,
-			})
-			return
-		}
-		ds := clonePlannerMap(sh.dataset)
+		out := sh.snapshotLocked(participantID, hasSince && sinceVersion == sh.version)
 		st.mu.Unlock()
 
 		w.Header().Set("Cache-Control", "no-store")
-		ok(w, http.StatusOK, map[string]any{
-			"hostParticipantId":   hostPID,
-			"version":             ver,
-			"dataset":             ds,
-			"locationOverrides":   outLoc,
-			"callbackPhoneNumber": cbPhone,
-			"ccEmail":             ccEmail,
-		})
+		ok(w, http.StatusOK, out)
 	}
 }
 
@@ -614,16 +609,11 @@ type plannerDetailsPatch struct {
 func (s *server) applyShareMutation(
 	st *plannerV2Store,
 	w http.ResponseWriter,
-	r *http.Request,
-	code, participantID, accountID string,
+	c *supabase.Client, authorityErr error,
+	code, participantID string,
 	expectedVersion int,
 	mutate func(sh *plannerShareV2) *authz.Error,
 ) {
-	c, good := s.caller(w, r)
-	if !good {
-		return
-	}
-	_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
 	now := st.api.Now().UTC()
 	st.mu.Lock()
 	st.cleanupLocked(now)
@@ -634,7 +624,7 @@ func (s *server) applyShareMutation(
 		return
 	}
 	p := sh.participants[participantID]
-	if p == nil || p.accountID != accountID {
+	if p == nil || p.accountID != c.User.ID {
 		st.mu.Unlock()
 		fail(w, authz.ErrNotAllowed)
 		return
@@ -657,23 +647,11 @@ func (s *server) applyShareMutation(
 	}
 	sh.version++
 	p.lastSeenAt = now
-	ver := sh.version
-	hostPID := sh.hostParticipantID
-	ds := clonePlannerMap(sh.dataset)
-	outLoc := cloneLocationOverridesMap(sh.locationOverrides)
-	cbPhone := sh.callbackPhoneNumber
-	ccEmail := sh.ccEmail
+	out := sh.snapshotLocked(participantID, false)
 	st.mu.Unlock()
 
 	w.Header().Set("Cache-Control", "no-store")
-	ok(w, http.StatusOK, map[string]any{
-		"hostParticipantId":   hostPID,
-		"version":             ver,
-		"dataset":             ds,
-		"locationOverrides":   outLoc,
-		"callbackPhoneNumber": cbPhone,
-		"ccEmail":             ccEmail,
-	})
+	ok(w, http.StatusOK, out)
 }
 
 func writePlannerConflict(w http.ResponseWriter, version int) {
@@ -737,7 +715,8 @@ func (s *server) plannerClassStatus(st *plannerV2Store) http.HandlerFunc {
 			}
 		}
 
-		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
+		s.applyShareMutation(st, w, c, authorityErr, code, body.ParticipantID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			if !updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if stVal, exists := merged[classKey]; exists {
 					cls["planningStatus"] = strings.TrimSpace(stVal)
@@ -801,7 +780,8 @@ func (s *server) plannerClassLanes(st *plannerV2Store) http.HandlerFunc {
 			}
 		}
 
-		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
+		s.applyShareMutation(st, w, c, authorityErr, code, body.ParticipantID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			if !updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if lane, exists := lanes[classKey]; exists {
 					if lane < 0 {
@@ -868,7 +848,8 @@ func (s *server) plannerClassMove(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
+		s.applyShareMutation(st, w, c, authorityErr, code, body.ParticipantID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			found := false
 			updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if classKey != body.ClassKey {
@@ -929,7 +910,8 @@ func (s *server) plannerClassMetadata(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
+		s.applyShareMutation(st, w, c, authorityErr, code, body.ParticipantID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			found := false
 			updateClassesInDataset(sh.dataset, func(classKey string, cls map[string]any) {
 				if classKey != body.ClassKey {
@@ -952,8 +934,9 @@ func (s *server) plannerCallRecord(st *plannerV2Store) http.HandlerFunc {
 		if !good {
 			return
 		}
-		if _, err := authz.RequirePlannerOrMakerAuthority(r.Context(), c); err != nil {
-			fail(w, authz.Map(err))
+		_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
+		if authorityErr != nil {
+			fail(w, authz.Map(authorityErr))
 			return
 		}
 		code, okCode := parsePlannerCode(routeparams.Param(r, "code"))
@@ -989,7 +972,7 @@ func (s *server) plannerCallRecord(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, c, authorityErr, code, body.ParticipantID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			mergeCallRecordIntoDataset(sh.dataset, recordID, patch)
 			return nil
 		})
@@ -1040,11 +1023,10 @@ func (s *server) plannerDetails(st *plannerV2Store) http.HandlerFunc {
 			fail(w, authz.ErrInvalid)
 			return
 		}
-		if cbPhone != nil || ccEmail != nil {
-			if _, err := authz.RequirePlannerOrMakerAuthority(r.Context(), c); err != nil {
-				fail(w, authz.Map(err))
-				return
-			}
+		_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
+		if (cbPhone != nil || ccEmail != nil) && authorityErr != nil {
+			fail(w, authz.Map(authorityErr))
+			return
 		}
 		if (cbPhone != nil && !validShortOptional(*cbPhone, 64)) || (ccEmail != nil && !validShortOptional(*ccEmail, 254)) {
 			fail(w, authz.ErrInvalid)
@@ -1057,7 +1039,7 @@ func (s *server) plannerDetails(st *plannerV2Store) http.HandlerFunc {
 			}
 		}
 
-		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, c, authorityErr, code, body.ParticipantID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			if locOverrides != nil {
 				if sh.locationOverrides == nil {
 					sh.locationOverrides = map[string]string{}
@@ -1124,11 +1106,10 @@ func (s *server) plannerSaveState(st *plannerV2Store) http.HandlerFunc {
 			body.CallbackPhoneNumber != nil ||
 			body.CCEmail != nil ||
 			(body.Dataset != nil && datasetHasRestrictedFields(body.Dataset))
-		if needsElevated {
-			if _, err := authz.RequirePlannerOrMakerAuthority(r.Context(), c); err != nil {
-				fail(w, authz.Map(err))
-				return
-			}
+		_, authorityErr := authz.RequirePlannerOrMakerAuthority(r.Context(), c)
+		if needsElevated && authorityErr != nil {
+			fail(w, authz.Map(authorityErr))
+			return
 		}
 		if _, okLoc := validateLocationOverrides(body.LocationOverrides); !okLoc {
 			fail(w, authz.ErrInvalid)
@@ -1174,7 +1155,7 @@ func (s *server) plannerSaveState(st *plannerV2Store) http.HandlerFunc {
 			return
 		}
 
-		s.applyShareMutation(st, w, r, code, body.ParticipantID, c.User.ID, *body.Version, func(sh *plannerShareV2) *authz.Error {
+		s.applyShareMutation(st, w, c, authorityErr, code, body.ParticipantID, *body.Version, func(sh *plannerShareV2) *authz.Error {
 			ds := sh.dataset
 			if body.Dataset != nil {
 				for k, v := range body.Dataset {
@@ -1207,7 +1188,11 @@ func (s *server) plannerSaveState(st *plannerV2Store) http.HandlerFunc {
 					cls["barcodeCancelledAt"] = strings.TrimSpace(bc)
 				}
 			})
+			records, _ := ds["callRecords"].(map[string]any)
 			for recordID, patch := range body.CallRecords {
+				if _, exists := records[recordID]; !exists {
+					continue
+				}
 				p := patch
 				mergeCallRecordIntoDataset(ds, recordID, &p)
 			}

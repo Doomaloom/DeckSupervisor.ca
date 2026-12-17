@@ -5,6 +5,7 @@ import { useCoursePointerDrag } from "../hooks/useCoursePointerDrag";
 import type { Course } from "../types";
 
 export type CourseCardProps = {
+    overlap?: boolean;
     course: Course;
     capacity: number;
     capacityClass: string;

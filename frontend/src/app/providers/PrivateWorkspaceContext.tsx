@@ -31,11 +31,31 @@ import {
 import { fetchAccountData, workspaceKeysApi } from "../../lib/serverApi";
 import type { RequestError } from "../../lib/http/request";
 import { useAuth } from "./AuthContext";
+import { consumeFreshSignIn } from "../../lib/auth/authClient";
+import { useWorkspacePassword } from "./WorkspacePassword";
 import type { ClassRoster } from "../../types/app";
 import { onCurrentTeamChanged } from "../../lib/storage/teamStorage";
 import { onStorageScopeChanged } from "../../lib/storage/storageScope";
 
 export const PRIVATE_WORKSPACE_SCHEMA_EPOCH = "2";
+
+// Give the authenticated revoke a chance to finish before the logout POST.
+// A stalled connection must not keep the user signed in indefinitely.
+const SIGN_OUT_REVOKE_TIMEOUT_MS = 1500;
+
+async function revokeRosterKeys() {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+        await Promise.race([
+            workspaceKeysApi.revoke("sign_out", "roster"),
+            new Promise<void>(resolve => { timeout = setTimeout(resolve, SIGN_OUT_REVOKE_TIMEOUT_MS); }),
+        ]);
+    } catch {
+        // Best effort when offline or already expired.
+    } finally {
+        clearTimeout(timeout);
+    }
+}
 
 const OPAQUE_ID =
     /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32}|[0-9a-f]{48}|[0-9a-f]{64}|[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/i;
@@ -68,17 +88,9 @@ function mapKeyApiError(error: unknown): WorkspaceError {
     const status = (error as RequestError | undefined)?.status;
     if (status === 404) return new WorkspaceError("key-missing");
     if (status === 410) return new WorkspaceError("key-expired");
-    if (status === 401 || status === 403) return new WorkspaceError("key-denied");
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-        return new WorkspaceError("offline");
-    }
-    if (error instanceof TypeError) {
-        return new WorkspaceError("offline");
-    }
-    if (status !== undefined && status >= 500) {
-        return new WorkspaceError("offline");
-    }
-    return new WorkspaceError("key-denied");
+    if (status === 403) return new WorkspaceError("key-denied");
+    // Session expiry, throttling and unknown failures are retryable.
+    return new WorkspaceError("offline");
 }
 
 const classSessions = new Map<string, string>();
@@ -89,6 +101,7 @@ export function registerWorkspaceClass(sessionId: string, classId: string): void
 }
 
 export function createWorkspaceKeyProvider(options?: {
+    reauthenticate?: (accountId: string) => Promise<void>;
     onVerifyAccess?: (accountId: string) => Promise<void>;
 }): KeyProvider {
     const verifyAccess =
@@ -118,7 +131,7 @@ export function createWorkspaceKeyProvider(options?: {
                 });
                 const expiresAtWall = Date.parse(response.expires_at);
                 if (!Number.isFinite(expiresAtWall)) {
-                    throw new WorkspaceError("key-denied");
+                    throw new WorkspaceError("offline");
                 }
                 return {
                     keyRef: response.key_ref,
@@ -138,7 +151,7 @@ export function createWorkspaceKeyProvider(options?: {
                 const response = await workspaceKeysApi.release(req.workId, req.purpose);
                 const expiresAtWall = Date.parse(response.expires_at);
                 if (!Number.isFinite(expiresAtWall)) {
-                    throw new WorkspaceError("key-denied");
+                    throw new WorkspaceError("offline");
                 }
                 return {
                     keyRef: response.key_ref,
@@ -154,6 +167,8 @@ export function createWorkspaceKeyProvider(options?: {
             if (typeof navigator !== "undefined" && navigator.onLine === false) {
                 throw new WorkspaceError("offline");
             }
+            if (options?.reauthenticate) await options.reauthenticate(accountId);
+            else if (!options?.onVerifyAccess) throw new WorkspaceError("locked");
             await verifyAccess(accountId);
         },
     };
@@ -358,9 +373,19 @@ export function PrivateWorkspaceProvider({
     const effectiveAccountId =
         accountIdProp !== undefined ? accountIdProp : (auth?.user?.id ?? null);
 
+    const { challenge, cancel, dialog } = useWorkspacePassword();
+    const [unlockError, setUnlockError] = useState(false);
+    const initialSignIn = useRef<string | null>(null);
     const providerRef = useRef<KeyProvider | undefined>(keyProviderProp);
     providerRef.current =
-        keyProviderProp ?? createWorkspaceKeyProvider({ onVerifyAccess });
+        keyProviderProp ?? createWorkspaceKeyProvider({
+            onVerifyAccess,
+            reauthenticate: async accountId => {
+                const fresh = initialSignIn.current === accountId;
+                initialSignIn.current = null;
+                if (!fresh) await challenge(accountId);
+            },
+        });
 
     const scope = useMemo(
         () => resolveScope(effectiveIsGuest, effectiveAccountId),
@@ -421,6 +446,9 @@ export function PrivateWorkspaceProvider({
             persistence: scope.kind === "guest" ? "memory" : persistence,
         });
         ws.onClear(clearParticipantStorage);
+        ws.onClear(cancel);
+        setUnlockError(false);
+        ws.onClear(() => { if (active) setLocalTeamRoster(null); });
         workspaceRef.current = ws;
         setLocalTeamRoster(null);
 
@@ -433,6 +461,11 @@ export function PrivateWorkspaceProvider({
         updateSnapshot();
         const unsubscribe = ws.subscribe((event: WorkspaceEvent) => {
             if (!active) return;
+            // Unmount views holding copies of roster data before asynchronous storage cleanup.
+            if (event.type === "roster-expired" && scope.kind === "account") {
+                ws.lock("roster-expired");
+                return;
+            }
             updateSnapshot();
             if (event.type === "locked" || event.type === "purged") {
                 setLocalTeamRoster(null);
@@ -445,11 +478,16 @@ export function PrivateWorkspaceProvider({
             if (permissionEndsAtWall !== null) {
                 ws.setPermissionDeadline(permissionEndsAtWall);
             }
-            if (autoUnlock && preparedState === "locked" && scope.kind === "account") {
-                try {
-                    await ws.unlock({ permissionEndsAtWall });
-                } catch {
-                    // Caller stays locked and can retry unlock() explicitly.
+            if (preparedState === "locked" && scope.kind === "account") {
+                if (!keyProviderProp && consumeFreshSignIn(scope.accountId)) initialSignIn.current = scope.accountId;
+                if (autoUnlock || initialSignIn.current) {
+                    try {
+                        await ws.unlock({ permissionEndsAtWall });
+                    } catch {
+                        if (active) setUnlockError(true);
+                    } finally {
+                        initialSignIn.current = null;
+                    }
                 }
             }
             if (!active) return;
@@ -459,6 +497,7 @@ export function PrivateWorkspaceProvider({
 
         return () => {
             active = false;
+            initialSignIn.current = null;
             unsubscribe();
             clearParticipantStorage();
             ws.dispose();
@@ -468,6 +507,8 @@ export function PrivateWorkspaceProvider({
         };
     }, [
         autoUnlock,
+        cancel,
+        keyProviderProp,
         env,
         permissionEndsAtWall,
         persistence,
@@ -508,7 +549,11 @@ export function PrivateWorkspaceProvider({
         async (options?: { permissionEndsAtWall?: number | null }) => {
             const ws = workspaceRef.current;
             if (!ws) throw new WorkspaceError("not-ready");
-            const handles = await ws.unlock(options);
+            setUnlockError(false);
+            const handles = await ws.unlock(options).catch(error => {
+                if (workspaceRef.current === ws) setUnlockError(true);
+                throw error;
+            });
             setSnapshot(ws.getSnapshot());
             setCountdowns(ws.countdowns());
             await syncPendingSummary(ws);
@@ -549,17 +594,14 @@ export function PrivateWorkspaceProvider({
                 pendingEditsRetained: 0,
             };
         }
-        if (ws.getSnapshot().scopeKind === "account") {
-            try {
-                await workspaceKeysApi.revoke("sign_out", "roster");
-            } catch {
-                // Local sign-out must proceed even when offline or already expired.
-            }
-        }
-        const result = await ws.signOut();
+        const revoke = ws.getSnapshot().scopeKind === "account";
+        const cleanup = ws.signOut();
+        const revocation = revoke ? revokeRosterKeys() : undefined;
+        const result = await cleanup;
         setSnapshot(ws.getSnapshot());
         setCountdowns(ws.countdowns());
         await syncPendingSummary(ws);
+        await revocation;
         return result;
     }, [syncPendingSummary]);
 
@@ -744,6 +786,12 @@ export function PrivateWorkspaceProvider({
     return (
         <PrivateWorkspaceContext.Provider value={value}>
             {children}
+            {dialog}
+            {unlockError && snapshot.state === "locked" && (
+                <p role="alert" className="fixed bottom-4 left-4 z-50 rounded-xl bg-white p-4 shadow-lg">
+                    Workspace still locked. Check your connection and try unlocking again.
+                </p>
+            )}
         </PrivateWorkspaceContext.Provider>
     );
 }

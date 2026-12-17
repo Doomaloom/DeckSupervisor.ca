@@ -163,6 +163,53 @@ if PGHOSTADDR=192.0.2.1 PGSERVICE=nonexistent_service PGSERVICEFILE=/nonexistent
   passes=$((passes + 1)); summary PASS "runner: PGHOSTADDR, PGSERVICE, PGSERVICEFILE, PGSYSCONFDIR and PGOPTIONS are ignored"
 else fail "runner: libpq redirect variables were honoured" "$root/env.log"; fi
 
+# An empty ledger is valid. Failed reads must stop before planning or applying a file.
+new_db swimtest_reads
+read_args=(swimtest_reads --migrations-dir "$root/env_mig")
+build_db "${read_args[@]}" --to 0000 >/dev/null
+if build_db "${read_args[@]}" --dry-run >"$root/reads.log" 2>&1 \
+   && grep -q '^would apply 0001 one$' "$root/reads.log"; then
+  passes=$((passes + 1)); summary PASS "runner: empty ledger allows planning"
+else fail "runner: empty ledger" "$root/reads.log"; fi
+
+mkdir "$root/bad_find"
+cat >"$root/bad_find/find" <<'SH'
+#!/usr/bin/env bash
+echo "$1/0001_one.sql"
+exit 1
+SH
+chmod +x "$root/bad_find/find"
+check_read_failure() {
+  local reason=$1 mode
+  local -a flags
+  for mode in dry apply; do
+    flags=()
+    if [ "$mode" = dry ]; then flags=(--dry-run); fi
+    expect_refused "$reason ($mode)" "$reason" build_db "${read_args[@]}" "${flags[@]}"
+    if grep -Eq '^(would apply|dry run|applied|db-build: [0-9])' "$root/refuse.log" \
+       || [ "$(psql_db swimtest_reads -At -c "select to_regclass('public.env_one') is null and not exists (select from app_private.schema_migrations)")" != "t" ]; then
+      fail "runner: planned or applied after read failure ($mode)" "$root/refuse.log"
+    fi
+  done
+}
+PATH="$root/bad_find:$PATH" check_read_failure "could not discover migration files"
+psql_db swimtest_reads -c "alter table app_private.schema_migrations rename checksum to unreadable"
+check_read_failure "could not read migration ledger"
+
+# A conflict after the stub succeeds must roll back the entire bootstrap and permit a retry.
+new_db swimtest_bootstrap
+psql_db swimtest_bootstrap -c "create schema app_private"
+bootstrap_args=(swimtest_bootstrap --with-auth-stub --migrations-dir "$root/env_mig")
+if build_db "${bootstrap_args[@]}" >"$root/bootstrap.log" 2>&1 \
+   || grep -q '^applied auth stub' "$root/bootstrap.log" \
+   || [ "$(psql_db swimtest_bootstrap -At -c "select to_regnamespace('auth') is null and to_regclass('app_private.schema_migrations') is null")" != "t" ]; then
+  fail "runner: ledger conflict must roll back auth" "$root/bootstrap.log"
+elif psql_db swimtest_bootstrap -c "drop schema app_private" \
+   && build_db "${bootstrap_args[@]}" >>"$root/bootstrap.log" 2>&1 \
+   && [ "$(psql_db swimtest_bootstrap -At -c "select to_regclass('auth.users') is not null and count(*) = 1 from app_private.schema_migrations")" = "t" ]; then
+  passes=$((passes + 1)); summary PASS "runner: ledger conflict rolls back auth and allows retry"
+else fail "runner: bootstrap retry" "$root/bootstrap.log"; fi
+
 # The auth stub is applied in a transaction: a stub that fails half way leaves no auth schema.
 mkdir -p "$root/stub_repo/backend/tests/schema" "$root/stub_repo/scripts"
 cp "$build" "$root/stub_repo/scripts/db-build.sh"
@@ -299,6 +346,10 @@ else
     passes=$((passes + 1)); summary PASS "concurrency: a relink racing an appointment waits on the staff row lock, then is refused"
   else fail "concurrency: unexpected outcome" "$root/conc_b.log"; fi
 fi
+
+if bash "$tests_dir/t01_invite_race.sh" "$root" "$port" >"$root/invite.log" 2>&1; then
+  passes=$((passes + 1)); summary PASS "concurrency: an owner retry cannot reopen an accepted invitation"
+else fail "concurrency: team invitation retry" "$root/invite.log"; fi
 
 # ---- 3. upgrade test ---------------------------------------------------------------------------
 if [ "$migration_files" -gt "$upgrade_k" ] && [ "$upgrade_k" -ge 1 ]; then

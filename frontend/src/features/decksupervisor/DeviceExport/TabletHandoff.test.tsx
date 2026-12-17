@@ -1,6 +1,6 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { TabletHandoff } from './TabletHandoff';
 const m = vi.hoisted(() => ({ clear: () => {}, lookup: vi.fn(), prepare: vi.fn(), store: vi.fn(), cancel: vi.fn(), start: vi.fn(), status: vi.fn(), confirm: vi.fn(), workspace: { isLocked:false, accountId:'sender', workspace:{}, onClear:(fn:()=>void)=>{m.clear=fn; return ()=>{};} } }));
@@ -60,4 +60,73 @@ it('refuses an untrusted tablet server path',async()=>{
  const user=userEvent.setup(); render(<TabletHandoff sessionId="session" pkg={null} classIds={[]} />);
  await user.type(screen.getByLabelText('Handoff ID'),'handoff'); await user.type(screen.getByLabelText('Handoff reference'),'a'.repeat(64)); await user.click(screen.getByRole('button',{name:'Start tablet request'}));
  expect(await screen.findByRole('status')).toHaveTextContent('address was invalid'); expect(screen.queryByText(/Tablet code:/)).toBeNull();
+});
+
+afterEach(() => { vi.useRealTimers(); });
+
+it.each(['retry', 'lock'])('guards cancellation while pending and on %s', async mode => {
+ const user = userEvent.setup();
+ let reject!: () => void;
+ m.cancel.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+ render(<TabletHandoff sessionId="session" pkg={pkg} classIds={['class']} />);
+ await user.type(screen.getByLabelText('Recipient email'), 'pat@example.com');
+ await user.click(screen.getByText('Look up recipient'));
+ await user.click(screen.getByText('Prepare encrypted package'));
+ const cancel = await screen.findByText('Cancel handoff');
+ await user.click(cancel);
+ expect(cancel).toBeDisabled();
+ await user.click(cancel);
+ expect(m.cancel).toHaveBeenCalledTimes(1);
+ if (mode === 'lock') act(() => m.clear());
+ await act(async () => reject());
+ if (mode === 'retry') {
+  expect(screen.getByRole('alert')).toHaveTextContent('unconfirmed');
+  expect(screen.getByText('handoff')).toBeVisible();
+  await user.click(cancel);
+  expect(m.cancel.mock.calls).toEqual([['handoff'], ['handoff']]);
+ }
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(screen.queryByText('handoff')).toBeNull();
+});
+
+async function pair() {
+ vi.useFakeTimers();
+ render(<TabletHandoff sessionId="session" pkg={null} classIds={[]} />);
+ fireEvent.change(screen.getByLabelText('Handoff ID'), {target:{value:'handoff'}});
+ fireEvent.change(screen.getByLabelText('Handoff reference'), {target:{value:'a'.repeat(64)}});
+ await act(async () => { fireEvent.click(screen.getByText('Start tablet request')); });
+}
+
+it('requires a fresh waiting attempt after a lost poll without starting again', async () => {
+ m.status.mockResolvedValueOnce({pending:true, attempt_id:'first'}).mockRejectedValueOnce(new Error('offline'));
+ await pair();
+ const approve = screen.getByText('Approve this tablet');
+ expect(approve).toBeEnabled();
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(approve).toBeDisabled();
+ expect(screen.getByText('123456')).toBeVisible();
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(approve).toBeEnabled();
+ await act(async () => { fireEvent.click(approve); });
+ expect(m.confirm).toHaveBeenCalledWith('handoff','attempt');
+ expect(m.start).toHaveBeenCalledTimes(1);
+});
+
+it('ends a missing issuance', async () => {
+ m.status.mockRejectedValue(Object.assign(new Error(), {status:404}));
+ await pair();
+ expect(screen.getByRole('status')).toHaveTextContent('no longer available');
+ expect(screen.queryByText('123456')).toBeNull();
+});
+
+it.each(['lock','expiry'])('ignores a stalled poll after %s', async mode => {
+ let finish!: (result: unknown) => void;
+ m.status.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+ await pair();
+ expect(screen.getByText('123456')).toBeVisible();
+ if (mode === 'lock') act(() => m.clear());
+ else await act(async () => { await vi.advanceTimersByTimeAsync(31000); });
+ expect(screen.queryByText('123456')).toBeNull();
+ await act(async () => finish({pending:true, attempt_id:'late'}));
+ expect(screen.queryByText('Approve this tablet')).toBeNull();
 });

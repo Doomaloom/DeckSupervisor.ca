@@ -25,6 +25,24 @@ const (
 // on it. Its text is written for the user.
 var ErrAuthUnavailable = errors.New("Sign-in service is unavailable right now. Try again in a moment.")
 
+type providerRefusal struct {
+	code, message string
+}
+
+func (e *providerRefusal) Error() string { return e.message }
+
+// IsDuplicateSignUp falls back to legacy message matching only for uncoded refusals.
+func IsDuplicateSignUp(err error) bool {
+	var refusal *providerRefusal
+	if !errors.As(err, &refusal) {
+		return false
+	}
+	if refusal.code != "" {
+		return refusal.code == "user_already_exists"
+	}
+	return strings.Contains(strings.ToLower(refusal.message), "already")
+}
+
 // providerFailed reports a response status that is the provider's own trouble.
 func providerFailed(status int) bool {
 	return status >= 500 || status == http.StatusTooManyRequests
@@ -215,13 +233,14 @@ func (s *Service) authRequest(ctx context.Context, path string, payload map[stri
 	}
 	if resp.StatusCode >= 400 {
 		var authErr struct {
+			Code             string `json:"error_code"`
 			Msg              string `json:"msg"`
 			Error            string `json:"error"`
 			ErrorDescription string `json:"error_description"`
 		}
 		if err := json.NewDecoder(resp.Body).Decode(&authErr); err == nil {
 			message := firstNonEmpty(authErr.Msg, authErr.ErrorDescription, authErr.Error, resp.Status)
-			return nil, errors.New(message)
+			return nil, &providerRefusal{code: authErr.Code, message: message}
 		}
 		return nil, fmt.Errorf("auth request failed: %s", resp.Status)
 	}

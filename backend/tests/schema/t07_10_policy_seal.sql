@@ -65,6 +65,38 @@ select t_support.eq(
   't07_seal matrix_manifest grants nothing to any non-owner role'
 );
 
+select t_support.check(
+  (select relrowsecurity and relforcerowsecurity from pg_class where oid = 'app_private.expected_fn_grants'::regclass),
+  't07_seal expected_fn_grants has RLS enabled and forced'
+);
+select t_support.eq(
+  (select count(*) from pg_class c cross join lateral aclexplode(c.relacl) a
+   where c.oid = 'app_private.expected_fn_grants'::regclass and a.grantee <> c.relowner),
+  0::bigint,
+  't07_seal expected_fn_grants grants nothing to any non-owner role'
+);
+
+savepoint grant_drift;
+delete from app_private.expected_fn_grants
+where object = 'public.device_lesson_plans(uuid)' and grantee = 'authenticated' and privilege = 'EXECUTE';
+select t_support.eq(
+  (select count(*) from app_private.grants_audit()
+   where object = 'public.device_lesson_plans(uuid)' and grantee = 'authenticated' and privilege = 'unexpected: EXECUTE'),
+  1::bigint,
+  't07_seal removing a declaration exposes the unexpected grant'
+);
+rollback to grant_drift;
+revoke execute on function public.device_lesson_plans(uuid) from authenticated;
+select t_support.eq(
+  (select count(*) from app_private.grants_audit()
+   where object = 'public.device_lesson_plans(uuid)' and grantee = 'authenticated' and privilege = 'missing: EXECUTE'),
+  1::bigint,
+  't07_seal revoking declared access exposes the missing grant'
+);
+rollback to grant_drift;
+release savepoint grant_drift;
+select t_support.eq((select count(*) from app_private.grants_audit()), 0::bigint, 't07_seal grant drift rolled back cleanly');
+
 -- The four audit functions are SECURITY INVOKER, pin search_path = '', and are owner-only
 select t_support.eq(
   (select count(*) from pg_proc p

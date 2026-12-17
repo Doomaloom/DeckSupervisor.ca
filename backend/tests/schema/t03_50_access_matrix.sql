@@ -109,7 +109,7 @@ begin
     format('select public.archive_session(%L)', t_support.id('S1')),
     format('select public.assign_session_supervisor(%L, null, 1)', t_support.id('S1')),
     format('select * from public.replace_session_instructors(%L, %L, 1)', t_support.id('S1'), '[]'),
-    format('select * from public.replace_classes(%L, %L)', t_support.id('S1'), '[]'),
+    format('select * from public.replace_classes(%L, %L, 1)', t_support.id('S1'), '[]'),
     format('select public.link_session_instructor(%L, %L, %L)', t_support.id('S1'), t_support.id('si_dana'), t_support.uid(9)),
     format('select public.unlink_session_instructor(%L, %L)', t_support.id('S1'), t_support.id('si_dana')),
     format('select public.materialise_shifts(%L, array[''2040-02-04''::date])', t_support.id('S1')),

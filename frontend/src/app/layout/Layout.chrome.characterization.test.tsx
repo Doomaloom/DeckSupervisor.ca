@@ -489,3 +489,14 @@ describe("notice banner rendering", () => {
         expect(document.querySelector("[data-component=app-notice]")).toBeNull();
     });
 });
+
+it("offers a profile retry without prompting for names after a failed read", async () => {
+    const value = { ...auth.unresolved(), profileLoadFailed: true, refreshProfile: vi.fn() };
+    const { rerenderShell } = renderShell("/", value);
+    expect(screen.queryByText("Complete your profile")).toBeNull();
+    await user().click(screen.getByRole("button", { name: "Retry" }));
+    expect(value.refreshProfile).toHaveBeenCalledOnce();
+    rerenderShell(auth.partTime());
+    expect(screen.queryByText("Complete your profile")).toBeNull();
+    expect(value.completeProfile).not.toHaveBeenCalled();
+});

@@ -34,6 +34,7 @@ export function LessonEditor(props: {
         );
     }
     const {
+        conflict, resolveConflict, retryConflict,
         handleRowPointerUp,
         handleRowPointerMove,
         handleRowPointerDown,
@@ -66,6 +67,29 @@ export function LessonEditor(props: {
     } = viewModel;
     return (
         <div className="flex flex-col gap-4">
+            {conflict && (
+                <Notice tone="danger" role="alert">
+                    <p>Another editor changed this plan. Autosave is paused. Your draft is below.</p>
+                    {conflict === "loading" ? <p>Loading the latest plan…</p> :
+                        conflict === "failed" ? (
+                            <ActionButton onClick={retryConflict}>Retry loading the latest plan</ActionButton>
+                        ) : (
+                            <>
+                                <p>Saved revision {conflict.revision} {conflict.level}</p>
+                                {conflict.rows.length === 0 && <p>No saved activities.</p>}
+                                <ol className="list-decimal pl-6">
+                                    {conflict.rows.map((row, index) => (
+                                        <li key={index} className="whitespace-pre-wrap break-words">
+                                            {[row.skill, row.activity, row.location, row.equipment?.join(", "), row.duration + " min"].filter(Boolean).join(" · ")}
+                                        </li>
+                                    ))}
+                                </ol>
+                                <ActionButton onClick={() => resolveConflict("draft")}>Replace saved plan with my draft</ActionButton>
+                                <ActionButton onClick={() => resolveConflict("saved")}>Discard my draft and use saved plan</ActionButton>
+                            </>
+                        )}
+                </Notice>
+            )}
             {error && (
                 <Notice tone="danger" role="alert">
                     {error} Your draft is retained.

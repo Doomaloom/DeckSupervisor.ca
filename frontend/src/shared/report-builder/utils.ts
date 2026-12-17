@@ -285,14 +285,20 @@ export function validateAnswers(
             } else if (rows.length > maxRows) {
                 errors[field.id] = `${field.label} allows at most ${maxRows} rows.`;
             } else {
-                const cleanedRows = rows.map((row) => {
+                const cleanedRows = rows.map((row, index) => {
                     const cleanedRow: Record<string, string | number> = {};
                     for (const col of field.columns ?? []) {
                         const cell = row[col.id];
-                        if (cell === undefined || cell === "") continue;
+                        if (cell == null || (typeof cell === "string" && !cell.trim())) {
+                            if (col.required) {
+                                errors[field.id] ??= `${field.label}, row ${index + 1}: ${col.label} is required.`;
+                            }
+                            continue;
+                        }
                         if (normalizeFieldType(col.type) === "number") {
                             const n = typeof cell === "number" ? cell : Number(cell);
                             if (Number.isFinite(n)) cleanedRow[col.id] = n;
+                            else errors[field.id] ??= `${field.label}, row ${index + 1}: ${col.label} must be a valid number.`;
                         } else {
                             cleanedRow[col.id] = String(cell);
                         }

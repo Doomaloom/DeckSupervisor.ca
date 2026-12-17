@@ -2,6 +2,7 @@ package newmode
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -93,6 +94,42 @@ func TestTabletApprovalRequiresRecipientAndLiveAttempt(t *testing.T) {
 		Path string `json:"server_path"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &issued)
+	for _, disconnect := range []bool{true, false} {
+		old := issued
+		secret := strings.TrimPrefix(old.Path, "/api/tablet/")
+		body := `{"code":"` + old.Code + `"}`
+		req := httptest.NewRequest("POST", old.Path+"/api/device-shares/redeem", strings.NewReader(body))
+		req.RemoteAddr = "192.0.2.20:8080"
+		response := httptest.NewRecorder()
+		if disconnect {
+			ctx, cancel := context.WithCancel(req.Context())
+			cancel()
+			r.ServeHTTP(response, req.WithContext(ctx))
+		} else {
+			s.redeemTabletWithin(response, mux.SetURLVars(req, map[string]string{"secret": secret}), 0)
+			if response.Code != 404 {
+				t.Fatal("expected wait timeout")
+			}
+		}
+		if _, live := store.Status(old.Code, secret); live || len(s.tabletPending) != 0 {
+			t.Fatal("ended request retained an issuance")
+		}
+		if w = call("GET", path, "", true); w.Code != 404 {
+			t.Fatalf("ended status %d", w.Code)
+		}
+		w = call("POST", path, `{"ref":"`+strings.Repeat("a", 64)+`"}`, true)
+		if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &issued) != nil {
+			t.Fatal("reissue failed")
+		}
+		if w = call("POST", old.Path+"/api/device-shares/redeem", body, false); w.Code != 404 {
+			t.Fatalf("old credentials %d", w.Code)
+		}
+		// Simulate delayed cleanup with a reused six-digit code.
+		s.cancelTabletAttempt(issued.Code, secret, "old attempt")
+		if w = call("GET", path, "", true); w.Code != 200 || !strings.Contains(w.Body.String(), `"pending":false`) {
+			t.Fatalf("replacement lost %d %s", w.Code, w.Body)
+		}
+	}
 	if w = call("POST", path+"/confirm", `{"attempt_id":"guess"}`, true); w.Code != 404 {
 		t.Fatalf("approved without tablet: %d", w.Code)
 	}

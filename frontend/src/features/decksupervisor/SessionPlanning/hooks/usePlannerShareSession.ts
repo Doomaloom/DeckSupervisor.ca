@@ -12,7 +12,7 @@ import {
     type PlannerShareV2Meta,
     updatePlannerShareDetails,
 } from "../../../../lib/serverApi";
-import { createRoomSyncCoordinator, getRoomIdentityEpoch, isTransientRoomFailure, readWithHttpStatus, startRoomPoll, subscribeRoomIdentityEpoch } from "../../../../state/api/planning/plannerRoom";
+import { createRoomSyncCoordinator, getRoomIdentityEpoch, isTransientRoomFailure, startRoomPoll, subscribeRoomIdentityEpoch } from "../../../../state/api/planning/plannerRoom";
 import type { PlannerDataset, PlannerShareSession } from "../../../../types/planner";
 import { isConflictError } from "../../session-management/utils/swimmingSessions";
 
@@ -35,27 +35,10 @@ type UsePlannerShareSessionArgs = {
 
 type PlannerShareV2Payload = PlannerShareV2Meta & {
     version: number;
-    dataset?: PlannerDataset;
+    dataset?: PlannerDataset | null;
     unchanged?: boolean;
     participantId?: string;
 };
-
-function isTransientShareV2Failure(error: unknown): boolean {
-    if (isTransientRoomFailure(error)) {
-        return true;
-    }
-    const status = (error as { status?: unknown } | null)?.status;
-    if (typeof status === "number") {
-        return status === 429 || (status >= 500 && status < 600);
-    }
-    if (error instanceof TypeError) {
-        return true;
-    }
-    if (error instanceof Error) {
-        return /network|fetch|timeout|abort|connection/i.test(error.message);
-    }
-    return false;
-}
 
 export function usePlannerShareSession({
     location,
@@ -169,7 +152,7 @@ export function usePlannerShareSession({
             expiresAt:
                 response.expiresAt ??
                 previous?.expiresAt ??
-                new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+                "",
             participants: response.participants ?? previous?.participants ?? [],
             dataset: resolvedDataset,
             version: response.version,
@@ -345,18 +328,16 @@ export function usePlannerShareSession({
             return startRoomPoll({
                 read: async () => {
                     const token = ++pollTokenRef.current;
-                    const response = await readWithHttpStatus(() =>
-                        plannerSharesV2Api.poll(
-                            shareCode,
-                            shareParticipantId,
-                            latestVersionRef.current,
-                        )
+                    const response = await plannerSharesV2Api.poll(
+                        shareCode,
+                        shareParticipantId,
+                        latestVersionRef.current,
                     );
                     return { token, response };
                 },
                 versionOf: (entry) => entry.response?.version,
                 epoch: generations.currentEpoch(),
-                isTransientFailure: isTransientShareV2Failure,
+                isTransientFailure: isTransientRoomFailure,
                 onResult: ({ token, response }) => {
                     if (token !== pollTokenRef.current) {
                         return;
@@ -392,7 +373,7 @@ export function usePlannerShareSession({
             });
         }
         return startRoomPoll({
-            read: () => readWithHttpStatus(() => fetchPlannerShare(shareCode, shareParticipantId)),
+            read: () => fetchPlannerShare(shareCode, shareParticipantId),
             versionOf: (response) => (response as { session?: { version: number } }).session?.version,
             epoch: generations.currentEpoch(),
             isTransientFailure: isTransientRoomFailure,
@@ -655,6 +636,15 @@ export function usePlannerShareSession({
         }
     };
 
+    const currentShareVersion = shareSession?.version ?? latestVersionRef.current;
+    const runSharedWrite = <T extends { version: number } | { session: PlannerShareSession }>(
+        task: (version: number) => Promise<T>,
+    ) => generations.runWrite(
+        task,
+        currentShareVersion,
+        (value) => "version" in value ? value.version : undefined,
+    );
+
     const saveSharedDetails = async () => {
         if (
             !shareCode || !shareParticipantId || !shareSession ||
@@ -665,10 +655,10 @@ export function usePlannerShareSession({
         setIsSharingBusy(true);
         try {
             if (isV2) {
-                const outcome = await generations.runWrite(() =>
+                const outcome = await runSharedWrite((version) =>
                     plannerSharesV2Api.details(shareCode, {
                         participantId: shareParticipantId,
-                        version: shareSession.version ?? latestVersionRef.current,
+                        version,
                         locationOverrides: shareLocationOverrides,
                         callbackPhoneNumber: sharePhoneNumber.trim(),
                         ccEmail: shareCcEmail.trim(),
@@ -750,8 +740,8 @@ export function usePlannerShareSession({
         applySharedV2Response,
         clearPrivateShare,
         captureShareGeneration: generations.capture,
-        runSharedWrite: generations.runWrite,
-        currentShareVersion: shareSession?.version ?? latestVersionRef.current,
+        runSharedWrite,
+        currentShareVersion,
         isPopout,
         isReconnecting,
         isSharedMode,

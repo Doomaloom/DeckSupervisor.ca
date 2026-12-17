@@ -39,6 +39,7 @@ import {
     matchLocalCsvToSessions,
     normalizeEventId,
     parseRosterCsvLocal,
+    validateRosterReplacement,
 } from "../../shared/csv/csvUtils";
 import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
 import { baseApi } from "../../state/api/baseApi";
@@ -325,9 +326,13 @@ export function CsvImportFlowProvider(
                     classesBySession,
                     rostersByCandidate,
                 };
-                const own = analyzed.candidates.find((candidate) =>
+                const matching = analyzed.candidates.filter((candidate) =>
                     candidate.matchedSession?.session.id === target.sessionId
                 );
+                if (capabilities !== undefined && !isGuest && matching.length > 1) {
+                    throw new Error("Multiple CSV blocks match the selected session. Upload a single block.");
+                }
+                const [own] = matching;
                 if (!own) {
                     // The other sessions in the file are not offered: this
                     // upload is only for the session on screen.
@@ -532,6 +537,9 @@ export function CsvImportFlowProvider(
                     "No roster data was returned for the selected CSV session.",
                 );
             }
+            if (capabilities !== undefined && !isGuest) {
+                validateRosterReplacement(analyzedRosters);
+            }
             const candidateRosters = isGuest
                 ? applyLocalInstructorsToRosters(
                     analyzedRosters,
@@ -554,7 +562,7 @@ export function CsvImportFlowProvider(
                 const matchedV2 = matchedV2SessionsRef.current.find(
                     (s) => s.id === targetSession.id,
                 );
-                const serverClasses = matchedV2?.classes ?? [];
+                const serverClasses = matchedV2?.classes?.filter(cls => cls.active !== false) ?? [];
                 const classIdByCode = new Map<string, string>();
                 for (const sc of serverClasses) {
                     classIdByCode.set(normalizeEventId(sc.code), sc.id);
@@ -571,10 +579,12 @@ export function CsvImportFlowProvider(
                 const baselinePayload = [];
                 const resultRosters: { classId: string; revision: number; enrolmentIds: string[] }[] = [];
                 for (const roster of candidateRosters) {
+                    if (!isCurrent()) return;
                     const codeKey = normalizeEventId(roster.code);
                     const classId = classIdByCode.get(codeKey) ??
                         classIdByCode.get(roster.code.trim().toLowerCase());
                     const currentResultRoster = classId ? await resultRosterApi.get(classId) : null;
+                    if (!isCurrent()) return;
                     const keys = await Promise.all(
                         roster.students.map((st) =>
                             deriveStudentMatchKey({
@@ -583,9 +593,11 @@ export function CsvImportFlowProvider(
                             })
                         ),
                     );
+                    if (!isCurrent()) return;
                     const reg = classId && keys.length > 0
                         ? await enrolmentsApi.register(classId, keys)
                         : { enrolments: [] };
+                    if (!isCurrent()) return;
                     const eidByKey = new Map<string, string>();
                     for (const e of reg.enrolments ?? []) {
                         eidByKey.set(e.match_key, e.enrolment_id);
@@ -639,21 +651,29 @@ export function CsvImportFlowProvider(
                     if (!isCurrent()) return;
                     await resultRosterApi.replace(roster.classId, roster.revision, roster.enrolmentIds);
                 }
+                if (!isCurrent()) return;
+                let printRevisions: Record<string, string> | undefined;
                 if (baselinePayload.length > 0) {
-                    await printUpdatesV2Api.syncHashes(
+                    const emptyHash = await computeEmptyRosterHash();
+                    if (!isCurrent()) return;
+                    printRevisions = (await printUpdatesV2Api.syncHashes(
                         targetSession.id,
                         baselinePayload,
-                        await computeEmptyRosterHash(),
-                    );
+                        emptyHash,
+                    ))?.revisions;
                 }
+                if (!isCurrent()) return;
                 if (privateWorkspace.isLocked) {
                     await privateWorkspace.unlock();
                 }
+                if (!isCurrent()) return;
                 await privateWorkspace.putRoster(targetSession.id, {
                     sessionId: targetSession.id,
                     updatedAt: Date.now(),
+                    printRevisions,
                     students: studentsOut,
                 });
+                if (!isCurrent()) return;
                 closeModal();
                 showAppNotice("Roster loaded.", "info");
                 target?.onImported?.();

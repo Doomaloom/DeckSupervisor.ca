@@ -10,91 +10,15 @@
  * cadence (ticks while a poll is in flight are skipped; revised plan line 156).
  */
 
+import { isTransportFailure } from "../../../lib/http/request";
 import { removeStoredItem } from "../../../lib/storage/browserStorage";
 import { registerIdentitySweeper } from "../../identityCleanup";
 
 export const ROOM_POLL_INTERVAL_MS = 4000;
 export const ROOM_POLL_MAX_BACKOFF_MS = 32000;
 
-export class PlannerRoomRequestError extends Error {
-    readonly status: number | undefined;
-    readonly isNetworkError: boolean;
-
-    constructor(causeError: unknown, status: number | undefined, isNetworkError: boolean) {
-        const message = causeError instanceof Error
-            ? causeError.message
-            : "Failed to load shared planner.";
-        super(message);
-        this.name = "PlannerRoomRequestError";
-        this.status = status;
-        this.isNetworkError = isNetworkError;
-    }
-}
-
-/**
- * Observes `globalThis.fetch` synchronously across `run()` so callers can distinguish HTTP 429/5xx
- * and network errors from 401/403/404 without altering shared transport helpers.
- */
-export async function readWithHttpStatus<T>(run: () => Promise<T>): Promise<T> {
-    const g = globalThis as { fetch?: typeof fetch };
-    const originalFetch = g.fetch;
-    if (typeof originalFetch !== "function") {
-        return run();
-    }
-    let status: number | undefined;
-    let isNetworkError = false;
-    let observedFetchCall = false;
-    const wrappedFetch: typeof fetch = (...args) => {
-        observedFetchCall = true;
-        try {
-            return originalFetch(...args).then(
-                (response) => {
-                    status = response.status;
-                    return response;
-                },
-                (fetchError) => {
-                    isNetworkError = fetchError instanceof Error;
-                    throw fetchError;
-                },
-            );
-        } catch (syncError) {
-            isNetworkError = syncError instanceof Error;
-            throw syncError;
-        }
-    };
-    g.fetch = wrappedFetch;
-    let promise: Promise<T>;
-    try {
-        promise = run();
-    } finally {
-        if (g.fetch === wrappedFetch) {
-            g.fetch = originalFetch;
-        }
-    }
-    try {
-        return await promise;
-    } catch (error) {
-        if (observedFetchCall) {
-            throw new PlannerRoomRequestError(error, status, isNetworkError);
-        }
-        throw error;
-    }
-}
-
-/**
- * Transient failures (network/fetch rejection, HTTP 429, HTTP 5xx) keep membership and trigger
- * bounded exponential backoff (revised plan line 160).
- */
 export function isTransientRoomFailure(error: unknown): boolean {
-    if (error instanceof PlannerRoomRequestError) {
-        return (
-            error.isNetworkError ||
-            error.status === 429 ||
-            (typeof error.status === "number" &&
-                error.status >= 500 &&
-                error.status < 600)
-        );
-    }
+    if (isTransportFailure(error)) return true;
     const status = (error as { status?: unknown } | null)?.status;
     if (typeof status === "number") {
         return status === 429 || (status >= 500 && status < 600);
@@ -286,6 +210,7 @@ type GenerationState = {
     writeSequence: number;
     activeWrites: number;
     appliedVersion: number | null;
+    confirmedWriteVersion: number;
     writeQueue: Promise<void>;
 };
 
@@ -305,6 +230,7 @@ export function createRoomSyncCoordinator() {
         writeSequence: 0,
         activeWrites: 0,
         appliedVersion: null,
+        confirmedWriteVersion: 0,
         writeQueue: Promise.resolve(),
     });
     let state = makeState();
@@ -340,7 +266,11 @@ export function createRoomSyncCoordinator() {
                 ? version
                 : Math.max(state.appliedVersion, version);
         },
-        runWrite: async <T,>(task: () => Promise<T>): Promise<SharedWriteOutcome<T>> => {
+        runWrite: async <T,>(
+            task: (version: number) => Promise<T>,
+            renderVersion = 0,
+            versionOf?: (value: T) => number | undefined,
+        ): Promise<SharedWriteOutcome<T>> => {
             const target = state;
             if (!target.isCurrent()) {
                 return { applied: false };
@@ -359,9 +289,15 @@ export function createRoomSyncCoordinator() {
                         return { applied: false };
                     }
                 }
-                const value = await task();
+                // Only our own confirmed edits may advance a queued intent past its render.
+                const value = await task(Math.max(renderVersion, target.confirmedWriteVersion));
                 if (!target.isCurrent()) {
                     return { applied: false };
+                }
+                const confirmed = versionOf?.(value);
+                if (confirmed !== undefined) {
+                    target.confirmedWriteVersion = confirmed;
+                    epochOf(target).recordAppliedVersion(confirmed);
                 }
                 return { applied: true, value };
             } catch (error) {

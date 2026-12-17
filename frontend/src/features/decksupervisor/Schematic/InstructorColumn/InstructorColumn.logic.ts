@@ -1,6 +1,7 @@
 import type { Course } from "../types";
 
 export type InstructorColumnProps = {
+    overlaps?: ReadonlySet<Course>;
     column: Course[];
     columnIndex: number;
     instructor: string;

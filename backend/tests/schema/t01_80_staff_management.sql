@@ -22,3 +22,36 @@ select public.add_management_scope(t_support.id('prog3'),t_support.id('cedar'),n
 select t_support.as_user(t_support.uid(3));
 select t_support.eq(public.list_appointments() #>> '{supervisors,0,canRevoke}', 'false','same place programmer can see but cannot revoke');
 rollback;
+
+-- Both kinds of scope expire at the exclusive end of their window.
+begin;
+select t_support.world();
+insert into public.families (name) values ('North');
+insert into t_support.ids select 'north', id from public.families where name = 'North';
+select t_support.as_user(t_support.uid(1));
+insert into t_support.ids values
+  ('old_c', public.add_management_scope(t_support.id('prog2'), t_support.id('maple'), null, now() + interval '1 hour')),
+  ('old_f', public.add_management_scope(t_support.id('prog3'), null, t_support.id('north'), now() + interval '1 hour'));
+select t_support.as_owner();
+update app_private.clock_offset set offset_seconds = 3600;
+select t_support.check(not app_private.manages(t_support.uid(2), t_support.id('swimming'), t_support.id('maple')), 'centre expired');
+select t_support.check(not app_private.manages_family(t_support.uid(3), t_support.id('swimming'), t_support.id('north')), 'family expired');
+select t_support.as_user(t_support.uid(1));
+insert into t_support.ids values
+  ('new_c', public.add_management_scope(t_support.id('prog2'), t_support.id('maple'), null)),
+  ('new_f', public.add_management_scope(t_support.id('prog3'), null, t_support.id('north')));
+select t_support.check(t_support.id('new_c') <> t_support.id('old_c') and t_support.id('new_f') <> t_support.id('old_f'), 'renewals create new scopes');
+select t_support.eq(public.add_management_scope(t_support.id('prog2'), t_support.id('maple'), null), t_support.id('new_c'), 'centre retry is idempotent');
+select t_support.eq(public.add_management_scope(t_support.id('prog3'), null, t_support.id('north')), t_support.id('new_f'), 'family retry is idempotent');
+select t_support.eq((select count(*) from jsonb_array_elements(public.list_appointments()->'programmers') p,
+  jsonb_array_elements(p->'scopes') s where s->>'centreId' = t_support.id('maple')::text and p->>'id' = t_support.id('prog2')::text),
+  1::bigint, 'one renewed centre visible');
+select t_support.eq((select count(*) from jsonb_array_elements(public.list_appointments()->'programmers') p,
+  jsonb_array_elements(p->'scopes') s where s->>'familyId' = t_support.id('north')::text),
+  1::bigint, 'one renewed family visible');
+select t_support.as_owner();
+select t_support.check(app_private.manages(t_support.uid(2), t_support.id('swimming'), t_support.id('maple')), 'centre restored');
+select t_support.check(app_private.manages_family(t_support.uid(3), t_support.id('swimming'), t_support.id('north')), 'family restored');
+select t_support.eq((select count(distinct subject_id) from public.audit_events where action = 'scope_ended'
+  and subject_id in (t_support.id('old_c'), t_support.id('old_f'))), 2::bigint, 'expired scopes audited');
+rollback;

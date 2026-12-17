@@ -27,8 +27,8 @@ import (
 )
 
 type tabletApproval struct {
-	code, recipient string
-	expires         time.Time
+	code, secret, recipient string
+	expires                 time.Time
 }
 type tabletSwimmer struct {
 	SourceID     string `json:"sourceId"`
@@ -179,16 +179,18 @@ func (s *server) startTablet(w http.ResponseWriter, r *http.Request) {
 			delete(s.tabletPending, id)
 		}
 	}
-	if old, exists := s.tabletPending[status.ID]; exists && s.api.Now().Before(old.expires) {
-		fail(w, authz.ErrInvalid)
-		return
+	if old := s.tabletPending[status.ID]; old.code != "" {
+		if _, live := s.tablet.Status(old.code, old.secret); live {
+			fail(w, authz.ErrInvalid)
+			return
+		}
 	}
 	code, secret, expires, e := s.tablet.Issue(env)
 	if e != nil {
 		fail(w, authz.ErrUnavailable)
 		return
 	}
-	s.tabletPending[status.ID] = tabletApproval{code, recipient, expires}
+	s.tabletPending[status.ID] = tabletApproval{code, secret, recipient, expires}
 	okJSON := map[string]any{"code": code, "expires_at": expires, "server_path": "/api/tablet/" + secret}
 	okResponse(w, 201, okJSON)
 }
@@ -202,14 +204,19 @@ func (s *server) tabletStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.tabletMu.Lock()
+	defer s.tabletMu.Unlock()
 	a, found := s.tabletPending[status.ID]
-	s.tabletMu.Unlock()
 	if !found || a.recipient != recipient || !s.api.Now().Before(a.expires) {
 		fail(w, authz.ErrNotFound)
 		return
 	}
-	id, pending := s.tablet.Pending(a.code)
-	ok(w, 200, map[string]any{"pending": pending, "attempt_id": id})
+	id, live := s.tablet.Status(a.code, a.secret)
+	if !live {
+		delete(s.tabletPending, status.ID)
+		fail(w, authz.ErrNotFound)
+		return
+	}
+	ok(w, 200, map[string]any{"pending": id != "", "attempt_id": id})
 }
 func (s *server) confirmTablet(w http.ResponseWriter, r *http.Request) {
 	recipient, status, good := s.tabletParty(w, r)
@@ -223,18 +230,33 @@ func (s *server) confirmTablet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.tabletMu.Lock()
+	defer s.tabletMu.Unlock()
 	a, found := s.tabletPending[status.ID]
-	s.tabletMu.Unlock()
 	if !found || a.recipient != recipient || !s.api.Now().Before(a.expires) || s.tablet.Approve(a.code, input.Attempt) != nil {
 		fail(w, authz.ErrNotFound)
 		return
 	}
-	s.tabletMu.Lock()
 	delete(s.tabletPending, status.ID)
-	s.tabletMu.Unlock()
 	noContent(w)
 }
 func (s *server) redeemTablet(w http.ResponseWriter, r *http.Request) {
+	s.redeemTabletWithin(w, r, 20*time.Second)
+}
+
+// The random URL secret identifies an issuance even if a six-digit code is reused.
+func (s *server) cancelTabletAttempt(code, secret, attempt string) {
+	s.tabletMu.Lock()
+	defer s.tabletMu.Unlock()
+	s.tablet.Cancel(code, attempt)
+	for id, approval := range s.tabletPending {
+		if approval.code == code && approval.secret == secret {
+			delete(s.tabletPending, id)
+			break
+		}
+	}
+}
+
+func (s *server) redeemTabletWithin(w http.ResponseWriter, r *http.Request, wait time.Duration) {
 	w.Header().Set("Cache-Control", "no-store")
 	var input struct {
 		Code string `json:"code"`
@@ -246,7 +268,8 @@ func (s *server) redeemTablet(w http.ResponseWriter, r *http.Request) {
 	if e != nil {
 		ip = r.RemoteAddr
 	}
-	attempt, ch, e := s.tablet.Begin(input.Code, routeparams.Param(r, "secret"), ip)
+	secret := routeparams.Param(r, "secret")
+	attempt, ch, e := s.tablet.Begin(input.Code, secret, ip)
 	if e != nil {
 		if e == tabletrendezvous.ErrLimited {
 			http.Error(w, "Too many attempts", 429)
@@ -255,8 +278,8 @@ func (s *server) redeemTablet(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	defer s.tablet.Cancel(input.Code, attempt)
-	timer := time.NewTimer(20 * time.Second)
+	defer s.cancelTabletAttempt(input.Code, secret, attempt)
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	var raw []byte
 	select {

@@ -173,7 +173,7 @@ select t_support.check(t_res.audit_ok('instructor_changed','A1'),'t05_auditrev u
 rollback to savepoint s_a1;
 savepoint s_a2;
 select t_res.act('2');
-select public.replace_classes(t_res.sid(), t_res.classes_json(array['A']));
+select public.replace_classes(t_res.sid(), t_res.classes_json(array['A']), t_sched.rev(t_res.sid()));
 select t_res.act('postgres');
 select t_support.check(t_res.audit_ok('class_changed','A1'),'t05_auditrev removing the class writes the audit row (class_changed)');
 rollback to savepoint s_a2;

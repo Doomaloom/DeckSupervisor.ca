@@ -429,7 +429,7 @@ psql(`${asSupervisor}
     select public.link_session_instructor('${sessionId}', '${linked}', '${instructorId}');
     select id from public.replace_classes('${sessionId}', '[
         {"code":"QA101","level":"Swimmer 1","session_instructor_id":"${linked}","start_time":"10:00","end_time":"10:30"},
-        {"code":"QA102","level":"Swimmer 2","session_instructor_id":"${other}","start_time":"10:00","end_time":"10:30"}]');
+        {"code":"QA102","level":"Swimmer 2","session_instructor_id":"${other}","start_time":"10:00","end_time":"10:30"}]', 2);
     commit;
 `);
 const classesPath = `/api/instructor/sessions/${sessionId}/classes`;

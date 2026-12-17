@@ -140,6 +140,10 @@ fi
 [ -d "$migrations_dir" ] || die "no migrations directory: $migrations_dir"
 declare -a files=() versions=() names=() sums=()
 declare -A seen=()
+# Finish each producer before parsing so a partial result can never become a plan.
+tmp_ledger=$(mktemp "${TMPDIR:-/tmp}/db-build-ledger.XXXXXX")
+find "$migrations_dir" -maxdepth 1 -type f -name '*.sql' | LC_ALL=C sort >"$tmp_ledger" \
+  || die "could not discover migration files"
 while IFS= read -r path; do
   base=$(basename "$path")
   [[ "$base" =~ ^([0-9]{4})_([a-z0-9_]+)\.sql$ ]] || die "bad migration file name: $base (want NNNN_snake_name.sql)"
@@ -148,16 +152,18 @@ while IFS= read -r path; do
   seen[$v]="$base"
   files+=("$path"); versions+=("$v"); names+=("$n")
   sums+=("$(sha256sum "$path" | cut -d' ' -f1)")
-done < <(find "$migrations_dir" -maxdepth 1 -type f -name '*.sql' | LC_ALL=C sort)
+done <"$tmp_ledger"
 
 # ---- database state --------------------------------------------------------------------------
 ledger_exists=$(run_psql -At -c "select to_regclass('app_private.schema_migrations') is not null")
 declare -A applied_sum=()
 max_applied=""
 if [ "$ledger_exists" = "t" ]; then
+  run_psql -At -c "select version, checksum from app_private.schema_migrations order by version" >"$tmp_ledger" \
+    || die "could not read migration ledger"
   while IFS='|' read -r v s; do
     applied_sum[$v]="$s"; max_applied="$v"
-  done < <(run_psql -At -c "select version, checksum from app_private.schema_migrations order by version")
+  done <"$tmp_ledger"
 else
   nonempty=$(run_psql -At -c "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','app_private') and c.relkind in ('r','p','v','m','f','S')")
   [ "$nonempty" = "0" ] || die "database '$dbname' has objects in public/app_private but no migration ledger; refusing to build into a non-empty database"
@@ -191,15 +197,15 @@ fi
 
 # ---- apply -----------------------------------------------------------------------------------
 if [ "$ledger_exists" != "t" ]; then
+  bootstrap_args=()
   if [ "$with_auth_stub" -eq 1 ]; then
     [ -f "$auth_stub" ] || die "auth stub not found: $auth_stub"
     has_auth=$(run_psql -At -c "select to_regnamespace('auth') is not null")
     [ "$has_auth" = "f" ] || die "schema auth already exists; --with-auth-stub is for empty local databases only"
-    run_psql -1 -f "$auth_stub"
-    printf 'applied auth stub\n'
+    bootstrap_args=(-f "$auth_stub")
   fi
   # The ledger lives where the contract puts it; migration 0001 completes its constraints.
-  run_psql -1 -c "
+  run_psql -1 "${bootstrap_args[@]}" -c "
     create schema app_private;
     create table app_private.schema_migrations (
       version text primary key check (version ~ '^[0-9]{4}\$'),
@@ -207,11 +213,11 @@ if [ "$ledger_exists" != "t" ]; then
       checksum text not null check (checksum ~ '^[0-9a-f]{64}\$'),
       applied_at timestamptz not null default now()
     );"
+  if [ "$with_auth_stub" -eq 1 ]; then printf 'applied auth stub\n'; fi
 elif [ "$with_auth_stub" -eq 1 ]; then
   printf 'ledger exists; auth stub not applied again\n'
 fi
 
-tmp_ledger=$(mktemp "${TMPDIR:-/tmp}/db-build-ledger.XXXXXX")
 tmp_lock=$(mktemp "${TMPDIR:-/tmp}/db-build-lock.XXXXXX")
 count=0
 for i in "${plan[@]+"${plan[@]}"}"; do

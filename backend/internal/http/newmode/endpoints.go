@@ -15,6 +15,7 @@ import (
 	"github.com/gorilla/mux"
 
 	"cob-aquatics/internal/authz"
+	"cob-aquatics/internal/http/guard"
 	"cob-aquatics/internal/http/handlers"
 	"cob-aquatics/internal/http/routeparams"
 	authsvc "cob-aquatics/internal/services/auth"
@@ -22,6 +23,7 @@ import (
 )
 
 type server struct {
+	guard         *guard.Guard
 	api           *handlers.API
 	lookups       *limiter
 	tablet        *tabletrendezvous.Store

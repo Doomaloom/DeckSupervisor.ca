@@ -46,6 +46,17 @@ end $$;
 create function t_sched.rev(p_session uuid) returns integer language sql security definer set search_path = pg_catalog as
 $$ select revision from public.sessions where id = p_session $$;
 
+-- Upgrade tests also build this fixture at 0150, before the revision argument exists.
+create function t_sched.seed_classes(p_session uuid, p_classes jsonb) returns setof public.classes
+language plpgsql as $$
+begin
+  if to_regprocedure('public.replace_classes(uuid,jsonb,integer)') is null then
+    return query select * from public.replace_classes(p_session, p_classes);
+  else
+    return query select * from public.replace_classes(p_session, p_classes, t_sched.rev(p_session));
+  end if;
+end $$;
+
 create function t_sched.world() returns void language plpgsql as $$
 declare
   v_sw constant uuid := '00000000-0000-0000-0000-000000005001';
@@ -95,7 +106,7 @@ begin
   insert into t_support.ids select 'si_dana', id from public.session_instructors where session_id = v_s1 and display_name = 'Dana';
   perform public.link_session_instructor(v_s1, t_support.id('si_jo'), t_support.uid(5));
   perform public.link_session_instructor(v_s1, t_support.id('si_dana'), t_support.uid(10));
-  perform public.replace_classes(v_s1, jsonb_build_array(
+  perform t_sched.seed_classes(v_s1, jsonb_build_array(
     jsonb_build_object('code', 'A', 'level', 'Swimmer 1', 'pool_id', t_support.id('pool_cedar'), 'session_instructor_id', t_support.id('si_jo'), 'start_time', '10:00', 'end_time', '10:30'),
     jsonb_build_object('code', 'B', 'level', 'Swimmer 1', 'pool_id', t_support.id('pool_cedar'), 'session_instructor_id', t_support.id('si_jo'), 'start_time', '10:30', 'end_time', '11:00'),
     jsonb_build_object('code', 'C', 'level', 'Swimmer 2', 'pool_id', t_support.id('pool_cedar'), 'session_instructor_id', t_support.id('si_dana'), 'start_time', '10:00', 'end_time', '10:30')));
@@ -112,7 +123,7 @@ begin
   perform public.replace_session_instructors(v_s3, '[{"display_name":"Kim","position":0}]', t_sched.rev(v_s3));
   insert into t_support.ids select 'si_kim', id from public.session_instructors where session_id = v_s3 and display_name = 'Kim';
   perform public.link_session_instructor(v_s3, t_support.id('si_kim'), t_support.uid(15));
-  perform public.replace_classes(v_s3, jsonb_build_array(
+  perform t_sched.seed_classes(v_s3, jsonb_build_array(
     jsonb_build_object('code', 'X', 'level', 'Swimmer 3', 'session_instructor_id', t_support.id('si_kim'), 'start_time', '10:00', 'end_time', '10:30')));
   insert into t_support.ids select 'cX', id from public.classes where session_id = v_s3 and code = 'X';
 
@@ -123,7 +134,7 @@ begin
   insert into t_support.ids values ('S2', v_s2);
   perform public.replace_session_instructors(v_s2, '[{"display_name":"Pat","position":0}]', t_sched.rev(v_s2));
   insert into t_support.ids select 'si_pat', id from public.session_instructors where session_id = v_s2;
-  perform public.replace_classes(v_s2, jsonb_build_array(
+  perform t_sched.seed_classes(v_s2, jsonb_build_array(
     jsonb_build_object('code', 'L1', 'level', 'Swimmer 1', 'pool_id', t_support.id('pool_lake'), 'session_instructor_id', t_support.id('si_pat'), 'start_time', '10:00', 'end_time', '10:30')));
   insert into t_support.ids select 'cL1', id from public.classes where session_id = v_s2;
 
@@ -167,7 +178,7 @@ begin
   perform public.replace_session_instructors(v_s, '[{"display_name":"Solo"}]', t_sched.rev(v_s));
   select id into v_si from public.session_instructors where session_id = v_s;
   perform public.link_session_instructor(v_s, v_si, t_support.uid(p_instructor));
-  perform public.replace_classes(v_s, jsonb_build_array(jsonb_build_object('code', 'Z', 'level', 'L', 'session_instructor_id', v_si,
+  perform t_sched.seed_classes(v_s, jsonb_build_array(jsonb_build_object('code', 'Z', 'level', 'L', 'session_instructor_id', v_si,
     'start_time', p_class_start::text, 'end_time', p_class_end::text)));
   perform public.materialise_shifts(v_s, array[p_date]);
   perform t_support.as_owner();
@@ -219,7 +230,7 @@ begin
     'season', 'Winter', 'year', 2040, 'start_date', '2040-01-01', 'end_date', '2040-03-31', 'weekday', 6,
     'start_time', '09:00', 'end_time', '12:00'));
   select id into v_si from public.replace_session_instructors(v_s, jsonb_build_array(jsonb_build_object('display_name', 'Zed ' || p_code)), t_sched.rev(v_s)) limit 1;
-  select id into v_cls from public.replace_classes(v_s, jsonb_build_array(jsonb_build_object('code', p_code, 'level', 'L',
+  select id into v_cls from t_sched.seed_classes(v_s, jsonb_build_array(jsonb_build_object('code', p_code, 'level', 'L',
     'session_instructor_id', v_si, 'start_time', '10:00', 'end_time', '10:30'))) limit 1;
   perform public.materialise_shifts(v_s, array['2040-01-07'::date]);
   perform t_support.as_owner();

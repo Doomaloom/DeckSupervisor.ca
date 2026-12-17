@@ -120,11 +120,18 @@ export default function SwimmingDashboard({
     const [supervisorData, setSupervisorData] = useState<SupervisorState>();
     const [supervisorError, setSupervisorError] = useState("");
     const [supervisorTick, setSupervisorTick] = useState(0);
-    const sessionAccessTime = useSessionAccessTime(supervisorData?.sessions);
 
-    const [instructorSessions, setInstructorSessions] = useState<InstructorSession[]>();
+    const [assignments, setAssignments] = useState<InstructorSession[]>();
     const [instructorError, setInstructorError] = useState("");
     const [instructorTick, setInstructorTick] = useState(0);
+
+    const sessionAccessTime = useSessionAccessTime([
+        ...(supervisorData?.sessions ?? []),
+        ...(assignments ?? []),
+    ]);
+    const instructorSessions = assignments?.filter(
+        (session) => !session.windowEnd || sessionAccessTime < Date.parse(session.windowEnd),
+    );
 
     useEffect(() => {
         if (!isSupervisor) {
@@ -154,17 +161,17 @@ export default function SwimmingDashboard({
 
     useEffect(() => {
         if (!isInstructor) {
-            setInstructorSessions([]);
+            setAssignments([]);
             setInstructorError("");
             return;
         }
         let active = true;
-        setInstructorSessions(undefined);
+        setAssignments(undefined);
         setInstructorError("");
         fetchInstructorSessions()
             .then((data) => {
                 if (!active) return;
-                setInstructorSessions(data.sessions ?? []);
+                setAssignments(data.sessions ?? []);
             })
             .catch(() => {
                 if (active) setInstructorError("Could not load your sessions.");
@@ -173,6 +180,28 @@ export default function SwimmingDashboard({
             active = false;
         };
     }, [isInstructor, userId, instructorTick]);
+
+    const staffLink = canManageStaff(capabilities) && (
+        <Link
+            to="/staff"
+            className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
+        >
+            Staff Management
+        </Link>
+    );
+    if (!isSupervisor && !isInstructor) {
+        return (
+            <PageShell maxWidth="5xl" id="swimming-dashboard" data-component="swimming-dashboard">
+                <h2 className="text-2xl font-semibold text-secondary">Account Dashboard</h2>
+                <div className="flex flex-wrap items-center gap-3">
+                    <Link to="/account" className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent">
+                        My Account
+                    </Link>
+                    {staffLink}
+                </div>
+            </PageShell>
+        );
+    }
 
     if (!isSupervisor) {
         return (
@@ -219,16 +248,20 @@ export default function SwimmingDashboard({
                         Swimming Dashboard
                     </h2>
                     <p className="text-sm text-secondary/75">
-                        Manage your accessible Swimming sessions or switch workspaces.
+                        {isInstructor
+                            ? "Manage your accessible Swimming sessions or switch workspaces."
+                            : "Manage your accessible Swimming sessions."}
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                    <Link
-                        to="/instructor"
-                        className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
-                    >
-                        Switch to Instructor workspace
-                    </Link>
+                    {isInstructor && (
+                        <Link
+                            to="/instructor"
+                            className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
+                        >
+                            Switch to Instructor workspace
+                        </Link>
+                    )}
                     <Link
                         to="/manage-sessions"
                         className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
@@ -241,14 +274,7 @@ export default function SwimmingDashboard({
                     >
                         New Session
                     </Link>
-                    {canManageStaff(capabilities) && (
-                        <Link
-                            to="/staff"
-                            className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
-                        >
-                            Staff Management
-                        </Link>
-                    )}
+                    {staffLink}
                 </div>
             </header>
 

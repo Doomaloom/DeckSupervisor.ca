@@ -76,3 +76,17 @@ it("shows a phone bar with the page name and a toggling menu", () => {
         "false",
     );
 });
+
+it.each(["/instructor/coverage/", "/INSTRUCTOR/", "/Instructor/Activity-Library/"])(
+    "shows %s without a selected session",
+    (path) => {
+        customRender(
+            <MemoryRouter initialEntries={[path]}>
+                <InstructorLayout><p>Independent page</p></InstructorLayout>
+            </MemoryRouter>,
+            { store: readyStore() },
+        );
+        expect(screen.getByText("Independent page")).toBeVisible();
+        expect(screen.queryByText("Choose a session")).toBeNull();
+    },
+);

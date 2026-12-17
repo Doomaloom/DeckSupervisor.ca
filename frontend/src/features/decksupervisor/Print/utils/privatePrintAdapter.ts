@@ -10,7 +10,7 @@ export function privatePrintStudents(students: PrivateStudent[], classes: Swimmi
         id: s.id, class_id: s.class_id, enrolment_id: s.enrolment_id,
         service_name: byId.get(s.class_id!)!.level, code: byId.get(s.class_id!)!.code, day: s.day, time: `${byId.get(s.class_id!)!.start_time.slice(0, 5)} - ${byId.get(s.class_id!)!.end_time.slice(0, 5)}`,
         location: s.location, schedule: s.schedule, name: s.name, phone: includeContact ? s.phone : '', age: s.age,
-        instructor: names.get(s.class_id!) ?? '', level: s.level, waitlist: s.waitlist,
+        instructor: names.get(s.class_id!) ?? '', level: s.level, class_level: s.class_level, registered_level: s.registered_level, waitlist: s.waitlist,
     }));
 }
 

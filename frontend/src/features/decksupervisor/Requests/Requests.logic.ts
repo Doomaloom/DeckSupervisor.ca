@@ -9,6 +9,7 @@ import {
     deleteRequestAssignment,
     fetchCsvAnalyze,
     requestAssignmentsV2Api,
+    type MatchedSessionSummary,
     type RequestAssignmentV2,
     sessionMatchApi,
     updateRequestAssignment,
@@ -71,6 +72,21 @@ function mapAssignmentV2(
     };
 }
 
+function indexCentres(sessions: MatchedSessionSummary[]) {
+    const names = new Map<string, string>();
+    const ids = new Map<string, string | null>();
+    for (const session of sessions) {
+        const id = session.centre_id;
+        const name = session.centre_name?.trim();
+        if (!id || !name || session.archived_at) continue;
+        names.set(id, name);
+        const key = name.toLowerCase();
+        // Retain ambiguity even if another session repeats one of the names.
+        ids.set(key, ids.has(key) && ids.get(key) !== id ? null : id);
+    }
+    return { names, ids };
+}
+
 export function useRequestsLogic() {
     const auth = useOptionalAuth();
     const capabilities = auth?.capabilities;
@@ -81,17 +97,16 @@ export function useRequestsLogic() {
     const canEditAssignments = useNewSchema
         ? managesSwimming(capabilities)
         : true;
-    const scopedCentreIds = useMemo(() => {
-        if (!capabilities) return [] as string[];
+    const centreFilter = useMemo(() => {
         const ids = new Set<string>();
-        for (const role of capabilities.roles ?? []) {
-            if (role?.programId === SWIMMING || role?.role === "central_admin") {
-                for (const scope of role.scopes ?? []) {
-                    if (scope?.centreId) ids.add(scope.centreId);
-                }
+        for (const role of capabilities?.roles ?? []) {
+            if (role?.programId !== SWIMMING || role.role !== "programmer") continue;
+            for (const scope of role.scopes ?? []) {
+                if (scope?.familyId) return undefined;
+                if (scope?.centreId) ids.add(scope.centreId);
             }
         }
-        return Array.from(ids);
+        return ids.size === 1 ? [...ids][0] : undefined;
     }, [capabilities]);
 
     const scopeOf = useSessionLoaderScope();
@@ -112,12 +127,8 @@ export function useRequestsLogic() {
     const [assignmentDraft, setAssignmentDraft] = useState<AssignmentDraft>(
         emptyAssignmentDraft,
     );
-    const [centreNameById, setCentreNameById] = useState<Map<string, string>>(
-        () => new Map(),
-    );
-    const [centreIdByLocation, setCentreIdByLocation] = useState<
-        Map<string, string>
-    >(() => new Map());
+    const [centres, setCentres] = useState(() => indexCentres([]));
+    const centreNameById = centres.names;
     const [error, setError] = useState("");
     const [status, setStatus] = useState("");
     const [isLoading, setIsLoading] = useState(false);
@@ -150,14 +161,13 @@ export function useRequestsLogic() {
     useEffect(() => {
         let active = true;
         setAssignments([]);
+        setCentres(indexCentres([]));
         setError("");
         setAssignmentSaving(false);
         const loadAssignments = async () => {
             setAssignmentsLoading(true);
             try {
                 if (useNewSchema) {
-                    const centreFilter =
-                        scopedCentreIds.length === 1 ? scopedCentreIds[0] : undefined;
                     const [assignRes, matchRes] = await Promise.all([
                         requestAssignmentsV2Api.list({
                             programId: SWIMMING,
@@ -168,23 +178,12 @@ export function useRequestsLogic() {
                             .catch(() => ({ sessions: [] })),
                     ]);
                     if (!active) return;
-                    const nameById = new Map<string, string>();
-                    const idByLoc = new Map<string, string>();
-                    for (const sess of matchRes.sessions ?? []) {
-                        if (sess.centre_id && sess.centre_name) {
-                            nameById.set(sess.centre_id, sess.centre_name);
-                            idByLoc.set(
-                                sess.centre_name.trim().toLowerCase(),
-                                sess.centre_id,
-                            );
-                        }
-                    }
-                    setCentreNameById(nameById);
-                    setCentreIdByLocation(idByLoc);
+                    const available = indexCentres(matchRes.sessions ?? []);
+                    setCentres(available);
                     setAssignments(
                         sortAssignments(
                             (assignRes.assignments ?? []).map((row) =>
-                                mapAssignmentV2(row, nameById),
+                                mapAssignmentV2(row, available.names),
                             ),
                         ),
                     );
@@ -224,7 +223,7 @@ export function useRequestsLogic() {
         return () => {
             active = false;
         };
-    }, [generation, scopeOf, scopedCentreIds, useNewSchema]);
+    }, [generation, scopeOf, centreFilter, capabilities, useNewSchema]);
 
     const availableDays = useMemo(
         () => analysis?.days.map((entry) => entry.day) ?? [],
@@ -336,43 +335,14 @@ export function useRequestsLogic() {
         try {
             if (useNewSchema) {
                 const parsed = parseRosterCsvLocal(await file.text());
-                const centreFilter =
-                    scopedCentreIds.length === 1 ? scopedCentreIds[0] : undefined;
+                if (generation !== privateGeneration.current) return;
                 const matchRes = await sessionMatchApi
                     .match({ programId: SWIMMING, centreId: centreFilter })
                     .catch(() => ({ sessions: [] }));
-                const matchedCandidates = matchLocalCsvToSessions(
-                    parsed.candidates,
-                    matchRes.sessions ?? [],
-                );
-
-                const nextNameById = new Map(centreNameById);
-                const nextIdByLoc = new Map(centreIdByLocation);
-                for (const s of matchRes.sessions ?? []) {
-                    if (s.centre_id && s.centre_name) {
-                        nextNameById.set(s.centre_id, s.centre_name);
-                        nextIdByLoc.set(
-                            s.centre_name.trim().toLowerCase(),
-                            s.centre_id,
-                        );
-                    }
-                }
-                for (const candidate of matchedCandidates) {
-                    const matchedId = candidate.matchedSession?.id;
-                    const s = (matchRes.sessions ?? []).find(
-                        (item) => item.id === matchedId,
-                    );
-                    if (s?.centre_id && candidate.location.trim()) {
-                        nextIdByLoc.set(
-                            candidate.location.trim().toLowerCase(),
-                            s.centre_id,
-                        );
-                    }
-                }
-                setCentreNameById(nextNameById);
-                setCentreIdByLocation(nextIdByLoc);
-
                 if (generation !== privateGeneration.current) return;
+                // Validate schedule and class conflicts, but never use partial facility matches as write destinations.
+                matchLocalCsvToSessions(parsed.candidates, matchRes.sessions ?? []);
+                setCentres(indexCentres(matchRes.sessions ?? []));
                 setRosterFile({
                     file,
                     classes: parsed.rosters,
@@ -537,20 +507,8 @@ export function useRequestsLogic() {
         setAssignmentDraft(emptyAssignmentDraft);
     };
 
-    const resolveCentreId = (locationValue: string): string => {
-        const trimmed = locationValue.trim();
-        if (
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-                trimmed,
-            )
-        ) {
-            return trimmed;
-        }
-        const byLoc = centreIdByLocation.get(trimmed.toLowerCase());
-        if (byLoc) return byLoc;
-        if (scopedCentreIds.length === 1) return scopedCentreIds[0];
-        return trimmed;
-    };
+    const resolveCentreId = (location: string) =>
+        centres.ids.get(location.trim().toLowerCase());
 
     const handleSaveAssignment = async (
         event: React.FormEvent<HTMLFormElement>,
@@ -579,19 +537,22 @@ export function useRequestsLogic() {
         try {
             let nextAssignment: RequestAssignment;
             if (useNewSchema) {
-                const response = assignmentDraft.id
-                    ? await requestAssignmentsV2Api.update(assignmentDraft.id, {
-                        event_id: eventId,
-                        term,
-                        instructor_label: instructor,
-                    })
-                    : await requestAssignmentsV2Api.create({
+                const fields = { event_id: eventId, term, instructor_label: instructor };
+                let response;
+                if (assignmentDraft.id) {
+                    response = await requestAssignmentsV2Api.update(assignmentDraft.id, fields);
+                } else {
+                    const centreId = resolveCentreId(location);
+                    if (!centreId) {
+                        setError("Enter a unique centre name from the available swimming sessions.");
+                        return;
+                    }
+                    response = await requestAssignmentsV2Api.create({
                         program_id: SWIMMING,
-                        centre_id: resolveCentreId(location),
-                        event_id: eventId,
-                        term,
-                        instructor_label: instructor,
+                        centre_id: centreId,
+                        ...fields,
                     });
+                }
                 if (startedGeneration !== generationRef.current) {
                     return;
                 }
@@ -718,6 +679,7 @@ export function useRequestsLogic() {
 
         const created: RequestAssignment[] = [];
         const failures: string[] = [];
+        const skipped: string[] = [];
 
         for (const candidate of autoAssignmentCandidates) {
             if (startedGeneration !== generationRef.current) {
@@ -726,9 +688,14 @@ export function useRequestsLogic() {
             }
             try {
                 if (useNewSchema) {
+                    const centreId = resolveCentreId(candidate.location);
+                    if (!centreId) {
+                        skipped.push(`${candidate.eventId} (${candidate.location})`);
+                        continue;
+                    }
                     const response = await requestAssignmentsV2Api.create({
                         program_id: SWIMMING,
-                        centre_id: resolveCentreId(candidate.location),
+                        centre_id: centreId,
                         event_id: candidate.eventId,
                         term: candidate.term,
                         instructor_label: candidate.instructor,
@@ -760,12 +727,10 @@ export function useRequestsLogic() {
             );
         }
 
-        if (failures.length > 0) {
-            setError(
-                `Failed to save ${failures.length} assignment${failures.length === 1 ? "" : "s"
-                }: ${failures.join(", ")}`,
-            );
-        }
+        const issues = [];
+        if (skipped.length) issues.push(`Skipped assignments without a unique centre match — ${skipped.join(", ")}.`);
+        if (failures.length) issues.push(`Failed to save ${failures.length} assignment${failures.length === 1 ? "" : "s"}: ${failures.join(", ")}`);
+        setError(issues.join(" "));
 
         setStatus(
             failures.length > 0
@@ -781,6 +746,7 @@ export function useRequestsLogic() {
         view: "ready" as const,
         useNewSchema,
         canEditAssignments,
+        centreNames: [...centreNameById.values()].filter(name => resolveCentreId(name)),
         activeTab,
         setActiveTab,
         handleAnalyze,

@@ -130,13 +130,16 @@ func (s *Store) Begin(code, secret, client string) (string, <-chan []byte, error
 	return e.attempt, e.delivery, nil
 }
 
-// Pending must only be exposed after the named recipient is authenticated.
-func (s *Store) Pending(code string) (string, bool) {
+// Status reports whether this exact issuance exists. An empty attempt means idle.
+func (s *Store) Status(code, secret string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.purge(s.now())
 	e, ok := s.entries[code]
-	return e.attempt, ok && e.attempt != ""
+	if !ok || e.secret != secret {
+		return "", false
+	}
+	return e.attempt, true
 }
 
 // Approve requires a live exact attempt. Callers must recheck the parties' scope.

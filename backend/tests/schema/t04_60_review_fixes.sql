@@ -135,7 +135,7 @@ select t_support.as_user(t_support.uid(7));
 create temp table t_pm as select * from t_content.reg(t_support.id('cPM'), array[t_content.key(60)]);
 grant all on t_pm to public;
 select public.set_class_level(t_support.id('cPM'), 'Swimmer 1');
-select count(*) from public.replace_classes(t_support.id('SPM'), '[]');
+select count(*) from public.replace_classes(t_support.id('SPM'), '[]', t_sched.rev(t_support.id('SPM')));
 select t_support.denies($$select * from t_content.reg(t_support.id('cPM'), array[t_content.key(61)])$$, '55000', 't04_inactive register_enrolments refuses a dropped class', 'not active');
 select t_support.denies($$select public.set_class_level(t_support.id('cPM'), 'Swimmer 2')$$, '55000', 't04_inactive set_class_level refuses a dropped class', 'not active');
 select t_support.denies($$select public.set_enrolment_level(t_support.id('cPM'), (select enrolment_id from t_pm), 'Swimmer 2')$$, '55000', 't04_inactive set_enrolment_level refuses a dropped class', 'not active');

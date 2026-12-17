@@ -60,6 +60,10 @@ export function workoutText(workout: Workout) {
         `Total distance: ${workoutDistance(workout)} m`,
     ].join("\n\n");
 }
+export function exceedsActivityLimit(text: string) {
+    return new TextEncoder().encode(text).length > 10000;
+}
+
 export function workoutError(workout: Workout) {
     if (!workout.title.trim() || workout.title.length > 200) {
         return "Enter a workout title of up to 200 characters.";
@@ -99,7 +103,7 @@ export function workoutError(workout: Workout) {
             ) return "Timing must be between 1 and 3,600 whole seconds.";
         }
     }
-    if (new TextEncoder().encode(workoutText(workout)).length > 10000) {
+    if (exceedsActivityLimit(workoutText(workout))) {
         return "Shorten the workout to fit the lesson plan’s 10,000-byte activity limit.";
     }
     return "";

@@ -121,21 +121,7 @@ func (g *Guard) serve(next http.Handler, w http.ResponseWriter, r *http.Request,
 		// These replace or end a session; stale cookies must not block them.
 	default:
 		if hasCookie(r, AccessCookie, RefreshCookie) {
-			c, err := r.Cookie(SessionCookie)
-			var env envelope
-			if err == nil {
-				env, err = g.open(c.Value)
-			}
-			if err == nil {
-				err = g.check(env, g.now())
-			}
-			if err == nil {
-				if at, e := r.Cookie(AccessCookie); e == nil && env.PS != "" {
-					if sid := providerSessionID(at.Value); sid != env.PS {
-						err = errEnvelope
-					}
-				}
-			}
+			env, err := g.requestEnvelope(r)
 			if err != nil {
 				gw.expire()
 				return
@@ -144,6 +130,34 @@ func (g *Guard) serve(next http.Handler, w http.ResponseWriter, r *http.Request,
 		}
 	}
 	next.ServeHTTP(gw, r)
+}
+
+func (g *Guard) requestEnvelope(r *http.Request) (envelope, error) {
+	c, err := r.Cookie(SessionCookie)
+	if err != nil {
+		return envelope{}, err
+	}
+	env, err := g.open(c.Value)
+	if err != nil {
+		return envelope{}, err
+	}
+	if err := g.check(env, g.now()); err != nil {
+		return envelope{}, err
+	}
+	if at, err := r.Cookie(AccessCookie); err == nil && env.PS != "" && providerSessionID(at.Value) != env.PS {
+		return envelope{}, errEnvelope
+	}
+	return env, nil
+}
+
+// ActiveAccess returns an access token only inside a live matching envelope.
+// A reauthentication handler must still verify the token with the provider.
+func (g *Guard) ActiveAccess(r *http.Request) string {
+	if _, err := g.requestEnvelope(r); err != nil {
+		return ""
+	}
+	at, _ := r.Cookie(AccessCookie)
+	return cookieValue(at)
 }
 
 func secure(r *http.Request) bool {

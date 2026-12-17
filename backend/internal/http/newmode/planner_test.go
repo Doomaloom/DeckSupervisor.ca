@@ -25,10 +25,11 @@ const (
 )
 
 type plannerHarness struct {
-	router *mux.Router
-	now    *atomic.Pointer[time.Time]
-	capsMu sync.RWMutex
-	caps   map[string]string
+	userReads, capabilityReads atomic.Int32
+	router                     *mux.Router
+	now                        *atomic.Pointer[time.Time]
+	capsMu                     sync.RWMutex
+	caps                       map[string]string
 }
 
 func (h *plannerHarness) setCap(uid, val string) {
@@ -75,8 +76,10 @@ func mountPlannerServer(t *testing.T) *plannerHarness {
 		}
 		switch r.URL.Path {
 		case "/auth/v1/user":
+			h.userReads.Add(1)
 			_, _ = io.WriteString(w, `{"id":"`+uid+`","email":"user@example.invalid"}`)
 		case "/rest/v1/rpc/my_capabilities":
+			h.capabilityReads.Add(1)
 			_, _ = io.WriteString(w, h.getCap(uid))
 		default:
 			t.Fatalf("unexpected upstream %s", r.URL.Path)
@@ -390,21 +393,30 @@ func TestPlannerJoinGetMutationsConflictAndLifecycle(t *testing.T) {
 		t.Fatalf("instructor details phone = %d, want 403", w.Code)
 	}
 
+	call := func(body, token string) *httptest.ResponseRecorder {
+		t.Helper()
+		beforeUser, beforeCaps := h.userReads.Load(), h.capabilityReads.Load()
+		w := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/call-record", body, token)
+		if users, caps := h.userReads.Load()-beforeUser, h.capabilityReads.Load()-beforeCaps; users != 1 || caps != 1 {
+			t.Fatalf("provider reads user=%d capabilities=%d", users, caps)
+		}
+		return w
+	}
 	// call-record: plain instructor -> 403; programmer with non-empty scopes -> 200 and preserves omitted fields!
-	if w := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/call-record", `{"participantId":"`+created.ParticipantID+`","version":5,"participantRecordId":"swimmer-a1","update":{"status":"called"}}`, "collab"); w.Code != http.StatusForbidden {
+	if w := call(`{"participantId":"`+joined.ParticipantID+`","version":5,"participantRecordId":"swimmer-a1","update":{"status":"called"}}`, "collab"); w.Code != http.StatusForbidden {
 		t.Fatalf("instructor call-record = %d, want 403", w.Code)
 	}
 	h.setCap(plannerCreatorID, `{"accountId":"`+plannerCreatorID+`","emailConfirmed":true,"roles":[{"role":"programmer","programId":"`+httpProgID+`","scopes":[{"centreId":"`+httpCentreID+`"}]}],"designations":[]}`)
-	crw := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/call-record", `{"participantId":"`+joined.ParticipantID+`","version":5,"participantRecordId":"swimmer-a1","update":{"status":"called"}}`, "creator")
+	crw := call(`{"participantId":"`+joined.ParticipantID+`","version":5,"participantRecordId":"swimmer-a1","update":{"status":"called"}}`, "creator")
 	// Creator cannot use collab's participantId -> 403!
 	if crw.Code != http.StatusForbidden {
 		t.Fatalf("creator using collab participantId = %d, want 403", crw.Code)
 	}
-	crw = doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/call-record", `{"participantId":"`+created.ParticipantID+`","version":5,"participantRecordId":"swimmer-a1","update":{"status":"called","classKey":"Mo|09:00|Swimmer1|Cedar"}}`, "creator")
+	crw = call(`{"participantId":"`+created.ParticipantID+`","version":5,"participantRecordId":"swimmer-a1","update":{"status":"called","classKey":"Mo|09:00|Swimmer1|Cedar"}}`, "creator")
 	if crw.Code != http.StatusOK || !strings.Contains(crw.Body.String(), `"version":6`) || !strings.Contains(crw.Body.String(), `"classKey":"Mo|09:00|Swimmer1|Cedar"`) || !strings.Contains(crw.Body.String(), `"hostParticipantId":"`+created.ParticipantID+`"`) {
 		t.Fatalf("programmer call-record = %d %s", crw.Code, crw.Body.String())
 	}
-	crw2 := doPlannerReq(h.router, "POST", "/api/planner-shares/"+created.Code+"/call-record", `{"participantId":"`+created.ParticipantID+`","version":6,"participantRecordId":"swimmer-a1","update":{"notes":"left vm"}}`, "creator")
+	crw2 := call(`{"participantId":"`+created.ParticipantID+`","version":6,"participantRecordId":"swimmer-a1","update":{"notes":"left vm"}}`, "creator")
 	if crw2.Code != http.StatusOK || !strings.Contains(crw2.Body.String(), `"version":7`) || !strings.Contains(crw2.Body.String(), `"status":"called"`) || !strings.Contains(crw2.Body.String(), `"notes":"left vm"`) {
 		t.Fatalf("partial call-record merge = %d %s", crw2.Code, crw2.Body.String())
 	}
@@ -538,5 +550,53 @@ func TestPlannerCurrentAuthorityAndEmptyContactWrites(t *testing.T) {
 	h.setCap(plannerCreatorID, `{"accountId":"`+plannerCreatorID+`","emailConfirmed":true,"roles":[{"role":"instructor","scopes":[]}],"designations":[]}`)
 	if w := doPlannerReq(h.router, "GET", path+"?participantId="+share.ParticipantID+"&sinceVersion=2", "", "creator"); w.Code != http.StatusForbidden {
 		t.Fatalf("revoked poll: %d", w.Code)
+	}
+}
+
+func TestPlannerRoomMetadataAndUUIDRestore(t *testing.T) {
+	h := mountPlannerServer(t)
+	const swimmer = "12345678-abcd-4abc-8abc-123456789abc"
+	h.setCap(plannerCreatorID, `{"accountId":"`+plannerCreatorID+`","emailConfirmed":true,"roles":[],"designations":[{"programId":"`+httpProgID+`"}]}`)
+	h.setCap(plannerCollabID, `{"accountId":"`+plannerCollabID+`","emailConfirmed":true,"roles":[],"designations":[{"programId":"`+httpProgID+`"}]}`)
+	type response struct {
+		Code, ParticipantID string
+		Participants        []plannerDisplayMember
+		ExpiresAt           time.Time
+		Dataset             map[string]any
+		Unchanged           bool
+	}
+	expiry := h.now.Load().Add(24 * time.Hour)
+	read := func(w *httptest.ResponseRecorder, count int, secret string) response {
+		t.Helper()
+		var r response
+		raw := w.Body.String()
+		if w.Code >= 300 || json.Unmarshal(w.Body.Bytes(), &r) != nil || !r.ExpiresAt.Equal(expiry) || len(r.Participants) != count || !r.Participants[0].IsHost || strings.Contains(raw, plannerCreatorID) || strings.Contains(raw, plannerCollabID) || (secret != "" && strings.Contains(raw, secret)) {
+			t.Fatalf("room snapshot %d %s", w.Code, raw)
+		}
+		return r
+	}
+	dataset := strings.ReplaceAll(cleanPlannerDatasetJSON(), "swimmer-a1", swimmer)
+	created := read(doPlannerReq(h.router, "POST", "/api/planner-shares", `{"dataset":`+dataset+`,"allowedAccountIds":["`+plannerCollabID+`"]}`, "creator"), 1, "")
+	late := expiry.Add(-time.Hour)
+	h.now.Store(&late)
+	base := "/api/planner-shares/" + created.Code
+	joined := read(doPlannerReq(h.router, "POST", base+"/join", `{"displayName":"Guest"}`, "collab"), 2, created.ParticipantID)
+	poll := func(count int) {
+		r := read(doPlannerReq(h.router, "GET", base+"?participantId="+created.ParticipantID+"&sinceVersion=1", "", "creator"), count, joined.ParticipantID)
+		if !r.Unchanged || r.Dataset != nil {
+			t.Fatal("unexpected dataset on unchanged poll")
+		}
+	}
+	poll(2)
+	if joined.Participants[1].DisplayName != "Guest" || joined.Participants[1].IsHost || joined.Participants[1].ID == joined.ParticipantID {
+		t.Fatal("guest metadata")
+	}
+	doPlannerReq(h.router, "POST", base+"/leave", `{"participantId":"`+joined.ParticipantID+`"}`, "collab")
+	poll(1)
+	read(doPlannerReq(h.router, "POST", base+"/call-record", `{"participantId":"`+created.ParticipantID+`","version":1,"participantRecordId":"`+swimmer+`","update":{"notes":"called"}}`, "creator"), 1, "")
+	saved := read(doPlannerReq(h.router, "POST", base+"/save-state", `{"participantId":"`+created.ParticipantID+`","version":2,"callRecords":{"orphan":{"notes":"skip"},"`+swimmer+`":{"notes":"restored"}}}`, "creator"), 1, "")
+	calls := saved.Dataset["callRecords"].(map[string]any)
+	if len(calls) != 1 || calls[swimmer].(map[string]any)["notes"] != "restored" {
+		t.Fatalf("unexpected calls %v", calls)
 	}
 }

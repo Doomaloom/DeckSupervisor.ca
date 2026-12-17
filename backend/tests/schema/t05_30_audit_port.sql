@@ -182,7 +182,16 @@ select t_res.fails($q$select result_admin(t_res.sid(),'resolve','{"id":"00000000
 select t_res.fails($q$select result_admin(t_res.sibling_sid(),'resolve',jsonb_build_object('id',t_res.conflict(200)->>'id','choice','incoming','expectedRevision',2))$q$,'a conflict cannot be resolved through another session the caller supervises','Invalid conflict');
 select t_res.fails($q$select result_admin(t_res.sid(),'purge')$q$,'unknown admin action rejected','Invalid action');
 select t_support.check(t_res.resolve(200,'current',2)='{"resolved":true}' and t_res.rev(t_res.arec(1))=2 and t_res.one(t_res.arec(1))->'payload'->>'status'='absent' and (t_res.conflict(200)->>'resolved')::boolean and t_res.conflict(200)->'operation'=t_res.op(200,1),'choice current keeps the record and retains the reviewed operation');
-select t_support.check(t_res.resolve(200,'incoming',2)='{"resolved":true}' and t_res.rev(t_res.arec(1))=2,'a resolved conflict cannot be re-decided');
+select t_res.act('postgres');
+select id as reviewed_id, resolved_by as reviewer, resolved_at as reviewed_at from result_conflicts
+ where operation->>'operationId'='7a000000-0000-0000-0000-000000000200' \gset
+select t_res.act('2');
+select t_support.check(t_res.resolve(200,'current',2)='{"resolved":true}','retry of current succeeds');
+select t_res.fails($q$select t_res.resolve(200,'incoming',2)$q$,'cannot change current to incoming','Conflict changed; refresh review');
+select t_support.check(t_res.rev(t_res.arec(1))=2,'retries keep revision 2');
+select t_res.act('postgres');
+select t_support.check((select resolution='current' and resolved_by=:'reviewer' and resolved_at=:'reviewed_at' from result_conflicts where id=:'reviewed_id'),'review metadata retained');
+select t_support.check((select count(*)=1 from audit_events where action='result_conflict_resolved' and subject_id=:'reviewed_id'),'one audit event for current');
 select t_res.act('postgres');
 select t_support.check((select resolution='current' and resolved_by=t_support.uid(7) and resolved_at is not null and success is not null from result_conflicts where operation->>'operationId'='7a000000-0000-0000-0000-000000000200'),'review audit (choice, reviewer, time) retained');
 select t_res.act('7');
@@ -194,6 +203,17 @@ select t_res.fails($q$select t_res.resolve(202,'incoming')$q$,'omitting expected
 select t_res.fails($q$select t_res.resolve(202,'current',2)$q$,'even keeping current requires a fresh review','Conflict changed; refresh review');
 select t_support.check(t_res.rev(t_res.arec(1))=3 and not (t_res.conflict(202)->>'resolved')::boolean,'failed reviews change nothing');
 select t_support.check(t_res.resolve(202,'incoming',3)='{"resolved":true}' and t_res.rev(t_res.arec(1))=4 and t_res.one(t_res.arec(1))->>'operationId'='7a000000-0000-0000-0000-000000000202' and t_res.one(t_res.arec(1))->'payload'->>'status'='present','choice incoming becomes the next revision');
+select t_res.act('postgres');
+select id as reviewed_id, resolved_by as reviewer, resolved_at as reviewed_at from result_conflicts
+ where operation->>'operationId'='7a000000-0000-0000-0000-000000000202' \gset
+select t_res.act('2');
+select t_support.check(t_res.resolve(202,'incoming',3)='{"resolved":true}','retry of incoming succeeds');
+select t_res.fails($q$select t_res.resolve(202,'current',3)$q$,'cannot change incoming to current','Conflict changed; refresh review');
+select t_support.check(t_res.rev(t_res.arec(1))=4,'retries keep revision 4');
+select t_res.act('postgres');
+select t_support.check((select resolution='incoming' and resolved_by=:'reviewer' and resolved_at=:'reviewed_at' from result_conflicts where id=:'reviewed_id'),'review metadata retained');
+select t_support.check((select count(*)=1 from audit_events where action='result_conflict_resolved' and subject_id=:'reviewed_id'),'one audit event for incoming');
+select t_res.act('2');
 select t_support.check((select count(*)=4 from jsonb_array_elements(t_res.snap()->'history') h where h->>'recordId'=t_res.arec(1)) and (t_res.conflict(202)->>'resolved')::boolean,'incoming resolution is recorded in history and the conflict is kept');
 select t_res.act('7');
 select t_support.check(t_res.ap(t_res.op(202,1))->>'status'='pending_review' and t_res.rev(t_res.arec(1))=4,'retrying a reviewed operation never re-applies it');
@@ -334,7 +354,7 @@ rollback to savepoint entry_removed;
 
 savepoint class_removed;
 select t_res.act('2');
-select count(*) from public.replace_classes(t_res.sid(), t_res.classes_json(array['A']));
+select count(*) from public.replace_classes(t_res.sid(), t_res.classes_json(array['A']), t_sched.rev(t_res.sid()));
 select t_res.act('service');
 select t_res.refused($q$select t_res.ap(t_res.op(1),'audit-upload-A1')$q$,'inactive class: duplicate receipt denied');
 select t_res.refused($q$select t_res.read('A1')$q$,'inactive class: read denied');
@@ -344,7 +364,7 @@ rollback to savepoint class_removed;
 
 savepoint class_reassigned;
 select t_res.act('2');
-select count(*) from public.replace_classes(t_res.sid(), t_res.classes_json('{}', 'A', t_res.ins(2)));
+select count(*) from public.replace_classes(t_res.sid(), t_res.classes_json('{}', 'A', t_res.ins(2)), t_sched.rev(t_res.sid()));
 select t_res.act('service');
 select t_res.refused($q$select t_res.ap(t_res.op(1),'audit-upload-A1')$q$,'reassigned class: duplicate receipt denied (replaces the old inactive-assignment case)');
 select t_res.refused($q$select t_res.read('A1')$q$,'reassigned class: read denied (replaces the old inactive-assignment case)');

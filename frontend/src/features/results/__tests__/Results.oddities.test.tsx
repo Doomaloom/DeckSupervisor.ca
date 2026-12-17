@@ -55,3 +55,37 @@ it('opens the swimmer progress from an oddity',async()=>{
  await user.click(within(screen.getByRole('dialog',{name:'Report card oddities'})).getByRole('button',{name:/^Open skill progress for /}));
  expect(screen.queryByRole('dialog',{name:'Report card oddities'})).not.toBeInTheDocument();expect(screen.getByText('Skill progress')).toBeVisible();
 });
+it.each([false,true])('replans only unsaved attempts after a partial refusal (reload fails = %s)',async reloadFails=>{
+ const user=userEvent.setup();
+ const saved={schemaVersion:1,records:[attempt,op(1)],history:[],conflicts:[]};
+ mocks.plan.mockImplementation((_o:Oddity,records:typeof saved.records,direction:'tick')=>({
+  direction,possible:true,operations:[op(1),op(2)].filter(x=>!records.some(r=>r.recordId===x.recordId)),changes:[],warnings:[],
+ }));
+ mocks.submit.mockResolvedValueOnce({receipts:[{operationId:'fix-1',status:'accepted'}]})
+  .mockResolvedValueOnce({receipts:[{operationId:'fix-2',status:'rejected',reason:'Invalid attempt'}]});
+ render(<ResultsView session={session} supervisor/>);
+ const review=await screen.findByRole('button',{name:'Review report card oddities (1)'});
+ await user.click(review);
+ const tick=()=>screen.getByRole('button',{name:/^Tick Rhythmic kick everywhere for /});
+ const apply=()=>user.click(screen.getByRole('button',{name:'Apply fix'}));
+ await user.click(tick());
+ if(reloadFails)mocks.results.mockRejectedValueOnce(new Error('Offline'));
+ mocks.results.mockResolvedValue(saved);
+ await apply();
+ const modal=within(screen.getByRole('dialog',{name:'Report card oddities'}));
+ expect(await modal.findByRole('alert')).toHaveTextContent('Invalid attempt');
+ expect(mocks.results).toHaveBeenLastCalledWith(session.id,'class-one');
+ if(reloadFails){
+  expect(tick()).toBeDisabled();
+  await user.click(modal.getByRole('button',{name:'Close report card oddities'}));
+  await user.click(review);
+  expect(tick()).toBeDisabled();
+  await user.click(screen.getByRole('button',{name:'Close report card oddities'}));
+  await user.click(screen.getByRole('button',{name:'Refresh submissions'}));
+  await waitFor(()=>expect(review).toBeEnabled());
+  await user.click(review);
+ }
+ await user.click(tick());
+ await apply();
+ await waitFor(()=>expect(mocks.submit.mock.calls.map(c=>c[1].operationId)).toEqual(['fix-1','fix-2','fix-2']));
+});

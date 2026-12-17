@@ -1,3 +1,4 @@
+import { courseKey } from "../types";
 import { TrashIcon } from "@heroicons/react/24/outline";
 
 import { SCHEDULE_HEADER_HEIGHT, SCHEDULE_SLOT_HEIGHT, SLOT_HEIGHT_REM, SLOT_MINUTES, } from "../../../../shared/schedule/constants";
@@ -104,12 +105,13 @@ function InstructorColumn(props: InstructorColumnProps) {
                     const capacityClass = getCapacityClass(course, capacity);
                     return (
                         <CourseCard
-                            key={course.code}
+                            overlap={props.overlaps?.has(course)}
+                            key={courseKey(course)}
                             course={course}
                             capacity={capacity}
                             capacityClass={capacityClass}
-                            selected={selectedCourseCodes.includes(course.code)}
-                            highlighted={highlightedCourseCodes.includes(course.code)}
+                            selected={selectedCourseCodes.includes(courseKey(course))}
+                            highlighted={highlightedCourseCodes.includes(courseKey(course))}
                             draggable={!readOnly && !course.isLockedToInstructor}
                             onClick={() => onCourseSelect(course, columnIndex)}
                             onDragStart={() =>

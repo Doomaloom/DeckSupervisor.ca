@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { staffApi, type StaffAppointments, type StaffHold } from "../../../lib/serverApi";
 import { Action, field, panel, placeName } from "./Controls";
 
-export function StaffRecords() {
+export function StaffRecords({ refresh }: { refresh: () => void }) {
     const [holds, setHolds] = useState<StaffHold[]>();
     const [failed, setFailed] = useState(false);
     const [staffId, setStaffId] = useState("");
@@ -15,6 +15,7 @@ export function StaffRecords() {
         <Action label="Save staff record" submit={async form => {
             const { staff } = await staffApi.save(field(form, "ref"), field(form, "name"), field(form, "status"));
             setStaffId(staff.id);
+            refresh();
             return "Saved staff ID " + staff.id;
         }}>
             <label>Staff reference<input required name="ref" maxLength={64} /></label>
@@ -35,6 +36,7 @@ export function StaffRecords() {
         </Action>
         <Action label="Retire link" confirm="Retire this staff link and end linked staff access?" submit={async form => {
             await staffApi.retire(field(form, "link"), field(form, "reason"));
+            refresh();
             return "Link retired.";
         }}>
             <label>Link ID<input required name="link" /></label>

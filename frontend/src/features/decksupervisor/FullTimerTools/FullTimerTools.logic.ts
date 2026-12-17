@@ -198,12 +198,20 @@ export function useFullTimerToolsLogic() {
     const [lastFilename, setLastFilename] = useState<string | null>(null);
     const scopeOf = useSessionLoaderScope();
     const generation = useSessionGeneration();
-    const [teamSessions, setTeamSessions] = useState<TeamSessionRow[]>([]);
+    const [loaded, setLoaded] = useState<{
+        teamId: string;
+        generation: number;
+        sessions: TeamSessionRow[];
+    } | null>(null);
+    const teamSessions = loaded?.teamId === currentTeamId && loaded?.generation === generation
+        ? loaded.sessions
+        : null;
     const [sessionsLoading, setSessionsLoading] = useState(false);
 
     useEffect(() => {
+        setLoaded(null);
         if (!currentTeamId) {
-            setTeamSessions([]);
+            setSessionsLoading(false);
             return;
         }
         let active = true;
@@ -218,30 +226,28 @@ export function useFullTimerToolsLogic() {
                 if (!active) {
                     return;
                 }
-                setTeamSessions((response.sessions ?? []) as TeamSessionRow[]);
+                setLoaded({
+                    teamId: currentTeamId,
+                    generation,
+                    sessions: (response.sessions ?? []) as TeamSessionRow[],
+                });
             } catch (error) {
-                if (isSupersededRead(error)) {
-                    // An identity change ran while this read was in flight: nothing of the old account stays, no log.
-                    if (active) {
-                        setTeamSessions([]);
-                        setSessionsLoading(false);
-                    }
-                    return;
+                if (active && !isSupersededRead(error)) {
+                    console.error("Failed to load team sessions", error);
                 }
-                console.error("Failed to load team sessions", error);
-                setTeamSessions([]);
+            } finally {
+                if (active) setSessionsLoading(false);
             }
-            setSessionsLoading(false);
         };
         void load();
         return () => {
             active = false;
         };
-    }, [currentTeamId, generation]);
+    }, [currentTeamId, generation, scopeOf]);
 
     const sessionTerms = useMemo(() => {
         const grouped = new Map<string, SessionTermOption>();
-        teamSessions.forEach((session) => {
+        teamSessions?.forEach((session) => {
             const season = session.session_season?.trim() ?? "";
             const year = session.session_year ??
                 getYearFromDate(session.start_date);
@@ -290,7 +296,8 @@ export function useFullTimerToolsLogic() {
     }, [sessionTerms]);
 
     useEffect(() => {
-        if (!currentTeamId || sessionTerms.length === 0) {
+        if (!teamSessions) return;
+        if (sessionTerms.length === 0) {
             clearCurrentTerm();
             return;
         }
@@ -302,7 +309,7 @@ export function useFullTimerToolsLogic() {
         }
     }, [
         clearCurrentTerm,
-        currentTeamId,
+        teamSessions,
         currentTermKey,
         sessionTerms,
         setCurrentTermKey,

@@ -34,8 +34,8 @@ export type MarkReportCardModalProps={
  attendanceLocked?:boolean;today?:string;
  nav:MarkNav;
  onClose:()=>void;
- /** Shows another swimmer (or the same one after a tab switch); the page clears its own notice and error. */
- onNavigate:(enrollmentId:string)=>void;
+ /** Shows another swimmer (or the same one after a tab switch); keep a review notice for the swimmer just submitted. */
+ onNavigate:(enrollmentId:string,reviewed?:boolean)=>void;
  /** Saves the skill ticks of the swimmer on screen. */
  onSaveMarks:(plan:CardMarkPlan)=>Promise<MarkSaveResult>;
  /** Saves one attendance day at once; rejects with the reason when it was not saved. */
@@ -138,7 +138,9 @@ export function MarkReportCardModal({name,details,levelId,unavailable,classId,en
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  const onPending=(n:number)=>{pendingRef.current=n;setPending(n)};
  /** Runs `go` at once, or after the pending skill ticks were saved; a failed or impossible save keeps everything where it is. */
- const leave=async(go:()=>void)=>{
+ const [draft,setDraft]=useState(0);
+ const navigate=(id:string,reviewed?:boolean)=>reviewed?onNavigate(id,true):onNavigate(id);
+ const leave=async(go:(reviewed?:boolean)=>void)=>{
   if(savingRef.current||blocked)return;
   if(tab!=='skills'||pendingRef.current===0){go();return}
   const plan=planRef.current;
@@ -148,18 +150,21 @@ export function MarkReportCardModal({name,details,levelId,unavailable,classId,en
   let out:MarkSaveResult='failed';
   try{out=await onSaveMarks(plan)}finally{savingRef.current=false;if(mounted.current)setSaving(false)}
   if(out==='outcome_refused'&&mounted.current)resetOutcomeRef.current?.();
-  if(out==='saved'&&mounted.current)go();
+  if((out==='saved'||out==='review')&&mounted.current){
+   pendingRef.current=0;planRef.current=null;setPending(0);setDraft(n=>n+1);
+   go(out==='review');
+  }
  };
  const close=()=>void leave(onClose);
  const closeRef=useRef(close);closeRef.current=close;
  const blockedRef=useRef(blocked);blockedRef.current=blocked;
  useEffect(()=>{const onKey=(e:globalThis.KeyboardEvent)=>{if(e.key!=='Escape')return;if(blockedRef.current)setBlocked(null);else closeRef.current();};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[]);
- const switchTab=(t:MarkTab)=>{if(t===tab||busy)return;void leave(()=>{setTab(t);onNavigate(enrollmentId)})};
+ const switchTab=(t:MarkTab)=>{if(t===tab||busy)return;void leave(reviewed=>{setTab(t);navigate(enrollmentId,reviewed)})};
  const onTabKey=(e:KeyboardEvent<HTMLButtonElement>)=>{
   const i=tabs.indexOf(tab),to=e.key==='ArrowRight'?tabs[(i+1)%tabs.length]:e.key==='ArrowLeft'?tabs[(i+tabs.length-1)%tabs.length]:e.key==='Home'?tabs[0]:e.key==='End'?tabs[tabs.length-1]:null;
   if(!to)return;e.preventDefault();tabRefs.current[to]?.focus();switchTab(to);
  };
- const go=(t?:{enrollmentId:string})=>{if(!t||busy)return;void leave(()=>onNavigate(t.enrollmentId))};
+ const go=(t?:{enrollmentId:string})=>{if(!t||busy)return;void leave(reviewed=>navigate(t.enrollmentId,reviewed))};
  // A new swimmer starts at the top of the scrolling content, and a screen reader is told who is being marked now.
  const [announce,setAnnounce]=useState(''),firstSwimmer=useRef(true);
  useEffect(()=>{if(firstSwimmer.current){firstSwimmer.current=false;tabRefs.current[tab]?.focus();return}if(scroller.current)scroller.current.scrollTop=0;setAnnounce(`Now marking ${name}, student ${nav.position} of ${nav.total}`);
@@ -182,7 +187,7 @@ export function MarkReportCardModal({name,details,levelId,unavailable,classId,en
     {notice&&<p role="status" className="mt-3 rounded-card border-2 border-secondary/20 bg-bg p-3 text-sm font-semibold">{notice}</p>}
     <div role="tabpanel" id="mark-panel" aria-labelledby={`mark-tab-${tab}`}>
      {tab==='attendance'?<AttendanceDays key={enrollmentId} name={name} lessonDates={lessonDates} statusOf={attendanceOf} disabled={busy||attendanceLocked} today={today} onSet={onAttendance} onSaving={setAttSaving}/>
-      :usable?<MarkForm key={`${classId}:${enrollmentId}`} levelId={levelId!} classId={classId} enrollmentId={enrollmentId} records={records} context={context} busy={busy||saving} onPending={onPending} planRef={planRef} resetOutcomeRef={resetOutcomeRef}/>
+      :usable?<MarkForm key={`${classId}:${enrollmentId}:${draft}`} levelId={levelId!} classId={classId} enrollmentId={enrollmentId} records={records} context={context} busy={busy||saving} onPending={onPending} planRef={planRef} resetOutcomeRef={resetOutcomeRef}/>
       :<p className="mt-4">{unavailable??(levelId?`There are no skills to mark for ${levelId}.`:'Marking is not available for this swimmer.')}</p>}
     </div>
    </div>
