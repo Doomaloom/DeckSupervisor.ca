@@ -1,3 +1,4 @@
+import { SetupLoading } from "../features/decksupervisor/Setup/StartingSetup";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { useOptionalInstructorSession } from "../features/instructor/session/InstructorSessionContext";
@@ -43,7 +44,7 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
     if (!capabilities) return <>{children}</>;
     if (!user || capabilities.accountId !== user.id) return <p role="status">Loading account…</p>;
     if (create && workflowCapabilities.supervisor) return <>{children}</>;
-    if (navigation.loading || (teaching && instructor?.sessionsLoading)) return <p role="status">Loading sessions…</p>;
+    if (navigation.loading || (teaching && instructor?.sessionsLoading)) return <SetupLoading>Loading sessions…</SetupLoading>;
     if (navigation.retry) return <section role="alert">
         Couldn’t verify your session access.
         <button className="mx-3 min-h-11 underline" onClick={navigation.retry}>Retry</button>
@@ -97,7 +98,7 @@ function RosterCheck({ account, id, role, archived, teaching, children }: {
     }, [teaching, locked, status, id]);
 
     if (state === "preparing" || (!locked && status === "checking")) {
-        return <p role="status">Checking this session’s roster…</p>;
+        return <SetupLoading>Checking this session’s roster…</SetupLoading>;
     }
     if (!locked && status === "loaded") return <ClassCountsContext.Provider value={counts}>
         {children}

@@ -110,8 +110,10 @@ it("changes groups with the selected role and keeps Home available", async () =>
     setCurrentSessionId("a");
     renderShell("/device-exports", dualRole);
     expect(await screen.findByRole("link", { name: "Rosters" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Upload (Roster|CSV)/i })).toBeNull();
     expect(screen.getByRole("link", { name: "Device Exports" })).toHaveAttribute("aria-current", "page");
     act(() => setCurrentSessionId("b"));
+    expect(screen.queryByRole("button", { name: /Upload (Roster|CSV)/i })).toBeNull();
     expect(screen.getByRole("link", { name: "My Classes" })).toHaveAttribute("href", "/instructor/my-classes?session=b");
     expect(screen.queryByRole("link", { name: "Rosters" })).toBeNull();
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");

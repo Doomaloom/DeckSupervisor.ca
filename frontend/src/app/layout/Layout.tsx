@@ -43,6 +43,7 @@ import { prefetchSchematicPdfs } from "../../features/decksupervisor/Print/servi
 import type { StoredCourseLayout } from "../../features/decksupervisor/Schematic/utils/layout";
 import AppNoticeBanner from "./AppNoticeBanner";
 import { ContextualHelp } from "../../shared/tutorials/ContextualHelp";
+import { SetupHandoff } from "../../features/decksupervisor/Setup/StartingSetup";
 import { GroupedNavigation, isSessionPage, railButton, SessionHeader, useMobileDrawer } from "./GroupedNavigation";
 import { NavigationSessionContext, useNavigationSessionState } from "./useNavigationSession";
 import { ColourModeToggle } from "../../shared/ColourModeToggle";
@@ -109,8 +110,8 @@ function Layout({ children }: LayoutProps) {
         return !summary?.pendingEditsRetained || window.confirm('Signing out clears locally stored names. Pending edits remain encrypted for up to 24 hours and must be reviewed before saving. Continue?');
     };
     const scopeOf = useSessionLoaderScope(user?.id);
-    const { requestCsvFile } = useCsvImportFlow();
-    const { loading: currentSessionLoading, session: currentSession } =
+    const { requestCsvFile, startingSetup } = useCsvImportFlow();
+    const { loading: currentSessionLoading, session: currentSession, sessionId: selectedSessionId } =
         useCurrentSession({ enabled: !capabilities && !privateLocked });
     const { currentTeam, loading: teamLoading } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
@@ -336,14 +337,21 @@ function Layout({ children }: LayoutProps) {
     const displayName = profile?.first_name
         ? `${profile.first_name} ${profile.last_name}`.trim()
         : profile?.email ?? user?.email ?? "Guest";
+    const showRosterUpload = !currentSession && !(selectedSessionId && (currentSessionLoading || privateLocked));
     const modern = !!capabilities && !isGuest;
     const path = (useMatch("/*")?.pathname ?? location.pathname).toLowerCase().replace(/\/+$/, "") || "/";
     const grouped = modern || isGuest;
     useMobileDrawer(grouped && isMobileNavOpen, setIsMobileNavOpen, sidebarRef, mobileMenuButtonRef);
-    const setup = modern && path === "/setup";
+    const preparing = modern && startingSetup && startingSetup.accountId === user?.id ? startingSetup : undefined;
+    const setup = modern && (!!preparing || path === "/setup");
     const navigation = useNavigationSessionState(modern && isSessionPage(path));
     const creatingSession = modern && path === "/manage-sessions" && new URLSearchParams(location.search).get("new") === "1";
-    const session = creatingSession ? undefined : navigation.session;
+    const session = creatingSession || preparing ? undefined : navigation.session;
+    if (setup) page = (
+        <SetupHandoff starting={preparing} accountId={user?.id} sessionId={selectedSessionId}>
+            {page}
+        </SetupHandoff>
+    );
     if (modern) page = <NavigationSessionContext.Provider value={navigation}>{page}</NavigationSessionContext.Provider>;
     const accountLabel = modern ? session?.role ?? "Account"
         : accountType === "full_time"
@@ -643,18 +651,21 @@ function Layout({ children }: LayoutProps) {
                     {setup ? <>
                         <Link className="flex min-h-16 items-center text-lg font-semibold" to="/">DeckSupervisor.ca</Link>
                         <div id="setup-sidebar" />
+                        <div id="setup-navigation" />
                     </> : <GroupedNavigation session={session} onNavigate={() => setIsMobileNavOpen(false)}>
                         {isGuest && <section className="grid gap-2 text-sm">
                             <h2 className="px-3 text-xs font-semibold uppercase tracking-wider">Current Session</h2>
                             <p className="px-3">{privateLocked ? "Workspace locked" : currentSessionName || "No session selected"}</p>
-                            <button type="button" className={railButton} onClick={() => {
-                                setIsMobileNavOpen(false);
-                                if (privateLocked) unlock();
-                                else requestCsvFile();
-                            }}>
-                                <ArrowUpTrayIcon className="size-5 shrink-0" aria-hidden="true" />
-                                {privateLocked ? "Unlock to upload roster" : "Upload Roster"}
-                            </button>
+                            {showRosterUpload && (
+                                <button type="button" className={railButton} onClick={() => {
+                                    setIsMobileNavOpen(false);
+                                    if (privateLocked) unlock();
+                                    else requestCsvFile();
+                                }}>
+                                    <ArrowUpTrayIcon className="size-5 shrink-0" aria-hidden="true" />
+                                    {privateLocked ? "Unlock to upload roster" : "Upload Roster"}
+                                </button>
+                            )}
                             {unlockFailed && !protectedPage && <p role="alert">Unable to unlock. Check your connection and try again.</p>}
                         </section>}
                     </GroupedNavigation>}
@@ -735,7 +746,7 @@ function Layout({ children }: LayoutProps) {
                     </div>
                 )}
 
-                {!isSidebarCollapsed && !capabilities && (
+                {!isSidebarCollapsed && !capabilities && showRosterUpload && (
                     <div className="flex flex-col gap-2">
                         <button
                             type="button"

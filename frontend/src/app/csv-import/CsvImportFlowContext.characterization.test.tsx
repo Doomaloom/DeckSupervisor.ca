@@ -449,7 +449,8 @@ describe("private CSV imports", () => {
         }));
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/setup"));
+        expect(mocks.showAppNotice).not.toHaveBeenCalled();
         expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             csv: true, ...(known ? { centre_id: "c" } : { csv_facility: "Pool" }), weekday: 6, start_date: "2026-09-05", end_date: "2026-09-26",
             start_time: "09:00", end_time: "10:00",

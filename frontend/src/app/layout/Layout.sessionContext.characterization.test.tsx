@@ -64,6 +64,7 @@ describe("Current Session box (guest and part-time)", () => {
         setCurrentSessionId("s-pt-1");
         renderShell("/", auth.partTime());
         expect(await box("Current Session").findByText("Thursday Fall 2026 | 6:00 PM-6:45 PM")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Upload (Roster|CSV)/i })).toBeNull();
         expect(calls.filter((c) => c.path.startsWith("/api/sessions"))).toEqual([
             { method: "GET", path: "/api/sessions/current/s-pt-1", body: undefined },
         ]);
@@ -79,6 +80,9 @@ describe("Current Session box (guest and part-time)", () => {
         }]);
         act(() => setCurrentSessionId("local-1"));
         expect(await box("Current Session").findByText("Monday Winter 2027 | 9:30 AM-10:15 AM")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /Upload (Roster|CSV)/i })).toBeNull();
+        act(() => setCurrentSessionId(""));
+        expect(await screen.findByRole("button", { name: "Upload Roster" })).toBeVisible();
         expect(calls).toEqual([]);
     });
 

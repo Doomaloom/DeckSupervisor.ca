@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowRightStartOnRectangleIcon, UsersIcon, HomeIcon } from "@heroicons/react/24/outline";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../app/providers/AuthContext";
 import { getSetupProgress, updateSetupProgress, type SetupProgress } from "../../../lib/api/sessions/setup";
@@ -10,6 +12,7 @@ import SwimmingSchematic, { unwrapSchematicRecord } from "../Schematic/SwimmingS
 import { useSelectedSession } from "../Schematic/useSelectedSession";
 import { canEditSchematicV2 } from "../Schematic/utils/layoutV2";
 import { checklist, type SetupState } from "./checklist";
+import { SetupLoading } from "./StartingSetup";
 import InstructorForm from "./InstructorForm";
 import TaskList, { type Step, titles } from "./TaskList";
 
@@ -18,13 +21,17 @@ const link = "inline-flex min-h-11 items-center font-semibold underline underlin
 const actions = "flex flex-wrap items-center gap-x-5 gap-y-1";
 
 function ManualLinks() {
-    return (
-        <div className={actions}>
-            <Link className={link} to="/session">Exit setup</Link>
-            <Link className={link} to="/rosters">Go to Rosters</Link>
-            <Link className={link} to="/">Home</Link>
-        </div>
+    const [rail, setRail] = useState<HTMLElement | null>(null);
+    useLayoutEffect(() => setRail(document.getElementById("setup-navigation")), []);
+    const item = "flex min-h-11 items-center gap-3 rounded px-3 py-2 text-sm font-medium hover:bg-[var(--rail-hover)]";
+    const links = (
+        <nav aria-label="Setup navigation" className="grid gap-1 border-t border-current/20 pt-3">
+            <Link className={item} to="/session"><ArrowRightStartOnRectangleIcon className="size-5" />Exit setup</Link>
+            <Link className={item} to="/rosters"><UsersIcon className="size-5" />Go to Rosters</Link>
+            <Link className={item} to="/"><HomeIcon className="size-5" />Home</Link>
+        </nav>
     );
+    return rail ? createPortal(links, rail) : links;
 }
 
 function SessionPage({ guided }: { guided: boolean }) {
@@ -83,7 +90,7 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
         <div className="grid gap-4">
             {guided && <ManualLinks />}
             {failed ? <p role="alert">Could not load session setup. <button className={link} onClick={reload}>Retry</button></p> :
-                <p role="status">Loading session…</p>}
+                <SetupLoading>Loading session…</SetupLoading>}
             {!guided && <Link className={link} to="/">Home</Link>}
         </div>
     );
@@ -228,7 +235,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             {error && <p role="alert">{error} <button onClick={() => { if (canLeave({ dirty, saving: busy })) reload(); }} className={link}>Reload</button></p>}
             {savedDraft && <p role="status">Progress saved. You can continue here next time.</p>}
             {step === "instructors" ?
-                <InstructorForm key={revision} instructors={status.instructors} onEdit={changed => { setSavedDraft(false); setDirty(changed); }} busy={busy} onSave={saveInstructors} /> : (
+                <InstructorForm key={revision} sessionId={id} accountId={user.id} instructors={status.instructors} onEdit={changed => { setSavedDraft(false); setDirty(changed); }} busy={busy} onSave={saveInstructors} /> : (
                     <>
                         {!status.count && <p>No classes yet. <Link className={link} to="/">Upload CSV on Home</Link></p>}
                         {status.warning && (

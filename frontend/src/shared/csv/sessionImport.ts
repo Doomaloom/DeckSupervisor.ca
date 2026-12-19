@@ -81,7 +81,7 @@ export function planClasses(rosters: ClassRoster[], classes: SwimmingClass[], in
     return { rows, extra, changed, missing };
 }
 
-async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>, check: () => void) {
+async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>, check: () => void, onSlots?: (ids: string[]) => void) {
     const { session, classes } = detail;
     const instructors = detail.instructors.filter(i => i.active !== false);
     const { rows, extra, changed } = plan;
@@ -100,6 +100,7 @@ async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>
             const index = extra.indexOf(row.session_instructor_id);
             if (index >= 0) row.session_instructor_id = added[index].id;
         }
+        onSlots?.(added.map(row => row.id));
         revision = response.revision;
     }
     const saved = changed ? await sessionsApi.replaceClasses(session.id, rows, revision) : { classes, revision };
@@ -117,6 +118,7 @@ type Selection = {
     snapshot: MatchedSessionSummary | SwimmingSession;
     centres: SwimmingCentre[];
     expectedRole?: "Instructor" | "Supervisor";
+    onSlots?: (ids: string[]) => void;
     canSupervise?: boolean;
     canTeach?: boolean;
 };
@@ -163,7 +165,7 @@ export async function prepareSessionImport(
             ". Replacing the session will remove them from the active roster. Continue only if this file covers the complete session.",
         )) throw new Error("Import cancelled. Upload the complete CSV to keep all classes.");
         check();
-        return { sessionId, supervisor, shared, check, rosters, apply: () => syncClasses(detail, plan, check) };
+        return { sessionId, supervisor, shared, check, rosters, apply: () => syncClasses(detail, plan, check, options.onSlots) };
     }
     let allowed = classes;
     if (!supervisor) {

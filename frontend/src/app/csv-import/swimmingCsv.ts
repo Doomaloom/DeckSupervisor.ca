@@ -1,9 +1,8 @@
 import { sessionMatchApi, sessionsApi, type MatchedSessionSummary, type SwimmingCentre } from "../../lib/serverApi";
 import { normalizeEventId } from "../../shared/csv/csvUtils";
-import { planClasses } from "../../shared/csv/sessionImport";
 import { canonicalName, knownCentres, loadMissingSchedules, matchImportBlocks, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
 import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
-import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
+import type { CsvSessionCandidate } from "../../types/app";
 
 // /match is limited to supervised sessions. /mine also includes teaching and
 // coverage, plus the directory of known centres.
@@ -26,7 +25,7 @@ export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[],
 }
 
 export async function openSwimmingSession(
-    candidate: CsvSessionCandidate, rosters: ClassRoster[], centres: SwimmingCentre[],
+    candidate: CsvSessionCandidate, centres: SwimmingCentre[],
     isCurrent: () => boolean,
 ) {
     const facility = candidate.location.trim();
@@ -34,7 +33,6 @@ export async function openSwimmingSession(
     const previewId = resolveCentre(candidate, centres);
     const day = weekday(candidate.dayOfWeek);
     validateCalendar(candidate.startDate, candidate.endDate, day);
-    planClasses(rosters, [], []);
     // Re-check access and possible retries after a lost creation response.
     const latest = await inspectSwimmingSessions([candidate], isCurrent);
     const centreId = resolveCentre(candidate, latest.centres);
@@ -46,7 +44,7 @@ export async function openSwimmingSession(
     const sessions = latest.sessions;
     const sameCentre = sessions.filter(s => s.centre_id === knownId);
     const [resolved] = matchImportBlocks([candidate], sessions, directory, { allowAliases: false });
-    if (resolved.matchedSession) return sessions.find(s => s.id === resolved.matchedSession!.id)!;
+    if (resolved.matchedSession) return { session: sessions.find(s => s.id === resolved.matchedSession!.id)!, created: false };
     const codes = new Set(candidate.courseCodes.map(normalizeEventId));
     if (sameCentre.some(s => s.weekday === day && s.start_date <= candidate.endDate &&
         s.end_date >= candidate.startDate && (s.classes?.some(c => codes.has(normalizeEventId(c.code))) ||
@@ -76,5 +74,5 @@ export async function openSwimmingSession(
     if ((knownId && session.centre_id !== knownId) || canonicalName(name) !== canonicalName(facility)) {
         throw new Error("The created session has a different facility. Reopen the CSV and try again.");
     }
-    return { ...session, centre_name: name };
+    return { session: { ...session, centre_name: name }, created: true };
 }

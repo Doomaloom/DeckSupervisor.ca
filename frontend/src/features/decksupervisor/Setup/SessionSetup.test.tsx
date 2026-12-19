@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, MemoryRouter, Routes, Route } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StartingDraftContext, type StartingDraft } from "./StartingDraft";
 import { GuidedSetup, SessionOverview, SessionPrint } from "./SessionSetup";
 import type { PrintProps } from "../Print/Library";
 
@@ -45,7 +46,7 @@ const progress = { step: null, dayOneStatus: "pending", acceptedRevision: null }
 
 function start(path = "/session?open=1", sidebar = false) {
     return render(<MemoryRouter initialEntries={[path]}>
-        {sidebar && <aside id="setup-sidebar" />}
+        {sidebar && <aside><div id="setup-sidebar" /><div id="setup-navigation" /></aside>}
         <Routes>
             <Route path="/session" element={<SessionOverview />} />
             <Route path="/setup" element={<GuidedSetup />} />
@@ -85,6 +86,10 @@ describe("session setup", () => {
         start(undefined, true);
         const input = await screen.findByRole("textbox");
         expect(within(screen.getByRole("complementary")).getByRole("button", { name: /Build the schematic/ })).toBeDisabled();
+        const rail = within(screen.getByRole("complementary"));
+        expect(rail.getByRole("link", { name: "Go to Rosters" })).toHaveAttribute("href", "/rosters");
+        expect(rail.getByRole("link", { name: "Exit setup" })).toHaveAttribute("href", "/session");
+        expect(rail.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
         fireEvent.change(input, { target: { value: " Avery " } });
         fireEvent.click(screen.getByText("Save and continue"));
         await screen.findByText("001");
@@ -95,6 +100,45 @@ describe("session setup", () => {
         await screen.findByText("Print · skipped");
         expect(api.patch).toHaveBeenLastCalledWith("selected", { dayOneStatus: "skipped" });
         expect(api.replaceClasses).not.toHaveBeenCalled();
+    });
+
+    it("rejects an early draft if another supervisor replaced blank slots before setup opened", async () => {
+        const draft: { current: StartingDraft | null } = { current: {
+            accountId: "manager", sessionId: "selected", slotIds: [first, "another-slot"],
+            rows: [{ slot: 1, display_name: "Coach Morgan" }],
+        } };
+        api.current.mockResolvedValue({ ...session,
+            instructors: teachers.map(row => ({ ...row, display_name: "", account_id: null })),
+        });
+        render(<MemoryRouter initialEntries={["/setup"]}>
+            <StartingDraftContext.Provider value={draft}><GuidedSetup /></StartingDraftContext.Provider>
+        </MemoryRouter>);
+        expect(await screen.findByRole("alert")).toHaveTextContent(/instructor list changed/i);
+        expect(screen.getAllByRole("textbox").map(field => (field as HTMLInputElement).value)).toEqual(["", ""]);
+        expect(api.replaceInstructors).not.toHaveBeenCalled();
+        expect(draft.current).toBeNull();
+    });
+
+    it("removes an imported slot, keeps its class and reopens with only the remaining instructor", async () => {
+        const slots = teachers.map(row => ({ ...row, display_name: "", account_id: null }));
+        const instructors = [{ ...slots[0], active: false }, { ...teachers[1], position: 0 }];
+        api.current.mockResolvedValue({ ...session, instructors: slots });
+        api.replaceInstructors.mockResolvedValue({ instructors, revision: 12 });
+        const view = start("/setup");
+        fireEvent.click(await screen.findByRole("button", { name: "Remove instructor 1" }));
+        expect(screen.queryByRole("button", { name: /Remove instructor/ })).toBeNull();
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Morgan" } });
+        fireEvent.click(screen.getByText("Save and continue"));
+        await screen.findByText("001");
+        expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [
+            { id: second, display_name: "Morgan", position: 0 },
+        ], 11);
+        expect(api.replaceClasses).not.toHaveBeenCalled();
+        view.unmount();
+        api.current.mockResolvedValue({ ...session, instructors });
+        api.progress.mockResolvedValue({ ...progress, step: "instructors" });
+        start("/setup");
+        expect(await screen.findByRole("textbox")).toHaveValue("Morgan");
     });
 
     it("saves partial names against existing slots and remembers the instructor step", async () => {
@@ -157,7 +201,7 @@ describe("session setup", () => {
         start("/setup?session=wrong");
         await screen.findByText("001");
         fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: second } });
-        await screen.findByText(/001 → Morgan/);
+        expect(screen.getAllByRole("combobox")[0]).toHaveValue(second);
         fireEvent.click(screen.getByText("Save Schedule"));
         await screen.findByText(/No changes were saved/);
         const { id: _id, ...row } = lesson;
@@ -182,7 +226,7 @@ describe("session setup", () => {
         fireEvent.click(schematic);
         expect(confirm).toHaveBeenCalledOnce();
         expect(api.patch).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByText("Remove"));
+        fireEvent.click(screen.getByRole("button", { name: "Remove instructor 3" }));
         const unload = new Event("beforeunload", { cancelable: true });
         window.dispatchEvent(unload);
         expect(unload.defaultPrevented).toBe(false);
@@ -208,7 +252,7 @@ describe("session setup", () => {
         const router = startDataRouter();
         await screen.findByText("001");
         fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: second } });
-        await screen.findByText(/001 → Morgan/);
+        expect(screen.getAllByRole("combobox")[0]).toHaveValue(second);
         fireEvent.click(screen.getByText("Go to Rosters"));
         expect(confirm).toHaveBeenCalledOnce();
         fireEvent.click(screen.getByRole("button", { name: /Add instructors/ }));
@@ -245,7 +289,7 @@ describe("session setup", () => {
     it("allows an explicit discard on a route link", async () => {
         vi.spyOn(window, "confirm").mockReturnValue(true);
         startDataRouter();
-        fireEvent.click(await screen.findByRole("checkbox", { name: /Include cover/ }));
+        fireEvent.change(await screen.findByRole("combobox"), { target: { value: second } });
         fireEvent.click(screen.getByText("Go to Rosters"));
         await screen.findByText("Roster page");
         expect(api.save).not.toHaveBeenCalled();

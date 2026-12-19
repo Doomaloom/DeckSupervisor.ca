@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateBookedIdentities } from "./sessionImport";
+import { planClasses, validateBookedIdentities } from "./sessionImport";
 import { validateCalendar } from "./importSelection";
 import {
     buildCsvHeaderIndex,
@@ -16,6 +16,16 @@ import {
 } from "./csvUtils";
 
 describe("csvUtils", () => {
+    it("creates one instructor slot per simultaneous class and reuses slots at lesson boundaries", () => {
+        const rosters = ["10:30-11:00", "09:00-11:00", "10:00-10:30", "09:30-10:00"].map((time, index) => ({
+            code: String(index + 1), time, serviceName: "Splash", day: "Mo", location: "Pool",
+            schedule: "Fall", instructor: "", students: [],
+        }));
+        const { rows, extra } = planClasses(rosters, [], []);
+        expect(extra).toHaveLength(2);
+        expect(rows.map(row => row.session_instructor_id)).toEqual([extra[1], extra[0], extra[1], extra[1]]);
+    });
+
     it("parses CSV rows including quoted commas and escaped quotes", () => {
         const rows = parseCsvText('Name,Note\n"Alice, A.","He said ""Hi"""');
 

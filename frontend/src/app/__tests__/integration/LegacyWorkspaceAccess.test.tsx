@@ -143,9 +143,11 @@ it.each(["/print", "/rosters", "/requests", "/full-timer-tools", "/team", "/staf
             </PrivateWorkspaceProvider>
         </AuthProvider>, { bridge: true });
         const input = await screen.findByLabelText("Private draft");
+        act(() => setCurrentSessionId(account.sessionId));
         fireEvent.change(input, { target: { value: "Session note" } });
         fireEvent.click(screen.getByRole("button", { name: "Lock workspace" }));
         expect(input).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /upload (roster|csv)/i })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
         expect(await screen.findByLabelText("Private draft")).toHaveValue("");
         view.unmount();
