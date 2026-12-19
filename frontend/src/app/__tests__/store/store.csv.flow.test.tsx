@@ -309,7 +309,7 @@ describe("Resource 5 production flow: guest -> A -> B -> A, markers, token refre
         analyzeHold = heldAnalyze;
         const input = document.querySelector('input[type="file"][accept=".csv"]') as HTMLInputElement;
         fireEvent.change(input, { target: { files: [new File(["csv"], FILE_MARKER, { type: "text/csv" })] } });
-        expect(await screen.findByText("Inspecting CSV sessions...")).toBeInTheDocument();
+        expect(await screen.findByText(/Inspecting CSV sessions/)).toBeInTheDocument();
 
         const heldResolve = gate<void>();
         resolveHold = heldResolve;
@@ -328,7 +328,7 @@ describe("Resource 5 production flow: guest -> A -> B -> A, markers, token refre
         );
 
         // Modal from A was closed and cleared immediately on identity switch; late A response does nothing
-        expect(screen.queryByText("Inspecting CSV sessions...")).not.toBeInTheDocument();
+        expect(screen.queryByText(/Inspecting CSV sessions/)).not.toBeInTheDocument();
         await act(async () => {
             heldAnalyze.release();
             heldResolve.release();
