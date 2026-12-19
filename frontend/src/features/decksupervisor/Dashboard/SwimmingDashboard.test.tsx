@@ -1,13 +1,23 @@
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customRender } from "../../../test/render";
 import DashboardPage from "./Dashboard.component";
 
 const mocks = vi.hoisted(() => ({
     useAuth: vi.fn(),
+    roster: vi.fn(), csv: vi.fn(), day: vi.fn(), session: vi.fn(), unlock: vi.fn(),
+    workspace: vi.fn(),
     mine: vi.fn(),
     fetchInstructorSessions: vi.fn(),
+}));
+
+vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: mocks.day }) }));
+vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: mocks.workspace }));
+vi.mock("../../../app/csv-import/CsvImportFlowContext", () => ({ useCsvImportFlow: () => ({ requestCsvFile: mocks.csv }) }));
+vi.mock("../../../shared/rosters/privateRoster", () => ({ loadRostersFromWorkspace: mocks.roster }));
+vi.mock("../../../lib/storage/sessionStorage", async importOriginal => ({
+    ...await importOriginal<typeof import("../../../lib/storage/sessionStorage")>(), setCurrentSessionId: mocks.session,
 }));
 
 vi.mock("../../../app/providers/AuthContext", () => ({
@@ -36,9 +46,15 @@ const capsBase = {
     staffLinked: false,
 };
 
+function Destination() {
+    const { pathname, search } = useLocation();
+    return <output aria-label="Destination">{pathname + search}</output>;
+}
+
 function renderDashboard() {
     return customRender(
         <MemoryRouter initialEntries={["/"]}>
+            <Destination />
             <DashboardPage />
         </MemoryRouter>,
     );
@@ -46,12 +62,16 @@ function renderDashboard() {
 
 describe("SwimmingDashboard (capability-driven Dashboard)", () => {
     beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.workspace.mockImplementation(() => ({ accountId: mocks.useAuth().user.id, isLocked: false }));
+        mocks.roster.mockReset();
         mocks.useAuth.mockReset();
         mocks.mine.mockReset();
         mocks.fetchInstructorSessions.mockReset();
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         cleanup();
     });
 
@@ -71,10 +91,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         expect(mocks.mine).not.toHaveBeenCalled();
         expect(screen.queryByRole("link", { name: "Manage Sessions" })).toBeNull();
         expect(screen.queryByRole("link", { name: "New Session" })).toBeNull();
-        expect(screen.getByRole("link", { name: "Open Instructor workspace" })).toHaveAttribute(
-            "href",
-            "/instructor",
-        );
+        expect(screen.queryByRole("link", { name: /Instructor workspace/ })).toBeNull();
     });
 
     it("plain instructor lists assigned sessions linking directly to /instructor/my-classes", async () => {
@@ -93,9 +110,9 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
                     session_season: "Winter",
                     session_year: 2026,
                     location: "Cedar Pool",
-                    start_date: "2026-01-05",
-                    end_date: "2026-03-02",
-                    weeks: ["2026-01-05"],
+                    start_date: "2099-01-05",
+                    end_date: "2099-03-02",
+                    weeks: ["2099-01-05"],
                     session_start_time24: "09:00",
                     session_end_time24: "11:00",
                 },
@@ -104,13 +121,16 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
 
         renderDashboard();
 
-        const link = await screen.findByRole("link", { name: /Monday Winter 2026/i });
-        expect(link).toHaveAttribute("href", "/instructor/my-classes?session=sess-inst-1");
+        mocks.roster.mockResolvedValue({ sessionId: "sess-inst-1" });
+        fireEvent.click(await screen.findByRole("button", { name: /Monday · Winter 2026/i }));
+        await waitFor(() => expect(mocks.session).toHaveBeenCalledWith("sess-inst-1"));
+        expect(mocks.day).toHaveBeenCalledWith("Mo");
+        expect(screen.getByLabelText("Destination")).toHaveTextContent("/instructor/my-classes?session=sess-inst-1");
         expect(screen.getByText("Cedar Pool")).toBeInTheDocument();
         expect(mocks.mine).not.toHaveBeenCalled();
     });
 
-    it("supervisor sees accessible sessions with access badges and workspace switcher", async () => {
+    it("supervisor sees accessible sessions with access badges and no workspace switcher", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-sup" },
             accountType: null,
@@ -136,8 +156,8 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
                     season: "Winter",
                     year: 2026,
                     weekday: 2,
-                    start_date: "2026-01-06",
-                    end_date: "2026-03-03",
+                    start_date: "2099-01-06",
+                    end_date: "2099-03-03",
                     start_time: "09:00:00",
                     end_time: "11:30:00",
                     revision: 1,
@@ -151,8 +171,8 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
                     season: "Winter",
                     year: 2026,
                     weekday: 6,
-                    start_date: "2026-01-10",
-                    end_date: "2026-03-07",
+                    start_date: "2099-01-10",
+                    end_date: "2099-03-07",
                     start_time: "13:00:00",
                     end_time: "15:00:00",
                     revision: 2,
@@ -164,19 +184,18 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
 
         renderDashboard();
 
-        const supSection = screen.getByRole("region", { name: "Accessible Sessions" });
+        const supSection = screen.getByRole("region", { name: "Active sessions" });
         expect(await within(supSection).findByText("Responsible")).toBeInTheDocument();
         expect(within(supSection).getByText("Oversight")).toBeInTheDocument();
         expect(within(supSection).getByText("Cedar Centre")).toBeInTheDocument();
         expect(within(supSection).getByText("Lake Centre")).toBeInTheDocument();
 
-        const sessionLink = within(supSection).getByRole("link", { name: /Tuesday Winter 2026/i });
-        expect(sessionLink).toHaveAttribute("href", "/manage-sessions?session=s-1");
-
-        expect(screen.getByRole("link", { name: "Switch to Instructor workspace" })).toHaveAttribute(
-            "href",
-            "/instructor",
-        );
+        mocks.roster.mockResolvedValue({ sessionId: "s-1" });
+        fireEvent.click(within(supSection).getByRole("button", { name: /Tuesday · Winter 2026/i }));
+        await waitFor(() => expect(mocks.day).toHaveBeenCalledWith("Tu"));
+        expect(mocks.session).toHaveBeenCalledWith("s-1");
+        expect(screen.getByLabelText("Destination")).toHaveTextContent("/session?open=1");
+        expect(screen.queryByRole("link", { name: /Switch to Instructor workspace/ })).toBeNull();
         expect(screen.getByRole("link", { name: "Manage Sessions" })).toHaveAttribute(
             "href",
             "/manage-sessions",
@@ -185,7 +204,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
             "href",
             "/manage-sessions?new=1",
         );
-        expect(screen.getByText("No shifts assigned yet.")).toBeInTheDocument();
+
     });
 
     it("clears prior user session state when userId changes", async () => {
@@ -211,8 +230,8 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
                     season: "Spring",
                     year: 2026,
                     weekday: 1,
-                    start_date: "2026-04-01",
-                    end_date: "2026-06-01",
+                    start_date: "2099-04-01",
+                    end_date: "2099-06-01",
                     start_time: "09:00",
                     end_time: "10:00",
                     revision: 1,
@@ -289,8 +308,8 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
                     season: "Fall",
                     year: 2026,
                     weekday: 4,
-                    start_date: "2026-09-10",
-                    end_date: "2026-11-19",
+                    start_date: "2099-09-10",
+                    end_date: "2099-11-19",
                     start_time: "18:00:00",
                     end_time: "19:30:00",
                     revision: 1,
@@ -344,10 +363,10 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
             await act(async () => { renderDashboard(); });
             expect(screen.queryByText("Past Pool")).toBeNull();
             await act(async () => { vi.advanceTimersByTime(999); });
-            expect(screen.getByRole("link", { name: /Temporary Pool/ })).toBeVisible();
+            expect(screen.getByRole("button", { name: /Temporary Pool/ })).toBeVisible();
             await act(async () => { vi.advanceTimersByTime(1); });
             expect(screen.queryByText("Temporary Pool")).toBeNull();
-            expect(screen.getByRole("link", { name: /Permanent Pool/ })).toBeVisible();
+            expect(screen.getByRole("button", { name: /Permanent Pool/ })).toBeVisible();
             expect(mocks.fetchInstructorSessions).toHaveBeenCalledOnce();
             expect(mocks.mine).toHaveBeenCalledTimes(supervisor ? 1 : 0);
         } finally {
@@ -387,5 +406,77 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe("Home session entry", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.useAuth.mockReturnValue({
+            user: { id: "user-1" }, capabilities: capsBase,
+            workflowCapabilities: { instructor: true, supervisor: true },
+        });
+        mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: false });
+        mocks.fetchInstructorSessions.mockResolvedValue({ sessions: [
+            { id: "a", session_day: "Monday", location: "Duplicate Pool" },
+            { id: "b", session_day: "Wednesday", location: "Teaching Pool" },
+        ] });
+        mocks.mine.mockResolvedValue({ sessions: [
+            { id: "a", weekday: 1, centre_name: "Supervised Pool", access: "responsible" },
+            { id: "b", weekday: 3, centre_name: "Linked Pool", access: "linked" },
+        ] });
+    });
+    afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+    it("uses one role per session and targets only the requested roster", async () => {
+        mocks.roster.mockResolvedValue({ sessionId: "a" });
+        renderDashboard();
+        const card = await screen.findByRole("button", { name: /Instructor.*Teaching Pool/ });
+        expect(screen.getByRole("button", { name: /Supervisor.*Supervised Pool/ })).toBeVisible();
+        expect(screen.queryByText(/Duplicate Pool|Linked Pool/)).toBeNull();
+        fireEvent.click(card);
+        fireEvent.click(await screen.findByRole("button", { name: "Upload session CSV" }));
+        expect(mocks.roster).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "b" }));
+        expect(mocks.session).not.toHaveBeenCalled();
+        const target = mocks.csv.mock.calls[0][0];
+        expect(target.sessionId).toBe("b");
+        act(() => target.onImported());
+        expect(mocks.session).toHaveBeenCalledWith("b");
+        expect(mocks.day).toHaveBeenCalledWith("We");
+    });
+
+    it("offers unlock before checking a locked roster and allows cancellation", async () => {
+        mocks.unlock.mockResolvedValue([]);
+        mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: true, unlock: mocks.unlock });
+        renderDashboard();
+        fireEvent.click(await screen.findByRole("button", { name: /Teaching Pool/ }));
+        expect(mocks.unlock).toHaveBeenCalledOnce();
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(mocks.roster).not.toHaveBeenCalled();
+        expect(mocks.csv).not.toHaveBeenCalled();
+        expect(mocks.session).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["2026-01-12", "16:00:00"],
+        ["2026-07-13", "15:00:00"],
+    ])("moves to Past at Toronto lesson end on %s and remains accessible", async (date, utc) => {
+        vi.useFakeTimers();
+        vi.setSystemTime(Date.parse(date + "T" + utc + "Z") - 1000);
+        mocks.mine.mockResolvedValue({ sessions: [
+            { id: "a", weekday: 1, centre_name: "Final Pool", access: "responsible", end_date: date, end_time: "11:00:00" },
+            { id: "old", weekday: 1, centre_name: "Archived Pool", access: "responsible", archived_at: date },
+        ] });
+        mocks.roster.mockResolvedValue({ sessionId: "a" });
+        await act(async () => { renderDashboard(); });
+        expect(screen.getByText("Final Pool")).toBeVisible();
+        expect(screen.queryByText("Archived Pool")).toBeNull();
+        await act(async () => { vi.advanceTimersByTime(1000); });
+        expect(screen.queryByText("Final Pool")).toBeNull();
+        fireEvent.click(screen.getByRole("link", { name: "View past sessions" }));
+        expect(screen.getByText("Archived Pool")).toBeVisible();
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Final Pool/ })); });
+        expect(mocks.session).toHaveBeenCalledWith("a");
+        expect(mocks.mine).toHaveBeenCalledOnce();
     });
 });

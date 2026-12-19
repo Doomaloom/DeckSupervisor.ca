@@ -1,35 +1,16 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import {
-    ActionButton,
-    Card,
-    EmptyState,
-    Notice,
-    PageShell,
-} from "../../../general-components";
-import {
-    type AccountCapabilities,
-    fetchInstructorSessions,
-    type InstructorSession,
-    sessionsApi,
-    type SwimmingCentre,
-    type SwimmingSession,
-} from "../../../lib/serverApi";
-import { getSessionAccess, useSessionAccessTime } from "../../../shared/session/sessionAccess";
-import {
-    formatSessionTermLabel,
-    formatSessionTimeRange,
-    getDayLabel,
-} from "../../../shared/session/sessionLabels";
-import {
-    canManageStaff,
-    type WorkflowCapabilities,
-} from "../../../state/api/accounts/accountCapabilities";
-import {
-    formatAccessBadge,
-    getWeekdayLabel,
-    normalizeTimeInput,
-} from "../session-management/utils/swimmingSessions";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowRightIcon, ArrowUpTrayIcon, ClockIcon, PlayCircleIcon } from "@heroicons/react/24/outline";
+import { useDay } from "../../../app/providers/DayContext";
+import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
+import { useCsvImportFlow } from "../../../app/csv-import/CsvImportFlowContext";
+import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
+import { loadRostersFromWorkspace } from "../../../shared/rosters/privateRoster";
+import { TutorialLibrary } from "../../../shared/tutorials/TutorialLibrary.component";
+import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
+import { type AccountCapabilities, fetchInstructorSessions, type InstructorSession, sessionsApi } from "../../../lib/serverApi";
+import { canManageStaff, type WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
+import { homeSessions, type HomeSession, type Library } from "./homeSessions";
 
 type Props = {
     userId: string;
@@ -37,335 +18,162 @@ type Props = {
     workflowCapabilities: WorkflowCapabilities;
 };
 
-type SupervisorState = {
-    sessions: SwimmingSession[];
-    centres: SwimmingCentre[];
-};
+const action = "inline-flex min-h-11 items-center justify-center gap-2 rounded border px-4 py-2 text-sm font-semibold";
+const secondary = action + " border-control bg-accent text-primary hover:bg-hover";
+const primary = action + " border-primary bg-primary text-onAction hover:bg-actionHover";
 
-function InstructorShiftList({
-    sessions,
-    loading,
-    error,
-    onRetry,
-}: {
-    sessions: InstructorSession[] | undefined;
-    loading: boolean;
-    error: string;
-    onRetry: () => void;
-}) {
-    if (loading) return <p role="status">Loading instructor shifts…</p>;
-    if (error) {
-        return (
-            <Notice tone="danger" role="alert">
-                {error}{" "}
-                <ActionButton size="sm" variant="outline" onClick={onRetry}>
-                    Retry
-                </ActionButton>
-            </Notice>
-        );
-    }
-    if (!sessions || sessions.length === 0) {
-        return <EmptyState>No shifts assigned yet.</EmptyState>;
-    }
-    return (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {sessions.map((session) => {
-                const dayLabel = getDayLabel(session.session_day);
-                const termLabel = formatSessionTermLabel(
-                    session.session_season,
-                    session.session_year,
-                    session.start_date,
-                );
-                const timeLabel = formatSessionTimeRange(
-                    normalizeTimeInput(session.session_start_time24),
-                    normalizeTimeInput(session.session_end_time24),
-                );
-                return (
-                    <Link
-                        key={session.id}
-                        to={`/instructor/my-classes?session=${encodeURIComponent(session.id)}`}
-                        className="flex flex-col gap-1.5 rounded-card border-2 border-secondary/20 bg-accent p-5 text-secondary shadow-md transition hover:-translate-y-0.5 hover:border-secondary"
-                    >
-                        <span className="text-lg font-semibold">
-                            {[dayLabel, termLabel].filter(Boolean).join(" ") || "Instructor Shift"}
-                        </span>
-                        {timeLabel && <span className="text-sm font-medium">{timeLabel}</span>}
-                        <span className="text-sm text-secondary/75">
-                            {session.location || "No location set"}
-                        </span>
-                        {(session.start_date || session.end_date) && (
-                            <span className="text-xs text-secondary/70">
-                                {session.start_date || "TBD"} – {session.end_date || "TBD"}
-                            </span>
-                        )}
-                    </Link>
-                );
-            })}
+export default function SwimmingDashboard({ userId, capabilities, workflowCapabilities }: Props) {
+    const { supervisor, instructor } = workflowCapabilities;
+    const [query, setQuery] = useSearchParams();
+    const past = query.get("past") === "1";
+    const { requestCsvFile } = useCsvImportFlow();
+    const [library, setLibrary] = useState<Library>();
+    const [assignments, setAssignments] = useState<InstructorSession[]>();
+    const [failure, setFailure] = useState("");
+    const [retry, setRetry] = useState(0);
+
+    useEffect(() => {
+        let active = true;
+        setLibrary(undefined);
+        setAssignments(undefined);
+        setFailure("");
+        if (supervisor) void sessionsApi.mine().then(data => {
+            if (active) setLibrary({ sessions: data.sessions ?? [], centres: data.centres ?? [] });
+        }).catch(() => { if (active) setFailure("Could not load supervised sessions."); });
+        if (instructor) void fetchInstructorSessions().then(data => {
+            if (active) setAssignments(data.sessions ?? []);
+        }).catch(() => { if (active) setFailure("Could not load teaching assignments."); });
+        return () => { active = false; };
+    }, [userId, supervisor, instructor, retry]);
+
+    const currentCards = () => homeSessions(supervisor ? library : undefined, instructor ? assignments : undefined, Date.now());
+    const cards = currentCards();
+    const now = useSessionAccessTime([
+        ...(library?.sessions ?? []), ...(assignments ?? []),
+        ...cards.filter(card => Number.isFinite(card.end)).map(card => ({ windowEnd: new Date(card.end).toISOString() })),
+    ]);
+    const visible = cards.filter(card => (card.end <= now) === past);
+    if (past) visible.sort((a, b) => b.end - a.end);
+    const loading = !failure && ((supervisor && !library) || (instructor && !assignments));
+    const general = supervisor || instructor;
+
+    return <div id="swimming-dashboard" data-component="swimming-dashboard" className="mx-auto w-full min-w-0 max-w-6xl space-y-6 text-text">
+        <header className="flex flex-wrap items-center justify-between gap-4">
+            <h1 className="text-3xl font-semibold">Home</h1>
+            <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
+                {general && <button type="button" className={primary} onClick={() => requestCsvFile()}>
+                    <ArrowUpTrayIcon className="size-5" aria-hidden /> Upload CSV
+                </button>}
+                <button type="button" className={secondary} onClick={() => setQuery({ ...(past ? { past: "1" } : {}), tutorials: "1" })}>
+                    <PlayCircleIcon className="size-5" aria-hidden /> Watch tutorials
+                </button>
+                {general && <Link className={secondary} to={past ? "/" : "/?past=1"}>
+                    <ClockIcon className="size-5" aria-hidden /> {past ? "View active sessions" : "View past sessions"}
+                </Link>}
+            </div>
+        </header>
+        {query.get("tutorials") === "1" && <TutorialLibrary onClose={() => setQuery(past ? { past: "1" } : {}, { replace: true })} />}
+        {general && <section aria-labelledby="sessions-heading">
+            <h2 id="sessions-heading" className="text-xl font-semibold">{past ? "Past sessions" : "Active sessions"}</h2>
+            <p className="mt-1 mb-4 text-muted">{past ? "These sessions have ended. Your existing access still applies." : "Choose a session to open your tools."}</p>
+            {failure && <p role="alert" className="mb-4">{failure} <button type="button" className={secondary} onClick={() => setRetry(n => n + 1)}>Retry</button></p>}
+            {loading ? <p role="status">Loading sessions…</p> :
+                <SessionGallery key={String(past)} userId={userId} cards={visible} currentCards={currentCards} />}
+            {!loading && !failure && !visible.length && <p className="rounded-card border border-line bg-accent p-5">
+                {past ? "No past sessions yet." : supervisor ? "No active sessions yet. Upload a CSV to get started." : "No shifts assigned yet."}
+            </p>}
+        </section>}
+        <div className="flex flex-wrap gap-x-5 text-sm font-medium text-primary [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center [&>a]:underline">
+            {!general && <Link to="/account">My Account</Link>}
+            {supervisor && <><Link to="/manage-sessions">Manage Sessions</Link><Link to="/manage-sessions?new=1">New Session</Link></>}
+            {canManageStaff(capabilities) && <Link to="/staff">Staff Management</Link>}
         </div>
-    );
+    </div>;
 }
 
-/**
- * Capability-driven Swimming dashboard (Modules 7, X3).
- * Keeps all session and shift data out of Redux, scoped strictly by userId.
- */
-export default function SwimmingDashboard({
-    userId,
-    capabilities,
-    workflowCapabilities,
-}: Props) {
-    const isSupervisor = workflowCapabilities.supervisor;
-    const isInstructor = workflowCapabilities.instructor;
+function SessionGallery({ userId, cards, currentCards }: {
+    userId: string; cards: HomeSession[]; currentCards: () => HomeSession[];
+}) {
+    const navigate = useNavigate();
+    const { setSelectedDay } = useDay();
+    const { requestCsvFile } = useCsvImportFlow();
+    const { isLocked, accountId, unlock, loadRoster, listRosterHandles } = usePrivateWorkspace();
+    const locked = isLocked || accountId !== userId;
+    const [selection, setSelection] = useState<HomeSession>();
+    const [status, setStatus] = useState<"checking" | "missing" | "error">("checking");
+    const request = useRef(0);
+    const selected = cards.find(card => card.id === selection?.id && card.role === selection.role);
 
-    const [supervisorData, setSupervisorData] = useState<SupervisorState>();
-    const [supervisorError, setSupervisorError] = useState("");
-    const [supervisorTick, setSupervisorTick] = useState(0);
-
-    const [assignments, setAssignments] = useState<InstructorSession[]>();
-    const [instructorError, setInstructorError] = useState("");
-    const [instructorTick, setInstructorTick] = useState(0);
-
-    const sessionAccessTime = useSessionAccessTime([
-        ...(supervisorData?.sessions ?? []),
-        ...(assignments ?? []),
-    ]);
-    const instructorSessions = assignments?.filter(
-        (session) => !session.windowEnd || sessionAccessTime < Date.parse(session.windowEnd),
-    );
-
-    useEffect(() => {
-        if (!isSupervisor) {
-            setSupervisorData(undefined);
-            setSupervisorError("");
+    const open = (card: HomeSession) => {
+        if (!currentCards().some(item => item.id === card.id && item.role === card.role)) {
+            setStatus("error");
             return;
         }
-        let active = true;
-        setSupervisorData(undefined);
-        setSupervisorError("");
-        sessionsApi
-            .mine()
-            .then((data) => {
-                if (!active) return;
-                setSupervisorData({
-                    sessions: (data.sessions ?? []).filter((s) => !s.archived_at),
-                    centres: data.centres ?? [],
-                });
-            })
-            .catch(() => {
-                if (active) setSupervisorError("Could not load your sessions.");
-            });
-        return () => {
-            active = false;
-        };
-    }, [isSupervisor, userId, supervisorTick]);
-
-    useEffect(() => {
-        if (!isInstructor) {
-            setAssignments([]);
-            setInstructorError("");
-            return;
+        try {
+            setCurrentSessionId(card.id);
+            setSelectedDay(card.day);
+            navigate(card.role === "Supervisor" ? "/session?open=1" : "/instructor/my-classes?session=" + encodeURIComponent(card.id));
+        } catch {
+            setStatus("error");
         }
-        let active = true;
-        setAssignments(undefined);
-        setInstructorError("");
-        fetchInstructorSessions()
-            .then((data) => {
-                if (!active) return;
-                setAssignments(data.sessions ?? []);
-            })
-            .catch(() => {
-                if (active) setInstructorError("Could not load your sessions.");
-            });
-        return () => {
-            active = false;
-        };
-    }, [isInstructor, userId, instructorTick]);
+    };
 
-    const staffLink = canManageStaff(capabilities) && (
-        <Link
-            to="/staff"
-            className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
-        >
-            Staff Management
-        </Link>
-    );
-    if (!isSupervisor && !isInstructor) {
-        return (
-            <PageShell maxWidth="5xl" id="swimming-dashboard" data-component="swimming-dashboard">
-                <h2 className="text-2xl font-semibold text-secondary">Account Dashboard</h2>
-                <div className="flex flex-wrap items-center gap-3">
-                    <Link to="/account" className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent">
-                        My Account
-                    </Link>
-                    {staffLink}
-                </div>
-            </PageShell>
-        );
-    }
+    const selectedId = selected?.id;
+    useEffect(() => {
+        const token = ++request.current;
+        if (!selection || !selectedId || locked) return;
+        setStatus("checking");
+        void loadRostersFromWorkspace({
+            sessionId: selectedId, workspace: { isLocked: false, loadRoster, listRosterHandles },
+        }).then(roster => {
+            if (token !== request.current) return;
+            if (roster?.sessionId === selectedId) open(selection);
+            else setStatus("missing");
+        }).catch(() => { if (token === request.current) setStatus("error"); });
+        return () => { request.current++; };
+    }, [selection, selectedId, locked, loadRoster, listRosterHandles]);
 
-    if (!isSupervisor) {
-        return (
-            <PageShell maxWidth="5xl" id="swimming-dashboard" data-component="swimming-dashboard">
-                <header className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h2 className="text-2xl font-semibold text-secondary">
-                            Instructor Dashboard
-                        </h2>
-                        <p className="text-sm text-secondary/75">
-                            Your assigned Swimming shifts and classes.
-                        </p>
-                    </div>
-                    <Link
-                        to="/instructor"
-                        className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-primary"
-                    >
-                        Open Instructor workspace
-                    </Link>
-                </header>
-                <InstructorShiftList
-                    sessions={instructorSessions}
-                    loading={instructorSessions === undefined && !instructorError}
-                    error={instructorError}
-                    onRetry={() => setInstructorTick((n) => n + 1)}
-                />
-            </PageShell>
-        );
-    }
-
-    const centreMap = new Map(
-        (supervisorData?.centres ?? []).map((c) => [c.id, c.name]),
-    );
-    const sessions = (supervisorData?.sessions ?? []).flatMap((session) => {
-        const { mode } = getSessionAccess(session, sessionAccessTime);
-        return mode ? [{ ...session, access: mode }] : [];
-    });
-
-    return (
-        <PageShell maxWidth="6xl" id="swimming-dashboard" data-component="swimming-dashboard">
-            <header className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                    <h2 className="text-2xl font-semibold text-secondary">
-                        Swimming Dashboard
-                    </h2>
-                    <p className="text-sm text-secondary/75">
-                        {isInstructor
-                            ? "Manage your accessible Swimming sessions or switch workspaces."
-                            : "Manage your accessible Swimming sessions."}
-                    </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                    {isInstructor && (
-                        <Link
-                            to="/instructor"
-                            className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
-                        >
-                            Switch to Instructor workspace
-                        </Link>
-                    )}
-                    <Link
-                        to="/manage-sessions"
-                        className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
-                    >
-                        Manage Sessions
-                    </Link>
-                    <Link
-                        to="/manage-sessions?new=1"
-                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-secondary"
-                    >
-                        New Session
-                    </Link>
-                    {staffLink}
-                </div>
-            </header>
-
-            <section className="space-y-4" aria-labelledby="supervisor-sessions-heading">
-                <h3 id="supervisor-sessions-heading" className="text-lg font-semibold text-secondary">
-                    Accessible Sessions
-                </h3>
-                {supervisorError && (
-                    <Notice tone="danger" role="alert">
-                        {supervisorError}{" "}
-                        <ActionButton
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setSupervisorTick((n) => n + 1)}
-                        >
-                            Retry
-                        </ActionButton>
-                    </Notice>
-                )}
-                {!supervisorData && !supervisorError && (
-                    <p role="status">Loading sessions…</p>
-                )}
-                {supervisorData && sessions.length === 0 && (
-                    <Card>
-                        <p className="text-sm text-secondary">
-                            No active sessions yet. Create a session in Manage Sessions to get started.
-                        </p>
-                    </Card>
-                )}
-                {supervisorData && sessions.length > 0 && (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        {sessions.map((session) => {
-                            const weekdayLabel = getWeekdayLabel(session.weekday);
-                            const termLabel = formatSessionTermLabel(
-                                session.season,
-                                session.year,
-                                session.start_date,
-                            );
-                            const timeLabel = formatSessionTimeRange(
-                                normalizeTimeInput(session.start_time),
-                                normalizeTimeInput(session.end_time),
-                            );
-                            const centreName =
-                                session.centre_name ??
-                                centreMap.get(session.centre_id) ??
-                                session.centre_id;
-                            const badge = formatAccessBadge(session.access);
-                            return (
-                                <Link
-                                    key={session.id}
-                                    to={`/manage-sessions?session=${encodeURIComponent(session.id)}`}
-                                    className="flex flex-col gap-2 rounded-card border-2 border-secondary/20 bg-accent p-5 text-secondary shadow-md transition hover:-translate-y-0.5 hover:border-secondary"
-                                >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <span className="text-lg font-semibold">
-                                            {[weekdayLabel, termLabel].filter(Boolean).join(" ") || "Session"}
-                                        </span>
-                                        <span className="rounded-full border border-secondary/30 bg-bg px-3 py-0.5 text-xs font-semibold">
-                                            {badge}
-                                        </span>
-                                    </div>
-                                    {timeLabel && (
-                                        <span className="text-sm font-medium">{timeLabel}</span>
-                                    )}
-                                    <span className="text-sm text-secondary/80">
-                                        {centreName}
-                                        {session.team_name ? ` · ${session.team_name}` : ""}
-                                    </span>
-                                    <span className="text-xs text-secondary/70">
-                                        {session.start_date} – {session.end_date}
-                                    </span>
-                                </Link>
-                            );
-                        })}
-                    </div>
-                )}
-            </section>
-
-            {isInstructor && (
-                <section className="space-y-4 border-t border-secondary/15 pt-4" aria-labelledby="instructor-shifts-heading">
-                    <h3 id="instructor-shifts-heading" className="text-lg font-semibold text-secondary">
-                        My Instructor Shifts
-                    </h3>
-                    <InstructorShiftList
-                        sessions={instructorSessions}
-                        loading={instructorSessions === undefined && !instructorError}
-                        error={instructorError}
-                        onRetry={() => setInstructorTick((n) => n + 1)}
-                    />
-                </section>
-            )}
-        </PageShell>
-    );
+    return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,305px),1fr))] gap-4">
+        {cards.map(card => {
+            const active = selected === card;
+            const token = request.current;
+            const choose = () => {
+                setStatus("checking");
+                setSelection({ ...card });
+                if (locked) void unlock().catch(() => setStatus("error"));
+            };
+            return <div key={card.id} className="flex min-w-0 flex-col rounded-card border border-line bg-accent shadow-sm transition hover:border-primary">
+                <button type="button" onClick={choose} className="flex w-full flex-1 flex-col rounded-card text-left [overflow-wrap:anywhere]">
+                    <span className="flex w-full flex-wrap items-center justify-between gap-2 px-5 pt-4 text-sm font-medium">
+                        <span>{card.title}</span>
+                        <span className={"rounded-full px-3 py-1 text-xs font-semibold " + (card.role === "Supervisor" ? "bg-bg text-primary" : "bg-primary text-onAction")}>{card.role}</span>
+                    </span>
+                    <span className="grid w-full gap-1 px-5 py-4">
+                        <strong className="text-xl font-semibold leading-tight">{card.pool}</strong>
+                        {card.hours && <span>{card.hours}</span>}
+                        {card.dates && <span className="text-sm text-muted">{card.dates}</span>}
+                    </span>
+                    <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-4 text-sm">
+                        <span className="text-muted">{card.access}</span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                            {locked ? "Unlock workspace" : "Open session"} <ArrowRightIcon className="size-4" aria-hidden />
+                        </span>
+                    </span>
+                </button>
+                {active && <div className="space-y-2 border-t border-line p-4 text-sm">
+                    {status === "error" ? <p role="alert">Couldn’t open this session. Select it again to retry.</p>
+                        : locked ? <p role="status">Unlock your private workspace to check this roster.</p>
+                        : status === "checking" ? <p role="status">Checking this session’s roster…</p>
+                        : <>
+                            <p role="status">This session’s roster is missing on this device. Upload its CSV to continue.</p>
+                            <button type="button" className={primary} onClick={() => requestCsvFile({
+                                sessionId: card.id, label: [card.pool, card.title, card.hours].filter(Boolean).join(" · "),
+                                onImported: () => { if (token === request.current) open(card); },
+                            })}>Upload session CSV</button>
+                        </>}
+                    <button type="button" className="min-h-11 px-3 font-medium text-primary underline" onClick={() => setSelection(undefined)}>Cancel</button>
+                </div>}
+            </div>;
+        })}
+    </div>;
 }
