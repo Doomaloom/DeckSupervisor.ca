@@ -407,6 +407,40 @@ describe("SwimmingManageSessions", () => {
         await screen.findByRole("button", { name: "Reload session" });
     });
 
+    it("retains a removed instructor only on the original class with the same code", async () => {
+        const user = userEvent.setup();
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        mocks.mine.mockResolvedValue({ centres: [{ id: "c-1", name: "Cedar Centre" }], sessions: [baseSession] });
+        const lesson = { id: "lesson", code: "A", level: "Swimmer", session_instructor_id: "removed",
+            start_time: "09:00", end_time: "09:30", active: true };
+        mocks.current.mockResolvedValue({
+            session: baseSession, access: { mode: "oversight" }, classes: [lesson], pools: [],
+            instructors: [
+                { id: "inst-1", display_name: "Alex", position: 0, active: true },
+                { id: "removed", display_name: "Sam", position: 1, active: false },
+            ],
+        });
+        mocks.replaceClasses.mockResolvedValue({ classes: [{ ...lesson, level: "Swimmer 1" }], revision: 4 });
+        renderPage("/manage-sessions?session=sess-1");
+        const label = "Unassigned (instructor removed)";
+        expect(await screen.findByLabelText("Class 1 instructor")).toHaveDisplayValue(label);
+        await user.type(screen.getByLabelText("Class 1 level"), " 1");
+        await user.click(screen.getByRole("button", { name: "Save classes" }));
+        await screen.findByText("Classes saved.");
+        expect(mocks.replaceClasses).toHaveBeenCalledWith("sess-1", [
+            expect.objectContaining({ code: "A", level: "Swimmer 1", session_instructor_id: "removed" }),
+        ], 3);
+        await user.click(screen.getByRole("button", { name: "Add class" }));
+        expect(within(screen.getByLabelText("Class 2 instructor")).queryByText(label)).toBeNull();
+        await user.type(screen.getByLabelText("Class 1 code"), "B");
+        expect(screen.queryByText(label)).toBeNull();
+        expect(screen.getByLabelText("Class 1 instructor")).toBeInvalid();
+        await user.keyboard("{Backspace}");
+        expect(screen.getByLabelText("Class 1 instructor")).toHaveDisplayValue(label);
+        await user.selectOptions(screen.getByLabelText("Class 1 instructor"), "inst-1");
+        expect(screen.queryByText(label)).toBeNull();
+    });
+
     it("keeps class drafts and refreshes pool choices after moving centres", async () => {
         const user = userEvent.setup();
         mocks.useAuth.mockReturnValue(supervisorAuth());

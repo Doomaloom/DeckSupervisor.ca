@@ -73,6 +73,7 @@ type EditableInstructorRow = {
 };
 
 type EditableClassRow = {
+    original?: SwimmingClass;
     clientKey: string;
     code: string;
     level: string;
@@ -444,6 +445,7 @@ function SessionWorkspace({
                 );
                 setClassRows(
                     activeClasses.map((row, idx) => ({
+                        original: row,
                         clientKey: `cls-${idx}-${row.id ?? row.code}`,
                         code: row.code,
                         level: row.level,
@@ -504,6 +506,12 @@ function SessionWorkspace({
     const savedInstructors = instructors.filter(
         (row) => row.active !== false && Boolean(row.id),
     );
+
+    function retainsRemovedInstructor(row: EditableClassRow) {
+        return row.original?.code === row.code.trim() &&
+            row.original.session_instructor_id === row.session_instructor_id &&
+            !savedInstructors.some(inst => inst.id === row.session_instructor_id);
+    }
 
     async function handleSaveSession(event: FormEvent) {
         event.preventDefault();
@@ -681,6 +689,7 @@ function SessionWorkspace({
             onSessionUpdated(updatedSession);
             setClassRows(
                 activeClasses.map((row, idx) => ({
+                    original: row,
                     clientKey: `cls-${idx}-${row.id ?? row.code}`,
                     code: row.code,
                     level: row.level,
@@ -1019,6 +1028,9 @@ function SessionWorkspace({
                                             }}
                                         >
                                             <option value="">Select instructor</option>
+                                            {retainsRemovedInstructor(cls) && (
+                                                <option value={cls.session_instructor_id}>Unassigned (instructor removed)</option>
+                                            )}
                                             {savedInstructors.map((inst) => (
                                                 <option key={inst.id} value={inst.id}>
                                                     {inst.display_name || inst.id}
