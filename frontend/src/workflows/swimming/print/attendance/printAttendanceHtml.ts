@@ -23,6 +23,7 @@ function withTimeout<T>(promise: Promise<T>) {
 
 async function waitForLayout(printWindow: Window) {
     if (printWindow.document.fonts) await printWindow.document.fonts.ready;
+    await Promise.all(Array.from(printWindow.document.querySelectorAll<HTMLImageElement>(".pack-pdf"), image => image.decode()));
     await new Promise<void>((resolve) =>
         printWindow.requestAnimationFrame(() =>
             printWindow.requestAnimationFrame(() => resolve())

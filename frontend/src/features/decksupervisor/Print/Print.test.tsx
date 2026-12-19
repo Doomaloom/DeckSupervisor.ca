@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import Print from "./Print.component";
 vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ profile: null, isGuest: true }) }));
 vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
@@ -10,8 +11,8 @@ vi.mock("./hooks/useSessionInstructors", () => ({ useSessionInstructors: () => [
 vi.mock("../Schematic/hooks/useSchematicSchedule", () => ({ useSchematicSchedule: () => ({ columns: [], instructors: [], instructorIds: [], timeLabels: [], scheduleStartMinutes: 0 }) }));
 it("opens day-one options, changes cover settings, and closes the dialog", async () => {
     const user = userEvent.setup();
-    render(<Print />);
-    await user.click(screen.getByRole("button", { name: "Day 1 Print" }));
+    render(<MemoryRouter><Print /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: "Open Day 1 pack" }));
     expect(screen.getByRole("heading", { name: "Day 1 Print Options" })).toBeVisible();
     const cover = screen.getByRole("checkbox", { name: "Schematic Cover Page" });
     expect(cover).not.toBeChecked();
@@ -20,4 +21,16 @@ it("opens day-one options, changes cover settings, and closes the dialog", async
     await user.click(screen.getByRole("button", { name: "Close day 1 print options" }));
     expect(screen.queryByRole("heading", { name: "Day 1 Print Options" })).not.toBeInTheDocument();
 });
-it("shows and hides print option help", async () => { const user = userEvent.setup(); render(<Print />); await user.click(screen.getByRole("button", { name: "About Print Schematic" })); expect(screen.getByText("Export the session schematic layout for quick reference.")).toBeVisible(); await user.click(screen.getByRole("button", { name: "About Print Schematic" })); expect(screen.queryByText("Export the session schematic layout for quick reference.")).not.toBeInTheDocument(); });
+it("keeps Day 1 pending when leaving the preview and only resolves explicitly", async () => {
+    const user = userEvent.setup();
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<MemoryRouter><Print dayOneStatus="pending" onDayOneStatus={save} /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Leave print centre" })).toHaveAttribute("href", "/session");
+    await user.click(screen.getByRole("button", { name: "Preview Masterlist in Day 1 pack" }));
+    expect(screen.getByLabelText("Print jobs")).toHaveValue("one");
+    await user.selectOptions(screen.getByLabelText("Print jobs"), "three");
+    await user.click(screen.getByRole("button", { name: "Close day 1 print options" }));
+    expect(save).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "No printing needed" }));
+    expect(save).toHaveBeenCalledWith("skipped");
+});

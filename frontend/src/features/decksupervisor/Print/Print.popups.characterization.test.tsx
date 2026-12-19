@@ -30,6 +30,7 @@ const h = vi.hoisted(() => ({
     blank: vi.fn(),
     merge: vi.fn(),
     attendance: vi.fn(),
+    pack: vi.fn(),
 }));
 
 vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ profile: { first_name: "  Dana " }, isGuest: true, capabilities: h.newSchema ? {} : undefined }) }));
@@ -46,6 +47,7 @@ vi.mock("./services/printApi", () => ({
     fetchMasterlistPreviewPdf: h.preview,
     fetchBlankPdf: h.blank,
 }));
+vi.mock("./packPages", () => ({ printPack: h.pack }));
 vi.mock("../../../shared/pdf", () => ({ mergePdfs: h.merge }));
 vi.mock("../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: h.attendance }));
 
@@ -216,6 +218,19 @@ describe("popup is opened synchronously, before the first asynchronous step", ()
         await flush();
         expect(h.events.indexOf("cache")).toBe(3);
     });
+});
+
+it("prepares both PDFs and real attendance pages in one combined popup", async () => {
+    const { result } = renderHook(() => usePrintLogic());
+    act(() => result.current.setActiveModal("day1"));
+    await act(async () => { await result.current.handlePrintDay1(true); });
+    expect(openCalls()).toHaveLength(1);
+    expect(h.pack).toHaveBeenCalledTimes(1);
+    const [pdfs, sheets, popup] = h.pack.mock.calls[0];
+    expect(pdfs).toHaveLength(2);
+    expect(sheets.querySelectorAll(".print-page").length).toBeGreaterThan(1);
+    expect(popup).toBe(popups[0]);
+    expect(h.attendance).not.toHaveBeenCalled();
 });
 
 describe("Day 1 flow: three windows", () => {

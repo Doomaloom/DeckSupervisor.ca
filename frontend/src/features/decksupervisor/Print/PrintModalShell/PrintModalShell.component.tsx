@@ -1,49 +1,34 @@
-import React from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 type PrintModalShellProps = {
     title: string;
     description?: string;
-    notice?: React.ReactNode;
+    notice?: ReactNode;
     onClose: () => void;
-    children: React.ReactNode;
-    panelClassName?: string;
+    children: ReactNode;
 };
 
-function PrintModalShell({
-    title,
-    description,
-    notice,
-    onClose,
-    children,
-    panelClassName,
-}: PrintModalShellProps) {
+export default function PrintModalShell({ title, description, notice, onClose, children }: PrintModalShellProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+        const node = dialog.current!;
+        node.showModal?.();
+        return () => node.close?.();
+    }, []);
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6 max-lg:overflow-y-auto max-sm:p-3"
-            onClick={onClose}
-        >
-            <div
-                className={`relative w-full max-w-4xl rounded-card border-2 border-secondary/20 bg-accent p-8 text-secondary shadow-xl max-lg:my-auto max-sm:p-5 max-lg:[&_button]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_select]:text-base max-lg:[&_input]:text-base max-lg:[&_label:has(>input[type=checkbox])]:min-h-11 ${panelClassName ?? ""
-                    }`}
-                onClick={(event) => event.stopPropagation()}
-            >
-                <button
-                    type="button"
-                    className="absolute right-6 top-6 inline-flex h-10 w-10 items-center justify-center rounded-full border border-secondary/30 bg-bg text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:border-secondary max-lg:h-11 max-lg:w-11 max-sm:right-4 max-sm:top-4"
-                    aria-label={`Close ${title.toLowerCase()}`}
-                    onClick={onClose}
-                >
-                    X
-                </button>
-                <h3 className="text-2xl font-semibold max-lg:pr-12">{title}</h3>
-                {description
-                    ? <p className="mt-2 text-secondary/80">{description}</p>
-                    : null}
-                {notice ? <div className="mt-6">{notice}</div> : null}
-                {children}
+        <dialog ref={dialog} open={typeof HTMLDialogElement.prototype.showModal !== "function" || undefined}
+            aria-label={title} onCancel={onClose} onClick={event => { if (event.target === dialog.current) onClose(); }}
+            className="m-auto max-h-[96dvh] w-[96vw] max-w-6xl overflow-y-auto overscroll-contain rounded-card border border-secondary/20 bg-accent p-0 text-secondary shadow-xl backdrop:bg-black/50 max-sm:max-h-dvh max-sm:w-full max-sm:max-w-full">
+            <div className="p-3 [overflow-wrap:anywhere] sm:p-6 [&_button]:min-h-11 [&_select]:min-h-11 [&_select]:max-w-full [&_input]:max-w-full [&_label:has(>input[type=checkbox])]:min-h-11 max-lg:[&_select]:text-base max-lg:[&_input]:text-base">
+                <button type="button" className="mb-2 rounded border border-secondary/25 px-3 text-sm font-medium hover:bg-bg"
+                    aria-label={`Close ${title.toLowerCase()}`} onClick={onClose}>‹ Back to library</button>
+                <h3 className="text-2xl font-semibold">{title}</h3>
+                {description && <p className="mt-1 text-sm text-secondary/80">{description}</p>}
+                {notice ? <div className="mt-4 grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+                    <div className="min-w-0 lg:sticky lg:top-2">{notice}</div>
+                    <div className="min-w-0">{children}</div>
+                </div> : children}
             </div>
-        </div>
+        </dialog>
     );
 }
-
-export default PrintModalShell;

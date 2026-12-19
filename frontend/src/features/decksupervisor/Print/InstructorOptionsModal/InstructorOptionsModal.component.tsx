@@ -41,7 +41,7 @@ function InstructorOptionsModal(props: InstructorOptionsModalProps) {
                 <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
-                        className="rounded-2xl bg-secondary px-3 py-1 text-xs font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                        className="rounded bg-primary px-3 py-1 text-xs font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
                         onClick={onPrintAll}
                         disabled={isPrintingAll || instructorNames.length === 0}
                     >
@@ -49,8 +49,8 @@ function InstructorOptionsModal(props: InstructorOptionsModalProps) {
                     </button>
                 </div>
             </div>
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-                <label className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
+            <div className="mt-4 grid gap-3 ">
+                <label className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
                     <input
                         type="checkbox"
                         checked={extras.schematicCoverPage}
@@ -60,10 +60,10 @@ function InstructorOptionsModal(props: InstructorOptionsModalProps) {
                 </label>
                 {extras.schematicCoverPage && (
                     <>
-                        <label className="flex flex-col gap-2 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
+                        <label className="flex flex-col gap-2 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
                             Cover Orientation
                             <select
-                                className="rounded-2xl border-2 border-secondary bg-accent px-3 py-2 text-primary"
+                                className="rounded border border-secondary/25 bg-accent px-3 py-2 text-primary"
                                 value={coverOrientation}
                                 onChange={(event) =>
                                     onSelectCoverOrientation(
@@ -76,7 +76,7 @@ function InstructorOptionsModal(props: InstructorOptionsModalProps) {
                                 <option value="landscape">Landscape</option>
                             </select>
                         </label>
-                        <label className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
+                        <label className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
                             <input
                                 type="checkbox"
                                 checked={extras.highlightCoverInstructor}
@@ -107,13 +107,13 @@ function InstructorOptionsModal(props: InstructorOptionsModalProps) {
                         </p>
                     )
                     : (
-                        <div className="grid gap-3 md:grid-cols-2">
+                        <div className="grid gap-3 ">
                             {instructorNames.map((name) => {
                                 const isBusy = busyInstructors[name] ?? false;
                                 return (
                                     <div
                                         key={name}
-                                        className="flex items-center justify-between gap-3 rounded-2xl border border-secondary/20 bg-bg px-4 py-3"
+                                        className="flex items-center justify-between gap-3 rounded border border-secondary/20 bg-bg px-4 py-3"
                                     >
                                         <div className="flex flex-col">
                                             <span className="text-sm font-semibold text-secondary">
@@ -125,7 +125,7 @@ function InstructorOptionsModal(props: InstructorOptionsModalProps) {
                                         </div>
                                         <button
                                             type="button"
-                                            className="rounded-2xl bg-secondary px-4 py-2 text-xs font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                                            className="rounded bg-primary px-4 py-2 text-xs font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
                                             onClick={() =>
                                                 onPrintInstructor(name)}
                                             disabled={isBusy}
@@ -138,10 +138,10 @@ function InstructorOptionsModal(props: InstructorOptionsModalProps) {
                         </div>
                     )}
             </div>
-            <div className="mt-8 flex flex-wrap justify-end gap-3">
+            <div className="mt-8 flex flex-wrap justify-end gap-3 max-sm:[&_button]:w-full">
                 <button
                     type="button"
-                    className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
+                    className="rounded border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
                     onClick={onClose}
                 >
                     Close

@@ -40,7 +40,7 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
             onClose={onClose}
         >
             <div className="mt-6 flex flex-col gap-4">
-                <label className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-4 py-3 text-sm font-semibold text-secondary">
+                <label className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-4 py-3 text-sm font-semibold text-secondary">
                     <input
                         type="checkbox"
                         checked={options.schematicCoverPage}
@@ -52,7 +52,7 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                 {options.schematicCoverPage
                     ? (
                         <>
-                            <label className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-4 py-3 text-sm font-semibold text-secondary">
+                            <label className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-4 py-3 text-sm font-semibold text-secondary">
                                 <input
                                     type="checkbox"
                                     checked={options.highlightInstructorName}
@@ -74,7 +74,7 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                     )
                     : null}
 
-                <label className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-4 py-3 text-sm font-semibold text-secondary">
+                <label className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-4 py-3 text-sm font-semibold text-secondary">
                     <input
                         type="checkbox"
                         checked={options.customMasterlistFormat}
@@ -86,8 +86,8 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
 
             {options.customMasterlistFormat
                 ? (
-                    <div className="mt-6 grid gap-4 md:grid-cols-2">
-                        <fieldset className="flex flex-col gap-2 rounded-2xl border-2 border-secondary p-3">
+                    <div className="mt-6 grid gap-4 ">
+                        <fieldset className="flex flex-col gap-2 rounded border border-secondary/25 p-3">
                             <legend className="px-2 text-xs font-semibold">
                                 Format Options
                             </legend>
@@ -111,7 +111,7 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                                 .map((option) => (
                                     <label
                                         key={option.key}
-                                        className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
+                                        className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
                                     >
                                         <input
                                             type="checkbox"
@@ -122,14 +122,14 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                                         {option.label}
                                     </label>
                                 ))}
-                            <label className="flex flex-col gap-2 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
+                            <label className="flex flex-col gap-2 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
                                 Font Size
                                 <input
                                     type="number"
                                     min={masterlistFontSizeMin}
                                     max={masterlistFontSizeMax}
                                     step={1}
-                                    className="rounded-2xl border-2 border-secondary bg-accent px-3 py-2 text-primary"
+                                    className="rounded border border-secondary/25 bg-accent px-3 py-2 text-primary"
                                     value={formatOptions.font_size}
                                     onChange={(event) =>
                                         onChangeFontSize(event.target.value)}
@@ -140,7 +140,7 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                         {formatOptions.layout === "class-time"
                             ? (
                                 <div className="flex flex-col gap-3">
-                                    <fieldset className="flex flex-col gap-2 rounded-2xl border-2 border-secondary p-3">
+                                    <fieldset className="flex flex-col gap-2 rounded border border-secondary/25 p-3">
                                         <legend className="px-2 text-xs font-semibold">
                                             Time Header Style
                                         </legend>
@@ -149,7 +149,7 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                                         ) => (
                                             <label
                                                 key={option.key}
-                                                className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
+                                                className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
                                             >
                                                 <input
                                                     type="checkbox"
@@ -166,7 +166,7 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                                         ))}
                                     </fieldset>
 
-                                    <fieldset className="flex flex-col gap-2 rounded-2xl border-2 border-secondary p-3">
+                                    <fieldset className="flex flex-col gap-2 rounded border border-secondary/25 p-3">
                                         <legend className="px-2 text-xs font-semibold">
                                             Course Header Style
                                         </legend>
@@ -175,7 +175,7 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                                         ) => (
                                             <label
                                                 key={option.key}
-                                                className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
+                                                className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
                                             >
                                                 <input
                                                     type="checkbox"
@@ -198,17 +198,17 @@ function Day1OptionsModal(props: Day1OptionsModalProps) {
                 )
                 : null}
 
-            <div className="mt-8 flex flex-wrap items-center justify-end gap-3">
+            <div className="mt-8 flex flex-wrap items-center justify-end gap-3 max-sm:[&_button]:w-full">
                 <button
                     type="button"
-                    className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
+                    className="rounded border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
                     onClick={onClose}
                 >
                     Close
                 </button>
                 <button
                     type="button"
-                    className="rounded-2xl bg-secondary px-5 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                    className="rounded bg-primary px-5 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
                     onClick={onPrint}
                 >
                     Print

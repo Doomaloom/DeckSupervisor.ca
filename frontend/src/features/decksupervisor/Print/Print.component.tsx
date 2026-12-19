@@ -2,7 +2,9 @@ import PrintPopupBlockedNotice from "../../../components/PrintPopupBlockedNotice
 
 import { PageShell } from "../../../general-components";
 
-import { printOptions } from "./constants";
+import { useState } from "react";
+import { DayOneStatus, Library, type PrintProps } from "./Library";
+import { Preview, usePreview } from "./Preview";
 
 import Day1OptionsModal from "./Day1OptionsModal/Day1OptionsModal.component";
 
@@ -10,20 +12,17 @@ import InstructorOptionsModal from "./InstructorOptionsModal/InstructorOptionsMo
 
 import MasterlistOptionsModal from "./MasterlistOptionsModal/MasterlistOptionsModal.component";
 
-import PrintOptionButton from "./PrintOptionButton/PrintOptionButton.component";
+
 
 import PrintUpdatesModal from "./PrintUpdatesModal/PrintUpdatesModal.component";
 
 import SchematicOptionsModal from "./SchematicOptionsModal/SchematicOptionsModal.component";
 
 import { SCHEMATIC_SCALE_MAX, SCHEMATIC_SCALE_MIN, SCHEMATIC_SCALE_STEP, usePrintLogic } from "./Print.logic";
-function PrintPage() {
+function PrintPage(props: PrintProps) {
     const viewModel = usePrintLogic();
     const {
-        activeInfo,
         setActiveModal,
-        handleToggleInfo,
-        setActiveInfo,
         activeModal,
         currentSession,
         sessionTitle,
@@ -82,29 +81,31 @@ function PrintPage() {
         )
         : null;
 
+    const [start, setStart] = useState(0);
+    const [combined, setCombined] = useState(true);
+    const preview = usePreview(viewModel);
+    if (!viewModel.canPreview) return <p role="status">Open a supervisor session to use the print centre.</p>;
+    const reader = <div className="grid min-w-0 gap-4">
+        {blockedPrintNotice}
+        <Preview preview={preview} start={activeModal === "day1" ? start : 0} />
+        {activeModal === "day1" && <>
+            <label className="grid gap-1 text-sm font-medium">Print jobs
+                <select className="w-full rounded border border-secondary/25 bg-bg p-2"
+                    value={combined ? "one" : "three"} onChange={event => setCombined(event.target.value === "one")}>
+                    <option value="one">One combined job</option>
+                    <option value="three">Three separate jobs</option>
+                </select>
+            </label>
+            {!combined && <p className="text-sm">Allow three popups to print each section separately.</p>}
+            <DayOneStatus {...props} />
+        </>}
+    </div>;
     return (
-        <PageShell
-            id="print-page"
-            data-component="print-page"
-            className="min-w-0"
-        >
-            <header>
-                <h2 className="text-2xl font-semibold text-secondary">Print</h2>
-            </header>
-
-            <div className="flex w-full flex-col gap-5">
-                {printOptions.map((option) => (
-                    <PrintOptionButton
-                        key={option.key}
-                        option={option}
-                        isInfoOpen={activeInfo === option.key}
-                        onOpen={() => setActiveModal(option.key)}
-                        onToggleInfo={() => handleToggleInfo(option.key)}
-                        onCloseInfo={() => setActiveInfo(null)}
-                    />
-                ))}
-            </div>
-
+        <PageShell id="print-page" data-component="print-page" className="min-w-0 gap-4 text-secondary">
+            {!activeModal && <Library {...props} model={viewModel} preview={preview} openPack={index => {
+                setStart(index);
+                setActiveModal("day1");
+            }} />}
             {activeModal === "updates" && (
                 <PrintUpdatesModal
                     key={viewModel.updateScope}
@@ -126,7 +127,7 @@ function PrintPage() {
                 scaleMin={SCHEMATIC_SCALE_MIN}
                 scaleMax={SCHEMATIC_SCALE_MAX}
                 scaleStep={SCHEMATIC_SCALE_STEP}
-                notice={activeModal === "day1" ? blockedPrintNotice : null}
+                notice={reader}
                 onClose={() => setActiveModal(null)}
                 onToggle={handleToggleDay1Option}
                 onToggleFormat={handleToggleMasterlistOption}
@@ -135,16 +136,14 @@ function PrintPage() {
                 onChangeFontSize={handleChangeMasterlistFontSize}
                 onChangeSchematicScale={handleChangeSchematicScale}
                 onResetSchematicScale={handleResetSchematicScale}
-                onPrint={handlePrint}
+                onPrint={() => void viewModel.handlePrintDay1(combined)}
             />
             <InstructorOptionsModal
                 open={activeModal === "instructors"}
                 instructorNames={instructorNames}
                 busyInstructors={busyInstructors}
                 isPrintingAll={isPrintingAllInstructors}
-                notice={activeModal === "instructors"
-                    ? blockedPrintNotice
-                    : null}
+                notice={reader}
                 extras={instructorExtras}
                 coverOrientation={instructorCoverOrientation}
                 schematicScalePercent={schematicScalePercent}
@@ -172,9 +171,7 @@ function PrintPage() {
                 capabilities={capabilities}
                 workflowCapabilities={workflowCapabilities}
                 sessionAccessMode={sessionAccessMode}
-                notice={activeModal === "masterlist"
-                    ? blockedPrintNotice
-                    : null}
+                notice={reader}
                 previewUrl={masterlistPreviewUrl}
                 isPreviewLoading={isMasterlistPreviewLoading}
                 previewError={masterlistPreviewError}
@@ -197,7 +194,7 @@ function PrintPage() {
                 scaleMin={SCHEMATIC_SCALE_MIN}
                 scaleMax={SCHEMATIC_SCALE_MAX}
                 scaleStep={SCHEMATIC_SCALE_STEP}
-                notice={activeModal === "schematic" ? blockedPrintNotice : null}
+                notice={reader}
                 previewUrl={schematicPreviewUrl}
                 isPreviewLoading={isSchematicPreviewLoading}
                 previewError={schematicPreviewError}

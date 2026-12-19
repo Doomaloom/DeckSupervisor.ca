@@ -61,7 +61,6 @@ function Queue<Row extends { code: string }>(viewModel: QueueModel<Row>) {
             title="Print Updates"
             description="Classes whose students changed since the previous roster upload. Print their updated instructor sheets or dismiss them."
             onClose={() => { if (!busy) onClose(); }}
-            panelClassName="max-h-[90vh] overflow-y-auto"
         >
             {error && <p role="alert" className="mt-4 rounded-2xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
             {message && <p role="status" className="mt-4 text-sm text-secondary">{message}</p>}

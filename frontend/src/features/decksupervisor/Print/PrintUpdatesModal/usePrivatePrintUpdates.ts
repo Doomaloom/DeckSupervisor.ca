@@ -9,7 +9,7 @@ export type PrivateSheets = ReadonlyMap<string, {
     items: ReturnType<typeof buildAttendancePrintItems>;
 }>;
 
-async function readQueue(sessionId: string, signal?: AbortSignal) {
+export async function readQueue(sessionId: string, signal?: AbortSignal) {
     const { updates } = await printUpdatesV2Api.list(sessionId, signal);
     const seen = new Set<string>();
     return updates.map(({ class_id, code, revision, changed_at }) => {

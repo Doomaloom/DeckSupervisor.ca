@@ -163,16 +163,16 @@ describe("MasterlistOptionsModal", () => {
             .toHaveAttribute("aria-expanded", "true");
     });
 
-    it("uses a fixed-height modal with a scrollable options column", () => {
+    it("keeps options reachable inside a viewport-bound scrolling dialog", () => {
         const { view } = renderModal(classTimeOptions);
         const optionsColumn = view.container.querySelector(
             '[data-component="masterlist-option-groups"]',
         );
 
         expect(optionsColumn).toHaveClass("overflow-y-auto");
-        expect(optionsColumn?.parentElement?.parentElement).toHaveClass(
-            "h-[min(52rem,calc(100vh-3rem))]",
-            "overflow-hidden",
+        expect(optionsColumn?.closest("dialog")).toHaveClass(
+            "max-h-[96dvh]",
+            "overflow-y-auto",
         );
     });
 });

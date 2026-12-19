@@ -37,9 +37,6 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
         onChangeAlphabeticalNameBasis,
         onToggleFormat,
         onChangeFontSize,
-        isPreviewLoading,
-        previewError,
-        previewUrl,
         onPrint,
     } = viewModel;
     return (
@@ -48,9 +45,8 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
             description="Choose formatting options and add a schematic coverpage to the masterlist."
             notice={notice}
             onClose={onClose}
-            panelClassName="flex h-[min(52rem,calc(100vh-3rem))] max-w-7xl flex-col overflow-hidden max-lg:h-auto max-lg:overflow-visible"
         >
-            <div className="mt-6 grid min-h-0 flex-1 grid-rows-2 gap-4 overflow-hidden xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)] xl:grid-rows-1 max-lg:grid-rows-none max-lg:overflow-visible">
+            <div className="mt-4 grid gap-4">
                 <div
                     className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-2 max-lg:overflow-visible max-lg:pr-0"
                     data-component="masterlist-option-groups"
@@ -60,7 +56,7 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
                         open={openGroups.cover}
                         onToggle={() => toggleOptionsGroup("cover")}
                     >
-                        <label className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
+                        <label className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
                             <input
                                 type="checkbox"
                                 checked={extras.schematicCoverPage}
@@ -71,10 +67,10 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
                         {extras.schematicCoverPage
                             ? (
                                 <>
-                                    <label className="flex flex-col gap-2 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
+                                    <label className="flex flex-col gap-2 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
                                         Cover Orientation
                                         <select
-                                            className="rounded-2xl border-2 border-secondary bg-accent px-3 py-2 text-primary"
+                                            className="rounded border border-secondary/25 bg-accent px-3 py-2 text-primary"
                                             value={coverOrientation}
                                             onChange={(event) =>
                                                 onSelectCoverOrientation(
@@ -131,7 +127,7 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
                             .map((option) => (
                                 <label
                                     key={option.key}
-                                    className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
+                                    className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
                                 >
                                     <input
                                         type="checkbox"
@@ -142,14 +138,14 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
                                     {option.label}
                                 </label>
                             ))}
-                        <label className="flex flex-col gap-2 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
+                        <label className="flex flex-col gap-2 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary">
                             Font Size
                             <input
                                 type="number"
                                 min={masterlistFontSizeMin}
                                 max={masterlistFontSizeMax}
                                 step={1}
-                                className="rounded-2xl border-2 border-secondary bg-accent px-3 py-2 text-primary"
+                                className="rounded border border-secondary/25 bg-accent px-3 py-2 text-primary"
                                 value={formatOptions.font_size}
                                 onChange={(event) =>
                                     onChangeFontSize(event.target.value)}
@@ -168,7 +164,7 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
                                     {timeHeaderStyleOptions.map((option) => (
                                         <label
                                             key={option.key}
-                                            className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
+                                            className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
                                         >
                                             <input
                                                 type="checkbox"
@@ -192,7 +188,7 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
                                     {courseHeaderStyleOptions.map((option) => (
                                         <label
                                             key={option.key}
-                                            className="flex items-center gap-3 rounded-2xl border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
+                                            className="flex items-center gap-3 rounded border border-secondary/20 bg-bg px-3 py-2 text-xs font-semibold text-secondary"
                                         >
                                             <input
                                                 type="checkbox"
@@ -211,61 +207,18 @@ function MasterlistOptionsModal(props: MasterlistOptionsModalProps) {
                         : null}
                 </div>
 
-                <section className="flex min-h-0 flex-col rounded-2xl border-2 border-secondary p-3 max-lg:h-[28rem]">
-                    <div className="flex items-center justify-between gap-3 px-1 pb-3">
-                        <div>
-                            <h4 className="text-sm font-semibold">
-                                Live Preview
-                            </h4>
-                            <p className="text-xs text-secondary/70">
-                                Updates automatically as you change formatting.
-                            </p>
-                        </div>
-                        {isPreviewLoading
-                            ? (
-                                <span className="text-xs font-semibold text-secondary/70">
-                                    Refreshing...
-                                </span>
-                            )
-                            : null}
-                    </div>
-
-                    <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-secondary/20 bg-bg">
-                        {previewError
-                            ? (
-                                <div className="flex h-full items-center justify-center p-6 text-center text-sm text-secondary/80">
-                                    {previewError}
-                                </div>
-                            )
-                            : previewUrl
-                                ? (
-                                    <iframe
-                                        title="Masterlist preview"
-                                        className="h-full w-full bg-white"
-                                        src={previewUrl}
-                                    />
-                                )
-                                : (
-                                    <div className="flex h-full items-center justify-center p-6 text-center text-sm text-secondary/80">
-                                        {isPreviewLoading
-                                            ? "Loading preview..."
-                                            : "Select a day with roster data to preview the masterlist."}
-                                    </div>
-                                )}
-                    </div>
-                </section>
             </div>
-            <div className="mt-4 flex shrink-0 flex-wrap justify-end gap-3">
+            <div className="mt-4 flex shrink-0 flex-wrap justify-end gap-3 max-sm:[&_button]:w-full">
                 <button
                     type="button"
-                    className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
+                    className="rounded border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
                     onClick={onClose}
                 >
                     Close
                 </button>
                 <button
                     type="button"
-                    className="rounded-2xl bg-secondary px-5 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
+                    className="rounded bg-primary px-5 py-2 text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
                     onClick={onPrint}
                 >
                     Print
