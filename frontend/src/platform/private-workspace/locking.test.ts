@@ -278,16 +278,44 @@ describe("two tabs", () => {
         expect(b.locks.requests.filter((n) => n.includes("sweep")).length).toBe(3);
     });
 
-    it("sign-out cancels a sibling unlock waiting for authentication", async () => {
+    it("disposing a guest workspace clears only that tab", async () => {
+        const b = new FakeBrowser();
+        const first = await b.openUnlocked({ scope: { kind: "guest" } });
+        const other = await b.openUnlocked();
+        const handle = await other.workspace.putRoster(WORK_1, sampleRoster());
+        first.workspace.dispose();
+        await flush();
+        expect(first.workspace.getState()).toBe("locked");
+        expect(other.workspace.getState()).toBe("unlocked");
+        expect(other.workspace.peek(handle)).toEqual(sampleRoster());
+    });
+
+    it("disposing an unlocked account workspace locks siblings and invalidates roster handles", async () => {
         const b = new FakeBrowser();
         const first = await b.openUnlocked();
+        const other = await b.openUnlocked();
+        const handle = await other.workspace.putRoster(WORK_1, sampleRoster());
+        expect(other.workspace.peek(handle)).toEqual(sampleRoster());
+        first.workspace.dispose();
+        await flush();
+        expect(other.workspace.getState()).toBe("locked");
+        expect(lockedReasons(other.events)).toEqual(["remote"]);
+        expect(() => other.workspace.peek(handle)).toThrow();
+    });
+
+    it.each(["lock", "sign-out"])("%s cancels a sibling unlock waiting for session verification", async action => {
+        const b = new FakeBrowser();
+        const first = await b.openUnlocked();
+        await first.workspace.putRoster(WORK_1, sampleRoster());
         const other = b.tab();
         await other.workspace.prepare();
         let verify!: () => void;
         b.provider.assertAccess = () => new Promise(resolve => { verify = resolve; });
         const recovery = other.workspace.unlock();
         await flush();
-        await first.workspace.signOut();
+        if (action === "sign-out") await first.workspace.signOut();
+        else first.workspace.lock();
+        await flush();
         verify();
         await expect(recovery).rejects.toMatchObject({ code: "locked" });
         expect(other.workspace.getState()).toBe("locked");

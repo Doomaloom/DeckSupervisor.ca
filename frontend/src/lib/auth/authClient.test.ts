@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { consumeFreshSignIn, bootstrapAuthSession, refreshSession, onAuthSessionChanged, getCurrentSession, signInWithPassword, signOut } from "./authClient";
+import { bootstrapAuthSession, refreshSession, onAuthSessionChanged, getCurrentSession, signInWithPassword, signOut } from "./authClient";
 
 const user = { id: "u1", email: "a@b.c" };
 
@@ -44,7 +44,6 @@ describe("authClient background refresh", () => {
         if (mode === "timer") await vi.advanceTimersByTimeAsync(60_000);
         const check = mode === "bootstrap" ? bootstrapAuthSession() : refreshSession();
         const done = signOut();
-        expect(consumeFreshSignIn(user.id)).toBe(false);
         expect(getCurrentSession()).toBeNull();
         await expect(refreshSession()).resolves.toBeNull();
         expect(fetchMock).toHaveBeenCalledTimes(2);

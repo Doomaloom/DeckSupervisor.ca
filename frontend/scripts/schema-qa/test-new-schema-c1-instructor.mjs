@@ -1,4 +1,3 @@
-import { verifyWorkspacePassword } from "../verify-workspace-password.mjs";
 // Disposable services only: bash scripts/schema-qa.sh node frontend/scripts/schema-qa/test-new-schema-c1-instructor.mjs
 import assert from 'node:assert/strict';
 import { createHash, webcrypto } from 'node:crypto';
@@ -34,8 +33,6 @@ const browser = await launchBrowser();
 try {
  const ui = await signInViaUi(browser,instructor.email);
  await ui.page.goto(`${VITE_URL}/instructor/attendance?session=${session.id}`);
- await ui.page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
- await verifyWorkspacePassword(ui.page);
  await ui.page.getByLabel('Handoff Reference Code').fill(handoff.ref);
  await ui.page.getByRole('button',{name:'Claim Handoff',exact:true}).click();
  await ui.page.getByText('Synthetic Instructor Swimmer',{exact:true}).waitFor();
@@ -91,7 +88,6 @@ try {
  await ui.page.getByRole('button',{name:'Lock workspace',exact:true}).click();
  assert.equal(await ui.page.getByText('Synthetic Instructor Swimmer',{exact:true}).count(),0);
  await ui.page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
- await verifyWorkspacePassword(ui.page);
  await ui.page.getByRole('button',{name:'Review pending edit'}).waitFor();
  let warning='';ui.page.once('dialog',d=>{warning=d.message();});
  await ui.page.getByRole('button',{name:'Logout',exact:true}).click();assert.match(warning,/Pending edits remain encrypted/);
@@ -102,8 +98,6 @@ try {
  await ui.page.getByRole('button',{name:'Logout',exact:true}).click();
  await signIn(instructor.email);
  await ui.page.goto(`${VITE_URL}/instructor/attendance?session=${session.id}`);
- await ui.page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
- await verifyWorkspacePassword(ui.page);
  const secondHandoff=await prepareHandoff();
  await ui.page.getByLabel('Handoff Reference Code').fill(secondHandoff.ref);
  await ui.page.getByRole('button',{name:'Claim Handoff',exact:true}).click();

@@ -39,7 +39,7 @@ export interface KeyProvider {
     create(request: KeyRequest): Promise<ReleasedKey>;
     /** Release an existing key. Rejects "key-missing" | "key-expired" | "key-denied" | "offline". */
     release(request: KeyRequest): Promise<ReleasedKey>;
-    /** Reauthentication and access check performed before the workspace unlocks. Rejects "key-denied" | "offline". */
+    /** Online session and account access check performed before the workspace unlocks. Rejects "key-denied" | "offline". */
     assertAccess?(accountId: string): Promise<void>;
 }
 

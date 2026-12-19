@@ -214,8 +214,8 @@ export class LockController {
     private receive(data: unknown): void {
         const message = parseMessage(data);
         if (!message || message.tab === this.deps.tabId) return;
-        // A locked tab may be verifying a password. Sign-out must cancel that request too.
-        if (!this.active && message.kind !== "signout") return;
+        // Lock and sign-out must invalidate an unlock even while session verification is pending.
+        if (!this.active && message.kind === "activity") return;
         if (message.kind === "activity") {
             // Another tab's input counts only for the same scope; evaluate our own deadlines first.
             if (message.scope === this.scopeKey && !this.check()) {

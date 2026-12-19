@@ -31,8 +31,6 @@ import {
 import { fetchAccountData, workspaceKeysApi } from "../../lib/serverApi";
 import type { RequestError } from "../../lib/http/request";
 import { useAuth } from "./AuthContext";
-import { consumeFreshSignIn } from "../../lib/auth/authClient";
-import { useWorkspacePassword } from "./WorkspacePassword";
 import type { ClassRoster } from "../../types/app";
 import { onCurrentTeamChanged } from "../../lib/storage/teamStorage";
 import { onStorageScopeChanged } from "../../lib/storage/storageScope";
@@ -101,7 +99,6 @@ export function registerWorkspaceClass(sessionId: string, classId: string): void
 }
 
 export function createWorkspaceKeyProvider(options?: {
-    reauthenticate?: (accountId: string) => Promise<void>;
     onVerifyAccess?: (accountId: string) => Promise<void>;
 }): KeyProvider {
     const verifyAccess =
@@ -167,8 +164,6 @@ export function createWorkspaceKeyProvider(options?: {
             if (typeof navigator !== "undefined" && navigator.onLine === false) {
                 throw new WorkspaceError("offline");
             }
-            if (options?.reauthenticate) await options.reauthenticate(accountId);
-            else if (!options?.onVerifyAccess) throw new WorkspaceError("locked");
             await verifyAccess(accountId);
         },
     };
@@ -373,19 +368,10 @@ export function PrivateWorkspaceProvider({
     const effectiveAccountId =
         accountIdProp !== undefined ? accountIdProp : (auth?.user?.id ?? null);
 
-    const { challenge, cancel, dialog } = useWorkspacePassword();
     const [unlockError, setUnlockError] = useState(false);
-    const initialSignIn = useRef<string | null>(null);
+    const pendingUnlock = useRef<Promise<RecordHandle[]> | null>(null);
     const providerRef = useRef<KeyProvider | undefined>(keyProviderProp);
-    providerRef.current =
-        keyProviderProp ?? createWorkspaceKeyProvider({
-            onVerifyAccess,
-            reauthenticate: async accountId => {
-                const fresh = initialSignIn.current === accountId;
-                initialSignIn.current = null;
-                if (!fresh) await challenge(accountId);
-            },
-        });
+    providerRef.current = keyProviderProp ?? createWorkspaceKeyProvider({ onVerifyAccess });
 
     const scope = useMemo(
         () => resolveScope(effectiveIsGuest, effectiveAccountId),
@@ -446,7 +432,6 @@ export function PrivateWorkspaceProvider({
             persistence: scope.kind === "guest" ? "memory" : persistence,
         });
         ws.onClear(clearParticipantStorage);
-        ws.onClear(cancel);
         setUnlockError(false);
         ws.onClear(() => { if (active) setLocalTeamRoster(null); });
         workspaceRef.current = ws;
@@ -459,6 +444,8 @@ export function PrivateWorkspaceProvider({
         };
 
         updateSnapshot();
+        // Keep consumers in preparing until all restored roster handles are available.
+        let opening = scope.kind === "account" && (autoUnlock || !keyProviderProp);
         const unsubscribe = ws.subscribe((event: WorkspaceEvent) => {
             if (!active) return;
             // Unmount views holding copies of roster data before asynchronous storage cleanup.
@@ -466,38 +453,41 @@ export function PrivateWorkspaceProvider({
                 ws.lock("roster-expired");
                 return;
             }
-            updateSnapshot();
+            if (!opening && (!pendingUnlock.current || ws.getState() !== "unlocked")) updateSnapshot();
             if (event.type === "locked" || event.type === "purged") {
                 setLocalTeamRoster(null);
                 void syncPendingSummary(ws);
             }
         });
 
-        void ws.prepare().then(async (preparedState) => {
-            if (!active) return;
-            if (permissionEndsAtWall !== null) {
-                ws.setPermissionDeadline(permissionEndsAtWall);
-            }
-            if (preparedState === "locked" && scope.kind === "account") {
-                if (!keyProviderProp && consumeFreshSignIn(scope.accountId)) initialSignIn.current = scope.accountId;
-                if (autoUnlock || initialSignIn.current) {
-                    try {
-                        await ws.unlock({ permissionEndsAtWall });
-                    } catch {
-                        if (active) setUnlockError(true);
-                    } finally {
-                        initialSignIn.current = null;
+        const prepare = async () => {
+            if (opening) {
+                // unlock awaits preparation and observes any lock or sign-out during it.
+                const pending = ws.unlock({ permissionEndsAtWall });
+                pendingUnlock.current = pending;
+                try {
+                    await pending;
+                } catch (error) {
+                    if (active && !(error instanceof WorkspaceError && error.code === "locked")) {
+                        setUnlockError(true);
                     }
+                } finally {
+                    opening = false;
+                    if (pendingUnlock.current === pending) pendingUnlock.current = null;
                 }
+            } else {
+                await ws.prepare();
+                if (active && permissionEndsAtWall !== null) ws.setPermissionDeadline(permissionEndsAtWall);
             }
             if (!active) return;
             updateSnapshot();
             await syncPendingSummary(ws);
-        });
+        };
+        void prepare();
 
         return () => {
             active = false;
-            initialSignIn.current = null;
+            pendingUnlock.current = null;
             unsubscribe();
             clearParticipantStorage();
             ws.dispose();
@@ -507,7 +497,6 @@ export function PrivateWorkspaceProvider({
         };
     }, [
         autoUnlock,
-        cancel,
         keyProviderProp,
         env,
         permissionEndsAtWall,
@@ -549,17 +538,23 @@ export function PrivateWorkspaceProvider({
         async (options?: { permissionEndsAtWall?: number | null }) => {
             const ws = workspaceRef.current;
             if (!ws) throw new WorkspaceError("not-ready");
+            if (pendingUnlock.current) return pendingUnlock.current;
             setUnlockError(false);
-            const handles = await ws.unlock(options).catch(error => {
+            const pending = ws.unlock(options ?? (permissionEndsAtWall === null ? {} : { permissionEndsAtWall }));
+            pendingUnlock.current = pending;
+            const handles = await pending.catch(error => {
                 if (workspaceRef.current === ws) setUnlockError(true);
                 throw error;
+            }).finally(() => {
+                if (pendingUnlock.current === pending) pendingUnlock.current = null;
             });
+            if (workspaceRef.current !== ws) throw new WorkspaceError("locked");
             setSnapshot(ws.getSnapshot());
             setCountdowns(ws.countdowns());
             await syncPendingSummary(ws);
             return handles;
         },
-        [syncPendingSummary],
+        [permissionEndsAtWall, syncPendingSummary],
     );
 
     const lockNow = useCallback((reason: LockReason = "manual") => {
@@ -786,7 +781,6 @@ export function PrivateWorkspaceProvider({
     return (
         <PrivateWorkspaceContext.Provider value={value}>
             {children}
-            {dialog}
             {unlockError && snapshot.state === "locked" && (
                 <p role="alert" className="fixed bottom-4 left-4 z-50 rounded-xl bg-white p-4 shadow-lg">
                     Workspace still locked. Check your connection and try unlocking again.

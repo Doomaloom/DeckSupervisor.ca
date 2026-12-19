@@ -56,18 +56,7 @@ function scheduleRefresh(session: BrowserSession | null) {
     }, delay);
 }
 
-// A password sign-in can open its initial workspace exactly once in this page.
-// Cookie bootstrap, background refresh and workspace reauthentication never earn this.
-let freshSignIn: BrowserSession | null = null;
-
-export function consumeFreshSignIn(accountId: string): boolean {
-    if (freshSignIn?.user.id !== accountId || freshSignIn !== currentSession) return false;
-    freshSignIn = null;
-    return true;
-}
-
-function setSession(session: BrowserSession | null, fromPassword = false) {
-    freshSignIn = fromPassword ? session : null;
+function setSession(session: BrowserSession | null) {
     currentSession = session;
     scheduleRefresh(session);
     notify();
@@ -199,26 +188,8 @@ export async function signInWithPassword(email: string, password: string) {
     });
     if (logout) return null;
     const next = data.session ?? null;
-    setSession(next, true);
+    setSession(next);
     return next;
-}
-
-export async function reauthenticateWorkspace(accountId: string, password: string, signal: AbortSignal) {
-    const user = currentSession?.user;
-    if (!user?.email || user.id !== accountId) throw new Error("Account unavailable");
-    const data = await writeSession("/api/auth/sign-in", {
-        method: "POST",
-        body: JSON.stringify({ email: user.email, password, expected_account_id: accountId }),
-        signal,
-    });
-    if (signal.aborted || currentSession?.user.id !== accountId || data.session?.user.id !== accountId) {
-        throw new Error("Account verification failed");
-    }
-    // Identity did not change. Avoid remounting the active page or clearing
-    // its selection while the workspace performs its own live access check.
-    currentSession = data.session;
-    freshSignIn = null;
-    scheduleRefresh(currentSession);
 }
 
 export async function signUpWithPassword(email: string, password: string) {
@@ -229,7 +200,7 @@ export async function signUpWithPassword(email: string, password: string) {
     const next = data.session ?? null;
     if (logout) throw new Error("Sign-out in progress");
     if (next) {
-        setSession(next, true);
+        setSession(next);
     }
     return data;
 }
@@ -237,7 +208,6 @@ export async function signUpWithPassword(email: string, password: string) {
 export function signOut(cleanup?: Promise<unknown>) {
     if (logout) return logout;
     const writes = Promise.allSettled(pendingWrites);
-    freshSignIn = null;
     currentSession = null;
     scheduleRefresh(null);
     logout = (async () => {

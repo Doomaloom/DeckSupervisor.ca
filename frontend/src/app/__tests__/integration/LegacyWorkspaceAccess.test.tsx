@@ -1,7 +1,7 @@
 import { webcrypto } from "node:crypto";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import { createAccountBackend, PASSWORD } from "../../../test/accountHarness";
+import { createAccountBackend } from "../../../test/accountHarness";
 import { jsonResponse } from "../../../test/fakeBackend";
 import { act, customRender, fireEvent, screen, waitFor } from "../../../test/render";
 import { signOut } from "../../../lib/auth/authClient";
@@ -19,14 +19,8 @@ import { saveSessions, setCurrentSessionId } from "../../../lib/storage/sessionS
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function verifyPassword() {
-    const password = await screen.findByLabelText("Account password");
-    fireEvent.change(password, { target: { value: PASSWORD } });
-    fireEvent.click(screen.getByRole("button", { name: "Verify password" }));
-}
-
 it.each(["/instructor/attendance", "/results", "/device-exports"])(
-    "lets a verified legacy account unlock and lock %s through the layout",
+    "opens %s with a signed-in session and rechecks the account after locking",
     async path => {
         vi.stubGlobal("crypto", webcrypto);
         sessionStorage.clear();
@@ -60,17 +54,17 @@ it.each(["/instructor/attendance", "/results", "/device-exports"])(
             </PrivateWorkspaceProvider>
         </AuthProvider>, { bridge: true });
         const locked = device ? /Unlock your private workspace/ : /Unlock the private workspace/;
-        await screen.findByText(locked);
-        const reads = fake.callsTo("GET /api/account").length;
-        fireEvent.click(await screen.findByRole("button", { name: "Unlock workspace" }));
-        expect(fake.callsTo("GET /api/account")).toHaveLength(reads);
-        await verifyPassword();
         const title = device ? "Keep IDs for repeat exports" : "Attendance and results";
         expect(await screen.findByRole("heading", { name: title })).toBeVisible();
-        expect(fake.callsTo("GET /api/account")).toHaveLength(reads + 1);
+        expect(screen.queryByLabelText("Account password")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Lock workspace" }));
         expect(screen.queryByRole("heading", { name: title })).toBeNull();
         expect(screen.getByText(locked)).toBeVisible();
+        const reads = fake.callsTo("GET /api/account").length;
+        fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+        expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+        expect(fake.callsTo("GET /api/account")).toHaveLength(reads + 1);
+        expect(fake.callsTo("POST /api/auth/sign-in")).toHaveLength(0);
         view.unmount();
         await signOut();
     },
@@ -148,14 +142,11 @@ it.each(["/print", "/rosters", "/requests", "/full-timer-tools", "/team", "/staf
                 </DayProvider>
             </PrivateWorkspaceProvider>
         </AuthProvider>, { bridge: true });
-        fireEvent.click(await screen.findByRole("button", { name: "Unlock private view" }));
-        await verifyPassword();
         const input = await screen.findByLabelText("Private draft");
         fireEvent.change(input, { target: { value: "Session note" } });
         fireEvent.click(screen.getByRole("button", { name: "Lock workspace" }));
         expect(input).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
-        await verifyPassword();
         expect(await screen.findByLabelText("Private draft")).toHaveValue("");
         view.unmount();
         await signOut();

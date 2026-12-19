@@ -415,15 +415,17 @@ export class PrivateWorkspace {
         if (this.state === "unlocked") this.setState("locked");
         if (wasUnlocked) {
             this.emit({ type: "locked", reason });
-            if (reason !== "remote" && reason !== "sign-out") this.locker.announceLock();
+            // A temporary guest workspace is disposed when the signed-in session loads.
+            const guestDisposal = reason === "dispose" && this.scope?.kind === "guest";
+            if (reason !== "remote" && reason !== "sign-out" && !guestDisposal) this.locker.announceLock();
         }
         void this.persistHighWater();
     }
 
     /**
-     * Resume after the caller has re-authenticated the same person online. The provider's
-     * `assertAccess` is the access check; each roster key is then released again and checked by the
-     * server (expiry, current permission). Returns fresh handles for the roster records that survived.
+     * The provider uses `assertAccess` to verify online that the signed-in account still has access.
+     * The server checks expiry and current permission before releasing each roster key again.
+     * Returns fresh handles for the roster records that survived.
      */
     async unlock(options: { permissionEndsAtWall?: number | null } = {}): Promise<RecordHandle[]> {
         const generation = this.generation;

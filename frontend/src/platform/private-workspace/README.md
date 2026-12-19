@@ -15,7 +15,7 @@ const ws = createPrivateWorkspace({ scope, schemaEpoch, keyProvider, env?, persi
 await ws.prepare();                 // MUST be awaited before rendering anything. state: preparing -> locked | unlocked | unavailable
 ws.getState(); ws.getSnapshot();    // codes, counts, booleans only; JSON.stringify(ws) === JSON.stringify(snapshot)
 ws.subscribe(listener);             // typed events: state, locked, warning, purged
-await ws.unlock({ permissionEndsAtWall? });  // after the caller re-authenticated the same person online
+await ws.unlock({ permissionEndsAtWall? });  // checks online access for the signed-in account
 ws.lock('manual'); ws.noteActivity();        // activity = real user input only
 ws.setPermissionDeadline(atWall | null); ws.countdowns();
 // records are addressed by opaque handles; the API never returns a record to be stored
@@ -40,7 +40,7 @@ Callers must not copy a `peek`/`load` result into shared state (F3 "Allowed data
 interface KeyProvider {
   create(req: { accountId, schemaEpoch, purpose, workId }): Promise<{ keyRef, material: Uint8Array, expiresAtWall }>;
   release(req): Promise<ReleasedKey>;                 // server checks identity, current permission and expiry
-  assertAccess?(accountId): Promise<void>;            // the reauthentication / access check done by unlock()
+  assertAccess?(accountId): Promise<void>;            // online account access check during unlock()
 }
 ```
 Errors are `WorkspaceError` with a `code`; no message carries content.
@@ -65,7 +65,7 @@ Citations are `file:line` in this tree. Test names are `file > name` under this 
 | Activity is real input only; background refresh never counts | PRIV:42, FE:138, AUTH:31 | `locking` > "background refresh never postpones the idle lock", "a background refresh in one tab does not keep the other..." |
 | Lock drops keys and revokes handles; nothing readable remains in the library, storage or exported state | PRIV:49, PRIV:42, F3 "Allowed data" | `privacy` > "no readable data after lock" (5 triggers, plus positive control) |
 | Cross-tab: activity in one tab counts, a lock locks all, two unattended tabs both lock; degrade by locking more | AUTH:31, PRIV:72 | `locking` > "two tabs" (10 tests) |
-| Start locked after refresh or reopen; unlock needs reauthentication online and an access check | PRIV:47, PRIV:49, DEC D29 | `startup` > "walks preparing -> locked -> unlocked -> locked", `locking` > "unlock requires being online", "unlock is refused when the access check fails" |
+| Account workspaces start locked until the online access check succeeds | PRIV:47, PRIV:49, DEC D29 | `startup` > "walks preparing -> locked -> unlocked -> locked", `locking` > "unlock requires being online", "unlock is refused when the access check fails" |
 | `prepare()` purges expired and foreign bytes before anything can render | PRIV:60 | `startup` > "nothing is readable... while prepare() is still pending", "purge on start" (8 tests) |
 | Recheck elapsed time after sleep, tab restore, visibility change | PRIV:58 | `expiry` > "sleep, restore and visibility" (4 tests) |
 | Sign-out summary, then clear names, keys, previews; keep only encrypted pending edits with opaque IDs | DEC D30 and Q3, PRIV:51, PRIV:56 | `signout` > "sign-out" (5 tests); `review` > "review SF3" |
@@ -89,11 +89,11 @@ Citations are `file:line` in this tree. Test names are `file > name` under this 
 
 ## Integration responsibilities
 
-1. A `KeyProvider` over `workspace_keys` and the handoff key record (`create`, `release`, optional `assertAccess` for the reauthentication check).
+1. A `KeyProvider` over `workspace_keys` and the handoff key record (`create`, `release`, `assertAccess` to verify the current session and account access).
 2. `schemaEpoch` (the data version string) and the scope (`{kind:'account', accountId}` or `{kind:'guest'}`), re-supplied through
    `switchScope` on every real identity change (F3 generation rule), after `signOut()` resolved.
 3. Real-input signals only: call `noteActivity()` from keydown, pointerdown, touchstart, wheel handlers. Never from fetch, polling, token refresh or reconnect.
-4. `await prepare()` before rendering any private view; render by state (`locked` shows the unlock prompt, which re-authenticates online, then `unlock()`).
+4. Await `prepare()` before rendering any private view. On startup, the provider automatically calls `unlock()` for a signed-in account, including when a cookie restores the session. After a lock, one click repeats the online account access check without asking for a password. If access fails, private data stays locked.
 5. `setPermissionDeadline` from the access check (coverage end, loss of authority), and `unlock({ permissionEndsAtWall })` after resume.
 6. `onClear` hooks for print previews and object URLs it owns; subscribe to events to show warnings (`storage-unavailable`, `clock-rollback`, `cross-tab-unavailable`).
 7. Keep only handles and `getSnapshot()` in Redux. Never copy the result of `peek`/`load` into shared state.

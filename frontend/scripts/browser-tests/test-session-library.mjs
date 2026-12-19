@@ -133,7 +133,7 @@ async function fixture(req, res) {
   const data = body ? JSON.parse(body) : {};
   const json = (value) =>
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(value));
-  if (u === "/api/auth/session" || u === "/api/auth/sign-in")
+  if (u === "/api/auth/session")
     return json({
       user,
       session: {
@@ -242,8 +242,8 @@ try {
   await loadSession.waitFor();
   assert.equal(await page.getByRole("dialog").locator("select").count(), 0);
   await loadSession.click();
-  await page.locator("input[type=password]").last().fill("test-fixture");
-  await page.getByText("Verify password").click();
+  await link("Open print centre").waitFor();
+  assert.equal(await page.locator("input[type=password]").count(), 0);
   await link("Open print centre").click();
   const counter = page.getByText(/^Page \d+ of \d+$/);
   for (const [section, start] of [

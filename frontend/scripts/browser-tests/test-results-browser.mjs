@@ -1,4 +1,3 @@
-import { verifyWorkspacePassword } from "../verify-workspace-password.mjs";
 // Synthetic, disposable provider only. Run via scripts/test-results-roundtrip.sh.
 import {chromium} from 'playwright-core';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
@@ -26,13 +25,11 @@ try{
  await page.getByRole('button').filter({hasText:'Synthetic Pool A'}).click();
  await page.goto(base+'/results');
  const picker=page.getByLabel('Load local class package to resolve names (this view only)',{exact:true});
- const unlockResults=async()=>{
-  await page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
-  await verifyWorkspacePassword(page);
+ const waitForResults=async()=>{
   await page.getByRole('heading',{name:'Attendance and results',exact:true}).waitFor();
   await page.locator('input[aria-label="Load local class package to resolve names (this view only)"]:enabled').waitFor({state:'attached'});
  };
- await unlockResults();
+ await waitForResults();
  const pkg={schemaVersion:1,kind:'rec-tablet-classes',datasetId:fixture.datasetId,instructor:'Alex',courses:[{sourceId:fixture.courseSourceId,name:'Synthetic QA Class',level:'Splash1',startTime:'09:00',location:'Pool',lessonDates:[fixture.lessonDate],swimmers:[{sourceId:fixture.swimmerSourceId,name:'Synthetic QA Swimmer'}]}]};
  const loadNames=()=>picker.setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(pkg))});
  await loadNames();
@@ -44,7 +41,7 @@ try{
  assert.equal(await swimmerRow.count(),1);
  // A package supplies display names only until the view is closed.
  await page.reload();
- await unlockResults();
+ await waitForResults();
  await card.waitFor();
  assert.equal(await swimmerRow.count(),0,'imported swimmer names must not return after reload');
  assert.equal(await page.evaluate(()=>[localStorage,sessionStorage].some(storage=>Object.values(storage).some(value=>value.includes('Synthetic QA Swimmer')))),false,'no imported swimmer names in browser storage');

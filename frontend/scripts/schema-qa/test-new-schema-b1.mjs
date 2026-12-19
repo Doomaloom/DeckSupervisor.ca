@@ -1,4 +1,3 @@
-import { verifyWorkspacePassword } from "../verify-workspace-password.mjs";
 // Run via `bash scripts/schema-qa.sh node frontend/scripts/schema-qa/test-new-schema-b1.mjs`.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -232,8 +231,6 @@ try {
     const picker = supvUi.page.getByRole("combobox", { name: "Current session" });
     await picker.locator(`option[value="${session.id}"]`).waitFor({ state: "attached" });
     await picker.selectOption(session.id);
-    await supvUi.page.getByRole("button", { name: "Unlock workspace", exact: true }).click();
-    await verifyWorkspacePassword(supvUi.page);
     const upload = supvUi.page.getByRole("button", { name: "Import Roster CSV", exact: true });
     await upload.waitFor();
     const csv = [

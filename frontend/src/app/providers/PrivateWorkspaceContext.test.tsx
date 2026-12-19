@@ -1,10 +1,10 @@
 import { getStoredItem, setStoredItem } from "../../lib/storage/browserStorage";
-import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, screen, waitFor } from "@testing-library/react";
 import { webcrypto } from "node:crypto";
 import type React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchAccountData, workspaceKeysApi } from "../../lib/serverApi";
-import { bootstrapAuthSession, getCurrentSession, signInWithPassword, signOut } from "../../lib/auth/authClient";
+import { bootstrapAuthSession, signInWithPassword, signOut } from "../../lib/auth/authClient";
 import { FakeBroadcastHub, FakePage } from "../../platform/private-workspace/testing/fakeBrowser";
 import { MemoryKeyProvider } from "../../platform/private-workspace";
 import { ControlledClock } from "../../platform/private-workspace/testing/controlledClock";
@@ -70,7 +70,35 @@ describe("PrivateWorkspaceContext", () => {
         vi.unstubAllGlobals();
     });
 
-    it("uses a password sign-in once and requires the same person after a manual, idle or reload lock", async () => {
+    it("keeps a manual lock made during initial session verification", async () => {
+        let finish!: () => void;
+        const verification = new Promise<void>(resolve => { finish = resolve; });
+        const verify = vi.fn(() => verification);
+        const { result } = renderHook(() => usePrivateWorkspace(), {
+            wrapper: ({ children }: { children: React.ReactNode }) => (
+                <PrivateWorkspaceProvider accountId={ACCOUNT_A} isGuest={false}
+                    persistence="memory" onVerifyAccess={verify}
+                    env={{ clock, crypto: webcrypto as unknown as Crypto, createChannel: null, locks: null }}>
+                    {children}
+                </PrivateWorkspaceProvider>
+            ),
+        });
+        await waitFor(() => expect(verify).toHaveBeenCalledWith(ACCOUNT_A));
+        expect(result.current.state).toBe("preparing");
+        const pending = result.current.unlock();
+        act(() => result.current.lockNow());
+        await act(async () => {
+            finish();
+            await expect(pending).rejects.toMatchObject({ code: "locked" });
+        });
+        expect(result.current.state).toBe("locked");
+        expect(verify).toHaveBeenCalledTimes(1);
+        await act(async () => { await result.current.unlock(); });
+        expect(result.current.state).toBe("unlocked");
+        expect(verify).toHaveBeenCalledTimes(2);
+    });
+
+    it("opens on sign-in and reload and verifies the same account after manual and idle locks", async () => {
         const email = "staff@example.invalid";
         const page = new FakePage();
         const session = { user: { id: ACCOUNT_A, email } };
@@ -89,10 +117,6 @@ describe("PrivateWorkspaceContext", () => {
                 </PrivateWorkspaceProvider>
             ),
         });
-        const submit = async () => {
-            fireEvent.change(await screen.findByLabelText("Account password"), { target: { value: "password" } });
-            fireEvent.click(screen.getByRole("button", { name: "Verify password" }));
-        };
         await signInWithPassword(email, "password");
         const first = mount();
         await waitFor(() => expect(first.result.current.isLocked).toBe(false));
@@ -102,41 +126,29 @@ describe("PrivateWorkspaceContext", () => {
         page.goOffline();
         await act(async () => { await expect(first.result.current.unlock()).rejects.toMatchObject({ code: "offline" }); });
         page.goOnline();
-        const cancelled = first.result.current.unlock().catch(error => error.code);
-        fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
-        expect(await cancelled).toBe("locked");
         expect(first.result.current.isLocked).toBe(true);
-        const denied = first.result.current.unlock().catch(error => error.code);
-        auth.mockResolvedValueOnce(Response.json({ session: { user: { id: ACCOUNT_B, email } } }));
-        await submit();
-        await screen.findByText(/Unable to verify your account/);
-        expect(getCurrentSession()?.user.id).toBe(ACCOUNT_A);
         expect(fetchAccountData).toHaveBeenCalledTimes(1);
         vi.mocked(fetchAccountData).mockResolvedValueOnce({ profile: { ...account.profile, id: ACCOUNT_B } });
-        await submit();
-        expect(await denied).toBe("key-denied");
+        await act(async () => { await expect(first.result.current.unlock()).rejects.toMatchObject({ code: "key-denied" }); });
         expect(workspaceKeysApi.release).not.toHaveBeenCalled();
         expect(first.result.current.isLocked).toBe(true);
-        const unlocked = first.result.current.unlock();
-        await submit();
-        await act(async () => { await unlocked; });
+        await act(async () => { await first.result.current.unlock(); });
         expect(workspaceKeysApi.release).toHaveBeenCalledTimes(1);
         await act(async () => { await clock.advance(600_000); });
         expect(first.result.current.isLocked).toBe(true);
-        const idle = first.result.current.unlock();
-        await submit();
-        await act(async () => { await idle; });
+        await act(async () => { await first.result.current.unlock(); });
         expect(workspaceKeysApi.release).toHaveBeenCalledTimes(2);
         first.unmount();
         await bootstrapAuthSession();
-        const reload = mount();
-        await waitFor(() => expect(reload.result.current.state).toBe("locked"));
-        const recovery = reload.result.current.unlock();
         vi.mocked(workspaceKeysApi.release).mockResolvedValueOnce({
             ...key, expires_at: new Date(clock.wall + 4 * 60_000).toISOString(),
         });
-        await submit();
-        const [handle] = await act(async () => recovery);
+        const reload = mount();
+        await waitFor(() => expect(reload.result.current.state).toBe("unlocked"));
+        expect(screen.queryByLabelText("Account password")).toBeNull();
+        expect(auth).toHaveBeenCalledTimes(2);
+        expect(fetchAccountData).toHaveBeenCalledTimes(5);
+        const [handle] = await reload.result.current.listRosterHandles();
         expect(reload.result.current.peekRoster(handle)).toBe(SECRET_NAME);
         act(() => reload.result.current.setLocalTeamRoster({ teamId: "team", sessionId: WORK_SESSION, classes: [] }));
         page.goOffline();
