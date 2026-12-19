@@ -36,7 +36,7 @@ Anyone can register as an Instructor. A central admin appoints programmers, who 
 | D26 | Either participant can cancel before the scheduled start. A responsible supervisor or programmer can intervene at any time. Each replacement must accept. | Cancelling during the preparation window closes access immediately and leaves the request history available. |
 | D27 | Instructors can see assigned names, take attendance, mark skills and print class sheets. Supervisors manage rosters, contacts and exports. | Substitutes receive the rights of the covered duty for that work only. |
 | D28 | Guests may use local tools, import CSVs and print in the open page. Sign-in is required for collaboration, saving and recovery. | An unauthenticated browser cannot reopen saved customer data or join a shared workflow. |
-| D29 | Lock the website after 10 idle minutes or 15 minutes offline, whichever comes first. Encrypted roster recovery expires after 8 hours. | Reopening requires the same person to reauthenticate online. Sign-out or an earlier loss of access ends roster recovery. |
+| D29 | Website access follows the signed-in account. Neither inactivity nor loss of connectivity locks the page. Encrypted roster recovery expires after at most 8 hours. | Staff must sign out before handing over a shared device. Sign-out or an earlier loss of access ends roster recovery. |
 | D30 | At website sign-out, warn about unsaved work, clear names and keep only encrypted pending attendance or marks with opaque IDs for up to 24 hours. | The original user must sign in, have current permission and review the edits before saving. No automatic replay. |
 | D31 | A named, authorized recipient may claim an explicit roster handoff once within 15 minutes, even after sender sign-out. | Revocation or expiry blocks an unclaimed transfer. A second claim requires a new handoff. |
 | D32 | Programmers publish session report templates within their assigned program and centre or family. The program retains the templates when an author leaves. | A successor can publish a new version. Already submitted reports retain the exact version used. |
@@ -77,7 +77,7 @@ The first two paths preserve oversight without requiring a central directory of 
 
 ## Q3. Locks, outages and retention
 
-**Resolved · 13 December 2026 · D29–D31.** The website locks after 10 minutes of inactivity or 15 minutes without connectivity. Require online reauthentication by the same user to resume. The encrypted roster expires after 8 hours at most. Earlier sign-out or loss of access ends availability. A guest gets no recovery.
+**Updated · 19 December 2026 · D29–D31.** Sign-in opens the website workspace automatically. Guest and signed-in pages stay open through idle periods and loss of connectivity. Known permission deadlines still apply. The encrypted roster expires after 8 hours at most. Earlier sign-out or loss of access ends availability. Guests have no recovery.
 
 **What survives sign-out.** Warn before clearing the roster. Keep only encrypted pending attendance and marks under opaque IDs for up to 24 hours, available to the original authorized user after sign-in and review. An explicit transfer already prepared for a named recipient survives sender sign-out for its remaining 15-minute window. It can be claimed once and remains subject to authorization.
 

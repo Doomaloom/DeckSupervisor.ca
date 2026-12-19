@@ -53,11 +53,11 @@
 <tbody>
 <tr>
 <td data-label="Risk">A second employee inherits an open shift</td>
-<td data-label="Proposed change and acceptance check">Enforce <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">idle and absolute limits on the server</a>. Exclude background refresh from user activity. Leave two tabs unattended through a refresh. Both must lock and require fresh verification. Apply the <a href="privacy.html#proposed-lifecycle-for-a-shift">10-minute idle lock, 15-minute offline lock and 8-hour maximum roster recovery window</a>.</td>
+<td data-label="Proposed change and acceptance check">Staff must sign out before leaving a shared device. Check logout in two tabs and verify both clear the signed-in view. See the <a href="privacy.html#proposed-lifecycle-for-a-shift">roster recovery window</a>.</td>
 </tr>
 <tr>
 <td data-label="Risk">Sign-out is interrupted</td>
-<td data-label="Proposed change and acceptance check">The browser clears in-memory identity even if the request fails. Go attempts local provider sign-out and ignores provider errors. Lock immediately, clear roster copies, isolate encrypted pending edits under D30 and retry unresolved sign-out before restoring access. Disconnect during logout, reload, reconnect and switch users. No old roster should appear.</td>
+<td data-label="Proposed change and acceptance check">The browser clears in-memory identity even if the request fails. Go attempts local provider sign-out and ignores provider errors. Clear roster copies immediately, isolate encrypted pending edits under D30 and retry unresolved sign-out before restoring access. Disconnect during logout, reload, reconnect and switch users. No old roster should appear.</td>
 </tr>
 <tr>
 <td data-label="Risk">Two requests refresh at once</td>

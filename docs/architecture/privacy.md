@@ -39,25 +39,25 @@ Under [D8](decisions.md#q1-rosters-on-another-device), an authorized programmer 
 
 ## Proposed lifecycle for a shift
 
-[D28–D31](decisions.md#q3-locks-outages-and-retention) apply to the **website** on both shared and personal devices. Keep readable participant data in a private service scoped to the unlocked workspace. Exclude it from Redux, action payloads, query caches, diagnostics and logs. A background refresh is never user activity.
+[D28–D31](decisions.md#q3-locks-outages-and-retention) apply to the **website** on both shared and personal devices. Keep readable participant data in a private service scoped to the current user. Exclude it from Redux, action payloads, query caches, diagnostics and logs.
 
 | Event | Website behaviour |
 | --- | --- |
-| Guest opens a CSV | Allow local tools and printing only in the open page. Clear data on lock, exit or account change. Offer no saved copy, collaboration or recovery. |
-| Refresh, crash or reopen | Start locked. Check the same signed-in user, current work permissions and expiry online before releasing a recovery key. If the roster is unavailable, offer reimport or a fresh handoff. |
-| Brief connection loss | Show last confirmed sync and a countdown. Limit work to the loaded class. Hold eligible edits as pending. Do not open another class or claim a transfer offline. |
-| Manual lock, 10 minutes idle or 15 minutes offline | Whichever happens first, hide private views and clear readable state and keys across tabs. Resume only after the same person reauthenticates online and passes an access check. |
+| Guest opens a CSV | Allow local tools and printing only in the open page. Clear data on reload, exit or account change. Offer no saved copy, collaboration or recovery. |
+| Refresh, crash or reopen | Automatically check the signed-in user, current work permissions and expiry online before releasing a recovery key. If the roster is unavailable, offer reimport or a fresh handoff. |
+| Connection loss | Keep currently loaded data available until its expiry or a known permission deadline. Hold eligible edits as pending. Restoring encrypted rosters or claiming transfers requires a connection. |
+| Inactivity | Keep the page open for signed-in users and guests. Staff must sign out before leaving a shared device. |
 | Reconnect | Recheck access and revisions before saving anything. Show conflicts and require review where needed. Use a stable edit ID so a retry cannot produce two marks. |
 | Sign-out or account change | Warn about unsaved work. Clear roster data, keys, print previews under app control and unsent handoffs. Invalidate the session online or retry on reconnection. Isolate only the eligible encrypted pending edits described below. |
 | Permission ends, revocation is confirmed or roster expires | Stop displaying the roster and block recovery. Do not let a pending edit, saved URL or previously accepted transfer reopen it. Require fresh permission before any work resumes. |
 
-**Roster recovery lasts at most 8 hours.** Use the time of the import or successful claim as the implementation default. Refresh, reconnection and unlock cannot extend this deadline. Earlier sign-out, loss of authority or a known end of coverage takes precedence. For a substitute whose access ends at 12:30, going offline at 12:26 leaves at most four minutes.
+**Roster recovery lasts at most 8 hours.** Use the time of the import or successful claim as the implementation default. Refresh and reconnection cannot extend this deadline. Earlier sign-out, loss of authority or a known end of coverage takes precedence. For a substitute whose access ends at 12:30, going offline at 12:26 leaves at most four minutes.
 
 **Pending edits last at most 24 hours.** Under D30 keep only encrypted, unsaved attendance and skill changes, with opaque work IDs, revision, expiry and an edit ID. Exclude names, free text, contact details, CSVs, tokens and roster keys. Start each deadline at the original edit as a conservative default. After sign-out require the original user to sign in, regain access to that same work, review the proposed changes against the latest version and confirm before submission. A different user cannot see or replay them. Retire accepted, discarded and expired edits. Expiry never generates a write.
 
 **Implementation safeguards.** Use distinct encryption keys and expiry records for the roster, pending edits and handoffs. Keep [keys separate from stored ciphertext](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#separation-of-keys-and-data). Have the service [enforce expiry](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#automatic-session-expiration) when releasing keys. Recheck elapsed time before rendering after sleep or tab restoration. A missed timer must never briefly expose a roster. If protected storage fails, warn the user and keep the work in memory only. Never fall back to plaintext. [A script running in the page](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#indexeddb) can still read unlocked data.
 
-A disconnected browser cannot detect a new revocation immediately. Enforce the earliest locally known deadline and check again on reconnect. Encrypted bytes may remain until a closed browser restarts. Purge them on startup before rendering anything. Temporary server copies need independent cleanup, including a retention plan for backups. Downloads, paper, email drafts and [tablet storage](authentication.md) require separate handling. A website lock cannot recall those copies.
+A disconnected browser cannot detect a new revocation immediately. Enforce the earliest locally known deadline and check again on reconnect. Encrypted bytes may remain until a closed browser restarts. Purge them on startup before rendering anything. Temporary server copies need independent cleanup, including a retention plan for backups. Downloads, paper, email drafts and [tablet storage](authentication.md) require separate handling. Signing out cannot recall those copies.
 
 ## Returning to a shared device after the change
 
@@ -69,7 +69,7 @@ A disconnected browser cannot detect a new revocation immediately. Enforce the e
 
 1. Put distinctive synthetic values in names, filenames and unused fields. Import all four ways, including malformed files. Inspect requests, errors, logs, state history and storage for unexpected values.
 2. Trigger totals, print changes, custom groups, planner sharing and exports. Compare each request, database write and recipient's actual file or response against its allowed fields. Inspect IDs and free text too.
-3. Use a controlled clock. Check immediately before and at the 10-minute idle, 15-minute offline and 8-hour recovery limits. Exercise both timer orders, two tabs, browser Back, sleep, an offline refresh, interrupted cleanup and coverage ending sooner.
+3. Use a controlled clock. Verify the page stays open when idle and offline for 20 minutes. Check immediately before and at the 8-hour recovery limit. Exercise two tabs, browser Back, sleep, an offline refresh, interrupted cleanup and coverage ending sooner.
 4. Sign out with pending marks. Switch accounts, then sign the owner back in after nine hours. Require current access and explicit review. Reject stale writes and duplicate retries. Repeat at 24 hours and confirm the changes cannot be recovered.
 5. Expire the local export registry and reimport a reordered roster. Within a single version of the database, confirm returning swimmers keep their progress or require explicit reconciliation. Include two swimmers with the same name.
 6. Try a guest, a new Instructor and a central admin with no work assignment. Verify local printing is possible and no shared directory, roster, request assignment or handoff is exposed. Closing a guest page leaves nothing to recover.
