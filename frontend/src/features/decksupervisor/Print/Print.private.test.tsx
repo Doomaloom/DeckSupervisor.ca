@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { usePrintLogic } from './Print.logic';
 const [c1, c2, i1, i2] = vi.hoisted(() => [1, 2, 3, 4].map(n => '00000000-0000-4000-8000-00000000000' + n));
-const m = vi.hoisted(() => ({ manager: false, dialog: vi.fn().mockReturnValue(true), edits: vi.fn().mockResolvedValue({classes:[],enrolments:[]}), saved: vi.fn().mockResolvedValue({session_id:'session',revision:2,data:{version:1, spaces:[], assignments:[
+const m = vi.hoisted(() => ({ manager: false, open: vi.fn(() => ({close:vi.fn()})), dialog: vi.fn().mockReturnValue(true), edits: vi.fn().mockResolvedValue({classes:[],enrolments:[]}), saved: vi.fn().mockResolvedValue({session_id:'session',revision:2,data:{version:1, spaces:[], assignments:[
     {order:2,lane:2,classIds:[c1],instructorId:i1},
     {order:0,lane:0,classIds:[c2],instructorId:i2},
     {order:1,lane:1,classIds:[]},
@@ -20,9 +20,9 @@ vi.mock('./hooks/useSessionInstructors',()=>({useSessionInstructors:()=>[]}));
 vi.mock('../Schematic/hooks/useSchematicSchedule',()=>({useSchematicSchedule:()=>({columns:[],instructors:[]})}));
 vi.mock('./services/printApi',()=>({fetchSchematicPdf:m.pdf,fetchMasterlistPdf:m.master,fetchMasterlistPreviewPdf:vi.fn(),fetchBlankPdf:vi.fn().mockResolvedValue(new Blob(['blank']))}));
 vi.mock('../../../lib/cache/printPdfCache',()=>({ensureCachedSchematicPdf:(_s:unknown,_d:unknown,_k:unknown,fn:()=>Promise<Blob>)=>fn()}));
-vi.mock('../../../lib/browser/browserPrint',()=>({openPrintWindow:()=>({close:vi.fn()}),openPdfPrintDialog:m.dialog}));
+vi.mock('../../../lib/browser/browserPrint',()=>({openPrintWindow:m.open,openPdfPrintDialog:m.dialog}));
 vi.mock('../../../shared/pdf',()=>({mergePdfs:vi.fn().mockResolvedValue(new Blob(['merged']))}));
-vi.mock('../../../workflows/swimming/print/attendance/openAttendancePrintWindow',()=>({openAttendancePrintWindow:()=>({close:vi.fn()})}));
+vi.mock('../../../workflows/swimming/print/attendance/openAttendancePrintWindow',()=>({openAttendancePrintWindow:m.open}));
 vi.mock('../../../workflows/swimming/print/attendance/printAttendanceHtml',()=>({printAttendanceHtml:m.attendance}));
 it('prints only assigned class sheets without contacts', async()=>{
  const {result}=renderHook(()=>usePrintLogic());
@@ -141,5 +141,48 @@ it.each([404, 503])('only falls back to scheduled instructors on a missing schem
             await act(async () => { await result.current.handlePrintMasterlist(); });
             expect(m.dialog).toHaveBeenCalled();
         }
+    } finally { m.manager = false; }
+});
+
+it('blocks incomplete session previews and jobs before opening windows, but keeps loaded classes available', async () => {
+    m.manager = true;
+    const { students } = await m.roster();
+    m.roster.mockResolvedValueOnce({ students: [students[0]], printRevisions: { [c1]: 'current', [c2]: 'old' } });
+    m.open.mockClear();
+    m.master.mockClear();
+    m.pdf.mockClear();
+    m.attendance.mockClear();
+    try {
+        const { result } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.rosterIssue).toMatch(/102.*complete CSV.*Rosters/));
+        expect(result.current.updateSheets?.has(c1)).toBe(true);
+        expect(result.current.updateSheets?.has(c2)).toBe(false);
+        await expect(result.current.loadPreview()).rejects.toThrow(/102/);
+        for (const combined of [true, false]) await result.current.handlePrintDay1(combined);
+        await result.current.handlePrintMasterlist();
+        await result.current.handlePrintAllInstructorSheets();
+        act(() => result.current.setActiveModal('schematic'));
+        act(() => result.current.handlePrint());
+        expect(m.open).not.toHaveBeenCalled();
+        expect(m.pdf).not.toHaveBeenCalled();
+        expect(m.master).not.toHaveBeenCalled();
+        act(() => result.current.setActiveModal('instructors'));
+        await act(async () => { await result.current.handlePrintInstructorSheet('Pat'); });
+        expect(m.attendance).toHaveBeenCalledTimes(1);
+    } finally { m.manager = false; }
+});
+
+it('accepts an explicitly empty second class and ignores inactive classes', async () => {
+    m.manager = true;
+    const { students } = await m.roster();
+    const session = await m.current();
+    m.current.mockResolvedValueOnce({ ...session, classes: [...session.classes, { ...session.classes[0], id:'inactive', active:false }] });
+    m.roster.mockResolvedValueOnce({ students: [students[0]], loadedClassIds: [c1, c2] });
+    m.attendance.mockClear();
+    try {
+        const { result } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.rosterIssue).toBeNull());
+        await act(async () => { await result.current.handlePrintDay1(false); });
+        expect(m.attendance).toHaveBeenCalledTimes(1);
     } finally { m.manager = false; }
 });

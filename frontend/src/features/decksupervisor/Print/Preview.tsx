@@ -8,12 +8,12 @@ export type PrintModel = ReturnType<typeof usePrintLogic>;
 type Section = { pdf: PDFDocumentProxy; count: number } | { html: Document; count: number };
 
 export function usePreview(model: PrintModel) {
-    const { loadPreview, jobScope, previewKey, needsRoster, activeModal, canPreview } = model;
+    const { loadPreview, jobScope, previewKey, rosterIssue, activeModal, canPreview } = model;
     const [result, setResult] = useState<{ scope: object; key: string; pages: Section[]; error?: string }>();
     const loader = useRef(loadPreview);
     useLayoutEffect(() => { loader.current = loadPreview; });
     useEffect(() => {
-        if (needsRoster || !canPreview || activeModal === "updates") return;
+        if (rosterIssue || !canPreview || activeModal === "updates") return;
         const controller = new AbortController();
         const { signal } = controller;
         const timer = window.setTimeout(async () => {
@@ -41,11 +41,10 @@ export function usePreview(model: PrintModel) {
             controller.abort();
             setResult(undefined);
         };
-    }, [jobScope, previewKey, needsRoster, activeModal, canPreview]);
+    }, [jobScope, previewKey, rosterIssue, activeModal, canPreview]);
     const current = result?.scope === jobScope && result.key === previewKey ? result : undefined;
     const pages = current?.pages ?? [];
-    const error = needsRoster ? "No local roster available. Upload this session’s CSV on this device before printing."
-        : model.masterlistPreviewError ?? model.schematicPreviewError ?? current?.error;
+    const error = rosterIssue ?? model.masterlistPreviewError ?? model.schematicPreviewError ?? current?.error;
     return { pages, error, total: pages.reduce((sum, part) => sum + part.count, 0) };
 }
 

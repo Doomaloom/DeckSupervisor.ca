@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../../app/providers/AuthContext";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { applyV2LevelEditsToStudents, loadRostersFromWorkspace } from "../Rosters/v2RosterSync";
-import type { PrivateStudent } from "../../../shared/rosters/privateRoster";
+import { rosterClassIds, type PrivateStudent } from "../../../shared/rosters/privateRoster";
 import { fetchInstructorClasses, rosterEditsV2Api, sessionsApi, schematicsV2Api, type SchematicLayoutV2, type SwimmingClass, type SwimmingSessionInstructor } from "../../../lib/serverApi";
 import { unwrapSchematicRecord } from "../Schematic/SwimmingSchematic";
 import { privatePrintStudents, privateSchematic } from "./utils/privatePrintAdapter";
@@ -73,6 +73,7 @@ export function usePrintLogic() {
     const [privateRoster, setPrivateRoster] = useState<{
         scope: string;
         students: PrivateStudent[];
+        loadedClassIds: Set<string>;
         revisions: Record<string, string>;
     } | null>(null);
     const [privateLayout, setPrivateLayout] = useState<{ scope: string; sessionId: string; classes: SwimmingClass[]; instructors: SwimmingSessionInstructor[] } | null>(null);
@@ -106,6 +107,7 @@ export function usePrintLogic() {
             if (active) setPrivateRoster({
                 scope,
                 students: applyV2LevelEditsToStudents(payload?.students ?? [], edits.classes ?? [], edits.enrolments ?? []),
+                loadedClassIds: rosterClassIds(payload),
                 revisions: payload?.printRevisions ?? {},
             });
         }).catch(() => { if (active) setPrivateRoster(null); });
@@ -119,13 +121,22 @@ export function usePrintLogic() {
         return privatePrintStudents(privateRoster.students, privateLayout.classes, names, authorizedMasterlist);
     }, [useNewSchema, authorizedSheets, authorizedMasterlist, workspace.isLocked, scope, privateRoster, privateLayout]);
     const printStudents = useMemo(() => sessionStudents?.filter(s => s.day === selectedDay), [sessionStudents, selectedDay]);
+    const missingClasses = useMemo(() => {
+        if (!useNewSchema || privateLayout?.scope !== scope || privateRoster?.scope !== scope) return [];
+        // A class with students from a different day cannot be rendered as empty.
+        const otherDays = new Set(sessionStudents?.filter(s => s.day !== selectedDay).map(s => s.class_id));
+        return privateLayout.classes.filter(cls => !privateRoster.loadedClassIds.has(cls.id!) || otherDays.has(cls.id));
+    }, [useNewSchema, privateLayout, privateRoster, scope, selectedDay, sessionStudents]);
+    const rosterIssue = !useNewSchema ? null : missingClasses.length
+        ? `Missing local rosters for ${missingClasses.map(cls => cls.code).join(", ")}. Upload this session’s complete CSV or receive the missing classes. You can still print loaded classes in Rosters.`
+        : !printStudents?.length ? "No local roster available. Upload this session’s CSV on this device before printing." : null;
     const updateSheets = useMemo(() => {
         if (!useNewSchema) return undefined;
         const sheets = new Map<string, { revision: string; items: ReturnType<typeof buildAttendancePrintItems> }>();
         if (privateRoster?.scope !== scope || privateLayout?.scope !== scope || !sessionStudents) return sheets;
         for (const [id, revision] of Object.entries(privateRoster.revisions)) {
             const cls = privateLayout.classes.find(c => c.id === id);
-            if (!cls || !revision) continue;
+            if (!cls || !revision || !privateRoster.loadedClassIds.has(id)) continue;
             const group = buildRosterGroups(sessionStudents.filter(student => student.class_id === id))[0] ?? {
                 code: cls.code, serviceName: cls.level, level: cls.level,
                 time: `${cls.start_time.slice(0, 5)} - ${cls.end_time.slice(0, 5)}`,
@@ -308,7 +319,7 @@ export function usePrintLogic() {
         setMasterlistPreviewUrl(null);
         setMasterlistPreviewError(null);
         setIsMasterlistPreviewLoading(false);
-        if (activeModal !== "masterlist" || !authorizedMasterlist || (useNewSchema && workspace.isLocked)) return;
+        if (rosterIssue || activeModal !== "masterlist" || !authorizedMasterlist || (useNewSchema && workspace.isLocked)) return;
         if (masterlistExtras.schematicCoverPage && !schematicReady) return;
         if (!selectedDay) {
             setMasterlistPreviewError("Select a day to preview the masterlist.");
@@ -382,7 +393,7 @@ export function usePrintLogic() {
         activeModal,
         currentSession,
         currentTerm,
-        masterlistFormatOptions, masterlistExtras, coverOrientation, schematicScalePercent, schematicReady,
+        masterlistFormatOptions, masterlistExtras, coverOrientation, schematicScalePercent, schematicReady, rosterIssue,
         selectedDay,
         authorizedMasterlist, useNewSchema, workspace.isLocked, printStudents,
     ]);
@@ -658,7 +669,7 @@ export function usePrintLogic() {
     };
 
     useEffect(() => {
-        if (activeModal !== "schematic") {
+        if (rosterIssue || activeModal !== "schematic") {
             setIsSchematicPreviewLoading(false);
             setSchematicPreviewError(null);
             setSchematicPreviewUrl((current) => {
@@ -741,7 +752,7 @@ export function usePrintLogic() {
         schematicOptions.highlightInstructor,
         schematicOptions.orientation,
         schematicOptions.selectedInstructor,
-        schematicIssue,
+        schematicIssue, rosterIssue,
         schematicPreview.columns,
         schematicPreview.instructors,
         schematicScalePercent,
@@ -781,6 +792,10 @@ export function usePrintLogic() {
     };
 
     const handlePrintSchematic = async () => {
+        if (rosterIssue) {
+            showAppNotice(rosterIssue, "error");
+            return;
+        }
         if (schematicIssue) {
             showAppNotice(schematicIssue, "error");
             return;
@@ -866,6 +881,10 @@ export function usePrintLogic() {
 
 
     const handlePrintAllInstructorSheets = async () => {
+        if (rosterIssue) {
+            showAppNotice(rosterIssue, "error");
+            return;
+        }
         if (instructorExtras.schematicCoverPage && schematicIssue) {
             showAppNotice(schematicIssue, "error");
             return;
@@ -960,6 +979,11 @@ export function usePrintLogic() {
     };
 
     const handlePrintInstructorSheet = async (name: string) => {
+        if (rosterIssue && (instructorExtras.schematicCoverPage || !printStudents?.length ||
+            missingClasses.some(cls => privateLayout?.instructors.find(i => i.id === cls.session_instructor_id)?.display_name === name))) {
+            showAppNotice(rosterIssue, "error");
+            return;
+        }
         if (instructorExtras.schematicCoverPage && schematicIssue) {
             showAppNotice(schematicIssue, "error");
             return;
@@ -1058,6 +1082,10 @@ export function usePrintLogic() {
     };
 
     const handlePrintMasterlist = async () => {
+        if (rosterIssue) {
+            showAppNotice(rosterIssue, "error");
+            return;
+        }
         if (masterlistExtras.schematicCoverPage && schematicIssue) {
             showAppNotice(schematicIssue, "error");
             return;
@@ -1259,6 +1287,7 @@ export function usePrintLogic() {
 
     const loadPreview = async () => {
         if (!jobCurrent() || !authorizedMasterlist || !authorizedSheets) throw new Error("Print access unavailable.");
+        if (rosterIssue) throw new Error(rosterIssue);
         if (schematicIssue) throw new Error(schematicIssue);
         if (activeModal === "instructors") return [await buildSheets(false)];
         if (activeModal === "masterlist" || activeModal === "schematic") {
@@ -1274,6 +1303,10 @@ export function usePrintLogic() {
     };
 
     const handlePrintDay1 = async (combined = false) => {
+        if (rosterIssue) {
+            showAppNotice(rosterIssue, "error");
+            return;
+        }
         if (schematicIssue) {
             showAppNotice(schematicIssue, "error");
             return;
@@ -1439,7 +1472,7 @@ export function usePrintLogic() {
             day1Options, coverOrientation, masterlistFormatOptions, instructorExtras, instructorCoverOrientation,
             masterlistPreviewUrl, schematicPreviewUrl, schematicPreview.columns, schematicPreview.instructors]),
         canPreview: authorizedMasterlist && authorizedSheets && (!useNewSchema || !workspace.isLocked),
-        needsRoster: useNewSchema && !printStudents?.length,
+        rosterIssue,
         activeInfo,
         updateSheets,
         updateScope: scope,

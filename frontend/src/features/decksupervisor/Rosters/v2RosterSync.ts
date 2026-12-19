@@ -121,11 +121,13 @@ export async function registerRostersInWorkspace(params: {
     const students: V2RosterStudent[] = [];
     const reviewItems: EnrolmentReviewBannerItem[] = [];
     const baselineClasses: PrintBaselineClassV2[] = [];
+    const loadedClassIds = new Set<string>();
     const confirmed: { classId: string; revision: number; enrolmentIds: string[] }[] = [];
 
     for (const roster of rosters) {
         const normCode = normalizeEventId(roster.code);
         const serverClass = classByCode.get(normCode);
+        if (serverClass) loadedClassIds.add(serverClass.id);
         assertCurrent();
         const resultRoster = serverClass && !instructorOnly ? await resultRosterApi.get(serverClass.id) : null;
         const keyedStudents = await Promise.all(
@@ -268,6 +270,7 @@ export async function registerRostersInWorkspace(params: {
             sessionId,
             updatedAt: Date.now(),
             printRevisions,
+            loadedClassIds: [...loadedClassIds],
             students,
             reviewItems,
         } satisfies V2StoredRosterPayload);

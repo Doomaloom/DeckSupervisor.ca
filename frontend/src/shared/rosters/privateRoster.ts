@@ -29,11 +29,22 @@ export type V2StoredRosterPayload = {
     sessionId: string;
     updatedAt: number;
     students: PrivateStudent[];
+    // Successful imports record even classes with no students. This evidence is
+    // separate from print revisions, which a later handoff invalidates.
+    loadedClassIds?: string[];
     printRevisions?: Record<string, string>;
     reviewItems?: PrivateReviewItem[];
     handoffId?: string;
     classes?: HandoffClassSnapshot[];
 };
+
+export function rosterClassIds(payload: V2StoredRosterPayload | null) {
+    return new Set([
+        ...(payload?.loadedClassIds ?? []),
+        ...(payload?.students ?? []).map(student => student.class_id),
+        ...(payload?.classes ?? []).map(cls => cls.class_id),
+    ].filter((id): id is string => !!id));
+}
 
 export function handoffClassesToStudents(
     classes: HandoffClassSnapshot[],
@@ -132,8 +143,11 @@ export async function loadRostersFromWorkspace(params: {
     const classes = [...byClass.entries()]
         .filter(([, payload]) => !latest || (payload.updatedAt ?? 0) > (latest.updatedAt ?? 0));
     const overridden = new Set(classes.map(([id]) => id));
+    const loaded = rosterClassIds(latest);
+    for (const id of overridden) loaded.add(id);
     return {
         ...latest,
+        loadedClassIds: [...loaded],
         // Class handoffs replace the students without certifying a print revision.
         printRevisions: Object.fromEntries(Object.entries(latest?.printRevisions ?? {})
             .filter(([id]) => !overridden.has(id))),
