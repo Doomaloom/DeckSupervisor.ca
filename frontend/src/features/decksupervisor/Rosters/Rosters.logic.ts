@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { formatSessionDisplayName } from "../../../shared/session/sessionLabels";
 import { useDay } from "../../../app/providers/DayContext";
 
 import { useCurrentTeam } from "../../../app/hooks/useCurrentTeam";
@@ -114,7 +115,7 @@ export function useRostersLogic() {
         accountType === "full_time" ||
         (useNewSchema && managesSwimming(auth?.capabilities));
     const workspace = usePrivateWorkspace();
-    const { access, sessionId } = useCurrentSession();
+    const { access, sessionId, session } = useCurrentSession();
     const { currentTeam, currentTeamId } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
     const fullTimeTermKey = currentTerm?.key ?? "no-term";
@@ -1217,6 +1218,16 @@ export function useRostersLogic() {
 
     return {
         view: "partTime" as const,
+        sortedRosterItems,
+        canViewContacts: isGuest || ["owner", "responsible", "oversight"].includes(effectiveAccessMode) ||
+            (effectiveAccessMode === "covering" && canEditRosters && Boolean(auth?.workflowCapabilities?.supervisor)),
+        sessionLabel: [session?.location, formatSessionDisplayName({
+            sessionDay: selectedDay || session?.session_day,
+            sessionSeason: session?.session_season,
+            sessionYear: session?.session_year,
+            startDate: session?.start_date,
+            fallback: "Rosters",
+        })].filter(Boolean).join(" · "),
         useNewSchema,
         workspace,
         selectedDay: selectedDay ?? "",

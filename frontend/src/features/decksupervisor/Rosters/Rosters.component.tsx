@@ -1,3 +1,4 @@
+import MobileRosters, { useMobileRosters } from "./MobileRosters";
 import { useRef } from "react";
 
 import HandoffPanel from "./HandoffPanel";
@@ -124,6 +125,7 @@ function RostersPage() {
 
 function UnlockedRostersPage() {
     const viewModel = useRostersLogic();
+    const mobile = useMobileRosters();
     const localCsvInputRef = useRef<HTMLInputElement | null>(null);
     if (viewModel.view === "fullTime") {
         const {
@@ -439,7 +441,12 @@ function UnlockedRostersPage() {
                             onSave={saveCustomRosters}
                         />
                     )
-                    : (
+                    : mobile ? (
+                        <MobileRosters
+                            key={JSON.stringify([workspace.accountId, sessionId, selectedDay])}
+                            model={viewModel}
+                        />
+                    ) : (
                         <>
                             <RosterFiltersBar
                                 instructorOptions={instructorOptions}
