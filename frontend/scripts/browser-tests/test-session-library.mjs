@@ -227,6 +227,22 @@ try {
   await page.goto(base);
   await page.getByText("Lakeside Pool", { exact: true }).waitFor();
   await page.getByText("Cedar Pool", { exact: true }).waitFor();
+  const theme = page.locator("aside").getByRole("button", { name: "Night swim", exact: true });
+  assert.equal(await button("Help with this page").count(), 0);
+  assert.equal(await page.getByRole("main").getByRole("button", { name: "Night swim" }).count(), 0);
+  for (const width of [768, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    if (width < 768) await button("Open menu").tap();
+    await theme.waitFor();
+    assert.equal(await theme.getByText("Night swim", { exact: false }).isVisible(), width < 768);
+    assert.equal(await link("DeckSupervisor.ca").count(), 1);
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(await theme.evaluate((el) => el.parentElement.scrollWidth <= el.parentElement.clientWidth));
+    await theme.press("Enter");
+    assert.equal(await page.locator("html").getAttribute("data-scheme"), width === 768 ? "night" : "pool");
+    if (width < 768) await button("Close menu").tap();
+  }
+  await page.setViewportSize({ width: 1366, height: 840 });
   const shortcuts = /^(Manage Sessions|New Session|Staff Management|My Account)$/;
   assert.equal(await page.getByRole("main").getByRole("link", { name: shortcuts }).count(), 0);
   const navigation = page.getByRole("navigation", { name: "Main navigation" });

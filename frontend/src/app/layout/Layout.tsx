@@ -42,9 +42,8 @@ import {
 import { prefetchSchematicPdfs } from "../../features/decksupervisor/Print/services/printCachePrefetch";
 import type { StoredCourseLayout } from "../../features/decksupervisor/Schematic/utils/layout";
 import AppNoticeBanner from "./AppNoticeBanner";
-import { ContextualHelp } from "../../shared/tutorials/ContextualHelp";
 import { SetupHandoff } from "../../features/decksupervisor/Setup/StartingSetup";
-import { GroupedNavigation, isSessionPage, railButton, SessionHeader, useMobileDrawer } from "./GroupedNavigation";
+import { GroupedNavigation, isSessionPage, railButton, SessionHeader, SidebarBrand, useMobileDrawer } from "./GroupedNavigation";
 import { NavigationSessionContext, useNavigationSessionState } from "./useNavigationSession";
 import { ColourModeToggle } from "../../shared/ColourModeToggle";
 
@@ -649,7 +648,7 @@ function Layout({ children }: LayoutProps) {
             >
                 {grouped ? <>
                     {setup ? <>
-                        <Link className="flex min-h-16 items-center text-lg font-semibold" to="/">DeckSupervisor.ca</Link>
+                        <SidebarBrand onNavigate={() => setIsMobileNavOpen(false)} />
                         <div id="setup-sidebar" />
                         <div id="setup-navigation" />
                     </> : <GroupedNavigation session={session} onNavigate={() => setIsMobileNavOpen(false)}>
@@ -903,9 +902,7 @@ function Layout({ children }: LayoutProps) {
                 className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
             >
                 <AppNoticeBanner />
-                {grouped && <SessionHeader session={session}>
-                    {user && <ContextualHelp key={user.id} path={path} compactOnMobile={!!session} />}
-                </SessionHeader>}
+                {grouped && session && <SessionHeader session={session} />}
                 {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
                     <div
                         role="status"
@@ -931,7 +928,6 @@ function Layout({ children }: LayoutProps) {
                         </button>
                     </div>
                 ) : null}
-                {!modern && user && !isGuest && <ContextualHelp key={user.id} path={location.pathname} />}
                 <div className="flex min-h-0 min-w-0 flex-1 [&>*]:min-w-0" key={privateLocked && location.pathname === "/" ? "locked" : "active"}>{page}</div>
             </main>
 

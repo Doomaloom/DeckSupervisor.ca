@@ -21,6 +21,14 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+function expectSidebarTheme() {
+    const sidebar = within(screen.getByRole("complementary"));
+    const brand = sidebar.getByRole("link", { name: "DeckSupervisor.ca" });
+    const toggle = screen.getByRole("button", { name: "Night swim" });
+    expect(toggle.parentElement).toBe(brand.parentElement);
+    expect(screen.queryByRole("link", { name: "Change session" })).toBeNull();
+}
+
 describe("Layout with v2 capabilities", () => {
     it("does not call legacy /api/sessions/current or resolveCustomRosters when capabilities are present", async () => {
         const { calls } = installFetch({
@@ -48,6 +56,7 @@ describe("Layout with v2 capabilities", () => {
         } as AuthValue & { capabilities: AccountCapabilities });
 
         expect(screen.queryByRole("link", { name: "Instructor View" })).toBeNull();
+        expectSidebarTheme();
         const navLinks = within(screen.getByRole("navigation")).getAllByRole("link");
         expect(navLinks.map((a) => [a.getAttribute("aria-label"), a.getAttribute("href")])).toEqual([
             ["Home", "/"],
@@ -139,6 +148,7 @@ it("replaces navigation with the reachable setup task list", () => {
     renderShell("/setup", dualRole);
     expect(screen.queryByRole("navigation")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open setup tasks" }));
+    expectSidebarTheme();
     expect(document.getElementById("setup-sidebar")).toBeVisible();
     expect(screen.getByRole("complementary")).not.toHaveClass("max-md:hidden");
 });

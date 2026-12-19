@@ -6,7 +6,6 @@ import { ArrowDownTrayIcon, ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, Calend
 import { type ReactNode } from "react";
 import { Link, matchPath, NavLink } from "react-router-dom";
 import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
-import { ContextualHelp } from "../../../../shared/tutorials/ContextualHelp";
 import { Card, PageShell } from "../../../../general-components";
 import { sessionLabel } from "../../session/useInstructorClasses";
 import { useInstructorWorkspaceLogic } from "./InstructorWorkspace.logic";
@@ -114,7 +113,6 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
             >
                 {capabilities ? <GroupedNavigation session={teaching} onNavigate={() => setMenuOpen(false)}>
                     {teaching && <div className="break-words text-sm md:hidden">{teaching.label}</div>}
-                    <ColourModeToggle className="md:hidden" />
                 </GroupedNavigation> : <>
                 <div className="flex flex-col gap-1.5 max-md:hidden">
                     <Link
@@ -258,8 +256,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
             >
                 <AppNoticeBanner />
                 {workspace.storageFailureWarning && <p className="mb-4" role="status">{workspace.storageFailureWarning}</p>}
-                {capabilities && <div className="max-md:hidden"><SessionHeader session={teaching} /></div>}
-                <ContextualHelp key={user!.id} path={location.pathname} />
+                {capabilities && teaching && <div className="max-md:hidden"><SessionHeader session={teaching} /></div>}
                 {requiresSession && !state.sessionId
                     ? (
                         <PageShell>

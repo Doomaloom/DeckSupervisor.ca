@@ -125,6 +125,9 @@ it("uses Home and teaching tools for a linked session on a dual-role account", a
         expect(screen.getByRole("link", { name: "Print" })).toHaveAttribute("href", "/instructor/print?session=s1");
         fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
         expect(screen.getByRole("main")).toHaveAttribute("inert");
+        expect(screen.getByRole("complementary")).toContainElement(screen.getByRole("button", { name: "Night swim" }));
+        expect(screen.getByRole("link", { name: "Change session" })).toHaveAttribute("href", "/");
+        expect(screen.getByLabelText("Current session")).toHaveTextContent("Cedar");
         fireEvent.keyDown(window, { key: "Escape" });
         expect(screen.getByRole("main")).not.toHaveAttribute("inert");
         expect(screen.getByRole("button", { name: "Open menu" })).toHaveFocus();

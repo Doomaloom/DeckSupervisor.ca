@@ -109,9 +109,7 @@ export function GroupedNavigation({ session, onNavigate, children }: {
         </Link>;
     }
     return <>
-        <div className="hidden min-h-16 items-center justify-between border-b border-white/30 md:flex">
-            <Link to="/" className="text-lg font-semibold">DeckSupervisor.ca</Link>
-        </div>
+        <SidebarBrand onNavigate={onNavigate} />
         {children}
         <nav id="layout-nav" aria-label={isGuest ? "Guest navigation" : session ? session.role + " navigation" : "Main navigation"} className="grid gap-4">
             {item(["/", "Home", HomeIcon])}
@@ -124,17 +122,20 @@ export function GroupedNavigation({ session, onNavigate, children }: {
     </>;
 }
 
-export function SessionHeader({ session, children }: { session?: NavigationSession; children?: ReactNode }) {
+export function SidebarBrand({ onNavigate }: { onNavigate: () => void }) {
+    return <div className="flex min-h-16 shrink-0 items-center justify-between gap-1 border-b border-white/30">
+        <Link to="/" onClick={onNavigate} className="hidden min-h-11 items-center text-sm font-semibold md:flex lg:text-lg">
+            DeckSupervisor.ca
+        </Link>
+        <ColourModeToggle besideBrand />
+    </div>;
+}
+
+export function SessionHeader({ session }: { session: NavigationSession }) {
     return <div className="mb-4 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3 print:hidden">
-        {session && <>
-            <span className="rounded-full bg-hover px-3 py-1 text-xs font-medium max-md:hidden">{session.role}</span>
-            <strong aria-label="Current session" className="min-w-0 flex-1 basis-52 text-sm font-medium [overflow-wrap:anywhere] max-md:hidden">{session.label}</strong>
-            <Link to="/" className="inline-flex min-h-11 items-center font-medium text-primary underline">Change session</Link>
-        </>}
-        <div className="ml-auto flex flex-wrap items-center gap-2 [&>div]:mb-0">
-            {children}
-            <ColourModeToggle />
-        </div>
+        <span className="rounded-full bg-hover px-3 py-1 text-xs font-medium max-md:hidden">{session.role}</span>
+        <strong aria-label="Current session" className="min-w-0 flex-1 basis-52 text-sm font-medium [overflow-wrap:anywhere] max-md:hidden">{session.label}</strong>
+        <Link to="/" className="inline-flex min-h-11 items-center font-medium text-primary underline">Change session</Link>
     </div>;
 }
 

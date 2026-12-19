@@ -42,7 +42,7 @@ export function TutorialLibrary({ onClose }: TutorialLibraryProps) {
     return (
         <ModalShell
             title="Tutorial videos"
-            description="These earlier videos show the previous workflow. Controls and access may have changed; use Help with this page for current guidance."
+            description="These videos show an earlier workflow. Controls and access may have changed."
             onClose={onClose}
             panelClassName="max-h-[90vh] overflow-y-auto p-4 sm:p-8"
         >

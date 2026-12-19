@@ -12,7 +12,7 @@ function subscribe(onChange: () => void) {
     return () => observer.disconnect();
 }
 
-export function ColourModeToggle({ className = "" }: { className?: string }) {
+export function ColourModeToggle({ besideBrand = false }: { besideBrand?: boolean }) {
     const night = useSyncExternalStore(subscribe, isNight);
     const Icon = night ? SunIcon : MoonIcon;
 
@@ -33,10 +33,10 @@ export function ColourModeToggle({ className = "" }: { className?: string }) {
             aria-pressed={night}
             title={night ? "Switch to Pool blue" : "Switch to Night swim"}
             onClick={toggle}
-            className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded border border-control bg-accent px-2 text-sm font-medium text-text hover:bg-hover print:hidden ${className}`}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded border border-control bg-accent px-2 text-sm font-medium text-text hover:bg-hover print:hidden"
         >
             <Icon aria-hidden="true" className="size-5" />
-            <span className="hidden sm:inline">Night swim{night && " ✓"}</span>
+            <span className={besideBrand ? "md:hidden" : "hidden sm:inline"}>Night swim{night && " ✓"}</span>
         </button>
     );
 }

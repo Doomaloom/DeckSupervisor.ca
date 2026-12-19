@@ -92,7 +92,7 @@ describe("navigation inventory per caller", () => {
         ]);
         expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
         expect(screen.getByRole("heading", { name: "On deck" })).toBeVisible();
-        expect(screen.getByRole("button", { name: "Night swim" })).toBeVisible();
+        expect(screen.getByRole("complementary")).toContainElement(screen.getByRole("button", { name: "Night swim" }));
         expect(screen.getByRole("button", { name: "Lock workspace" })).toBeVisible();
         await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
         expect(document.querySelector("main")).toHaveAttribute("inert");

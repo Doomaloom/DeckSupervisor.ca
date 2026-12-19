@@ -1,10 +1,14 @@
 // Synthetic browser imports; run with bash scripts/schema-qa.sh node frontend/scripts/schema-qa/test-new-schema-privacy-imports.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { VITE_URL, seedSwimmingStaff, createSwimmingSession, launchBrowser, signInViaUi } from './new-schema-qa.mjs';
+import { VITE_URL, api, seedSwimmingStaff, createSwimmingSession, launchBrowser, signInViaUi } from './new-schema-qa.mjs';
 
 const { programmer, supervisor } = await seedSwimmingStaff('privacy');
-await createSwimmingSession(supervisor);
+// CSV creation gives this account the supervisor role needed to load its roster.
+const session = await createSwimmingSession(programmer, {csv:true, end_time:'09:30'});
+await api(programmer, `/api/schematics/${session.id}`, {
+    method: 'PUT', body: {expected_revision:0, data:{version:1, cover:false, assignments:[], spaces:[]}},
+});
 const browser = await launchBrowser();
 const ui = await signInViaUi(browser, programmer.email);
 const requests = [];
@@ -18,10 +22,8 @@ try {
     await ui.page.getByRole('heading', {name: 'Instructor Request Summary'}).waitFor();
     for (const viewport of [{width:1280,height:900}, {width:390,height:844}]) {
         await ui.page.setViewportSize(viewport);
-        await ui.page.getByRole('button', {name:'Help with this page'}).click();
-        await ui.page.getByText('Choose the applicable session and review the available requests.').waitFor();
-        await ui.page.keyboard.press('Escape');
-        await ui.page.getByText('Choose the applicable session and review the available requests.').waitFor({state:'hidden'});
+        assert.equal(await ui.page.getByRole('button', {name:'Help with this page', includeHidden:true}).count(), 0,
+            `Page help button should be absent at ${viewport.width}px`);
     }
     await ui.page.setViewportSize({width:1280,height:900});
     await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).waitFor();
@@ -33,8 +35,16 @@ try {
     await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).click();
     await ui.page.getByRole('button', {name:'Unlock workspace', exact:true}).waitFor();
     assert.equal(await ui.page.getByText(/Matched 1 request entr/).count(), 0, 'lock must clear request analysis');
-    await ui.page.goto(`${VITE_URL}/session-planning`);
-    await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).waitFor();
+    // Session Planning requires a selected session with a local roster.
+    await ui.page.goto(`${VITE_URL}/`);
+    await ui.page.getByRole('button', {name:'Upload CSV', exact:true}).waitFor();
+    await ui.page.locator('input[type=file]').first().setInputFiles(file([
+        'EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility',
+        '7149,Swimmer 1,Sa,09:00 - 09:30,2040-01-01 to 2040-03-31,1,Test Swimmer,Cedar Pool',
+    ].join('\n')));
+    await ui.page.getByRole('button', {name:/Load existing session/i}).click();
+    await ui.page.getByRole('link', {name:'Exit setup'}).click();
+    await ui.page.getByRole('link', {name:'Session Planning'}).click();
     // Reuse the exact documented export headers used by the planner contract test.
     const source = readFileSync(new URL('../../src/features/decksupervisor/SessionPlanning/SessionPlanning.v2.test.tsx', import.meta.url), 'utf8');
     const header = name => [...source.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\]\\.join`))[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
@@ -76,7 +86,7 @@ try {
     }
     assert.ok(!requests.some(req => /analyzeCSV|session-planner\/analyze/.test(req.url)), 'legacy import endpoint called');
     await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).click();
-    await ui.page.getByRole('button', {name:'Unlock workspace', exact:true}).waitFor();
+    await ui.page.locator('aside').getByRole('button', {name:'Unlock workspace', exact:true}).waitFor();
     assert.equal(await ui.page.getByText('Swimmer 1', {exact:false}).count(), 0, 'lock must clear planner data');
     assert.equal(await ui.page.getByText('private-marker.csv', {exact:true}).count(), 0, 'lock must clear selected files');
     await ui.page.goto(`${VITE_URL}/full-timer-tools`);
