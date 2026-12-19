@@ -4,8 +4,8 @@ import { useAuth } from "../../../app/providers/AuthContext";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { applyV2LevelEditsToStudents, loadRostersFromWorkspace } from "../Rosters/v2RosterSync";
 import type { PrivateStudent } from "../../../shared/rosters/privateRoster";
-import { fetchInstructorClasses, rosterEditsV2Api, sessionsApi, fetchSchematic, type SwimmingClass, type SwimmingSessionInstructor } from "../../../lib/serverApi";
-import type { StoredCourseLayout } from "../Schematic/utils/layout";
+import { fetchInstructorClasses, rosterEditsV2Api, sessionsApi, schematicsV2Api, type SchematicLayoutV2, type SwimmingClass, type SwimmingSessionInstructor } from "../../../lib/serverApi";
+import { unwrapSchematicRecord } from "../Schematic/SwimmingSchematic";
 import { privatePrintStudents, privateSchematic } from "./utils/privatePrintAdapter";
 import { canPrintMasterlist } from "../masterlist/permissions";
 
@@ -75,7 +75,7 @@ export function usePrintLogic() {
         students: PrivateStudent[];
         revisions: Record<string, string>;
     } | null>(null);
-    const [privateLayout, setPrivateLayout] = useState<{ scope: string; sessionId: string; classes: SwimmingClass[]; instructors: SwimmingSessionInstructor[]; layout: StoredCourseLayout | null } | null>(null);
+    const [privateLayout, setPrivateLayout] = useState<{ scope: string; sessionId: string; classes: SwimmingClass[]; instructors: SwimmingSessionInstructor[] } | null>(null);
     useEffect(() => {
         const sessionId = currentSession?.id;
         setPrivateLayout(null);
@@ -87,9 +87,10 @@ export function usePrintLogic() {
                 authorizedMasterlist ? Promise.resolve(null) : fetchInstructorClasses(sessionId),
             ]);
             if (!active) return;
+            if (data.session.id !== sessionId) throw new Error("Session changed.");
             const allowed = assigned ? new Set(assigned.classes.map(c => c.id)) : null;
             const classes = data.classes.filter(c => c.active !== false && c.id && (!allowed || allowed.has(c.id)));
-            setPrivateLayout({ scope, sessionId, classes, instructors: data.instructors, layout: null });
+            setPrivateLayout({ scope, sessionId, classes, instructors: data.instructors });
         })().catch(() => { if (active) setPrivateLayout(null); });
         return () => { active = false; };
     }, [useNewSchema, authorizedSheets, authorizedMasterlist, workspace.isLocked, workspace.accountId, currentSession?.id, scope]);
@@ -168,6 +169,7 @@ export function usePrintLogic() {
     const [masterlistFormatOptions, setMasterlistFormatOptions] = useState<
         FormatOptions
     >(() => getMasterlistDraftOptions());
+    const previewBlob = useRef<{ url: string; blob: Blob } | null>(null);
     const [masterlistPreviewUrl, setMasterlistPreviewUrl] = useState<
         string | null
     >(null);
@@ -212,34 +214,40 @@ export function usePrintLogic() {
     const [schematicPreviewError, setSchematicPreviewError] = useState<
         string | null
     >(null);
-    // The ordinary masterlist does not use the schematic. Defer the legacy
-    // schedule read in new mode until a print option actually needs a cover.
+    // A plain masterlist or instructor packet must work even if the layout read fails.
     const needsSchematic = !useNewSchema || activeModal === null || activeModal === "schematic" ||
         activeModal === "day1" ||
         (activeModal === "instructors" && instructorExtras.schematicCoverPage) ||
         (activeModal === "masterlist" && masterlistExtras.schematicCoverPage);
-    const [schematicReady, setSchematicReady] = useState(false);
-    const [savedLayout, setSavedLayout] = useState<StoredCourseLayout | null>(null);
+    const [savedLayout, setSavedLayout] = useState<{ scope: string; layout: SchematicLayoutV2 | null; failed?: boolean }>();
     useEffect(() => {
         let active = true;
-        setSchematicReady(false);
-        setSavedLayout(null);
+        setSavedLayout(undefined);
         const sessionId = currentSession?.id;
-        if (!useNewSchema || !needsSchematic || workspace.isLocked || !sessionId) return () => { active = false; };
-        if (!authorizedMasterlist) { setSchematicReady(true); return () => { active = false; }; }
-        void fetchSchematic(sessionId).then(saved => {
+        if (!useNewSchema || !needsSchematic || workspace.isLocked || !sessionId || !authorizedMasterlist) return;
+        void schematicsV2Api.get(sessionId).catch(error => {
+            if (error?.status === 404) return null;
+            throw error;
+        }).then(response => {
             if (!active) return;
-            const layout = saved.schematic?.data;
-            setSavedLayout(layout ? { codes: layout.codes ?? [], instructors: layout.instructors ?? [] } : null);
-            setSchematicReady(true);
-        }).catch(() => { if (active) setSchematicReady(false); });
+            const record = unwrapSchematicRecord(response);
+            if (record && record.session_id !== sessionId) throw new Error("Session changed.");
+            setSavedLayout({ scope, layout: record?.data ?? null });
+        }).catch(() => {
+            if (active) setSavedLayout({ scope, layout: null, failed: true });
+        });
         return () => { active = false; };
-    }, [useNewSchema, needsSchematic, authorizedMasterlist, workspace.isLocked, currentSession?.id]);
+    }, [useNewSchema, needsSchematic, authorizedMasterlist, workspace.isLocked, currentSession?.id, scope]);
+    const schematicFailed = needsSchematic && savedLayout?.scope === scope && savedLayout.failed;
+    const schematicReady = !useNewSchema || !needsSchematic ||
+        (!workspace.isLocked && privateLayout?.scope === scope && savedLayout?.scope === scope && !schematicFailed);
+    const schematicIssue = schematicFailed ? "Could not load this session’s schematic. Reopen the print centre to retry."
+        : !schematicReady ? "Loading the session schematic…" : null;
     const legacySchematicPreview = useSchematicSchedule(selectedDay ?? null, !useNewSchema && needsSchematic);
-    const schematicPreview = useMemo(() => useNewSchema && !workspace.isLocked && (!needsSchematic || schematicReady) && privateLayout && privateLayout.sessionId === currentSession?.id
-        ? privateSchematic(privateLayout.classes, privateLayout.instructors, printStudents ?? [], savedLayout)
+    const schematicPreview = useMemo(() => useNewSchema && needsSchematic && schematicReady && privateLayout && savedLayout
+        ? privateSchematic(privateLayout.classes, privateLayout.instructors, printStudents ?? [], savedLayout.layout)
         : useNewSchema ? { columns: [], instructors: [] } : legacySchematicPreview,
-        [useNewSchema, workspace.isLocked, needsSchematic, schematicReady, savedLayout, privateLayout, currentSession?.id, printStudents, legacySchematicPreview]);
+        [useNewSchema, needsSchematic, schematicReady, savedLayout, privateLayout, printStudents, legacySchematicPreview]);
     const instructorNames = useNewSchema ? [...new Set((printStudents ?? []).map(s => s.instructor).filter(Boolean))].sort() : legacyInstructorNames;
     const sessionInfo = currentSession;
     const sessionTitle = buildSessionTitle(
@@ -296,25 +304,14 @@ export function usePrintLogic() {
     }, [isGuest, rosterSessionId, selectedDay, useNewSchema]);
 
     useEffect(() => {
-        if (activeModal !== "masterlist" || !authorizedMasterlist || (useNewSchema && workspace.isLocked)) {
-            setIsMasterlistPreviewLoading(false);
-            setMasterlistPreviewError(null);
-            setMasterlistPreviewUrl((current) => {
-                if (current) URL.revokeObjectURL(current);
-                return null;
-            });
-            return;
-        }
-
+        // The previous effect has revoked its URL. Never expose it while the next render debounces.
+        setMasterlistPreviewUrl(null);
+        setMasterlistPreviewError(null);
+        setIsMasterlistPreviewLoading(false);
+        if (activeModal !== "masterlist" || !authorizedMasterlist || (useNewSchema && workspace.isLocked)) return;
+        if (masterlistExtras.schematicCoverPage && !schematicReady) return;
         if (!selectedDay) {
-            setMasterlistPreviewUrl((current) => {
-                if (current) URL.revokeObjectURL(current);
-                return null;
-            });
-            setMasterlistPreviewError(
-                "Select a day to preview the masterlist.",
-            );
-            setIsMasterlistPreviewLoading(false);
+            setMasterlistPreviewError("Select a day to preview the masterlist.");
             return;
         }
 
@@ -354,10 +351,8 @@ export function usePrintLogic() {
                         URL.revokeObjectURL(objectUrl);
                         return;
                     }
-                    setMasterlistPreviewUrl((current) => {
-                        if (current) URL.revokeObjectURL(current);
-                        return objectUrl;
-                    });
+                    previewBlob.current = { url: objectUrl, blob };
+                    setMasterlistPreviewUrl(objectUrl);
                     setMasterlistPreviewError(null);
                 })
                 .catch((error) => {
@@ -380,6 +375,7 @@ export function usePrintLogic() {
         return () => {
             active = false;
             window.clearTimeout(timeoutId);
+            if (previewBlob.current?.url === objectUrl) previewBlob.current = null;
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
     }, [
@@ -681,6 +677,7 @@ export function usePrintLogic() {
             return null;
         });
 
+        setSchematicPreviewError(null);
         if (!selectedDay) {
             setSchematicPreviewError("Select a day to preview the schematic.");
             setIsSchematicPreviewLoading(false);
@@ -689,7 +686,7 @@ export function usePrintLogic() {
 
         if (schematicPreview.columns.length === 0) {
             setSchematicPreviewError(
-                "No schematic data found for the selected day.",
+                schematicIssue ?? "No schematic data found for the selected day.",
             );
             setIsSchematicPreviewLoading(false);
             return;
@@ -708,12 +705,8 @@ export function usePrintLogic() {
                         URL.revokeObjectURL(objectUrl);
                         return;
                     }
-                    setSchematicPreviewUrl((current) => {
-                        if (current) {
-                            URL.revokeObjectURL(current);
-                        }
-                        return objectUrl;
-                    });
+                    previewBlob.current = { url: objectUrl, blob };
+                    setSchematicPreviewUrl(objectUrl);
                     setSchematicPreviewError(null);
                 })
                 .catch((error) => {
@@ -736,6 +729,7 @@ export function usePrintLogic() {
         return () => {
             active = false;
             window.clearTimeout(timeoutId);
+            if (previewBlob.current?.url === objectUrl) previewBlob.current = null;
             if (objectUrl) {
                 URL.revokeObjectURL(objectUrl);
             }
@@ -747,6 +741,7 @@ export function usePrintLogic() {
         schematicOptions.highlightInstructor,
         schematicOptions.orientation,
         schematicOptions.selectedInstructor,
+        schematicIssue,
         schematicPreview.columns,
         schematicPreview.instructors,
         schematicScalePercent,
@@ -786,6 +781,10 @@ export function usePrintLogic() {
     };
 
     const handlePrintSchematic = async () => {
+        if (schematicIssue) {
+            showAppNotice(schematicIssue, "error");
+            return;
+        }
         if (!selectedDay) {
             showAppNotice(
                 "Please select a day before printing the schematic.",
@@ -867,6 +866,10 @@ export function usePrintLogic() {
 
 
     const handlePrintAllInstructorSheets = async () => {
+        if (instructorExtras.schematicCoverPage && schematicIssue) {
+            showAppNotice(schematicIssue, "error");
+            return;
+        }
         if (!selectedDay) {
             showAppNotice(
                 "Please select a day before printing instructor sheets.",
@@ -957,6 +960,10 @@ export function usePrintLogic() {
     };
 
     const handlePrintInstructorSheet = async (name: string) => {
+        if (instructorExtras.schematicCoverPage && schematicIssue) {
+            showAppNotice(schematicIssue, "error");
+            return;
+        }
         if (!selectedDay) {
             showAppNotice(
                 "Please select a day before printing instructor sheets.",
@@ -1051,6 +1058,10 @@ export function usePrintLogic() {
     };
 
     const handlePrintMasterlist = async () => {
+        if (masterlistExtras.schematicCoverPage && schematicIssue) {
+            showAppNotice(schematicIssue, "error");
+            return;
+        }
         if (
             !authorizedMasterlist
         ) {
@@ -1248,11 +1259,11 @@ export function usePrintLogic() {
 
     const loadPreview = async () => {
         if (!jobCurrent() || !authorizedMasterlist || !authorizedSheets) throw new Error("Print access unavailable.");
+        if (schematicIssue) throw new Error(schematicIssue);
         if (activeModal === "instructors") return [await buildSheets(false)];
         if (activeModal === "masterlist" || activeModal === "schematic") {
             const url = activeModal === "masterlist" ? masterlistPreviewUrl : schematicPreviewUrl;
-            if (!url) return [];
-            return [await (await fetch(url)).blob()];
+            return url && previewBlob.current?.url === url ? [previewBlob.current.blob] : [];
         }
         if (!schematicPreview.columns.length) throw new Error("No schematic available. Check the session layout.");
         return [
@@ -1263,6 +1274,10 @@ export function usePrintLogic() {
     };
 
     const handlePrintDay1 = async (combined = false) => {
+        if (schematicIssue) {
+            showAppNotice(schematicIssue, "error");
+            return;
+        }
         if (!authorizedMasterlist) {
             showAppNotice("Day 1 materials are restricted to supervisors and programmers.", "error");
             return;
@@ -1420,7 +1435,7 @@ export function usePrintLogic() {
         handlePrintDay1,
         jobScope,
         loadPreview,
-        previewKey: JSON.stringify([sessionTitle, schematicReady, schematicScalePercent, schematicOptions,
+        previewKey: JSON.stringify([sessionTitle, schematicIssue, schematicReady, schematicScalePercent, schematicOptions,
             day1Options, coverOrientation, masterlistFormatOptions, instructorExtras, instructorCoverOrientation,
             masterlistPreviewUrl, schematicPreviewUrl, schematicPreview.columns, schematicPreview.instructors]),
         canPreview: authorizedMasterlist && authorizedSheets && (!useNewSchema || !workspace.isLocked),

@@ -119,3 +119,27 @@ it("does not expose contacts or level controls in a restricted view", () => {
     expect(screen.queryByText(/905-555-8142/)).toBeNull();
     expect(screen.queryByRole("combobox")).toBeNull();
 });
+
+it("closes after applying or resetting filters and discards cancelled changes", () => {
+    render(<MobileRosters model={fixture()} />);
+    const dialog = screen.getByRole("dialog", { hidden: true }) as HTMLDialogElement;
+    dialog.showModal = () => dialog.setAttribute("open", "");
+    dialog.close = () => dialog.removeAttribute("open");
+    const open = () => fireEvent.click(screen.getByRole("button", { name: /Filters/ }));
+    open();
+    fireEvent.change(within(dialog).getByLabelText("Instructor"), { target: { value: "Kim" } });
+    fireEvent.click(within(dialog).getByText("Apply"));
+    expect(dialog.open).toBe(false);
+    expect(screen.queryByText("Aria Patel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Lee Patel/ }));
+    open();
+    fireEvent.change(within(dialog).getByLabelText("Instructor"), { target: { value: "Jamie Wong" } });
+    fireEvent.click(within(dialog).getByText("Cancel"));
+    expect(dialog.open).toBe(false);
+    expect(screen.queryByText("Aria Patel")).toBeNull();
+    open();
+    expect(within(dialog).getByLabelText("Instructor")).toHaveValue("Kim");
+    fireEvent.click(within(dialog).getByText("Reset"));
+    expect(dialog.open).toBe(false);
+    expect(screen.getByText("Aria Patel")).toBeVisible();
+});

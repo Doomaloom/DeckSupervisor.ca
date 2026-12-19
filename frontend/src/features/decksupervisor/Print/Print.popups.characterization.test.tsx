@@ -803,10 +803,15 @@ describe("preview object URLs", () => {
         await flush();
         const first = result.current.masterlistPreviewUrl;
         act(() => { result.current.handleChangeMasterlistFontSize("12"); });
+        expect(result.current.masterlistPreviewUrl).toBeNull();
+        expect(await result.current.loadPreview()).toEqual([]);
+        act(() => { result.current.handleChangeMasterlistFontSize("14"); });
+        expect(await result.current.loadPreview()).toEqual([]);
         await act(async () => { await vi.advanceTimersByTimeAsync(250); });
         await flush();
         const second = result.current.masterlistPreviewUrl;
         expect(second).not.toBe(first);
+        expect(await result.current.loadPreview()).toEqual([expect.any(Blob)]);
         expect(URL.revokeObjectURL).toHaveBeenCalledWith(first);
         expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(second);
     });
@@ -846,6 +851,19 @@ describe("preview object URLs", () => {
         expect(URL.revokeObjectURL).toHaveBeenCalledWith(url);
         expect(result.current.schematicPreviewUrl).toBeNull();
         unmount();
+    });
+
+    it("waits for the latest schematic after rapid orientation edits", async () => {
+        const { result } = renderHook(() => usePrintLogic());
+        act(() => result.current.setActiveModal("schematic"));
+        await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+        expect(await result.current.loadPreview()).toEqual([expect.any(Blob)]);
+        act(() => result.current.handleSelectSchematicOrientation("landscape"));
+        act(() => result.current.handleSelectSchematicOrientation("portrait"));
+        expect(await result.current.loadPreview()).toEqual([]);
+        await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+        expect(await result.current.loadPreview()).toEqual([expect.any(Blob)]);
+        expect(result.current.schematicPreviewError).toBeNull();
     });
 
     it("schematic preview errors: exact texts for no day and no data; a failure shows its message", async () => {

@@ -1,8 +1,8 @@
 import type { SwimmingClass, SwimmingSessionInstructor } from '../../../../lib/serverApi';
 import type { PrivateStudent } from '../../../../shared/rosters/privateRoster';
-import { timeToMinutes } from '../../../../shared/schedule/time';
-import { createRequestAwareLayout, type StoredCourseLayout } from '../../Schematic/utils/layout';
-import type { Course } from '../../Schematic/types';
+import { coursesFromSwimmingClasses, normalizeSchematicUuid, resolveStoredLayoutFromV2 } from '../../Schematic/utils/layoutV2';
+import { createRequestAwareLayout } from '../../Schematic/utils/layout';
+import type { SchematicLayoutV2 } from '../../../../lib/serverApi';
 
 export function privatePrintStudents(students: PrivateStudent[], classes: SwimmingClass[], names: ReadonlyMap<string, string>, includeContact = false): PrivateStudent[] {
     const byId = new Map(classes.filter(c => c.id).map(c => [c.id!, c]));
@@ -14,15 +14,15 @@ export function privatePrintStudents(students: PrivateStudent[], classes: Swimmi
     }));
 }
 
-export function privateSchematic(classes: SwimmingClass[], instructors: SwimmingSessionInstructor[], students: PrivateStudent[], layout: StoredCourseLayout | null) {
-    const names = new Map(instructors.map(i => [i.id, i.display_name]));
-    const courses: Course[] = classes.filter(c => c.active !== false && !!c.id).map(c => {
-        const start = c.start_time.slice(0, 5), end = c.end_time.slice(0, 5);
-        const startMinutes = timeToMinutes(start), endMinutes = timeToMinutes(end);
-        return { code: c.code, level: c.level, startTime: start, endTime: end, startMinutes, endMinutes,
-            runningTime: endMinutes - startMinutes,
-            studentCount: students.filter(s => s.class_id === c.id && !s.waitlist).length,
-            assignedInstructor: names.get(c.session_instructor_id), isLockedToInstructor: true };
-    });
-    return createRequestAwareLayout(courses, layout);
+export function privateSchematic(classes: SwimmingClass[], instructors: SwimmingSessionInstructor[], students: PrivateStudent[], layout: SchematicLayoutV2 | null) {
+    const counts = new Map<string, number>();
+    for (const student of students) {
+        const id = normalizeSchematicUuid(student.class_id);
+        if (id && !student.waitlist) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    const courses = coursesFromSwimmingClasses(classes).map(course => ({
+        ...course,
+        studentCount: counts.get(course.classId ?? "") ?? 0,
+    }));
+    return createRequestAwareLayout(courses, resolveStoredLayoutFromV2(layout, classes, instructors));
 }

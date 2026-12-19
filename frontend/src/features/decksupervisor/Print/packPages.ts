@@ -36,7 +36,8 @@ export async function printPack(blobs: Blob[], attendance: Document, popup: Wind
         @page landscapeSheet { size: letter landscape; margin: 0; }
         body.attendance-print-document { margin: 0; }
         .print-page[data-page-kind] { margin-inline: 8px; }
-        .print-page.pack-pdf { display: block; width: 100%; height: auto; }
+        .print-page.pack-pdf { display: block; width: 8.5in; height: 11in; object-fit: contain; }
+        .print-page.pack-pdf.landscape { width: 11in; height: 8.5in; }
     `;
     attendance.head.append(style);
     const first = attendance.body.firstChild;
@@ -47,7 +48,7 @@ export async function printPack(blobs: Blob[], attendance: Document, popup: Wind
                 if (!current() || popup.closed) return popup.close();
                 const { src, landscape } = await raster(pdf, number, 2160);
                 const image = attendance.createElement("img");
-                image.className = "print-page pack-pdf";
+                image.className = landscape ? "print-page pack-pdf landscape" : "print-page pack-pdf";
                 image.style.page = landscape ? "landscapeSheet" : "portraitSheet";
                 image.src = src;
                 attendance.body.insertBefore(image, first);

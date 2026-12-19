@@ -66,7 +66,7 @@ function Queue<Row extends { code: string }>(viewModel: QueueModel<Row>) {
             {message && <p role="status" className="mt-4 text-sm text-secondary">{message}</p>}
             {printedRows && <div className="mt-4 rounded-2xl border border-secondary/30 bg-bg p-4">
                 <p className="text-sm font-semibold">Did the {printedRows.length === 1 ? "selected class sheet" : "selected class sheets"} print?</p>
-                <p className="mt-1 text-sm text-secondary/70">Mark them as printed to clear these updates. If you cancelled printing, keep them queued.</p>
+                <p className="mt-1 text-sm text-muted">Mark them as printed to clear these updates. If you cancelled printing, keep them queued.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" className={actionClass} disabled={busy} onClick={() => void markPrinted()}>Mark printed</button>
                     <button type="button" className={secondaryClass} disabled={busy} onClick={() => setPrintedRows(null)}>Keep queued</button>
@@ -98,8 +98,8 @@ function Queue<Row extends { code: string }>(viewModel: QueueModel<Row>) {
                                                 <input type="checkbox" aria-label={`Select class ${row.code}`} checked={selected.includes(id)} disabled={controlsDisabled} onChange={(event) => setSelected((codes) => event.target.checked ? [...codes, id] : codes.filter((code) => code !== id))} className="mt-1" />
                                                 <span>
                                                     <span className="block font-semibold">{row.code}{roster ? ` · ${roster.serviceName}` : ""}</span>
-                                                    {roster && <span className="block text-sm text-secondary/70">{[roster.day, roster.time, roster.location].filter(Boolean).join(" · ")}</span>}
-                                                    {!ready(row) && <span className="block text-sm text-secondary/70">Upload the latest roster on this device to print this class.</span>}
+                                                    {roster && <span className="block text-sm text-muted">{[roster.day, roster.time, roster.location].filter(Boolean).join(" · ")}</span>}
+                                                    {!ready(row) && <span className="block text-sm text-muted">Upload the latest roster on this device to print this class.</span>}
                                                 </span>
                                             </label>
                                             <div className="flex gap-2">

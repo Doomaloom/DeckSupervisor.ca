@@ -147,17 +147,17 @@ export default function MobileRosters({ model }: { model: Model }) {
                     className="grid gap-3"
                     key={JSON.stringify(filters)}
                     onSubmit={(event) => {
+                        event.preventDefault();
+                        const submitter = (event.nativeEvent as SubmitEvent).submitter;
                         const data = new FormData(event.currentTarget);
                         const next = { ...initialFilters };
-                        if (
-                            (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") !==
-                            "reset"
-                        ) {
+                        if (submitter?.getAttribute("value") !== "reset") {
                             for (const [key] of options) next[key] = String(data.get(key));
                         }
                         resetPosition();
                         setFilters(next);
                         setFull(null);
+                        dialog.current?.close();
                     }}
                 >
                     <h2 className="text-lg font-semibold">Filter and sort</h2>

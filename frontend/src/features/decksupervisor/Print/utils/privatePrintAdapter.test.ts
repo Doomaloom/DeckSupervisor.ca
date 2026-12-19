@@ -8,8 +8,21 @@ it('restricts class sheets to authorized IDs and strips contacts', () => {
  const output = privatePrintStudents(students,classes.slice(0,1),new Map([['c1','Pat']]));
  expect(output.map(s=>s.name)).toEqual(['Allowed']); expect(output[0].instructor).toBe('Pat'); expect(JSON.stringify(output)).not.toContain('secret');
 });
-it('uses saved column order and current class metadata and roster counts', () => {
- const result = privateSchematic(classes,instructors,students,{codes:['102','101'],instructors:['Alex','Pat']});
- expect(result.columns.map(c=>c.map(x=>x.code))).toEqual([['102'],['101']]);
- expect(result.columns[1][0].studentCount).toBe(1);
+it('matches editor layouts with reversed, split, blank and newly added columns and private counts', () => {
+    const uuid = (n: number) => 'aaaaaaaa-aaaa-4000-8000-' + String(n).padStart(12, '0');
+    const teachers = instructors.map((teacher, index) => ({ ...teacher, id: uuid(index + 10) }));
+    const courses = [...classes, { ...classes[0], code: '103' }].map((course, index) => ({
+        ...course, id: uuid(index), session_instructor_id: teachers[0].id,
+    }));
+    const result = privateSchematic(courses, teachers, [
+        { ...students[0], class_id: uuid(0).toUpperCase() },
+        { ...students[1], class_id: uuid(0), waitlist: true },
+    ], {version:1, spaces:[], assignments:[
+        {order:2, lane:2, instructorId: teachers[0].id, classIds:[uuid(0)]},
+        {order:0, lane:0, instructorId: teachers[0].id, classIds:[uuid(1)]},
+        {order:1, lane:1, classIds:[]},
+    ]});
+    expect(result.columns.map(column => column.map(course => course.code))).toEqual([['102'], [], ['101'], ['103']]);
+    expect(result.instructors).toEqual(['Pat', '', 'Pat', 'Pat']);
+    expect(result.columns[2][0].studentCount).toBe(1);
 });
