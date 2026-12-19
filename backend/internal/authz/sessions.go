@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const swimmingProgram = "00000000-0000-0000-0000-000000005001"
@@ -116,17 +117,18 @@ type SessionDetail struct {
 }
 
 type CreateSessionInput struct {
-	CSV       bool    `json:"csv"`
-	ProgramID string  `json:"program_id"`
-	CentreID  string  `json:"centre_id"`
-	TeamID    *string `json:"team_id"`
-	Season    *string `json:"season"`
-	Year      *int    `json:"year"`
-	StartDate string  `json:"start_date"`
-	EndDate   string  `json:"end_date"`
-	Weekday   int     `json:"weekday"`
-	StartTime string  `json:"start_time"`
-	EndTime   string  `json:"end_time"`
+	CSV         bool    `json:"csv"`
+	CSVFacility *string `json:"csv_facility,omitempty"`
+	ProgramID   string  `json:"program_id"`
+	CentreID    string  `json:"centre_id"`
+	TeamID      *string `json:"team_id"`
+	Season      *string `json:"season"`
+	Year        *int    `json:"year"`
+	StartDate   string  `json:"start_date"`
+	EndDate     string  `json:"end_date"`
+	Weekday     int     `json:"weekday"`
+	StartTime   string  `json:"start_time"`
+	EndTime     string  `json:"end_time"`
 }
 
 type UpdateSessionInput struct {
@@ -581,7 +583,7 @@ func CurrentSession(ctx context.Context, c Caller, account, sessionID string) (*
 }
 
 func CreateSession(ctx context.Context, c Caller, in CreateSessionInput) (*Session, error) {
-	if !validID(in.ProgramID) || !validID(in.CentreID) ||
+	if !validID(in.ProgramID) ||
 		strings.TrimSpace(in.StartDate) == "" || strings.TrimSpace(in.EndDate) == "" ||
 		in.Weekday < 1 || in.Weekday > 7 ||
 		strings.TrimSpace(in.StartTime) == "" || strings.TrimSpace(in.EndTime) == "" {
@@ -589,12 +591,23 @@ func CreateSession(ctx context.Context, c Caller, in CreateSessionInput) (*Sessi
 	}
 	fields := map[string]any{
 		"program_id": in.ProgramID,
-		"centre_id":  in.CentreID,
 		"start_date": in.StartDate,
 		"end_date":   in.EndDate,
 		"weekday":    in.Weekday,
 		"start_time": in.StartTime,
 		"end_time":   in.EndTime,
+	}
+	if in.CSVFacility != nil {
+		facility := strings.Join(strings.Fields(*in.CSVFacility), " ")
+		if !in.CSV || in.CentreID != "" || facility == "" || utf8.RuneCountInString(facility) > 200 {
+			return nil, ErrInvalid
+		}
+		fields["csv_facility"] = facility
+	} else {
+		if !validID(in.CentreID) {
+			return nil, ErrInvalid
+		}
+		fields["centre_id"] = in.CentreID
 	}
 	if in.TeamID != nil && *in.TeamID != "" {
 		if !validID(*in.TeamID) {

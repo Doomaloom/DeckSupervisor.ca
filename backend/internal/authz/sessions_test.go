@@ -432,6 +432,13 @@ func TestCSVSessionRPCs(t *testing.T) {
 				if (name == "create_csv_session") != in.CSV || fields["csv"] != nil {
 					t.Fatalf("wrong creation path %s %v", name, fields)
 				}
+				if in.CSVFacility == nil {
+					if fields["centre_id"] != sessTestCentre1 || fields["csv_facility"] != nil {
+						t.Fatalf("unexpected centre fields %v", fields)
+					}
+				} else if fields["csv_facility"] != strings.Repeat("é", 99)+" "+strings.Repeat("é", 100) || fields["centre_id"] != nil {
+					t.Fatalf("unexpected CSV facility fields %v", fields)
+				}
 				return `"` + id1 + `"`, nil
 			case "csv_lessons":
 				if args["p_session"] != id1 || args["p_expected_revision"] != 2 {
@@ -449,6 +456,25 @@ func TestCSVSessionRPCs(t *testing.T) {
 		session, err := CreateSession(ctx, mock, in)
 		if err != nil || session.Revision != 2 {
 			t.Fatalf("session=%v err=%v", session, err)
+		}
+	}
+	facility := "  " + strings.Repeat("é", 99) + " \t  " + strings.Repeat("é", 100) + "  "
+	in.CentreID, in.CSVFacility = "", &facility
+	if _, err := CreateSession(ctx, mock, in); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		csv              bool
+		centre, facility string
+	}{
+		{false, "", "Pool"},
+		{true, sessTestCentre1, "Pool"},
+		{true, "", "  "},
+		{true, "", strings.Repeat("é", 201)},
+	} {
+		in.CSV, in.CentreID, in.CSVFacility = tc.csv, tc.centre, &tc.facility
+		if _, err := CreateSession(ctx, mock, in); err != ErrInvalid {
+			t.Fatalf("expected invalid facility for %+v, got %v", tc, err)
 		}
 	}
 	if err := CSVLessons(ctx, mock, id1, 0); err != ErrInvalid {
