@@ -1143,7 +1143,9 @@ export default function SwimmingManageSessions({
         setSelectedId(id);
         if (!selectedFromHome) setSearchParams(id ? { session: id } : {});
     }), [selectedFromHome, setSearchParams]);
-    const [showCreate, setShowCreate] = useState(urlNew);
+    const createOnly = selectedFromHome && urlNew;
+    const [inlineCreate, setInlineCreate] = useState(!selectedFromHome && urlNew);
+    const showCreate = createOnly || inlineCreate;
     const [createDraft, setCreateDraft] = useState<SessionDraft>(() => emptyDraft([]));
     const [createBusy, setCreateBusy] = useState(false);
     const [createError, setCreateError] = useState("");
@@ -1180,7 +1182,7 @@ export default function SwimmingManageSessions({
                     prev.centre_id ? prev : emptyDraft(nextCentres),
                 );
                 if (activeSessions.length === 0) {
-                    setShowCreate(true);
+                    setInlineCreate(true);
                 }
             })
             .catch(() => {
@@ -1238,7 +1240,7 @@ export default function SwimmingManageSessions({
             });
             const createdId = response?.session?.id ?? "";
             setCreateDraft(emptyDraft(centres));
-            setShowCreate(false);
+            setInlineCreate(false);
             if (createdId && selectedFromHome) {
                 setSelectedDay(["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][response.session.weekday] ?? "");
                 setCurrentSessionId(createdId);
@@ -1273,14 +1275,16 @@ export default function SwimmingManageSessions({
                         to="/"
                         className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg"
                     >
-                        {selectedFromHome ? "Switch session on Home" : "Back to Home"}
+                        {selectedFromHome && !createOnly ? "Switch session on Home" : "Back to Home"}
                     </Link>
-                    <ActionButton
-                        variant={showCreate ? "outline" : "primary"}
-                        onClick={() => setShowCreate((open) => !open)}
-                    >
-                        {showCreate ? "Hide New Session" : "New Session"}
-                    </ActionButton>
+                    {!createOnly && (
+                        <ActionButton
+                            variant={showCreate ? "outline" : "primary"}
+                            onClick={() => setInlineCreate((open) => !open)}
+                        >
+                            {showCreate ? "Hide New Session" : "New Session"}
+                        </ActionButton>
+                    )}
                 </div>
             </header>
 
@@ -1329,7 +1333,7 @@ export default function SwimmingManageSessions({
                 </Card>
             )}
 
-            {sessions && !(selectedFromHome && urlNew) && activeSessions.length > 0 && (
+            {sessions && !createOnly && activeSessions.length > 0 && (
                 <>
                     {selectedFromHome ? (
                         !effectiveSessionId && <p>Choose a session on Home to manage its instructors and classes.</p>

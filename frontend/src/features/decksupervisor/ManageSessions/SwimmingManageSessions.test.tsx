@@ -103,6 +103,8 @@ describe("SwimmingManageSessions", () => {
         setCurrentSessionId(baseSession.id);
         renderPage("/manage-sessions?new=1");
         expect(await screen.findByRole("heading", { name: "Create New Session" })).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Hide New Session" })).toBeNull();
+        expect(screen.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/");
         expect(mocks.current).not.toHaveBeenCalled();
     });
 

@@ -199,15 +199,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         expect(mocks.session).toHaveBeenCalledWith("s-1");
         expect(screen.getByLabelText("Destination")).toHaveTextContent("/session?open=1");
         expect(screen.queryByRole("link", { name: /Switch to Instructor workspace/ })).toBeNull();
-        expect(screen.getByRole("link", { name: "Manage Sessions" })).toHaveAttribute(
-            "href",
-            "/manage-sessions",
-        );
-        expect(screen.getByRole("link", { name: "New Session" })).toHaveAttribute(
-            "href",
-            "/manage-sessions?new=1",
-        );
-
+        expect(screen.queryByRole("link", { name: /Manage Sessions|New Session|Staff Management|My Account/ })).toBeNull();
     });
 
     it("clears prior user session state when userId changes", async () => {
@@ -282,8 +274,9 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         });
 
         const { rerender } = renderDashboard();
-        expect(screen.getByRole("link", { name: "My Account" })).toHaveAttribute("href", "/account");
-        expect(screen.queryByRole("link", { name: /Instructor|Staff Management|Manage Sessions/ })).toBeNull();
+        expect(screen.getByText("This account doesn’t have access to swimming sessions.")).toBeVisible();
+        expect(screen.getByRole("button", { name: "Watch tutorials" })).toBeVisible();
+        expect(screen.queryByRole("link")).toBeNull();
         expect(screen.queryByText("Instructor Dashboard")).toBeNull();
         expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
         expect(mocks.mine).not.toHaveBeenCalled();
@@ -334,7 +327,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         expect(screen.queryByText(/switch workspaces/)).toBeNull();
         expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
     });
-    it("offers staff management to a central admin without either workflow", () => {
+    it("shows tutorials and an access message to a central admin without either workflow", () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-1" },
             loading: false,
@@ -342,8 +335,9 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
             workflowCapabilities: { instructor: false, supervisor: false },
         });
         renderDashboard();
-        expect(screen.getByRole("link", { name: "Staff Management" })).toHaveAttribute("href", "/staff");
-        expect(screen.queryByRole("link", { name: /Instructor|Manage Sessions/ })).toBeNull();
+        expect(screen.getByText("This account doesn’t have access to swimming sessions.")).toBeVisible();
+        expect(screen.getByRole("button", { name: "Watch tutorials" })).toBeVisible();
+        expect(screen.queryByRole("link")).toBeNull();
         expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
         expect(mocks.mine).not.toHaveBeenCalled();
     });

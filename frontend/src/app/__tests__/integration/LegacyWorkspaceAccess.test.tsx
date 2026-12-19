@@ -76,7 +76,7 @@ it.each(["/instructor/attendance", "/results", "/device-exports"])(
     },
 );
 
-it.each(["/staff-notes", "/rosters", "/print", "/session-planning?popout=1", "/sign-in", "/account"])(
+it.each(["/", "/staff-notes", "/rosters", "/print", "/session-planning?popout=1", "/sign-in", "/account"])(
     "clears private guest views while preserving public forms on lock at %s",
     async path => {
         vi.stubGlobal("crypto", webcrypto);

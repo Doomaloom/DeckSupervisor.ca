@@ -69,14 +69,15 @@ describe("Current Session box (guest and part-time)", () => {
         ]);
     });
 
-    it("a guest sees the locally stored session with no network request", async () => {
+    it("a guest sees the session update after local import with no network request", async () => {
         const { calls } = installFetch();
+        renderShell("/", auth.guest());
+        expect(box("Current Session").getByText("No session selected")).toBeVisible();
         saveSessions([{
             id: "local-1", sessionDay: "Mo", sessionSeason: "winter", sessionYear: 2027, startDate: "2027-01-11", endDate: "2027-03-01",
             sessionStartTime24: "09:30", sessionEndTime24: "10:15", instructors: [],
         }]);
-        setCurrentSessionId("local-1");
-        renderShell("/", auth.guest());
+        act(() => setCurrentSessionId("local-1"));
         expect(await box("Current Session").findByText("Monday Winter 2027 | 9:30 AM-10:15 AM")).toBeInTheDocument();
         expect(calls).toEqual([]);
     });

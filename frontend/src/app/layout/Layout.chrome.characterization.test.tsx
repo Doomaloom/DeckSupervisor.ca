@@ -105,15 +105,15 @@ describe("desktop sidebar collapse", () => {
     });
 
     // characterization: current behaviour, see report (the collapsed state belongs to the Layout instance, not to the account)
-    it("stays collapsed across an account switch within the same mounted shell (part-time to full-time to guest)", async () => {
+    it("keeps legacy accounts collapsed but shows the full guest rail", async () => {
         const { rerenderShell } = renderShell("/", auth.partTime());
         await user().click(screen.getByRole("button", { name: "Collapse sidebar" }));
         rerenderShell(auth.fullTime());
         expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
         expect(navNames()).toHaveLength(12);
         rerenderShell(auth.guest());
-        expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
-        expect(navNames()).toHaveLength(11);
+        expect(screen.getByRole("navigation", { name: "Guest navigation" })).toBeVisible();
+        expect(screen.getByRole("button", { name: "Upload Roster" })).toBeVisible();
     });
 
     it("clicking a nav link while collapsed navigates and keeps the sidebar collapsed", async () => {

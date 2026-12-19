@@ -1,7 +1,7 @@
 import { type ReactNode, type RefObject, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-    AdjustmentsHorizontalIcon, ArrowDownTrayIcon, ArrowsRightLeftIcon, BookOpenIcon,
+    AdjustmentsHorizontalIcon, ArrowDownTrayIcon, ArrowRightEndOnRectangleIcon, PlusCircleIcon, ArrowsRightLeftIcon, BookOpenIcon,
     CalendarDaysIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon, HomeIcon,
     PlayCircleIcon, PrinterIcon, Squares2X2Icon, UserCircleIcon, UserGroupIcon, UsersIcon,
 } from "@heroicons/react/24/outline";
@@ -14,21 +14,22 @@ export type NavigationSession = { id: string; role: "Instructor" | "Supervisor" 
 type Item = [string, string, typeof HomeIcon];
 type Group = [string, Item[]];
 
+const guestSession: Item[] = [
+    ["/manage-sessions", "Manage Session", AdjustmentsHorizontalIcon],
+    ["/schematic", "Schematic", CalendarDaysIcon],
+    ["/session-planning", "Session Planning", ArrowsRightLeftIcon],
+    ["/rosters", "Rosters", UsersIcon],
+];
+const guestDeck: Item[] = [
+    ["/report-cards", "Report Cards", ClipboardDocumentListIcon],
+    ["/staff-notes", "Notes", DocumentTextIcon],
+    ["/print", "Print", PrinterIcon],
+    ["/device-exports", "Device Exports", ArrowDownTrayIcon],
+];
+const guest: Group[] = [["Session", guestSession], ["On deck", guestDeck]];
 const supervisor: Group[] = [
-    ["Session", [
-        ["/session", "Session overview", Squares2X2Icon],
-        ["/manage-sessions", "Manage Session", AdjustmentsHorizontalIcon],
-        ["/schematic", "Schematic", CalendarDaysIcon],
-        ["/session-planning", "Session Planning", ArrowsRightLeftIcon],
-        ["/rosters", "Rosters", UsersIcon],
-    ]],
-    ["On deck", [
-        ["/results", "Attendance and Results", CalendarDaysIcon],
-        ["/report-cards", "Report Cards", ClipboardDocumentListIcon],
-        ["/staff-notes", "Notes", DocumentTextIcon],
-        ["/print", "Print", PrinterIcon],
-        ["/device-exports", "Device Exports", ArrowDownTrayIcon],
-    ]],
+    ["Session", [["/session", "Session overview", Squares2X2Icon], ...guestSession]],
+    ["On deck", [["/results", "Attendance and Results", CalendarDaysIcon], ...guestDeck]],
 ];
 
 const oversight: Group[] = [["Session", [
@@ -65,27 +66,36 @@ export const railButton = railItem + " bg-[var(--rail-item)] hover:bg-[var(--rai
 export function GroupedNavigation({ session, onNavigate, children }: {
     session?: NavigationSession; onNavigate: () => void; children?: ReactNode;
 }) {
-    const { capabilities, workflowCapabilities: workflows, profile, user } = useAuth();
+    const { isGuest, capabilities, workflowCapabilities: workflows, profile, user } = useAuth();
     const { pathname, search } = useLocation();
     const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
     const params = new URLSearchParams(search);
-    const current = path !== "/" ? path : params.has("tutorials") ? "/?tutorials=1" : params.has("past") ? "/?past=1" : "/";
-    const staff: Item[] = [];
-    if (workflows.supervisor || workflows.instructor) staff.push(["/coverage", "Coverage", ArrowsRightLeftIcon]);
-    staff.push(["/team", "Teams", UserGroupIcon]);
-    if (managesSwimming(capabilities)) staff.push(["/requests", "Requests", ClipboardDocumentListIcon]);
-    if (canManageStaff(capabilities)) staff.push(["/staff", "Staff", UsersIcon]);
-    if (managesSwimming(capabilities) || workflows.supervisor) staff.push(["/full-timer-tools", "Full Timer Tools", ClockIcon]);
-
-    const groups: Group[] = session?.role === "Instructor" ? teaching : session?.role === "Supervisor"
-        ? [...supervisor, ["Staff", staff]]
-        : session?.role === "Oversight" ? [...oversight, ["Staff", staff]]
-        : [
-            ["Session library", [["/?past=1", "Past sessions", ClockIcon]]],
-            ["Help", [["/?tutorials=1", "Watch tutorials", PlayCircleIcon]]],
-            ...(workflows.instructor ? [["Teaching", [library]] as Group] : []),
-            ["Staff", staff],
-        ];
+    let current = path;
+    if (!isGuest && path === "/") current = params.has("tutorials") ? "/?tutorials=1" : params.has("past") ? "/?past=1" : "/";
+    if (!isGuest && path === "/manage-sessions" && params.get("new") === "1") current = "/manage-sessions?new=1";
+    function accountGroups(): Group[] {
+        const staff: Item[] = [];
+        if (workflows.supervisor || workflows.instructor) staff.push(["/coverage", "Coverage", ArrowsRightLeftIcon]);
+        staff.push(["/team", "Teams", UserGroupIcon]);
+        if (managesSwimming(capabilities)) staff.push(["/requests", "Requests", ClipboardDocumentListIcon]);
+        if (canManageStaff(capabilities)) staff.push(["/staff", "Staff", UsersIcon]);
+        if (managesSwimming(capabilities) || workflows.supervisor) staff.push(["/full-timer-tools", "Full Timer Tools", ClockIcon]);
+        const sessionLibrary: Item[] = [];
+        if (workflows.supervisor) {
+            sessionLibrary.push(["/manage-sessions?new=1", "New Session", PlusCircleIcon]);
+        }
+        sessionLibrary.push(["/?past=1", "Past sessions", ClockIcon]);
+        return session?.role === "Instructor" ? teaching : session?.role === "Supervisor"
+            ? [...supervisor, ["Staff", staff]]
+            : session?.role === "Oversight" ? [...oversight, ["Staff", staff]]
+            : [
+                ["Session library", sessionLibrary],
+                ["Help", [["/?tutorials=1", "Watch tutorials", PlayCircleIcon]]],
+                ...(workflows.instructor ? [["Teaching", [library]] as Group] : []),
+                ["Staff", staff],
+            ];
+    }
+    const groups = isGuest ? guest : accountGroups();
     const displayName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || profile?.email || user?.email;
     function item([to, label, Icon]: Item) {
         const selected = current === to;
@@ -103,13 +113,13 @@ export function GroupedNavigation({ session, onNavigate, children }: {
             <Link to="/" className="text-lg font-semibold">DeckSupervisor.ca</Link>
         </div>
         {children}
-        <nav id="layout-nav" aria-label={session ? session.role + " navigation" : "Main navigation"} className="grid gap-4">
+        <nav id="layout-nav" aria-label={isGuest ? "Guest navigation" : session ? session.role + " navigation" : "Main navigation"} className="grid gap-4">
             {item(["/", "Home", HomeIcon])}
             {groups.map(([title, links]) => <section key={title} className="grid gap-1">
                 <h2 className="mb-1 px-3 text-xs font-semibold uppercase tracking-wider">{title}</h2>
                 {links.map(item)}
             </section>)}
-            {item(["/account", "Account", UserCircleIcon])}
+            {isGuest ? item(["/sign-in", "Sign In", ArrowRightEndOnRectangleIcon]) : item(["/account", "Account", UserCircleIcon])}
         </nav>
     </>;
 }

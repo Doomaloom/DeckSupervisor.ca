@@ -9,7 +9,7 @@ import { hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChan
 import { TutorialLibrary } from "../../../shared/tutorials/TutorialLibrary.component";
 import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import { type AccountCapabilities, fetchInstructorSessions, type InstructorSession, sessionsApi } from "../../../lib/serverApi";
-import { canManageStaff, SWIMMING, type WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
+import { SWIMMING, type WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
 import { homeSessions, type HomeSession, type Library } from "./homeSessions";
 
 type Props = {
@@ -120,11 +120,9 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
                 {past ? "No past sessions yet." : createFromCsv ? "No active sessions yet. Upload a CSV to get started." : supervisor ? "No active sessions yet." : "No shifts assigned yet."}
             </p>}
         </section>}
-        <div className="flex flex-wrap gap-x-5 text-sm font-medium text-primary [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center [&>a]:underline">
-            {!general && <Link to="/account">My Account</Link>}
-            {supervisor && <><Link to="/manage-sessions">Manage Sessions</Link><Link to="/manage-sessions?new=1">New Session</Link></>}
-            {canManageStaff(capabilities) && <Link to="/staff">Staff Management</Link>}
-        </div>
+        {!general && <p className="rounded-card border border-line bg-accent p-5">
+            This account doesn’t have access to swimming sessions.
+        </p>}
     </div>;
 }
 

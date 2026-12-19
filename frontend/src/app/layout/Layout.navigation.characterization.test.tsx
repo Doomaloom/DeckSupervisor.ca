@@ -55,8 +55,6 @@ const mobileSubtitle = () => document.querySelector("[data-component=layout-mobi
 
 describe("navigation inventory per caller", () => {
     const standardCallers: Array<[string, () => AuthValue]> = [
-        ["a guest (signed out)", auth.guest],
-        ["a caller whose auth is still loading (no user yet)", auth.loading],
         ["a signed-in caller whose profile is unresolved", auth.unresolved],
         ["a part-time account", auth.partTime],
         ["a part-time account that still has to complete its profile", auth.needsProfile],
@@ -85,10 +83,23 @@ describe("navigation inventory per caller", () => {
         navLinks().forEach((a) => expect(a).not.toHaveAttribute("aria-disabled"));
     });
 
-    // characterization: current behaviour, see report
-    it("a guest is offered the Account entry as well (the list does not depend on being signed in)", () => {
-        renderShell("/", auth.guest());
-        expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
+    it("groups local tools for guests and highlights the selected page in the mobile drawer", async () => {
+        renderShell("/?past=1", auth.guest());
+        expect(inventory()).toEqual([
+            ["Home", "/"], ["Manage Session", "/manage-sessions"], ["Schematic", "/schematic"],
+            ["Session Planning", "/session-planning"], ["Rosters", "/rosters"], ["Report Cards", "/report-cards"],
+            ["Notes", "/staff-notes"], ["Print", "/print"], ["Device Exports", "/device-exports"], ["Sign In", "/sign-in"],
+        ]);
+        expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+        expect(screen.getByRole("heading", { name: "On deck" })).toBeVisible();
+        expect(screen.getByRole("button", { name: "Night swim" })).toBeVisible();
+        expect(screen.getByRole("button", { name: "Lock workspace" })).toBeVisible();
+        await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
+        expect(document.querySelector("main")).toHaveAttribute("inert");
+        await userEvent.click(screen.getByRole("link", { name: "Rosters" }));
+        expect(document.querySelector("main")).not.toHaveAttribute("inert");
+        expect(screen.getByRole("link", { name: "Rosters" })).toHaveAttribute("aria-current", "page");
+        expect(mobileSubtitle()).toBe("Guest • Rosters");
     });
 
     // characterization: current behaviour, see report
@@ -143,10 +154,9 @@ describe("headings and sections in the expanded sidebar", () => {
 });
 
 describe("account block and the supervisor / instructor switch", () => {
-    it("guest: Guest name and label, a Sign In link to /sign-in and no instructor link or logout", () => {
+    it("guest: Guest label, a Sign In link to /sign-in and no instructor link or logout", () => {
         renderShell("/", auth.guest());
-        expect(screen.getByText("Guest", { selector: "p.font-semibold" })).toBeInTheDocument();
-        expect(screen.getByText("Guest", { selector: "p.uppercase" })).toBeInTheDocument();
+        expect(screen.getByText("Guest")).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Sign In" })).toHaveAttribute("href", "/sign-in");
         expect(screen.queryByRole("link", { name: "Instructor View" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Logout" })).toBeNull();
@@ -154,7 +164,7 @@ describe("account block and the supervisor / instructor switch", () => {
     it("loading (no user yet) renders exactly like a guest", () => {
         renderShell("/", auth.loading());
         expect(screen.getByRole("link", { name: "Sign In" })).toBeInTheDocument();
-        expect(screen.getByText("Guest", { selector: "p.uppercase" })).toBeInTheDocument();
+        expect(screen.getByText("Guest")).toBeInTheDocument();
     });
     it("part-time: profile name, Part-time label, Instructor View link to /instructor, Logout button, no Sign In", () => {
         renderShell("/", auth.partTime());
@@ -208,7 +218,9 @@ describe("Upload Roster", () => {
         const { rerenderShell } = renderShell("/", auth.guest());
         const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
         expect(input).toHaveAttribute("accept", ".csv");
+        await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
         await userEvent.click(screen.getByRole("button", { name: "Upload Roster" }));
+        expect(document.querySelector("main")).not.toHaveAttribute("inert");
         expect(click).toHaveBeenCalledTimes(1);
         rerenderShell(auth.partTime());
         await userEvent.click(screen.getByRole("button", { name: "Upload Roster" }));

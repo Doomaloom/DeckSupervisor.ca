@@ -227,6 +227,10 @@ try {
   await page.goto(base);
   await page.getByText("Lakeside Pool", { exact: true }).waitFor();
   await page.getByText("Cedar Pool", { exact: true }).waitFor();
+  const shortcuts = /^(Manage Sessions|New Session|Staff Management|My Account)$/;
+  assert.equal(await page.getByRole("main").getByRole("link", { name: shortcuts }).count(), 0);
+  const navigation = page.getByRole("navigation", { name: "Main navigation" });
+  assert.equal(await navigation.getByRole("link", { name: "New Session", exact: true }).getAttribute("href"), "/manage-sessions?new=1");
   await link("View past sessions").click();
   await page.getByText("Old Pool", { exact: true }).waitFor();
   await link("View active sessions").click();
@@ -234,7 +238,10 @@ try {
     .locator("input[type=file]")
     .first()
     .setInputFiles({ name: "lakeside.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await page.getByRole("button", { name: /Load existing session/i }).click();
+  const loadSession = page.getByRole("button", { name: /Load existing session/i });
+  await loadSession.waitFor();
+  assert.equal(await page.getByRole("dialog").locator("select").count(), 0);
+  await loadSession.click();
   await page.locator("input[type=password]").last().fill("test-fixture");
   await page.getByText("Verify password").click();
   await link("Open print centre").click();

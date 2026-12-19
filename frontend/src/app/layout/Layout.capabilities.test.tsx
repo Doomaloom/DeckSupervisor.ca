@@ -92,6 +92,16 @@ const dualRole = {
     workflowCapabilities: { supervisor: true, instructor: true },
 };
 
+it("keeps New Session selected when a supervisor starts creation with a previous session selected", async () => {
+    installFetch({ "/api/sessions/mine": { sessions: [{ id: "a", weekday: 1, access: "responsible" }] } });
+    setCurrentSessionId("a");
+    renderShell("/", dualRole);
+    const create = screen.getByRole("link", { name: "New Session" });
+    expect(create).toHaveAttribute("href", "/manage-sessions?new=1");
+    await act(async () => { fireEvent.click(create); });
+    expect(screen.getByRole("link", { name: "New Session" })).toHaveAttribute("aria-current", "page");
+});
+
 it("changes groups with the selected role and keeps Home available", async () => {
     installFetch({ "/api/sessions/mine": { sessions: [
         { id: "a", weekday: 1, access: "responsible" },

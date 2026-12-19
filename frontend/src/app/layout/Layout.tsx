@@ -5,6 +5,7 @@ import { usePrivateWorkspace } from "../providers/PrivateWorkspaceContext";
 import {
     AdjustmentsHorizontalIcon,
     ArrowDownTrayIcon,
+    ArrowUpTrayIcon,
     ArrowsRightLeftIcon,
     Bars3Icon,
     CalendarDaysIcon,
@@ -55,7 +56,7 @@ const privatePages = [
     "/print", "/report-cards", "/schematic", "/session-planning",
 ].map(path => ({ path }));
 
-const guestPrivatePages = [...privatePages, { path: "/device-exports" }];
+const guestPrivatePages = [...privatePages, { path: "/" }, { path: "/device-exports" }];
 const legacyPrivatePages = [
     ...privatePages, { path: "/team" }, { path: "/requests" }, { path: "/full-timer-tools" },
 ];
@@ -337,10 +338,12 @@ function Layout({ children }: LayoutProps) {
         : profile?.email ?? user?.email ?? "Guest";
     const modern = !!capabilities && !isGuest;
     const path = (useMatch("/*")?.pathname ?? location.pathname).toLowerCase().replace(/\/+$/, "") || "/";
-    useMobileDrawer(modern && isMobileNavOpen, setIsMobileNavOpen, sidebarRef, mobileMenuButtonRef);
+    const grouped = modern || isGuest;
+    useMobileDrawer(grouped && isMobileNavOpen, setIsMobileNavOpen, sidebarRef, mobileMenuButtonRef);
     const setup = modern && path === "/setup";
     const navigation = useNavigationSessionState(modern && isSessionPage(path));
-    const { session } = navigation;
+    const creatingSession = modern && path === "/manage-sessions" && new URLSearchParams(location.search).get("new") === "1";
+    const session = creatingSession ? undefined : navigation.session;
     if (modern) page = <NavigationSessionContext.Provider value={navigation}>{page}</NavigationSessionContext.Provider>;
     const accountLabel = modern ? session?.role ?? "Account"
         : accountType === "full_time"
@@ -629,29 +632,52 @@ function Layout({ children }: LayoutProps) {
                 ref={sidebarRef}
                 id="layout-sidebar"
                 data-component="layout-sidebar"
-                className={modern ? `flex w-72 shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain bg-[var(--rail)] px-5 pb-5 text-[var(--rail-text)] [--focus:var(--rail-focus)] max-lg:w-60 max-md:fixed max-md:inset-x-0 max-md:top-[52px] max-md:z-40 max-md:max-h-[calc(100dvh-52px)] max-md:w-auto max-md:p-4 max-md:shadow-xl print:hidden${isMobileNavOpen ? "" : " max-md:hidden"}`
+                className={grouped ? `flex w-72 shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain bg-[var(--rail)] px-5 pb-5 text-[var(--rail-text)] [--focus:var(--rail-focus)] max-lg:w-60 max-md:fixed max-md:inset-x-0 max-md:top-[52px] max-md:z-40 max-md:max-h-[calc(100dvh-52px)] max-md:w-auto max-md:p-4 max-md:shadow-xl print:hidden${isMobileNavOpen ? "" : " max-md:hidden"}`
                     : `flex h-screen shrink-0 flex-col gap-6 overflow-y-auto bg-primary px-6 pt-6 pb-6 text-accent transition-[width] duration-300 ${
                     isSidebarCollapsed ? "w-[84px]" : "w-72"
                 } max-md:fixed max-md:inset-x-2 max-md:top-[52px] max-md:z-40 max-md:h-auto max-md:max-h-[calc(100dvh-52px-0.5rem)] max-md:w-auto max-md:gap-4 max-md:rounded-b-2xl max-md:bg-[#1f86cc] max-md:p-4 max-md:shadow-2xl${
                     isMobileNavOpen ? "" : " max-md:hidden"
                 }`}
             >
-                {modern ? <>
+                {grouped ? <>
                     {setup ? <>
                         <Link className="flex min-h-16 items-center text-lg font-semibold" to="/">DeckSupervisor.ca</Link>
                         <div id="setup-sidebar" />
-                    </> : <GroupedNavigation session={session} onNavigate={() => setIsMobileNavOpen(false)} />}
+                    </> : <GroupedNavigation session={session} onNavigate={() => setIsMobileNavOpen(false)}>
+                        {isGuest && <section className="grid gap-2 text-sm">
+                            <h2 className="px-3 text-xs font-semibold uppercase tracking-wider">Current Session</h2>
+                            <p className="px-3">{privateLocked ? "Workspace locked" : currentSessionName || "No session selected"}</p>
+                            <button type="button" className={railButton} onClick={() => {
+                                setIsMobileNavOpen(false);
+                                if (privateLocked) unlock();
+                                else requestCsvFile();
+                            }}>
+                                <ArrowUpTrayIcon className="size-5 shrink-0" aria-hidden="true" />
+                                {privateLocked ? "Unlock to upload roster" : "Upload Roster"}
+                            </button>
+                            {unlockFailed && !protectedPage && <p role="alert">Unable to unlock. Check your connection and try again.</p>}
+                        </section>}
+                    </GroupedNavigation>}
                     <div className="mt-auto grid gap-1 border-t border-white/30 pt-3">
-                        <button className={railButton} type="button" onClick={() => {
-                            if (privateWorkspace.isLocked) unlock();
-                            else privateWorkspace.lockNow("manual");
-                        }}>{privateWorkspace.isLocked ? "Unlock workspace" : "Lock workspace"}</button>
-                        {unlockFailed && <p role="alert">Unable to unlock. Check your connection and try again.</p>}
-                        <button className={railButton} type="button" onClick={async () => {
-                            if (!confirmPrivateSignOut()) return;
-                            await signOut();
-                            navigate("/sign-in");
-                        }}>Logout</button>
+                        {isGuest ? <>
+                            <p className="px-3 text-sm font-semibold">Guest</p>
+                            {!privateLocked && <button className={railButton} type="button" onClick={() => {
+                                if (!window.confirm("Locking clears temporary guest data. Continue?")) return;
+                                privateWorkspace.lockNow("manual");
+                                setIsMobileNavOpen(false);
+                            }}>Lock workspace</button>}
+                        </> : <>
+                            <button className={railButton} type="button" onClick={() => {
+                                if (privateWorkspace.isLocked) unlock();
+                                else privateWorkspace.lockNow("manual");
+                            }}>{privateWorkspace.isLocked ? "Unlock workspace" : "Lock workspace"}</button>
+                            {unlockFailed && <p role="alert">Unable to unlock. Check your connection and try again.</p>}
+                            <button className={railButton} type="button" onClick={async () => {
+                                if (!confirmPrivateSignOut()) return;
+                                await signOut();
+                                navigate("/sign-in");
+                            }}>Logout</button>
+                        </>}
                     </div>
                 </> : <>
                 <div className="flex flex-col gap-1.5 max-md:hidden">
@@ -773,55 +799,41 @@ function Layout({ children }: LayoutProps) {
                             </p>
                         </div>
                         <ColourModeToggle />
-                        {isGuest
-                            ? (
-                                <Link
-                                    to="/sign-in"
-                                    className="rounded-2xl bg-secondary px-3 py-2 text-center text-sm font-semibold text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
-                                    onClick={() => setIsMobileNavOpen(false)}
-                                >
-                                    Sign In
-                                </Link>
-                            )
-                            : (
-                                <>
-                                    {!capabilities && (
-                                        <Link
-                                            to="/instructor"
-                                            className="rounded-2xl bg-white/10 px-3 py-2 text-center text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
-                                            onClick={() => setIsMobileNavOpen(false)}
-                                        >
-                                            Instructor View
-                                        </Link>
-                                    )}
-                                    {(capabilities || legacyAccount) && !isGuest && (
-                                        <button
-                                            type="button"
-                                            className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
-                                            onClick={() => {
-                                                if (privateWorkspace.isLocked) {
-                                                    unlock();
-                                                } else {
-                                                    privateWorkspace.lockNow("manual");
-                                                }
-                                            }}
-                                        >
-                                            {privateWorkspace.isLocked ? "Unlock workspace" : "Lock workspace"}
-                                        </button>
-                                    )}
-                                    <button
-                                        type="button"
-                                        className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
-                                        onClick={async () => {
-                                            if (!confirmPrivateSignOut()) return;
-                                            await signOut();
-                                            navigate("/sign-in");
-                                        }}
-                                    >
-                                        Logout
-                                    </button>
-                                </>
-                            )}
+                        {!capabilities && (
+                            <Link
+                                to="/instructor"
+                                className="rounded-2xl bg-white/10 px-3 py-2 text-center text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                                onClick={() => setIsMobileNavOpen(false)}
+                            >
+                                Instructor View
+                            </Link>
+                        )}
+                        {(capabilities || legacyAccount) && !isGuest && (
+                            <button
+                                type="button"
+                                className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                                onClick={() => {
+                                    if (privateWorkspace.isLocked) {
+                                        unlock();
+                                    } else {
+                                        privateWorkspace.lockNow("manual");
+                                    }
+                                }}
+                            >
+                                {privateWorkspace.isLocked ? "Unlock workspace" : "Lock workspace"}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
+                            onClick={async () => {
+                                if (!confirmPrivateSignOut()) return;
+                                await signOut();
+                                navigate("/sign-in");
+                            }}
+                        >
+                            Logout
+                        </button>
                     </div>
                 )}
                 </>}
@@ -848,7 +860,7 @@ function Layout({ children }: LayoutProps) {
                         DeckSupervisor.ca
                     </Link>
                     <p className="truncate text-xs opacity-90">
-                        {modern ? session ? session.role + " • " + session.label : mobilePageName : "Supervisor • " + mobilePageName}
+                        {isGuest ? "Guest • " + mobilePageName : modern ? session ? session.role + " • " + session.label : mobilePageName : "Supervisor • " + mobilePageName}
                     </p>
                 </div>
                 <button
@@ -880,7 +892,7 @@ function Layout({ children }: LayoutProps) {
                 className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
             >
                 <AppNoticeBanner />
-                {modern && <SessionHeader session={session}>
+                {grouped && <SessionHeader session={session}>
                     {user && <ContextualHelp key={user.id} path={path} compactOnMobile={!!session} />}
                 </SessionHeader>}
                 {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
