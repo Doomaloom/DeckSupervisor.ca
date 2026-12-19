@@ -1,4 +1,8 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
+import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
+import { SessionBoundary } from "../../../app/SessionBoundary";
+import RostersPage from "./Rosters.component";
 import { webcrypto } from "node:crypto";
 import type React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -64,8 +68,21 @@ vi.mock("../../../app/hooks/useCurrentSession", () => ({
         session: null,
     }),
 }));
+const team = vi.hoisted(() => ({ selected: true }));
+const print = vi.hoisted(() => vi.fn().mockResolvedValue({ status: "printed" }));
+vi.mock("../../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({
+    openAttendancePrintWindow: () => ({}),
+}));
+vi.mock("../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({
+    printAttendanceHtml: print,
+}));
+vi.mock("../../../app/csv-import/CsvImportFlowContext", () => ({
+    useCsvImportFlow: () => ({ requestCsvFile: vi.fn() }),
+}));
 vi.mock("../../../app/hooks/useCurrentTeam", () => ({
-    useCurrentTeam: () => ({ currentTeamId: TEAM_ID, currentTeam: { name: "Aquatics" } }),
+    useCurrentTeam: () => team.selected
+        ? { currentTeamId: TEAM_ID, currentTeam: { name: "Aquatics" } }
+        : { currentTeamId: null, currentTeam: null },
 }));
 vi.mock("../../../app/hooks/useCurrentTerm", () => ({
     useCurrentTerm: () => ({ currentTerm: { key: "fall:2026", label: "Fall 2026", season: "Fall", year: 2026 } }),
@@ -115,6 +132,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         idb = new FakeIndexedDbBackend();
         storage = installRecordingWebStorage();
         vi.clearAllMocks();
+        team.selected = true;
         authState.accountType = "part_time";
         vi.mocked(rosterEditsV2Api.list).mockResolvedValue({ classes: [], enrolments: [] });
         vi.mocked(customRostersV2Api.list).mockResolvedValue({ groups: [] });
@@ -713,6 +731,56 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         await act(async () => { finish("EventID,AttendeeName\n101,Private Name"); await pending; });
         expect(sessionMatchApi.match).not.toHaveBeenCalled();
         expect(result.current.workspace.localTeamRoster).toBeNull();
+    });
+
+    it.each([false, true])("prints the verified supervisor session for a programmer (team selected: %s)", async (hasTeam) => {
+        team.selected = hasTeam;
+        authState.accountType = hasTeam ? "full_time" : null;
+        authState.capabilities.roles = [{ role: "programmer", programId: SWIMMING, scopes: [{ centreId: "c1" }] }];
+        vi.mocked(enrolmentsApi.register).mockImplementation(async (_classId, keys) => ({
+            enrolments: [{ match_key: keys[0], enrolment_id: ENR_1 }], review: [],
+        }));
+        let workspace!: ReturnType<typeof usePrivateWorkspace>;
+        function Entry() {
+            workspace = usePrivateWorkspace();
+            return <Link to="/rosters">Go to Rosters</Link>;
+        }
+        render(
+            <MemoryRouter initialEntries={["/setup"]}>
+                <NavigationSessionContext.Provider value={{
+                    loading: false, session: { role: "Supervisor", id: SESSION_ID, label: "Saturday" },
+                }}>
+                    <Routes>
+                        <Route path="/setup" element={<Entry />} />
+                        <Route path="/rosters" element={<SessionBoundary><RostersPage /></SessionBoundary>} />
+                    </Routes>
+                </NavigationSessionContext.Provider>
+            </MemoryRouter>,
+            { wrapper: makeWrapper() },
+        );
+        await waitFor(() => expect(workspace.isLocked).toBe(false));
+        const roster = {
+            code: "101", serviceName: "Swimmer 1", day: "Sa", time: "09:00-09:30",
+            location: "Pool", schedule: "Sa", instructor: "",
+            students: [{ name: "Session Swimmer", phone: "", instructor: "", level: "Swimmer 1" }],
+        };
+        await act(async () => {
+            await registerRostersInWorkspace({
+                sessionId: SESSION_ID, workspace, rosters: [roster],
+                serverClasses: [{ id: CLASS_ID, code: "101", level: "Swimmer 1", start_time: "09:00", end_time: "09:30" }],
+            });
+            if (hasTeam) workspace.setLocalTeamRoster({
+                teamId: TEAM_ID, sessionId: "different-session",
+                classes: [{ ...roster, code: "999", students: [{ ...roster.students[0], name: "Other Swimmer" }] }],
+            });
+        });
+        fireEvent.click(screen.getByRole("link", { name: "Go to Rosters" }));
+        expect(await screen.findByText("Session Swimmer")).toBeVisible();
+        expect(screen.queryByText("Other Swimmer")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Print" }));
+        await waitFor(() => expect(print).toHaveBeenCalledOnce());
+        expect(print.mock.calls[0][0].rosters.map((item: { roster: unknown }) => item.roster))
+            .toEqual([expect.objectContaining({ code: "101", students: [{ name: "Session Swimmer" }] })]);
     });
 
     it("allows canEditRosters in v2 responsible mode (even when accountType is null) and exposes fullTime view for swimming programmer", async () => {

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { formatSessionDisplayName } from "../../../shared/session/sessionLabels";
+import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import { useDay } from "../../../app/providers/DayContext";
 
 import { useCurrentTeam } from "../../../app/hooks/useCurrentTeam";
@@ -112,11 +113,17 @@ export function useRostersLogic() {
     const isGuest = auth?.isGuest ?? true;
     const user = auth?.user ?? null;
     const useNewSchema = auth?.capabilities !== undefined;
-    const isFullTimeView =
-        accountType === "full_time" ||
-        (useNewSchema && managesSwimming(auth?.capabilities));
     const workspace = usePrivateWorkspace();
     const { access, sessionId, session } = useCurrentSession();
+    const navigation = useContext(NavigationSessionContext);
+    // The verified session route uses its private classes even for staff who
+    // also manage teams. Outside that route, keep the team planning workflow.
+    const supervisingSession = useNewSchema && !isGuest && !navigation.loading &&
+        navigation.session?.role === "Supervisor" && !!sessionId && navigation.session.id === sessionId;
+    const isFullTimeView = !supervisingSession && (
+        accountType === "full_time" ||
+        (useNewSchema && managesSwimming(auth?.capabilities))
+    );
     const { currentTeam, currentTeamId } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
     const fullTimeTermKey = currentTerm?.key ?? "no-term";
