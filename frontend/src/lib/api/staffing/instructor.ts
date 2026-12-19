@@ -3,6 +3,7 @@ import { readLessonPlan, writeLessonPlan } from "../../cache/lessonPlanCache";
 import type { Workout } from "../../../shared/workouts/workout";
 
 export type InstructorSession = {
+    finalLessonEnd?: string;
     id: string;
     session_day: string;
     session_season: string | null;

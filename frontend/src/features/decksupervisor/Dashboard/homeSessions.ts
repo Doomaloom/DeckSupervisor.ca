@@ -1,5 +1,5 @@
 import type { InstructorSession, SwimmingCentre, SwimmingSession } from "../../../lib/serverApi";
-import { getSessionAccess } from "../../../shared/session/sessionAccess";
+import { getSessionRole } from "../../../shared/session/sessionAccess";
 import { SESSION_DAY_ORDER } from "../../../shared/session/sessionDays";
 import { formatSessionTermLabel, formatSessionTimeRange, getDayLabel } from "../../../shared/session/sessionLabels";
 import { formatAccessBadge, normalizeTimeInput } from "../session-management/utils/swimmingSessions";
@@ -7,7 +7,8 @@ import { formatAccessBadge, normalizeTimeInput } from "../session-management/uti
 export type Library = { sessions: SwimmingSession[]; centres: SwimmingCentre[] };
 export type HomeSession = {
     id: string;
-    role: "Supervisor" | "Instructor";
+    role: "Supervisor" | "Instructor" | "Oversight";
+    archived: boolean;
     day: string;
     title: string;
     pool: string;
@@ -25,16 +26,24 @@ const toronto = new Intl.DateTimeFormat("en-CA", {
 
 // Database dates and times are local to the pool. Resolve Toronto's UTC
 // offset on the lesson date, including sessions spanning a DST change.
-function lessonEnd(date: string | null, time: string | null | undefined): number {
+function lessonEnd(row: SwimmingSession | InstructorSession, day: string, time: string | null | undefined): number {
+    const final = Date.parse(row.finalLessonEnd ?? "");
+    if (Number.isFinite(final)) return final;
+    const date = row.end_date;
     if (!date) return Infinity;
     const seconds = time?.split(":")[2]?.slice(0, 2) || "00";
     const clock = time ? normalizeTimeInput(time) + ":" + seconds : "24:00:00";
     const local = Date.parse(date + "T" + clock + "Z");
     if (!Number.isFinite(local)) return Infinity;
-    let utc = local;
+    // A term can end on a different weekday than its final lesson.
+    const weekday = SESSION_DAY_ORDER.findIndex(code => code === day);
+    const termDay = new Date(date + "T00:00:00Z").getUTCDay();
+    const daysBack = weekday >= 0 && weekday < 7 ? (termDay + 6 - weekday) % 7 : 0;
+    const lesson = local - daysBack * 86_400_000;
+    let utc = lesson;
     for (let i = 0; i < 2; i++) {
         const parts = Object.fromEntries(toronto.formatToParts(utc).map(({ type, value }) => [type, Number(value)]));
-        utc += local - Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+        utc += lesson - Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
     }
     return utc;
 }
@@ -51,7 +60,8 @@ function sessionCard(row: SwimmingSession | InstructorSession, pool: string, rol
         title: [getDayLabel(day), term].filter(Boolean).join(" · ") || "Session",
         hours: formatSessionTimeRange(normalizeTimeInput(start), normalizeTimeInput(end)),
         dates: [row.start_date, row.end_date].filter(Boolean).join(" – "),
-        end: "archived_at" in row && row.archived_at ? 0 : lessonEnd(row.end_date, end),
+        archived: "archived_at" in row && Boolean(row.archived_at),
+        end: lessonEnd(row, day ?? "", end),
     };
 }
 
@@ -63,10 +73,13 @@ export function homeSessions(library: Library | undefined, assignments: Instruct
         cards.set(row.id, sessionCard(row, row.location || "No location set", "Instructor", row.windowEnd ? "Covering" : "Linked"));
     }
     for (const row of library?.sessions ?? []) {
-        const access = getSessionAccess(row, now);
-        if (!access.canReadReports) continue;
+        const role = getSessionRole(row, now);
+        // The assignment feed is the authority for the instructor's actual classes.
+        if (!role || role === "Instructor" || (role === "Oversight" && cards.has(row.id))) continue;
         const pool = row.centre_name || centres.get(row.centre_id) || row.centre_id;
-        cards.set(row.id, sessionCard(row, [pool, row.team_name].filter(Boolean).join(" · "), "Supervisor", formatAccessBadge(access.mode)));
+        const badge = role === "Oversight" ? "Management access"
+            : formatAccessBadge(row.access === "responsible" ? "responsible" : "covering");
+        cards.set(row.id, sessionCard(row, [pool, row.team_name].filter(Boolean).join(" · "), role, badge));
     }
     return [...cards.values()];
 }

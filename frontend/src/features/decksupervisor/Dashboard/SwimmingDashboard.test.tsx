@@ -367,8 +367,9 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
             await act(async () => { vi.advanceTimersByTime(1); });
             expect(screen.queryByText("Temporary Pool")).toBeNull();
             expect(screen.getByRole("button", { name: /Permanent Pool/ })).toBeVisible();
-            expect(mocks.fetchInstructorSessions).toHaveBeenCalledOnce();
-            expect(mocks.mine).toHaveBeenCalledTimes(supervisor ? 1 : 0);
+            await act(async () => { vi.advanceTimersByTime(60_000); });
+            expect(mocks.fetchInstructorSessions).toHaveBeenCalledTimes(2);
+            expect(mocks.mine).toHaveBeenCalledTimes(supervisor ? 2 : 0);
         } finally {
             vi.useRealTimers();
         }
@@ -440,6 +441,7 @@ describe("Home session entry", () => {
         expect(mocks.session).not.toHaveBeenCalled();
         const target = mocks.csv.mock.calls[0][0];
         expect(target.sessionId).toBe("b");
+        expect(target.expectedRole).toBe("Instructor");
         act(() => target.onImported());
         expect(mocks.session).toHaveBeenCalledWith("b");
         expect(mocks.day).toHaveBeenCalledWith("We");
@@ -455,6 +457,96 @@ describe("Home session entry", () => {
         expect(mocks.roster).not.toHaveBeenCalled();
         expect(mocks.csv).not.toHaveBeenCalled();
         expect(mocks.session).not.toHaveBeenCalled();
+    });
+
+    it("does not expose an unverified assignment if supervisor discovery fails", async () => {
+        mocks.mine.mockRejectedValueOnce(new Error("offline"));
+        renderDashboard();
+        fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+        expect(screen.queryByText("Duplicate Pool")).toBeNull();
+        expect(await screen.findByText("Supervised Pool")).toBeVisible();
+        expect(mocks.roster).not.toHaveBeenCalled();
+    });
+
+    it("prefers teaching to oversight and opens pure oversight without a private check", async () => {
+        mocks.mine.mockResolvedValue({ sessions: [
+            { id: "b", weekday: 3, centre_name: "Oversight Pool", access: "oversight", linked: true },
+            { id: "c", weekday: 2, centre_name: "Management Pool", access: "oversight" },
+        ] });
+        renderDashboard();
+        expect(await screen.findByRole("button", { name: /Instructor.*Teaching Pool/ })).toBeVisible();
+        fireEvent.click(screen.getByRole("button", { name: /Management Pool/ }));
+        expect(mocks.session).toHaveBeenCalledWith("c");
+        expect(screen.getByLabelText("Destination")).toHaveTextContent("/manage-sessions?session=c");
+        expect(mocks.roster).not.toHaveBeenCalled();
+        expect(mocks.csv).not.toHaveBeenCalled();
+    });
+
+    it.each(["Supervised Pool", "Teaching Pool"])("opens the exact missing session for a claim at %s", async pool => {
+        mocks.roster.mockResolvedValue(null);
+        renderDashboard();
+        fireEvent.click(await screen.findByRole("button", { name: new RegExp(pool) }));
+        fireEvent.click(await screen.findByRole("button", { name: "Claim a shared roster" }));
+        expect(mocks.session).toHaveBeenCalledWith(pool === "Supervised Pool" ? "a" : "b");
+        expect(screen.getByLabelText("Destination").textContent).toBe(pool === "Supervised Pool" ? "/session" : "/instructor/my-classes?session=b");
+        expect(mocks.csv).not.toHaveBeenCalled();
+    });
+
+    it("explains an unavailable archive while allowing an ended session to import", async () => {
+        mocks.mine.mockResolvedValue({ sessions: [
+            { id: "a", weekday: 1, centre_name: "Archive Pool", access: "responsible", archived_at: "2026-01-01" },
+            { id: "c", weekday: 3, centre_name: "Ended Pool", access: "responsible", finalLessonEnd: "2020-02-12T19:00:00Z" },
+        ] });
+        mocks.roster.mockResolvedValue(null);
+        renderDashboard();
+        fireEvent.click(screen.getByRole("link", { name: "View past sessions" }));
+        fireEvent.click(await screen.findByRole("button", { name: /Archive Pool/ }));
+        expect(await screen.findByText(/CSV uploads are unavailable/)).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Upload session CSV" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /Ended Pool/ }));
+        fireEvent.click(await screen.findByRole("button", { name: "Upload session CSV" }));
+        expect(mocks.csv).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "c", expectedRole: "Supervisor" }));
+        mocks.roster.mockResolvedValue({ sessionId: "a" });
+        fireEvent.click(screen.getByRole("button", { name: /Archive Pool/ }));
+        await waitFor(() => expect(mocks.session).toHaveBeenCalledWith("a"));
+    });
+
+    it("rechecks a remaining linked class at coverage expiry and refreshes on resume", async () => {
+        vi.useFakeTimers();
+        mocks.mine.mockResolvedValue({ sessions: [] });
+        mocks.fetchInstructorSessions.mockResolvedValueOnce({ sessions: [
+            { id: "b", session_day: "Wednesday", location: "Covered Pool", windowEnd: new Date(Date.now() + 10).toISOString() },
+        ] });
+        await act(async () => { renderDashboard(); });
+        expect(screen.getByText("Covered Pool")).toBeVisible();
+        await act(async () => { vi.advanceTimersByTime(10); });
+        expect(screen.queryByText("Covered Pool")).toBeNull();
+        expect(screen.getByText("Teaching Pool")).toBeVisible();
+        mocks.fetchInstructorSessions.mockResolvedValue({ sessions: [] });
+        await act(async () => { window.dispatchEvent(new Event("focus")); });
+        expect(screen.queryByText("Teaching Pool")).toBeNull();
+    });
+
+    it("uses authoritative lesson ends for each feed and weekday fallback for an unmaterialized term", async () => {
+        vi.useFakeTimers();
+        const finalLessonEnd = "2026-01-12T15:00:00Z";
+        vi.setSystemTime(Date.parse(finalLessonEnd) - 1);
+        mocks.mine.mockResolvedValue({ sessions: [
+            { id: "a", weekday: 1, centre_name: "Earlier Pool", access: "responsible", finalLessonEnd, end_date: "2026-01-18", end_time: "11:00" },
+            { id: "c", weekday: 1, centre_name: "Monday Pool", access: "responsible", end_date: "2026-01-18", end_time: "11:00" },
+        ] });
+        mocks.fetchInstructorSessions.mockResolvedValue({ sessions: [
+            { id: "b", session_day: "Monday", location: "Teaching Pool", finalLessonEnd, end_date: "2026-01-18", session_end_time24: "12:00" },
+        ] });
+        await act(async () => { renderDashboard(); });
+        expect(screen.getByText("Earlier Pool")).toBeVisible();
+        expect(screen.getByText("Teaching Pool")).toBeVisible();
+        await act(async () => { vi.advanceTimersByTime(1); });
+        expect(screen.queryByText("Earlier Pool")).toBeNull();
+        expect(screen.queryByText("Teaching Pool")).toBeNull();
+        expect(screen.getByText("Monday Pool")).toBeVisible();
+        await act(async () => { vi.advanceTimersByTime(3_600_000); });
+        expect(screen.queryByText("Monday Pool")).toBeNull();
     });
 
     it.each([

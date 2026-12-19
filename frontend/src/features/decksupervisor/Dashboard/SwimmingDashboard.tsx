@@ -9,7 +9,7 @@ import { loadRostersFromWorkspace } from "../../../shared/rosters/privateRoster"
 import { TutorialLibrary } from "../../../shared/tutorials/TutorialLibrary.component";
 import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import { type AccountCapabilities, fetchInstructorSessions, type InstructorSession, sessionsApi } from "../../../lib/serverApi";
-import { canManageStaff, type WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
+import { canManageStaff, SWIMMING, type WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
 import { homeSessions, type HomeSession, type Library } from "./homeSessions";
 
 type Props = {
@@ -27,41 +27,78 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
     const [query, setQuery] = useSearchParams();
     const past = query.get("past") === "1";
     const { requestCsvFile } = useCsvImportFlow();
-    const [library, setLibrary] = useState<Library>();
-    const [assignments, setAssignments] = useState<InstructorSession[]>();
+    const [feeds, setFeeds] = useState<{ library: Library; assignments: InstructorSession[]; nextExpiry: number }>();
     const [failure, setFailure] = useState("");
     const [retry, setRetry] = useState(0);
 
     useEffect(() => {
         let active = true;
-        setLibrary(undefined);
-        setAssignments(undefined);
-        setFailure("");
-        if (supervisor) void sessionsApi.mine().then(data => {
-            if (active) setLibrary({ sessions: data.sessions ?? [], centres: data.centres ?? [] });
-        }).catch(() => { if (active) setFailure("Could not load supervised sessions."); });
-        if (instructor) void fetchInstructorSessions().then(data => {
-            if (active) setAssignments(data.sessions ?? []);
-        }).catch(() => { if (active) setFailure("Could not load teaching assignments."); });
-        return () => { active = false; };
+        let fetching = false;
+        const refresh = async () => {
+            if (fetching || document.visibilityState === "hidden") return;
+            fetching = true;
+            setFailure("");
+            const started = Date.now();
+            try {
+                // Never present a partial result as proof of the role on a dual-capability account.
+                const [managed, assigned] = await Promise.all([
+                    supervisor ? sessionsApi.mine() : undefined,
+                    instructor ? fetchInstructorSessions() : undefined,
+                ]);
+                if (!active) return;
+                const assignments = assigned?.sessions ?? [];
+                // A deadline can refer to just one covered class. Refresh to discover
+                // remaining linked classes, ignoring already stale deadlines on retry.
+                const nextExpiry = assignments.reduce((next, row) => {
+                    const expiry = Date.parse(row.windowEnd ?? "");
+                    return expiry > started ? Math.min(next, expiry) : next;
+                }, Infinity);
+                setFeeds({
+                    library: { sessions: managed?.sessions ?? [], centres: managed?.centres ?? [] },
+                    assignments, nextExpiry,
+                });
+            } catch {
+                if (active) {
+                    setFeeds(undefined);
+                    setFailure("Could not verify your session access.");
+                }
+            } finally {
+                fetching = false;
+            }
+        };
+        void refresh();
+        window.addEventListener("focus", refresh);
+        document.addEventListener("visibilitychange", refresh);
+        return () => {
+            active = false;
+            window.removeEventListener("focus", refresh);
+            document.removeEventListener("visibilitychange", refresh);
+        };
     }, [userId, supervisor, instructor, retry]);
 
+    const { library, assignments, nextExpiry = Infinity } = feeds ?? {};
     const currentCards = () => homeSessions(supervisor ? library : undefined, instructor ? assignments : undefined, Date.now());
     const cards = currentCards();
     const now = useSessionAccessTime([
         ...(library?.sessions ?? []), ...(assignments ?? []),
         ...cards.filter(card => Number.isFinite(card.end)).map(card => ({ windowEnd: new Date(card.end).toISOString() })),
     ]);
-    const visible = cards.filter(card => (card.end <= now) === past);
+    const expired = nextExpiry <= now;
+    useEffect(() => {
+        if (expired) setRetry(n => n + 1);
+    }, [nextExpiry, expired]);
+    const visible = cards.filter(card => (card.archived || card.end <= now) === past);
     if (past) visible.sort((a, b) => b.end - a.end);
     const loading = !failure && ((supervisor && !library) || (instructor && !assignments));
     const general = supervisor || instructor;
+    const createFromCsv = supervisor && capabilities.designations.some(d => d.programId === SWIMMING);
+    const upload = createFromCsv || instructor || cards.some(card => !card.archived && card.role === "Supervisor");
 
     return <div id="swimming-dashboard" data-component="swimming-dashboard" className="mx-auto w-full min-w-0 max-w-6xl space-y-6 text-text">
         <header className="flex flex-wrap items-center justify-between gap-4">
             <h1 className="text-3xl font-semibold">Home</h1>
             <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
-                {general && <button type="button" className={primary} onClick={() => requestCsvFile()}>
+                {upload && <button type="button" className={primary} onClick={() => requestCsvFile()}>
                     <ArrowUpTrayIcon className="size-5" aria-hidden /> Upload CSV
                 </button>}
                 <button type="button" className={secondary} onClick={() => setQuery({ ...(past ? { past: "1" } : {}), tutorials: "1" })}>
@@ -75,12 +112,12 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
         {query.get("tutorials") === "1" && <TutorialLibrary onClose={() => setQuery(past ? { past: "1" } : {}, { replace: true })} />}
         {general && <section aria-labelledby="sessions-heading">
             <h2 id="sessions-heading" className="text-xl font-semibold">{past ? "Past sessions" : "Active sessions"}</h2>
-            <p className="mt-1 mb-4 text-muted">{past ? "These sessions have ended. Your existing access still applies." : "Choose a session to open your tools."}</p>
+            <p className="mt-1 mb-4 text-muted">{past ? "These sessions have ended or been archived. Your existing access still applies." : "Choose a session to open your tools."}</p>
             {failure && <p role="alert" className="mb-4">{failure} <button type="button" className={secondary} onClick={() => setRetry(n => n + 1)}>Retry</button></p>}
-            {loading ? <p role="status">Loading sessions…</p> :
+            {failure ? null : loading ? <p role="status">Loading sessions…</p> :
                 <SessionGallery key={String(past)} userId={userId} cards={visible} currentCards={currentCards} />}
             {!loading && !failure && !visible.length && <p className="rounded-card border border-line bg-accent p-5">
-                {past ? "No past sessions yet." : supervisor ? "No active sessions yet. Upload a CSV to get started." : "No shifts assigned yet."}
+                {past ? "No past sessions yet." : createFromCsv ? "No active sessions yet. Upload a CSV to get started." : supervisor ? "No active sessions yet." : "No shifts assigned yet."}
             </p>}
         </section>}
         <div className="flex flex-wrap gap-x-5 text-sm font-medium text-primary [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center [&>a]:underline">
@@ -104,7 +141,7 @@ function SessionGallery({ userId, cards, currentCards }: {
     const request = useRef(0);
     const selected = cards.find(card => card.id === selection?.id && card.role === selection.role);
 
-    const open = (card: HomeSession) => {
+    const open = (card: HomeSession, claim = false) => {
         if (!currentCards().some(item => item.id === card.id && item.role === card.role)) {
             setStatus("error");
             return;
@@ -112,7 +149,9 @@ function SessionGallery({ userId, cards, currentCards }: {
         try {
             setCurrentSessionId(card.id);
             setSelectedDay(card.day);
-            navigate(card.role === "Supervisor" ? "/session?open=1" : "/instructor/my-classes?session=" + encodeURIComponent(card.id));
+            if (card.role === "Oversight") navigate("/manage-sessions?session=" + encodeURIComponent(card.id));
+            else if (card.role === "Instructor") navigate("/instructor/my-classes?session=" + encodeURIComponent(card.id));
+            else navigate(claim ? "/session" : "/session?open=1");
         } catch {
             setStatus("error");
         }
@@ -121,7 +160,11 @@ function SessionGallery({ userId, cards, currentCards }: {
     const selectedId = selected?.id;
     useEffect(() => {
         const token = ++request.current;
-        if (!selection || !selectedId || locked) return;
+        if (!selectedId) {
+            setSelection(undefined);
+            return;
+        }
+        if (!selection || locked) return;
         setStatus("checking");
         void loadRostersFromWorkspace({
             sessionId: selectedId, workspace: { isLocked: false, loadRoster, listRosterHandles },
@@ -136,8 +179,13 @@ function SessionGallery({ userId, cards, currentCards }: {
     return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,305px),1fr))] gap-4">
         {cards.map(card => {
             const active = selected === card;
+            const privateRole = card.role === "Oversight" ? undefined : card.role;
             const token = request.current;
             const choose = () => {
+                if (card.role === "Oversight") {
+                    open(card);
+                    return;
+                }
                 setStatus("checking");
                 setSelection({ ...card });
                 if (locked) void unlock().catch(() => setStatus("error"));
@@ -154,22 +202,27 @@ function SessionGallery({ userId, cards, currentCards }: {
                         {card.dates && <span className="text-sm text-muted">{card.dates}</span>}
                     </span>
                     <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-4 text-sm">
-                        <span className="text-muted">{card.access}</span>
+                        <span className="text-muted">{card.archived ? "Archived" : card.access}</span>
                         <span className="inline-flex items-center gap-1 font-semibold text-primary">
-                            {locked ? "Unlock workspace" : "Open session"} <ArrowRightIcon className="size-4" aria-hidden />
+                            {card.role === "Oversight" ? "Manage session" : locked ? "Unlock workspace" : "Open session"} <ArrowRightIcon className="size-4" aria-hidden />
                         </span>
                     </span>
                 </button>
-                {active && <div className="space-y-2 border-t border-line p-4 text-sm">
+                {active && privateRole && <div className="flex flex-wrap items-center gap-2 border-t border-line p-4 text-sm">
                     {status === "error" ? <p role="alert">Couldn’t open this session. Select it again to retry.</p>
                         : locked ? <p role="status">Unlock your private workspace to check this roster.</p>
                         : status === "checking" ? <p role="status">Checking this session’s roster…</p>
-                        : <>
-                            <p role="status">This session’s roster is missing on this device. Upload its CSV to continue.</p>
+                        : card.archived ? <>
+                            <p role="status">This session is archived. You can only open it on a device with its private roster already loaded. CSV uploads are unavailable.</p>
+                            <Link to="/" className={secondary}>Back to Home</Link>
+                        </> : <>
+                            <p role="status">This session’s roster is missing on this device. Upload its CSV or claim a shared roster to continue.</p>
                             <button type="button" className={primary} onClick={() => requestCsvFile({
-                                sessionId: card.id, label: [card.pool, card.title, card.hours].filter(Boolean).join(" · "),
+                                sessionId: card.id, expectedRole: privateRole,
+                                label: [card.pool, card.title, card.hours].filter(Boolean).join(" · "),
                                 onImported: () => { if (token === request.current) open(card); },
                             })}>Upload session CSV</button>
+                            <button type="button" className={secondary} onClick={() => open(card, true)}>Claim a shared roster</button>
                         </>}
                     <button type="button" className="min-h-11 px-3 font-medium text-primary underline" onClick={() => setSelection(undefined)}>Cancel</button>
                 </div>}
