@@ -25,23 +25,17 @@ import {
 } from "../../lib/api/results/reportCardSync";
 import {
     createSession,
-    enrolmentsApi,
-    resultRosterApi,
     type MatchedSessionSummary,
-    printUpdatesV2Api,
-    sanitizePrintClassDetails,
-    sessionMatchApi,
+    type SwimmingCentre,
 } from "../../lib/serverApi";
 import {
-    computeClassRosterHash,
-    computeEmptyRosterHash,
-    deriveStudentMatchKey,
     matchLocalCsvToSessions,
-    normalizeEventId,
     parseRosterCsvLocal,
     validateRosterReplacement,
 } from "../../shared/csv/csvUtils";
-import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
+import { prepareSessionImport } from "../../shared/csv/sessionImport";
+import { registerRostersInWorkspace } from "../../features/decksupervisor/Rosters/v2RosterSync";
+import { inspectSwimmingSessions, openSwimmingSession } from "./swimmingCsv";
 import { baseApi } from "../../state/api/baseApi";
 import {
     analyzeCsvForScope,
@@ -66,7 +60,6 @@ import type {
     CsvSessionCandidate,
     ExtractedClass,
     InstructorEntry,
-    Student,
 } from "../../types/app";
 import CsvSessionImportModal from "./CsvSessionImportModal";
 import { showAppNotice } from "../../lib/browser/appNotice";
@@ -104,6 +97,7 @@ type ModalState = {
     classesBySession: Record<string, ExtractedClass[]>;
     rostersByCandidate: Record<string, ClassRoster[]>;
     heading?: string;
+    centres?: SwimmingCentre[];
 };
 
 const CsvImportFlowContext = createContext<
@@ -174,7 +168,7 @@ export function CsvImportFlowProvider(
     { children }: { children: React.ReactNode },
 ) {
     const navigate = useNavigate();
-    const { accountType, isGuest, user, capabilities } = useAuth();
+    const { accountType, isGuest, user, capabilities, workflowCapabilities } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
     const { setSelectedDay } = useDay();
     const { currentTeamId } = useCurrentTeam();
@@ -239,7 +233,7 @@ export function CsvImportFlowProvider(
         targetRef.current = typeof target?.sessionId === "string" && target.sessionId
             ? target
             : null;
-        if (accountType === "full_time" && !currentTeamId) {
+        if (capabilities === undefined && accountType === "full_time" && !currentTeamId) {
             showAppNotice(
                 "Select a team before uploading a roster CSV.",
                 "error",
@@ -278,6 +272,7 @@ export function CsvImportFlowProvider(
 
         try {
             let candidates: CsvSessionCandidate[] = [];
+            let centres: SwimmingCentre[] | undefined;
             let classesBySession: Record<string, ExtractedClass[]> = {};
             let rostersByCandidate: Record<string, ClassRoster[]> = {};
 
@@ -287,15 +282,16 @@ export function CsvImportFlowProvider(
                     return;
                 }
                 const parsed = parseRosterCsvLocal(csvText);
-                const matchedResp = await sessionMatchApi.match({ programId: SWIMMING });
+                const matchedResp = await inspectSwimmingSessions(parsed.candidates, isCurrent);
                 if (!isCurrent()) {
                     return;
                 }
-                matchedV2SessionsRef.current = matchedResp.sessions ?? [];
+                centres = workflowCapabilities?.supervisor ? matchedResp.centres : [];
+                matchedV2SessionsRef.current = matchedResp.sessions;
                 candidates = matchLocalCsvToSessions(
                     parsed.candidates,
-                    matchedResp.sessions ?? [],
-                );
+                    matchedResp.sessions,
+                ).filter(c => c.matchedSession || centres?.length);
                 classesBySession = parsed.classesBySession;
                 rostersByCandidate = parsed.rostersByCandidateKey;
             } else {
@@ -358,11 +354,12 @@ export function CsvImportFlowProvider(
             setState((current) => ({
                 ...current,
                 loading: false,
+                centres,
                 candidates,
                 classesBySession,
                 rostersByCandidate,
                 error: candidates.length === 0
-                    ? "No session candidates were found in this CSV."
+                    ? centres?.length === 0 ? "No sessions in this CSV match your current access. Check your instructor link or coverage." : "No session candidates were found in this CSV."
                     : "",
             }));
         } catch (error) {
@@ -505,14 +502,16 @@ export function CsvImportFlowProvider(
         }
     };
 
-    const handleSelectCandidate = (candidate: CsvSessionCandidate) =>
-        importCandidate(candidate, state, null);
+    const handleSelectCandidate = (candidate: CsvSessionCandidate, centreId = "") =>
+        importCandidate(candidate, state, null, undefined, centreId, state.centres);
 
     const importCandidate = async (
         candidate: CsvSessionCandidate,
         state: AnalyzedCsv,
         target: CsvImportTarget | null,
         inheritedOp?: { opSeq: number; opEpoch: number },
+        centreId = "",
+        centres: SwimmingCentre[] = [],
     ) => {
         if (!state.file) {
             return;
@@ -539,6 +538,38 @@ export function CsvImportFlowProvider(
             }
             if (capabilities !== undefined && !isGuest) {
                 validateRosterReplacement(analyzedRosters);
+                const session = matchedSession
+                    ? matchedV2SessionsRef.current.find(s => s.id === matchedSession.id)
+                    : await openSwimmingSession(candidate, analyzedRosters, centres, centreId, isCurrent);
+                if (!isCurrent()) return;
+                if (!session || (target && session.id !== target.sessionId)) {
+                    throw new Error("The selected session changed. Reopen the CSV and try again.");
+                }
+                const prepared = await prepareSessionImport(session.id, analyzedRosters, isCurrent, {
+                    expectedRevision: session.revision,
+                    canSupervise: workflowCapabilities?.supervisor,
+                    canTeach: workflowCapabilities?.instructor,
+                });
+                await registerRostersInWorkspace({
+                    sessionId: session.id,
+                    rosters: prepared.rosters,
+                    serverClasses: prepared.serverClasses,
+                    instructorOnly: !prepared.supervisor,
+                    requireConfirmed: true,
+                    workspace: privateWorkspace,
+                    shouldContinue: () => { prepared.check(); return true; },
+                    beforeSave: async () => {
+                        if (privateWorkspace.isLocked) await privateWorkspace.unlock();
+                    },
+                });
+                prepared.check();
+                setCurrentSessionId(session.id);
+                setSelectedDay(candidate.dayOfWeek);
+                closeModal();
+                showAppNotice("Roster loaded.", "info");
+                if (target) target.onImported?.();
+                else navigate(prepared.supervisor ? "/session?open=1" : "/instructor/my-classes?session=" + encodeURIComponent(session.id));
+                return;
             }
             const candidateRosters = isGuest
                 ? applyLocalInstructorsToRosters(
@@ -557,131 +588,6 @@ export function CsvImportFlowProvider(
 
             setCurrentSessionId(targetSession.id);
             setSelectedDay(candidate.dayOfWeek);
-
-            if (capabilities !== undefined && !isGuest) {
-                const matchedV2 = matchedV2SessionsRef.current.find(
-                    (s) => s.id === targetSession.id,
-                );
-                const serverClasses = matchedV2?.classes?.filter(cls => cls.active !== false) ?? [];
-                const classIdByCode = new Map<string, string>();
-                for (const sc of serverClasses) {
-                    classIdByCode.set(normalizeEventId(sc.code), sc.id);
-                    classIdByCode.set(sc.code.trim().toLowerCase(), sc.id);
-                }
-
-                const studentsOut: Array<
-                    Student & {
-                        class_id?: string;
-                        enrolment_id?: string;
-                        match_key?: string;
-                    }
-                > = [];
-                const baselinePayload = [];
-                const resultRosters: { classId: string; revision: number; enrolmentIds: string[] }[] = [];
-                for (const roster of candidateRosters) {
-                    if (!isCurrent()) return;
-                    const codeKey = normalizeEventId(roster.code);
-                    const classId = classIdByCode.get(codeKey) ??
-                        classIdByCode.get(roster.code.trim().toLowerCase());
-                    const currentResultRoster = classId ? await resultRosterApi.get(classId) : null;
-                    if (!isCurrent()) return;
-                    const keys = await Promise.all(
-                        roster.students.map((st) =>
-                            deriveStudentMatchKey({
-                                name: st.name,
-                                phone: st.phone,
-                            })
-                        ),
-                    );
-                    if (!isCurrent()) return;
-                    const reg = classId && keys.length > 0
-                        ? await enrolmentsApi.register(classId, keys)
-                        : { enrolments: [] };
-                    if (!isCurrent()) return;
-                    const eidByKey = new Map<string, string>();
-                    for (const e of reg.enrolments ?? []) {
-                        eidByKey.set(e.match_key, e.enrolment_id);
-                    }
-                    roster.students.forEach((st, idx) => {
-                        const key = keys[idx];
-                        const eid = eidByKey.get(key) ?? "";
-                        studentsOut.push({
-                            id: eid || `${roster.code}-${idx}-${key.slice(0, 12)}`,
-                            service_name: roster.serviceName,
-                            code: roster.code,
-                            day: roster.day,
-                            time: roster.time,
-                            location: roster.location,
-                            schedule: roster.schedule,
-                            name: st.name,
-                            phone: st.phone,
-                            age: st.age,
-                            instructor: st.instructor || roster.instructor,
-                            level: st.level || roster.serviceName,
-                            registered_level: st.level || roster.serviceName,
-                            waitlist: Boolean(st.waitlist),
-                            class_id: classId,
-                            enrolment_id: eid || undefined,
-                            match_key: key,
-                        });
-                    });
-                    if (classId && currentResultRoster) {
-                        const booked = roster.students.map((student, index) => student.waitlist ? null : eidByKey.get(keys[index]) ?? null).filter((id): id is string => id !== null);
-                        if (booked.length !== roster.students.filter(student => !student.waitlist).length) {
-                            throw new Error('Some booked swimmers need identity review before their results roster can be updated.');
-                        }
-                        resultRosters.push({ classId, revision: currentResultRoster.revision, enrolmentIds: booked });
-                    }
-                    if (classId) {
-                        baselinePayload.push({
-                            class_id: classId,
-                            hash_version: 1,
-                            roster_hash: await computeClassRosterHash(
-                                roster.students,
-                            ),
-                            class_details: sanitizePrintClassDetails({
-                                code: roster.code,
-                                level: roster.serviceName,
-                                time: roster.time,
-                            }),
-                        });
-                    }
-                }
-                for (const roster of resultRosters) {
-                    if (!isCurrent()) return;
-                    await resultRosterApi.replace(roster.classId, roster.revision, roster.enrolmentIds);
-                }
-                if (!isCurrent()) return;
-                let printRevisions: Record<string, string> | undefined;
-                if (baselinePayload.length > 0) {
-                    const emptyHash = await computeEmptyRosterHash();
-                    if (!isCurrent()) return;
-                    printRevisions = (await printUpdatesV2Api.syncHashes(
-                        targetSession.id,
-                        baselinePayload,
-                        emptyHash,
-                    ))?.revisions;
-                }
-                if (!isCurrent()) return;
-                if (privateWorkspace.isLocked) {
-                    await privateWorkspace.unlock();
-                }
-                if (!isCurrent()) return;
-                await privateWorkspace.putRoster(targetSession.id, {
-                    sessionId: targetSession.id,
-                    updatedAt: Date.now(),
-                    printRevisions,
-                    students: studentsOut,
-                });
-                if (!isCurrent()) return;
-                closeModal();
-                showAppNotice("Roster loaded.", "info");
-                target?.onImported?.();
-                if (!target) {
-                    navigate("/rosters");
-                }
-                return;
-            }
 
             if (accountType !== "full_time") {
                 setCsvImportDatasetForSession(targetSession.id, {
@@ -760,7 +666,9 @@ export function CsvImportFlowProvider(
             setState((current) => ({
                 ...current,
                 processing: false,
-                error: error instanceof Error
+                error: (error as { status?: number })?.status === 409
+                    ? "The roster changed during import. Close this dialog and upload the latest CSV again."
+                    : error instanceof Error
                     ? error.message
                     : "Failed to import the selected session.",
             }));
@@ -785,6 +693,7 @@ export function CsvImportFlowProvider(
                 }}
             />
             <CsvSessionImportModal
+                key={opSeqRef.current}
                 open={state.open}
                 loading={state.loading}
                 processing={state.processing}
@@ -793,8 +702,9 @@ export function CsvImportFlowProvider(
                 fileName={state.file?.name ?? ""}
                 candidates={state.candidates}
                 onClose={closeModal}
-                onSelectCandidate={(candidate) => {
-                    void handleSelectCandidate(candidate);
+                centres={state.centres}
+                onSelectCandidate={(candidate, centreId) => {
+                    void handleSelectCandidate(candidate, centreId);
                 }}
             />
         </CsvImportFlowContext.Provider>

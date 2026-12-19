@@ -11,6 +11,15 @@ import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext"
 const mocks = vi.hoisted(() => ({
     workspace: { isLocked: true, unlock: vi.fn(), putRoster: vi.fn() },
     match: vi.fn(),
+    mine: vi.fn(),
+    current: vi.fn(),
+    matchKeys: vi.fn(),
+    assigned: vi.fn(),
+    registerWorkspaceClass: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    replaceInstructors: vi.fn(),
+    replaceClasses: vi.fn(),
     register: vi.fn(),
     replace: vi.fn(),
     syncHashes: vi.fn(),
@@ -29,18 +38,20 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
-vi.mock("../providers/AuthContext", () => ({ useAuth: () => mocks.auth }));
+vi.mock("../providers/AuthContext", () => ({ useAuth: () => ({ ...mocks.auth, workflowCapabilities: { supervisor: true, instructor: true } }) }));
 vi.mock("../providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.fn() }) }));
 vi.mock("../hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: mocks.teamId }) }));
 vi.mock("../hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: mocks.term }) }));
-vi.mock("../providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => mocks.workspace }));
+vi.mock("../providers/PrivateWorkspaceContext", () => ({ registerWorkspaceClass: mocks.registerWorkspaceClass, usePrivateWorkspace: () => mocks.workspace }));
 vi.mock("../../shared/csv/csvUtils", async (original) => ({
     ...await original<typeof import("../../shared/csv/csvUtils")>(),
     deriveStudentMatchKey: mocks.deriveKey,
 }));
 vi.mock("../../lib/serverApi", () => ({
     sessionMatchApi: { match: mocks.match },
-    enrolmentsApi: { register: mocks.register },
+    sessionsApi: { mine: mocks.mine, current: mocks.current, create: mocks.create, update: mocks.update, replaceInstructors: mocks.replaceInstructors, replaceClasses: mocks.replaceClasses },
+    fetchInstructorClasses: mocks.assigned,
+    enrolmentsApi: { register: mocks.register, match: mocks.matchKeys },
     resultRosterApi: { get: async () => ({ revision: 1, enrolmentIds: ["old"] }), replace: mocks.replace },
     printUpdatesV2Api: { syncHashes: mocks.syncHashes },
     sanitizePrintClassDetails: (details: unknown) => details,
@@ -291,7 +302,7 @@ describe("private CSV imports", () => {
         id, weekday: 6, start_time: "09:00", end_time: "09:30",
         start_date: index ? "2026-10-03" : "2026-09-05",
         end_date: index ? "2026-10-24" : "2026-09-26",
-        classes: [{ id: "class-" + id, code: id }],
+        classes: [{ id: "class-" + id, code: id, level: "Swimmer 1", start_time: "09:00", end_time: "09:30", session_instructor_id: "i" }],
     }));
 
     function Target() {
@@ -310,6 +321,11 @@ describe("private CSV imports", () => {
     beforeEach(() => {
         mocks.auth.capabilities = {};
         mocks.match.mockResolvedValue({ sessions });
+        mocks.mine.mockResolvedValue({ sessions: [], centres: [] });
+        mocks.current.mockImplementation(async id => ({
+            session: { id, revision: 1 }, access: { mode: "responsible" },
+            instructors: [], classes: sessions.find(s => s.id === id)?.classes ?? [],
+        }));
         mocks.deriveKey.mockResolvedValue("key");
         mocks.register.mockResolvedValue({ enrolments: [{ match_key: "key", enrolment_id: "new" }] });
         mocks.syncHashes.mockResolvedValue({ revisions: { "class-102": "2" } });
@@ -322,6 +338,123 @@ describe("private CSV imports", () => {
         expect(mocks.workspace.putRoster).toHaveBeenCalledWith("102", expect.objectContaining({
             students: [expect.objectContaining({ name: "Second" })], printRevisions: { "class-102": "2" },
         }));
+    });
+
+    it("uses class keys for a linked instructor even when the account also supervises", async () => {
+        const own = sessions[1].classes[0];
+        const other = { ...own, id: "class-999", code: "999" };
+        const session = { ...sessions[1], program_id: "00000000-0000-0000-0000-000000005001", revision: 4 };
+        mocks.match.mockResolvedValue({ sessions: [] });
+        mocks.mine.mockResolvedValue({ sessions: [session], centres: [] });
+        mocks.current.mockResolvedValue({
+            session, access: { mode: "linked" }, classes: [own, other], instructors: [],
+        });
+        mocks.assigned.mockResolvedValue({ classes: [{ ...own, session_id: session.id }] });
+        mocks.matchKeys.mockResolvedValue({ enrolments: [{ match_key: "key", enrolment_id: "known" }] });
+        start(csv + "\n999,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Unassigned", false);
+        fireEvent.click(await screen.findByText(/^import /));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/instructor/my-classes?session=102"));
+        expect(mocks.registerWorkspaceClass).toHaveBeenCalledWith("102", "class-102");
+        expect(mocks.workspace.putRoster).toHaveBeenCalledWith("class-102", expect.objectContaining({
+            sessionId: "102", students: [expect.objectContaining({ name: "Second", enrolment_id: "known" })],
+        }));
+        expect(mocks.matchKeys).toHaveBeenCalledExactlyOnceWith("class-102", ["key"]);
+        expect(mocks.deriveKey).toHaveBeenCalledOnce();
+        for (const write of [mocks.create, mocks.replaceInstructors, mocks.replaceClasses, mocks.register, mocks.replace, mocks.syncHashes]) {
+            expect(write).not.toHaveBeenCalled();
+        }
+    });
+
+    const newCsv = [
+        "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility",
+        "101,Level 1,Sa,09:00 - 09:30,2026-09-05 to 2026-09-26,1,First,Pool",
+        "102,Level 2,Sa,09:00 - 09:30,2026-09-05 to 2026-09-26,1,Second,Pool",
+        "103,Level 3,Sa,09:30 - 10:00,2026-09-05 to 2026-09-26,1,Third,Pool",
+    ].join("\n");
+    it("creates a session with minimal blank slots, checks revisions and opens setup", async () => {
+        mocks.match.mockResolvedValue({ sessions: [] });
+        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
+        mocks.create.mockResolvedValue({ session: { id: "created", revision: 1 } });
+        mocks.replaceInstructors.mockResolvedValue({
+            instructors: ["a", "b"].map(id => ({ id, display_name: "", account_id: null })), revision: 2,
+        });
+        mocks.replaceClasses.mockImplementation(async (_id, rows) => ({
+            classes: rows.map((row: { code: string }) => ({ ...row, id: row.code })), revision: 3,
+        }));
+        start(newCsv, false);
+        fireEvent.click(await screen.findByText(/^import /));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
+        expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            centre_id: "c", weekday: 6, start_date: "2026-09-05", end_date: "2026-09-26",
+            start_time: "09:00", end_time: "10:00",
+        }));
+        expect(mocks.createSession).not.toHaveBeenCalled();
+        expect(mocks.replaceInstructors).toHaveBeenCalledWith("created", [
+            { display_name: "", position: 0 }, { display_name: "", position: 1 },
+        ], 1);
+        expect(mocks.replaceClasses).toHaveBeenCalledWith("created", [
+            expect.objectContaining({ code: "101", session_instructor_id: "a" }),
+            expect.objectContaining({ code: "102", session_instructor_id: "b" }),
+            expect.objectContaining({ code: "103", session_instructor_id: "a" }),
+        ], 2);
+        expect(mocks.replace).toHaveBeenCalledTimes(3);
+    });
+
+    it("extends the same session for a new lesson and preserves names, links and blank slots", async () => {
+        const session = { ...sessions[0], revision: 7 };
+        const instructors = [
+            { id: "i", display_name: "Coach A", position: 0, account_id: "account" },
+            { id: "free", display_name: "", position: 1, account_id: null },
+        ];
+        mocks.match.mockResolvedValue({ sessions: [session] });
+        mocks.current.mockResolvedValue({ session, access: { mode: "responsible" }, instructors, classes: session.classes });
+        mocks.update.mockResolvedValue({ session: { ...session, revision: 8 } });
+        mocks.replaceClasses.mockImplementation(async (_id, rows) => ({
+            classes: rows.map((row: { code: string }) => ({ ...row, id: row.code })), revision: 9,
+        }));
+        start(newCsv, false);
+        fireEvent.click(await screen.findByText(/^import /));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
+        expect(mocks.create).not.toHaveBeenCalled();
+        expect(mocks.update).toHaveBeenCalledWith("101", { start_time: "09:00", end_time: "10:00", expected_revision: 7 });
+        expect(mocks.replaceClasses).toHaveBeenCalledWith("101", [
+            expect.objectContaining({ code: "101", session_instructor_id: "i", level: "Level 1" }),
+            expect.objectContaining({ code: "102", session_instructor_id: "free" }),
+            expect.objectContaining({ code: "103", session_instructor_id: "free" }),
+        ], 8);
+        expect(mocks.replaceInstructors).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])("requires confirmation before removing absent classes (accept = %s)", async accept => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(accept);
+        const retained = { ...sessions[1].classes[0], code: "00102", pool_id: "pool", session_instructor_id: "linked" };
+        mocks.current.mockResolvedValue({
+            session: { id: "102", revision: 3 }, access: { mode: "responsible" },
+            instructors: [], classes: [retained, ...sessions[0].classes],
+        });
+        mocks.replaceClasses.mockResolvedValue({ classes: [retained], revision: 4 });
+        start();
+        await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining("101")));
+        if (accept) {
+            await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+            expect(mocks.replaceClasses).toHaveBeenCalledWith("102", [
+                expect.objectContaining({ code: "00102", pool_id: "pool", session_instructor_id: "linked" }),
+            ], 3);
+            expect(mocks.replaceInstructors).not.toHaveBeenCalled();
+        } else {
+            expect(await screen.findByText(/import cancelled/i)).toBeInTheDocument();
+            expect(mocks.replaceClasses).not.toHaveBeenCalled();
+            expect(mocks.register).not.toHaveBeenCalled();
+            expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
+        }
+    });
+
+    it("stops a stale selection before changing the roster", async () => {
+        mocks.match.mockResolvedValue({ sessions: [{ ...sessions[1], revision: 0 }] });
+        start();
+        expect(await screen.findByText(/session changed/i)).toBeInTheDocument();
+        expect(mocks.register).not.toHaveBeenCalled();
+        expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
     });
 
     it("rejects a targeted tie without writing or creating a session", async () => {

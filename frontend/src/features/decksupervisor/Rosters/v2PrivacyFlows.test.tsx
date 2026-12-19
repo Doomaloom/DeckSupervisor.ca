@@ -116,7 +116,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         vi.mocked(customRostersV2Api.list).mockResolvedValue({ groups: [] });
         vi.mocked(printUpdatesV2Api.syncHashes).mockResolvedValue(undefined);
         vi.mocked(sessionsApi.current).mockResolvedValue({
-            session: { id: SESSION_ID },
+            session: { id: SESSION_ID, weekday: 6, revision: 1 },
+            access: { mode: "responsible" },
             classes: [{ id: CLASS_ID, code: "101", level: "Swimmer 1", start_time: "09:00", end_time: "09:30", session_instructor_id: "i1" }],
             instructors: [{ id: "i1", display_name: "Coach Alex" }],
         } as never);

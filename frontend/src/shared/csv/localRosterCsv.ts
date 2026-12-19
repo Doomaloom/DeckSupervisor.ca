@@ -857,6 +857,10 @@ export function matchLocalCsvToSessions(
         const candSeason = candidate.sessionSeason.trim().toLowerCase();
         const candLoc = candidate.location.trim().toLowerCase();
 
+        const codes = new Set(candidate.courseCodes.map(normalizeEventId));
+        const sharesClass = (session: MatchedSessionSummary) => session.classes?.some(cls =>
+            cls.active !== false && codes.has(normalizeEventId(cls.code)),
+        );
         const matches = serverSessions.filter((session) => {
             if (session.archived_at) return false;
             if (candidate.startDate && session.end_date && candidate.startDate > session.end_date) return false;
@@ -899,16 +903,18 @@ export function matchLocalCsvToSessions(
                     candidate.sessionStartTime24 < sStart ||
                     candidate.sessionEndTime24 > sEnd
                 ) {
-                    return false;
+                    // A later export can add a class at either end. Require
+                    // exact dates and a continuing class before extending.
+                    return Boolean(candidate.startDate && candidate.endDate &&
+                        candidate.startDate === session.start_date && candidate.endDate === session.end_date &&
+                        candidate.sessionStartTime24 < sEnd && candidate.sessionEndTime24 > sStart &&
+                        sharesClass(session));
                 }
             }
             return true;
         });
 
-        const codes = new Set(candidate.courseCodes.map(normalizeEventId));
-        const matchingCodes = matches.filter(session => session.classes?.some(cls =>
-            cls.active !== false && codes.has(normalizeEventId(cls.code)),
-        ));
+        const matchingCodes = matches.filter(sharesClass);
         const compatible = matchingCodes.length
             ? matchingCodes
             : matches.filter(session => !codes.size || !session.classes?.length);

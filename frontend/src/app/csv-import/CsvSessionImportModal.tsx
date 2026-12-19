@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from "react";
+import type { SwimmingCentre } from "../../lib/serverApi";
+import { resolveCentre } from "../../shared/csv/sessionImport";
 import type { CsvSessionCandidate } from "../../types/app";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 
@@ -9,7 +12,8 @@ type CsvSessionImportModalProps = {
     fileName: string;
     candidates: CsvSessionCandidate[];
     onClose: () => void;
-    onSelectCandidate: (candidate: CsvSessionCandidate) => void;
+    centres?: SwimmingCentre[];
+    onSelectCandidate: (candidate: CsvSessionCandidate, centreId?: string) => void;
     /** Replaces the title when the import goes straight into one session. */
     heading?: string;
 };
@@ -38,131 +42,95 @@ function CsvSessionImportModal({
     onClose,
     onSelectCandidate,
     heading,
+    centres,
 }: CsvSessionImportModalProps) {
-    if (!open) {
-        return null;
-    }
+    const [selected, setSelected] = useState<Record<string, string>>({});
+    const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        const node = dialog.current;
+        if (!open || !node) return;
+        if (node.showModal) node.showModal();
+        else node.open = true;
+        return () => node.close?.();
+    }, [open]);
+    useEffect(() => {
+        if (processing || error) dialog.current?.scrollTo?.(0, 0);
+    }, [processing, error]);
+    if (!open) return null;
 
     return (
-        <div
+        <dialog
+            ref={dialog}
+            aria-labelledby="csv-import-heading"
+            onCancel={event => {
+                event.preventDefault();
+                if (!processing) onClose();
+            }}
             id="csv-session-import-modal"
             data-component="csv-session-import-modal"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+            className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto overscroll-contain rounded-card border border-secondary/20 bg-accent text-secondary shadow-2xl backdrop:bg-black/40"
         >
-            <div
-                data-component="csv-session-import-modal-panel"
-                className="flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-card border border-secondary/20 bg-accent p-6 text-secondary shadow-2xl max-md:max-h-[calc(100dvh-2rem)]"
-            >
+            <div data-component="csv-session-import-modal-panel" className="space-y-4 p-4 [overflow-wrap:anywhere] sm:p-6">
                 <div className="flex items-start justify-between gap-4">
-                    <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary/70">
-                            CSV Session Import
-                        </p>
-                        <h2 className="mt-2 text-xl font-semibold">
+                    <div className="min-w-0">
+                        <h2 id="csv-import-heading" className="text-xl font-semibold">
                             {heading ?? "Choose a session from the uploaded CSV"}
                         </h2>
-                        {fileName
-                            ? (
-                                <p className="mt-2 text-sm text-secondary/80">
-                                    {fileName}
-                                </p>
-                            )
-                            : null}
+                        {fileName && <p className="mt-2 text-sm text-secondary/80">{fileName}</p>}
                     </div>
-                    <button
-                        type="button"
-                        className="rounded-full border border-secondary/20 px-3 py-1 text-sm font-semibold transition hover:bg-bg max-md:min-h-11 max-md:px-4"
-                        onClick={onClose}
-                        disabled={loading || processing}
-                    >
+                    <button type="button" onClick={onClose} disabled={processing}
+                        className="min-h-11 shrink-0 rounded border border-secondary/20 px-3 text-sm font-semibold hover:bg-bg">
                         Close
                     </button>
                 </div>
-
-                {loading
-                    ? (
-                        <p className="mt-6 text-sm font-semibold text-secondary/80">
-                            Inspecting CSV sessions...
-                        </p>
-                    )
-                    : null}
-
-                {!loading && error
-                    ? (
-                        <div className="mt-6 rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-semibold text-danger">
-                            {error}
+                {loading && <p role="status">Inspecting CSV sessions…</p>}
+                {processing && <p role="status">Importing the roster…</p>}
+                {!loading && error && (
+                    <div role="alert" className="rounded-card border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-semibold text-danger">
+                        {error}
+                    </div>
+                )}
+                {!loading && candidates.map(candidate => {
+                    const choose = centres && !candidate.matchedSession && !resolveCentre(candidate, centres);
+                    const choice = selected[candidate.sessionKey];
+                    return (
+                        <div key={candidate.sessionKey} className="space-y-2 rounded-card border border-secondary/20 bg-bg p-4">
+                            <h3 className="font-semibold">{getCandidateLabel(candidate)}</h3>
+                            <p className="text-sm text-secondary/80">
+                                {candidate.classCount} {candidate.classCount === 1 ? "class" : "classes"} ·{" "}
+                                {candidate.studentCount} {candidate.studentCount === 1 ? "swimmer" : "swimmers"}
+                            </p>
+                            {candidate.rawLocations.length > 1 && (
+                                <p className="text-sm text-secondary/70">Includes: {candidate.rawLocations.join(", ")}</p>
+                            )}
+                            {candidate.matchedSession && (
+                                <p className="text-sm">Existing session · {candidate.matchedSession.label}</p>
+                            )}
+                            {choose && (
+                                <label className="block text-sm font-semibold">
+                                    Centre for {candidate.location || "this session"}
+                                    <select className="mt-1 block min-h-11 w-full rounded border border-secondary/30 bg-accent px-2 text-base"
+                                        disabled={processing} value={choice ?? ""}
+                                        onChange={event => setSelected({ ...selected, [candidate.sessionKey]: event.target.value })}>
+                                        <option value="">Choose a centre</option>
+                                        {centres.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                    </select>
+                                </label>
+                            )}
+                            <button
+                                type="button"
+                                aria-label={(candidate.matchedSession ? "Load existing session " : "Create new session ") + getCandidateLabel(candidate)}
+                                className="min-h-11 w-full rounded bg-primary px-4 py-2 font-semibold text-accent disabled:opacity-60 sm:w-auto"
+                                onClick={() => onSelectCandidate(candidate, choice)}
+                                disabled={processing || (choose && !choice)}
+                            >
+                                {candidate.matchedSession ? "Load existing session" : "Create new session"}
+                            </button>
                         </div>
-                    )
-                    : null}
-
-                {!loading && candidates.length > 0
-                    ? (
-                        <div className="mt-6 min-h-0 flex-1 overflow-y-auto pr-1">
-                            <div className="grid gap-4">
-                                {candidates.map((candidate) => (
-                                    <button
-                                        key={candidate.sessionKey}
-                                        type="button"
-                                        className="flex flex-col gap-2 rounded-card border border-secondary/20 bg-bg px-5 py-4 text-left transition hover:-translate-y-0.5 hover:border-secondary"
-                                        onClick={() =>
-                                            onSelectCandidate(candidate)}
-                                        disabled={processing}
-                                    >
-                                        <div className="flex flex-wrap items-center justify-between gap-3">
-                                            <h3 className="text-base font-semibold">
-                                                {getCandidateLabel(candidate)}
-                                            </h3>
-                                            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-secondary/70">
-                                                {candidate.matchedSession
-                                                    ? "Load Existing Session"
-                                                    : "Create New Session"}
-                                            </span>
-                                        </div>
-                                        <p className="text-sm text-secondary/80">
-                                            {candidate.classCount} classes •
-                                            {" "}
-                                            {candidate.studentCount} students
-                                        </p>
-                                        {candidate.rawLocations.length > 1
-                                            ? (
-                                                <p className="text-sm text-secondary/70">
-                                                    Includes:{" "}
-                                                    {candidate.rawLocations
-                                                        .join(", ")}
-                                                </p>
-                                            )
-                                            : null}
-                                        {candidate.matchedSession
-                                            ? (
-                                                <p className="text-sm font-semibold text-secondary">
-                                                    Existing:{" "}
-                                                    {candidate.matchedSession
-                                                        .label}
-                                                </p>
-                                            )
-                                            : (
-                                                <p className="text-sm text-secondary/70">
-                                                    No existing session matched.
-                                                    Selecting this will create
-                                                    one from the CSV.
-                                                </p>
-                                            )}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )
-                    : null}
-
-                {processing
-                    ? (
-                        <p className="mt-6 text-sm font-semibold text-secondary/80">
-                            {heading ? "Importing the roster..." : "Importing selected session..."}
-                        </p>
-                    )
-                    : null}
+                    );
+                })}
             </div>
-        </div>
+        </dialog>
     );
 }
 

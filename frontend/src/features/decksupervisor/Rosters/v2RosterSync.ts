@@ -8,7 +8,7 @@ import {
     type PrintBaselineClassV2,
     sanitizePrintClassDetails,
 } from "../../../lib/serverApi";
-import type { PrivateWorkspaceContextValue } from "../../../app/providers/PrivateWorkspaceContext";
+import { registerWorkspaceClass, type PrivateWorkspaceContextValue } from "../../../app/providers/PrivateWorkspaceContext";
 import type { RecordHandle } from "../../../platform/private-workspace";
 import {
     computeClassRosterHash,
@@ -52,6 +52,9 @@ export async function registerRostersInWorkspace(params: {
     serverClasses: V2ServerClassMeta[];
     workspace: Pick<PrivateWorkspaceContextValue, "putRoster" | "isLocked">;
     syncPrintHashes?: boolean;
+    instructorOnly?: boolean;
+    beforeSave?: () => Promise<void>;
+    requireConfirmed?: boolean;
     shouldContinue?: () => boolean;
 }): Promise<{
     students: V2RosterStudent[];
@@ -63,7 +66,8 @@ export async function registerRostersInWorkspace(params: {
         rosters,
         serverClasses,
         workspace,
-        syncPrintHashes = true,
+        instructorOnly = false,
+        syncPrintHashes = !instructorOnly,
         shouldContinue = () => true,
     } = params;
 
@@ -76,6 +80,9 @@ export async function registerRostersInWorkspace(params: {
         if (norm) classByCode.set(norm, cls);
     }
 
+    if (instructorOnly && (syncPrintHashes || rosters.some(r => !classByCode.has(normalizeEventId(r.code))))) {
+        throw new Error("Check the classes assigned to you before importing.");
+    }
     const students: V2RosterStudent[] = [];
     const reviewItems: EnrolmentReviewBannerItem[] = [];
     const baselineClasses: PrintBaselineClassV2[] = [];
@@ -84,7 +91,8 @@ export async function registerRostersInWorkspace(params: {
     for (const roster of rosters) {
         const normCode = normalizeEventId(roster.code);
         const serverClass = classByCode.get(normCode);
-        const resultRoster = serverClass ? await resultRosterApi.get(serverClass.id) : null;
+        assertCurrent();
+        const resultRoster = serverClass && !instructorOnly ? await resultRosterApi.get(serverClass.id) : null;
         const keyedStudents = await Promise.all(
             roster.students.map(async (student, index) => {
                 const matchKey = await deriveStudentMatchKey({
@@ -109,7 +117,9 @@ export async function registerRostersInWorkspace(params: {
             for (let i = 0; i < keys.length; i += MAX_ENROLMENT_BATCH) {
                 const chunk = keys.slice(i, i + MAX_ENROLMENT_BATCH);
                 assertCurrent();
-                const registered = await enrolmentsApi.register(serverClass.id, chunk);
+                const registered = instructorOnly
+                    ? await enrolmentsApi.match(serverClass.id, chunk)
+                    : await enrolmentsApi.register(serverClass.id, chunk);
                 for (const row of registered.enrolments ?? []) {
                     if (row.enrolment_id) {
                         enrolmentByKey.set(row.match_key, row.enrolment_id);
@@ -186,6 +196,9 @@ export async function registerRostersInWorkspace(params: {
         }
     }
 
+    if (params.requireConfirmed && !instructorOnly && confirmed.length !== rosters.length) {
+        throw new Error("Some booked swimmers need identity review before their results roster can be updated.");
+    }
     for (const roster of confirmed) {
         assertCurrent();
         await resultRosterApi.replace(roster.classId, roster.revision, roster.enrolmentIds);
@@ -200,7 +213,21 @@ export async function registerRostersInWorkspace(params: {
 
     assertCurrent();
     let handle: RecordHandle | null = null;
-    if (!workspace.isLocked) {
+    await params.beforeSave?.();
+    assertCurrent();
+    if (instructorOnly) {
+        for (const roster of rosters) {
+            assertCurrent();
+            const id = classByCode.get(normalizeEventId(roster.code))!.id;
+            registerWorkspaceClass(sessionId, id);
+            handle = await workspace.putRoster(id, {
+                sessionId,
+                updatedAt: Date.now(),
+                students: students.filter(student => student.class_id === id),
+                reviewItems: reviewItems.filter(review => review.classId === id),
+            } satisfies V2StoredRosterPayload);
+        }
+    } else if (params.beforeSave || !workspace.isLocked) {
         handle = await workspace.putRoster(sessionId, {
             sessionId,
             updatedAt: Date.now(),

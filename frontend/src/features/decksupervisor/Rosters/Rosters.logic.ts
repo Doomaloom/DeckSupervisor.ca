@@ -71,6 +71,7 @@ import { useAuth } from "../../../app/providers/AuthContext";
 
 import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
+import { prepareSessionImport } from "../../../shared/csv/sessionImport";
 import { fetchCsvAnalyze, sessionMatchApi, workspaceKeysApi, rosterEditsV2Api } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
@@ -575,9 +576,7 @@ export function useRostersLogic() {
                     if (!scopeIsCurrent(epoch)) return;
                     if (!window.confirm(`Import the matched roster for ${group[0].matchedSession?.label ?? "this session"}?`)) continue;
                     const metadata = matched.sessions.find((item) => item.id === id);
-                    const classCodes = new Set((metadata?.classes ?? []).filter((cls) => cls.active !== false).map((cls) => normalizeEventId(cls.code)).filter(Boolean));
-                    const rosters = group.flatMap((candidate) => parsed.rostersByCandidateKey[candidate.sessionKey] ?? [])
-                        .filter((roster) => classCodes.has(normalizeEventId(roster.code)));
+                    const rosters = group.flatMap((candidate) => parsed.rostersByCandidateKey[candidate.sessionKey] ?? []);
                     if (!rosters.length) { failed += 1; continue; }
                     validateRosterReplacement(rosters);
                     selected.push({ id, rosters, metadata });
@@ -588,7 +587,14 @@ export function useRostersLogic() {
                         // Confirm full session authority before registration or persistence.
                         await workspaceKeysApi.issue({ kind: "roster", session_id: id });
                         if (!scopeIsCurrent(epoch)) return;
-                        const registration = await registerRostersInWorkspace({ sessionId: id, rosters, serverClasses: (metadata?.classes ?? []).filter((cls) => cls.active !== false), workspace, shouldContinue: () => scopeIsCurrent(epoch) });
+                        const prepared = await prepareSessionImport(id, rosters, () => scopeIsCurrent(epoch), {
+                            supervisorOnly: true, expectedRevision: metadata?.revision,
+                            canSupervise: auth?.workflowCapabilities?.supervisor,
+                        });
+                        const registration = await registerRostersInWorkspace({
+                            sessionId: id, rosters, serverClasses: prepared.serverClasses, workspace,
+                            shouldContinue: () => { prepared.check(); return true; },
+                        });
                         if (!scopeIsCurrent(epoch)) return;
                         accepted.push(...rosters);
                         reviews.push(...registration.reviewItems);
@@ -673,17 +679,23 @@ export function useRostersLogic() {
                 fallbackDay: selectedDay ?? undefined,
             });
             const classCodes = new Set(serverClasses.map((cls) => normalizeEventId(cls.code)).filter(Boolean));
-            const matchingRosters = parsed.rosters.filter((roster) => classCodes.has(normalizeEventId(roster.code)));
-            if (!matchingRosters.length) {
+            const blocks = parsed.candidates.filter(c => c.courseCodes.some(code => classCodes.has(normalizeEventId(code))));
+            if (blocks.length > 1) throw new Error("Multiple CSV blocks match this session. Upload a single block.");
+            if (!blocks.length) {
                 showAppNotice("No classes in this file match the current session.", "error");
                 return;
             }
+            const prepared = await prepareSessionImport(
+                sessionId, parsed.rostersByCandidateKey[blocks[0].sessionKey], () => scopeIsCurrent(epoch),
+                { canSupervise: auth?.workflowCapabilities?.supervisor, canTeach: auth?.workflowCapabilities?.instructor, candidate: blocks[0] },
+            );
             const reg = await registerRostersInWorkspace({
                 sessionId,
-                rosters: matchingRosters,
-                serverClasses,
+                rosters: prepared.rosters,
+                serverClasses: prepared.serverClasses,
+                instructorOnly: !prepared.supervisor,
                 workspace,
-                shouldContinue: () => scopeIsCurrent(epoch),
+                shouldContinue: () => { prepared.check(); return true; },
             });
             if (!scopeIsCurrent(epoch)) return;
             setStudents(reg.students);

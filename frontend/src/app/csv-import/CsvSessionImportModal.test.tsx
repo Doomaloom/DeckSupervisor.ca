@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "../../test/render";
 import { customRender } from "../../test/render";
@@ -5,6 +6,7 @@ import CsvSessionImportModal from "./CsvSessionImportModal";
 
 describe("CsvSessionImportModal", () => {
     it("shows combined raw locations for grouped matches", () => {
+        const select = vi.fn();
         customRender(
             <CsvSessionImportModal
                 open
@@ -33,11 +35,17 @@ describe("CsvSessionImportModal", () => {
                     },
                 ]}
                 onClose={vi.fn()}
-                onSelectCandidate={vi.fn()}
+                onSelectCandidate={select}
+                centres={[{ id: "one", name: "North" }, { id: "two", name: "South" }]}
             />,
         );
 
         expect(screen.getByText("Includes: Big Pool, Small Pool"))
             .toBeInTheDocument();
+        const button = screen.getByRole("button", { name: /Create new session/ });
+        expect(button).toBeDisabled();
+        fireEvent.change(screen.getByRole("combobox"), { target: { value: "two" } });
+        fireEvent.click(button);
+        expect(select).toHaveBeenCalledWith(expect.objectContaining({ sessionKey: "session-1" }), "two");
     });
 });
