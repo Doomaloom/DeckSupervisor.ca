@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../app/providers/AuthContext";
 import { getSetupProgress, updateSetupProgress, type SetupProgress } from "../../../lib/api/sessions/setup";
 import { sessionsApi, schematicsV2Api } from "../../../lib/serverApi";
-import { formatSessionTermLabel, formatSessionTimeRange } from "../../../shared/session/sessionLabels";
-import { getWeekdayLabel, isConflictError } from "../session-management/utils/swimmingSessions";
+import EditGuard, { canLeave } from "../Schematic/EditGuard";
+import { isConflictError } from "../session-management/utils/swimmingSessions";
 import PrintPage from "../Print/Print.component";
 import SwimmingSchematic, { unwrapSchematicRecord } from "../Schematic/SwimmingSchematic";
 import { useSelectedSession } from "../Schematic/useSelectedSession";
@@ -91,18 +91,9 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
     if (!guided && params.get("open") === "1") {
         return <Navigate replace to={status.complete ? "/session" : "/setup"} />;
     }
-    const { session } = state.detail;
-    const label = [
-        session.centre_name, getWeekdayLabel(session.weekday),
-        formatSessionTermLabel(session.season, session.year, session.start_date),
-        formatSessionTimeRange(session.start_time, session.end_time),
-    ].filter(Boolean).join(" · ");
     return (
-        <div className="mx-auto grid w-full min-w-0 max-w-6xl grid-cols-1 gap-5 text-text">
-            <header className={actions}>
-                <p className="mr-auto text-sm font-medium">{label}</p>
-                {guided ? <ManualLinks /> : <Link className={link} to="/">Switch session on Home</Link>}
-            </header>
+        <div className="mx-auto grid w-full min-w-0 max-w-6xl auto-rows-min grid-cols-1 content-start gap-5 text-text">
+            {guided && <ManualLinks />}
             {guided ? <Wizard initial={state} reload={reload} /> : (
                 <>
                     <h1 className="text-3xl font-semibold">Session overview</h1>
@@ -131,7 +122,7 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
 
 function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }) {
     const { user, capabilities, workflowCapabilities } = useAuth();
-    const navigate = useNavigate();
+    const [printing, setPrinting] = useState(false);
     const [state, setState] = useState(initial);
     const { detail, record } = state;
     const { id, revision } = detail.session;
@@ -149,7 +140,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
     }, []);
 
     async function select(next: Step) {
-        if (busy || next === step) return;
+        if (next === step || !canLeave({ dirty, saving: busy })) return;
         setBusy(true);
         setError("");
         setSavedDraft(false);
@@ -182,6 +173,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             const result = await sessionsApi.replaceInstructors(id, roster, revision);
             if (!alive.current) return;
             saved = true;
+            setDirty(false);
             const next = { ...state, detail: {
                 ...detail, instructors: result.instructors,
                 session: { ...detail.session, revision: result.revision ?? revision + 1 },
@@ -194,7 +186,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             if (!alive.current) return;
             setState({ ...next, progress });
             if (draft) setSavedDraft(true);
-            else if (complete) navigate("/print");
+            else if (checklist({ ...next, progress }).complete) setPrinting(true);
             else setStep("schematic");
         } catch (err) {
             setError(saved ? "Instructors saved. Could not save your place. Reload to continue." :
@@ -215,7 +207,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             if (latest.session.revision !== revision) throw new Error("Session changed");
             const progress = await updateSetupProgress(id, { step: null, acceptedRevision: record.revision, expectedSessionRevision: revision });
             if (progress.acceptedRevision !== record.revision) throw new Error("Layout changed");
-            if (alive.current) navigate("/print");
+            if (alive.current) setPrinting(true);
         } catch {
             setError("Could not confirm these gaps. Reload and review the latest assignments.");
         } finally {
@@ -224,17 +216,19 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
     }
 
     if (!capabilities || !user) return null;
+    if (printing) return <Navigate to="/print" />;
     return (
         <>
+            <EditGuard dirty={dirty} saving={busy} />
             <TaskList step={step} staffed={status.staffed} complete={status.complete} busy={busy} select={select} />
             <div>
                 <p className="text-sm font-semibold">Task {step === "instructors" ? 1 : 2} of 2</p>
                 <h1 className="mt-1 text-3xl font-semibold">{titles[step]}</h1>
             </div>
-            {error && <p role="alert">{error} <button onClick={reload} className={link}>Reload</button></p>}
+            {error && <p role="alert">{error} <button onClick={() => { if (canLeave({ dirty, saving: busy })) reload(); }} className={link}>Reload</button></p>}
             {savedDraft && <p role="status">Progress saved. You can continue here next time.</p>}
             {step === "instructors" ?
-                <InstructorForm key={revision} instructors={status.instructors} onEdit={() => setSavedDraft(false)} busy={busy} onSave={saveInstructors} /> : (
+                <InstructorForm key={revision} instructors={status.instructors} onEdit={changed => { setSavedDraft(false); setDirty(changed); }} busy={busy} onSave={saveInstructors} /> : (
                     <>
                         {!status.count && <p>No classes yet. <Link className={link} to="/">Upload CSV on Home</Link></p>}
                         {status.warning && (
@@ -247,13 +241,13 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
                         )}
                         <SwimmingSchematic sessionId={id} userId={user.id} capabilities={capabilities}
                             workflowCapabilities={workflowCapabilities}
-                            initial={state} onReload={reload}
+                            initial={state} onReload={reload} taskBusy={busy}
                             onDirty={setDirty} onSaving={setBusy}
                             onSaved={(detail, record) => {
                                 const next = { detail, record, progress: state.progress };
                                 setState(next);
                                 setError("");
-                                if (checklist(next).complete) navigate("/print");
+                                if (checklist(next).complete) setPrinting(true);
                             }}
                         />
                     </>

@@ -322,3 +322,30 @@ func TestSessionSetupProgress(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveSchematicSchedule(t *testing.T) {
+	r := mountSchematicsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		var args struct {
+			Session         string           `json:"p_session"`
+			Classes         []map[string]any `json:"p_classes"`
+			Revision        int              `json:"p_expected_revision"`
+			SessionRevision int              `json:"p_expected_session_revision"`
+		}
+		if r.URL.Path != "/rest/v1/rpc/save_schematic_schedule" || r.Header.Get("Authorization") != "Bearer tok" || json.NewDecoder(r.Body).Decode(&args) != nil || args.Session != httpSessionID || args.Revision != 3 || args.SessionRevision != 7 || len(args.Classes) != 1 || args.Classes[0]["session_instructor_id"] != httpAuthorID {
+			t.Errorf("unexpected schedule save %s %+v", r.URL.Path, args)
+		}
+		io.WriteString(w, `{"revision":4,"session_revision":8,"data":{},"classes":[{"code":"001","active":true}]}`)
+	})
+	path := "/api/schematics/" + httpSessionID
+	const base = `{"data":{},"expected_revision":3`
+	classes := `,"classes":[{"code":"001","level":"Swimmer 1","session_instructor_id":"` + httpAuthorID + `","start_time":"10:00","end_time":"10:30"}]`
+	const revision = `,"expected_session_revision":7`
+	for _, suffix := range []string{classes, revision, revision + `,"classes":[]`} {
+		if w := doRostersReq(r, "PUT", path, base+suffix+"}", true); w.Code != 400 {
+			t.Errorf("incomplete input status %d", w.Code)
+		}
+	}
+	if w := doRostersReq(r, "PUT", path, base+classes+revision+"}", true); w.Code != 200 || !strings.Contains(w.Body.String(), `"session_revision":8`) || !strings.Contains(w.Body.String(), `"code":"001"`) {
+		t.Fatalf("save %d %s", w.Code, w.Body.String())
+	}
+}

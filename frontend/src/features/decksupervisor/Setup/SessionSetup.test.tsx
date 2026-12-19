@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider, MemoryRouter, Routes, Route } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GuidedSetup, SessionOverview, SessionPrint } from "./SessionSetup";
 import type { PrintProps } from "../Print/Library";
 
@@ -54,7 +54,19 @@ function start(path = "/session?open=1", sidebar = false) {
     </MemoryRouter>);
 }
 
+function startDataRouter() {
+    const router = createMemoryRouter([
+        { path: "/setup", element: <GuidedSetup /> },
+        { path: "/rosters", element: <p>Roster page</p> },
+        { path: "/print", element: <p>Print page</p> },
+        { path: "/", element: <p>Home page</p> },
+    ], { initialEntries: ["/", "/setup"] });
+    render(<RouterProvider router={router} />);
+    return router;
+}
+
 describe("session setup", () => {
+    afterEach(() => vi.restoreAllMocks());
     beforeEach(() => {
         vi.resetAllMocks();
         api.current.mockResolvedValue(session);
@@ -137,23 +149,106 @@ describe("session setup", () => {
         expect(api.patch).not.toHaveBeenCalled();
     });
 
-    it("reports partial saves and preserves unchanged classes, codes, times and pool", async () => {
+    it("rejects both writes on conflict and preserves unchanged classes, codes, times and pool", async () => {
         const other = { ...lesson, id: "44444444-4444-4444-8444-444444444444", code: "002",
             start_time: "16:30", end_time: "17:00", session_instructor_id: second };
         api.current.mockResolvedValue({ ...session, classes: [lesson, other] });
-        api.replaceClasses.mockRejectedValue({ status: 409 });
+        api.save.mockRejectedValue({ status: 409 });
         start("/setup?session=wrong");
         await screen.findByText("001");
         fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: second } });
         await screen.findByText(/001 → Morgan/);
         fireEvent.click(screen.getByText("Save Schedule"));
-        await screen.findByText(/teaching assignments could not be confirmed/);
+        await screen.findByText(/No changes were saved/);
         const { id: _id, ...row } = lesson;
         const { id: _otherId, ...unchanged } = other;
-        expect(api.replaceClasses).toHaveBeenCalledWith("selected", [{ ...row, session_instructor_id: second }, unchanged], 11);
+        expect(api.save).toHaveBeenCalledWith("selected", {
+            data: expect.anything(), expected_revision: 0, expected_session_revision: 11,
+            classes: [{ ...row, session_instructor_id: second }, unchanged],
+        });
+        expect(api.replaceClasses).not.toHaveBeenCalled();
         expect(screen.queryByText("Print · pending")).toBeNull();
         expect(screen.getByText("Save Schedule")).toBeDisabled();
         expect(api.current).toHaveBeenCalledWith("selected");
+    });
+
+    it("guards instructor row edits, failed drafts, task changes and Back", async () => {
+        api.progress.mockResolvedValue({ ...progress, step: "instructors" });
+        api.replaceInstructors.mockRejectedValue(new Error("offline"));
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+        const router = startDataRouter();
+        fireEvent.click(await screen.findByText(/Add another instructor/));
+        const schematic = screen.getByRole("button", { name: /Build the schematic/ });
+        fireEvent.click(schematic);
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(api.patch).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText("Remove"));
+        const unload = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(unload);
+        expect(unload.defaultPrevented).toBe(false);
+        fireEvent.change(screen.getByDisplayValue("Morgan"), { target: { value: "Taylor" } });
+        fireEvent.click(screen.getByText("Save for later"));
+        await screen.findByText(/Could not save instructors/);
+        await act(async () => { await router.navigate(-1); });
+        expect(confirm).toHaveBeenCalledTimes(2);
+        expect(screen.getByDisplayValue("Taylor")).toBeVisible();
+        confirm.mockReturnValue(true);
+        fireEvent.click(schematic);
+        await screen.findByText("001");
+        expect(api.patch).toHaveBeenCalledWith("selected", { step: "schematic" });
+    });
+
+    it("guards dirty board links and blocks departure during atomic save, then opens print", async () => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+        let finish!: () => void;
+        api.save.mockImplementationOnce((_, body) => new Promise(resolve => {
+            finish = () => resolve({ data: body.data, revision: 1, session_revision: 12,
+                classes: [{ ...lesson, session_instructor_id: second }] });
+        }));
+        const router = startDataRouter();
+        await screen.findByText("001");
+        fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: second } });
+        await screen.findByText(/001 → Morgan/);
+        fireEvent.click(screen.getByText("Go to Rosters"));
+        expect(confirm).toHaveBeenCalledOnce();
+        fireEvent.click(screen.getByRole("button", { name: /Add instructors/ }));
+        expect(api.patch).not.toHaveBeenCalled();
+        expect(confirm).toHaveBeenCalledTimes(2);
+        fireEvent.click(screen.getByText("Save Schedule"));
+        fireEvent.click(screen.getByText("Go to Rosters"));
+        await act(async () => { await router.navigate(-1); });
+        expect(router.state.location.pathname).toBe("/setup");
+        expect(screen.getByRole("button", { name: /Add instructors/ })).toBeDisabled();
+        await act(async () => finish());
+        await screen.findByText("Print page");
+        expect(confirm).toHaveBeenCalledTimes(2);
+        expect(api.save).toHaveBeenCalledOnce();
+        expect(api.replaceClasses).not.toHaveBeenCalled();
+    });
+
+    it("clears the departure warning after saving an instructor draft", async () => {
+        api.progress.mockResolvedValue({ ...progress, step: "instructors" });
+        api.replaceInstructors.mockResolvedValue({ instructors: teachers, revision: 12 });
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+        startDataRouter();
+        fireEvent.change(await screen.findByDisplayValue("Morgan"), { target: { value: "Taylor" } });
+        const unload = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(unload);
+        expect(unload.defaultPrevented).toBe(true);
+        fireEvent.click(screen.getByText("Save for later"));
+        await screen.findByText(/Progress saved/);
+        fireEvent.click(screen.getByText("Go to Rosters"));
+        await screen.findByText("Roster page");
+        expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("allows an explicit discard on a route link", async () => {
+        vi.spyOn(window, "confirm").mockReturnValue(true);
+        startDataRouter();
+        fireEvent.click(await screen.findByRole("checkbox", { name: /Include cover/ }));
+        fireEvent.click(screen.getByText("Go to Rosters"));
+        await screen.findByText("Roster page");
+        expect(api.save).not.toHaveBeenCalled();
     });
 
     it("leaves printing pending when exiting the print centre", async () => {

@@ -73,4 +73,19 @@ select t_sched.seed_classes(:'csv_id',:'courses'::jsonb || jsonb_set(:'courses',
 select public.csv_lessons(:'csv_id',t_sched.rev(:'csv_id'));
 select t_support.check((select count(*)=3 from public.meetings m join public.classes c on m.class_id=c.id where c.session_id=:'csv_id' and c.code='L2'),'new class skips cancelled shift');
 select t_support.check((select final_lesson_end='2040-01-21 21:30Z'::timestamptz from public.session_public_fields where id=:'csv_id'),'last live lesson');
+
+select t_support.denies($$select public.save_schematic_schedule(t_res.sid(),'{}',2,'[]',t_sched.rev(t_res.sid())-1)$$,
+  '40001','stale teaching assignments roll back layout','stale');
+select t_support.check((select revision=2 from public.schematics where session_id=t_res.sid()),'failed assignment save leaves board unchanged');
+select jsonb_agg(jsonb_build_object('code',code,'level',level,'pool_id',pool_id,'start_time',start_time,'end_time',end_time,
+  'session_instructor_id',t_support.id('si_dana'))) as reassigned
+  from public.classes where session_id=t_res.sid() and active \gset
+select t_sched.rev(t_res.sid()) as reviewed \gset
+select public.save_schematic_schedule(t_res.sid(),'{}',2,:'reassigned',:reviewed) as result \gset
+select t_support.check((:'result'::jsonb->>'revision')::integer=3 and (:'result'::jsonb->>'session_revision')::integer=:reviewed+1
+  and jsonb_array_length(:'result'::jsonb->'classes')=3,'atomic save returns both revisions and updated classes');
+select t_res.act('7');
+select t_support.check(not app_private.me_can_open_class(t_res.cls(1)), 'former instructor no longer sees reassigned class');
+select t_res.act('8');
+select t_support.check(app_private.me_can_open_class(t_res.cls(1)), 'new instructor sees reassigned class');
 rollback;

@@ -1,3 +1,4 @@
+import type { SwimmingClass, SwimmingClassInput } from "../sessions/sessions";
 import { request, type RequestError } from "../../http/request";
 import { notifySessionDataWritten } from "../../sessionDataEvents";
 
@@ -67,9 +68,12 @@ export const schematicsV2Api = {
         ),
     save: (
         sessionId: string,
-        body: { data: SchematicLayoutV2; expected_revision: number },
+        body: { data: SchematicLayoutV2; expected_revision: number } & (
+            | { classes: SwimmingClassInput[]; expected_session_revision: number }
+            | { classes?: never; expected_session_revision?: never }
+        ),
     ) =>
-        request<SchematicRecordV2>(
+        request<SchematicRecordV2 & { classes?: SwimmingClass[]; session_revision?: number }>(
             `/api/schematics/${encodeURIComponent(sessionId)}`,
             {
                 method: "PUT",
@@ -77,6 +81,7 @@ export const schematicsV2Api = {
             },
         ).then((response) => {
             notifySessionDataWritten("schematic");
+            if (body.classes) notifySessionDataWritten("session");
             return response;
         }),
 };

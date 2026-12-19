@@ -1,3 +1,4 @@
+import EditGuard, { canLeave } from "./EditGuard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -56,6 +57,7 @@ type Props = {
     onSaved?: (detail: LoadedSchematicSession, record: SchematicRecordV2) => void;
     onDirty?: (dirty: boolean) => void;
     onSaving?: (saving: boolean) => void;
+    taskBusy?: boolean;
 
     userId: string;
     capabilities: AccountCapabilities;
@@ -90,7 +92,7 @@ function pageWidthForSchematic(columnCount: number) {
 export default function SwimmingSchematic({
     userId,
     capabilities,
-    sessionId, initial, onReload, onSaved, onDirty, onSaving,
+    sessionId, initial, onReload, onSaved, onDirty, onSaving, taskBusy,
 }: Props) {
     const [searchParams, setSearchParams] = useSearchParams();
     const storeSession = useSessionStoreView();
@@ -384,14 +386,14 @@ export default function SwimmingSchematic({
     }, [centres, detail]);
 
     const blockWhileSavingOrReadOnly = () => {
-        if (isReadOnly) return true;
+        if (isReadOnly || taskBusy) return true;
         if (!savingRef.current) return false;
         showAppNotice("Please wait for the schedule to finish saving.", "info");
         return true;
     };
 
     const handleSaveSchedule = async () => {
-        if (savingRef.current || !detail || isReadOnly) return;
+        if (taskBusy || savingRef.current || !detail || isReadOnly) return;
         const request = Symbol();
         savingRef.current = request;
         setIsSaving(true);
@@ -399,7 +401,7 @@ export default function SwimmingSchematic({
         setStatusMessage("");
         setConflictDetected(false);
 
-        let savedLayout = false;
+        const reassign = sessionId !== undefined && review.changes.length > 0;
         try {
             const nextLayout = buildSchematicLayoutV2({
                 columns,
@@ -409,11 +411,24 @@ export default function SwimmingSchematic({
                 spaces,
                 cover,
             });
-            const saved = await schematicsV2Api.save(detail.session.id, {
-                data: nextLayout,
-                expected_revision: revision,
-            });
+            const board = { data: nextLayout, expected_revision: revision };
+            const saved = await schematicsV2Api.save(detail.session.id, reassign
+                ? { ...board, classes: review.rows, expected_session_revision: detail.session.revision }
+                : board);
             if (savingRef.current !== request) return;
+            let updated = detail;
+            if (reassign) {
+                if (!saved.classes || saved.session_revision === undefined) {
+                    setConflictDetected(true);
+                    setErrorMessage("Could not verify the saved assignments. Reload the schedule before editing.");
+                    return;
+                }
+                updated = {
+                    ...detail, classes: saved.classes,
+                    session: { ...detail.session, revision: saved.session_revision },
+                };
+                setDetail(updated);
+            }
             const record = unwrapSchematicRecord(saved);
             const nextRevision = record?.revision ?? revision + 1;
             const nextData = record?.data ?? nextLayout;
@@ -422,32 +437,16 @@ export default function SwimmingSchematic({
             setSpaces(nextData.spaces ?? []);
             setCover(Boolean(nextData.cover));
             setSavedBoard({ version: layoutVersion, snapshot: boardSnapshot });
-            savedLayout = true;
-
-            // The API has independent optimistic revisions. Save the board first so a
-            // rejected layout can never transfer teaching access.
-            let updated = detail;
-            if (sessionId !== undefined && review.changes.length) {
-                const response = await sessionsApi.replaceClasses(detail.session.id, review.rows, detail.session.revision);
-                if (savingRef.current !== request) return;
-                updated = {
-                    ...detail, classes: response.classes,
-                    session: { ...detail.session, revision: response.revision },
-                };
-                setDetail(updated);
-            }
             setStatusMessage("Schematic saved.");
             showAppNotice("Schedule saved successfully!", "success");
             onSaved?.(updated, { session_id: detail.session.id, data: nextData, revision: nextRevision });
         } catch (err) {
             if (savingRef.current !== request) return;
-            if (savedLayout) {
-                setConflictDetected(true);
-                setErrorMessage("The schematic was saved, but teaching assignments could not be confirmed. Reload and review the assignments before saving again.");
-            } else if (isConflictError(err)) {
+            if (isConflictError(err)) {
                 setConflictDetected(true);
                 setErrorMessage(
-                    "Schematic was updated elsewhere. Reload to get the latest revision.",
+                    reassign ? "The schedule changed elsewhere. No changes were saved. Reload and review the assignments." :
+                        "Schematic was updated elsewhere. Reload to get the latest revision.",
                 );
             } else {
                 const msg =
@@ -472,6 +471,7 @@ export default function SwimmingSchematic({
             className="relative left-1/2 flex -translate-x-1/2 flex-col gap-6"
             style={{ width: sessionId !== undefined ? "100%" : pageWidthForSchematic(columns.length) }}
         >
+            {!preloaded && sessionId !== undefined && <EditGuard dirty={hasUnsavedChanges} saving={isSaving} />}
             <PageShell>
                 <header className="flex flex-col gap-1">
                     {!preloaded && <h2 className="text-2xl font-semibold text-secondary">Schematic</h2>}
@@ -559,7 +559,11 @@ export default function SwimmingSchematic({
                                     <ActionButton
                                         size="sm"
                                         variant="outline"
-                                        onClick={onReload ?? (() => setReloadTick((n) => n + 1))}
+                                        onClick={() => {
+                                            if (sessionId !== undefined && !canLeave({ dirty: hasUnsavedChanges, saving: !!taskBusy || isSaving })) return;
+                                            if (onReload) onReload();
+                                            else setReloadTick(n => n + 1);
+                                        }}
                                     >
                                         Reload schematic
                                     </ActionButton>
@@ -647,10 +651,10 @@ export default function SwimmingSchematic({
                                     }
                                 }}
                                 onColumnDrop={(colIndex) => {
-                                    if (!isReadOnly) handleDrop(colIndex);
+                                    if (!blockWhileSavingOrReadOnly()) handleDrop(colIndex);
                                 }}
                                 onCourseDrop={(course, colIndex) => {
-                                    if (!isReadOnly) handleDropOnCourse(course, colIndex);
+                                    if (!blockWhileSavingOrReadOnly()) handleDropOnCourse(course, colIndex);
                                 }}
                                 onCourseDragStart={(course, colIndex) => {
                                     if (!blockWhileSavingOrReadOnly()) {
@@ -665,7 +669,7 @@ export default function SwimmingSchematic({
                                         <input
                                             type="checkbox"
                                             checked={cover}
-                                            disabled={isSaving}
+                                            disabled={taskBusy || isSaving}
                                             onChange={(event) =>
                                                 setCover(event.target.checked)
                                             }
@@ -676,7 +680,7 @@ export default function SwimmingSchematic({
                                         type="button"
                                         className="rounded-2xl bg-primary px-6 py-3 text-accent transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                                         onClick={() => void handleSaveSchedule()}
-                                        disabled={isSaving || (sessionId !== undefined && (conflictDetected || courses.length === 0))}
+                                        disabled={taskBusy || isSaving || (sessionId !== undefined && (conflictDetected || courses.length === 0))}
                                     >
                                         {isSaving ? "Saving..." : "Save Schedule"}
                                     </button>

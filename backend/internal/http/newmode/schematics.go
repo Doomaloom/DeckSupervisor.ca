@@ -74,8 +74,10 @@ func (s *server) saveSchematic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Data             json.RawMessage `json:"data"`
-		ExpectedRevision *int            `json:"expected_revision"`
+		Data                    json.RawMessage    `json:"data"`
+		ExpectedRevision        *int               `json:"expected_revision"`
+		ExpectedSessionRevision *int               `json:"expected_session_revision"`
+		Classes                 []authz.ClassInput `json:"classes"`
 	}
 	if !decodeLimit(w, r, &body, false, maxSchematicBodyBytes) {
 		return
@@ -84,7 +86,7 @@ func (s *server) saveSchematic(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.ErrInvalid)
 		return
 	}
-	row, err := authz.SaveSchematic(r.Context(), c, routeparams.Param(r, "sessionId"), body.Data, *body.ExpectedRevision)
+	row, err := authz.SaveSchematicSchedule(r.Context(), c, routeparams.Param(r, "sessionId"), body.Data, *body.ExpectedRevision, body.Classes, body.ExpectedSessionRevision)
 	if err != nil {
 		fail(w, authz.Map(err))
 		return

@@ -23,10 +23,12 @@ const (
 
 // Schematic is a session layout stored in public.schematics (no free text or names).
 type Schematic struct {
-	SessionID string          `json:"session_id"`
-	Data      json.RawMessage `json:"data"`
-	Revision  int             `json:"revision"`
-	UpdatedAt string          `json:"updated_at"`
+	SessionID       string          `json:"session_id"`
+	Data            json.RawMessage `json:"data"`
+	Revision        int             `json:"revision"`
+	UpdatedAt       string          `json:"updated_at"`
+	SessionRevision int             `json:"session_revision,omitempty"`
+	Classes         []SessionClass  `json:"classes,omitempty"`
 }
 
 // GetSchematics reads schematics for up to 100 session IDs as the caller.
@@ -86,19 +88,36 @@ func GetSchematic(ctx context.Context, c Caller, sessionID string) (*Schematic, 
 // SaveSchematic saves a validated layout through save_schematic with optimistic
 // revision checking (0 for initial insert, stored revision afterwards).
 func SaveSchematic(ctx context.Context, c Caller, sessionID string, data json.RawMessage, expectedRevision int) (*Schematic, error) {
-	if !validID(sessionID) || expectedRevision < 0 {
+	return SaveSchematicSchedule(ctx, c, sessionID, data, expectedRevision, nil, nil)
+}
+
+// A class replacement and its session revision must travel together. Omit
+// both for the ordinary layout-only save.
+func SaveSchematicSchedule(ctx context.Context, c Caller, sessionID string, data json.RawMessage, expectedRevision int, classes []ClassInput, expectedSessionRevision *int) (*Schematic, error) {
+	if !validID(sessionID) || expectedRevision < 0 || (classes == nil) != (expectedSessionRevision == nil) {
 		return nil, ErrInvalid
 	}
 	trimmed := bytes.TrimSpace(data)
 	if err := ValidateSchematicData(trimmed); err != nil {
 		return nil, ErrInvalid
 	}
-	var row Schematic
-	if err := c.RPC(ctx, "save_schematic", map[string]any{
+	rpc := "save_schematic"
+	args := map[string]any{
 		"p_session":           sessionID,
 		"p_data":              json.RawMessage(trimmed),
 		"p_expected_revision": expectedRevision,
-	}, &row); err != nil {
+	}
+	if expectedSessionRevision != nil {
+		entries, err := classEntries(sessionID, classes)
+		if err != nil || len(entries) == 0 || *expectedSessionRevision < 1 {
+			return nil, ErrInvalid
+		}
+		rpc = "save_schematic_schedule"
+		args["p_classes"] = entries
+		args["p_expected_session_revision"] = *expectedSessionRevision
+	}
+	var row Schematic
+	if err := c.RPC(ctx, rpc, args, &row); err != nil {
 		var api *supabase.APIError
 		if errors.As(err, &api) && api.Code == "23514" {
 			return nil, ErrInvalid

@@ -857,9 +857,9 @@ func LinkSessionInstructor(ctx context.Context, c Caller, sessionID, instructorI
 	return &rows[0], nil
 }
 
-func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, classes []ClassInput, expectedRevision int) ([]SessionClass, int, error) {
+func classEntries(sessionID string, classes []ClassInput) ([]map[string]any, error) {
 	if !validID(sessionID) || classes == nil || len(classes) > 200 {
-		return nil, 0, ErrInvalid
+		return nil, ErrInvalid
 	}
 	entries := make([]map[string]any, 0, len(classes))
 	for _, cl := range classes {
@@ -870,16 +870,16 @@ func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, clas
 		if instID == "" {
 			instID = cl.InstructorID
 		} else if cl.InstructorID != "" && cl.InstructorID != instID {
-			return nil, 0, ErrInvalid
+			return nil, ErrInvalid
 		}
 		if !validID(instID) || strings.TrimSpace(cl.Code) == "" || strings.TrimSpace(cl.Level) == "" ||
 			strings.TrimSpace(cl.StartTime) == "" || strings.TrimSpace(cl.EndTime) == "" {
-			return nil, 0, ErrInvalid
+			return nil, ErrInvalid
 		}
 		var pool any
 		if cl.PoolID != nil && *cl.PoolID != "" {
 			if !validID(*cl.PoolID) {
-				return nil, 0, ErrInvalid
+				return nil, ErrInvalid
 			}
 			pool = *cl.PoolID
 		}
@@ -891,6 +891,14 @@ func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, clas
 			"start_time":            cl.StartTime,
 			"end_time":              cl.EndTime,
 		})
+	}
+	return entries, nil
+}
+
+func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, classes []ClassInput, expectedRevision int) ([]SessionClass, int, error) {
+	entries, err := classEntries(sessionID, classes)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	var rows []SessionClass

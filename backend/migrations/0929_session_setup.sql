@@ -211,3 +211,35 @@ create or replace view public.session_public_fields with (security_barrier = tru
             and extract(isodow from m.lesson_date) = s.weekday) as final_lesson_end
   from public.sessions s
   where app_private.me_can_see_session_public(s.id);
+
+-- Save the reviewed board and teaching schedule together. Both RPCs lock the
+-- session first. Any class conflict rolls the board back, including on insert.
+create function public.save_schematic_schedule(
+  p_session uuid, p_data jsonb, p_expected_revision integer,
+  p_classes jsonb, p_expected_session_revision integer
+) returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_board public.schematics;
+  v_classes jsonb;
+  v_revision integer;
+begin
+  v_board := public.save_schematic(p_session,p_data,p_expected_revision);
+  select revision into v_revision from public.sessions where id=p_session and archived_at is null;
+  if not found or p_expected_session_revision is distinct from v_revision then
+    raise exception 'stale session' using errcode = '40001';
+  end if;
+  select jsonb_agg(to_jsonb(c) order by c.code) into v_classes
+    from public.replace_classes(p_session,p_classes,p_expected_session_revision) c where c.active;
+  return jsonb_build_object('session_id',v_board.session_id, 'data',v_board.data,
+    'revision',v_board.revision, 'updated_at',v_board.updated_at,
+    'session_revision',(select revision from public.sessions where id=p_session),
+    'classes',coalesce(v_classes,'[]'::jsonb));
+end
+$$;
+
+revoke all on function public.save_schematic_schedule(uuid,jsonb,integer,jsonb,integer)
+  from public, anon, authenticated, service_role;
+grant execute on function public.save_schematic_schedule(uuid,jsonb,integer,jsonb,integer) to authenticated;
+insert into app_private.expected_fn_grants(object,grantee,privilege)
+  values ('public.save_schematic_schedule(uuid,jsonb,integer,jsonb,integer)','authenticated','EXECUTE');

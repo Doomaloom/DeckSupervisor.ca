@@ -7,15 +7,20 @@ type Row = { id?: string; display_name: string; account_id?: string | null };
 export default function InstructorForm({ instructors, busy, onEdit, onSave }: {
     instructors: SwimmingSessionInstructor[];
     busy: boolean;
-    onEdit: () => void;
+    onEdit: (dirty: boolean) => void;
     onSave: (rows: Row[], draft?: boolean) => void;
 }) {
     const [rows, setRows] = useState<Row[]>(() => instructors.length ? instructors : [{ display_name: "" }]);
+    function edit(next: Row[]) {
+        setRows(next);
+        const initial = instructors.length ? instructors : [{ display_name: "" }];
+        onEdit(next.length !== initial.length || next.some((row, i) => row.display_name !== initial[i].display_name));
+    }
     const canSaveDraft = rows.some(row => row.display_name.trim()) &&
         rows.every(row => row.display_name.trim() || !row.id ||
             !instructors.find(original => original.id === row.id)?.display_name.trim());
     return (
-        <form onChange={onEdit} className="grid max-w-2xl gap-5" onSubmit={event => {
+        <form className="grid max-w-2xl gap-5" onSubmit={event => {
             event.preventDefault();
             onSave(rows);
         }}>
@@ -27,13 +32,13 @@ export default function InstructorForm({ instructors, busy, onEdit, onSave }: {
                             Instructor {index + 1}{row.account_id ? " · Linked account" : ""}
                             <TextInput required pattern=".*\S.*" value={row.display_name}
                                 className="min-h-11 min-w-0 text-base"
-                                onChange={event => setRows(rows.map((item, i) =>
+                                onChange={event => edit(rows.map((item, i) =>
                                     i === index ? { ...item, display_name: event.target.value } : item))}
                             />
                         </label>
                         {!row.id && rows.length > 1 && (
                             <button type="button" className="min-h-11 px-2 text-sm underline"
-                                onClick={() => setRows(rows.filter((_, i) => i !== index))}>
+                                onClick={() => edit(rows.filter((_, i) => i !== index))}>
                                 Remove
                             </button>
                         )}
@@ -41,7 +46,7 @@ export default function InstructorForm({ instructors, busy, onEdit, onSave }: {
                 ))}
                 {rows.length < 100 && (
                     <button className="min-h-11 justify-self-start text-sm font-semibold underline" type="button"
-                        onClick={() => setRows([...rows, { display_name: "" }])}>
+                        onClick={() => edit([...rows, { display_name: "" }])}>
                         + Add another instructor
                     </button>
                 )}
