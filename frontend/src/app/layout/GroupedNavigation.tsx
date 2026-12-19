@@ -107,8 +107,8 @@ export function GroupedNavigation({ session, onNavigate, children }: {
 export function SessionHeader({ session, children }: { session?: NavigationSession; children?: ReactNode }) {
     return <div className="mb-4 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3 print:hidden">
         {session && <>
-            <span className="rounded-full bg-hover px-3 py-1 text-xs font-medium">{session.role}</span>
-            <strong aria-label="Current session" className="min-w-0 flex-1 basis-52 text-sm font-medium [overflow-wrap:anywhere]">{session.label}</strong>
+            <span className="rounded-full bg-hover px-3 py-1 text-xs font-medium max-md:hidden">{session.role}</span>
+            <strong aria-label="Current session" className="min-w-0 flex-1 basis-52 text-sm font-medium [overflow-wrap:anywhere] max-md:hidden">{session.label}</strong>
             <Link to="/" className="inline-flex min-h-11 items-center font-medium text-primary underline">Change session</Link>
         </>}
         <div className="ml-auto flex flex-wrap items-center gap-2 [&>div]:mb-0">

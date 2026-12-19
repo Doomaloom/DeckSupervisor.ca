@@ -1,5 +1,5 @@
 import type { NavigationSession } from "./GroupedNavigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useAuth } from "../providers/AuthContext";
 import { onSessionDataWritten } from "../../lib/sessionDataEvents";
 import { sessionsApi, type SwimmingSession } from "../../lib/serverApi";
@@ -17,6 +17,13 @@ function sessionLabel(row: SwimmingSession) {
 const noSubscription = () => () => {};
 
 export function useNavigationSession(enabled: boolean): NavigationSession | undefined {
+    return useNavigationSessionState(enabled).session;
+}
+
+type NavigationState = { session?: NavigationSession; loading: boolean };
+export const NavigationSessionContext = createContext<NavigationState>({ loading: false });
+
+export function useNavigationSessionState(enabled: boolean): NavigationState {
     const { user, capabilities, loading, workflowCapabilities, registerBeforeSignOut } = useAuth();
     const [loaded, setLoaded] = useState<{ userId: string; sessions: SwimmingSession[] } | null>(null);
     const [revision, setRevision] = useState(0);
@@ -28,11 +35,11 @@ export function useNavigationSession(enabled: boolean): NavigationSession | unde
     }, [enabled]);
     const selected = useSyncExternalStore(enabled ? onCurrentSessionChanged : noSubscription, getCurrentSessionId);
     useEffect(() => {
-        if (!enabled || !user || !capabilities || loading) { setLoaded(null); return; }
+        if (!enabled || !user || capabilities?.accountId !== user.id || loading) { setLoaded(null); return; }
         const controller = new AbortController();
         const cancel = () => controller.abort();
         const unregister = registerBeforeSignOut?.(cancel);
-        setLoaded(null);
+        // Keep the current editor mounted while refreshing after a write.
         void sessionsApi.mine(controller.signal).then((data) => {
             if (!controller.signal.aborted) setLoaded({ userId: user.id, sessions: data.sessions ?? [] });
         }).catch(() => { if (!controller.signal.aborted) setLoaded({ userId: user.id, sessions: [] }); });
@@ -43,14 +50,14 @@ export function useNavigationSession(enabled: boolean): NavigationSession | unde
     }, [enabled, user?.id, capabilities, loading, revision, registerBeforeSignOut]);
     const rows = loaded && loaded.userId === user?.id ? loaded.sessions : [];
     const now = useSessionAccessTime(rows);
-    if (!enabled || !user || capabilities?.accountId !== user.id || loading) return;
+    if (!enabled || !user || capabilities?.accountId !== user.id || loading || loaded?.userId !== user.id) return { loading: true };
     const row = rows.find(item => item.id === selected);
-    if (!row) return;
+    if (!row) return { loading: false };
     const access = getSessionAccess(row, now);
     const role = access.canReadReports ? (workflowCapabilities.supervisor && "Supervisor")
         : access.mode && workflowCapabilities.instructor && "Instructor";
-    if (!role) return;
+    if (!role) return { loading: false };
     const label = sessionLabel(row);
     const duplicate = rows.some(item => item.id !== selected && sessionLabel(item) === label);
-    return { role, id: selected, label: duplicate ? label + " · " + row.id : label };
+    return { loading: false, session: { role, id: selected, label: duplicate ? label + " · " + row.id : label } };
 }

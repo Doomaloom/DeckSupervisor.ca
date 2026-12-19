@@ -29,7 +29,7 @@ const guides: Record<string, Guide> = {
     "/staff": { title: "Staff", steps: ["Review staff and appointments within your available scope.", "Check the person and scope before changing an appointment."] },
 };
 
-export function ContextualHelp({ path }: { path: string }) {
+export function ContextualHelp({ path, compactOnMobile }: { path: string; compactOnMobile?: boolean }) {
     const guide = guides[path];
     const [open, setOpen] = useState(false);
     const button = useRef<HTMLButtonElement>(null);
@@ -52,7 +52,7 @@ export function ContextualHelp({ path }: { path: string }) {
         return () => { document.removeEventListener('keydown', key); previous?.focus(); };
     }, [open]);
     if (!guide) return null;
-    return <div className="mb-4"><button ref={button} type="button" onClick={() => setOpen(true)} className="min-h-11 rounded-full border-2 border-secondary/20 bg-accent px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary">Help with this page</button>
+    return <div className="mb-4"><button ref={button} aria-label="Help with this page" type="button" onClick={() => setOpen(true)} className="min-h-11 rounded-full border-2 border-secondary/20 bg-accent px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary">Help<span className={compactOnMobile ? "max-md:sr-only" : undefined}> with this page</span></button>
         {open && <div ref={dialog}><ModalShell title={guide.title} description="A quick guide to this page." onClose={() => setOpen(false)}><ol className="mt-4 list-decimal space-y-2 pl-6">{guide.steps.map(step => <li key={step}>{step}</li>)}</ol></ModalShell></div>}
     </div>;
 }

@@ -1,10 +1,13 @@
 import {
     createBrowserRouter,
-    matchPath,
+    useMatch,
+    Navigate,
     RouterProvider,
     useLocation,
 } from "react-router-dom";
 import InstructorLayout from "../features/instructor/InstructorLayout/InstructorLayout.component";
+import { useAuth } from "./providers/AuthContext";
+import { SessionBoundary } from "./SessionBoundary";
 import Layout from "./layout/Layout";
 import { CsvImportFlowProvider } from "./csv-import/CsvImportFlowContext";
 import AppRoutes from "./routes";
@@ -12,6 +15,12 @@ import "../styles/index.css";
 
 function Workspace() {
     const location = useLocation();
+    const { capabilities } = useAuth();
+    const instructorRoot = useMatch("/instructor");
+    const instructorPage = useMatch("/instructor/*");
+    if (capabilities && instructorRoot) {
+        return <Navigate to="/" replace />;
+    }
     if (["/forgot-password", "/reset-password"].includes(location.pathname)) {
         return (
             <div className="min-h-screen bg-bg p-4 md:p-8">
@@ -19,11 +28,11 @@ function Workspace() {
             </div>
         );
     }
-    if (matchPath("/instructor/*", location.pathname)) {
+    if (instructorPage) {
         return (
             <CsvImportFlowProvider>
                 <InstructorLayout>
-                    <AppRoutes />
+                    <SessionBoundary><AppRoutes /></SessionBoundary>
                 </InstructorLayout>
             </CsvImportFlowProvider>
         );
@@ -31,7 +40,7 @@ function Workspace() {
     return (
         <CsvImportFlowProvider>
             <Layout>
-                <AppRoutes />
+                <SessionBoundary><AppRoutes /></SessionBoundary>
             </Layout>
         </CsvImportFlowProvider>
     );

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, matchRoutes, useLocation, useNavigate } from "react-router-dom";
+import { Link, matchRoutes, useLocation, useMatch, useNavigate } from "react-router-dom";
 
 import { usePrivateWorkspace } from "../providers/PrivateWorkspaceContext";
 import {
@@ -43,7 +43,7 @@ import type { StoredCourseLayout } from "../../features/decksupervisor/Schematic
 import AppNoticeBanner from "./AppNoticeBanner";
 import { ContextualHelp } from "../../shared/tutorials/ContextualHelp";
 import { GroupedNavigation, isSessionPage, railButton, SessionHeader, useMobileDrawer } from "./GroupedNavigation";
-import { useNavigationSession } from "./useNavigationSession";
+import { NavigationSessionContext, useNavigationSessionState } from "./useNavigationSession";
 import { ColourModeToggle } from "../../shared/ColourModeToggle";
 
 type LayoutProps = {
@@ -336,10 +336,12 @@ function Layout({ children }: LayoutProps) {
         ? `${profile.first_name} ${profile.last_name}`.trim()
         : profile?.email ?? user?.email ?? "Guest";
     const modern = !!capabilities && !isGuest;
-    const path = location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+    const path = (useMatch("/*")?.pathname ?? location.pathname).toLowerCase().replace(/\/+$/, "") || "/";
     useMobileDrawer(modern && isMobileNavOpen, setIsMobileNavOpen, sidebarRef, mobileMenuButtonRef);
     const setup = modern && path === "/setup";
-    const session = useNavigationSession(modern && !isPlannerPopout && isSessionPage(path));
+    const navigation = useNavigationSessionState(modern && isSessionPage(path));
+    const { session } = navigation;
+    if (modern) page = <NavigationSessionContext.Provider value={navigation}>{page}</NavigationSessionContext.Provider>;
     const accountLabel = modern ? session?.role ?? "Account"
         : accountType === "full_time"
         ? "Full-time"
@@ -879,7 +881,7 @@ function Layout({ children }: LayoutProps) {
             >
                 <AppNoticeBanner />
                 {modern && <SessionHeader session={session}>
-                    {user && <ContextualHelp key={user.id} path={location.pathname} />}
+                    {user && <ContextualHelp key={user.id} path={path} compactOnMobile={!!session} />}
                 </SessionHeader>}
                 {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
                     <div

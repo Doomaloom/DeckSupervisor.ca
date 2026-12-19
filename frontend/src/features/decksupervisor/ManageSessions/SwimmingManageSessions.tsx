@@ -1242,6 +1242,7 @@ export default function SwimmingManageSessions({
             if (createdId && selectedFromHome) {
                 setSelectedDay(["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][response.session.weekday] ?? "");
                 setCurrentSessionId(createdId);
+                if (urlNew) setSearchParams({}, { replace: true });
             } else if (createdId) {
                 setSelectedId(createdId);
                 setSearchParams({ session: createdId });
@@ -1328,7 +1329,7 @@ export default function SwimmingManageSessions({
                 </Card>
             )}
 
-            {sessions && activeSessions.length > 0 && (
+            {sessions && !(selectedFromHome && urlNew) && activeSessions.length > 0 && (
                 <>
                     {selectedFromHome ? (
                         !effectiveSessionId && <p>Choose a session on Home to manage its instructors and classes.</p>

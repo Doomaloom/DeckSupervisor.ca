@@ -97,6 +97,15 @@ describe("SwimmingManageSessions", () => {
         mocks.readCurrentTeams.mockResolvedValue({ teams: [] });
     });
 
+    it("keeps manual creation separate from the previously selected session", async () => {
+        mocks.useAuth.mockReturnValue({ ...supervisorAuth(), isGuest: false });
+        mocks.mine.mockResolvedValue({ sessions: [baseSession] });
+        setCurrentSessionId(baseSession.id);
+        renderPage("/manage-sessions?new=1");
+        expect(await screen.findByRole("heading", { name: "Create New Session" })).toBeVisible();
+        expect(mocks.current).not.toHaveBeenCalled();
+    });
+
     afterEach(() => {
         cleanup();
         vi.restoreAllMocks();
