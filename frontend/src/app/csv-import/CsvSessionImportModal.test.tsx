@@ -44,8 +44,9 @@ describe("CsvSessionImportModal", () => {
             .toBeInTheDocument();
         const button = screen.getByRole("button", { name: /Create new session/ });
         expect(button).toBeDisabled();
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "two" } });
+        expect(screen.queryByRole("combobox")).toBeNull();
+        expect(screen.getByText(/check the CSV facility name/i)).toBeInTheDocument();
         fireEvent.click(button);
-        expect(select).toHaveBeenCalledWith(expect.objectContaining({ sessionKey: "session-1" }), "two");
+        expect(select).not.toHaveBeenCalled();
     });
 });

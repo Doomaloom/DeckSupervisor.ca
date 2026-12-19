@@ -376,9 +376,27 @@ describe("private CSV imports", () => {
         "102,Level 2,Sa,09:00 - 09:30,2026-09-05 to 2026-09-26,1,Second,Pool",
         "103,Level 3,Sa,09:30 - 10:00,2026-09-05 to 2026-09-26,1,Third,Pool",
     ].join("\n");
+    it("rejects ambiguous facility names before creating a session", async () => {
+        mocks.match.mockResolvedValue({ sessions: [] });
+        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }, { id: "other", name: " POOL " }] });
+        start(newCsv, false);
+        expect(await screen.findByText(/multiple centres/i)).toBeInTheDocument();
+        expect(mocks.create).not.toHaveBeenCalled();
+    });
+
+    it("stops when the same facility name resolves to a different centre after preview", async () => {
+        mocks.match.mockResolvedValue({ sessions: [] });
+        mocks.mine.mockResolvedValueOnce({ sessions: [], centres: [{ id: "c", name: "Pool" }] })
+            .mockResolvedValue({ sessions: [], centres: [{ id: "other", name: "Pool" }] });
+        start(newCsv, false);
+        fireEvent.click(await screen.findByText(/^import /));
+        expect(await screen.findByText(/centre access changed/i)).toBeInTheDocument();
+        expect(mocks.create).not.toHaveBeenCalled();
+    });
+
     it("creates a session with minimal blank slots, checks revisions and opens setup", async () => {
         mocks.match.mockResolvedValue({ sessions: [] });
-        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
+        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "other", name: "Other" }, { id: "c", name: " POOL " }] });
         const session = { ...sessions[0], id: "created", end_time: "10:00" };
         mocks.create.mockResolvedValue({ session });
         mocks.current.mockResolvedValue({ session, access: { mode: "responsible" }, classes: [], instructors: [] });

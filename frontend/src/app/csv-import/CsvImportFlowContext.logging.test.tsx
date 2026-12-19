@@ -131,7 +131,10 @@ async function uploadAndSelect() {
         </CsvImportFlowProvider>,
     );
     fireEvent.change(container.querySelector("input[type=file]") as HTMLInputElement, {
-        target: { files: [new File(["csv"], FILE, { type: "text/csv" })] },
+        target: { files: [{ name: FILE, text: async () => [
+            "EventID,Day,Time,Schedule,Booked,Name,Facility,Phone,Email",
+            `98001,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,1,${NAME},Lakeside Demo Pool,${PHONE},${EMAIL}`,
+        ].join("\n") }] },
     });
     return container;
 }
@@ -169,9 +172,8 @@ afterEach(() => vi.restoreAllMocks());
 
 it("logs no filename or student detail on a successful guest import, and still loads the class", async () => {
     const consoleSpies = spies();
-    mocks.fetchCsvAnalyze.mockResolvedValue(analyze([roster], false));
     await uploadAndSelect();
-    fireEvent.click(await screen.findByRole("button", { name: "import thu" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^import / }));
 
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/manage-sessions"));
     const sessions = loadSessions();
@@ -227,6 +229,9 @@ it("logs nothing sensitive when the report card totals update fails, and keeps t
 
 it("logs nothing sensitive when the analysis is rejected, and shows the same error", async () => {
     const consoleSpies = spies();
+    mocks.auth.isGuest = false;
+    mocks.auth.accountType = "part_time";
+    mocks.auth.user = { id: "user-1" };
     mocks.fetchCsvAnalyze.mockRejectedValue(new Error(`bad file ${FILE} ${NAME} ${ERR}`));
     await uploadAndSelect();
 
@@ -238,6 +243,9 @@ it("logs nothing sensitive when the analysis is rejected, and shows the same err
 
 it("logs nothing sensitive when an invalid import has no roster, and creates nothing", async () => {
     const consoleSpies = spies();
+    mocks.auth.isGuest = false;
+    mocks.auth.accountType = "part_time";
+    mocks.auth.user = { id: "user-1" };
     mocks.fetchCsvAnalyze.mockResolvedValue(analyze([], false));
     await uploadAndSelect();
     fireEvent.click(await screen.findByRole("button", { name: "import thu" }));

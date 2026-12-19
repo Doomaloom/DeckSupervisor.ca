@@ -84,7 +84,7 @@ type CsvImportFlowContextValue = {
 
 type AnalyzedCsv = Pick<
     ModalState,
-    "file" | "candidates" | "classesBySession" | "rostersByCandidate"
+    "file" | "candidates" | "classesBySession" | "rostersByCandidate" | "centres"
 >;
 
 type CsvSessionRecord = NonNullable<CsvMatchedSession["session"]>;
@@ -281,22 +281,26 @@ export function CsvImportFlowProvider(
             let classesBySession: Record<string, ExtractedClass[]> = {};
             let rostersByCandidate: Record<string, ClassRoster[]> = {};
 
-            if (capabilities !== undefined && !isGuest) {
+            if (isGuest || capabilities !== undefined) {
                 const csvText = await file.text();
                 if (!isCurrent()) {
                     return;
                 }
                 const parsed = parseRosterCsvLocal(csvText);
-                const matchedResp = await inspectSwimmingSessions(parsed.candidates, isCurrent);
-                if (!isCurrent()) {
-                    return;
+                if (isGuest) {
+                    candidates = parsed.candidates;
+                } else {
+                    const matchedResp = await inspectSwimmingSessions(parsed.candidates, isCurrent);
+                    if (!isCurrent()) {
+                        return;
+                    }
+                    directoryRef.current = matchedResp.centres;
+                    centres = canCreate ? matchedResp.centres : [];
+                    matchedV2SessionsRef.current = matchedResp.sessions;
+                    candidates = matchImportBlocks(
+                        parsed.candidates, matchedResp.sessions, matchedResp.centres,
+                    ).filter(c => c.matchedSession || centres?.length);
                 }
-                directoryRef.current = matchedResp.centres;
-                centres = canCreate ? matchedResp.centres : [];
-                matchedV2SessionsRef.current = matchedResp.sessions;
-                candidates = matchImportBlocks(
-                    parsed.candidates, matchedResp.sessions, matchedResp.centres,
-                ).filter(c => c.matchedSession || centres?.length);
                 classesBySession = parsed.classesBySession;
                 rostersByCandidate = parsed.rostersByCandidateKey;
             } else {
@@ -507,16 +511,11 @@ export function CsvImportFlowProvider(
         }
     };
 
-    const handleSelectCandidate = (candidate: CsvSessionCandidate, centreId = "") =>
-        importCandidate(candidate, state, null, undefined, centreId, state.centres);
-
     const importCandidate = async (
         candidate: CsvSessionCandidate,
         state: AnalyzedCsv,
         target: CsvImportTarget | null,
         inheritedOp?: { opSeq: number; opEpoch: number },
-        centreId = "",
-        centres: SwimmingCentre[] = [],
     ) => {
         if (!state.file) {
             return;
@@ -541,8 +540,10 @@ export function CsvImportFlowProvider(
                     "No roster data was returned for the selected CSV session.",
                 );
             }
-            if (capabilities !== undefined && !isGuest) {
+            if (isGuest || capabilities !== undefined) {
                 validateRosterReplacement(analyzedRosters);
+            }
+            if (capabilities !== undefined && !isGuest) {
                 if (!matchedSession && (!canCreate || target)) throw new Error("You need a swimming supervisor designation to create this session.");
                 if (privateWorkspace.isLocked) {
                     try { await privateWorkspace.unlock(); }
@@ -551,7 +552,7 @@ export function CsvImportFlowProvider(
                 }
                 const session = matchedSession
                     ? matchedV2SessionsRef.current.find(s => s.id === matchedSession.id)
-                    : await openSwimmingSession(candidate, analyzedRosters, centres, centreId, isCurrent);
+                    : await openSwimmingSession(candidate, analyzedRosters, state.centres ?? [], isCurrent);
                 if (!isCurrent()) return;
                 if (!session || (target && session.id !== target.sessionId)) {
                     throw new Error("The selected session changed. Reopen the CSV and try again.");
@@ -559,7 +560,7 @@ export function CsvImportFlowProvider(
                 const prepared = await prepareSessionImport(session.id, analyzedRosters, isCurrent, {
                     snapshot: session,
                     centres: directoryRef.current,
-                    blocks: [matchedSession ? candidate : { ...candidate, location: session.centre_name ?? candidate.location }],
+                    blocks: [candidate],
                     expectedRole: target?.expectedRole,
                     canSupervise: workflowCapabilities?.supervisor,
                     canTeach: workflowCapabilities?.instructor,
@@ -707,8 +708,8 @@ export function CsvImportFlowProvider(
                 candidates={state.candidates}
                 onClose={closeModal}
                 centres={state.centres}
-                onSelectCandidate={(candidate, centreId) => {
-                    void handleSelectCandidate(candidate, centreId);
+                onSelectCandidate={candidate => {
+                    void importCandidate(candidate, state, null);
                 }}
             />
         </CsvImportFlowContext.Provider>

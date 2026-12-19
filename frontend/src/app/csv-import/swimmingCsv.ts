@@ -1,7 +1,7 @@
 import { sessionMatchApi, sessionsApi, type MatchedSessionSummary, type SwimmingCentre } from "../../lib/serverApi";
-import { matchLocalCsvToSessions, normalizeEventId } from "../../shared/csv/csvUtils";
+import { normalizeEventId } from "../../shared/csv/csvUtils";
 import { planClasses } from "../../shared/csv/sessionImport";
-import { loadMissingSchedules, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
+import { loadMissingSchedules, matchImportBlocks, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
 import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
 import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 
@@ -27,20 +27,22 @@ export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[],
 
 export async function openSwimmingSession(
     candidate: CsvSessionCandidate, rosters: ClassRoster[], centres: SwimmingCentre[],
-    selectedCentre: string, isCurrent: () => boolean,
+    isCurrent: () => boolean,
 ) {
-    const centreId = selectedCentre || resolveCentre(candidate, centres);
+    const centreId = resolveCentre(candidate, centres);
     const centre = centres.find(c => c.id === centreId);
-    if (!centre) throw new Error("Choose a centre to continue.");
+    if (!centre) throw new Error("Check the CSV facility name and your centre access.");
     const day = weekday(candidate.dayOfWeek);
     validateCalendar(candidate.startDate, candidate.endDate, day);
     planClasses(rosters, [], []);
-    // Re-check before creating, including retries after a lost response or a
-    // centre selection for an unfamiliar facility name.
-    const fresh = { ...candidate, location: centre.name };
-    const { sessions } = await inspectSwimmingSessions([fresh], isCurrent);
+    // Re-check access and possible retries after a lost creation response.
+    const latest = await inspectSwimmingSessions([candidate], isCurrent);
+    if (resolveCentre(candidate, latest.centres) !== centreId) {
+        throw new Error("Centre access changed. Reopen the CSV and try again.");
+    }
+    const sessions = latest.sessions;
     const sameCentre = sessions.filter(s => s.centre_id === centreId);
-    const [resolved] = matchLocalCsvToSessions([fresh], sameCentre);
+    const [resolved] = matchImportBlocks([candidate], sessions, latest.centres);
     if (resolved.matchedSession) return sessions.find(s => s.id === resolved.matchedSession!.id)!;
     const codes = new Set(candidate.courseCodes.map(normalizeEventId));
     if (sameCentre.some(s => s.weekday === day && s.start_date <= candidate.endDate &&

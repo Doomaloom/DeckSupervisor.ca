@@ -8,6 +8,7 @@ import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext";
 
 const mocks = vi.hoisted(() => ({
+    isGuest: true,
     navigate: vi.fn(),
     fetchCsvAnalyze: vi.fn(),
     createSession: vi.fn(),
@@ -16,7 +17,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
 vi.mock("../providers/AuthContext", () => ({
-    useAuth: () => ({ accountType: null, isGuest: true, user: null }),
+    useAuth: () => ({
+        accountType: mocks.isGuest ? null : "part_time",
+        isGuest: mocks.isGuest,
+        user: mocks.isGuest ? null : { id: "user" },
+    }),
 }));
 vi.mock("../providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.fn() }) }));
 vi.mock("../hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: "" }) }));
@@ -29,27 +34,6 @@ vi.mock("../../lib/serverApi", () => ({
 vi.mock("../../lib/api/rosters/rosterPrintUpdates", () => ({
     trackUploadedRosters: mocks.trackUploadedRosters,
 }));
-vi.mock("./CsvSessionImportModal", () => ({
-    default: (props: {
-        candidates: CsvSessionCandidate[];
-        error: string;
-        onSelectCandidate: (candidate: CsvSessionCandidate) => void;
-    }) => (
-        <div>
-            {props.candidates.map((candidate) => (
-                <button
-                    key={candidate.sessionKey}
-                    type="button"
-                    onClick={() => props.onSelectCandidate(candidate)}
-                >
-                    import {candidate.sessionKey}
-                </button>
-            ))}
-            <p role="status">{props.error}</p>
-        </div>
-    ),
-}));
-
 const candidate: CsvSessionCandidate = {
     sessionKey: "thu",
     sourceSessionKeys: ["thu-src"],
@@ -96,7 +80,7 @@ function analyzeResponse(rosters: ClassRoster[]) {
     };
 }
 
-async function uploadAndSelect() {
+function upload(text: string) {
     const { container } = render(
         <CsvImportFlowProvider>
             <span />
@@ -104,31 +88,64 @@ async function uploadAndSelect() {
     );
     const input = container.querySelector("input[type=file]") as HTMLInputElement;
     fireEvent.change(input, {
-        target: { files: [new File(["csv"], "roster.csv", { type: "text/csv" })] },
+        target: { files: [{ name: "roster.csv", text: async () => text }] },
     });
-    fireEvent.click(await screen.findByRole("button", { name: "import thu" }));
+}
+
+async function uploadAndSelect() {
+    upload([
+        "EventID,Day,Time,Schedule,Booked,Name,Facility",
+        "98001,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,2,Avery Test,Lakeside Demo Pool",
+        "98001,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,2,Blair Test,Lakeside Demo Pool",
+    ].join("\n"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Create new session / }));
 }
 
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.isGuest = true;
     window.sessionStorage.clear();
     setStorageScope("guest");
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("unexpected network call"))));
 });
 
-// Triage W4: guest import used /api/process-csv, which the backend no longer serves.
-it("imports a signed-out roster from the analyzed CSV without another request", async () => {
-    mocks.fetchCsvAnalyze.mockResolvedValue(analyzeResponse([roster]));
+it("rejects an empty guest file locally without falling back to remote analysis", async () => {
+    upload("");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This file is empty");
+    expect(mocks.fetchCsvAnalyze).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(loadSessions()).toHaveLength(0);
+});
+
+it("rejects a guest roster with fewer named swimmers than bookings before creating a session", async () => {
+    upload([
+        "EventID,Day,Time,Schedule,Booked,Name,Facility",
+        "98001,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,2,Avery Test,Lakeside Demo Pool",
+    ].join("\n"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Create new session / }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/booked total.*does not match/i);
+    expect(loadSessions()).toHaveLength(0);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(mocks.fetchCsvAnalyze).not.toHaveBeenCalled();
+    expect(mocks.trackUploadedRosters).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+});
+
+it("imports a signed-out roster locally without any requests", async () => {
     setInstructorsForDay("Th", { names: ["Jordan"], codes: ["098001"] });
 
     await uploadAndSelect();
 
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/manage-sessions"));
+    expect(mocks.fetchCsvAnalyze).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
     expect(mocks.trackUploadedRosters).not.toHaveBeenCalled();
     expect(mocks.createSession).not.toHaveBeenCalled();
     const sessions = loadSessions();
     expect(sessions).toHaveLength(1);
+    expect(sessions[0].location).toBe("Lakeside Demo Pool");
     expect(getStudentsForDay("Th", sessions[0].id).map((s) => [s.name, s.instructor])).toEqual([
         ["Avery Test", "Jordan"],
         ["Blair Test", "Jordan"],
@@ -140,13 +157,14 @@ it("imports a signed-out roster from the analyzed CSV without another request", 
     expect(getStudentsForDay("Th", sessions[0].id)).toEqual([]);
 });
 
-it("does not create a guest session when the selected candidate has no roster", async () => {
+it("does not create a legacy session when the selected candidate has no roster", async () => {
+    mocks.isGuest = false;
     mocks.fetchCsvAnalyze.mockResolvedValue(analyzeResponse([]));
 
     await uploadAndSelect();
 
-    expect(await screen.findByRole("status")).toHaveTextContent("No roster data");
-    expect(loadSessions()).toHaveLength(0);
+    expect(await screen.findByRole("alert")).toHaveTextContent("No roster data");
+    expect(mocks.createSession).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalled();
 });
 
@@ -176,6 +194,7 @@ const matched = (id: string): CsvSessionCandidate => ({
 });
 
 async function uploadInto(sessionId: string, onImported: () => void) {
+    mocks.isGuest = false;
     function Start() {
         const { requestCsvFile } = useCsvImportFlow();
         return (
@@ -208,7 +227,7 @@ it("loads the roster straight into the given session without asking or leaving t
     await uploadInto("session-thu", onImported);
 
     await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole("button", { name: /^import / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Create new session / })).not.toBeInTheDocument();
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.createSession).not.toHaveBeenCalled();
     expect(loadSessions()).toHaveLength(0);
@@ -224,8 +243,8 @@ it("refuses a CSV that does not contain the given session, without offering othe
 
     await uploadInto("session-thu", onImported);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("This CSV has no roster for Thursday Fall 2026");
-    expect(screen.queryByRole("button", { name: /^import / })).not.toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("This CSV has no roster for Thursday Fall 2026");
+    expect(screen.queryByRole("button", { name: /^Create new session / })).not.toBeInTheDocument();
     expect(onImported).not.toHaveBeenCalled();
     expect(getStudentsForDay("Th", "session-thu")).toHaveLength(0);
 });

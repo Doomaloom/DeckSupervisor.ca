@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { SwimmingCentre } from "../../lib/serverApi";
 import { resolveCentre } from "../../shared/csv/importSelection";
 import type { CsvSessionCandidate } from "../../types/app";
@@ -13,7 +13,7 @@ type CsvSessionImportModalProps = {
     candidates: CsvSessionCandidate[];
     onClose: () => void;
     centres?: SwimmingCentre[];
-    onSelectCandidate: (candidate: CsvSessionCandidate, centreId?: string) => void;
+    onSelectCandidate: (candidate: CsvSessionCandidate) => void;
     /** Replaces the title when the import goes straight into one session. */
     heading?: string;
 };
@@ -44,7 +44,6 @@ function CsvSessionImportModal({
     heading,
     centres,
 }: CsvSessionImportModalProps) {
-    const [selected, setSelected] = useState<Record<string, string>>({});
     const dialog = useRef<HTMLDialogElement>(null);
     useEffect(() => {
         const node = dialog.current;
@@ -91,8 +90,7 @@ function CsvSessionImportModal({
                     </div>
                 )}
                 {!loading && candidates.map(candidate => {
-                    const choose = centres && !candidate.matchedSession && !resolveCentre(candidate, centres);
-                    const choice = selected[candidate.sessionKey];
+                    const unavailable = centres && !candidate.matchedSession && !resolveCentre(candidate, centres);
                     return (
                         <div key={candidate.sessionKey} className="space-y-2 rounded-card border border-secondary/20 bg-bg p-4">
                             <h3 className="font-semibold">{getCandidateLabel(candidate)}</h3>
@@ -106,23 +104,19 @@ function CsvSessionImportModal({
                             {candidate.matchedSession && (
                                 <p className="text-sm">Existing session · {candidate.matchedSession.label}</p>
                             )}
-                            {choose && (
-                                <label className="block text-sm font-semibold">
-                                    Centre for {candidate.location || "this session"}
-                                    <select className="mt-1 block min-h-11 w-full rounded border border-secondary/30 bg-accent px-2 text-base"
-                                        disabled={processing} value={choice ?? ""}
-                                        onChange={event => setSelected({ ...selected, [candidate.sessionKey]: event.target.value })}>
-                                        <option value="">Choose a centre</option>
-                                        {centres.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                                    </select>
-                                </label>
+                            {unavailable && (
+                                <p className="text-sm text-danger">
+                                    {candidate.location.trim()
+                                        ? "This facility does not match a centre you can manage. Check the CSV facility name and your centre access."
+                                        : "Export the roster with a Facility or Location value for this session."}
+                                </p>
                             )}
                             <button
                                 type="button"
                                 aria-label={(candidate.matchedSession ? "Load existing session " : "Create new session ") + getCandidateLabel(candidate)}
                                 className="min-h-11 w-full rounded bg-primary px-4 py-2 font-semibold text-accent disabled:opacity-60 sm:w-auto"
-                                onClick={() => onSelectCandidate(candidate, choice)}
-                                disabled={processing || (choose && !choice)}
+                                onClick={() => onSelectCandidate(candidate)}
+                                disabled={processing || unavailable}
                             >
                                 {candidate.matchedSession ? "Load existing session" : "Create new session"}
                             </button>
