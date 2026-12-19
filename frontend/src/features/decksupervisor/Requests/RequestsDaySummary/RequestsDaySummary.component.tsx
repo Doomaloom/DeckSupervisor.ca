@@ -3,7 +3,7 @@ import { formatDayLabel } from "../utils/assignmentKeys";
 type Props = { model: Omit<ReturnType<typeof useRequestsLogic>, "analysis"> & { analysis: NonNullable<ReturnType<typeof useRequestsLogic>["analysis"]> } };
 export default function RequestsDaySummary({ model }: Props) {
     const { analysis, handleAddFromSummary } = model;
-    return (<section className="flex flex-col gap-4">
+    return (<section className="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
         {analysis.days.length === 0
             ? (
                 <div className="rounded-card border-2 border-secondary/20 bg-bg p-6 text-secondary">
@@ -18,7 +18,7 @@ export default function RequestsDaySummary({ model }: Props) {
         {analysis.days.map((dayGroup) => (
             <div
                 key={dayGroup.day}
-                className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md"
+                className="rounded-card border-2 border-secondary/20 bg-accent p-3 sm:p-6 text-secondary shadow-md"
             >
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
@@ -41,13 +41,13 @@ export default function RequestsDaySummary({ model }: Props) {
                     </p>
                 </div>
 
-                <div className="mt-5 grid gap-4">
+                <div className="mt-5 grid grid-cols-1 gap-4">
                     {dayGroup.classes.map((
                         classSummary,
                     ) => (
                         <article
                             key={`${dayGroup.day}-${classSummary.eventId}`}
-                            className="rounded-2xl border border-secondary/20 bg-bg p-5"
+                            className="rounded-2xl border border-secondary/20 bg-bg p-3 sm:p-5"
                         >
                             <div className="flex flex-wrap items-start justify-between gap-4">
                                 <div>
@@ -110,15 +110,15 @@ export default function RequestsDaySummary({ model }: Props) {
                                 </div>
                             </div>
 
-                            <div className="mt-4 overflow-hidden rounded-2xl border border-secondary/20">
+                            <div className="mt-4 overflow-x-auto rounded-2xl border border-secondary/20">
                                 <table className="min-w-full border-collapse text-left text-sm">
                                     <thead className="bg-accent/70">
                                         <tr>
-                                            <th className="px-4 py-3 font-semibold text-secondary">
+                                            <th className="px-2 sm:px-4 py-3 font-semibold text-secondary">
                                                 Requested
                                                 Instructor
                                             </th>
-                                            <th className="px-4 py-3 text-right font-semibold text-secondary">
+                                            <th className="px-2 sm:px-4 py-3 text-right font-semibold text-secondary">
                                                 Count
                                             </th>
                                         </tr>
@@ -134,11 +134,11 @@ export default function RequestsDaySummary({ model }: Props) {
                                                         key={`${classSummary.eventId}-${entry.instructor}`}
                                                         className="border-t border-secondary/15"
                                                     >
-                                                        <td className="px-4 py-3">
+                                                        <td className="px-2 sm:px-4 py-3">
                                                             {entry
                                                                 .instructor}
                                                         </td>
-                                                        <td className="px-4 py-3 text-right font-semibold">
+                                                        <td className="px-2 sm:px-4 py-3 text-right font-semibold">
                                                             {entry
                                                                 .count}
                                                         </td>

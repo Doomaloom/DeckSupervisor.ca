@@ -48,7 +48,9 @@ export default function MyClasses() {
             )}
             {!loading && !error && classes.length > 0 && (
                 <div
-                    className="min-w-0 overflow-x-auto rounded-2xl border border-secondary/20 bg-accent text-secondary shadow-sm"
+                    className="min-w-0 overflow-x-auto scroll-px-[clamp(5rem,6.7vw,8rem)] max-sm:scroll-pr-0 rounded-2xl border border-secondary/20 bg-accent text-secondary shadow-sm"
+                    role="region"
+                    tabIndex={0}
                     aria-label="Your class schematic"
                 >
                     <div className="w-max min-w-full">

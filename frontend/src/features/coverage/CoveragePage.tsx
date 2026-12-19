@@ -572,7 +572,7 @@ function DutyCard({
                             </ActionButton>
                         </div>
                     )}
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto] md:items-end">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
                         <Field label="Substitute account ID">
                             <TextInput
                                 aria-label={`Substitute account ID for ${duty.id}`}
@@ -703,7 +703,7 @@ function SessionShiftsSection({
                 {canManageSession && (
                     <form
                         onSubmit={onMaterialise}
-                        className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto] md:items-end"
+                        className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"
                     >
                         <Field label="Shift dates (YYYY-MM-DD, comma-separated)">
                             <TextInput
@@ -942,8 +942,8 @@ function CoverageHistorySection({
                 <EmptyState>No coverage history events match the current filters.</EmptyState>
             )}
             {!loading && entries && entries.length > 0 && (
-                <Card className="overflow-x-auto">
-                    <table className="w-full border-collapse text-left text-xs text-secondary">
+                <Card className="min-w-0 overflow-x-auto" role="region" tabIndex={0} aria-label="Coverage history events">
+                    <table className="w-full min-w-[42rem] border-collapse text-left text-xs text-secondary">
                         <thead>
                             <tr className="border-b border-secondary/20">
                                 <th className="py-2 pr-3 font-semibold">Timestamp</th>
@@ -1436,7 +1436,7 @@ function CoverageWorkspace({
     };
 
     return (
-        <PageShell maxWidth="6xl" data-testid="coverage-page">
+        <PageShell maxWidth="6xl" className="min-w-0 [overflow-wrap:anywhere]" data-testid="coverage-page">
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold text-secondary">
