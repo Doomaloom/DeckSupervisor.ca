@@ -37,6 +37,7 @@ import {
 } from "../session-management/utils/swimmingSessions";
 
 type Props = {
+    selectedFromHome?: boolean;
     userId: string;
     capabilities: AccountCapabilities;
     workflowCapabilities: WorkflowCapabilities;
@@ -418,6 +419,7 @@ function SessionWorkspace({
             .current(sessionId)
             .then((data) => {
                 if (!active) return;
+                if (data.session.id !== sessionId) throw new Error("Session changed.");
                 const activeInstructors = (data.instructors ?? [])
                     .filter((row) => row.active !== false)
                     .sort((a, b) => a.position - b.position);
@@ -1120,12 +1122,13 @@ function SessionWorkspace({
  * Keeps all session, centre, class, instructor, and email data strictly out of Redux.
  */
 export default function SwimmingManageSessions({
+    selectedFromHome,
     userId,
     workflowCapabilities,
 }: Props) {
     const [searchParams, setSearchParams] = useSearchParams();
     const { setSelectedDay } = useDay();
-    const urlSessionId = searchParams.get("session") ?? "";
+    const urlSessionId = selectedFromHome ? "" : searchParams.get("session") ?? "";
     const urlNew = searchParams.get("new") === "1";
 
     const [sessions, setSessions] = useState<SwimmingSession[]>();
@@ -1138,8 +1141,8 @@ export default function SwimmingManageSessions({
     const [selectedId, setSelectedId] = useState(() => urlSessionId || getCurrentSessionId());
     useEffect(() => onCurrentSessionChanged((id) => {
         setSelectedId(id);
-        setSearchParams(id ? { session: id } : {});
-    }), [setSearchParams]);
+        if (!selectedFromHome) setSearchParams(id ? { session: id } : {});
+    }), [selectedFromHome, setSearchParams]);
     const [showCreate, setShowCreate] = useState(urlNew);
     const [createDraft, setCreateDraft] = useState<SessionDraft>(() => emptyDraft([]));
     const [createBusy, setCreateBusy] = useState(false);
@@ -1190,16 +1193,17 @@ export default function SwimmingManageSessions({
 
     const activeSessions = (sessions ?? []).flatMap((session) => {
         const permissions = getSessionAccess(session, sessionAccessTime);
+        if (selectedFromHome && !permissions.canReadReports) return [];
         return permissions.mode ? [{ ...session, access: permissions.mode, canReadReports: permissions.canReadReports }] : [];
     });
     const selectedSession = activeSessions.find((session) => session.id === (selectedId || urlSessionId))
-        ?? activeSessions[0];
+        ?? (selectedFromHome ? undefined : activeSessions[0]);
     const effectiveSessionId = selectedSession?.id ?? "";
     useEffect(() => {
-        if (!isSupervisor || !selectedSession || getCurrentSessionId() === selectedSession.id) return;
+        if (selectedFromHome || !isSupervisor || !selectedSession || getCurrentSessionId() === selectedSession.id) return;
         setCurrentSessionId(selectedSession.id);
         setSelectedDay(["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][selectedSession.weekday] ?? "");
-    }, [isSupervisor, selectedSession?.id, selectedSession?.weekday, setSelectedDay]);
+    }, [selectedFromHome, isSupervisor, selectedSession?.id, selectedSession?.weekday, setSelectedDay]);
 
     if (!isSupervisor) {
         return (
@@ -1235,7 +1239,10 @@ export default function SwimmingManageSessions({
             const createdId = response?.session?.id ?? "";
             setCreateDraft(emptyDraft(centres));
             setShowCreate(false);
-            if (createdId) {
+            if (createdId && selectedFromHome) {
+                setSelectedDay(["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][response.session.weekday] ?? "");
+                setCurrentSessionId(createdId);
+            } else if (createdId) {
                 setSelectedId(createdId);
                 setSearchParams({ session: createdId });
             } else {
@@ -1265,7 +1272,7 @@ export default function SwimmingManageSessions({
                         to="/"
                         className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg"
                     >
-                        Back to Dashboard
+                        {selectedFromHome ? "Switch session on Home" : "Back to Home"}
                     </Link>
                     <ActionButton
                         variant={showCreate ? "outline" : "primary"}
@@ -1323,7 +1330,9 @@ export default function SwimmingManageSessions({
 
             {sessions && activeSessions.length > 0 && (
                 <>
-                    <Card className="space-y-2">
+                    {selectedFromHome ? (
+                        !effectiveSessionId && <p>Choose a session on Home to manage its instructors and classes.</p>
+                    ) : <Card className="space-y-2">
                         <label className="grid gap-1 text-sm font-medium text-secondary">
                             Selected session
                             <Select
@@ -1354,7 +1363,7 @@ export default function SwimmingManageSessions({
                                 })}
                             </Select>
                         </label>
-                    </Card>
+                    </Card>}
 
                     {effectiveSessionId && (
                         <SessionWorkspace

@@ -8,6 +8,7 @@ import InstructorHome from "../features/instructor/InstructorHome/InstructorHome
 import MyClasses from "../features/instructor/MyClasses/MyClasses.component";
 import InstructorPlaceholder from "../features/instructor/Attendance/Attendance.component";
 import { Route, Routes } from "react-router-dom";
+import { SessionOverview, GuidedSetup, SessionPrint } from "../features/decksupervisor/Setup/SessionSetup";
 import DashboardPage from "../features/decksupervisor/Dashboard/Dashboard.component";
 import ManageSessionsPage from "../features/decksupervisor/ManageSessions/ManageSessions.component";
 import DeviceExportPage from "../features/decksupervisor/DeviceExport/DeviceExport.component";
@@ -68,6 +69,11 @@ function StaffRoute() {
     return <Staff />;
 }
 
+function PrintRoute() {
+    const { capabilities, isGuest } = useAuth();
+    return capabilities && !isGuest ? <SessionPrint /> : <PrintPage />;
+}
+
 function AppRoutes() {
     return (
         <Routes>
@@ -92,10 +98,12 @@ function AppRoutes() {
             <Route path="/team" element={<TeamPage />} />
             <Route path="/" element={<DashboardPage />} />
             <Route path="/coverage" element={<CoveragePage />} />
+            <Route path="/session" element={<SessionOverview />} />
+            <Route path="/setup" element={<GuidedSetup />} />
             <Route path="/manage-sessions" element={<ManageSessionsPage />} />
             <Route path="/device-exports" element={<DeviceExportPage />} />
             <Route path="/results" element={<SupervisorResults />} />
-            <Route path="/print" element={<PrintPage />} />
+            <Route path="/print" element={<PrintRoute />} />
             <Route path="/rosters" element={<RostersPage />} />
             <Route path="/schematic" element={<SchematicPage />} />
             <Route path="/report-cards" element={<ReportCardsPage />} />

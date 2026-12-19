@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
     ActionButton,
     Card,
@@ -38,6 +38,7 @@ import {
     isConflictError,
     normalizeTimeInput,
 } from "../session-management/utils/swimmingSessions";
+import { reviewAssignments } from "./utils/teachingAssignments";
 import SchematicBoard from "./SchematicBoard/SchematicBoard.component";
 import { useSchematicBoard } from "./hooks/useSchematicBoard";
 import {
@@ -49,19 +50,26 @@ import {
 } from "./utils/layoutV2";
 
 type Props = {
+    sessionId?: string;
+    initial?: { detail: LoadedSchematicSession; record: SchematicRecordV2 | null };
+    onReload?: () => void;
+    onSaved?: (detail: LoadedSchematicSession, record: SchematicRecordV2) => void;
+    onDirty?: (dirty: boolean) => void;
+    onSaving?: (saving: boolean) => void;
+
     userId: string;
     capabilities: AccountCapabilities;
     workflowCapabilities: WorkflowCapabilities;
 };
 
-type LoadedSchematicSession = {
+export type LoadedSchematicSession = {
     session: SwimmingSession;
     access: SwimmingSessionAccess;
     instructors: SwimmingSessionInstructor[];
     classes: SwimmingClass[];
 };
 
-function unwrapSchematicRecord(
+export function unwrapSchematicRecord(
     raw: SchematicRecordV2 | { schematic?: SchematicRecordV2 | null } | null | undefined,
 ): SchematicRecordV2 | null {
     if (!raw) return null;
@@ -82,6 +90,7 @@ function pageWidthForSchematic(columnCount: number) {
 export default function SwimmingSchematic({
     userId,
     capabilities,
+    sessionId, initial, onReload, onSaved, onDirty, onSaving,
 }: Props) {
     const [searchParams, setSearchParams] = useSearchParams();
     const storeSession = useSessionStoreView();
@@ -93,17 +102,18 @@ export default function SwimmingSchematic({
 
     const [sessions, setSessions] = useState<SwimmingSession[]>([]);
     const [centres, setCentres] = useState<SwimmingCentre[]>([]);
-    const [loadingSessions, setLoadingSessions] = useState(true);
+    const [loadingSessions, setLoadingSessions] = useState(sessionId === undefined);
     const [listError, setListError] = useState("");
-    const [selectedSessionId, setSelectedSessionId] = useState(
+    const [localId, setSelectedSessionId] = useState(
         selectedFromUrl || selectedFromStore,
     );
 
-    const [detail, setDetail] = useState<LoadedSchematicSession | null>(null);
-    const [schematicLayout, setSchematicLayout] = useState<SchematicLayoutV2 | null>(null);
-    const [spaces, setSpaces] = useState<SchematicSpaceV2[]>([]);
-    const [cover, setCover] = useState(false);
-    const [revision, setRevision] = useState(0);
+    const selectedSessionId = sessionId ?? localId;
+    const [detail, setDetail] = useState<LoadedSchematicSession | null>(initial?.detail ?? null);
+    const [schematicLayout, setSchematicLayout] = useState<SchematicLayoutV2 | null>(initial?.record?.data ?? null);
+    const [spaces, setSpaces] = useState<SchematicSpaceV2[]>(initial?.record?.data.spaces ?? []);
+    const [cover, setCover] = useState(Boolean(initial?.record?.data.cover));
+    const [revision, setRevision] = useState(initial?.record?.revision ?? 0);
     const [loadingDetail, setLoadingDetail] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
     const [statusMessage, setStatusMessage] = useState("");
@@ -114,15 +124,20 @@ export default function SwimmingSchematic({
     const savingRef = useRef<symbol | null>(null);
 
     useEffect(() => {
+        if (sessionId !== undefined) return;
         if (selectedFromUrl && selectedFromUrl !== selectedSessionId) {
             setSelectedSessionId(selectedFromUrl);
         } else if (!selectedSessionId && selectedFromStore) {
             setSelectedSessionId(selectedFromStore);
         }
-    }, [selectedFromStore, selectedFromUrl, selectedSessionId]);
+    }, [sessionId, selectedFromStore, selectedFromUrl, selectedSessionId]);
 
     useEffect(() => {
         let active = true;
+        if (sessionId !== undefined) {
+            setLoadingSessions(false);
+            return;
+        }
         setLoadingSessions(true);
         setListError("");
         sessionsApi
@@ -150,9 +165,13 @@ export default function SwimmingSchematic({
         return () => {
             active = false;
         };
-    }, [userId, capabilities.accountId]);
+    }, [sessionId, userId, capabilities.accountId]);
 
+    // Setup already holds an authoritative snapshot for the selected session.
+    // Using it here keeps the checklist and the editable revision together.
+    const preloaded = initial !== undefined;
     useEffect(() => {
+        if (preloaded) return () => { savingRef.current = null; };
         setIsSaving(false);
         if (!selectedSessionId) {
             setDetail(null);
@@ -180,6 +199,7 @@ export default function SwimmingSchematic({
         Promise.all([sessionsApi.current(selectedSessionId), readSchematic])
             .then(([sessionRes, schematicRes]) => {
                 if (!active) return;
+                if (sessionRes.session.id !== selectedSessionId) throw new Error("Session changed.");
                 setDetail({
                     session: sessionRes.session,
                     access: sessionRes.access,
@@ -212,7 +232,7 @@ export default function SwimmingSchematic({
             active = false;
             savingRef.current = null;
         };
-    }, [selectedSessionId, reloadTick]);
+    }, [preloaded, selectedSessionId, reloadTick]);
 
     const courses = useMemo(
         () => coursesFromSwimmingClasses(detail?.classes ?? []),
@@ -295,6 +315,17 @@ export default function SwimmingSchematic({
     const hasUnsavedChanges =
         savedBoard.version === layoutVersion && savedBoard.snapshot !== boardSnapshot;
 
+    useEffect(() => onDirty?.(hasUnsavedChanges), [hasUnsavedChanges, onDirty]);
+    useEffect(() => onSaving?.(isSaving), [isSaving, onSaving]);
+
+    const review = reviewAssignments(detail?.classes ?? [], detail?.instructors ?? [],
+        columns.map((column, index) => ({
+            classIds: column.map(course => course.classId ?? ""),
+            instructorId: instructorIds[index] ?? undefined,
+            lane: index, order: index,
+        })),
+    );
+
     const scheduleStartMinutes = useMemo(() => {
         if (courses.length === 0) return 0;
         const earliest = Math.min(...courses.map((course) => course.startMinutes));
@@ -368,6 +399,7 @@ export default function SwimmingSchematic({
         setStatusMessage("");
         setConflictDetected(false);
 
+        let savedLayout = false;
         try {
             const nextLayout = buildSchematicLayoutV2({
                 columns,
@@ -390,11 +422,29 @@ export default function SwimmingSchematic({
             setSpaces(nextData.spaces ?? []);
             setCover(Boolean(nextData.cover));
             setSavedBoard({ version: layoutVersion, snapshot: boardSnapshot });
+            savedLayout = true;
+
+            // The API has independent optimistic revisions. Save the board first so a
+            // rejected layout can never transfer teaching access.
+            let updated = detail;
+            if (sessionId !== undefined && review.changes.length) {
+                const response = await sessionsApi.replaceClasses(detail.session.id, review.rows, detail.session.revision);
+                if (savingRef.current !== request) return;
+                updated = {
+                    ...detail, classes: response.classes,
+                    session: { ...detail.session, revision: response.revision },
+                };
+                setDetail(updated);
+            }
             setStatusMessage("Schematic saved.");
             showAppNotice("Schedule saved successfully!", "success");
+            onSaved?.(updated, { session_id: detail.session.id, data: nextData, revision: nextRevision });
         } catch (err) {
             if (savingRef.current !== request) return;
-            if (isConflictError(err)) {
+            if (savedLayout) {
+                setConflictDetected(true);
+                setErrorMessage("The schematic was saved, but teaching assignments could not be confirmed. Reload and review the assignments before saving again.");
+            } else if (isConflictError(err)) {
                 setConflictDetected(true);
                 setErrorMessage(
                     "Schematic was updated elsewhere. Reload to get the latest revision.",
@@ -420,27 +470,29 @@ export default function SwimmingSchematic({
             id="schematic-page"
             data-component="schematic-page"
             className="relative left-1/2 flex -translate-x-1/2 flex-col gap-6"
-            style={{ width: pageWidthForSchematic(columns.length) }}
+            style={{ width: sessionId !== undefined ? "100%" : pageWidthForSchematic(columns.length) }}
         >
             <PageShell>
                 <header className="flex flex-col gap-1">
-                    <h2 className="text-2xl font-semibold text-secondary">
-                        Schematic
-                    </h2>
+                    {!preloaded && <h2 className="text-2xl font-semibold text-secondary">Schematic</h2>}
                     <p className="text-sm text-secondary/75">
-                        Assign session classes to instructors using ID-backed layouts.
+                        Drag classes between columns and choose an instructor for each column.
                     </p>
                 </header>
                 {listError && <Notice tone="danger">{listError}</Notice>}
 
                 {loadingSessions ? (
                     <p role="status">Loading sessions…</p>
-                ) : sessions.length === 0 ? (
+                ) : sessionId === undefined && sessions.length === 0 ? (
                     <EmptyState>No accessible sessions found.</EmptyState>
                 ) : (
                     <Card className="space-y-4">
                         <div className="flex flex-wrap items-end justify-between gap-4">
-                            <Field
+                            {preloaded ? null : sessionId !== undefined ? (
+                                <Link to="/" className="py-2 text-sm font-semibold underline">
+                                    {sessionId ? "Switch session on Home" : "Choose a session on Home"}
+                                </Link>
+                            ) : <Field
                                 label="Session"
                                 className="min-w-[260px] flex-1"
                             >
@@ -481,7 +533,7 @@ export default function SwimmingSchematic({
                                         );
                                     })}
                                 </Select>
-                            </Field>
+                            </Field>}
 
                             {detail && (
                                 <div className="flex flex-wrap items-center gap-2">
@@ -507,7 +559,7 @@ export default function SwimmingSchematic({
                                     <ActionButton
                                         size="sm"
                                         variant="outline"
-                                        onClick={() => setReloadTick((n) => n + 1)}
+                                        onClick={onReload ?? (() => setReloadTick((n) => n + 1))}
                                     >
                                         Reload schematic
                                     </ActionButton>
@@ -541,6 +593,14 @@ export default function SwimmingSchematic({
                                 <Notice tone="warning" role="status">
                                     An instructor has overlapping classes. Review the highlighted classes
                                     {" "}({Array.from(overlaps, (course) => course.code).join(", ")}).
+                                </Notice>
+                            )}
+                            {sessionId !== undefined && !isReadOnly && review.gaps && (
+                                <Notice tone="warning">{review.gaps}. Existing teaching assignments for these classes will stay in place.</Notice>
+                            )}
+                            {sessionId !== undefined && !isReadOnly && review.changes.length > 0 && (
+                                <Notice tone="warning">
+                                    Saving will change teaching assignments and linked instructors’ access for {review.changes.join(", ")}.
                                 </Notice>
                             )}
                             <SchematicBoard
@@ -614,9 +674,9 @@ export default function SwimmingSchematic({
                                     </label>
                                     <button
                                         type="button"
-                                        className="rounded-2xl bg-primary px-6 py-3 text-white transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                                        className="rounded-2xl bg-primary px-6 py-3 text-accent transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                                         onClick={() => void handleSaveSchedule()}
-                                        disabled={isSaving}
+                                        disabled={isSaving || (sessionId !== undefined && (conflictDetected || courses.length === 0))}
                                     >
                                         {isSaving ? "Saving..." : "Save Schedule"}
                                     </button>

@@ -4,6 +4,7 @@ import { dayNames } from "../../../shared/schedule/constants";
 
 import SchematicBoard from "./SchematicBoard/SchematicBoard.component";
 
+import { useSelectedSession } from "./useSelectedSession";
 import SwimmingSchematic from "./SwimmingSchematic";
 
 import { pageWidthForSchematic, useSchematicLogic } from "./Schematic.logic";
@@ -18,10 +19,12 @@ function useOptionalAuth() {
 
 function SchematicPage() {
     const auth = useOptionalAuth();
+    const sessionId = useSelectedSession();
     if (auth?.capabilities !== undefined) {
         return (
             <SwimmingSchematic
-                key={auth.user?.id ?? "v2"}
+                key={auth.user?.id + ":" + sessionId}
+                sessionId={auth.isGuest === false ? sessionId : undefined}
                 userId={auth.user?.id ?? ""}
                 capabilities={auth.capabilities}
                 workflowCapabilities={

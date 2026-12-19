@@ -20,6 +20,11 @@ vi.mock("../../../features/instructor/LessonPlans/LessonPlans.component", () => 
 vi.mock("../../../features/instructor/InstructorHome/InstructorHome.component", () => page("InstructorHome"));
 vi.mock("../../../features/instructor/MyClasses/MyClasses.component", () => page("MyClasses"));
 vi.mock("../../../features/instructor/Attendance/Attendance.component", () => ({ default: ({ title }: { title?: string }) => <p>Attendance title={title}</p> }));
+vi.mock("../../../features/decksupervisor/Setup/SessionSetup", () => ({
+    SessionOverview: () => <p>SessionOverview</p>,
+    GuidedSetup: () => <p>GuidedSetup</p>,
+    SessionPrint: () => <p>SessionPrint</p>,
+}));
 vi.mock("../../../features/decksupervisor/Dashboard/Dashboard.component", () => page("DashboardPage"));
 vi.mock("../../../features/decksupervisor/ManageSessions/ManageSessions.component", () => page("ManageSessionsPage"));
 vi.mock("../../../features/decksupervisor/DeviceExport/DeviceExport.component", () => page("DeviceExportPage"));
@@ -74,6 +79,8 @@ const inventory: Record<string, string> = {
     "/staff": "Staff",
     "/team": "TeamPage",
     "/": "DashboardPage",
+    "/session": "SessionOverview",
+    "/setup": "GuidedSetup",
     "/manage-sessions": "ManageSessionsPage",
     "/device-exports": "DeviceExportPage",
     "/results": "SupervisorResults",
@@ -120,8 +127,8 @@ describe("route inventory", () => {
         const extra = found.filter((p) => !expectedPaths.includes(p as string));
         expect({ missing, extra }, "a route was added, removed or renamed in AppRoutes").toEqual({ missing: [], extra: [] });
         expect(new Set(found).size).toBe(found.length);
-        // 27 routes including both coverage workspaces.
-        expect(found).toHaveLength(27);
+        // Includes both coverage workspaces and the session setup routes.
+        expect(found).toHaveLength(29);
     });
 
     it("has no index routes, nested routes or redirects", () => {

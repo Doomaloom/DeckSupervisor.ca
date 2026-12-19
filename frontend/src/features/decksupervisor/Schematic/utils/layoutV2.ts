@@ -106,6 +106,17 @@ export function resolveStoredLayoutFromV2(
             classIds.push(resolvedIds);
         }
 
+        // Never let the automatic layout fill a linked column with a newly
+        // imported class. Restore additions under their actual teaching IDs.
+        const placed = new Set(classIds.flat());
+        const additions = activeClasses.filter(row => !placed.has(normalizeSchematicUuid(row.id) ?? ""));
+        if (additions.length) {
+            const extra = resolveStoredLayoutFromV2(null, additions, activeInstructors);
+            instructorIds.push(...(extra?.instructorIds ?? []));
+            instructorNames.push(...(extra?.instructors ?? []));
+            classIds.push(...(extra?.classIds ?? []));
+        }
+
         return {
             instructorIds,
             instructors: instructorNames,

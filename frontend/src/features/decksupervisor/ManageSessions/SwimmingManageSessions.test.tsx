@@ -192,6 +192,17 @@ describe("SwimmingManageSessions", () => {
         expect(mocks.update).toHaveBeenCalledWith("sess-1", expect.anything());
     });
 
+    it("keeps Home selection authoritative when signed in, including when access changes", async () => {
+        mocks.useAuth.mockReturnValue({ ...supervisorAuth(), isGuest: false });
+        const linked = { ...baseSession, id: "linked", access: "linked" };
+        mocks.mine.mockResolvedValue({ centres: [], sessions: [baseSession, linked] });
+        setCurrentSessionId("linked");
+        renderPage("/manage-sessions?session=sess-1");
+        await screen.findByText(/Choose a session on Home/);
+        expect(mocks.current).not.toHaveBeenCalled();
+        expect(getCurrentSessionId()).toBe("linked");
+    });
+
     it("prefers an explicit URL session over the previous selection", async () => {
         mocks.useAuth.mockReturnValue(supervisorAuth());
         const other = { ...baseSession, id: "sess-2", revision: 4 };

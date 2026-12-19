@@ -9,7 +9,7 @@ import SwimmingManageSessions from "./SwimmingManageSessions";
 import { useManageSessionsLogic } from "./ManageSessions.logic";
 
 function ManageSessionsPage() {
-    const { user, capabilities, workflowCapabilities, loading, accountType } =
+    const { user, capabilities, workflowCapabilities, loading, accountType, isGuest } =
         useAuth();
     if (loading || (user && accountType === null && !capabilities)) {
         return <p role="status">Loading sessions…</p>;
@@ -18,6 +18,7 @@ function ManageSessionsPage() {
         return (
             <SwimmingManageSessions
                 key={user.id}
+                selectedFromHome={isGuest === false}
                 userId={user.id}
                 capabilities={capabilities}
                 workflowCapabilities={workflowCapabilities}
