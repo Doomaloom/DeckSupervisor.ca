@@ -608,15 +608,16 @@ function markableTwo(){
  server.submit=keepAccepted;
 }
 const SK=curriculum.skills as Record<string,string>;
-it('offers Upload CSV in the Instructor view only, and reloads with a notice once the roster is loaded',async()=>{
+it('offers Upload CSV in the Instructor view only, and reloads silently once the roster is loaded',async()=>{
  const user=userEvent.setup();let done=()=>{};const onUploadCsv=vi.fn((d:()=>void)=>{done=d});
  render(<ResultsView session={session} onUploadCsv={onUploadCsv}/>);
  await user.click(await screen.findByRole('button',{name:'Upload CSV'}));
  expect(onUploadCsv).toHaveBeenCalledTimes(1);
  const before=calls.filter(c=>c.method==='GET').length;
  done();
- expect(await screen.findByText('Roster loaded.')).toBeVisible();
- expect(calls.filter(c=>c.method==='GET').length).toBeGreaterThan(before);
+ await waitFor(()=>expect(calls.filter(c=>c.method==='GET').length).toBeGreaterThan(before));
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Upload CSV'})).toBeEnabled());
+ expect(screen.queryByText('Roster loaded.')).not.toBeInTheDocument();
 });
 it('keeps the supervisor page without an Upload CSV button',async()=>{
  show();await screen.findByRole('button',{name:'Refresh submissions'});

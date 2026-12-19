@@ -153,7 +153,8 @@ describe("instructor entry (/instructor/attendance -> Attendance -> InstructorRe
         const before = mocks.registry.mock.calls.length;
         target.onImported();
         await waitFor(() => expect(mocks.registry.mock.calls.length).toBe(before + 1));
-        expect(await screen.findByText("Roster loaded.")).toBeVisible();
+        await waitFor(() => expect(button).toBeEnabled());
+        expect(screen.queryByText("Roster loaded.")).not.toBeInTheDocument();
     });
 
     // characterization: current behaviour, see report
