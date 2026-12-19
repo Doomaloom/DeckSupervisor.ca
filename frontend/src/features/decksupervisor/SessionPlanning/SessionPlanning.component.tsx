@@ -97,7 +97,7 @@ function SessionPlanningPage() {
         <div
             id="session-planning-page"
             data-component="session-planning-page"
-            className="mx-auto flex w-full max-w-7xl flex-col gap-6"
+            className="mx-auto flex w-full min-w-0 max-w-7xl flex-col [overflow-wrap:anywhere] gap-6"
         >
             <header>
                 <h2 className="text-2xl font-semibold text-secondary">
@@ -159,7 +159,7 @@ function SessionPlanningPage() {
                 )
                 : (
                     <div
-                        className={`grid gap-6 ${isInfoPanelOpen
+                        className={`grid grid-cols-1 gap-6 ${isInfoPanelOpen
                             ? "xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]"
                             : ""
                             }`}

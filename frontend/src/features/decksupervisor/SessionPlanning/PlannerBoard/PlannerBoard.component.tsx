@@ -89,7 +89,9 @@ function PlannerBoard(props: PlannerBoardProps) {
                 )
                 : (
                     <div
-                        className="min-w-0 overflow-x-auto rounded-2xl border border-secondary/20 bg-accent text-secondary shadow-sm"
+                        className="min-w-0 overflow-x-auto scroll-px-16 max-sm:scroll-pr-0 rounded-2xl border border-secondary/20 bg-accent text-secondary shadow-sm"
+                        role="region"
+                        tabIndex={0}
                         aria-label="Planning schematic"
                     >
                         <div
@@ -196,12 +198,12 @@ function PlannerBoard(props: PlannerBoardProps) {
                                                                 {course.eventId} · {course.eventTime}
                                                             </span>
                                                             {statusLabel && (
-                                                                <span className="max-w-full truncate rounded-full border border-current/25 bg-white/65 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide">
+                                                                <span className="max-w-full truncate rounded-full border border-current/25 bg-accent/65 px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide">
                                                                     {statusLabel}
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <span className="shrink-0 border-t border-current/25 bg-white/60 px-1 py-0.5 text-center text-[0.7rem] font-semibold">
+                                                        <span className="shrink-0 border-t border-current/25 bg-accent/60 px-1 py-0.5 text-center text-[0.7rem] font-semibold">
                                                             {course.bookedCount} of {course.maximumCapacity}
                                                             {course.waitlistCount > 0
                                                                 ? ` · ${course.waitlistCount} waiting`

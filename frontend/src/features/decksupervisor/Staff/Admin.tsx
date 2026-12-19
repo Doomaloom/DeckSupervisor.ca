@@ -79,7 +79,7 @@ export function Programmers({ data, refresh }: { data: StaffAppointments; refres
                 {data.programs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select></label>
         </Action>
-        {data.programmers.map(role => <article key={role.id} className="space-y-3 border-t border-slate-200 pt-4">
+        {data.programmers.map(role => <article key={role.id} className="space-y-3 border-t border-line pt-4">
             <Action label="End appointment" confirm={`End the programmer appointment for ${role.displayName} and all its management assignments?`} submit={async () => {
                 await staffApi.endAppointment(role.id);
                 refresh();

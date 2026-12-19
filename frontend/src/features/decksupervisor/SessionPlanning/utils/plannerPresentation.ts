@@ -13,11 +13,11 @@ export const dayOrder = SESSION_DAY_ORDER;
 export function capacityClasses(plannerClass: PlannerClass) {
     switch (getPlannerClassCapacityBand(plannerClass)) {
         case "red":
-            return "bg-rose-100 text-rose-900";
+            return "bg-danger/10 text-danger";
         case "yellow":
-            return "bg-amber-100 text-amber-900";
+            return "bg-header/10 text-header";
         case "green":
-            return "bg-emerald-100 text-emerald-900";
+            return "bg-success/10 text-success";
         default:
             return "bg-secondary/10 text-secondary";
     }
@@ -113,11 +113,11 @@ export function getPlannerBoardStatusClasses(
     const selectedRing = isSelected ? "ring-2 ring-primary ring-inset" : "";
     switch (status) {
         case "planned_move":
-            return `${selectedRing} border-sky-500 bg-sky-100 text-sky-950`;
+            return `${selectedRing} border-secondary/60 bg-secondary/10 text-secondary`;
         case "pending_cancellation":
-            return `${selectedRing} border-amber-500 bg-amber-100 text-amber-950`;
+            return `${selectedRing} border-header/60 bg-header/10 text-header`;
         case "cancelled":
-            return `${selectedRing} border-rose-500 bg-rose-100 text-rose-950`;
+            return `${selectedRing} border-danger/60 bg-danger/10 text-danger`;
         default:
             return `${selectedRing} border-secondary/50 text-secondary`;
     }

@@ -27,7 +27,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
         >
             <div
                 data-component="planner-planned-changes-modal-panel"
-                className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-xl md:p-6 max-lg:max-h-[92dvh]"
+                className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-xl md:p-6 max-lg:max-h-[calc(100dvh-2rem)] [overflow-wrap:anywhere] overscroll-contain"
             >
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-secondary/20 pb-4">
                     <div>
@@ -71,7 +71,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                     {group.plannerClass.planningStatus ===
                                         "planned_move"
                                         ? (
-                                            <p className="mt-1 text-sm text-sky-900">
+                                            <p className="mt-1 text-sm text-secondary">
                                                 Planned move:{" "}
                                                 {getPlannerMoveTargetLabel(
                                                     dataset,
@@ -92,7 +92,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                                 type="button"
                                                 className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${group.plannerClass
                                                     .barcodeCancelledAt
-                                                    ? "bg-amber-100 text-amber-900"
+                                                    ? "bg-header/10 text-header"
                                                     : "border border-secondary/20 bg-accent text-secondary"
                                                     }`}
                                                 onClick={() =>
@@ -164,7 +164,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                                         <button
                                                             type="button"
                                                             className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${callRecord.emailSentAt
-                                                                ? "bg-sky-100 text-sky-900"
+                                                                ? "bg-secondary/10 text-secondary"
                                                                 : "border border-secondary/20 bg-bg text-secondary"
                                                                 }`}
                                                             onClick={() =>
@@ -183,7 +183,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                                         <button
                                                             type="button"
                                                             className={`rounded-2xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 max-lg:min-h-11 ${callRecord.completedAt
-                                                                ? "bg-emerald-100 text-emerald-900"
+                                                                ? "bg-success/10 text-success"
                                                                 : "bg-primary text-accent"
                                                                 }`}
                                                             onClick={() =>
@@ -288,7 +288,7 @@ function PlannerPlannedChangesModal(props: PlannerPlannedChangesModalProps) {
                                                                         key={field}
                                                                         type="button"
                                                                         className={`rounded-2xl px-4 py-3 text-left text-sm font-semibold transition hover:-translate-y-0.5 ${isDone
-                                                                            ? "bg-emerald-100 text-emerald-900"
+                                                                            ? "bg-success/10 text-success"
                                                                             : "border border-secondary/20 bg-accent text-secondary"
                                                                             }`}
                                                                         onClick={() =>

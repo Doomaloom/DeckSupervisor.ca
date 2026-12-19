@@ -32,7 +32,7 @@ function PlannerCallModal(props: PlannerCallModalProps) {
         >
             <div
                 data-component="planner-call-modal-panel"
-                className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-xl md:p-6 max-lg:max-h-[92dvh]"
+                className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-xl md:p-6 max-lg:max-h-[calc(100dvh-2rem)] [overflow-wrap:anywhere] overscroll-contain"
             >
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-secondary/20 pb-4">
                     <div className="max-lg:min-w-0 max-lg:wrap-anywhere">
@@ -125,11 +125,11 @@ function PlannerCallModal(props: PlannerCallModalProps) {
                                                     [Confirm the new time or
                                                     destination class.]
                                                 </div>
-                                                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                                                    <p className="font-semibold text-emerald-900">
+                                                <div className="rounded-2xl border border-success/60 bg-success/10 px-4 py-3">
+                                                    <p className="font-semibold text-success">
                                                         If They Accept The Move
                                                     </p>
-                                                    <p className="mt-2 text-emerald-900">
+                                                    <p className="mt-2 text-success">
                                                         Perfect, we{"'"}ll
                                                         update the registration
                                                         and you{"'"}ll receive
@@ -137,12 +137,12 @@ function PlannerCallModal(props: PlannerCallModalProps) {
                                                         the change.
                                                     </p>
                                                 </div>
-                                                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-                                                    <p className="font-semibold text-amber-900">
+                                                <div className="rounded-2xl border border-header/60 bg-header/10 px-4 py-3">
+                                                    <p className="font-semibold text-header">
                                                         If The Move Does Not
                                                         Work
                                                     </p>
-                                                    <p className="mt-2 text-amber-900">
+                                                    <p className="mt-2 text-header">
                                                         If that option does not
                                                         work, staff at the
                                                         centre can help with the
@@ -179,12 +179,12 @@ function PlannerCallModal(props: PlannerCallModalProps) {
                                                 <div className="rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-base font-semibold text-primary">
                                                     [Share alternatives.]
                                                 </div>
-                                                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                                                    <p className="font-semibold text-emerald-900">
+                                                <div className="rounded-2xl border border-success/60 bg-success/10 px-4 py-3">
+                                                    <p className="font-semibold text-success">
                                                         If They Accept An
                                                         Alternative
                                                     </p>
-                                                    <p className="mt-2 text-emerald-900">
+                                                    <p className="mt-2 text-success">
                                                         I{"'"}m glad we found a
                                                         suitable alternative,
                                                         you{"'"}ll receive an
@@ -192,11 +192,11 @@ function PlannerCallModal(props: PlannerCallModalProps) {
                                                         the changes.
                                                     </p>
                                                 </div>
-                                                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-                                                    <p className="font-semibold text-amber-900">
+                                                <div className="rounded-2xl border border-header/60 bg-header/10 px-4 py-3">
+                                                    <p className="font-semibold text-header">
                                                         If No Alternative Works
                                                     </p>
-                                                    <p className="mt-2 text-amber-900">
+                                                    <p className="mt-2 text-header">
                                                         If none of those options
                                                         work, we will refund the
                                                         class and the amount
@@ -380,7 +380,7 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                                                                                         </p>
                                                                                         {isAccepted
                                                                                             ? (
-                                                                                                <span className="rounded-full border border-emerald-200 bg-emerald-100 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-emerald-900">
+                                                                                                <span className="rounded-full border border-success/60 bg-success/10 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-success">
                                                                                                     Accepted
                                                                                                 </span>
                                                                                             )
@@ -475,7 +475,7 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                                                                                         </p>
                                                                                         {isAccepted
                                                                                             ? (
-                                                                                                <span className="rounded-full border border-emerald-200 bg-emerald-100 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-emerald-900">
+                                                                                                <span className="rounded-full border border-success/60 bg-success/10 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-success">
                                                                                                     Accepted
                                                                                                 </span>
                                                                                             )
@@ -514,7 +514,7 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                                 <button
                                     type="button"
                                     className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${activeCallRecord.status === "voicemail"
-                                        ? "bg-amber-100 text-amber-900"
+                                        ? "bg-header/10 text-header"
                                         : "border border-secondary/20 bg-accent text-secondary"
                                         }`}
                                     onClick={() => void onSetCallRecord(
@@ -532,7 +532,7 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                                     type="button"
                                     className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${activeCallRecord
                                         .acceptedAlternativeClassKey
-                                        ? "bg-emerald-100 text-emerald-900"
+                                        ? "bg-success/10 text-success"
                                         : "border border-secondary/20 bg-accent text-secondary"
                                         }`}
                                     onClick={() => {
@@ -568,7 +568,7 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                                     type="button"
                                     className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${activeCallRecord.status ===
                                         "declined_alternatives"
-                                        ? "bg-rose-100 text-rose-900"
+                                        ? "bg-danger/10 text-danger"
                                         : "border border-secondary/20 bg-accent text-secondary"
                                         }`}
                                     onClick={() =>
@@ -595,7 +595,7 @@ Again, this is ${callerName} from ${callerLocationName}, and our number is ${cal
                     </div>
                 </div>
 
-                <div className="mt-6 flex flex-wrap justify-end gap-3 max-lg:sticky max-lg:z-10 max-lg:border-t max-lg:border-secondary/20 max-lg:bg-accent max-lg:py-3 max-md:-bottom-4 md:max-lg:-bottom-6">
+                <div className="mt-6 flex flex-wrap justify-end gap-3 max-lg:[@media(min-height:32rem)]:sticky max-lg:z-10 max-lg:border-t max-lg:border-secondary/20 max-lg:bg-accent max-lg:py-3 max-md:-bottom-4 md:max-lg:-bottom-6">
                     <button
                         type="button"
                         className="rounded-2xl border border-secondary/30 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg max-lg:min-h-11"

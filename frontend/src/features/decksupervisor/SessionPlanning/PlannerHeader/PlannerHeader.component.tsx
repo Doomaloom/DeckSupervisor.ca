@@ -143,7 +143,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                             </label>
                             <button
                                 type="button"
-                                className="h-12 rounded-2xl bg-primary px-5 text-sm font-semibold text-white transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="h-12 rounded-2xl bg-primary px-5 text-sm font-semibold text-onAction transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
                                 disabled={!activitySummaryFile || !rosterFile}
                                 onClick={() => {
                                     if (activitySummaryFile && rosterFile) {
@@ -392,7 +392,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
                                             ? (
                                                 <button
                                                     type="button"
-                                                    className="rounded-2xl bg-rose-100 px-4 py-2 text-sm font-semibold text-rose-900 transition hover:-translate-y-0.5 max-lg:min-h-11"
+                                                    className="rounded-2xl bg-danger/10 px-4 py-2 text-sm font-semibold text-danger transition hover:-translate-y-0.5 max-lg:min-h-11"
                                                     onClick={() => void onStopSharing()}
                                                     disabled={isSharingBusy}
                                                 >

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { StaffAppointments, StaffPlace } from "../../../lib/serverApi";
 
-export const button = "rounded-lg bg-teal-800 px-4 py-2 font-semibold text-white hover:bg-teal-900 disabled:opacity-50";
-export const panel = "space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm";
+export const button = "rounded-lg bg-primary px-4 py-2 font-semibold text-onAction hover:bg-actionHover disabled:opacity-50";
+export const panel = "space-y-3 rounded-xl border border-line bg-accent p-3 sm:p-5 shadow-sm";
 
 export function placeName(data: StaffAppointments, place: StaffPlace) {
     return place.centreId
@@ -39,11 +39,11 @@ export function Action({ label, submit, children, confirm, disabled }: {
     }}>
         <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-end gap-3">
             {children}
-            <button disabled={disabled} className={confirm ? "rounded-lg border border-red-300 px-3 py-2 font-semibold text-red-800" : button}>
+            <button disabled={disabled} className={confirm ? "rounded-lg border border-danger px-3 py-2 font-semibold text-danger" : button}>
                 {busy ? "Working…" : label}
             </button>
         </fieldset>
-        {error && <p role="alert" className="mt-2 text-red-800">Couldn’t complete this action. Check your entries and access, then try again.</p>}
-        {message && <p role="status" className="mt-2 break-all text-teal-800">{message}</p>}
+        {error && <p role="alert" className="mt-2 text-danger">Couldn’t complete this action. Check your entries and access, then try again.</p>}
+        {message && <p role="status" className="mt-2 break-all text-success">{message}</p>}
     </form>;
 }

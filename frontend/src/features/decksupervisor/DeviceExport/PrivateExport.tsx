@@ -47,14 +47,14 @@ export function PrivateExport({ sessionId }: { sessionId: string }) {
     } : null;
     const previewError = built.error || planError;
     const instructors = [...new Map(classes.map(c => [c.instructorId, c.instructor])).entries()];
-    return <main className="mx-auto max-w-5xl p-6"><h2 className="text-2xl font-semibold">Device Exports</h2>
+    return <main className="mx-auto min-w-0 max-w-5xl space-y-4 p-3 sm:p-6 [overflow-wrap:anywhere]"><h2 className="text-2xl font-semibold">Device Exports</h2>
         {workspace.isLocked ? <p>Unlock your private workspace to review a package.</p> : <>
         {error && <p role="alert">{error}</p>}
         {!registry && <p>Register the current roster in Results before preparing a package.</p>}
-        <label>Instructor <select value={instructor} onChange={event => setInstructor(event.target.value)}><option value="">Choose an instructor</option>{instructors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        <label>Instructor <select className="block min-h-11 w-full rounded-lg border border-control bg-accent px-3 sm:max-w-md" value={instructor} onChange={event => setInstructor(event.target.value)}><option value="">Choose an instructor</option>{instructors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
         {previewError && <p role="alert">{previewError}</p>}
         {built.pkg && !preview && !previewError && <p role="status">Loading current lesson plans…</p>}
-        {preview && <section aria-label="Tablet package preview"><h3>Fields in this package</h3><pre className="whitespace-pre-wrap break-all">{JSON.stringify(preview, null, 2)}</pre></section>}
+        {preview && <section aria-label="Tablet package preview"><h3>Fields in this package</h3><pre tabIndex={0} aria-label="Package contents" className="max-h-[50dvh] overflow-auto whitespace-pre-wrap break-all rounded-card bg-accent p-3 text-sm">{JSON.stringify(preview, null, 2)}</pre></section>}
         <TabletHandoff key={`${sessionId}:${instructor}`} sessionId={sessionId} pkg={preview} classIds={classes.filter(c => c.instructorId === instructor).map(c => c.id)} />
         </>}
     </main>;

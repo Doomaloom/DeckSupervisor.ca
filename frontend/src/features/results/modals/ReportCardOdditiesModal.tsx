@@ -18,9 +18,9 @@ function OdditySkillColumn({skill}:{skill:OdditySkill}){
  return <section aria-label={skill.skillName} className="rounded-2xl border-2 border-secondary/20 bg-accent p-3">
   <h6 className="font-semibold">{skill.skillName}</h6>
   <p className="text-xs text-secondary/80">{Math.min(skill.successes,3)} of 3 successful attempts · {skill.complete?'skill complete':'skill not complete'}</p>
-  <ul className="mt-2 flex flex-col gap-1 text-sm">{skill.criteria.map(c=><li key={c.criterionId} data-matched={c.matched||undefined} className={`flex flex-wrap items-start gap-x-2 gap-y-0.5 rounded-lg px-2 py-1 [overflow-wrap:break-word] ${c.matched?'bg-yellow-100 font-semibold ring-2 ring-yellow-400':'text-secondary/80'}`}>
-   <span className={`shrink-0 rounded-full px-2 text-xs font-bold ${c.ticked?'bg-emerald-600 text-white':c.matched?'bg-danger text-white':'border border-secondary/40'}`}>{c.ticked?'✓ Ticked':'✗ Not ticked'}</span>
-   <span className="min-w-[9rem] flex-1">{c.label}</span><span className="ml-auto shrink-0 text-xs font-normal">{marksText(c.successfulMarks)}</span>
+  <ul className="mt-2 flex flex-col gap-1 text-sm">{skill.criteria.map(c=><li key={c.criterionId} data-matched={c.matched||undefined} className={`flex flex-wrap items-start gap-x-2 gap-y-0.5 rounded-lg px-2 py-1 [overflow-wrap:break-word] ${c.matched?'bg-header/10 text-header font-semibold ring-2 ring-header':'text-secondary/80'}`}>
+   <span className={`shrink-0 rounded-full px-2 text-xs font-bold ${c.ticked?'bg-success text-onAction':c.matched?'bg-danger text-onAction':'border border-secondary/40'}`}>{c.ticked?'✓ Ticked':'✗ Not ticked'}</span>
+   <span className="min-w-0 basis-36 grow [overflow-wrap:anywhere]">{c.label}</span><span className="ml-auto shrink-0 text-xs font-normal">{marksText(c.successfulMarks)}</span>
   </li>)}</ul>
  </section>;
 }
@@ -47,7 +47,7 @@ export function ReportCardOdditiesModal({groups,ignored,busy,error,notice,planFi
      <h6 className="font-semibold">{s.name}</h6>
      <ul className="mt-1 flex flex-col gap-3">{s.oddities.map(o=>{const isIgnored=ignored.has(o.id),active=preview?.id===o.id?preview.plan:null;
       return <li key={o.id} className={`rounded-2xl border-2 p-3 ${isIgnored?'border-secondary/10 bg-bg/50 opacity-80':'border-secondary/20'}`}>
-       <p className="font-semibold"><span className="rounded bg-yellow-200 px-1">“{o.label}”</span> is ticked in {names(o,true)} but not in {names(o,false)}{isIgnored&&<span className="ml-2 text-sm font-normal">(ignored)</span>}</p>
+       <p className="font-semibold"><span className="rounded bg-header/15 text-header px-1">“{o.label}”</span> is ticked in {names(o,true)} but not in {names(o,false)}{isIgnored&&<span className="ml-2 text-sm font-normal">(ignored)</span>}</p>
        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">{o.skills.map(k=><OdditySkillColumn key={k.skillId} skill={k}/>)}</div>
        <div className="mt-2 flex flex-wrap gap-2">
         {isIgnored?<ActionButton className={btn} variant="outline" size="sm" disabled={busy} aria-label={`Restore ${o.label} for ${s.name}`} onClick={()=>onRestore(o.id)}>Restore</ActionButton>:<>

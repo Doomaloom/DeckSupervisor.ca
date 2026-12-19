@@ -77,7 +77,7 @@ export default function SwimmingTeams({ userId, canManage }: Props) {
                 <label className="grid gap-1">Team name
                     <TextInput required value={name} onChange={e => setName(e.target.value)} />
                 </label>
-                {list.centres.length > 0 && <fieldset className="flex flex-wrap gap-4">
+                {list.centres.length > 0 && <fieldset className="flex min-w-0 flex-wrap gap-4">
                     <legend className="mb-2">Centres (optional)</legend>
                     {list.centres.map(c => <label key={c.id} className="flex items-center gap-2">
                         <input type="checkbox" checked={places.includes(c.id)} onChange={e => setPlaces(e.target.checked ?
@@ -89,7 +89,7 @@ export default function SwimmingTeams({ userId, canManage }: Props) {
         </Card>}
         {list && !team && <Card>You have no Swimming teams yet.</Card>}
         {team && <Card className="space-y-5">
-            <label className="grid gap-2">Team
+            <label className="grid grid-cols-1 gap-2">Team
                 <select className="rounded-xl border border-secondary bg-bg p-3" value={team.id} onChange={e => select(e.target.value)}>
                     {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
@@ -152,19 +152,19 @@ function TeamPanel({ team, owner, userId, changed }: {
     }
 
     const pending = invites.find(i => i.invitee_account_id === match?.id);
-    return <fieldset disabled={busy} className="min-w-0 space-y-5">
+    return <fieldset disabled={busy} className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
         {message && <p role="status">{message} <ActionButton onClick={() => refresh(n => n + 1)}>Reload team</ActionButton></p>}
         {!members && !message && <p role="status">Loading members…</p>}
         {owner && members && <>
             <div className="flex flex-wrap items-end gap-3">
-                <label className="grid min-w-0 flex-1 gap-1">Edit team name
+                <label className="grid min-w-0 flex-1 gap-1 max-sm:basis-full">Edit team name
                     <TextInput value={name} onChange={e => setName(e.target.value)} />
                 </label>
                 <ActionButton disabled={!name.trim() || name.trim() === team.name}
                     onClick={() => write(() => updateTeam(team.id, { name: name.trim() }))}>Rename team</ActionButton>
             </div>
             <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); if (!busy) void lookup(); }}>
-                <label className="grid min-w-0 flex-1 gap-1">Exact account email
+                <label className="grid min-w-0 flex-1 gap-1 max-sm:basis-full">Exact account email
                     <TextInput type="email" autoComplete="off" required value={email}
                         onChange={e => { setEmail(e.target.value); setMatch(undefined); setMessage(""); }} />
                 </label>

@@ -144,7 +144,7 @@ export function TabletHandoff({ sessionId, pkg, classIds }: { sessionId: string;
         finally { if (epoch.current === started) setBusy(false); }
     };
     if (workspace.isLocked) return null;
-    return <section className="mt-6 grid gap-6 md:grid-cols-2" aria-label="Tablet delivery">
+    return <section className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 [&>div]:min-w-0 [&>div]:space-y-3 [&>div]:rounded-card [&>div]:bg-accent [&>div]:p-4 [&_code]:break-all [&_code]:select-all [&_label]:block [&_input]:block [&_input]:min-h-11 [&_input]:w-full [&_input]:border [&_input]:border-control [&_input]:bg-bg [&_input]:px-3 [&_button]:min-h-11 [&_button]:w-full [&_button]:bg-primary [&_button]:px-3 [&_button]:text-onAction [&_button:disabled]:opacity-50" aria-label="Tablet delivery">
         <div><h3 className="font-semibold">Send to a named recipient</h3><p>Review the package above, then select the authorized recipient.</p>
             <label>Recipient email <input type="email" disabled={busy || !!prepared} value={email} onChange={e => { setEmail(e.target.value); setRecipientId(''); setRecipientName(''); }} /></label>
             <button type="button" disabled={busy || !!prepared || !email.trim()} onClick={() => void lookup()}>Look up recipient</button>

@@ -76,7 +76,7 @@ function Search({ data, scope, places, refresh }: {
                 {match.display_name} · {match.id.slice(-8)}
             </button>)}
         </div>
-        {selected && <article key={selected.id} className="space-y-3 border-t border-slate-200 pt-4">
+        {selected && <article key={selected.id} className="space-y-3 border-t border-line pt-4">
             <h3>{selected.display_name}</h3>
             <p>Supervisor eligibility applies citywide for this program. Opening a shift still requires an assignment or coverage.</p>
             {designated ? <p>Already designated.</p> :

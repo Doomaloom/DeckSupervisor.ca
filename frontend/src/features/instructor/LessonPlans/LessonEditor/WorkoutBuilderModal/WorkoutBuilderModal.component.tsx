@@ -36,10 +36,10 @@ export default function WorkoutBuilderModal(props: {
                 event.preventDefault();
                 close();
             }}
-            className="m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl border border-secondary/20 bg-bg p-0 text-secondary shadow-xl backdrop:bg-black/50"
+            className="m-auto scroll-pt-28 max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl border border-secondary/20 bg-bg p-0 text-secondary shadow-xl backdrop:bg-black/50"
         >
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-secondary/20 bg-bg p-4 md:px-6">
-                <h2 id={titleId} className="text-2xl font-semibold">
+            <div className="[@media(min-height:32rem)]:sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-secondary/20 bg-bg p-4 md:px-6">
+                <h2 id={titleId} className="text-xl sm:text-2xl font-semibold">
                     Workout builder
                 </h2>
                 <ActionButton

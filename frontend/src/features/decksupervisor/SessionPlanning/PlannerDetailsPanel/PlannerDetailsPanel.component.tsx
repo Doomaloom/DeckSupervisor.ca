@@ -166,10 +166,10 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                             </div>
                             <div role="group" aria-label="Planning status" className="grid grid-cols-2 gap-2">
                                 {([
-                                    ["active", "Active", "border-emerald-400 bg-emerald-50 text-emerald-900"],
-                                    ["planned_move", "Planned Move", "border-sky-400 bg-sky-50 text-sky-900"],
-                                    ["pending_cancellation", "Pending Cancellation", "border-amber-400 bg-amber-50 text-amber-900"],
-                                    ["cancelled", "Cancelled", "border-rose-400 bg-rose-50 text-rose-900"],
+                                    ["active", "Active", "border-success/60 bg-success/10 text-success"],
+                                    ["planned_move", "Planned Move", "border-secondary/60 bg-secondary/10 text-secondary"],
+                                    ["pending_cancellation", "Pending Cancellation", "border-header/60 bg-header/10 text-header"],
+                                    ["cancelled", "Cancelled", "border-danger/60 bg-danger/10 text-danger"],
                                 ] as const).map(([status, label, colorClass]) => (
                                     <button
                                         key={status}
@@ -216,8 +216,8 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
 
                         {selectedClass.planningStatus === "planned_move"
                             ? (
-                                <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4">
-                                    <h4 className="text-sm font-semibold uppercase tracking-[0.14em] text-sky-900">
+                                <div className="rounded-2xl border border-secondary/60 bg-secondary/10 p-4">
+                                    <h4 className="text-sm font-semibold uppercase tracking-[0.14em] text-secondary">
                                         Planned Move Destination
                                     </h4>
                                     <div className="mt-3 flex flex-wrap gap-2">
@@ -226,8 +226,8 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                             className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${selectedClass
                                                 .plannedMoveType ===
                                                 "new_time"
-                                                ? "bg-sky-600 text-white"
-                                                : "border border-sky-200 bg-white text-sky-900"
+                                                ? "bg-primary text-onAction"
+                                                : "border border-secondary/60 bg-accent text-secondary"
                                                 }`}
                                             onClick={() =>
                                                 void setClassMove(
@@ -249,8 +249,8 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                             className={`rounded-2xl px-4 py-2 text-sm font-semibold transition max-lg:min-h-11 ${selectedClass
                                                 .plannedMoveType ===
                                                 "target_class"
-                                                ? "bg-sky-600 text-white"
-                                                : "border border-sky-200 bg-white text-sky-900"
+                                                ? "bg-primary text-onAction"
+                                                : "border border-secondary/60 bg-accent text-secondary"
                                                 }`}
                                             onClick={() =>
                                                 void setClassMove(
@@ -268,7 +268,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                         </button>
                                         <button
                                             type="button"
-                                            className="rounded-2xl border border-sky-200 bg-white px-4 py-2 text-sm font-semibold text-sky-900 transition max-lg:min-h-11"
+                                            className="rounded-2xl border border-secondary/60 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition max-lg:min-h-11"
                                             onClick={() =>
                                                 void setClassMove(
                                                     selectedClass.classKey,
@@ -288,10 +288,10 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                         "new_time"
                                         ? (
                                             <div className="mt-4 flex flex-wrap items-end gap-3">
-                                                <label className="flex min-w-[220px] flex-1 flex-col gap-2 text-sm font-semibold text-sky-900">
+                                                <label className="flex min-w-0 basis-[220px] grow flex-col gap-2 text-sm font-semibold text-secondary">
                                                     New class time
                                                     <input
-                                                        className="rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
+                                                        className="rounded-xl border border-secondary/60 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                                         value={draftMoveTime ||
                                                             selectedClass
                                                                 .plannedMoveTime}
@@ -305,7 +305,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                                 </label>
                                                 <button
                                                     type="button"
-                                                    className="rounded-2xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition max-lg:min-h-11"
+                                                    className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-onAction transition max-lg:min-h-11"
                                                     onClick={() =>
                                                         void setClassMove(
                                                             selectedClass
@@ -329,10 +329,10 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                     {selectedClass.plannedMoveType ===
                                         "target_class"
                                         ? (
-                                            <label className="mt-4 flex flex-col gap-2 text-sm font-semibold text-sky-900">
+                                            <label className="mt-4 flex flex-col gap-2 text-sm font-semibold text-secondary">
                                                 Move participants to
                                                 <select
-                                                    className="rounded-xl border border-sky-200 bg-white px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
+                                                    className="rounded-xl border border-secondary/60 bg-accent px-3 py-2 text-sm text-secondary max-lg:text-base max-lg:min-h-11"
                                                     value={selectedClass
                                                         .plannedMoveTargetClassKey}
                                                     onChange={(event) =>
@@ -370,7 +370,7 @@ function PlannerDetailsPanel(props: PlannerDetailsPanelProps) {
                                         )
                                         : null}
 
-                                    <p className="mt-4 text-sm text-sky-900/80">
+                                    <p className="mt-4 text-sm text-secondary/80">
                                         {plannedMoveLabel
                                             ? `Current planned move: ${plannedMoveLabel}`
                                             : "Set a new time or choose a target class for this planned move."}
