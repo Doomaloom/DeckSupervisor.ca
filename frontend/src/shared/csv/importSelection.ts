@@ -2,7 +2,7 @@ import { sessionsApi, type MatchedSessionSummary, type SwimmingCentre } from "..
 import type { CsvSessionCandidate } from "../../types/app";
 import { matchLocalCsvToSessions, normalizeEventId } from "./csvUtils";
 
-const canonicalName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+export const canonicalName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 export function resolveCentre(candidate: CsvSessionCandidate, centres: SwimmingCentre[]) {
     const location = canonicalName(candidate.location);
@@ -65,13 +65,14 @@ export async function loadMissingSchedules(
 // needs both exact dates and a continuing class, then human confirmation.
 export function matchImportBlocks(
     candidates: CsvSessionCandidate[], sessions: MatchedSessionSummary[], centres: SwimmingCentre[],
+    { allowAliases = true } = {},
 ) {
     const directory = knownCentres(centres, sessions);
     return candidates.map(candidate => {
         const centreId = resolveCentre(candidate, directory);
         const codes = new Set(candidate.courseCodes.map(normalizeEventId));
         const eligible = sessions.filter(row => centreId ? row.centre_id === centreId :
-            candidate.startDate && candidate.endDate && candidate.startDate === row.start_date &&
+            (allowAliases || !candidate.location.trim()) && candidate.startDate && candidate.endDate && candidate.startDate === row.start_date &&
             candidate.endDate === row.end_date && row.classes?.some(cls =>
                 cls.active !== false && codes.has(normalizeEventId(cls.code))));
         const [match] = matchLocalCsvToSessions([{ ...candidate, location: "" }], eligible);

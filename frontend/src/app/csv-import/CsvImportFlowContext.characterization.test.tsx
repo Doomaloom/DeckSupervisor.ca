@@ -357,7 +357,7 @@ describe("private CSV imports", () => {
         mocks.assigned.mockResolvedValue({ classes: [{ ...own, session_id: session.id }] });
         mocks.matchKeys.mockResolvedValue({ enrolments: [{ match_key: "key", enrolment_id: "known" }] });
         start(csv + "\n999,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Unassigned,Pool", false);
-        fireEvent.click(await screen.findByText(/^import /));
+        fireEvent.click(await screen.findByText(/^import .*2026-10-03/));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/instructor/my-classes?session=102"));
         expect(mocks.registerWorkspaceClass).toHaveBeenCalledWith("102", "class-102");
         expect(mocks.workspace.putRoster).toHaveBeenCalledWith("class-102", expect.objectContaining({
@@ -384,20 +384,61 @@ describe("private CSV imports", () => {
         expect(mocks.create).not.toHaveBeenCalled();
     });
 
-    it("stops when the same facility name resolves to a different centre after preview", async () => {
+    it.each(["changed", "vanished"])("stops when the preview centre has %s", async scenario => {
         mocks.match.mockResolvedValue({ sessions: [] });
         mocks.mine.mockResolvedValueOnce({ sessions: [], centres: [{ id: "c", name: "Pool" }] })
-            .mockResolvedValue({ sessions: [], centres: [{ id: "other", name: "Pool" }] });
+            .mockResolvedValue({ sessions: [], centres: scenario === "changed" ? [{ id: "other", name: "Pool" }] : [] });
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
         expect(await screen.findByText(/centre access changed/i)).toBeInTheDocument();
         expect(mocks.create).not.toHaveBeenCalled();
     });
 
-    it("creates a session with minimal blank slots, checks revisions and opens setup", async () => {
+    it("confirms an existing session for a blank facility during a general upload", async () => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+        start(csv.replace("Second,Pool", "Second,"), false);
+        fireEvent.click(await screen.findByText(/^import .*2026-10-03/));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
+        expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/no facility.*Pool/));
+        expect(mocks.create).not.toHaveBeenCalled();
+    });
+
+    it("reuses a session found on retry without centre membership", async () => {
+        mocks.match.mockResolvedValueOnce({ sessions: [] }).mockResolvedValue({ sessions: [sessions[0]] });
+        start(newCsv.split("\n").slice(0, 2).join("\n").replace("Level 1", "Swimmer 1"), false);
+        fireEvent.click(await screen.findByText(/^import /));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
+        expect(mocks.create).not.toHaveBeenCalled();
+        expect(mocks.replace).toHaveBeenCalledWith("class-101", 1, ["new"]);
+    });
+
+    it.each(["different", "missing"])("stops before writing when the saved facility is %s", async scenario => {
         mocks.match.mockResolvedValue({ sessions: [] });
-        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "other", name: "Other" }, { id: "c", name: " POOL " }] });
-        const session = { ...sessions[0], id: "created", end_time: "10:00" };
+        const empty = { sessions: [], centres: [] };
+        mocks.mine.mockResolvedValueOnce(empty).mockResolvedValueOnce(empty).mockResolvedValue({
+            sessions: [], centres: scenario === "different" ? [{ id: "c", name: "Another Pool" }] : [],
+        });
+        mocks.create.mockResolvedValue({ session: { ...sessions[0], centre_name: undefined } });
+        start(newCsv, false);
+        fireEvent.click(await screen.findByText(/^import /));
+        expect(await screen.findByText(scenario === "different" ? /different facility/i : /could not be verified/i)).toBeInTheDocument();
+        expect(mocks.replaceClasses).not.toHaveBeenCalled();
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    it.each(["known centre", "no centres", "same codes elsewhere"])("creates a session and opens setup with %s", async scenario => {
+        const known = scenario === "known centre";
+        const other = { id: "other", name: "Other" };
+        const elsewhere = { ...sessions[0], centre_id: other.id, centre_name: other.name, end_time: "10:00" };
+        mocks.match.mockResolvedValue({ sessions: scenario === "same codes elsewhere" ? [elsewhere] : [] });
+        const centres = known ? [other, { id: "c", name: " POOL " }] : scenario === "no centres" ? [] : [other];
+        const session = { ...sessions[0], id: "created", end_time: "10:00", centre_name: undefined };
+        const preview = { sessions: [], centres };
+        mocks.mine.mockResolvedValueOnce(preview).mockResolvedValueOnce(preview).mockResolvedValue(
+            scenario === "no centres"
+                ? { sessions: [{ ...session, centre_name: "Pool" }], centres: [] }
+                : { sessions: [], centres: [...centres, { id: "c", name: " POOL " }] },
+        );
         mocks.create.mockResolvedValue({ session });
         mocks.current.mockResolvedValue({ session, access: { mode: "responsible" }, classes: [], instructors: [] });
         mocks.replaceInstructors.mockResolvedValue({
@@ -410,10 +451,12 @@ describe("private CSV imports", () => {
         fireEvent.click(await screen.findByText(/^import /));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
         expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-            csv: true, centre_id: "c", weekday: 6, start_date: "2026-09-05", end_date: "2026-09-26",
+            csv: true, ...(known ? { centre_id: "c" } : { csv_facility: "Pool" }), weekday: 6, start_date: "2026-09-05", end_date: "2026-09-26",
             start_time: "09:00", end_time: "10:00",
         }));
         expect(mocks.createSession).not.toHaveBeenCalled();
+        expect(mocks.mine).toHaveBeenCalledTimes(known ? 2 : 3);
+        expect(mocks.create.mock.calls[0][0]).not.toHaveProperty(known ? "csv_facility" : "centre_id");
         expect(mocks.replaceInstructors).toHaveBeenCalledWith("created", [
             { display_name: "", position: 0 }, { display_name: "", position: 1 },
         ], 1);

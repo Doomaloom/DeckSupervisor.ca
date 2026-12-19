@@ -5,7 +5,7 @@ import {
 import { getSessionRole } from "../session/sessionAccess";
 import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
 import { normalizeMatchKeyInput, normalizeEventId, validateRosterReplacement } from "./csvUtils";
-import { validateCalendar, validateSelection } from "./importSelection";
+import { canonicalName, validateCalendar, validateSelection } from "./importSelection";
 import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 
 type Current = Awaited<ReturnType<typeof sessionsApi.current>>;
@@ -147,11 +147,12 @@ export async function prepareSessionImport(
     check();
     const { snapshot, blocks, centres } = options;
     if (!snapshot.revision || session.revision !== snapshot.revision || snapshot.id !== session.id ||
-        snapshot.centre_id !== session.centre_id || !blocks.length) {
+        snapshot.centre_id !== session.centre_id || !blocks.length ||
+        (snapshot.centre_name && session.centre_name && canonicalName(snapshot.centre_name) !== canonicalName(session.centre_name))) {
         throw new Error("The session changed. Reopen the CSV to load the latest schedule.");
     }
     const classes = [...indexClasses(detail.classes).values()];
-    const verified = { ...session, centre_name: snapshot.centre_name, classes };
+    const verified = { ...session, centre_name: session.centre_name || snapshot.centre_name, classes };
     for (const candidate of blocks) validateSelection(candidate, verified, centres);
     check();
     if (shared) {

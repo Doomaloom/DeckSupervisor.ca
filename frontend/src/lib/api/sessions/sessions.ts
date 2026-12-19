@@ -159,10 +159,11 @@ export type SwimmingClass = {
     active?: boolean;
 };
 
-export type SwimmingSessionCreateInput = {
-    csv?: boolean;
+export type SwimmingSessionCreateInput = (
+    | { csv?: boolean; centre_id: string; csv_facility?: never }
+    | { csv: true; csv_facility: string; centre_id?: never }
+) & {
     program_id: string;
-    centre_id: string;
     team_id?: string | null;
     season?: string | null;
     year?: number | null;

@@ -33,7 +33,7 @@ import {
     validateRosterReplacement,
 } from "../../shared/csv/csvUtils";
 import { prepareSessionImport } from "../../shared/csv/sessionImport";
-import { matchImportBlocks } from "../../shared/csv/importSelection";
+import { knownCentres, matchImportBlocks } from "../../shared/csv/importSelection";
 import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
 import { commitCsvImport } from "../../features/decksupervisor/Rosters/v2RosterSync";
 import { inspectSwimmingSessions, openSwimmingSession } from "./swimmingCsv";
@@ -295,11 +295,13 @@ export function CsvImportFlowProvider(
                         return;
                     }
                     directoryRef.current = matchedResp.centres;
-                    centres = canCreate ? matchedResp.centres : [];
+                    centres = canCreate ? knownCentres(matchedResp.centres, matchedResp.sessions) : [];
                     matchedV2SessionsRef.current = matchedResp.sessions;
                     candidates = matchImportBlocks(
                         parsed.candidates, matchedResp.sessions, matchedResp.centres,
-                    ).filter(c => c.matchedSession || centres?.length);
+                        // A new facility can reuse codes from another centre.
+                        { allowAliases: !!target || !canCreate },
+                    ).filter(c => c.matchedSession || canCreate);
                 }
                 classesBySession = parsed.classesBySession;
                 rostersByCandidate = parsed.rostersByCandidateKey;
@@ -368,7 +370,7 @@ export function CsvImportFlowProvider(
                 classesBySession,
                 rostersByCandidate,
                 error: candidates.length === 0
-                    ? centres?.length === 0 ? "No sessions in this CSV match your current access. Check your instructor link or coverage." : "No session candidates were found in this CSV."
+                    ? centres && !canCreate ? "No sessions in this CSV match your current access. Check your instructor link or coverage." : "No session candidates were found in this CSV."
                     : "",
             }));
         } catch (error) {

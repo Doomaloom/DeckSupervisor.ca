@@ -1,12 +1,12 @@
 import { sessionMatchApi, sessionsApi, type MatchedSessionSummary, type SwimmingCentre } from "../../lib/serverApi";
 import { normalizeEventId } from "../../shared/csv/csvUtils";
 import { planClasses } from "../../shared/csv/sessionImport";
-import { loadMissingSchedules, matchImportBlocks, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
+import { canonicalName, knownCentres, loadMissingSchedules, matchImportBlocks, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
 import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
 import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 
 // /match is limited to supervised sessions. /mine also includes teaching and
-// coverage, and is the source of the centres where this user may create.
+// coverage, plus the directory of known centres.
 export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean) {
     const [matched, mine] = await Promise.all([
         sessionMatchApi.match({ programId: SWIMMING }),
@@ -29,20 +29,23 @@ export async function openSwimmingSession(
     candidate: CsvSessionCandidate, rosters: ClassRoster[], centres: SwimmingCentre[],
     isCurrent: () => boolean,
 ) {
-    const centreId = resolveCentre(candidate, centres);
-    const centre = centres.find(c => c.id === centreId);
-    if (!centre) throw new Error("Check the CSV facility name and your centre access.");
+    const facility = candidate.location.trim();
+    if (!facility) throw new Error("Export the roster with a Facility or Location value for this session.");
+    const previewId = resolveCentre(candidate, centres);
     const day = weekday(candidate.dayOfWeek);
     validateCalendar(candidate.startDate, candidate.endDate, day);
     planClasses(rosters, [], []);
     // Re-check access and possible retries after a lost creation response.
     const latest = await inspectSwimmingSessions([candidate], isCurrent);
-    if (resolveCentre(candidate, latest.centres) !== centreId) {
+    const centreId = resolveCentre(candidate, latest.centres);
+    const directory = knownCentres(latest.centres, latest.sessions);
+    const knownId = resolveCentre(candidate, directory);
+    if (previewId && previewId !== knownId) {
         throw new Error("Centre access changed. Reopen the CSV and try again.");
     }
     const sessions = latest.sessions;
-    const sameCentre = sessions.filter(s => s.centre_id === centreId);
-    const [resolved] = matchImportBlocks([candidate], sessions, latest.centres);
+    const sameCentre = sessions.filter(s => s.centre_id === knownId);
+    const [resolved] = matchImportBlocks([candidate], sessions, directory, { allowAliases: false });
     if (resolved.matchedSession) return sessions.find(s => s.id === resolved.matchedSession!.id)!;
     const codes = new Set(candidate.courseCodes.map(normalizeEventId));
     if (sameCentre.some(s => s.weekday === day && s.start_date <= candidate.endDate &&
@@ -53,10 +56,25 @@ export async function openSwimmingSession(
     if (!isCurrent()) throw new Error("Import cancelled.");
     const result = await sessionsApi.create({
         csv: true,
-        program_id: SWIMMING, centre_id: centreId,
+        program_id: SWIMMING,
+        ...(centreId ? { centre_id: centreId } : { csv_facility: facility }),
         season: candidate.sessionSeason || null, year: candidate.sessionYear || null,
         weekday: day, start_date: candidate.startDate, end_date: candidate.endDate,
         start_time: candidate.sessionStartTime24, end_time: candidate.sessionEndTime24,
     });
-    return { ...result.session, centre_name: centre.name };
+    const { session } = result;
+    if (!isCurrent()) throw new Error("Import cancelled.");
+    let name = session.centre_name || directory.find(c => c.id === session.centre_id)?.name;
+    if (!name && session.centre_id) {
+        // Creation returns an ID. Verify its saved name before writing any roster data.
+        const mine = await sessionsApi.mine();
+        if (!isCurrent()) throw new Error("Import cancelled.");
+        name = mine.centres.find(c => c.id === session.centre_id)?.name ||
+            mine.sessions.find(s => s.id === session.id && s.centre_id === session.centre_id)?.centre_name || undefined;
+    }
+    if (!session.centre_id || !name) throw new Error("The session centre could not be verified. Reload the schedule.");
+    if ((knownId && session.centre_id !== knownId) || canonicalName(name) !== canonicalName(facility)) {
+        throw new Error("The created session has a different facility. Reopen the CSV and try again.");
+    }
+    return { ...session, centre_name: name };
 }

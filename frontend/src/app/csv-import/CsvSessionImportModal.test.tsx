@@ -5,7 +5,7 @@ import { customRender } from "../../test/render";
 import CsvSessionImportModal from "./CsvSessionImportModal";
 
 describe("CsvSessionImportModal", () => {
-    it("shows combined raw locations for grouped matches", () => {
+    it("allows an unfamiliar facility without a centre selector", () => {
         const select = vi.fn();
         customRender(
             <CsvSessionImportModal
@@ -43,10 +43,10 @@ describe("CsvSessionImportModal", () => {
         expect(screen.getByText("Includes: Big Pool, Small Pool"))
             .toBeInTheDocument();
         const button = screen.getByRole("button", { name: /Create new session/ });
-        expect(button).toBeDisabled();
+        expect(button).toBeEnabled();
+        expect(screen.getByText(/shared centre directory/i)).toBeInTheDocument();
         expect(screen.queryByRole("combobox")).toBeNull();
-        expect(screen.getByText(/check the CSV facility name/i)).toBeInTheDocument();
         fireEvent.click(button);
-        expect(select).not.toHaveBeenCalled();
+        expect(select).toHaveBeenCalledWith(expect.objectContaining({ location: "Main Pool" }));
     });
 });

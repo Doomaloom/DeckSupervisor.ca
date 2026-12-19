@@ -90,7 +90,7 @@ function CsvSessionImportModal({
                     </div>
                 )}
                 {!loading && candidates.map(candidate => {
-                    const unavailable = centres && !candidate.matchedSession && !resolveCentre(candidate, centres);
+                    const unavailable = centres && !candidate.matchedSession && !candidate.location.trim();
                     return (
                         <div key={candidate.sessionKey} className="space-y-2 rounded-card border border-secondary/20 bg-bg p-4">
                             <h3 className="font-semibold">{getCandidateLabel(candidate)}</h3>
@@ -104,11 +104,14 @@ function CsvSessionImportModal({
                             {candidate.matchedSession && (
                                 <p className="text-sm">Existing session · {candidate.matchedSession.label}</p>
                             )}
+                            {centres && !candidate.matchedSession && !unavailable && !resolveCentre(candidate, centres) && (
+                                <p className="text-sm text-secondary/80">
+                                    If this facility is new, importing will add it to the shared centre directory.
+                                </p>
+                            )}
                             {unavailable && (
                                 <p className="text-sm text-danger">
-                                    {candidate.location.trim()
-                                        ? "This facility does not match a centre you can manage. Check the CSV facility name and your centre access."
-                                        : "Export the roster with a Facility or Location value for this session."}
+                                    Export the roster with a Facility or Location value for this session.
                                 </p>
                             )}
                             <button
