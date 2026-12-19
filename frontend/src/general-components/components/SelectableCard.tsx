@@ -17,10 +17,10 @@ export function SelectableCard({
         <button
             type={type}
             className={cn(
-                "rounded-2xl border p-4 text-left font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                "rounded-card border p-4 text-left font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
                 selected
                     ? "border-secondary bg-secondary text-accent"
-                    : "border-secondary/20 bg-bg text-secondary hover:-translate-y-0.5 hover:border-secondary",
+                    : "border-line bg-bg text-secondary hover:-translate-y-0.5 hover:border-secondary",
                 className,
             )}
             {...props}

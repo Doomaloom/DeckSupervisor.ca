@@ -11,7 +11,7 @@ export function EmptyState({ title, children, className }: EmptyStateProps) {
     return (
         <div
             className={cn(
-                "rounded-2xl border border-secondary/20 bg-bg p-4 text-sm text-secondary/70",
+                "rounded-card border border-line bg-bg p-4 text-sm text-secondary/70",
                 className,
             )}
         >

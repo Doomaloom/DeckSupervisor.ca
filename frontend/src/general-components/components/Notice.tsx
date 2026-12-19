@@ -8,8 +8,8 @@ export type NoticeProps = React.HTMLAttributes<HTMLDivElement> & {
 };
 
 const toneClasses: Record<NoticeTone, string> = {
-    info: "border-secondary/20 bg-bg text-secondary",
-    success: "border-primary/30 bg-bg text-primary",
+    info: "border-line bg-bg text-secondary",
+    success: "border-success/30 bg-bg text-success",
     warning: "border-header/30 bg-bg text-header",
     danger: "border-danger/30 bg-danger/10 text-danger",
 };
@@ -18,7 +18,7 @@ export function Notice({ tone = "info", className, ...props }: NoticeProps) {
     return (
         <div
             className={cn(
-                "rounded-2xl border px-4 py-3 text-sm font-semibold",
+                "rounded-card border px-4 py-3 text-sm font-semibold",
                 toneClasses[tone],
                 className,
             )}

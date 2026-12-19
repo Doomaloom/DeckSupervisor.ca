@@ -13,7 +13,7 @@ export function Field(
     { label, helperText, error, children, className }: FieldProps,
 ) {
     return (
-        <label className={cn("flex flex-col gap-2", className)}>
+        <label className={cn("flex min-w-0 flex-col gap-2", className)}>
             {label
                 ? (
                     <span className="text-sm font-semibold text-secondary">
@@ -30,7 +30,7 @@ export function Field(
                 )
                 : helperText
                 ? (
-                    <span className="text-xs font-medium text-secondary/70">
+                    <span className="text-xs font-medium text-muted">
                         {helperText}
                     </span>
                 )

@@ -18,10 +18,10 @@ export type ActionButtonProps =
     };
 
 const variantClasses: Record<ActionButtonVariant, string> = {
-    primary: "bg-primary text-white hover:bg-secondary",
-    secondary: "bg-secondary text-accent hover:bg-accent hover:text-secondary",
-    outline: "border border-secondary/40 text-secondary hover:bg-bg",
-    danger: "bg-danger text-accent hover:bg-dangerHover",
+    primary: "bg-primary text-onAction hover:bg-actionHover",
+    secondary: "bg-secondary text-onAction hover:bg-primary",
+    outline: "border border-control text-secondary hover:bg-bg",
+    danger: "bg-danger text-onAction hover:bg-dangerHover",
     ghost: "text-secondary hover:bg-bg",
 };
 
@@ -43,7 +43,7 @@ export function ActionButton({
         <button
             type={type}
             className={cn(
-                "rounded-2xl font-semibold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11 max-md:min-w-11",
+                "rounded-2xl font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11 max-md:min-w-11",
                 variantClasses[variant],
                 sizeClasses[size],
                 fullWidth && "w-full",

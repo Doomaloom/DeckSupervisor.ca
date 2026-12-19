@@ -25,8 +25,8 @@ describe("ActionButton", () => {
 
         expect(screen.getByRole("button", { name: "Save" })).toHaveClass(
             "bg-primary",
-            "text-white",
-            "hover:bg-secondary",
+            "text-onAction",
+            "hover:bg-actionHover",
         );
     });
 
@@ -35,7 +35,7 @@ describe("ActionButton", () => {
 
         expect(screen.getByRole("button", { name: "Cancel" })).toHaveClass(
             "border",
-            "border-secondary/40",
+            "border-control",
             "text-secondary",
         );
     });
@@ -45,7 +45,7 @@ describe("ActionButton", () => {
 
         expect(screen.getByRole("button", { name: "Delete" })).toHaveClass(
             "bg-danger",
-            "text-accent",
+            "text-onAction",
             "hover:bg-dangerHover",
         );
     });

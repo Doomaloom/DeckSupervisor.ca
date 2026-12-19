@@ -1,8 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-scheme="pool">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <script>
+            try {
+                if (localStorage.getItem("decksupervisor.scheme") === "night") {
+                    document.documentElement.dataset.scheme = "night";
+                }
+            } catch { /* Keep Pool blue when storage is unavailable. */ }
+        </script>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
         <link rel="icon" type="image/png" href="decksupervisor_logo_512.ico" />
         <title>DeckSupervisor.ca</title>
     </head>

@@ -8,12 +8,12 @@ export type CardProps = React.HTMLAttributes<HTMLDivElement> & {
 };
 
 const variantClasses: Record<CardVariant, string> = {
-    plain: "text-secondary",
+    plain: "text-text",
     panel:
-        "rounded-card border-2 border-secondary/20 bg-accent p-6 max-md:p-4 text-secondary shadow-md",
-    subtle: "rounded-2xl border border-secondary/20 bg-bg p-4 text-secondary",
+        "rounded-card border-2 border-line bg-accent p-6 max-md:p-4 text-text shadow-md",
+    subtle: "rounded-card border border-line bg-bg p-4 text-text",
     interactive:
-        "rounded-card border-2 border-secondary/20 bg-accent p-6 max-md:p-4 text-secondary shadow-md transition hover:-translate-y-0.5 hover:border-secondary",
+        "rounded-card border-2 border-line bg-accent p-6 max-md:p-4 text-text shadow-md transition hover:-translate-y-0.5 hover:border-secondary",
 };
 
 export function Card({ variant = "panel", className, ...props }: CardProps) {

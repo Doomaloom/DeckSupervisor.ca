@@ -16,35 +16,7 @@ sessions, rosters, teams, instructors, or CSV imports.
 
 ## Tailwind Theme
 
-Add these values to `theme.extend` in the target Tailwind config:
-
-```js
-extend: {
-  colors: {
-    primary: '#007acc',
-    secondary: '#005f99',
-    accent: '#ffffff',
-    text: '#333333',
-    bg: '#e6f7ff',
-    header: '#c45300',
-    hover: '#66d9ef',
-    danger: '#d64545',
-    dangerHover: '#c03636',
-  },
-  borderRadius: {
-    card: '24px',
-  },
-  fontFamily: {
-    sans: ['Rubik', 'sans-serif'],
-  },
-}
-```
-
-Import Rubik in global CSS if you want the same typography:
-
-```css
-@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap');
-```
+Use `generalTheme` from `theme.ts` as Tailwind's `theme.extend`. Include the palette variables and font declaration from `src/styles/index.css` and copy the licensed Rubik font from `public/fonts`. Pool blue is the default. Set `data-scheme="night"` on `html` to use Night swim on screen.
 
 ## Basic Card Form
 

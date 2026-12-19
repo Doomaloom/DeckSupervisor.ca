@@ -1,10 +1,115 @@
-@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 @config "../../tailwind.config.js";
 
+@font-face {
+    font-family: Rubik;
+    font-style: normal;
+    font-weight: 300 900;
+    font-display: swap;
+    src: url("/fonts/rubik-latin.woff2") format("woff2");
+}
+
+:root {
+    color-scheme: light;
+    --rail: #00558c;
+    --rail-item: #00629e;
+    --rail-hover: #00426c;
+    --rail-text: #fff;
+    --rail-focus: #ffda69;
+    --selected: #fff;
+    --selected-text: #004671;
+    --bg: #e6f7ff;
+    --wash: #d8f2ff;
+    --surface: #fff;
+    --ink: #102f46;
+    --muted: #39586c;
+    --accent: #00649f;
+    --action-hover: #004e80;
+    --on-action: #fff;
+    --line: #adcfdf;
+    --border: #577991;
+    --focus: #06264e;
+    --success: #126342;
+    --danger: #ad232e;
+    --danger-hover: #871a22;
+    --warning: #954000;
+    --card: 6px;
+    --control: 4px;
+    --shadow: 0 2px 3px rgb(10 36 70 / 5%);
+}
+
+/* Printed documents always use light colours, regardless of screen mode. */
+@media screen {
+    :root[data-scheme="night"] {
+        color-scheme: dark;
+        --rail: #06436e;
+        --rail-item: #0d507f;
+        --rail-hover: #005d94;
+        --selected: #76d7ff;
+        --selected-text: #07172c;
+        --bg: #0b1828;
+        --wash: #1a3d60;
+        --surface: #142a42;
+        --ink: #f1f7ff;
+        --muted: #b6cbe2;
+        --accent: #76d7ff;
+        --action-hover: #b2eaff;
+        --on-action: #07172c;
+        --line: #36597b;
+        --border: #83a5c7;
+        --focus: #a6e3ff;
+        --success: #80ebc7;
+        --danger: #ffa5ae;
+        --danger-hover: #ffced3;
+        --warning: #ffcd85;
+    }
+}
+
 body {
-    background-color: #e6f7ff;
-    color: #333333;
-    font-family: 'Rubik', sans-serif;
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: Rubik, sans-serif;
     line-height: 1.6;
+}
+
+@layer base {
+    :where(button, select, textarea, input) {
+        max-width: 100%;
+        border-radius: var(--control);
+    }
+
+    :where(button, a, h1, h2, h3, label) {
+        overflow-wrap: anywhere;
+    }
+
+    :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+        scroll-margin-block: 1rem;
+    }
+
+    @media (pointer: coarse) {
+        :where(button, select, input, textarea) {
+            touch-action: manipulation;
+        }
+    }
+}
+
+@media print {
+    body {
+        color: black;
+        background: white;
+    }
+}
+
+/* Legacy controls pair literal white with themed backgrounds. Keep explicit
+   status colours and paper preview frames independent of the screen palette. */
+@media screen {
+    :root[data-scheme="night"] #root :is(.bg-primary, .bg-secondary, .bg-danger).text-white {
+        color: var(--on-action);
+    }
+
+    :root[data-scheme="night"] #root :is(.bg-white.text-secondary, .bg-white[role="alert"], .bg-white.border-slate-200) {
+        background-color: var(--surface);
+    }
 }

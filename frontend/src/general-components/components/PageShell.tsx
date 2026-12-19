@@ -21,7 +21,7 @@ export function PageShell(
     return (
         <div
             className={cn(
-                "mx-auto flex w-full flex-col gap-6",
+                "mx-auto flex min-w-0 w-full flex-col gap-6",
                 maxWidthClasses[maxWidth],
                 className,
             )}
