@@ -25,6 +25,7 @@ import { getSessionAccess, useSessionAccessTime } from "../../../shared/session/
 import { formatSessionTermLabel, formatSessionTimeRange } from "../../../shared/session/sessionLabels";
 import {
     SWIMMING,
+    managesSwimming,
     type WorkflowCapabilities,
 } from "../../../state/api/accounts/accountCapabilities";
 import { readCurrentTeams } from "../../../state/api/staffing/teams";
@@ -1136,6 +1137,7 @@ function SessionWorkspace({
 export default function SwimmingManageSessions({
     selectedFromHome,
     userId,
+    capabilities,
     workflowCapabilities,
 }: Props) {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -1155,9 +1157,12 @@ export default function SwimmingManageSessions({
         setSelectedId(id);
         if (!selectedFromHome) setSearchParams(id ? { session: id } : {});
     }), [selectedFromHome, setSearchParams]);
-    const createOnly = selectedFromHome && urlNew;
+    // Owning an imported session permits editing it, not manual creation at other centres.
+    const canCreateManually = managesSwimming(capabilities) ||
+        capabilities.designations.some(row => row.programId === SWIMMING);
+    const createOnly = canCreateManually && selectedFromHome && urlNew;
     const [inlineCreate, setInlineCreate] = useState(!selectedFromHome && urlNew);
-    const showCreate = createOnly || inlineCreate;
+    const showCreate = canCreateManually && (createOnly || inlineCreate);
     const [createDraft, setCreateDraft] = useState<SessionDraft>(() => emptyDraft([]));
     const [createBusy, setCreateBusy] = useState(false);
     const [createError, setCreateError] = useState("");
@@ -1213,6 +1218,9 @@ export default function SwimmingManageSessions({
     const selectedSession = activeSessions.find((session) => session.id === (selectedId || urlSessionId))
         ?? (selectedFromHome ? undefined : activeSessions[0]);
     const effectiveSessionId = selectedSession?.id ?? "";
+    const editCentres = selectedSession?.centre_name && !centres.some(row => row.id === selectedSession.centre_id)
+        ? [...centres, { id: selectedSession.centre_id, name: selectedSession.centre_name }]
+        : centres;
     useEffect(() => {
         if (selectedFromHome || !isSupervisor || !selectedSession || getCurrentSessionId() === selectedSession.id) return;
         setCurrentSessionId(selectedSession.id);
@@ -1234,7 +1242,7 @@ export default function SwimmingManageSessions({
 
     async function handleCreate(event: FormEvent) {
         event.preventDefault();
-        if (createBusy) return;
+        if (!canCreateManually || createBusy) return;
         setCreateBusy(true);
         setCreateError("");
         try {
@@ -1279,7 +1287,7 @@ export default function SwimmingManageSessions({
                         Manage Sessions
                     </h2>
                     <p className="text-sm text-secondary/75">
-                        Create sessions, schedule instructors, link accounts directly, and configure classes.
+                        Schedule instructors, link accounts and configure classes.
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -1289,7 +1297,7 @@ export default function SwimmingManageSessions({
                     >
                         {selectedFromHome && !createOnly ? "Switch session on Home" : "Back to Home"}
                     </Link>
-                    {!createOnly && (
+                    {canCreateManually && !createOnly && (
                         <ActionButton
                             variant={showCreate ? "outline" : "primary"}
                             onClick={() => setInlineCreate((open) => !open)}
@@ -1340,7 +1348,8 @@ export default function SwimmingManageSessions({
             {sessions && activeSessions.length === 0 && !showCreate && (
                 <Card>
                     <p className="text-sm text-secondary">
-                        No active sessions yet. Use New Session to create one.
+                        {canCreateManually ? "No active sessions yet. Use New Session to create one."
+                            : "No active sessions yet. Upload a CSV on Home to create one."}
                     </p>
                 </Card>
             )}
@@ -1387,7 +1396,7 @@ export default function SwimmingManageSessions({
                             key={`${userId}:${effectiveSessionId}:${selectedSession?.access}:${selectedSession?.canReadReports}`}
                             userId={userId}
                             sessionId={effectiveSessionId}
-                            centres={centres}
+                            centres={editCentres}
                             teams={teams}
                             onSessionUpdated={(updated) => {
                                 setSessions((prev) =>

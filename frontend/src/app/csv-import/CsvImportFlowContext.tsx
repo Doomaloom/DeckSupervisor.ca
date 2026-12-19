@@ -35,7 +35,7 @@ import {
 import { StartingDraftContext, type StartingDraft } from "../../features/decksupervisor/Setup/StartingDraft";
 import { planClasses, prepareSessionImport } from "../../shared/csv/sessionImport";
 import { knownCentres, matchImportBlocks } from "../../shared/csv/importSelection";
-import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
+import { canCreateCsvSession } from "../../state/api/accounts/accountCapabilities";
 import { commitCsvImport } from "../../features/decksupervisor/Rosters/v2RosterSync";
 import { inspectSwimmingSessions, openSwimmingSession } from "./swimmingCsv";
 import { baseApi } from "../../state/api/baseApi";
@@ -175,8 +175,7 @@ export function CsvImportFlowProvider(
     const navigate = useNavigate();
     const { accountType, isGuest, user, capabilities, workflowCapabilities } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
-    const canCreate = !!(workflowCapabilities?.supervisor &&
-        capabilities?.designations?.some(d => d.programId === SWIMMING));
+    const canCreate = !!user && capabilities?.accountId === user.id && canCreateCsvSession(capabilities);
     const { setSelectedDay } = useDay();
     const { currentTeamId } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
@@ -302,11 +301,19 @@ export function CsvImportFlowProvider(
                     directoryRef.current = matchedResp.centres;
                     centres = canCreate ? knownCentres(matchedResp.centres, matchedResp.sessions) : [];
                     matchedV2SessionsRef.current = matchedResp.sessions;
+                    const teaching = matchedResp.sessions.filter(row => matchedResp.teaching.has(row.id));
                     candidates = matchImportBlocks(
                         parsed.candidates, matchedResp.sessions, matchedResp.centres,
                         // A new facility can reuse codes from another centre.
                         { allowAliases: !!target || !canCreate },
-                    ).filter(c => c.matchedSession || canCreate);
+                    ).map(block => {
+                        // A linked class may use a facility alias, or the same codes
+                        // may belong to a different pool. Let the uploader decide.
+                        if (target || !canCreate || block.matchedSession || !teaching.length ||
+                            !centres || !block.location.trim()) return block;
+                        const [alias] = matchImportBlocks([block], teaching, centres);
+                        return alias.matchedSession ? { ...alias, offerNewFacility: true } : block;
+                    }).filter(c => c.matchedSession || canCreate);
                 }
                 classesBySession = parsed.classesBySession;
                 rostersByCandidate = parsed.rostersByCandidateKey;
@@ -375,7 +382,9 @@ export function CsvImportFlowProvider(
                 classesBySession,
                 rostersByCandidate,
                 error: candidates.length === 0
-                    ? centres && !canCreate ? "No sessions in this CSV match your current access. Check your instructor link or coverage." : "No session candidates were found in this CSV."
+                    ? centres && !canCreate
+                        ? "Confirm your email and sign in again to create a session from this CSV."
+                        : "No session candidates were found in this CSV."
                     : "",
             }));
         } catch (error) {
@@ -551,7 +560,7 @@ export function CsvImportFlowProvider(
                 validateRosterReplacement(analyzedRosters);
             }
             if (capabilities !== undefined && !isGuest) {
-                if (!matchedSession && (!canCreate || target)) throw new Error("You need a swimming supervisor designation to create this session.");
+                if (!matchedSession && (!canCreate || target)) throw new Error("This upload cannot create a session. Check your account and start a new upload from Home.");
                 if (privateWorkspace.isLocked) {
                     try { await privateWorkspace.unlock(); }
                     catch { throw new Error("Unlock the private workspace and try again. No roster changes were made."); }
@@ -583,7 +592,8 @@ export function CsvImportFlowProvider(
                     centres: directoryRef.current,
                     blocks: [candidate],
                     expectedRole: target?.expectedRole,
-                    canSupervise: workflowCapabilities?.supervisor,
+                    // The current session response determines the role, including CSV ownership.
+                    canSupervise: canCreate,
                     canTeach: workflowCapabilities?.instructor,
                 });
                 await commitCsvImport(prepared, privateWorkspace);

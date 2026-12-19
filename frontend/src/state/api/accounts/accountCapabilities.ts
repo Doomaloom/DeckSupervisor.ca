@@ -6,6 +6,10 @@ import type { AccountCapabilities } from "../../../lib/serverApi";
 
 // Screen visibility only. Each server operation still checks current grants.
 export const SWIMMING = "00000000-0000-0000-0000-000000005001";
+export function canCreateCsvSession(caps?: AccountCapabilities): boolean {
+    return caps?.emailConfirmed === true;
+}
+
 export function managesSwimming(caps?: AccountCapabilities) {
     return caps?.emailConfirmed === true && Array.isArray(caps.roles) &&
         caps.roles.some(r => r?.role === "programmer" && r.programId === SWIMMING &&

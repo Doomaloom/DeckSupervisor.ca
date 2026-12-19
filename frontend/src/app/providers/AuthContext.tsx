@@ -280,3 +280,14 @@ export function useAuth() {
     }
     return context;
 }
+
+// Scope supervisor tools to the verified session page. This does not change the
+// account's staff roles, global navigation, or capabilities mirrored in Redux.
+export function SessionSupervisorTools({ children }: { children: React.ReactNode }) {
+    const auth = useAuth();
+    const value = useMemo(() => ({
+        ...auth,
+        workflowCapabilities: { ...auth.workflowCapabilities, supervisor: true },
+    }), [auth]);
+    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}

@@ -6,7 +6,7 @@ import { getCurrentSessionId, setCurrentSessionId } from "../lib/storage/session
 import { ClassCountsContext, countEnrolled } from "../shared/rosters/classCounts";
 import { hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChanged } from "../shared/rosters/privateRoster";
 import { useCsvImportFlow } from "./csv-import/CsvImportFlowContext";
-import { useAuth } from "./providers/AuthContext";
+import { SessionSupervisorTools, useAuth } from "./providers/AuthContext";
 import { usePrivateWorkspace } from "./providers/PrivateWorkspaceContext";
 import { NavigationSessionContext } from "./layout/useNavigationSession";
 import HandoffPanel from "../features/decksupervisor/Rosters/HandoffPanel";
@@ -56,7 +56,11 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
     // snapshot when entering either board, without reacting to edits within it.
     const board = path === "/schematic" || path === "/setup" ? path : "";
     return <RosterCheck key={user.id + ":" + session.id + ":" + session.role + board} account={user.id}
-        id={session.id} role={session.role} archived={!!session.archived} teaching={teaching}>{children}</RosterCheck>;
+        id={session.id} role={session.role} archived={!!session.archived} teaching={teaching}>
+        {session.role === "Supervisor" && workflowCapabilities?.supervisor === false
+            ? <SessionSupervisorTools>{children}</SessionSupervisorTools>
+            : children}
+    </RosterCheck>;
 }
 
 type PrivateRole = "Supervisor" | "Instructor";

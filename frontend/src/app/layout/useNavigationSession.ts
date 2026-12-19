@@ -59,7 +59,10 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string)
     const row = rows.find(item => item.id === selected);
     if (!row) return { loading: false };
     const role = getSessionRole(row, now);
-    if (!role || !(role === "Instructor" ? workflowCapabilities.instructor : workflowCapabilities.supervisor)) {
+    // A CSV creator can be responsible for this session without a programme appointment.
+    // Other supervisor and coverage routes still require the account-level workflow.
+    const responsible = capabilities.emailConfirmed && row.access === "responsible";
+    if (!role || !(role === "Instructor" ? workflowCapabilities.instructor : workflowCapabilities.supervisor || responsible)) {
         return { loading: false };
     }
     const label = sessionLabel(row);

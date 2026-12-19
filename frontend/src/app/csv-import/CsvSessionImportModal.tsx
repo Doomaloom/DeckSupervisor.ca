@@ -4,13 +4,15 @@ import { resolveCentre } from "../../shared/csv/importSelection";
 import type { CsvSessionCandidate } from "../../types/app";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 
+export type ImportChoice = CsvSessionCandidate & { offerNewFacility?: boolean };
+
 type CsvSessionImportModalProps = {
     open: boolean;
     loading: boolean;
     processing: boolean;
     error: string;
     fileName: string;
-    candidates: CsvSessionCandidate[];
+    candidates: ImportChoice[];
     onClose: () => void;
     centres?: SwimmingCentre[];
     onSelectCandidate: (candidate: CsvSessionCandidate) => void;
@@ -123,6 +125,16 @@ function CsvSessionImportModal({
                             >
                                 {candidate.matchedSession ? "Load existing session" : "Create new session"}
                             </button>
+                            {candidate.offerNewFacility && (
+                                <div className="space-y-2">
+                                    <p className="text-sm">If {candidate.location} is a different facility, create a separate session and add it to the centre directory.</p>
+                                    <button type="button" disabled={processing}
+                                        className="min-h-11 w-full rounded border border-primary px-4 py-2 font-semibold text-primary disabled:opacity-60 sm:w-auto"
+                                        onClick={() => onSelectCandidate({ ...candidate, matchedSession: null })}>
+                                        Create new session at {candidate.location}
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     );
                 })}

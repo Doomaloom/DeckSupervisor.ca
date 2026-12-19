@@ -9,7 +9,7 @@ import { hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChan
 import { TutorialLibrary } from "../../../shared/tutorials/TutorialLibrary.component";
 import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import { type AccountCapabilities, fetchInstructorSessions, type InstructorSession, sessionsApi } from "../../../lib/serverApi";
-import { SWIMMING, type WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
+import { canCreateCsvSession, type WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
 import { homeSessions, type HomeSession, type Library } from "./homeSessions";
 
 type Props = {
@@ -23,7 +23,8 @@ const secondary = action + " border-control bg-accent text-primary hover:bg-hove
 const primary = action + " border-primary bg-primary text-onAction hover:bg-actionHover";
 
 export default function SwimmingDashboard({ userId, capabilities, workflowCapabilities }: Props) {
-    const { supervisor, instructor } = workflowCapabilities;
+    const confirmed = capabilities.accountId === userId && canCreateCsvSession(capabilities);
+    const instructor = confirmed && workflowCapabilities.instructor;
     const [query, setQuery] = useSearchParams();
     const past = query.get("past") === "1";
     const { requestCsvFile } = useCsvImportFlow();
@@ -42,7 +43,7 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
             try {
                 // Never present a partial result as proof of the role on a dual-capability account.
                 const [managed, assigned] = await Promise.all([
-                    supervisor ? sessionsApi.mine() : undefined,
+                    confirmed ? sessionsApi.mine() : undefined,
                     instructor ? fetchInstructorSessions() : undefined,
                 ]);
                 if (!active) return;
@@ -74,10 +75,10 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
             window.removeEventListener("focus", refresh);
             document.removeEventListener("visibilitychange", refresh);
         };
-    }, [userId, supervisor, instructor, retry]);
+    }, [userId, confirmed, instructor, retry]);
 
     const { library, assignments, nextExpiry = Infinity } = feeds ?? {};
-    const currentCards = () => homeSessions(supervisor ? library : undefined, instructor ? assignments : undefined, Date.now());
+    const currentCards = () => homeSessions(confirmed ? library : undefined, instructor ? assignments : undefined, Date.now());
     const cards = currentCards();
     const now = useSessionAccessTime([
         ...(library?.sessions ?? []), ...(assignments ?? []),
@@ -89,39 +90,36 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
     }, [nextExpiry, expired]);
     const visible = cards.filter(card => (card.archived || card.end <= now) === past);
     if (past) visible.sort((a, b) => b.end - a.end);
-    const loading = !failure && ((supervisor && !library) || (instructor && !assignments));
-    const general = supervisor || instructor;
-    const createFromCsv = supervisor && capabilities.designations.some(d => d.programId === SWIMMING);
-    const upload = createFromCsv || instructor || cards.some(card => !card.archived && card.role === "Supervisor");
+    const loading = !failure && confirmed && !feeds;
 
     return <div id="swimming-dashboard" data-component="swimming-dashboard" className="mx-auto w-full min-w-0 max-w-6xl space-y-6 text-text">
         <header className="flex flex-wrap items-center justify-between gap-4">
             <h1 className="text-3xl font-semibold">Home</h1>
             <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap">
-                {upload && <button type="button" className={primary} onClick={() => requestCsvFile()}>
+                {confirmed && <button type="button" className={primary} onClick={() => requestCsvFile()}>
                     <ArrowUpTrayIcon className="size-5" aria-hidden /> Upload CSV
                 </button>}
                 <button type="button" className={secondary} onClick={() => setQuery({ ...(past ? { past: "1" } : {}), tutorials: "1" })}>
                     <PlayCircleIcon className="size-5" aria-hidden /> Watch tutorials
                 </button>
-                {general && <Link className={secondary} to={past ? "/" : "/?past=1"}>
+                {confirmed && <Link className={secondary} to={past ? "/" : "/?past=1"}>
                     <ClockIcon className="size-5" aria-hidden /> {past ? "View active sessions" : "View past sessions"}
                 </Link>}
             </div>
         </header>
         {query.get("tutorials") === "1" && <TutorialLibrary onClose={() => setQuery(past ? { past: "1" } : {}, { replace: true })} />}
-        {general && <section aria-labelledby="sessions-heading">
+        {confirmed && <section aria-labelledby="sessions-heading">
             <h2 id="sessions-heading" className="text-xl font-semibold">{past ? "Past sessions" : "Active sessions"}</h2>
             <p className="mt-1 mb-4 text-muted">{past ? "These sessions have ended or been archived. Your existing access still applies." : "Choose a session to open your tools."}</p>
             {failure && <p role="alert" className="mb-4">{failure} <button type="button" className={secondary} onClick={() => setRetry(n => n + 1)}>Retry</button></p>}
             {failure ? null : loading ? <p role="status">Loading sessions…</p> :
                 <SessionGallery key={String(past)} userId={userId} cards={visible} currentCards={currentCards} />}
             {!loading && !failure && !visible.length && <p className="rounded-card border border-line bg-accent p-5">
-                {past ? "No past sessions yet." : createFromCsv ? "No active sessions yet. Upload a CSV to get started." : supervisor ? "No active sessions yet." : "No shifts assigned yet."}
+                {past ? "No past sessions yet." : "No active sessions yet. Upload a CSV to get started."}
             </p>}
         </section>}
-        {!general && <p className="rounded-card border border-line bg-accent p-5">
-            This account doesn’t have access to swimming sessions.
+        {!confirmed && <p className="rounded-card border border-line bg-accent p-5">
+            Confirm your email and sign in again to create or open swimming sessions.
         </p>}
     </div>;
 }

@@ -102,6 +102,20 @@ it("keeps New Session selected when a supervisor starts creation with a previous
     expect(screen.getByRole("link", { name: "New Session" })).toHaveAttribute("aria-current", "page");
 });
 
+it("shows supervisor tools only for a confirmed creator's own session", async () => {
+    installFetch({ "/api/sessions/mine": { sessions: [
+        { id: "created", weekday: 1, access: "responsible" },
+        { id: "linked", weekday: 1, access: "linked" },
+    ] } });
+    setCurrentSessionId("created");
+    renderShell("/device-exports", { ...dualRole, workflowCapabilities: { instructor: true, supervisor: false } });
+    expect(await screen.findByRole("link", { name: "Manage Session" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Full Timer Tools" })).toBeNull();
+    act(() => setCurrentSessionId("linked"));
+    expect(screen.getByRole("link", { name: "My Classes" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Manage Session" })).toBeNull();
+});
+
 it("changes groups with the selected role and keeps Home available", async () => {
     installFetch({ "/api/sessions/mine": { sessions: [
         { id: "a", weekday: 1, access: "responsible" },

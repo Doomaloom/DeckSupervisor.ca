@@ -1,4 +1,5 @@
 import { sessionMatchApi, sessionsApi, type MatchedSessionSummary, type SwimmingCentre } from "../../lib/serverApi";
+import { getSessionRole } from "../../shared/session/sessionAccess";
 import { normalizeEventId } from "../../shared/csv/csvUtils";
 import { canonicalName, knownCentres, loadMissingSchedules, matchImportBlocks, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
 import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
@@ -21,7 +22,8 @@ export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[],
             sessions.set(row.id, row);
         }
     }
-    return { sessions: await loadMissingSchedules(candidates, [...sessions.values()], isCurrent), centres: mine.centres };
+    const teaching = new Set(mine.sessions.filter(row => getSessionRole(row) === "Instructor").map(row => row.id));
+    return { sessions: await loadMissingSchedules(candidates, [...sessions.values()], isCurrent), centres: mine.centres, teaching };
 }
 
 export async function openSwimmingSession(

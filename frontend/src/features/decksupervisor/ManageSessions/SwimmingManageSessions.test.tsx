@@ -113,6 +113,19 @@ describe("SwimmingManageSessions", () => {
         vi.restoreAllMocks();
     });
 
+    it("shows the imported centre without offering manual creation to a session-only supervisor", async () => {
+        const auth = supervisorAuth();
+        mocks.useAuth.mockReturnValue({ ...auth, isGuest: false, capabilities: { ...auth.capabilities, roles: [] } });
+        mocks.mine.mockResolvedValue({ centres: [], sessions: [{ ...baseSession, access: "responsible" }] });
+        mocks.current.mockResolvedValue({ session: { ...baseSession, centre_name: undefined },
+            access: { mode: "responsible" }, classes: [], instructors: [], pools: [] });
+        setCurrentSessionId(baseSession.id);
+        renderPage();
+        expect(await screen.findByRole("combobox", { name: "Centre" })).toHaveDisplayValue("Cedar Centre");
+        expect(screen.queryByRole("button", { name: "New Session" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Save session" })).toBeVisible();
+    });
+
     it("denies plain instructors without supervisor capability and makes no session API calls", () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-inst" },

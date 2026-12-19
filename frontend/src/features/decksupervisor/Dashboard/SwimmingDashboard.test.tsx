@@ -78,7 +78,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         cleanup();
     });
 
-    it("plain instructor sees empty state and never calls supervisor session endpoints", async () => {
+    it("plain instructor can upload CSV and checks for owned sessions", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-1" },
             accountType: null,
@@ -90,8 +90,8 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
 
         renderDashboard();
 
-        expect(await screen.findByText("No shifts assigned yet.")).toBeInTheDocument();
-        expect(mocks.mine).not.toHaveBeenCalled();
+        expect(await screen.findByText(/Upload a CSV to get started/)).toBeInTheDocument();
+        expect(mocks.mine).toHaveBeenCalled();
         expect(screen.queryByRole("link", { name: "Manage Sessions" })).toBeNull();
         expect(screen.queryByRole("link", { name: "New Session" })).toBeNull();
         expect(screen.queryByRole("link", { name: /Instructor workspace/ })).toBeNull();
@@ -130,7 +130,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         expect(mocks.day).toHaveBeenCalledWith("Mo");
         expect(screen.getByLabelText("Destination")).toHaveTextContent("/instructor/my-classes?session=sess-inst-1");
         expect(screen.getByText("Cedar Pool")).toBeInTheDocument();
-        expect(mocks.mine).not.toHaveBeenCalled();
+        expect(mocks.mine).toHaveBeenCalled();
     });
 
     it("supervisor sees accessible sessions with access badges and no workspace switcher", async () => {
@@ -264,7 +264,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         expect(await screen.findByText(/No active sessions yet/)).toBeInTheDocument();
     });
 
-    it("does not call instructor or supervisor session endpoints when both capabilities are false, and shows centre_name for cross-centre sessions", async () => {
+    it("does not call instructor or supervisor session endpoints for an unconfirmed account, and shows centre_name for cross-centre sessions", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-unconfirmed" },
             accountType: null,
@@ -274,7 +274,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         });
 
         const { rerender } = renderDashboard();
-        expect(screen.getByText("This account doesn’t have access to swimming sessions.")).toBeVisible();
+        expect(screen.getByText("Confirm your email and sign in again to create or open swimming sessions.")).toBeVisible();
         expect(screen.getByRole("button", { name: "Watch tutorials" })).toBeVisible();
         expect(screen.queryByRole("link")).toBeNull();
         expect(screen.queryByText("Instructor Dashboard")).toBeNull();
@@ -327,19 +327,25 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         expect(screen.queryByText(/switch workspaces/)).toBeNull();
         expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
     });
-    it("shows tutorials and an access message to a central admin without either workflow", () => {
+    it("reopens a past owned session without any programme roles", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-1" },
             loading: false,
-            capabilities: { ...capsBase, roles: [{ role: "central_admin", programId: null, scopes: [] }] },
+            capabilities: { ...capsBase, roles: [] },
             workflowCapabilities: { instructor: false, supervisor: false },
         });
+        mocks.mine.mockResolvedValue({ sessions: [
+            { id: "owned", weekday: 1, centre_name: "Old Pool", access: "responsible", finalLessonEnd: "2020-01-01T19:00:00Z" },
+            { id: "unknown", weekday: 1, centre_name: "Unknown Pool" },
+        ] });
+        mocks.roster.mockResolvedValue({ sessionId: "owned" });
         renderDashboard();
-        expect(screen.getByText("This account doesn’t have access to swimming sessions.")).toBeVisible();
-        expect(screen.getByRole("button", { name: "Watch tutorials" })).toBeVisible();
-        expect(screen.queryByRole("link")).toBeNull();
+        expect(await screen.findByText(/Upload a CSV to get started/)).toBeVisible();
+        expect(screen.getByRole("button", { name: "Upload CSV" })).toBeVisible();
+        fireEvent.click(screen.getByRole("link", { name: "View past sessions" }));
+        fireEvent.click(await screen.findByRole("button", { name: /Supervisor.*Old Pool/ }));
+        await waitFor(() => expect(screen.getByLabelText("Destination")).toHaveTextContent("/session?open=1"));
         expect(mocks.fetchInstructorSessions).not.toHaveBeenCalled();
-        expect(mocks.mine).not.toHaveBeenCalled();
     });
 
     it.each([true, false])("expires only temporary instructor links with supervisor access %s", async (supervisor) => {
@@ -366,7 +372,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
             expect(screen.getByRole("button", { name: /Permanent Pool/ })).toBeVisible();
             await act(async () => { vi.advanceTimersByTime(60_000); });
             expect(mocks.fetchInstructorSessions).toHaveBeenCalledTimes(2);
-            expect(mocks.mine).toHaveBeenCalledTimes(supervisor ? 2 : 0);
+            expect(mocks.mine).toHaveBeenCalledTimes(2);
         } finally {
             vi.useRealTimers();
         }
