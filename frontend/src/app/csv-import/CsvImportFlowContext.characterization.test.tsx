@@ -1,6 +1,7 @@
 // Characterization tests: pin CsvImportFlowContext signed-in, full-time, and late-response behaviour.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { request } from "../../lib/http/request";
 import { getCurrentSessionId, loadSessions } from "../../lib/storage/sessionStorage";
 import { getExtractedClassesForScope, getExtractedClassesForSession } from "../../lib/storage/extractedClassesStorage";
 import { getStudentsForDay } from "../../lib/storage/storage";
@@ -630,17 +631,25 @@ describe("private CSV imports", () => {
         expect(mocks.register).not.toHaveBeenCalled();
     });
 
-    it.each(["registration", "local save"])("invalidates readiness on a partial %s and supports a fresh retry", async step => {
+    it.each(["registration", "connection loss", "local save"])("invalidates readiness on a partial %s and supports a fresh retry", async step => {
         const classes = [...sessions[1].classes, { ...sessions[1].classes[0], code: "999", id: "other" }];
         mocks.current.mockResolvedValue({ session: sessions[1], access: { mode: "responsible" }, classes, instructors: [] });
         const listener = vi.fn();
         const off = onRosterImportChanged(listener);
         if (step === "registration") mocks.replace.mockResolvedValueOnce({}).mockRejectedValueOnce({ status: 409 });
-        else mocks.workspace.putRoster.mockRejectedValueOnce(new Error("unavailable"));
+        else if (step === "connection loss") {
+            vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Load failed"));
+            mocks.replace.mockResolvedValueOnce({}).mockImplementationOnce(() => request("/test", { method: "PUT" }));
+        } else mocks.workspace.putRoster.mockRejectedValueOnce(new Error("unavailable"));
         const text = csv + "\n999,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Other,Pool";
         const view = start(text);
-        expect(await screen.findByText(/already be saved/i)).toBeInTheDocument();
-        if (step === "registration") expect(mocks.syncHashes).not.toHaveBeenCalled();
+        const warning = await screen.findByText(/already be saved/i);
+        if (step === "connection loss") {
+            expect(warning).toHaveTextContent("check the session and roster on Home");
+            expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+            expect(mocks.replace).toHaveBeenCalledTimes(2);
+        }
+        if (step !== "local save") expect(mocks.syncHashes).not.toHaveBeenCalled();
         expect(listener).toHaveBeenCalledWith("102");
         off();
         const workspace = {

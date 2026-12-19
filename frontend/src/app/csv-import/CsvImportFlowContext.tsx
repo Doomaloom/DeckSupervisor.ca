@@ -37,6 +37,7 @@ import { planClasses, prepareSessionImport } from "../../shared/csv/sessionImpor
 import { knownCentres, matchImportBlocks } from "../../shared/csv/importSelection";
 import { canCreateCsvSession } from "../../state/api/accounts/accountCapabilities";
 import { commitCsvImport } from "../../features/decksupervisor/Rosters/v2RosterSync";
+import { isTransportFailure } from "../../lib/http/request";
 import { inspectSwimmingSessions, openSwimmingSession } from "./swimmingCsv";
 import { baseApi } from "../../state/api/baseApi";
 import {
@@ -96,6 +97,7 @@ type ModalState = {
     loading: boolean;
     processing: boolean;
     error: string;
+    retryInspection?: () => void;
     file: File | null;
     candidates: CsvSessionCandidate[];
     classesBySession: Record<string, ExtractedClass[]>;
@@ -252,8 +254,7 @@ export function CsvImportFlowProvider(
         inputRef.current?.click();
     };
 
-    const inspectCsv = async (file: File) => {
-        const target = targetRef.current;
+    const inspectCsv = async (file: File, target = targetRef.current) => {
         const heading = target
             ? `Loading the roster for ${target.label || "this session"}`
             : undefined;
@@ -286,7 +287,9 @@ export function CsvImportFlowProvider(
             let rostersByCandidate: Record<string, ClassRoster[]> = {};
 
             if (isGuest || capabilities !== undefined) {
-                const csvText = await file.text();
+                const csvText = await file.text().catch(() => {
+                    throw new Error("Couldn’t read this file. Download it to your device and choose the CSV again.");
+                });
                 if (!isCurrent()) {
                     return;
                 }
@@ -394,7 +397,12 @@ export function CsvImportFlowProvider(
             setState((current) => ({
                 ...current,
                 loading: false,
-                error: error instanceof Error
+                retryInspection: isTransportFailure(error) ? () => {
+                    if (isCurrent()) void inspectCsv(file, target);
+                } : undefined,
+                error: isTransportFailure(error)
+                    ? "Couldn’t reach the server to check sessions. No changes were made. Check your connection and try again."
+                    : error instanceof Error
                     ? error.message
                     : "Failed to inspect the CSV file.",
             }));
@@ -706,9 +714,11 @@ export function CsvImportFlowProvider(
                 startingSetup: undefined,
                 heading: current.startingSetup?.rows.some(row => row.display_name.trim())
                     ? "Import stopped. The instructor names you entered were not saved." : current.heading,
-                candidates: capabilities !== undefined && !isGuest ? [] : current.candidates,
+                candidates: (capabilities !== undefined && !isGuest) || isTransportFailure(error) ? [] : current.candidates,
                 error: (error as { status?: number })?.status === 409
                     ? "The roster changed during import. Close this dialog and upload the latest CSV again."
+                    : isTransportFailure(error)
+                    ? "Connection lost during import. Some changes may have been saved. Reconnect and check the session and roster on Home before uploading again."
                     : error instanceof Error
                     ? error.message
                     : "Failed to import the selected session.",
@@ -739,6 +749,7 @@ export function CsvImportFlowProvider(
                 loading={state.loading}
                 processing={state.processing}
                 error={state.error}
+                onRetry={state.retryInspection}
                 heading={state.heading}
                 fileName={state.file?.name ?? ""}
                 candidates={state.candidates}

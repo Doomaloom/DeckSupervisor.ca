@@ -38,7 +38,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     }
 
     if (!response.ok) {
-        const message = await response.text();
+        // A connection can drop after headers. Keep the HTTP status we
+        // already received so a rejection is never treated as a lost request.
+        const message = await response.text().catch(error => {
+            if (rest.signal?.aborted || error?.name === "AbortError") throw error;
+            return "";
+        });
         const error = new Error(message || "Request failed") as RequestError;
         error.status = response.status;
         throw error;
@@ -48,5 +53,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         return undefined as T;
     }
 
-    return (await response.json()) as T;
+    try {
+        return (await response.json()) as T;
+    } catch (error) {
+        // A broken body stream rejects with TypeError. Malformed JSON and
+        // intentional cancellation should not prompt a network retry.
+        if (!rest.signal?.aborted && error instanceof TypeError) transportFailures.add(error);
+        throw error;
+    }
 }

@@ -1,4 +1,5 @@
 import type { prepareSessionImport } from "../../../shared/csv/sessionImport";
+import { isTransportFailure } from "../../../lib/http/request";
 import { beginRosterImport, type V2StoredRosterPayload } from '../../../shared/rosters/privateRoster';
 export { handoffClassesToStudents, loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
 export type { HandoffClassSnapshot, V2StoredRosterPayload } from '../../../shared/rosters/privateRoster';
@@ -106,8 +107,10 @@ export async function commitCsvImport(
         const reason = shared
             ? "Some schedule or registration changes may already be saved."
             : "Only currently assigned or covered classes can be loaded. The shared roster is unchanged.";
-        throw new Error(conflict + "Import stopped while " + step + ". " + reason +
-            " Check access and upload the latest complete CSV again to finish.");
+        const next = shared && isTransportFailure(error)
+            ? " Reconnect and check the session and roster on Home before uploading again."
+            : " Check access and upload the latest complete CSV again to finish.";
+        throw new Error(conflict + "Import stopped while " + step + ". " + reason + next);
     }
 }
 

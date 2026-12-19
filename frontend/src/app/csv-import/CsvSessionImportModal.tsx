@@ -14,6 +14,7 @@ type CsvSessionImportModalProps = {
     fileName: string;
     candidates: ImportChoice[];
     onClose: () => void;
+    onRetry?: () => void;
     centres?: SwimmingCentre[];
     onSelectCandidate: (candidate: CsvSessionCandidate) => void;
     /** Replaces the title when the import goes straight into one session. */
@@ -42,6 +43,7 @@ function CsvSessionImportModal({
     fileName,
     candidates,
     onClose,
+    onRetry,
     onSelectCandidate,
     heading,
     centres,
@@ -90,6 +92,12 @@ function CsvSessionImportModal({
                     <div role="alert" className="rounded-card border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-semibold text-danger">
                         {error}
                     </div>
+                )}
+                {!loading && !processing && onRetry && (
+                    <button type="button" onClick={onRetry}
+                        className="min-h-11 rounded border border-secondary/20 px-3 text-sm font-semibold hover:bg-bg">
+                        Try again
+                    </button>
                 )}
                 {!loading && candidates.map(candidate => {
                     const unavailable = centres && !candidate.matchedSession && !candidate.location.trim();

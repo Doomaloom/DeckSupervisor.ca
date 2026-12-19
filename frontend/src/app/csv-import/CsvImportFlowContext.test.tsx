@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { request } from "../../lib/http/request";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { applyLocalInstructorsToRosters } from "../../shared/rosters/rosterProcessing";
 import { loadSessions } from "../../lib/storage/sessionStorage";
@@ -9,6 +10,9 @@ import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext"
 
 const mocks = vi.hoisted(() => ({
     isGuest: true,
+    modern: false,
+    match: vi.fn(),
+    create: vi.fn(),
     navigate: vi.fn(),
     fetchCsvAnalyze: vi.fn(),
     createSession: vi.fn(),
@@ -20,6 +24,7 @@ vi.mock("../providers/AuthContext", () => ({
     useAuth: () => ({
         accountType: mocks.isGuest ? null : "part_time",
         isGuest: mocks.isGuest,
+        capabilities: mocks.modern ? { accountId: "user", emailConfirmed: true } : undefined,
         user: mocks.isGuest ? null : { id: "user" },
     }),
 }));
@@ -27,6 +32,8 @@ vi.mock("../providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.
 vi.mock("../hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: "" }) }));
 vi.mock("../hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("../../lib/serverApi", () => ({
+    sessionMatchApi: { match: mocks.match },
+    sessionsApi: { mine: async () => ({ sessions: [], centres: [] }), create: mocks.create },
     fetchCsvAnalyze: mocks.fetchCsvAnalyze,
     createSession: mocks.createSession,
     fetchSchematic: vi.fn(),
@@ -92,21 +99,38 @@ function upload(text: string) {
     });
 }
 
-async function uploadAndSelect() {
+function uploadRoster() {
     upload([
         "EventID,Day,Time,Schedule,Booked,Name,Facility",
         "98001,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,2,Avery Test,Lakeside Demo Pool",
         "98001,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,2,Blair Test,Lakeside Demo Pool",
     ].join("\n"));
+}
+
+async function uploadAndSelect() {
+    uploadRoster();
     fireEvent.click(await screen.findByRole("button", { name: /^Create new session / }));
 }
 
 beforeEach(() => {
     vi.clearAllMocks();
     mocks.isGuest = true;
+    mocks.modern = false;
     window.sessionStorage.clear();
     setStorageScope("guest");
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("unexpected network call"))));
+});
+
+it("distinguishes an unreadable phone file from a lost server connection", async () => {
+    mocks.isGuest = false;
+    mocks.modern = true;
+    const { container } = render(<CsvImportFlowProvider><span /></CsvImportFlowProvider>);
+    fireEvent.change(container.querySelector("input[type=file]")!, {
+        target: { files: [{ name: "sample.csv", text: vi.fn().mockRejectedValue(new TypeError("Load failed")) }] },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Download it to your device");
+    expect(mocks.match).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 });
 
 it("rejects an empty guest file locally without falling back to remote analysis", async () => {
@@ -257,4 +281,76 @@ it("maps local instructors by class code, ignoring leading zeros", () => {
     expect(mapped.instructor).toBe("Sam");
     expect(mapped.students.every((student) => student.instructor === "Sam")).toBe(true);
     expect(applyLocalInstructorsToRosters([roster], [])[0]).toBe(roster);
+});
+
+function droppedRequest() {
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Load failed"));
+    return request("/test");
+}
+
+it("retries a dropped session check once and lets the user retry the same file", async () => {
+    mocks.isGuest = false;
+    mocks.modern = true;
+    mocks.match.mockImplementationOnce(droppedRequest).mockImplementationOnce(droppedRequest)
+        .mockResolvedValueOnce({ sessions: [] });
+    uploadRoster();
+    expect(await screen.findByRole("alert")).toHaveTextContent("No changes were made");
+    expect(mocks.match).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: /^Create new session / })).toBeInTheDocument();
+    expect(mocks.match).toHaveBeenCalledTimes(3);
+});
+
+it("does not replay a dropped session creation or offer an immediate retry", async () => {
+    mocks.isGuest = false;
+    mocks.fetchCsvAnalyze.mockResolvedValue(analyzeResponse([roster]));
+    mocks.createSession.mockImplementationOnce(droppedRequest);
+    await uploadAndSelect();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/check the session and roster on Home/);
+    expect(mocks.createSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /Try again|Create new session/ })).toBeNull();
+});
+
+it("recovers from a single dropped session check without user action", async () => {
+    mocks.isGuest = false;
+    mocks.modern = true;
+    mocks.match.mockImplementationOnce(droppedRequest).mockResolvedValueOnce({ sessions: [] });
+    uploadRoster();
+    expect(await screen.findByRole("button", { name: /^Create new session / })).toBeInTheDocument();
+    expect(mocks.match).toHaveBeenCalledTimes(2);
+});
+
+it("can retry the last read before session creation but never replays the creation itself", async () => {
+    mocks.isGuest = false;
+    mocks.modern = true;
+    mocks.match.mockResolvedValueOnce({ sessions: [] })
+        .mockImplementationOnce(droppedRequest).mockResolvedValueOnce({ sessions: [] });
+    mocks.create.mockImplementationOnce(droppedRequest);
+    upload([
+        "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility",
+        "98001,Swimmer 1,Th,15:30 - 16:00,2026-09-17 to 2026-12-10,1,Avery Test,Lakeside Demo Pool",
+    ].join("\n"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Create new session / }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Some changes may have been saved");
+    expect(mocks.match).toHaveBeenCalledTimes(3);
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /Try again|Create new session/ })).toBeNull();
+});
+
+it("cancels a pending session retry when the dialog closes", async () => {
+    mocks.isGuest = false;
+    mocks.modern = true;
+    mocks.match.mockImplementationOnce(droppedRequest);
+    vi.useFakeTimers();
+    try {
+        uploadRoster();
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(mocks.match).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(mocks.match).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+        vi.useRealTimers();
+    }
 });

@@ -4,10 +4,24 @@ import { normalizeEventId } from "../../shared/csv/csvUtils";
 import { canonicalName, knownCentres, loadMissingSchedules, matchImportBlocks, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
 import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
 import type { CsvSessionCandidate } from "../../types/app";
+import { isTransportFailure } from "../../lib/http/request";
+
+// A phone may briefly lose its connection while the file picker is open.
+// Only retry read-only checks, including the final check before creation.
+export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean) {
+    try {
+        return await readSwimmingSessions(candidates, isCurrent);
+    } catch (error) {
+        if (!isTransportFailure(error) || !isCurrent()) throw error;
+        await new Promise(resolve => setTimeout(resolve, 350));
+        if (!isCurrent()) throw error;
+        return readSwimmingSessions(candidates, isCurrent);
+    }
+}
 
 // /match is limited to supervised sessions. /mine also includes teaching and
 // coverage, plus the directory of known centres.
-export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean) {
+async function readSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean) {
     const [matched, mine] = await Promise.all([
         sessionMatchApi.match({ programId: SWIMMING }),
         sessionsApi.mine(),
