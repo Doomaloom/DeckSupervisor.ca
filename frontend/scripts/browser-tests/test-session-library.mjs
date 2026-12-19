@@ -1,8 +1,9 @@
-// Run after npm run build. All HTTP requests are intercepted, including the synthetic account.
+// Run after npm run build. The local preview server uses synthetic accounts and data.
 // The page count check exercises Chromium pagination, not just the number of DOM nodes.
 import assert from "node:assert/strict";
 import path from "node:path";
 import { PDFDocument } from "pdf-lib";
+import { preview } from "vite";
 import { chromium } from "playwright-core";
 
 const dist = process.env.DS_TEST_DIST || path.resolve(import.meta.dirname, "../../dist");
@@ -68,6 +69,9 @@ const classes = [0, 1, 2, 3].map((i) => ({
 const assigned = classes
   .slice(0, 2)
   .map((c, i) => ({ ...c, id: id(100 + i), session_id: teaching.id, instructor: "Alex Morgan" }));
+const updates = [
+  { class_id: classes[0].id, code: classes[0].code, revision: "rev1", changed_at: "2083-09-11T12:00:00Z" },
+];
 const rows = [session, teaching, old],
   progress = { step: null, acceptedRevision: null, dayOneStatus: "pending" };
 const csv = [
@@ -119,18 +123,16 @@ const sessions = [
 let sequence = 50;
 const errors = [],
   unknown = new Set();
-const base = "http://127.0.0.1:5149";
-async function intercept(route) {
-  const req = route.request(),
-    url = new URL(req.url()),
-    u = url.pathname,
-    json = (data) => route.fulfill({ json: data });
-  if (url.origin !== base) return route.abort();
-  if (!u.startsWith("/api/")) {
-    const asset = u.includes(".") ? u : "index.html";
-    return route.fulfill({ path: path.join(dist, asset) }).catch(() => route.abort());
-  }
-  const data = req.postDataJSON?.() || {};
+// Use a real loopback server for static resources. Intercepting popup font
+// loads in Playwright can leave document.fonts.ready waiting indefinitely.
+async function fixture(req, res) {
+  const u = new URL(req.url, "http://localhost").pathname;
+  const chunks = [];
+  for await (const part of req) chunks.push(part);
+  const body = Buffer.concat(chunks).toString();
+  const data = body ? JSON.parse(body) : {};
+  const json = (value) =>
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(value));
   if (u === "/api/auth/session" || u === "/api/auth/sign-in")
     return json({
       user,
@@ -173,27 +175,47 @@ async function intercept(route) {
       review: [],
       enrolments: data.match_keys.map((k) => ({ match_key: k, enrolment_id: id(++sequence) })),
     });
-  if (u.includes("roster-hashes")) return json({ revisions: {} });
+  if (u.includes("roster-hashes")) return json({ revisions: { [classes[0].id]: "rev1" } });
   if (u.endsWith("/csv-lessons")) {
     return json({ ok: true });
   }
   if (u.endsWith("/setup")) return json(Object.assign(progress, data));
-  if (u.endsWith("/print-updates")) return json({ updates: [] });
+  if (u.endsWith("/print-updates")) return json({ updates });
   if (u.startsWith("/api/schematics/")) return json(layout);
   if (u === "/api/schematics") return json({ schematics: [layout] });
   if (u === "/api/roster-edits") return json({ classes: [], enrolments: [] });
   if (u === "/api/custom-rosters") return json({ groups: [] });
   if (u === "/api/teams/current" || u.endsWith("/custom-rosters")) return json({});
   unknown.add(u);
-  return route.fulfill({ status: 404, json: {} });
+  return res.writeHead(404).end();
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || "/usr/bin/chromium" });
+let server;
 try {
+  server = await preview({
+    configFile: false,
+    build: { outDir: dist },
+    preview: { host: "127.0.0.1", port: 0 },
+    plugins: [
+      {
+        name: "synthetic-sessions",
+        configurePreviewServer({ middlewares }) {
+          middlewares.use((req, res, next) => {
+            if (!req.url?.startsWith("/api/")) return next();
+            fixture(req, res).catch(next);
+          });
+        },
+      },
+    ],
+  });
+  const base = server.resolvedUrls.local[0];
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 840 }, hasTouch: true });
-  await ctx.route("**/*", intercept);
+
   await ctx.addInitScript(() => {
-    window.print = () => {};
+    window.print = () => {
+      document.documentElement.dataset.printReady = "yes";
+    };
   });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
@@ -242,22 +264,42 @@ try {
     const popup = await awaitingPrint;
     // The popup starts blank while the application renders the printable pages.
     await popup.locator(".print-page").first().waitFor({ state: "attached" });
-    await popup.waitForFunction(
-      () =>
-        [...document.querySelectorAll(".pack-pdf")].every(
-          (image) => image.complete && image.naturalWidth > 0,
-        ),
-      undefined,
-      { polling: 100, timeout: 15000 },
-    );
-    await popup.bringToFront();
-    const pdf = await PDFDocument.load(await popup.pdf({ preferCSSPageSize: true, printBackground: true }));
+    await popup.waitForSelector("html[data-print-ready=yes]", { timeout: 30000 });
+    // Snapshot after print layout. The actual popup closes itself on
+    // afterprint, which would race the DevTools printToPDF response.
+    const markup = await popup.evaluate(() => {
+      window.dispatchEvent(new Event("beforeprint"));
+      return document.documentElement.outerHTML;
+    });
+    const capture = await ctx.newPage();
+    await capture.goto(base);
+    await capture.setContent("<!doctype html>" + markup, { waitUntil: "load" });
+    await capture.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all([...document.querySelectorAll(".pack-pdf")].map((image) => image.decode()));
+    });
+    const pdf = await PDFDocument.load(await capture.pdf({ preferCSSPageSize: true, printBackground: true }));
+    await capture.close();
     assert.equal(pdf.getPageCount(), total, "Combined print pagination must agree with the pack preview");
     await popup.close();
     await page.keyboard.press("Escape");
     await button("Mark printed").waitFor();
     assert.equal(progress.dayOneStatus, "pending");
   }
+  // Completing Day 1 and cancelling a reprint must leave the revision queued.
+  await button("Mark printed").click();
+  await page.getByText("Marked printed", { exact: true }).waitFor();
+  await button("Review changes").click();
+  const reprint = page.waitForEvent("popup");
+  await button("Print class 3041").click();
+  const sheet = await reprint;
+  await sheet.bringToFront();
+  await button("Keep queued").click();
+  await sheet.close();
+  assert.equal(progress.dayOneStatus, "printed");
+  await button("Print class 3041").waitFor();
+  await page.keyboard.press("Escape");
+  await button("Review changes").waitFor();
   await button("Night swim").click();
   await link("Rosters").click();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -323,4 +365,5 @@ try {
   );
 } finally {
   await browser.close();
+  await server?.close();
 }
