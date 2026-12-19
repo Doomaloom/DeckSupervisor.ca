@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClassCountsContext, countEnrolled } from "../../../shared/rosters/classCounts";
+import SwimmingSchematic from "./SwimmingSchematic";
 import SchematicPage from "./Schematic.component";
 import {
     buildSchematicLayoutV2,
@@ -293,7 +294,9 @@ describe("Schematic v2 component", () => {
 
         expect(await screen.findByText(/Splash 1/)).toBeInTheDocument();
         expect(screen.getByDisplayValue("Coach Secret Name")).toHaveValue(INSTRUCTOR_ID);
-        expect(screen.getByText("Revision 0")).toBeInTheDocument();
+        expect(screen.queryByText("Revision 0")).toBeNull();
+        expect(screen.queryByText("Responsible")).toBeNull();
+        expect(screen.queryByLabelText("Include cover page")).toBeNull();
 
         await user.click(screen.getByRole("button", { name: "Save Schedule" }));
 
@@ -301,6 +304,7 @@ describe("Schematic v2 component", () => {
         const [savedSessionId, savedBody] = mocks.saveSchematic.mock.calls[0];
         expect(savedSessionId).toBe(SESSION_ID);
         expect(savedBody.expected_revision).toBe(0);
+        expect(savedBody.data.cover).toBe(false);
         expect(JSON.stringify(savedBody.data)).not.toContain("Coach Secret Name");
         expect(JSON.stringify(savedBody.data)).not.toContain("91001");
         expect(savedBody.data.assignments[0]).toEqual({
@@ -309,7 +313,7 @@ describe("Schematic v2 component", () => {
             lane: 0,
             order: 0,
         });
-        expect(await screen.findByText("Revision 2")).toBeInTheDocument();
+        expect(await screen.findByText("Schematic saved.")).toBeInTheDocument();
 
         // Trigger a 409 conflict on next save
         await user.click(screen.getByRole("button", { name: "Save Schedule" }));
@@ -336,7 +340,8 @@ describe("Schematic v2 component", () => {
             },
         });
         await user.click(screen.getByRole("button", { name: "Reload schematic" }));
-        expect(await screen.findByText("Revision 5")).toBeInTheDocument();
+        await user.click(await screen.findByText("Save Schedule"));
+        expect(mocks.saveSchematic.mock.calls.map(([, body]) => body.expected_revision)).toEqual([0, 2, 5]);
     });
 
     it("renders read-only view and hides save/edit controls for linked instructors", async () => {
@@ -441,6 +446,32 @@ describe("schematicsV2Api HTTP contract", () => {
 const SECOND_ID = "77777777-7777-4777-8777-777777777777";
 const secondInstructor = { ...sessionInstructors[0], id: SECOND_ID };
 
+it("keeps assignment gaps visible and saves instructor changes without the inline access warning", async () => {
+    mocks.saveSchematic.mockResolvedValueOnce({});
+    mocks.current.mockResolvedValueOnce({
+        session: baseSession,
+        access: { mode: "responsible" },
+        instructors: [...sessionInstructors, secondInstructor],
+        classes: sessionClasses,
+    });
+    mocks.getSchematic.mockRejectedValueOnce({ status: 404 });
+    render(<MemoryRouter>
+        <SwimmingSchematic sessionId={SESSION_ID} userId={mocks.auth.user.id}
+            capabilities={mocks.auth.capabilities} workflowCapabilities={mocks.auth.workflowCapabilities} />
+    </MemoryRouter>);
+    const select = await screen.findByRole("combobox");
+    fireEvent.change(select, { target: { value: "" } });
+    expect(screen.getByText(/Existing teaching assignments/)).toBeVisible();
+    fireEvent.change(select, { target: { value: SECOND_ID } });
+    expect(screen.queryByText(/Saving will change teaching assignments/)).toBeNull();
+    fireEvent.click(screen.getByText("Save Schedule"));
+    expect(mocks.saveSchematic).toHaveBeenCalledWith(SESSION_ID, expect.objectContaining({
+        expected_session_revision: baseSession.revision,
+        classes: sessionClasses.map(() => expect.objectContaining({ session_instructor_id: SECOND_ID })),
+    }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not verify the saved assignments");
+});
+
 function renderBoard(classes = sessionClasses) {
     mocks.current.mockImplementation(async (id) => ({
         session: { ...baseSession, id },
@@ -492,7 +523,7 @@ describe("Schematic v2 board persistence", () => {
             renderBoard();
             fireEvent.click(await screen.findByText("Save Schedule"));
             fireEvent.change(screen.getByLabelText("Session"), { target: { value: SECOND_ID } });
-            await screen.findByText("Revision 7");
+            await screen.findByText("Save Schedule");
             if (result === "return to A") {
                 fireEvent.change(screen.getByLabelText("Session"), { target: { value: SESSION_ID } });
                 await screen.findByText("Save Schedule");
@@ -504,8 +535,6 @@ describe("Schematic v2 board persistence", () => {
             fireEvent.click(screen.getByText("Save Schedule"));
             await act(async () => finish());
             expect(screen.getByText("Saving...")).toBeDisabled();
-            expect(screen.getByText("Revision 7")).toBeInTheDocument();
-            expect(screen.getByLabelText("Include cover page")).toBeChecked();
             expect(screen.queryByRole("alert")).toBeNull();
             expect(mocks.showAppNotice).not.toHaveBeenCalled();
             expect(mocks.saveSchematic).toHaveBeenLastCalledWith(
@@ -518,7 +547,7 @@ describe("Schematic v2 board persistence", () => {
                 }),
             );
             await act(async () => finishCurrent());
-            expect(screen.getByText("Revision 8")).toBeInTheDocument();
+            expect(screen.getByText("Schematic saved.")).toBeInTheDocument();
         },
     );
 
@@ -541,7 +570,7 @@ describe("Schematic v2 board persistence", () => {
             { lane: 0, order: 0, instructorId: INSTRUCTOR_ID, classIds: [CLASS_ID_2] },
             { lane: 1, order: 1, instructorId: SECOND_ID, classIds: [CLASS_ID_1] },
         ]);
-        await screen.findByText("Revision 1");
+        await screen.findByText("Schematic saved.");
         board.unmount();
         mocks.getSchematic.mockResolvedValue({ revision: 1, data });
         renderBoard(classes);
@@ -564,7 +593,7 @@ describe("Schematic v2 board persistence", () => {
         expect(warnings()).toHaveLength(2);
         expect(screen.getByText(/overlapping classes.*91001, 91002/)).toBeInTheDocument();
         fireEvent.click(screen.getByText("Save Schedule"));
-        await screen.findByText("Revision 1");
+        await screen.findByText("Schematic saved.");
         board.unmount();
         mocks.getSchematic.mockResolvedValue({ revision: 1, data: mocks.saveSchematic.mock.calls[0][1].data });
         renderBoard(classes);
@@ -597,10 +626,10 @@ describe("Schematic v2 board persistence", () => {
         fireEvent.click(screen.getByText("Save Schedule"));
         expect(screen.getByRole("alert")).toHaveTextContent(/Column 1 has 51.*50/);
         expect(mocks.saveSchematic).not.toHaveBeenCalled();
-        expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+        expect(screen.queryByText("Unsaved changes")).toBeNull();
         dragToColumn("1050", 1);
         fireEvent.click(screen.getByText("Save Schedule"));
-        await screen.findByText("Revision 1");
+        await screen.findByText("Schematic saved.");
         expect(mocks.saveSchematic.mock.calls[0][1].data.assignments).toEqual([
             { lane: 0, order: 0, instructorId: INSTRUCTOR_ID, classIds: classes.slice(0, 50).map((c) => c.id) },
             { lane: 1, order: 1, classIds: [classes[50].id] },
@@ -618,10 +647,10 @@ describe("Schematic v2 board persistence", () => {
         fireEvent.click(screen.getByText("Save Schedule"));
         expect(screen.getByRole("alert")).toHaveTextContent(/200 columns/);
         expect(mocks.saveSchematic).not.toHaveBeenCalled();
-        expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+        expect(screen.queryByText("Unsaved changes")).toBeNull();
         fireEvent.click(screen.getByLabelText("Delete empty column 201"));
         fireEvent.click(screen.getByText("Save Schedule"));
-        await screen.findByText("Revision 5");
+        await screen.findByText("Schematic saved.");
         expect(mocks.saveSchematic.mock.calls[0][1].data.assignments).toEqual(assignments);
     });
 });
@@ -644,6 +673,7 @@ it("displays enrolled counts by class without rebuilding unsaved columns", async
     view.rerender(board(new Map([[CLASS_ID_1, 3]])));
     expect(card("91001")).toHaveTextContent("3 of");
     expect(card("91002")).toHaveTextContent("0 of");
-    expect(screen.getByText("Unsaved changes")).toBeVisible();
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
+    expect(screen.getByLabelText("Delete empty column 2")).toBeVisible();
     expect(mocks.saveSchematic).not.toHaveBeenCalled();
 });

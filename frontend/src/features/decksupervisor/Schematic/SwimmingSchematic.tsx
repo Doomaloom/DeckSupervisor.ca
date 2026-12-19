@@ -4,7 +4,6 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
     ActionButton,
-    Card,
     EmptyState,
     Field,
     Notice,
@@ -494,71 +493,53 @@ export default function SwimmingSchematic({
                 ) : sessionId === undefined && sessions.length === 0 ? (
                     <EmptyState>No accessible sessions found.</EmptyState>
                 ) : (
-                    <Card className="space-y-4">
-                        <div className="flex flex-wrap items-end justify-between gap-4">
-                            {preloaded ? null : sessionId !== undefined ? (
-                                <Link to="/" className="py-2 text-sm font-semibold underline">
-                                    {sessionId ? "Switch session on Home" : "Choose a session on Home"}
-                                </Link>
-                            ) : <Field
-                                label="Session"
-                                className="min-w-[260px] flex-1"
+                    <>
+                        {preloaded ? null : sessionId !== undefined ? (
+                            <Link to="/" className="py-2 text-sm font-semibold underline">
+                                {sessionId ? "Switch session on Home" : "Choose a session on Home"}
+                            </Link>
+                        ) : <Field
+                            label="Session"
+                            className="min-w-[260px] flex-1"
+                        >
+                            <Select
+                                aria-label="Session"
+                                value={selectedSessionId}
+                                onChange={(event) => {
+                                    const nextId = event.target.value;
+                                    setSelectedSessionId(nextId);
+                                    if (nextId) {
+                                        setSearchParams({ session: nextId });
+                                    } else {
+                                        setSearchParams({});
+                                    }
+                                }}
                             >
-                                <Select
-                                    aria-label="Session"
-                                    value={selectedSessionId}
-                                    onChange={(event) => {
-                                        const nextId = event.target.value;
-                                        setSelectedSessionId(nextId);
-                                        if (nextId) {
-                                            setSearchParams({ session: nextId });
-                                        } else {
-                                            setSearchParams({});
-                                        }
-                                    }}
-                                >
-                                    {sessions.map((session) => {
-                                        const centre =
-                                            session.centre_name ??
-                                            centres.find((c) => c.id === session.centre_id)
-                                                ?.name ??
-                                            session.centre_id;
-                                        const label = [
-                                            getWeekdayLabel(session.weekday),
-                                            formatSessionTermLabel(
-                                                session.season,
-                                                session.year,
-                                                session.start_date,
-                                            ),
-                                            centre,
-                                        ]
-                                            .filter(Boolean)
-                                            .join(" · ");
-                                        return (
-                                            <option key={session.id} value={session.id}>
-                                                {label}
-                                            </option>
-                                        );
-                                    })}
-                                </Select>
-                            </Field>}
-
-                            {detail && (
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="rounded-full border border-secondary/30 bg-bg px-3 py-1 text-xs font-semibold">
-                                        {formatAccessBadge(detail.access.mode)}
-                                    </span>
-                                    <span className="rounded-full border border-secondary/20 bg-bg px-3 py-1 text-xs font-medium">
-                                        Revision {revision}
-                                    </span>
-                                    {hasUnsavedChanges && !isReadOnly && (
-                                        <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
-                                            Unsaved changes
-                                        </span>
-                                    )}
-                                </div>
-                            )}
-                        </div>
+                                {sessions.map((session) => {
+                                    const centre =
+                                        session.centre_name ??
+                                        centres.find((c) => c.id === session.centre_id)
+                                            ?.name ??
+                                        session.centre_id;
+                                    const label = [
+                                        getWeekdayLabel(session.weekday),
+                                        formatSessionTermLabel(
+                                            session.season,
+                                            session.year,
+                                            session.start_date,
+                                        ),
+                                        centre,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(" · ");
+                                    return (
+                                        <option key={session.id} value={session.id}>
+                                            {label}
+                                        </option>
+                                    );
+                                })}
+                            </Select>
+                        </Field>}
 
                         {errorMessage && (
                             <Notice tone="danger" role="alert">
@@ -583,7 +564,7 @@ export default function SwimmingSchematic({
                                 {statusMessage}
                             </Notice>
                         )}
-                    </Card>
+                    </>
                 )}
 
                 {loadingDetail ? (
@@ -609,11 +590,6 @@ export default function SwimmingSchematic({
                             )}
                             {sessionId !== undefined && !isReadOnly && review.gaps && (
                                 <Notice tone="warning">{review.gaps}. Existing teaching assignments for these classes will stay in place.</Notice>
-                            )}
-                            {sessionId !== undefined && !isReadOnly && review.changes.length > 0 && (
-                                <Notice tone="warning">
-                                    Saving will change teaching assignments and linked instructors’ access for {review.changes.join(", ")}.
-                                </Notice>
                             )}
                             <SchematicBoard
                                 overlaps={overlaps}
@@ -673,17 +649,6 @@ export default function SwimmingSchematic({
 
                             {!isReadOnly && (
                                 <div className="flex flex-wrap items-center justify-center gap-4">
-                                    <label className="inline-flex items-center gap-2 text-sm font-semibold text-secondary">
-                                        <input
-                                            type="checkbox"
-                                            checked={cover}
-                                            disabled={taskBusy || isSaving}
-                                            onChange={(event) =>
-                                                setCover(event.target.checked)
-                                            }
-                                        />
-                                        Include cover page
-                                    </label>
                                     <button
                                         type="button"
                                         className="rounded-2xl bg-primary px-6 py-3 text-accent transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
