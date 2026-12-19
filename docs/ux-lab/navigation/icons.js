@@ -32,4 +32,3 @@ function groupedIcon(id) {
     stroke="currentColor" stroke-width="1.65" stroke-linecap="round"
     stroke-linejoin="round" aria-hidden="true">${groupedIcons[id]}</svg>`;
 }
-
