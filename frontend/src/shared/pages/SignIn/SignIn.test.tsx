@@ -37,7 +37,47 @@ it("directs signed-in users to their account", () => {
     expect(screen.queryByPlaceholderText("Password")).not.toBeInTheDocument();
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+});
+
+it("explains and validates local signup rules before sending credentials", async () => {
+    vi.stubEnv("VITE_SYNTHETIC_AUTH", "true");
+    const user = userEvent.setup();
+    setup();
+    expect(screen.queryByText(/For local testing/)).toBeNull();
+    await user.click(screen.getByText("New here? Create an account"));
+    expect(screen.getByText(/For local testing/)).toBeVisible();
+    const email = screen.getByPlaceholderText("Email");
+    const password = screen.getByPlaceholderText("Password");
+    const submit = screen.getByRole("button", { name: "Create account" });
+    await user.type(email, "alex@example.com");
+    await user.type(password, "short");
+    await user.click(submit);
+    expect(screen.getByRole("alert")).toHaveTextContent("alex@example.test");
+    await user.clear(email);
+    await user.type(email, "alex@example.test");
+    await user.click(submit);
+    expect(screen.getByRole("alert")).toHaveTextContent("at least 6 characters");
+    expect(auth.signUp).not.toHaveBeenCalled();
+    await user.type(password, "1");
+    await user.click(submit);
+    expect(auth.signUp).toHaveBeenCalledWith("alex@example.test", "short1");
+    await user.click(screen.getByText("Already have an account? Sign in"));
+    expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps ordinary signup independent of the local test provider", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByText("New here? Create an account"));
+    expect(screen.queryByText(/For local testing/)).toBeNull();
+    await user.type(screen.getByPlaceholderText("Email"), "alex@example.com");
+    await user.type(screen.getByPlaceholderText("Password"), "password123");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(auth.signUp).toHaveBeenCalledWith("alex@example.com", "password123");
+});
 
 it.each([
     [401, '{"error":"invalid_credentials","detail":"secret"}', "Check your email and password and try again."],

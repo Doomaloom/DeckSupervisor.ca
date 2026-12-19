@@ -179,6 +179,7 @@ const react = require("@vitejs/plugin-react");
 
 export default defineConfig({
     envDir: false,
+    define: { "import.meta.env.VITE_SYNTHETIC_AUTH": JSON.stringify("true") },
     plugins: [react()],
     server: {
         host: "127.0.0.1",

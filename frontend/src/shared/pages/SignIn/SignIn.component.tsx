@@ -35,7 +35,8 @@ function SignInPage() {
         errorMessage,
         isSubmitting,
         isSignUp,
-        setIsSignUp,
+        isTestSignup,
+        toggleSignUp,
     } = viewModel;
     return (
         <div
@@ -44,7 +45,7 @@ function SignInPage() {
             className="mx-auto flex w-full max-w-xl flex-col gap-6"
         >
             <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
-                <h2 className="text-xl font-semibold">Sign in</h2>
+                <h2 className="text-xl font-semibold">{isSignUp ? "Create account" : "Sign in"}</h2>
                 {params.get("reset") === "success" && (
                     <p
                         className="mt-3 rounded-2xl border border-primary/30 bg-bg px-4 py-3 text-sm font-semibold text-primary"
@@ -53,8 +54,10 @@ function SignInPage() {
                         Password reset. Sign in with your new password.
                     </p>
                 )}
-                <p className="mt-2 text-sm text-secondary/70">
-                    Use email + password to access your account.
+                <p className="mt-2 text-sm text-secondary/70" id="auth-hint">
+                    {isTestSignup
+                        ? "For local testing, use a unique address like alex@example.test and a throwaway password of at least 6 characters."
+                        : "Use email + password to access your account."}
                 </p>
                 <div className="mt-6 pt-2">
                     <form
@@ -64,6 +67,7 @@ function SignInPage() {
                         <input
                             className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"
                             type="email"
+                            aria-describedby="auth-hint"
                             value={email}
                             onChange={(event) => setEmail(event.target.value)}
                             placeholder="Email"
@@ -72,6 +76,7 @@ function SignInPage() {
                         <input
                             className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"
                             type="password"
+                            aria-describedby="auth-hint"
                             value={password}
                             onChange={(event) =>
                                 setPassword(event.target.value)}
@@ -80,7 +85,7 @@ function SignInPage() {
                         />
                         {errorMessage
                             ? (
-                                <p className="text-sm font-semibold text-danger">
+                                <p role="alert" className="text-sm font-semibold text-danger">
                                     {errorMessage}
                                 </p>
                             )
@@ -95,7 +100,7 @@ function SignInPage() {
                         <button
                             type="button"
                             className="text-sm font-semibold text-secondary/70 transition hover:text-secondary max-lg:py-3"
-                            onClick={() => setIsSignUp((value) => !value)}
+                            onClick={toggleSignUp}
                         >
                             {isSignUp
                                 ? "Already have an account? Sign in"

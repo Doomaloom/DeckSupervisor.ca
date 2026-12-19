@@ -11,12 +11,27 @@ export function useSignInLogic() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [isSignUp, setIsSignUp] = useState(false);
+    const isTestSignup = isSignUp && import.meta.env.VITE_SYNTHETIC_AUTH === "true";
     const [errorMessage, setErrorMessage] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setErrorMessage("");
+        if (isTestSignup) {
+            // Match check_email in backend/tests/fake-auth/provider.py.
+            const address = email.trim().toLowerCase();
+            const domain = address.split("@")[1];
+            if (!/^[a-z0-9._+-]{1,64}@[a-z0-9.-]{1,190}$/.test(address) ||
+                !(domain === "example.test" || domain.endsWith(".example.test") || domain.endsWith(".invalid"))) {
+                setErrorMessage("Use a test email address like alex@example.test.");
+                return;
+            }
+            if (Array.from(password).length < 6) {
+                setErrorMessage("Use a test password with at least 6 characters.");
+                return;
+            }
+        }
         setIsSubmitting(true);
         try {
             if (isSignUp) {
@@ -54,7 +69,11 @@ export function useSignInLogic() {
         errorMessage,
         isSubmitting,
         isSignUp,
-        setIsSignUp,
+        isTestSignup,
+        toggleSignUp: () => {
+            setErrorMessage("");
+            setIsSignUp((value) => !value);
+        },
     };
 
 }
