@@ -63,6 +63,10 @@ export function handoffClassesToStudents(
 // Only an opaque operation ID is stored. Interrupted multi-request imports
 // leave the encrypted roster intact, but it cannot certify local readiness.
 const importKey = (id: string) => getScopedKey("incomplete-import:" + id);
+export function hasIncompleteRosterImport(sessionId: string) {
+    return !!getStoredItem(importKey(sessionId));
+}
+
 const listeners = new Set<(sessionId: string) => void>();
 
 export function onRosterImportChanged(listener: (sessionId: string) => void) {
@@ -96,7 +100,7 @@ export async function loadRostersFromWorkspace(params: {
     >;
 }): Promise<V2StoredRosterPayload | null> {
     const { sessionId, workspace } = params;
-    if (workspace.isLocked || getStoredItem(importKey(sessionId))) {
+    if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) {
         return null;
     }
     const handles = await workspace.listRosterHandles();
@@ -123,7 +127,7 @@ export async function loadRostersFromWorkspace(params: {
             // Revoked or unrelated class records are not readable.
         }
     }
-    if (getStoredItem(importKey(sessionId))) return null;
+    if (hasIncompleteRosterImport(sessionId)) return null;
     if (!latest && byClass.size === 0) return null;
     const classes = [...byClass.entries()]
         .filter(([, payload]) => !latest || (payload.updatedAt ?? 0) > (latest.updatedAt ?? 0));

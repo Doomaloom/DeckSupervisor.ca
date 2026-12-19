@@ -5,7 +5,7 @@ import { useDay } from "../../../app/providers/DayContext";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { useCsvImportFlow } from "../../../app/csv-import/CsvImportFlowContext";
 import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
-import { loadRostersFromWorkspace } from "../../../shared/rosters/privateRoster";
+import { hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChanged } from "../../../shared/rosters/privateRoster";
 import { TutorialLibrary } from "../../../shared/tutorials/TutorialLibrary.component";
 import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import { type AccountCapabilities, fetchInstructorSessions, type InstructorSession, sessionsApi } from "../../../lib/serverApi";
@@ -137,7 +137,7 @@ function SessionGallery({ userId, cards, currentCards }: {
     const { isLocked, accountId, unlock, loadRoster, listRosterHandles } = usePrivateWorkspace();
     const locked = isLocked || accountId !== userId;
     const [selection, setSelection] = useState<HomeSession>();
-    const [status, setStatus] = useState<"checking" | "missing" | "error">("checking");
+    const [status, setStatus] = useState<"checking" | "missing" | "incomplete" | "error">("checking");
     const request = useRef(0);
     const selected = cards.find(card => card.id === selection?.id && card.role === selection.role);
 
@@ -158,6 +158,9 @@ function SessionGallery({ userId, cards, currentCards }: {
     };
 
     const selectedId = selected?.id;
+    useEffect(() => onRosterImportChanged(id => {
+        if (id === selectedId) setStatus("incomplete");
+    }), [selectedId]);
     useEffect(() => {
         const token = ++request.current;
         if (!selectedId) {
@@ -171,7 +174,7 @@ function SessionGallery({ userId, cards, currentCards }: {
         }).then(roster => {
             if (token !== request.current) return;
             if (roster?.sessionId === selectedId) open(selection);
-            else setStatus("missing");
+            else setStatus(hasIncompleteRosterImport(selectedId) ? "incomplete" : "missing");
         }).catch(() => { if (token === request.current) setStatus("error"); });
         return () => { request.current++; };
     }, [selection, selectedId, locked, loadRoster, listRosterHandles]);
@@ -216,13 +219,15 @@ function SessionGallery({ userId, cards, currentCards }: {
                             <p role="status">This session is archived. You can only open it on a device with its private roster already loaded. CSV uploads are unavailable.</p>
                             <Link to="/" className={secondary}>Back to Home</Link>
                         </> : <>
-                            <p role="status">This session’s roster is missing on this device. Upload its CSV or claim a shared roster to continue.</p>
+                            <p role="status">{status === "incomplete"
+                                ? "The last import was interrupted. Upload this session’s CSV again to continue."
+                                : "This session’s roster is missing on this device. Upload its CSV or claim a shared roster to continue."}</p>
                             <button type="button" className={primary} onClick={() => requestCsvFile({
                                 sessionId: card.id, expectedRole: privateRole,
                                 label: [card.pool, card.title, card.hours].filter(Boolean).join(" · "),
                                 onImported: () => { if (token === request.current) open(card); },
                             })}>Upload session CSV</button>
-                            <button type="button" className={secondary} onClick={() => open(card, true)}>Claim a shared roster</button>
+                            {status !== "incomplete" && <button type="button" className={secondary} onClick={() => open(card, true)}>Claim a shared roster</button>}
                         </>}
                     <button type="button" className="min-h-11 px-3 font-medium text-primary underline" onClick={() => setSelection(undefined)}>Cancel</button>
                 </div>}

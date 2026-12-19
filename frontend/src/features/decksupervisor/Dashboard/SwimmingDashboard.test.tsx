@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { customRender } from "../../../test/render";
+import { beginRosterImport } from "../../../shared/rosters/privateRoster";
 import DashboardPage from "./Dashboard.component";
 
 const mocks = vi.hoisted(() => ({
@@ -15,7 +16,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: mocks.day }) }));
 vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: mocks.workspace }));
 vi.mock("../../../app/csv-import/CsvImportFlowContext", () => ({ useCsvImportFlow: () => ({ requestCsvFile: mocks.csv }) }));
-vi.mock("../../../shared/rosters/privateRoster", () => ({ loadRostersFromWorkspace: mocks.roster }));
+vi.mock("../../../shared/rosters/privateRoster", async original => ({
+    ...await original<typeof import("../../../shared/rosters/privateRoster")>(), loadRostersFromWorkspace: mocks.roster,
+}));
 vi.mock("../../../lib/storage/sessionStorage", async importOriginal => ({
     ...await importOriginal<typeof import("../../../lib/storage/sessionStorage")>(), setCurrentSessionId: mocks.session,
 }));
@@ -490,6 +493,22 @@ describe("Home session entry", () => {
         expect(mocks.session).toHaveBeenCalledWith(pool === "Supervised Pool" ? "a" : "b");
         expect(screen.getByLabelText("Destination").textContent).toBe(pool === "Supervised Pool" ? "/session" : "/instructor/my-classes?session=b");
         expect(mocks.csv).not.toHaveBeenCalled();
+    });
+
+    it("requires CSV recovery on Home after an interrupted upload", async () => {
+        mocks.roster.mockResolvedValue(null);
+        renderDashboard();
+        fireEvent.click(await screen.findByRole("button", { name: /Supervised Pool/ }));
+        await screen.findByRole("button", { name: "Claim a shared roster" });
+        const partial = beginRosterImport("a");
+        try {
+            act(() => partial.fail());
+            expect(screen.getByText(/last import was interrupted/)).toBeVisible();
+            expect(screen.queryByRole("button", { name: "Claim a shared roster" })).toBeNull();
+            expect(screen.getByRole("button", { name: "Upload session CSV" })).toBeVisible();
+        } finally {
+            partial.finish();
+        }
     });
 
     it("explains an unavailable archive while allowing an ended session to import", async () => {

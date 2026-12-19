@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ClassCountsContext, countEnrolled } from "../../../shared/rosters/classCounts";
 import SchematicPage from "./Schematic.component";
 import {
     buildSchematicLayoutV2,
@@ -623,4 +624,26 @@ describe("Schematic v2 board persistence", () => {
         await screen.findByText("Revision 5");
         expect(mocks.saveSchematic.mock.calls[0][1].data.assignments).toEqual(assignments);
     });
+});
+
+it("displays enrolled counts by class without rebuilding unsaved columns", async () => {
+    const board = (counts: ReadonlyMap<string, number>) => <MemoryRouter>
+        <ClassCountsContext.Provider value={counts}><SchematicPage /></ClassCountsContext.Provider>
+    </MemoryRouter>;
+    const counts = countEnrolled([
+        { class_id: CLASS_ID_1, waitlist: false }, { class_id: CLASS_ID_1, waitlist: false },
+        { class_id: CLASS_ID_1, waitlist: true }, { class_id: CLASS_ID_2, waitlist: false },
+        { waitlist: false },
+    ]);
+    const view = render(board(counts));
+    const card = (code: string) => screen.getByText(code).closest("[data-course-key]");
+    await screen.findByText("91001");
+    expect(card("91001")).toHaveTextContent("2 of");
+    expect(card("91002")).toHaveTextContent("1 of");
+    fireEvent.click(screen.getByText("Add column"));
+    view.rerender(board(new Map([[CLASS_ID_1, 3]])));
+    expect(card("91001")).toHaveTextContent("3 of");
+    expect(card("91002")).toHaveTextContent("0 of");
+    expect(screen.getByText("Unsaved changes")).toBeVisible();
+    expect(mocks.saveSchematic).not.toHaveBeenCalled();
 });

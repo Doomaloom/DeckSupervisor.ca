@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { useContext } from "react";
+import { ClassCountsContext } from "../shared/rosters/classCounts";
+import { Link, MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { notifySessionDataWritten } from "../lib/sessionDataEvents";
 import { setCurrentSessionId } from "../lib/storage/sessionStorage";
@@ -149,8 +151,32 @@ it("closes a loaded editor after an interrupted import and requests the same sup
         act(() => partial.fail());
         fireEvent.click(await screen.findByRole("button", { name: "Upload CSV" }));
         expect(screen.queryByLabelText("Editor")).toBeNull();
+        expect(mocks.current).not.toHaveBeenCalled();
+        expect(screen.getByText(/last import was interrupted/)).toBeVisible();
         expect(mocks.upload.mock.lastCall![0]).toMatchObject({ sessionId: "own", expectedRole: "Supervisor" });
     } finally {
         partial.finish();
     }
+});
+
+it.each(["/schematic", "/setup"])("refreshes anonymous counts on entering %s in the same session", async destination => {
+    function Counts() {
+        const counts = useContext(ClassCountsContext);
+        return <Link to={destination}>{JSON.stringify([...counts])}</Link>;
+    }
+    function Scope() {
+        const navigation = useNavigationSessionState(true);
+        return <NavigationSessionContext.Provider value={navigation}>
+            <SessionBoundary><Counts /></SessionBoundary>
+        </NavigationSessionContext.Provider>;
+    }
+    render(<MemoryRouter initialEntries={["/rosters"]}><Scope /></MemoryRouter>);
+    const link = await screen.findByRole("link", { name: "[]" });
+    mocks.read.mockResolvedValue({ sessionId: "own", students: [
+        { class_id: "class-a", name: "Private Name" }, { class_id: "class-a", waitlist: true },
+    ] });
+    fireEvent.click(link);
+    await screen.findByRole("link", { name: '[["class-a",1]]' });
+    expect(mocks.handles).toHaveBeenCalledTimes(2);
+    expect(mocks.mine).toHaveBeenCalledTimes(1);
 });

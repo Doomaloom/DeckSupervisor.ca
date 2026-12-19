@@ -1,5 +1,6 @@
 import EditGuard, { canLeave } from "./EditGuard";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ClassCountsContext } from "../../../shared/rosters/classCounts";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
     ActionButton,
@@ -277,7 +278,7 @@ export default function SwimmingSchematic({
     const {
         layoutVersion,
         instructorIds,
-        columns,
+        columns: boardColumns,
         instructors,
         lockedInstructors,
         selectedCourseCodes,
@@ -296,6 +297,13 @@ export default function SwimmingSchematic({
         allowStoredEmptyColumns: true,
         instructorRoster,
     });
+
+    // Count changes are display-only. Keep the board inputs stable so a
+    // roster refresh cannot rebuild the layout or clear an in-progress drag.
+    const counts = useContext(ClassCountsContext);
+    const columns = useMemo(() => counts.size ? boardColumns.map(column =>
+        column.map(course => ({ ...course, studentCount: counts.get(course.classId ?? "") ?? 0 }))
+    ) : boardColumns, [boardColumns, counts]);
 
     const overlaps = useMemo(
         () => findInstructorOverlaps(columns, instructorIds),
