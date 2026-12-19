@@ -316,7 +316,7 @@ func TestSessionSetupProgress(t *testing.T) {
 			t.Errorf("%s=%d %s", method, w.Code, w.Body.String())
 		}
 	}
-	for _, body := range []string{`{}`, `{"accountId":"x"}`, `{"step":"print"}`, `{"acceptedRevision":0}`, `{"dayOneStatus":null}`, `{"dayOneStatus":"done"}`} {
+	for _, body := range []string{`{}`, `{"accountId":"x"}`, `{"step":"print"}`, `{"acceptedRevision":0}`, `{"acceptedRevision":1}`, `{"acceptedRevision":1,"expectedSessionRevision":null}`, `{"expectedSessionRevision":2}`, `{"dayOneStatus":null}`, `{"dayOneStatus":"done"}`} {
 		if w := doRostersReq(r, "PATCH", path, body, true); w.Code != 400 {
 			t.Errorf("invalid %s=%d", body, w.Code)
 		}

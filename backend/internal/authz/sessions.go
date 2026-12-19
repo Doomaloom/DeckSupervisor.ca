@@ -55,6 +55,7 @@ type Session struct {
 }
 
 type MineSession struct {
+	FinalLessonEnd string `json:"finalLessonEnd,omitempty"`
 	Session
 	CentreName string  `json:"centre_name,omitempty"`
 	Access     string  `json:"access"`
@@ -115,6 +116,7 @@ type SessionDetail struct {
 }
 
 type CreateSessionInput struct {
+	CSV       bool    `json:"csv"`
 	ProgramID string  `json:"program_id"`
 	CentreID  string  `json:"centre_id"`
 	TeamID    *string `json:"team_id"`
@@ -336,9 +338,12 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 		return nil, Map(err)
 	}
 
-	var pubRows []Session
+	var pubRows []struct {
+		Session
+		FinalLessonEnd string `json:"final_lesson_end"`
+	}
 	if err := c.Get(ctx, "/rest/v1/session_public_fields", url.Values{
-		"select": {sessionPublicColumns},
+		"select": {sessionPublicColumns + ",final_lesson_end"},
 		"order":  {"start_date.desc,id"},
 	}, &pubRows); err != nil {
 		return nil, Map(err)
@@ -350,10 +355,12 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 		seen[r.ID] = true
 		merged = append(merged, r)
 	}
+	finalEnds := make(map[string]string, len(pubRows))
 	for _, r := range pubRows {
+		finalEnds[r.ID] = r.FinalLessonEnd
 		if !seen[r.ID] {
 			seen[r.ID] = true
-			merged = append(merged, r)
+			merged = append(merged, r.Session)
 		}
 	}
 	slices.SortStableFunc(merged, func(a, b Session) int {
@@ -460,6 +467,7 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 			s.SupervisorDesignationID = nil
 		}
 		out = append(out, MineSession{
+			FinalLessonEnd:       finalEnds[s.ID],
 			Session:              s,
 			CentreName:           centreNames[s.CentreID],
 			Access:               acc.Mode,
@@ -602,7 +610,11 @@ func CreateSession(ctx context.Context, c Caller, in CreateSessionInput) (*Sessi
 	}
 
 	var id string
-	if err := c.RPC(ctx, "create_session", map[string]any{"p_fields": fields}, &id); err != nil {
+	rpc := "create_session"
+	if in.CSV {
+		rpc = "create_csv_session"
+	}
+	if err := c.RPC(ctx, rpc, map[string]any{"p_fields": fields}, &id); err != nil {
 		return nil, Map(err)
 	}
 
@@ -896,4 +908,15 @@ func ReplaceSessionClasses(ctx context.Context, c Caller, sessionID string, clas
 		}
 	}
 	return out, expectedRevision + 1, nil
+}
+
+func CSVLessons(ctx context.Context, c Caller, id string, revision int) error {
+	if !validID(id) || revision < 1 {
+		return ErrInvalid
+	}
+	var created int
+	if err := c.RPC(ctx, "csv_lessons", map[string]any{"p_session": id, "p_expected_revision": revision}, &created); err != nil {
+		return Map(err)
+	}
+	return nil
 }

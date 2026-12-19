@@ -42,7 +42,7 @@ func scheduleFixture(t *testing.T) scheduleFake {
 	return scheduleFake{t: t, data: map[string]string{
 		"session_instructors":   `[{"id":"` + id2 + `","session_id":"` + id3 + `","display_name":"Teacher"}]`,
 		"classes":               `[{"id":"a","session_id":"` + id3 + `","session_instructor_id":"` + id2 + `","code":"101","private":"secret"},{"id":"b","session_id":"` + id3 + `","session_instructor_id":"other","code":"secret"}]`,
-		"session_public_fields": `[{"id":"` + id3 + `","weekday":7,"centre_id":"centre","season":"Winter","year":2026,"team_id":"secret"}]`,
+		"session_public_fields": `[{"id":"` + id3 + `","weekday":7,"final_lesson_end":"2026-01-11T16:00:00Z","centre_id":"centre","season":"Winter","year":2026,"team_id":"secret"}]`,
 		"centres":               `[{"id":"centre","name":"Pool"}]`,
 		"meetings":              `[{"class_id":"a","lesson_date":"2026-01-11"},{"class_id":"b","lesson_date":"secret"},{"class_id":"a","lesson_date":"2026-01-04"},{"class_id":"a","lesson_date":"2026-01-04"}]`,
 		"coverage_requests":     `[]`,
@@ -51,7 +51,7 @@ func scheduleFixture(t *testing.T) scheduleFake {
 func TestInstructorSessionsLinkedOnly(t *testing.T) {
 	f := scheduleFixture(t)
 	rows, err := InstructorSessions(t.Context(), f, id1)
-	if err != nil || len(rows) != 1 || rows[0].Day != "Sunday" || rows[0].Location == nil || *rows[0].Location != "Pool" || !slices.Equal(rows[0].Weeks, []string{"2026-01-04", "2026-01-11"}) {
+	if err != nil || len(rows) != 1 || rows[0].Day != "Sunday" || rows[0].FinalLessonEnd != "2026-01-11T16:00:00Z" || rows[0].Location == nil || *rows[0].Location != "Pool" || !slices.Equal(rows[0].Weeks, []string{"2026-01-04", "2026-01-11"}) {
 		t.Fatalf("%+v %v", rows, err)
 	}
 	f.data["meetings"] = "[]"

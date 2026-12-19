@@ -213,7 +213,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
             const latest = await sessionsApi.current(id);
             if (!alive.current) return;
             if (latest.session.revision !== revision) throw new Error("Session changed");
-            const progress = await updateSetupProgress(id, { step: null, acceptedRevision: record.revision });
+            const progress = await updateSetupProgress(id, { step: null, acceptedRevision: record.revision, expectedSessionRevision: revision });
             if (progress.acceptedRevision !== record.revision) throw new Error("Layout changed");
             if (alive.current) navigate("/print");
         } catch {

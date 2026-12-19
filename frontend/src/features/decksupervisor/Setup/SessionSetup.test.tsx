@@ -123,7 +123,7 @@ describe("session setup", () => {
         start();
         fireEvent.click(await screen.findByText("Mark complete anyway"));
         await screen.findByText("Print · pending");
-        expect(api.patch).toHaveBeenCalledWith("selected", { step: null, acceptedRevision: 7 });
+        expect(api.patch).toHaveBeenCalledWith("selected", { step: null, acceptedRevision: 7, expectedSessionRevision: 11 });
         expect(api.save).not.toHaveBeenCalled();
         expect(api.replaceClasses).not.toHaveBeenCalled();
     });

@@ -12,6 +12,7 @@ import (
 )
 
 func (s *server) registerSessions(r *mux.Router) {
+	r.HandleFunc("/api/sessions/{sessionId}/csv-lessons", s.csvLessons).Methods("POST")
 	r.HandleFunc("/api/sessions/{sessionId}/instructors", s.replaceInstructors).Methods("PUT")
 	r.HandleFunc("/api/sessions/{sessionId}/instructors/{instructorId}/link", s.linkInstructor).Methods("PUT")
 	r.HandleFunc("/api/sessions/{sessionId}/classes", s.replaceClasses).Methods("PUT")
@@ -207,4 +208,22 @@ func (s *server) replaceClasses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, http.StatusOK, map[string]any{"classes": rows, "revision": rev})
+}
+
+func (s *server) csvLessons(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		ExpectedRevision int `json:"expected_revision"`
+	}
+	if !decode(w, r, &body, false) {
+		return
+	}
+	if err := authz.CSVLessons(r.Context(), c, routeparams.Param(r, "sessionId"), body.ExpectedRevision); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]bool{"ok": true})
 }

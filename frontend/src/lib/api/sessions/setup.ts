@@ -13,7 +13,10 @@ export function getSetupProgress(sessionId: string, signal?: AbortSignal) {
     return request<SetupProgress>(path(sessionId), signal ? { signal } : {});
 }
 
-export function updateSetupProgress(sessionId: string, patch: Partial<SetupProgress>) {
+export function updateSetupProgress(sessionId: string, patch: Partial<Omit<SetupProgress, "acceptedRevision">> & (
+    | { acceptedRevision: number; expectedSessionRevision: number }
+    | { acceptedRevision?: null }
+)) {
     return request<SetupProgress>(path(sessionId), {
         method: "PATCH",
         body: patch,

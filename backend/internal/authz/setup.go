@@ -16,6 +16,11 @@ func SessionSetup(ctx context.Context, caller Caller, sessionID string, patch ma
 	if !validID(sessionID) || (patch != nil && len(patch) == 0) {
 		return nil, ErrInvalid
 	}
+	accepted, present := patch["acceptedRevision"]
+	expected, supplied := patch["expectedSessionRevision"]
+	if (present && string(accepted) != "null") != supplied || string(expected) == "null" {
+		return nil, ErrInvalid
+	}
 	for key, value := range patch {
 		var label string
 		switch key {
@@ -23,7 +28,7 @@ func SessionSetup(ctx context.Context, caller Caller, sessionID string, patch ma
 			if string(value) != "null" && (json.Unmarshal(value, &label) != nil || (label != "instructors" && label != "schematic")) {
 				return nil, ErrInvalid
 			}
-		case "acceptedRevision":
+		case "acceptedRevision", "expectedSessionRevision":
 			var revision int32
 			if string(value) != "null" && (json.Unmarshal(value, &revision) != nil || revision < 1) {
 				return nil, ErrInvalid

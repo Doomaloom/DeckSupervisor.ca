@@ -75,7 +75,7 @@ func TestSessionsMineAccessAndCentres(t *testing.T) {
 			case "/rest/v1/sessions":
 				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1}]`, nil
 			case "/rest/v1/session_public_fields":
-				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1},{"id":"` + id2 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre2 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","revision":1}]`, nil
+				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1,"final_lesson_end":"2026-02-14T16:00:00Z"},{"id":"` + id2 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre2 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","revision":1}]`, nil
 			case "/rest/v1/centres":
 				return `[{"id":"` + sessTestCentre1 + `","name":"Cedar"},{"id":"` + sessTestCentre2 + `","name":"Maple"}]`, nil
 			case "/rest/v1/session_instructors":
@@ -94,7 +94,7 @@ func TestSessionsMineAccessAndCentres(t *testing.T) {
 	if len(res.Centres) != 1 || res.Centres[0].ID != sessTestCentre1 {
 		t.Fatalf("centres = %+v", res.Centres)
 	}
-	if len(res.Sessions) != 2 || res.Sessions[0].ID != id2 || res.Sessions[0].Access != "linked" || res.Sessions[0].CentreName != "Maple" || res.Sessions[1].ID != id1 || res.Sessions[1].Access != "oversight" || res.Sessions[1].CentreName != "Cedar" {
+	if len(res.Sessions) != 2 || res.Sessions[0].ID != id2 || res.Sessions[0].Access != "linked" || res.Sessions[0].CentreName != "Maple" || res.Sessions[1].ID != id1 || res.Sessions[1].Access != "oversight" || res.Sessions[1].CentreName != "Cedar" || res.Sessions[1].FinalLessonEnd != "2026-02-14T16:00:00Z" {
 		t.Fatalf("sessions = %+v", res.Sessions)
 	}
 
@@ -408,5 +408,53 @@ func TestSessionMutationsAndErrorMapping(t *testing.T) {
 	}
 	if strings.Contains(teamQuery.Get("select"), "created_by") || teamQuery.Get("team_id") != "eq."+id1 || teamQuery.Get("season") != "eq.Spring" || teamQuery.Get("year") != "eq.2040" {
 		t.Fatalf("team query = %v", teamQuery)
+	}
+}
+
+func TestCSVSessionRPCs(t *testing.T) {
+	ctx := t.Context()
+	in := CreateSessionInput{
+		ProgramID: swimmingProgram, CentreID: sessTestCentre1,
+		StartDate: "2040-01-01", EndDate: "2040-01-28", Weekday: 6,
+		StartTime: "15:00", EndTime: "17:00",
+	}
+	mock := &sessMock{
+		getFn: func(path string, q url.Values) (string, error) {
+			if path != "/rest/v1/sessions" || q.Get("id") != "eq."+id1 {
+				t.Fatalf("unexpected lookup %s %v", path, q)
+			}
+			return `[{"id":"` + id1 + `","revision":2}]`, nil
+		},
+		rpcFn: func(name string, args map[string]any) (string, error) {
+			switch name {
+			case "create_session", "create_csv_session":
+				fields := args["p_fields"].(map[string]any)
+				if (name == "create_csv_session") != in.CSV || fields["csv"] != nil {
+					t.Fatalf("wrong creation path %s %v", name, fields)
+				}
+				return `"` + id1 + `"`, nil
+			case "csv_lessons":
+				if args["p_session"] != id1 || args["p_expected_revision"] != 2 {
+					t.Fatalf("unexpected args %v", args)
+				}
+				return "0", nil
+			default:
+				t.Fatalf("unexpected rpc %s", name)
+				return "", nil
+			}
+		},
+	}
+	for _, csv := range []bool{false, true} {
+		in.CSV = csv
+		session, err := CreateSession(ctx, mock, in)
+		if err != nil || session.Revision != 2 {
+			t.Fatalf("session=%v err=%v", session, err)
+		}
+	}
+	if err := CSVLessons(ctx, mock, id1, 0); err != ErrInvalid {
+		t.Fatalf("missing revision: %v", err)
+	}
+	if err := CSVLessons(ctx, mock, id1, 2); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -16,7 +16,7 @@ select public.replace_result_roster(t_res.cls(1),0,array[t_res.enr(1)]);
 select t_support.check(public.session_setup(t_res.sid(),null) = '{"step":null,"acceptedRevision":null,"dayOneStatus":"pending"}'::jsonb,'default setup');
 select public.save_schematic(t_res.sid(),'{}',0);
 select revision as original_revision from public.sessions where id=t_res.sid() \gset
-select public.session_setup(t_res.sid(),'{"step":"schematic","acceptedRevision":1}');
+select public.session_setup(t_res.sid(),jsonb_build_object('step','schematic','acceptedRevision',1,'expectedSessionRevision',:original_revision));
 select t_support.check(public.session_setup(t_res.sid(),'{"dayOneStatus":"printed"}') =
   '{"step":"schematic","acceptedRevision":1,"dayOneStatus":"printed"}'::jsonb,'patch preserves other fields');
 select t_support.check((select revision=:original_revision from public.sessions where id=t_res.sid()),'progress leaves shared revision alone');
@@ -25,7 +25,7 @@ select t_support.check(public.session_setup(t_res.sid(),null)->>'dayOneStatus'='
 select t_res.act('2');
 select public.save_schematic(t_res.sid(),'{}',1);
 select t_support.check(public.session_setup(t_res.sid(),null)->>'acceptedRevision' is null,'new layout invalidates acceptance');
-select t_support.denies($$select public.session_setup(t_res.sid(),'{"acceptedRevision":1}')$$,'40001','stale layout rejected','stale');
+select t_support.denies($$select public.session_setup(t_res.sid(),jsonb_build_object('acceptedRevision',1,'expectedSessionRevision',t_sched.rev(t_res.sid())))$$,'40001','stale layout rejected','stale');
 select t_res.act('7');
 select t_res.refused($$select public.session_setup(t_res.sid(),null)$$,'instructor cannot read progress');
 select t_res.refused($$select public.session_setup(t_res.sid(),'{"step":"schematic"}')$$,'instructor cannot write progress');
@@ -37,4 +37,40 @@ select t_res.act('2');
 select public.replace_result_roster(t_res.cls(1),1,'{}');
 select t_res.act('service');
 select t_support.check((select enrolment_id is null from public.match_enrolments(t_res.acct('7'),t_res.cls(1),array[repeat('a',64)])), 'dropped registration withheld');
+select t_res.act('2');
+select t_support.check(public.csv_lessons(t_res.sid(),t_sched.rev(t_res.sid()))=0,'retry preserves curated one-day term');
+select t_support.check((select final_lesson_end='2040-01-07 16:00Z'::timestamptz from public.session_public_fields where id=t_res.sid()), 'actual final class before shift end');
+
+select public.session_setup(t_res.sid(),jsonb_build_object('acceptedRevision',2,'expectedSessionRevision',t_sched.rev(t_res.sid())));
+select jsonb_agg(jsonb_build_object('id',id,'display_name',display_name,'position',position) order by position) as roster
+  from public.session_instructors where session_id=t_res.sid() and active \gset
+select public.replace_session_instructors(t_res.sid(),:'roster',t_sched.rev(t_res.sid()));
+select t_support.check(public.session_setup(t_res.sid(),null)->>'acceptedRevision'='2','identical roster preserves acceptance');
+select t_support.denies($$select public.session_setup(t_res.sid(),jsonb_build_object('acceptedRevision',2,'expectedSessionRevision',t_sched.rev(t_res.sid())-1))$$,'40001','stale schedule rejected','stale');
+select public.replace_session_instructors(t_res.sid(),jsonb_set(:'roster','{0,display_name}','""'),t_sched.rev(t_res.sid()));
+select t_support.check(public.session_setup(t_res.sid(),null)->>'acceptedRevision' is null,'cleared instructor invalidates approval');
+select public.session_setup(t_res.sid(),'{"acceptedRevision":null}');
+
+select t_res.act('12');
+select t_res.refused($$select public.create_csv_session(jsonb_build_object('program_id','00000000-0000-0000-0000-000000005001','centre_id',t_support.id('cedar'),'start_date','2040-01-01','end_date','2040-01-28','weekday',6,'start_time','15:00','end_time','17:00'))$$,'oversight alone cannot start private CSV setup');
+select t_res.act('2');
+select public.create_csv_session(jsonb_build_object('program_id','00000000-0000-0000-0000-000000005001','centre_id',t_support.id('cedar'),'start_date','2040-01-01','end_date','2040-01-28','weekday',6,'start_time','15:00','end_time','17:00')) as csv_id \gset
+select t_support.check((select supervisor_designation_id=t_support.id('des7') from public.sessions where id=:'csv_id'),'bound to current designation');
+select id as teacher from public.replace_session_instructors(:'csv_id','[{"display_name":"Jo"}]',t_sched.rev(:'csv_id')) \gset
+select public.link_session_instructor(:'csv_id',:'teacher',t_support.uid(5));
+select jsonb_build_array(jsonb_build_object('code','L1','level','Swimmer 1','session_instructor_id',:'teacher','start_time','16:00','end_time','16:30')) as courses \gset
+select t_sched.seed_classes(:'csv_id',:'courses');
+select t_support.check(public.csv_lessons(:'csv_id',t_sched.rev(:'csv_id'))=4,'four Saturdays inclusive');
+select t_support.check(public.csv_lessons(:'csv_id',t_sched.rev(:'csv_id'))=0,'no duplicate shifts on retry');
+select t_res.act('7');
+select t_support.check((select count(*)=4 from public.meetings m join public.classes c on m.class_id=c.id where c.session_id=:'csv_id'),'linked instructor sees all four meetings');
+select public.prepare_result_registry(:'csv_id');
+select t_res.act('postgres');
+select t_support.check((select jsonb_array_length(lesson_dates)=4 from public.result_courses where session_id=:'csv_id'),'four dates in instructor result course');
+select t_res.act('2');
+select public.cancel_shift(m.shift_id) from public.meetings m join public.classes c on m.class_id=c.id where c.session_id=:'csv_id' and m.lesson_date='2040-01-28';
+select t_sched.seed_classes(:'csv_id',:'courses'::jsonb || jsonb_set(:'courses','{0,code}','"L2"'));
+select public.csv_lessons(:'csv_id',t_sched.rev(:'csv_id'));
+select t_support.check((select count(*)=3 from public.meetings m join public.classes c on m.class_id=c.id where c.session_id=:'csv_id' and c.code='L2'),'new class skips cancelled shift');
+select t_support.check((select final_lesson_end='2040-01-21 21:30Z'::timestamptz from public.session_public_fields where id=:'csv_id'),'last live lesson');
 rollback;

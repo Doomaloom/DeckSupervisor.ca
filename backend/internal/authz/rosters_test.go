@@ -130,7 +130,7 @@ func TestMatchSessionsPermittedOnly(t *testing.T) {
 				// sess3: linked instructor or covering substitute only (centre3, no matching designation) -> MUST be filtered out!
 				// sess4: expired supervisor designation -> MUST be filtered out!
 				return `[
-					{"id":"` + rostSess1 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre1 + `","team_id":"` + rostTeam1 + `","season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1},
+					{"id":"` + rostSess1 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre1 + `","team_id":"` + rostTeam1 + `","season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":42},
 					{"id":"` + rostSess2 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre2 + `","team_id":null,"season":"FALL","year":2026,"start_date":"2026-09-01","end_date":"2026-11-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","supervisor_designation_id":"` + rostDes1 + `","revision":1},
 					{"id":"` + rostSess3 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre3 + `","season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":1,"start_time":"17:00:00","end_time":"19:00:00","revision":1},
 					{"id":"` + rostSess4 + `","program_id":"` + rostProg + `","centre_id":"` + rostCentre3 + `","season":"spring","year":2026,"start_date":"2026-04-01","end_date":"2026-06-01","weekday":2,"start_time":"17:00:00","end_time":"19:00:00","supervisor_designation_id":"` + rostDesExp + `","revision":1}
@@ -163,7 +163,7 @@ func TestMatchSessionsPermittedOnly(t *testing.T) {
 	if len(got) != 2 || got[0].ID != rostSess1 || got[1].ID != rostSess2 {
 		t.Fatalf("unexpected matched sessions: %+v", got)
 	}
-	if got[0].ProgramID != rostProg || got[0].CentreID != rostCentre1 || got[0].CentreName != "Cedar" ||
+	if got[0].Revision != 42 || got[0].ProgramID != rostProg || got[0].CentreID != rostCentre1 || got[0].CentreName != "Cedar" ||
 		got[0].TeamID == nil || *got[0].TeamID != rostTeam1 ||
 		got[0].StartDate == nil || *got[0].StartDate != "2026-04-01" ||
 		got[0].EndDate == nil || *got[0].EndDate != "2026-06-01" {

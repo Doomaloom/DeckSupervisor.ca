@@ -64,6 +64,7 @@ type MatchClass struct {
 
 // MatchSession is one unarchived session the caller oversees or supervises.
 type MatchSession struct {
+	Revision    int               `json:"revision"`
 	ID          string            `json:"id"`
 	ProgramID   string            `json:"program_id"`
 	CentreID    string            `json:"centre_id"`
@@ -252,6 +253,7 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 			endDate = &v
 		}
 		out = append(out, MatchSession{
+			Revision:    s.Revision,
 			ID:          s.ID,
 			ProgramID:   s.ProgramID,
 			CentreID:    s.CentreID,

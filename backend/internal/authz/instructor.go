@@ -22,17 +22,18 @@ type InstructorClass struct {
 }
 
 type InstructorSession struct {
-	ID        string   `json:"id"`
-	Day       string   `json:"session_day"`
-	Season    *string  `json:"session_season"`
-	Year      *int     `json:"session_year"`
-	Location  *string  `json:"location"`
-	Start     string   `json:"start_date"`
-	End       string   `json:"end_date"`
-	Weeks     []string `json:"weeks"`
-	StartTime string   `json:"session_start_time24"`
-	EndTime   string   `json:"session_end_time24"`
-	WindowEnd *string  `json:"windowEnd,omitempty"`
+	FinalLessonEnd string   `json:"finalLessonEnd,omitempty"`
+	ID             string   `json:"id"`
+	Day            string   `json:"session_day"`
+	Season         *string  `json:"session_season"`
+	Year           *int     `json:"session_year"`
+	Location       *string  `json:"location"`
+	Start          string   `json:"start_date"`
+	End            string   `json:"end_date"`
+	Weeks          []string `json:"weeks"`
+	StartTime      string   `json:"session_start_time24"`
+	EndTime        string   `json:"session_end_time24"`
+	WindowEnd      *string  `json:"windowEnd,omitempty"`
 }
 
 // Bound the size of PostgREST URLs and page through larger schedules in stable order.
@@ -251,7 +252,7 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 	}
 
 	sessions, err := scheduleRows[sessionFields](ctx, c, "session_public_fields", "id", slices.Sorted(maps.Keys(ids)), url.Values{
-		"select": {"id,centre_id,season,year,weekday,start_date,end_date,start_time,end_time"}, "archived_at": {"is.null"}, "order": {"id"},
+		"select": {"id,centre_id,season,year,weekday,start_date,end_date,start_time,end_time,final_lesson_end"}, "archived_at": {"is.null"}, "order": {"id"},
 	})
 	if err != nil {
 		return nil, nil, nil, err
@@ -271,15 +272,16 @@ func linkedSchedule(ctx context.Context, c Caller, account, sid string) ([]Instr
 }
 
 type sessionFields struct {
-	ID        string
-	CentreID  string `json:"centre_id"`
-	Season    *string
-	Year      *int
-	Weekday   int
-	Start     string `json:"start_date"`
-	End       string `json:"end_date"`
-	StartTime string `json:"start_time"`
-	EndTime   string `json:"end_time"`
+	FinalLessonEnd string `json:"final_lesson_end"`
+	ID             string
+	CentreID       string `json:"centre_id"`
+	Season         *string
+	Year           *int
+	Weekday        int
+	Start          string `json:"start_date"`
+	End            string `json:"end_date"`
+	StartTime      string `json:"start_time"`
+	EndTime        string `json:"end_time"`
 }
 
 func InstructorClasses(ctx context.Context, c Caller, account, sid string) ([]InstructorClass, error) {
@@ -344,7 +346,8 @@ func InstructorSessions(ctx context.Context, c Caller, account string) ([]Instru
 			winEnd = &raw
 		}
 		result = append(result, InstructorSession{
-			ID: s.ID, Day: time.Weekday(s.Weekday % 7).String(), Season: s.Season, Year: s.Year, Location: locations[s.CentreID],
+			FinalLessonEnd: s.FinalLessonEnd,
+			ID:             s.ID, Day: time.Weekday(s.Weekday % 7).String(), Season: s.Season, Year: s.Year, Location: locations[s.CentreID],
 			Start: s.Start, End: s.End, Weeks: days, StartTime: s.StartTime, EndTime: s.EndTime, WindowEnd: winEnd,
 		})
 	}
