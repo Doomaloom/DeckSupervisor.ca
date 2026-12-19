@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, matchRoutes, useLocation, useNavigate } from "react-router-dom";
-import { canManageStaff, managesSwimming } from "../../state/api/accounts/accountCapabilities";
+
 import { usePrivateWorkspace } from "../providers/PrivateWorkspaceContext";
 import {
     AdjustmentsHorizontalIcon,
@@ -42,7 +42,9 @@ import { prefetchSchematicPdfs } from "../../features/decksupervisor/Print/servi
 import type { StoredCourseLayout } from "../../features/decksupervisor/Schematic/utils/layout";
 import AppNoticeBanner from "./AppNoticeBanner";
 import { ContextualHelp } from "../../shared/tutorials/ContextualHelp";
-import { SwimmingSessionPicker } from "./SwimmingSessionPicker";
+import { GroupedNavigation, isSessionPage, railButton, SessionHeader, useMobileDrawer } from "./GroupedNavigation";
+import { useNavigationSession } from "./useNavigationSession";
+import { ColourModeToggle } from "../../shared/ColourModeToggle";
 
 type LayoutProps = {
     children: React.ReactNode;
@@ -69,7 +71,6 @@ function Layout({ children }: LayoutProps) {
         loading: authLoading,
         legacyAccount,
         capabilities,
-        workflowCapabilities,
         completeProfile,
         needsProfile,
         profileLoadFailed,
@@ -334,8 +335,12 @@ function Layout({ children }: LayoutProps) {
     const displayName = profile?.first_name
         ? `${profile.first_name} ${profile.last_name}`.trim()
         : profile?.email ?? user?.email ?? "Guest";
-    const accountLabel = capabilities
-        ? canManageStaff(capabilities) ? "Staff management" : workflowCapabilities.supervisor ? "Supervisor" : "Instructor"
+    const modern = !!capabilities && !isGuest;
+    const path = location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+    useMobileDrawer(modern && isMobileNavOpen, setIsMobileNavOpen, sidebarRef, mobileMenuButtonRef);
+    const setup = modern && path === "/setup";
+    const session = useNavigationSession(modern && !isPlannerPopout && isSessionPage(path));
+    const accountLabel = modern ? session?.role ?? "Account"
         : accountType === "full_time"
         ? "Full-time"
         : user
@@ -462,17 +467,7 @@ function Layout({ children }: LayoutProps) {
         },
     ];
 
-    const navItems = capabilities ? [
-        { to: "/", label: "Dashboard", icon: <HomeIcon className="h-5 w-5" /> },
-        ...(workflowCapabilities.supervisor ? standardNavItems.filter(item => item.to !== "/" && item.to !== "/account") : []),
-        ...(workflowCapabilities.instructor ? [{ to: "/instructor", label: "Instructor", icon: <HomeIcon className="h-5 w-5" /> }] : []),
-        ...(workflowCapabilities.instructor || workflowCapabilities.supervisor ? [{ to: "/coverage", label: "Coverage", icon: <ArrowsRightLeftIcon className="h-5 w-5" /> }] : []),
-        ...(managesSwimming(capabilities) ? [{ to: "/requests", label: "Requests", icon: <ClipboardDocumentListIcon className="h-5 w-5" /> }] : []),
-        ...((managesSwimming(capabilities) || workflowCapabilities.supervisor) ? [{ to: "/full-timer-tools", label: "Full Timer Tools", icon: <AdjustmentsHorizontalIcon className="h-5 w-5" /> }] : []),
-        ...(canManageStaff(capabilities) ? [{ to: "/staff", label: "Staff", icon: <UsersIcon className="h-5 w-5" /> }] : []),
-        { to: "/team", label: "Teams", icon: <UserGroupIcon className="h-5 w-5" /> },
-        { to: "/account", label: "Account", icon: <UserCircleIcon className="h-5 w-5" /> },
-    ] : accountType === "full_time"
+    const navItems = accountType === "full_time"
         ? fullTimeNavItems
         : standardNavItems;
 
@@ -595,12 +590,12 @@ function Layout({ children }: LayoutProps) {
                                         >
                                             Save Profile
                                         </button>
-                                        <Link
+                                        {!modern && <Link
                                             className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg"
                                             to="/instructor"
                                         >
                                             Instructor View
-                                        </Link>
+                                        </Link>}
                                         <button
                                             type="button"
                                             className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg"
@@ -626,18 +621,37 @@ function Layout({ children }: LayoutProps) {
         <div
             id="layout-shell"
             data-component="layout-shell"
-            className="flex h-screen overflow-hidden max-md:h-dvh max-md:flex-col"
+            className="flex h-dvh overflow-hidden max-md:flex-col"
         >
             <aside
                 ref={sidebarRef}
                 id="layout-sidebar"
                 data-component="layout-sidebar"
-                className={`flex h-screen shrink-0 flex-col gap-6 overflow-y-auto bg-primary px-6 pt-6 pb-6 text-accent transition-[width] duration-300 ${
+                className={modern ? `flex w-72 shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain bg-[var(--rail)] px-5 pb-5 text-[var(--rail-text)] [--focus:var(--rail-focus)] max-lg:w-60 max-md:fixed max-md:inset-x-0 max-md:top-[52px] max-md:z-40 max-md:max-h-[calc(100dvh-52px)] max-md:w-auto max-md:p-4 max-md:shadow-xl print:hidden${isMobileNavOpen ? "" : " max-md:hidden"}`
+                    : `flex h-screen shrink-0 flex-col gap-6 overflow-y-auto bg-primary px-6 pt-6 pb-6 text-accent transition-[width] duration-300 ${
                     isSidebarCollapsed ? "w-[84px]" : "w-72"
                 } max-md:fixed max-md:inset-x-2 max-md:top-[52px] max-md:z-40 max-md:h-auto max-md:max-h-[calc(100dvh-52px-0.5rem)] max-md:w-auto max-md:gap-4 max-md:rounded-b-2xl max-md:bg-[#1f86cc] max-md:p-4 max-md:shadow-2xl${
                     isMobileNavOpen ? "" : " max-md:hidden"
                 }`}
             >
+                {modern ? <>
+                    {setup ? <>
+                        <Link className="flex min-h-16 items-center text-lg font-semibold" to="/">DeckSupervisor.ca</Link>
+                        <div id="setup-sidebar" />
+                    </> : <GroupedNavigation session={session} onNavigate={() => setIsMobileNavOpen(false)} />}
+                    <div className="mt-auto grid gap-1 border-t border-white/30 pt-3">
+                        <button className={railButton} type="button" onClick={() => {
+                            if (privateWorkspace.isLocked) unlock();
+                            else privateWorkspace.lockNow("manual");
+                        }}>{privateWorkspace.isLocked ? "Unlock workspace" : "Lock workspace"}</button>
+                        {unlockFailed && <p role="alert">Unable to unlock. Check your connection and try again.</p>}
+                        <button className={railButton} type="button" onClick={async () => {
+                            if (!confirmPrivateSignOut()) return;
+                            await signOut();
+                            navigate("/sign-in");
+                        }}>Logout</button>
+                    </div>
+                </> : <>
                 <div className="flex flex-col gap-1.5 max-md:hidden">
                     <span className="flex items-center justify-between gap-3">
                         <Link to="/" className="text-accent no-underline">
@@ -756,6 +770,7 @@ function Layout({ children }: LayoutProps) {
                                 {accountLabel}
                             </p>
                         </div>
+                        <ColourModeToggle />
                         {isGuest
                             ? (
                                 <Link
@@ -768,7 +783,7 @@ function Layout({ children }: LayoutProps) {
                             )
                             : (
                                 <>
-                                    {(!capabilities || workflowCapabilities.instructor) && (
+                                    {!capabilities && (
                                         <Link
                                             to="/instructor"
                                             className="rounded-2xl bg-white/10 px-3 py-2 text-center text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
@@ -807,6 +822,7 @@ function Layout({ children }: LayoutProps) {
                             )}
                     </div>
                 )}
+                </>}
             </aside>
 
             {isMobileNavOpen
@@ -820,24 +836,24 @@ function Layout({ children }: LayoutProps) {
                 : null}
             <header
                 data-component="layout-mobile-header"
-                className="relative z-40 flex h-[52px] shrink-0 items-center justify-between gap-3 bg-primary px-4 text-accent md:hidden"
+                className="relative z-40 flex h-[52px] shrink-0 items-center justify-between gap-3 bg-[var(--rail)] px-4 text-white [--focus:var(--rail-focus)] md:hidden"
             >
                 <div className="min-w-0">
                     <Link
                         to="/"
-                        className="block truncate text-sm font-semibold leading-tight text-accent no-underline"
+                        className="block truncate text-sm font-semibold leading-tight text-white no-underline"
                     >
                         DeckSupervisor.ca
                     </Link>
                     <p className="truncate text-xs opacity-90">
-                        {capabilities ? accountLabel : "Supervisor"} • {mobilePageName}
+                        {modern ? session ? session.role + " • " + session.label : mobilePageName : "Supervisor • " + mobilePageName}
                     </p>
                 </div>
                 <button
                     ref={mobileMenuButtonRef}
                     type="button"
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-accent"
-                    aria-label={isMobileNavOpen ? "Close menu" : "Open menu"}
+                    className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded bg-white/20 px-2 text-white"
+                    aria-label={isMobileNavOpen ? "Close menu" : setup ? "Open setup tasks" : "Open menu"}
                     aria-expanded={isMobileNavOpen}
                     aria-controls="layout-sidebar"
                     onClick={() => {
@@ -849,6 +865,7 @@ function Layout({ children }: LayoutProps) {
                         setIsMobileNavOpen(true);
                     }}
                 >
+                    {setup && !isMobileNavOpen && <span className="text-xs font-medium">Tasks</span>}
                     {isMobileNavOpen
                         ? <XMarkIcon className="h-6 w-6" aria-hidden="true" />
                         : <Bars3Icon className="h-6 w-6" aria-hidden="true" />}
@@ -858,10 +875,12 @@ function Layout({ children }: LayoutProps) {
             <main
                 id="layout-main"
                 data-component="layout-main"
-                className="flex min-h-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
+                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-8 max-md:p-4"
             >
                 <AppNoticeBanner />
-                {capabilities && !isGuest && user && !authLoading ? <SwimmingSessionPicker /> : null}
+                {modern && <SessionHeader session={session}>
+                    {user && <ContextualHelp key={user.id} path={location.pathname} />}
+                </SessionHeader>}
                 {capabilities && !isGuest && privateWorkspace.storageFailureWarning ? (
                     <div
                         role="status"
@@ -887,8 +906,8 @@ function Layout({ children }: LayoutProps) {
                         </button>
                     </div>
                 ) : null}
-                {user && !isGuest && <ContextualHelp key={user.id} path={location.pathname} />}
-                <div className="flex min-h-0 flex-1" key={privateLocked && location.pathname === "/" ? "locked" : "active"}>{page}</div>
+                {!modern && user && !isGuest && <ContextualHelp key={user.id} path={location.pathname} />}
+                <div className="flex min-h-0 min-w-0 flex-1 [&>*]:min-w-0" key={privateLocked && location.pathname === "/" ? "locked" : "active"}>{page}</div>
             </main>
 
             {needsProfile
@@ -948,12 +967,12 @@ function Layout({ children }: LayoutProps) {
                                     >
                                         Save Profile
                                     </button>
-                                    <Link
+                                    {!modern && <Link
                                         className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg max-md:inline-flex max-md:min-h-11 max-md:items-center"
                                         to="/instructor"
                                     >
                                         Instructor View
-                                    </Link>
+                                    </Link>}
                                     <button
                                         type="button"
                                         className="rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg max-md:inline-flex max-md:min-h-11 max-md:items-center"
@@ -994,6 +1013,10 @@ function getPageTitle(pathname: string) {
     switch (pathname) {
         case "/":
             return "Home";
+        case "/setup":
+            return "Guided setup";
+        case "/session":
+            return "Session overview";
         case "/requests":
             return "Requests";
         case "/coverage":

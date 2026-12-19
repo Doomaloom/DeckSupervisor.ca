@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { act, fireEvent, cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
 import { setCurrentSessionId } from "../../lib/storage/sessionStorage";
@@ -47,11 +47,13 @@ describe("Layout with v2 capabilities", () => {
             workflowCapabilities: { instructor: true, supervisor: false },
         } as AuthValue & { capabilities: AccountCapabilities });
 
-        expect(screen.getAllByText("Instructor").length).toBeGreaterThanOrEqual(2);
+        expect(screen.queryByRole("link", { name: "Instructor View" })).toBeNull();
         const navLinks = within(screen.getByRole("navigation")).getAllByRole("link");
         expect(navLinks.map((a) => [a.getAttribute("aria-label"), a.getAttribute("href")])).toEqual([
-            ["Dashboard", "/"],
-            ["Instructor", "/instructor"],
+            ["Home", "/"],
+            ["Past sessions", "/?past=1"],
+            ["Watch tutorials", "/?tutorials=1"],
+            ["Activity Library", "/instructor/activity-library"],
             ["Coverage", "/coverage"],
             ["Teams", "/team"],
             ["Account", "/account"],
@@ -61,7 +63,7 @@ describe("Layout with v2 capabilities", () => {
         expect(calls.some((c) => c.path.includes("/api/schematics"))).toBe(false);
     });
 
-    it("shows Supervisor and Staff nav items for Swimming programmer", () => {
+    it("shows staff tools on Home without session-only tools", () => {
         installFetch({ "/api/teams/current": { teams: [] } });
         renderShell("/", {
             ...auth.unresolved(),
@@ -76,10 +78,41 @@ describe("Layout with v2 capabilities", () => {
             workflowCapabilities: { instructor: false, supervisor: true },
         } as AuthValue & { capabilities: AccountCapabilities });
 
-        expect(screen.getByText("Staff management")).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/");
-        expect(screen.getByRole("link", { name: "Manage Session" })).toHaveAttribute("href", "/manage-sessions");
+
+        expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+        expect(screen.queryByRole("link", { name: "Manage Session" })).toBeNull();
         expect(screen.getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/staff");
         expect(screen.queryByRole("link", { name: "Instructor" })).toBeNull();
     });
+});
+
+const dualRole = {
+    ...auth.unresolved(),
+    capabilities: { accountId: "user-new-1", emailConfirmed: true, roles: [], designations: [], staffLinked: false },
+    workflowCapabilities: { supervisor: true, instructor: true },
+};
+
+it("changes groups with the selected role and keeps Home available", async () => {
+    installFetch({ "/api/sessions/mine": { sessions: [
+        { id: "a", weekday: 1, access: "responsible" },
+        { id: "b", weekday: 2, access: "linked" },
+    ] } });
+    setCurrentSessionId("a");
+    renderShell("/device-exports", dualRole);
+    expect(await screen.findByRole("link", { name: "Rosters" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Device Exports" })).toHaveAttribute("aria-current", "page");
+    act(() => setCurrentSessionId("b"));
+    expect(screen.getByRole("link", { name: "My Classes" })).toHaveAttribute("href", "/instructor/my-classes?session=b");
+    expect(screen.queryByRole("link", { name: "Rosters" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Print" })).toHaveAttribute("href", "/instructor/print?session=b");
+});
+
+it("replaces navigation with the reachable setup task list", () => {
+    installFetch();
+    renderShell("/setup", dualRole);
+    expect(screen.queryByRole("navigation")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open setup tasks" }));
+    expect(document.getElementById("setup-sidebar")).toBeVisible();
+    expect(screen.getByRole("complementary")).not.toHaveClass("max-md:hidden");
 });

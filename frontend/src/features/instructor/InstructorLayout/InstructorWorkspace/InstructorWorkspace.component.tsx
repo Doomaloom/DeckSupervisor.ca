@@ -1,3 +1,6 @@
+import { GroupedNavigation, railButton, SessionHeader, useMobileDrawer } from "../../../../app/layout/GroupedNavigation";
+import { ColourModeToggle } from "../../../../shared/ColourModeToggle";
+import AppNoticeBanner from "../../../../app/layout/AppNoticeBanner";
 import { ArrowDownTrayIcon, ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
 import { type ReactNode } from "react";
 import { Link, matchPath, NavLink } from "react-router-dom";
@@ -28,6 +31,11 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         menuButtonRef,
         panelRef,
     } = viewModel;
+    useMobileDrawer(!!capabilities && menuOpen, setMenuOpen, panelRef, menuButtonRef);
+    const teaching = capabilities && session && !state.sessionsLoading && !state.sessionError
+        ? { id: session.id, role: "Instructor" as const, label: [session.location, sessionLabel(session)].filter(Boolean).join(" · ") }
+        : undefined;
+    const home = capabilities ? "/" : "/instructor";
     const navLabels = [
         "Home",
         "My Classes",
@@ -53,26 +61,26 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
     const pathIndex = navPaths.findIndex(matches);
     const mobilePageName = pathIndex >= 0 ? navLabels[pathIndex] : "Page";
     return (
-        <div className="min-h-screen bg-bg text-secondary md:flex md:h-screen md:overflow-hidden">
+        <div className="min-h-screen bg-bg text-text md:flex md:h-screen md:overflow-hidden">
             <header
                 data-component="instructor-mobile-header"
-                className="sticky top-0 z-40 flex h-[52px] items-center justify-between gap-3 bg-primary px-4 text-accent md:hidden"
+                className="sticky top-0 z-40 flex h-[52px] items-center justify-between gap-3 bg-[var(--rail)] px-4 text-white [--focus:var(--rail-focus)] md:hidden"
             >
                 <div className="min-w-0">
                     <Link
-                        to="/instructor"
-                        className="block truncate text-sm font-semibold leading-tight text-accent no-underline"
+                        to={home}
+                        className="block truncate text-sm font-semibold leading-tight text-white no-underline"
                     >
                         DeckSupervisor.ca
                     </Link>
                     <p className="truncate text-xs opacity-90">
-                        Instructor • {mobilePageName}
+                        Instructor • {mobilePageName}{teaching && " • " + teaching.label}
                     </p>
                 </div>
                 <button
                     ref={menuButtonRef}
                     type="button"
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-accent"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-white"
                     aria-label={menuOpen ? "Close menu" : "Open menu"}
                     aria-expanded={menuOpen}
                     aria-controls="instructor-menu-panel"
@@ -93,13 +101,18 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
             <aside
                 ref={panelRef}
                 id="instructor-menu-panel"
-                className={`flex shrink-0 flex-col gap-6 bg-primary p-6 text-accent md:h-screen md:w-72 md:overflow-y-auto max-md:fixed max-md:inset-x-2 max-md:top-[52px] max-md:z-40 max-md:max-h-[calc(100dvh-52px-0.5rem)] max-md:gap-4 max-md:overflow-y-auto max-md:rounded-b-2xl max-md:bg-[#1f86cc] max-md:p-4 max-md:shadow-2xl${
+                className={capabilities ? `flex shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain bg-[var(--rail)] px-5 pb-5 text-[var(--rail-text)] [--focus:var(--rail-focus)] md:w-60 lg:w-72 max-md:fixed max-md:inset-x-0 max-md:top-[52px] max-md:z-40 max-md:max-h-[calc(100dvh-52px)] max-md:p-4 max-md:shadow-xl print:hidden${menuOpen ? "" : " max-md:hidden"}`
+                    : `flex shrink-0 flex-col gap-6 bg-primary p-6 text-accent md:h-screen md:w-72 md:overflow-y-auto max-md:fixed max-md:inset-x-2 max-md:top-[52px] max-md:z-40 max-md:max-h-[calc(100dvh-52px-0.5rem)] max-md:gap-4 max-md:overflow-y-auto max-md:rounded-b-2xl max-md:bg-[#1f86cc] max-md:p-4 max-md:shadow-2xl${
                     menuOpen ? "" : " max-md:hidden"
                 }`}
             >
+                {capabilities ? <GroupedNavigation session={teaching} onNavigate={() => setMenuOpen(false)}>
+                    {teaching && <div className="break-words text-sm md:hidden">{teaching.label}</div>}
+                    <ColourModeToggle className="md:hidden" />
+                </GroupedNavigation> : <>
                 <div className="flex flex-col gap-1.5 max-md:hidden">
                     <Link
-                        to="/instructor"
+                        to={home}
                         className="text-[1.2rem] font-semibold leading-tight text-accent"
                     >
                         DeckSupervisor.ca
@@ -122,30 +135,6 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                 ? sessionLabel(session)
                                 : "No session selected"}
                     </div>
-                    {!isHome &&
-                        state.sessionError && (
-                            <div role="alert" className="text-sm">
-                                {state.sessionError}{" "}
-                                <button
-                                    type="button"
-                                    className="underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
-                                    onClick={() => {
-                                        if (
-                                            dirty &&
-                                            !window.confirm(
-                                                "Discard unsaved lesson plan changes?",
-                                            )
-                                        ) {
-                                            return;
-                                        }
-                                        setDirty(false);
-                                        state.refresh();
-                                    }}
-                                >
-                                    Retry sessions
-                                </button>
-                            </div>
-                        )}
                 </div>
                 <nav
                     aria-label="Instructor navigation"
@@ -187,10 +176,36 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                         </NavLink>
                     ))}
                 </nav>
-                {legacyAccount && (
+                <ColourModeToggle />
+                </>}
+                    {!isHome &&
+                        state.sessionError && (
+                            <div role="alert" className="text-sm">
+                                {state.sessionError}{" "}
+                                <button
+                                    type="button"
+                                    className="underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
+                                    onClick={() => {
+                                        if (
+                                            dirty &&
+                                            !window.confirm(
+                                                "Discard unsaved lesson plan changes?",
+                                            )
+                                        ) {
+                                            return;
+                                        }
+                                        setDirty(false);
+                                        state.refresh();
+                                    }}
+                                >
+                                    Retry sessions
+                                </button>
+                            </div>
+                        )}
+                {(legacyAccount || capabilities) && (
                     <button
                         type="button"
-                        className="rounded-2xl border border-white/40 px-4 py-2 text-sm font-semibold text-accent hover:bg-accent hover:text-secondary max-md:min-h-11"
+                        className={railButton}
                         onClick={() => {
                             if (workspace.isLocked) void workspace.unlock().catch(() => {});
                             else workspace.lockNow("manual");
@@ -200,7 +215,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                     </button>
                 )}
                 <div className="mt-auto flex flex-col gap-3 max-md:flex-row">
-                    {workflowCapabilities.supervisor && (
+                    {!capabilities && workflowCapabilities.supervisor && (
                         <Link
                             className="rounded-2xl bg-white/10 px-4 py-2 text-center text-sm font-semibold transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:flex-1 max-md:items-center max-md:justify-center"
                             to="/"
@@ -211,7 +226,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                     )}
                     <button
                         type="button"
-                        className="rounded-2xl border border-white/40 px-4 py-2 text-sm font-semibold text-accent transition hover:bg-accent hover:text-secondary max-md:min-h-11 max-md:flex-1"
+                        className={railButton}
                         onClick={async () => {
                             if (
                                 dirty &&
@@ -235,6 +250,9 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                 key={isCoverage ? user!.id : `${user!.id}:${state.accessRevision}`}
                 className="min-w-0 flex-1 p-4 md:overflow-y-auto md:p-8"
             >
+                <AppNoticeBanner />
+                {workspace.storageFailureWarning && <p className="mb-4" role="status">{workspace.storageFailureWarning}</p>}
+                {capabilities && <div className="max-md:hidden"><SessionHeader session={teaching} /></div>}
                 <ContextualHelp key={user!.id} path={location.pathname} />
                 {requiresSession && !state.sessionId
                     ? (
@@ -244,7 +262,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                     ? <p role="status">Loading sessions…</p>
                                     : (
                                         <Link
-                                            to="/instructor"
+                                            to={home}
                                             className="font-semibold underline"
                                         >
                                             Choose a session

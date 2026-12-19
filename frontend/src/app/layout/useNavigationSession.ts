@@ -1,0 +1,56 @@
+import type { NavigationSession } from "./GroupedNavigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useAuth } from "../providers/AuthContext";
+import { onSessionDataWritten } from "../../lib/sessionDataEvents";
+import { sessionsApi, type SwimmingSession } from "../../lib/serverApi";
+import { getCurrentSessionId, onCurrentSessionChanged } from "../../lib/storage/sessionStorage";
+import { getSessionAccess, useSessionAccessTime } from "../../shared/session/sessionAccess";
+import { formatSessionTimeRange } from "../../shared/session/sessionLabels";
+import { getWeekdayLabel, normalizeTimeInput } from "../../features/decksupervisor/session-management/utils/swimmingSessions";
+
+function sessionLabel(row: SwimmingSession) {
+    const hours = formatSessionTimeRange(normalizeTimeInput(row.start_time), normalizeTimeInput(row.end_time));
+    return [row.centre_name, row.season, row.year, row.start_date, getWeekdayLabel(row.weekday), hours, row.team_name]
+        .filter(Boolean).join(" · ") || row.id;
+}
+
+const noSubscription = () => () => {};
+
+export function useNavigationSession(enabled: boolean): NavigationSession | undefined {
+    const { user, capabilities, loading, workflowCapabilities, registerBeforeSignOut } = useAuth();
+    const [loaded, setLoaded] = useState<{ userId: string; sessions: SwimmingSession[] } | null>(null);
+    const [revision, setRevision] = useState(0);
+    useEffect(() => {
+        if (!enabled) return;
+        return onSessionDataWritten((kind) => {
+            if (kind === "session" || kind === "share") setRevision((value) => value + 1);
+        });
+    }, [enabled]);
+    const selected = useSyncExternalStore(enabled ? onCurrentSessionChanged : noSubscription, getCurrentSessionId);
+    useEffect(() => {
+        if (!enabled || !user || !capabilities || loading) { setLoaded(null); return; }
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
+        const unregister = registerBeforeSignOut?.(cancel);
+        setLoaded(null);
+        void sessionsApi.mine(controller.signal).then((data) => {
+            if (!controller.signal.aborted) setLoaded({ userId: user.id, sessions: data.sessions ?? [] });
+        }).catch(() => { if (!controller.signal.aborted) setLoaded({ userId: user.id, sessions: [] }); });
+        return () => {
+            unregister?.();
+            cancel();
+        };
+    }, [enabled, user?.id, capabilities, loading, revision, registerBeforeSignOut]);
+    const rows = loaded && loaded.userId === user?.id ? loaded.sessions : [];
+    const now = useSessionAccessTime(rows);
+    if (!enabled || !user || capabilities?.accountId !== user.id || loading) return;
+    const row = rows.find(item => item.id === selected);
+    if (!row) return;
+    const access = getSessionAccess(row, now);
+    const role = access.canReadReports ? (workflowCapabilities.supervisor && "Supervisor")
+        : access.mode && workflowCapabilities.instructor && "Instructor";
+    if (!role) return;
+    const label = sessionLabel(row);
+    const duplicate = rows.some(item => item.id !== selected && sessionLabel(item) === label);
+    return { role, id: selected, label: duplicate ? label + " · " + row.id : label };
+}

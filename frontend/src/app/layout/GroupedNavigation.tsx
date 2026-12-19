@@ -1,0 +1,154 @@
+import { type ReactNode, type RefObject, useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
+import {
+    AdjustmentsHorizontalIcon, ArrowDownTrayIcon, ArrowsRightLeftIcon, BookOpenIcon,
+    CalendarDaysIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon, HomeIcon,
+    PlayCircleIcon, PrinterIcon, Squares2X2Icon, UserCircleIcon, UserGroupIcon, UsersIcon,
+} from "@heroicons/react/24/outline";
+import { ColourModeToggle } from "../../shared/ColourModeToggle";
+import { canManageStaff, managesSwimming } from "../../state/api/accounts/accountCapabilities";
+import { useAuth } from "../providers/AuthContext";
+
+export type NavigationSession = { id: string; role: "Instructor" | "Supervisor"; label: string };
+
+type Item = [string, string, typeof HomeIcon];
+type Group = [string, Item[]];
+
+const supervisor: Group[] = [
+    ["Session", [
+        ["/session", "Session overview", Squares2X2Icon],
+        ["/manage-sessions", "Manage Session", AdjustmentsHorizontalIcon],
+        ["/schematic", "Schematic", CalendarDaysIcon],
+        ["/session-planning", "Session Planning", ArrowsRightLeftIcon],
+        ["/rosters", "Rosters", UsersIcon],
+    ]],
+    ["On deck", [
+        ["/results", "Attendance and Results", CalendarDaysIcon],
+        ["/report-cards", "Report Cards", ClipboardDocumentListIcon],
+        ["/staff-notes", "Notes", DocumentTextIcon],
+        ["/print", "Print", PrinterIcon],
+        ["/device-exports", "Device Exports", ArrowDownTrayIcon],
+    ]],
+];
+
+export function isSessionPage(path: string) {
+    return path === "/setup" || supervisor.some(([, items]) => items.some(([to]) => to === path));
+}
+
+const library: Item = ["/instructor/activity-library", "Activity Library", BookOpenIcon];
+const teaching: Group[] = [
+    ["My teaching", [
+        ["/instructor/my-classes", "My Classes", CalendarDaysIcon],
+        ["/instructor/lesson-plans", "Lesson Plans", ClipboardDocumentListIcon],
+        library,
+    ]],
+    ["Class records", [["/instructor/attendance", "Attendance", UsersIcon]]],
+    ["Shift tools", [
+        ["/instructor/coverage", "Coverage", ArrowsRightLeftIcon],
+        ["/instructor/print", "Print", PrinterIcon],
+        ["/device-exports", "Tablet Delivery", ArrowDownTrayIcon],
+    ]],
+];
+
+const railItem = "flex min-h-11 w-full items-center gap-2 rounded px-3 py-2 text-left text-sm font-medium";
+export const railButton = railItem + " bg-[var(--rail-item)] hover:bg-[var(--rail-hover)]";
+
+export function GroupedNavigation({ session, onNavigate, children }: {
+    session?: NavigationSession; onNavigate: () => void; children?: ReactNode;
+}) {
+    const { capabilities, workflowCapabilities: workflows, profile, user } = useAuth();
+    const { pathname, search } = useLocation();
+    const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
+    const params = new URLSearchParams(search);
+    const current = path !== "/" ? path : params.has("tutorials") ? "/?tutorials=1" : params.has("past") ? "/?past=1" : "/";
+    const staff: Item[] = [];
+    if (workflows.supervisor || workflows.instructor) staff.push(["/coverage", "Coverage", ArrowsRightLeftIcon]);
+    staff.push(["/team", "Teams", UserGroupIcon]);
+    if (managesSwimming(capabilities)) staff.push(["/requests", "Requests", ClipboardDocumentListIcon]);
+    if (canManageStaff(capabilities)) staff.push(["/staff", "Staff", UsersIcon]);
+    if (managesSwimming(capabilities) || workflows.supervisor) staff.push(["/full-timer-tools", "Full Timer Tools", ClockIcon]);
+
+    const groups: Group[] = session?.role === "Instructor" ? teaching : session?.role === "Supervisor"
+        ? [...supervisor, ["Staff", staff]]
+        : [
+            ["Session library", [["/?past=1", "Past sessions", ClockIcon]]],
+            ["Help", [["/?tutorials=1", "Watch tutorials", PlayCircleIcon]]],
+            ...(workflows.instructor ? [["Teaching", [library]] as Group] : []),
+            ["Staff", staff],
+        ];
+    const displayName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || profile?.email || user?.email;
+    function item([to, label, Icon]: Item) {
+        const selected = current === to;
+        const href = session?.role === "Instructor" && to.startsWith("/instructor/")
+            ? to + "?session=" + encodeURIComponent(session.id) : to;
+        return <Link key={to} to={href} onClick={onNavigate} aria-label={label}
+            aria-current={selected ? "page" : undefined}
+            className={selected ? railItem + " bg-[var(--selected)] text-[var(--selected-text)]" : railButton}>
+            <Icon className="size-5 shrink-0" aria-hidden="true" />
+            <span>{label}{to === "/account" && displayName && <small className="block text-xs font-normal">{displayName}</small>}</span>
+        </Link>;
+    }
+    return <>
+        <div className="hidden min-h-16 items-center justify-between border-b border-white/30 md:flex">
+            <Link to="/" className="text-lg font-semibold">DeckSupervisor.ca</Link>
+        </div>
+        {children}
+        <nav id="layout-nav" aria-label={session ? session.role + " navigation" : "Main navigation"} className="grid gap-4">
+            {item(["/", "Home", HomeIcon])}
+            {groups.map(([title, links]) => <section key={title} className="grid gap-1">
+                <h2 className="mb-1 px-3 text-xs font-semibold uppercase tracking-wider">{title}</h2>
+                {links.map(item)}
+            </section>)}
+            {item(["/account", "Account", UserCircleIcon])}
+        </nav>
+    </>;
+}
+
+export function SessionHeader({ session, children }: { session?: NavigationSession; children?: ReactNode }) {
+    return <div className="mb-4 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3 print:hidden">
+        {session && <>
+            <span className="rounded-full bg-hover px-3 py-1 text-xs font-medium">{session.role}</span>
+            <strong aria-label="Current session" className="min-w-0 flex-1 basis-52 text-sm font-medium [overflow-wrap:anywhere]">{session.label}</strong>
+            <Link to="/" className="inline-flex min-h-11 items-center font-medium text-primary underline">Change session</Link>
+        </>}
+        <div className="ml-auto flex flex-wrap items-center gap-2 [&>div]:mb-0">
+            {children}
+            <ColourModeToggle />
+        </div>
+    </div>;
+}
+
+// Keep the page behind the open drawer out of the keyboard tab order. Reset
+// on rotation to the desktop layout, where the rail is always visible.
+export function useMobileDrawer(
+    open: boolean,
+    setOpen: (open: boolean) => void,
+    panel: RefObject<HTMLElement>,
+    trigger: RefObject<HTMLButtonElement>,
+) {
+    useEffect(() => {
+        if (!open || !panel.current) return;
+        const rail = panel.current;
+        const main = rail.parentElement?.querySelector("main");
+        const wide = window.matchMedia?.("(min-width: 48rem)");
+        const close = () => setOpen(false);
+        const onSelect = (event: MouseEvent) => {
+            // Setup controls render through a portal into the drawer.
+            if (event.target instanceof Element && event.target.closest("#setup-sidebar button:enabled")) {
+                close();
+                trigger.current?.focus();
+            }
+        };
+        const first = Array.from(rail.querySelectorAll<HTMLElement>("a[href], button:enabled"))
+            .find(element => element.getClientRects().length);
+        first?.focus();
+        main?.setAttribute("inert", "");
+        rail.addEventListener("click", onSelect);
+        wide?.addEventListener("change", close);
+        return () => {
+            main?.removeAttribute("inert");
+            rail.removeEventListener("click", onSelect);
+            wide?.removeEventListener("change", close);
+        };
+    }, [open, panel, trigger, setOpen]);
+}
