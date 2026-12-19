@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { Sealer, type SlotBinding } from "./sealing";
 import { type Tab, FakeBrowser, MARKERS, WORK_1, expectNoMarkers, reachableMarkers, nodeCrypto, sampleRoster } from "./testing/harness";
 import { flush } from "./testing/controlledClock";
-import { MINUTE } from "./types";
 import type { RecordHandle } from "./types";
 
 const secrets = () => ({ ...sampleRoster(), extra: { note: MARKERS.note, email: MARKERS.email } });
@@ -36,13 +35,6 @@ describe("no readable data after lock", () => {
 
     const triggers: Array<[string, (b: FakeBrowser, t: Tab) => Promise<void> | void]> = [
         ["manual lock", (_b, t) => t.workspace.lock()],
-        ["idle lock", (b) => b.clock.advance(10 * MINUTE)],
-        ["offline lock", async (b, t) => {
-            t.page.goOffline();
-            await b.clock.advance(5 * MINUTE);
-            t.workspace.noteActivity();
-            await b.clock.advance(10 * MINUTE);
-        }],
         ["lock in another tab", async (b) => {
             const other = await b.openUnlocked();
             other.workspace.lock();

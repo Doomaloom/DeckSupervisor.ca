@@ -2,7 +2,7 @@
 
 ## Rebuilt service
 
-The export page checks the server mode and the current account and session permissions. If the service cannot confirm the mode, exports stay blocked. Unlock the workspace to review a package. [PrivateExport](PrivateExport.tsx) uses the private roster and registered enrolments. [TabletHandoff](TabletHandoff.tsx) handles encrypted delivery and recipient approval. The legacy ID registry is separate from this workflow.
+The export page checks the server mode and the current account and session permissions. If the service cannot confirm the mode, exports stay blocked. [PrivateExport](PrivateExport.tsx) uses the private roster and registered enrolments. [TabletHandoff](TabletHandoff.tsx) handles encrypted delivery and recipient approval. The legacy ID registry is separate from this workflow.
 
 ## Legacy service
 

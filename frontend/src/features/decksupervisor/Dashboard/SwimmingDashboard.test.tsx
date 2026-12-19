@@ -7,7 +7,7 @@ import DashboardPage from "./Dashboard.component";
 
 const mocks = vi.hoisted(() => ({
     useAuth: vi.fn(),
-    roster: vi.fn(), csv: vi.fn(), day: vi.fn(), session: vi.fn(), unlock: vi.fn(),
+    roster: vi.fn(), csv: vi.fn(), day: vi.fn(), session: vi.fn(),
     workspace: vi.fn(),
     mine: vi.fn(),
     fetchInstructorSessions: vi.fn(),
@@ -450,12 +450,25 @@ describe("Home session entry", () => {
         expect(mocks.day).toHaveBeenCalledWith("We");
     });
 
-    it("offers unlock before checking a locked roster and allows cancellation", async () => {
-        mocks.unlock.mockResolvedValue([]);
-        mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: true, unlock: mocks.unlock });
+    it("opens the selected session automatically when the signed-in account’s roster is ready", async () => {
+        mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: true, state: "preparing" });
+        mocks.roster.mockResolvedValue({ sessionId: "b" });
+        const { rerender } = renderDashboard();
+        fireEvent.click(await screen.findByRole("button", { name: /Teaching Pool.*Open session/ }));
+        expect(mocks.roster).not.toHaveBeenCalled();
+
+        mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: false });
+        rerender(<MemoryRouter><Destination /><DashboardPage /></MemoryRouter>);
+        await waitFor(() => expect(mocks.session).toHaveBeenCalledWith("b"));
+        expect(mocks.csv).not.toHaveBeenCalled();
+    });
+
+    it("waits for roster access and allows cancellation", async () => {
+        mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: true, state: "preparing" });
         renderDashboard();
         fireEvent.click(await screen.findByRole("button", { name: /Teaching Pool/ }));
-        expect(mocks.unlock).toHaveBeenCalledOnce();
+        expect(screen.getByText("Loading roster…")).toBeVisible();
+        expect(screen.queryByText(/unlock/i)).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
         expect(mocks.roster).not.toHaveBeenCalled();
         expect(mocks.csv).not.toHaveBeenCalled();

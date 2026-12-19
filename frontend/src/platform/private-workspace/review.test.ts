@@ -3,7 +3,7 @@ import { WorkspaceError } from "./errors";
 import type { KeyProvider, KeyRequest, ReleasedKey } from "./keys";
 import type { MemoryKeyProvider } from "./keys";
 import { Sealer } from "./sealing";
-import { ACCOUNT_A, ACCOUNT_B, FakeBrowser, MARKERS, WORK_1, WORK_2, expectNoMarkers, nodeCrypto, reachableMarkers, sampleRoster, advanceActive } from "./testing/harness";
+import { ACCOUNT_A, ACCOUNT_B, FakeBrowser, MARKERS, WORK_1, WORK_2, expectNoMarkers, nodeCrypto, reachableMarkers, sampleRoster } from "./testing/harness";
 import { flush } from "./testing/controlledClock";
 import { HOUR, MINUTE } from "./types";
 import type { WorkspaceEvent } from "./types";
@@ -39,7 +39,7 @@ describe("review M1: a record written by another tab is never treated as expired
         const a = await b.openUnlocked();
         await a.workspace.putPendingEdit({ workId: WORK_1, editId: E1, revision: 1, value: { x: 1 } });
         const c = await b.openUnlocked();
-        await advanceActive(b, [a, c], 24 * HOUR);
+        await b.clock.advance(24 * HOUR);
         await expect(c.workspace.putPendingEdit({ workId: WORK_1, editId: E1, revision: 2, value: {} })).resolves.toBeTruthy().catch(() => undefined);
         expect(b.idb.rows().length).toBeLessThanOrEqual(1);
     });
@@ -61,7 +61,7 @@ describe("review SF1: stored timestamps are not trusted on re-seal", () => {
         const b = new FakeBrowser();
         const t = await b.openUnlocked();
         const h = await t.workspace.putRoster(WORK_1, sampleRoster());
-        await advanceActive(b, [t], 3 * HOUR);
+        await b.clock.advance(3 * HOUR);
         const [k, v] = b.idb.rows()[0] as [string, Row];
         b.idb.setRaw(k, { ...v, createdAtWall: (v.createdAtWall as number) + 3 * HOUR, expiresAtWall: (v.expiresAtWall as number) + 3 * HOUR });
         await expect(t.workspace.updateRecord(h, sampleRoster())).rejects.toMatchObject({ code: "integrity-failure" });
@@ -98,7 +98,7 @@ describe("review SF1: stored timestamps are not trusted on re-seal", () => {
         const t = await b.openUnlocked();
         const h = await t.workspace.putRoster(WORK_1, sampleRoster());
         const before = (b.idb.rows()[0] as [string, Row])[1];
-        await advanceActive(b, [t], HOUR);
+        await b.clock.advance(HOUR);
         await t.workspace.updateRecord(h, sampleRoster());
         const after = (b.idb.rows()[0] as [string, Row])[1];
         expect([after.createdAtWall, after.expiresAtWall, after.revision]).toEqual([before.createdAtWall, before.expiresAtWall, 2]);
@@ -111,8 +111,8 @@ describe("review SF2: the wall-clock mark is kept fresh", () => {
         const t = await b.openUnlocked();
         await t.workspace.putRoster(WORK_1, sampleRoster());
         for (let i = 0; i < 36; i++) {
-            t.workspace.noteActivity();
-            await b.clock.advance(10 * MINUTE - 1000);
+            t.workspace.enforce();
+            await b.clock.advance(10 * MINUTE);
         }
         expect(t.workspace.getState()).toBe("unlocked");
         b.clock.jumpWall(-(5 * HOUR + 50 * MINUTE));
@@ -323,14 +323,14 @@ describe("review SF9 and SF10", () => {
         const b = new FakeBrowser();
         const t = await b.openUnlocked();
         t.workspace.setPermissionDeadline(b.clock.wall + 30 * MINUTE);
-        await advanceActive(b, [t], 20 * MINUTE);
+        await b.clock.advance(20 * MINUTE);
         t.workspace.lock();
         await t.workspace.unlock();
         expect(t.workspace.countdowns().permissionMs).toBe(10 * MINUTE);
         const h = await t.workspace.putRoster(WORK_1, sampleRoster());
         expect(t.workspace.remainingMs(h)).toBe(10 * MINUTE);
         t.page.goOffline();
-        expect(t.workspace.countdowns().offlineMs).toBe(10 * MINUTE);
+        expect(t.workspace.remainingMs(h)).toBe(10 * MINUTE);
     });
 
     it("the seen-IV guard is bounded", async () => {
@@ -394,7 +394,7 @@ describe("review test gaps", () => {
         expect(b.idb.rows()).toHaveLength(0);
     });
 
-    it("F11: a lock or sign-out message from a different scope locks this tab (pinned); activity from a different scope does not keep it alive", async () => {
+    it("F11: a lock or sign-out message from a different scope locks this tab (pinned); legacy activity messages are ignored", async () => {
         const b = new FakeBrowser();
         const t = await b.openUnlocked();
         const raw = b.hub.factory()("cob-private-workspace");
@@ -407,7 +407,7 @@ describe("review test gaps", () => {
         raw.postMessage({ v: 1, kind: "activity", tab: "stranger", scope: ACCOUNT_B });
         await flush();
         await b.clock.advance(1 * MINUTE);
-        expect(u.workspace.getState()).toBe("locked");
+        expect(u.workspace.getState()).toBe("unlocked");
 
         const w = await b.openUnlocked();
         raw.postMessage({ v: 1, kind: "signout", tab: "stranger", scope: null });
@@ -452,7 +452,7 @@ describe("second review: planted-fault guards", () => {
         const h = await t.workspace.putRoster(WORK_1, sampleRoster());
         expect(t.workspace.remainingMs(h)).toBe(8 * HOUR);
         t.page.goOffline();
-        expect(t.workspace.countdowns().offlineMs).toBe(15 * MINUTE);
+        expect(t.workspace.remainingMs(h)).toBe(8 * HOUR);
     });
 
     it("N6: sign-out releases the presence lock, and the new scope holds its own", async () => {

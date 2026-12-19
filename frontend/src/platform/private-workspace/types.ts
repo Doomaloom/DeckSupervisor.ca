@@ -13,10 +13,6 @@ export const LIMITS = {
     /** Handoff content: claimable within 15 minutes of preparation (D31). */
     handoff: 15 * MINUTE,
 } as const satisfies Record<Purpose, number>;
-/** Lock after 10 idle minutes (D29). */
-export const IDLE_LOCK_MS = 10 * MINUTE;
-/** Lock after 15 minutes without connectivity (D29). */
-export const OFFLINE_LOCK_MS = 15 * MINUTE;
 
 export type Scope =
     | { readonly kind: "guest" }
@@ -27,8 +23,6 @@ export type WorkspaceState = "preparing" | "locked" | "unlocked" | "unavailable"
 export type LockReason =
     | "roster-expired"
     | "manual"
-    | "idle"
-    | "offline"
     | "remote" // another tab locked or signed out
     | "sign-out"
     | "scope-change"
@@ -98,7 +92,8 @@ export type PurgeReason =
     | "retired";
 
 export type WorkspaceEvent =
-    | { readonly type: "roster-expired" }
+    | { readonly type: "remote-signout" }
+    | { readonly type: "roster-expired"; readonly workIds: readonly string[] }
     | { readonly type: "state"; readonly state: WorkspaceState }
     | { readonly type: "locked"; readonly reason: LockReason }
     | {
@@ -140,7 +135,5 @@ export interface SignOutResult {
 }
 
 export interface Countdowns {
-    readonly idleMs: number | null;
-    readonly offlineMs: number | null;
     readonly permissionMs: number | null;
 }

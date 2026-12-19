@@ -221,12 +221,14 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(15000);
   const button = (name) => page.getByRole("button", { name, exact: true });
+  const lockControls = page.getByRole("button", { name: /lock workspace/i, includeHidden: true });
   const link = (name) => page.getByRole("link", { name, exact: true });
   const checkWidth = async () =>
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   await page.goto(base);
   await page.getByText("Lakeside Pool", { exact: true }).waitFor();
   await page.getByText("Cedar Pool", { exact: true }).waitFor();
+  assert.equal(await lockControls.count(), 0);
   const theme = page.locator("aside").getByRole("button", { name: "Night swim", exact: true });
   assert.equal(await button("Help with this page").count(), 0);
   assert.equal(await page.getByRole("main").getByRole("button", { name: "Night swim" }).count(), 0);
@@ -328,6 +330,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("searchbox", { name: "Search rosters" }).fill("Wong Stone");
   await page.getByText("Alex Stone", { exact: true }).waitFor();
+  assert.equal(await lockControls.count(), 0);
   await checkWidth();
   await page.getByRole("searchbox", { name: "Search rosters" }).clear();
   const filters = page.getByRole("dialog", { name: "Filter and sort" });
@@ -372,6 +375,7 @@ try {
     .first()
     .waitFor();
   assert.equal(await link("Rosters").count(), 0);
+  assert.equal(await lockControls.count(), 0);
   assert.equal(await button("Open Day 1 pack").count(), 0);
   assert.deepEqual(
     calls.filter((p) => p.includes("/enrolments")).sort(),

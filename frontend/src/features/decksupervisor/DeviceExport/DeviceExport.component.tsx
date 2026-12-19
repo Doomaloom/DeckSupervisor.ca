@@ -35,7 +35,7 @@ export default function DeviceExportPage() {
     }
     if (workspace.state !== "unlocked" || (workspace.workspace &&
         (workspace.isGuest !== viewModel.isGuest || (!viewModel.isGuest && workspace.accountId !== viewModel.userId)))) {
-        return <p role="status">Unlock your private workspace to review a package.</p>;
+        return <p role="status">{workspace.state === "preparing" ? "Loading roster…" : "The roster is currently unavailable."}</p>;
     }
     if (viewModel.version === "legacy") {
         return <ExportSession key={`${viewModel.generation}:${viewModel.scope}:${viewModel.sessionId}`} session={viewModel.session} isGuest={viewModel.isGuest} scope={viewModel.scope} generation={viewModel.generation} userId={viewModel.userId} />;

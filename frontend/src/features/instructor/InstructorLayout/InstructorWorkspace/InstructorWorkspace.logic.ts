@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../../app/providers/AuthContext";
 import { useInstructorSession } from "../../session/InstructorSessionContext";
 export function useInstructorWorkspaceLogic({ children }: { children: ReactNode }) {
-    const { user, legacyAccount, capabilities, workflowCapabilities, signOut } = useAuth();
+    const { user, capabilities, workflowCapabilities, signOut } = useAuth();
     const navigate = useNavigate();
     const [dirty, setDirty] = useState(false);
     const state = useInstructorSession();
@@ -42,7 +42,6 @@ export function useInstructorWorkspaceLogic({ children }: { children: ReactNode 
         location,
         dirty,
         setDirty,
-        legacyAccount,
         capabilities,
         workflowCapabilities,
         signOut,

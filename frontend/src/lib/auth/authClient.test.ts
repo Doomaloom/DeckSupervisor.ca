@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bootstrapAuthSession, refreshSession, onAuthSessionChanged, getCurrentSession, signInWithPassword, signOut } from "./authClient";
+import { handleRemoteSignOut, bootstrapAuthSession, refreshSession, onAuthSessionChanged, getCurrentSession, signInWithPassword, signOut } from "./authClient";
 
 const user = { id: "u1", email: "a@b.c" };
 
@@ -55,6 +55,25 @@ describe("authClient background refresh", () => {
         ]);
         expect(listener.mock.calls).toEqual([[null]]);
         expect(getCurrentSession()).toBeNull();
+        expect(vi.getTimerCount()).toBe(0);
+        stop();
+    });
+
+    it("forgets the session on remote logout even if a cookie check finishes later", async () => {
+        let finish!: (response: Response) => void;
+        const fetchMock = vi.fn().mockResolvedValueOnce(sessionResponse(1))
+            .mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+        vi.stubGlobal("fetch", fetchMock);
+        await signInWithPassword(user.email, "pw");
+        const listener = vi.fn();
+        const stop = onAuthSessionChanged(listener);
+        const pending = bootstrapAuthSession();
+        handleRemoteSignOut();
+        finish(sessionResponse(2));
+        await expect(pending).resolves.toBeNull();
+        expect(getCurrentSession()).toBeNull();
+        expect(listener.mock.calls).toEqual([[null]]);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(vi.getTimerCount()).toBe(0);
         stop();
     });

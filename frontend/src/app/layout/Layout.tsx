@@ -69,8 +69,6 @@ function Layout({ children }: LayoutProps) {
     const {
         accountType,
         isGuest,
-        loading: authLoading,
-        legacyAccount,
         capabilities,
         completeProfile,
         needsProfile,
@@ -81,28 +79,14 @@ function Layout({ children }: LayoutProps) {
         user,
     } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
-    const privateLocked = !capabilities && (privateWorkspace.state !== "unlocked" ||
+    const privateUnavailable = !capabilities && (privateWorkspace.state !== "unlocked" ||
         Boolean(privateWorkspace.workspace && (isGuest !== privateWorkspace.isGuest ||
             (!isGuest && privateWorkspace.accountId !== user?.id))));
-    const [unlockFailed, setUnlockFailed] = useState(false);
-    const unlock = () => {
-        setUnlockFailed(false);
-        void privateWorkspace.unlock().catch(() => setUnlockFailed(true));
-    };
-    const protectedPage = privateLocked && matchRoutes(isGuest ? guestPrivatePages : legacyPrivatePages, location);
+    const protectedPage = privateUnavailable && matchRoutes(isGuest ? guestPrivatePages : legacyPrivatePages, location);
     let page = children;
-    if (protectedPage && (privateWorkspace.state === "preparing" || authLoading)) {
-        page = <p role="status">Preparing workspace…</p>;
-    } else if (protectedPage) {
-        page = <section className="p-6">
-            <p role="status">{isGuest
-                ? "Guest workspace locked. Temporary data has been cleared."
-                : "Private workspace locked. Unlock to continue."}</p>
-            <button className="mt-3 rounded-xl bg-primary px-4 py-2 text-white" type="button" onClick={unlock}>
-                {isGuest ? "Unlock workspace" : "Unlock private view"}
-            </button>
-            {unlockFailed && <p role="alert">Unable to unlock. Check your connection and try again.</p>}
-        </section>;
+    if (protectedPage) {
+        page = <p role="status">{privateWorkspace.state === "preparing"
+            ? "Preparing workspace…" : "Private data is unavailable."}</p>;
     }
     const confirmPrivateSignOut = () => {
         const summary = privateWorkspace.prepareSignOut?.();
@@ -111,7 +95,7 @@ function Layout({ children }: LayoutProps) {
     const scopeOf = useSessionLoaderScope(user?.id);
     const { requestCsvFile, startingSetup } = useCsvImportFlow();
     const { loading: currentSessionLoading, session: currentSession, sessionId: selectedSessionId } =
-        useCurrentSession({ enabled: !capabilities && !privateLocked });
+        useCurrentSession({ enabled: !capabilities && !privateUnavailable });
     const { currentTeam, loading: teamLoading } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -194,7 +178,7 @@ function Layout({ children }: LayoutProps) {
 
     useEffect(() => {
         const sessionId = currentSession?.id;
-        if (privateLocked || capabilities || !selectedDay || !user || !sessionId) {
+        if (privateUnavailable || capabilities || !selectedDay || !user || !sessionId) {
             return;
         }
         const students = getStudentsForDay(selectedDay, sessionId);
@@ -227,14 +211,14 @@ function Layout({ children }: LayoutProps) {
         return () => {
             active = false;
         };
-    }, [privateLocked, capabilities, currentSession?.id, selectedDay, user, scopeVersion]);
+    }, [privateUnavailable, capabilities, currentSession?.id, selectedDay, user, scopeVersion]);
 
     useEffect(() => {
         const sessionId = currentSession?.id?.trim() ?? "";
         const targetDay = (selectedDay || currentSession?.session_day || "")
             .trim();
         if (
-            privateLocked || capabilities || currentSessionLoading || !currentSession || !sessionId || !targetDay
+            privateUnavailable || capabilities || currentSessionLoading || !currentSession || !sessionId || !targetDay
         ) {
             return;
         }
@@ -318,7 +302,7 @@ function Layout({ children }: LayoutProps) {
         };
     }, [
         capabilities,
-        privateLocked,
+        privateUnavailable,
         currentSession,
         currentSessionLoading,
         selectedDay,
@@ -336,7 +320,7 @@ function Layout({ children }: LayoutProps) {
     const displayName = profile?.first_name
         ? `${profile.first_name} ${profile.last_name}`.trim()
         : profile?.email ?? user?.email ?? "Guest";
-    const showRosterUpload = !currentSession && !(selectedSessionId && (currentSessionLoading || privateLocked));
+    const showRosterUpload = !privateUnavailable && !currentSession && !(selectedSessionId && currentSessionLoading);
     const modern = !!capabilities && !isGuest;
     const path = (useMatch("/*")?.pathname ?? location.pathname).toLowerCase().replace(/\/+$/, "") || "/";
     const grouped = modern || isGuest;
@@ -518,23 +502,6 @@ function Layout({ children }: LayoutProps) {
                         {privateWorkspace.storageFailureWarning}
                     </div>
                 ) : null}
-                {capabilities && !isGuest && privateWorkspace.isLocked && location.pathname === "/rosters" ? (
-                    <div
-                        role="status"
-                        className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-secondary/30 bg-accent px-4 py-2 text-xs font-semibold text-secondary"
-                    >
-                        {unlockFailed
-                            ? <span role="alert">Unable to unlock. Check your connection and try again.</span>
-                            : <span>Private workspace locked. Saved rosters are hidden until unlocked.</span>}
-                        <button
-                            type="button"
-                            className="rounded-xl bg-primary px-3 py-1 text-white"
-                            onClick={unlock}
-                        >
-                            Unlock
-                        </button>
-                    </div>
-                ) : null}
                 <div className="flex min-h-0 flex-1">{page}</div>
                 </main>
 
@@ -652,42 +619,30 @@ function Layout({ children }: LayoutProps) {
                         <div id="setup-sidebar" />
                         <div id="setup-navigation" />
                     </> : <GroupedNavigation session={session} onNavigate={() => setIsMobileNavOpen(false)}>
-                        {isGuest && <section className="grid gap-2 text-sm">
+                        {isGuest && !privateUnavailable && <section className="grid gap-2 text-sm">
                             <h2 className="px-3 text-xs font-semibold uppercase tracking-wider">Current Session</h2>
-                            <p className="px-3">{privateLocked ? "Workspace locked" : currentSessionName || "No session selected"}</p>
+                            <p className="px-3">{currentSessionName || "No session selected"}</p>
                             {showRosterUpload && (
                                 <button type="button" className={railButton} onClick={() => {
                                     setIsMobileNavOpen(false);
-                                    if (privateLocked) unlock();
-                                    else requestCsvFile();
+                                    requestCsvFile();
                                 }}>
                                     <ArrowUpTrayIcon className="size-5 shrink-0" aria-hidden="true" />
-                                    {privateLocked ? "Unlock to upload roster" : "Upload Roster"}
+                                    Upload Roster
                                 </button>
                             )}
-                            {unlockFailed && !protectedPage && <p role="alert">Unable to unlock. Check your connection and try again.</p>}
                         </section>}
                     </GroupedNavigation>}
                     <div className="mt-auto grid gap-1 border-t border-white/30 pt-3">
-                        {isGuest ? <>
+                        {isGuest ? (
                             <p className="px-3 text-sm font-semibold">Guest</p>
-                            {!privateLocked && <button className={railButton} type="button" onClick={() => {
-                                if (!window.confirm("Locking clears temporary guest data. Continue?")) return;
-                                privateWorkspace.lockNow("manual");
-                                setIsMobileNavOpen(false);
-                            }}>Lock workspace</button>}
-                        </> : <>
-                            <button className={railButton} type="button" onClick={() => {
-                                if (privateWorkspace.isLocked) unlock();
-                                else privateWorkspace.lockNow("manual");
-                            }}>{privateWorkspace.isLocked ? "Unlock workspace" : "Lock workspace"}</button>
-                            {unlockFailed && <p role="alert">Unable to unlock. Check your connection and try again.</p>}
+                        ) : (
                             <button className={railButton} type="button" onClick={async () => {
                                 if (!confirmPrivateSignOut()) return;
                                 await signOut();
                                 navigate("/sign-in");
                             }}>Logout</button>
-                        </>}
+                        )}
                     </div>
                 </> : <>
                 <div className="flex flex-col gap-1.5 max-md:hidden">
@@ -752,11 +707,10 @@ function Layout({ children }: LayoutProps) {
                             className="flex h-12 items-center justify-center rounded-[10px] border border-dashed border-white/50 bg-white/10 px-2 text-center text-sm font-medium text-accent transition hover:-translate-y-0.5 hover:bg-hover"
                             onClick={() => {
                                 setIsMobileNavOpen(false);
-                                if (privateLocked) unlock();
-                                else requestCsvFile();
+                                requestCsvFile();
                             }}
                         >
-                            {privateLocked ? "Unlock to upload roster" : "Upload Roster"}
+                            Upload Roster
                         </button>
                     </div>
                 )}
@@ -817,21 +771,6 @@ function Layout({ children }: LayoutProps) {
                             >
                                 Instructor View
                             </Link>
-                        )}
-                        {(capabilities || legacyAccount) && !isGuest && (
-                            <button
-                                type="button"
-                                className="rounded-2xl border border-secondary/40 px-3 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-accent max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center"
-                                onClick={() => {
-                                    if (privateWorkspace.isLocked) {
-                                        unlock();
-                                    } else {
-                                        privateWorkspace.lockNow("manual");
-                                    }
-                                }}
-                            >
-                                {privateWorkspace.isLocked ? "Unlock workspace" : "Lock workspace"}
-                            </button>
                         )}
                         <button
                             type="button"
@@ -911,24 +850,7 @@ function Layout({ children }: LayoutProps) {
                         {privateWorkspace.storageFailureWarning}
                     </div>
                 ) : null}
-                {capabilities && !isGuest && privateWorkspace.isLocked && location.pathname === "/rosters" ? (
-                    <div
-                        role="status"
-                        className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-secondary/30 bg-accent px-4 py-2 text-xs font-semibold text-secondary"
-                    >
-                        {unlockFailed
-                            ? <span role="alert">Unable to unlock. Check your connection and try again.</span>
-                            : <span>Private workspace locked. Saved rosters are hidden until unlocked.</span>}
-                        <button
-                            type="button"
-                            className="rounded-xl bg-primary px-3 py-1 text-white"
-                            onClick={unlock}
-                        >
-                            Unlock
-                        </button>
-                    </div>
-                ) : null}
-                <div className="flex min-h-0 min-w-0 flex-1 [&>*]:min-w-0" key={privateLocked && location.pathname === "/" ? "locked" : "active"}>{page}</div>
+                <div className="flex min-h-0 min-w-0 flex-1 [&>*]:min-w-0" key={privateUnavailable && location.pathname === "/" ? "unavailable" : "active"}>{page}</div>
             </main>
 
             {needsProfile

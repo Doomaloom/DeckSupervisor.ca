@@ -130,8 +130,8 @@ function SessionGallery({ userId, cards, currentCards }: {
     const navigate = useNavigate();
     const { setSelectedDay } = useDay();
     const { requestCsvFile } = useCsvImportFlow();
-    const { isLocked, accountId, unlock, loadRoster, listRosterHandles } = usePrivateWorkspace();
-    const locked = isLocked || accountId !== userId;
+    const { isLocked, accountId, state, loadRoster, listRosterHandles } = usePrivateWorkspace();
+    const rosterUnavailable = isLocked || accountId !== userId;
     const [selection, setSelection] = useState<HomeSession>();
     const [status, setStatus] = useState<"checking" | "missing" | "incomplete" | "error">("checking");
     const request = useRef(0);
@@ -163,7 +163,7 @@ function SessionGallery({ userId, cards, currentCards }: {
             setSelection(undefined);
             return;
         }
-        if (!selection || locked) return;
+        if (!selection || rosterUnavailable) return;
         setStatus("checking");
         void loadRostersFromWorkspace({
             sessionId: selectedId, workspace: { isLocked: false, loadRoster, listRosterHandles },
@@ -173,7 +173,7 @@ function SessionGallery({ userId, cards, currentCards }: {
             else setStatus(hasIncompleteRosterImport(selectedId) ? "incomplete" : "missing");
         }).catch(() => { if (token === request.current) setStatus("error"); });
         return () => { request.current++; };
-    }, [selection, selectedId, locked, loadRoster, listRosterHandles]);
+    }, [selection, selectedId, rosterUnavailable, loadRoster, listRosterHandles]);
 
     return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,305px),1fr))] gap-4">
         {cards.map(card => {
@@ -187,7 +187,6 @@ function SessionGallery({ userId, cards, currentCards }: {
                 }
                 setStatus("checking");
                 setSelection({ ...card });
-                if (locked) void unlock().catch(() => setStatus("error"));
             };
             return <div key={card.id} className="flex min-w-0 flex-col rounded-card border border-line bg-accent shadow-sm transition hover:border-primary">
                 <button type="button" onClick={choose} className="flex w-full flex-1 flex-col rounded-card text-left [overflow-wrap:anywhere]">
@@ -203,13 +202,13 @@ function SessionGallery({ userId, cards, currentCards }: {
                     <span className="mt-auto flex w-full flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-4 text-sm">
                         <span className="text-muted">{card.archived ? "Archived" : card.access}</span>
                         <span className="inline-flex items-center gap-1 font-semibold text-primary">
-                            {card.role === "Oversight" ? "Manage session" : locked ? "Unlock workspace" : "Open session"} <ArrowRightIcon className="size-4" aria-hidden />
+                            {card.role === "Oversight" ? "Manage session" : "Open session"} <ArrowRightIcon className="size-4" aria-hidden />
                         </span>
                     </span>
                 </button>
                 {active && privateRole && <div className="flex flex-wrap items-center gap-2 border-t border-line p-4 text-sm">
                     {status === "error" ? <p role="alert">Couldn’t open this session. Select it again to retry.</p>
-                        : locked ? <p role="status">Unlock your private workspace to check this roster.</p>
+                        : rosterUnavailable ? <p role="status">{state === "preparing" ? "Loading roster…" : "Roster currently unavailable."}</p>
                         : status === "checking" ? <p role="status">Checking this session’s roster…</p>
                         : card.archived ? <>
                             <p role="status">This session is archived. You can only open it on a device with its private roster already loaded. CSV uploads are unavailable.</p>

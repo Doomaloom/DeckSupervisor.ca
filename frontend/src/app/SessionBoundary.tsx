@@ -1,13 +1,13 @@
 import { SetupLoading } from "../features/decksupervisor/Setup/StartingSetup";
-import { type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { useOptionalInstructorSession } from "../features/instructor/session/InstructorSessionContext";
 import { getCurrentSessionId, setCurrentSessionId } from "../lib/storage/sessionStorage";
 import { ClassCountsContext, countEnrolled } from "../shared/rosters/classCounts";
-import { hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChanged } from "../shared/rosters/privateRoster";
+import { hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChanged, rosterClassIds } from "../shared/rosters/privateRoster";
 import { useCsvImportFlow } from "./csv-import/CsvImportFlowContext";
 import { SessionSupervisorTools, useAuth } from "./providers/AuthContext";
-import { usePrivateWorkspace } from "./providers/PrivateWorkspaceContext";
+import { usePrivateWorkspace, workspaceSessionForClass } from "./providers/PrivateWorkspaceContext";
 import { NavigationSessionContext } from "./layout/useNavigationSession";
 import HandoffPanel from "../features/decksupervisor/Rosters/HandoffPanel";
 import { coverageApi, fetchInstructorClasses, sessionsApi } from "../lib/serverApi";
@@ -68,12 +68,26 @@ type PrivateRole = "Supervisor" | "Instructor";
 function RosterCheck({ account, id, role, archived, teaching, children }: {
     account: string; id: string; role: PrivateRole; archived: boolean; teaching: boolean; children: ReactNode;
 }) {
-    const { isLocked, accountId, state, loadRoster, listRosterHandles, unlock } = usePrivateWorkspace();
+    const { isLocked, accountId, state, loadRoster, listRosterHandles, workspace } = usePrivateWorkspace();
     const { requestCsvFile } = useCsvImportFlow();
     const [status, setStatus] = useState<"checking" | "missing" | "loaded" | "failed">("checking");
     const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map());
     const [revision, setRevision] = useState(0);
     const locked = isLocked || account !== accountId;
+    const loadedClasses = useRef(new Set<string>());
+
+    // A class handoff can expire independently of a session-wide CSV. Only
+    // recheck the active roster, leaving other open editors and drafts alone.
+    useEffect(() => workspace?.subscribe(event => {
+        if (event.type !== "roster-expired") return;
+        // A handoff claimed after this page opened is in the class registry
+        // even if the initial roster snapshot didn't include it.
+        if (event.workIds.some(workId => workId === id || loadedClasses.current.has(workId) ||
+            workspaceSessionForClass(workId) === id)) {
+            setStatus("checking");
+            setRevision(value => value + 1);
+        }
+    }), [workspace, id]);
 
     useEffect(() => {
         setStatus("checking");
@@ -83,6 +97,7 @@ function RosterCheck({ account, id, role, archived, teaching, children }: {
             sessionId: id, workspace: { isLocked: false, loadRoster, listRosterHandles },
         }).then(roster => {
             if (!current) return;
+            loadedClasses.current = rosterClassIds(roster);
             if (roster) setCounts(countEnrolled(roster.students));
             setStatus(roster ? "loaded" : "missing");
         }).catch(() => { if (current) setStatus("failed"); });
@@ -104,28 +119,28 @@ function RosterCheck({ account, id, role, archived, teaching, children }: {
     if (state === "preparing" || (!locked && status === "checking")) {
         return <SetupLoading>Checking this session’s roster…</SetupLoading>;
     }
-    if (!locked && status === "loaded") return <ClassCountsContext.Provider value={counts}>
+    if (locked) return <p role="status">Session data is unavailable. <Link to="/" className="underline">Back to Home</Link></p>;
+    if (status === "loaded") return <ClassCountsContext.Provider value={counts}>
         {children}
     </ClassCountsContext.Provider>;
-    if (!locked && status === "missing" && archived) return <section className="space-y-3 p-4">
+    if (status === "missing" && archived) return <section className="space-y-3 p-4">
         <p>This session is archived. Its roster is unavailable on this device, and archived sessions cannot accept CSV uploads.</p>
         <Link className="inline-flex min-h-11 items-center text-primary underline" to="/">Back to Home</Link>
     </section>;
-    const incomplete = !locked && status === "missing" && hasIncompleteRosterImport(id);
+    const incomplete = status === "missing" && hasIncompleteRosterImport(id);
     const retry = () => setRevision(value => value + 1);
     return <section className="mx-auto min-w-0 max-w-xl space-y-4 rounded-card border border-line bg-accent p-5">
-        <h2 className="text-xl font-semibold">{locked ? "Unlock your private workspace" : "Load this session’s roster"}</h2>
+        <h2 className="text-xl font-semibold">Load this session’s roster</h2>
         {status === "failed" && <p role="alert">Couldn’t open your private roster. Please try again.</p>}
-        {!locked && status === "missing" && <p>{incomplete ? "The last import was interrupted. Upload this session’s CSV again to continue." : "Upload the CSV for this session to continue on this device."}</p>}
+        {status === "missing" && <p>{incomplete ? "The last import was interrupted. Upload this session’s CSV again to continue." : "Upload the CSV for this session to continue on this device."}</p>}
         <div className="flex flex-wrap items-center gap-4">
             <button className="min-h-11 rounded bg-primary px-4 font-medium text-onAction" type="button" onClick={() => {
-                if (locked) void unlock().catch(() => setStatus("failed"));
-                else if (status === "failed") retry();
+                if (status === "failed") retry();
                 else requestCsvFile({ sessionId: id, expectedRole: role, onImported: retry });
-            }}>{locked ? "Unlock workspace" : status === "failed" ? "Retry" : "Upload CSV"}</button>
+            }}>{status === "failed" ? "Retry" : "Upload CSV"}</button>
             <Link className="text-primary underline" to="/">Back to Home</Link>
         </div>
-        {!locked && status === "missing" && !incomplete && <ClaimRoster account={account} id={id} role={role} onClaimed={retry} />}
+        {status === "missing" && !incomplete && <ClaimRoster account={account} id={id} role={role} onClaimed={retry} />}
     </section>;
 }
 

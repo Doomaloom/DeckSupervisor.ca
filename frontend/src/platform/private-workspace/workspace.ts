@@ -148,12 +148,13 @@ export class PrivateWorkspace {
         this.sealer = this.env.crypto ? new Sealer(this.env.crypto) : null;
         this.keyring = this.env.crypto ? new Keyring(this.guard, this.env.crypto) : null;
         this.locker = new LockController({
-            guard: this.guard,
-            clock: this.env.clock,
-            page: this.env.page,
             createChannel: this.env.createChannel,
             tabId: options.tabId ?? this.randomId(),
-            onLock: (reason) => this.lock(reason),
+            onInvalidation: (kind) => {
+                if (this.scope?.kind === "account") this.lock("remote");
+                // Auth bootstrap can still be pending while a guest workspace is mounted.
+                if (kind === "signout") this.emit({ type: "remote-signout" });
+            },
             onCrossTabUnavailable: () => this.warn("cross-tab-unavailable"),
         });
     }
@@ -200,8 +201,7 @@ export class PrivateWorkspace {
     }
 
     countdowns(): Countdowns {
-        const base = this.locker.countdowns();
-        return { ...base, permissionMs: this.permission ? Math.max(0, this.permission.remaining()) : null };
+        return { permissionMs: this.permission ? Math.max(0, this.permission.remaining()) : null };
     }
 
     /** Resolves when background purges queued so far have finished. */
@@ -245,7 +245,6 @@ export class PrivateWorkspace {
             this.setState("locked");
         } else if (this.scope?.kind === "guest") {
             this.setState("unlocked");
-            this.locker.start("guest");
         } else {
             this.setState("locked");
         }
@@ -399,13 +398,19 @@ export class PrivateWorkspace {
 
     /** Synchronous: when this returns, no key, handle or decrypted value remains in the library. */
     lock(reason: LockReason = "manual"): void {
+        const announce = this.scope?.kind === "account" && this.state === "unlocked"
+            && reason !== "remote" && reason !== "sign-out" && reason !== "dispose";
+        this.lockLocally(reason);
+        if (announce) this.locker.announceLock();
+    }
+
+    private lockLocally(reason: LockReason): void {
         const wasUnlocked = this.state === "unlocked";
         this.generation++;
         this.keyring?.clear();
         this.plain.clear();
         this.handles.clear();
         this.handleByKey.clear();
-        this.locker.stop();
         if (this.scope?.kind === "guest") {
             // A guest has no recovery: the sealed bytes go with the keys.
             void this.memory.clear();
@@ -413,12 +418,7 @@ export class PrivateWorkspace {
         }
         this.runClearHooks();
         if (this.state === "unlocked") this.setState("locked");
-        if (wasUnlocked) {
-            this.emit({ type: "locked", reason });
-            // A temporary guest workspace is disposed when the signed-in session loads.
-            const guestDisposal = reason === "dispose" && this.scope?.kind === "guest";
-            if (reason !== "remote" && reason !== "sign-out" && !guestDisposal) this.locker.announceLock();
-        }
+        if (wasUnlocked) this.emit({ type: "locked", reason });
         void this.persistHighWater();
     }
 
@@ -443,12 +443,10 @@ export class PrivateWorkspace {
         }
         if (options.permissionEndsAtWall !== undefined) this.setPermissionDeadline(options.permissionEndsAtWall);
         this.setState("unlocked");
-        this.locker.start(scope.kind === "guest" ? "guest" : scope.accountId);
-        if (this.permissionAtWall !== null) this.locker.setPermissionDeadline(this.permissionAtWall);
         try {
             return await this.restoreRoster(generation);
         } catch (error) {
-            if (generation === this.generation) this.lock("manual");
+            if (generation === this.generation) this.lockLocally("manual");
             throw error;
         }
     }
@@ -491,17 +489,10 @@ export class PrivateWorkspace {
         return handles;
     }
 
-    /** Real user input only (keyboard, pointer, touch). Never call from refresh, polling or reconnect. */
-    noteActivity(): void {
-        this.locker.noteActivity();
-        this.maybePersistHighWater();
-    }
-
-    /** Earliest known end of the person's permission (e.g. coverage end). Shortens roster, handoff and the offline lock. */
+    /** Earliest known end of the person's permission (e.g. coverage end). Shortens roster and handoff lifetimes. */
     setPermissionDeadline(atWall: number | null): void {
         this.permissionAtWall = atWall;
         this.permission = atWall === null ? null : new Countdown(this.guard, atWall - this.guard.wall());
-        this.locker.setPermissionDeadline(atWall);
         this.enforce();
     }
 
@@ -510,7 +501,6 @@ export class PrivateWorkspace {
         if (this.disposed || this.state === "preparing") return;
         this.guard.observe();
         this.maybePersistHighWater();
-        this.locker.check();
         this.keyring?.prune();
         this.expireDue();
         this.scheduleExpiry();
@@ -789,7 +779,7 @@ export class PrivateWorkspace {
         this.scopeVersion++;
         this.signingOut = true;
         this.lock("sign-out");
-        this.locker.announceSignOut();
+        if (this.scope?.kind === "account") this.locker.announceSignOut();
         await this.preparePromise?.catch(() => undefined);
         this.releasePresence();
         this.permission = null;
@@ -1177,10 +1167,16 @@ export class PrivateWorkspace {
 
     /** Revoke in memory at once, then remove the bytes. Used for every purge of a known record. */
     private retire(items: Array<{ key: string; purpose: Purpose }>, reason: PurgeReason): Promise<void> {
-        for (const item of items) this.forgetKey(item.key);
-        if (reason === "expired" && items.some(i => i.purpose === "roster") && this.state === "unlocked") {
-            this.emit({ type: "roster-expired" });
+        const expiredWork = new Set<string>();
+        for (const item of items) {
+            if (reason === "expired" && item.purpose === "roster" && this.state === "unlocked") {
+                const id = this.handleByKey.get(item.key);
+                const handle = id && this.handles.get(id);
+                if (handle) expiredWork.add(handle.workId);
+            }
+            this.forgetKey(item.key);
         }
+        if (expiredWork.size) this.emit({ type: "roster-expired", workIds: [...expiredWork] });
         if (this.state === "unlocked" && reason === "expired" && items.some(i => i.purpose !== "pending_edits")) this.runClearHooks();
         return this.deleteFromStores(items.map((i) => ({ ...i, reason })));
     }

@@ -24,18 +24,7 @@ try {
  const id=(await sender.page.getByText('Handoff ID:',{exact:false}).locator('code').innerText()); const ref=(await sender.page.getByText('Reference:',{exact:false}).locator('code').innerText());
  const recipient=await signInViaUi(browser,instructor.email);
  await recipient.page.goto(`${VITE_URL}/device-exports`); const recipientPicker=recipient.page.getByRole('combobox',{name:'Current session'}); await recipientPicker.locator(`option[value="${session.id}"]`).waitFor({state:'attached'}); await recipientPicker.selectOption(session.id);
- const signIns = [];
- recipient.page.on('request', req => {
-     if (new URL(req.url()).pathname === '/api/auth/sign-in') signIns.push(req.method());
- });
- await recipient.page.getByRole('button',{name:'Lock workspace',exact:true}).click();
- const [access] = await Promise.all([
-     recipient.page.waitForResponse('**/api/account'),
-     recipient.page.getByRole('button',{name:'Unlock workspace',exact:true}).click(),
- ]);
- assert.equal(access.status(), 200);
- await recipient.page.getByRole('button',{name:'Lock workspace',exact:true}).waitFor();
- assert.deepEqual(signIns, [], 'workspace unlock must reuse the signed-in session');
+ assert.equal(await recipient.page.getByRole('button',{name:/lock workspace/i,includeHidden:true}).count(),0);
  await recipient.page.getByLabel('Handoff ID').fill(id); await recipient.page.getByLabel('Handoff reference').fill(ref);
  const approvalResponse = method => recipient.page.waitForResponse(response =>
      response.request().method() === method && new URL(response.url()).pathname === `/api/handoffs/${id}/tablet-approval`);

@@ -22,19 +22,19 @@ try {
     await ui.page.getByRole('heading', {name: 'Instructor Request Summary'}).waitFor();
     for (const viewport of [{width:1280,height:900}, {width:390,height:844}]) {
         await ui.page.setViewportSize(viewport);
+        assert.equal(await ui.page.getByRole('button', {name:/lock workspace/i, includeHidden:true}).count(), 0);
         assert.equal(await ui.page.getByRole('button', {name:'Help with this page', includeHidden:true}).count(), 0,
             `Page help button should be absent at ${viewport.width}px`);
     }
     await ui.page.setViewportSize({width:1280,height:900});
-    await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).waitFor();
     const inputs = ui.page.locator('input[type=file]');
     await inputs.nth(0).setInputFiles(file('First Name,Last Name,Instructor Requested,Day Of Week\nPRIVACYNAME,Test,Coach Alex,Saturday\n,,,Saturday'));
     await inputs.nth(1).setInputFiles(file('EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone\nSW101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2040-01-01 to 2040-03-31,Cedar Pool,"Test, PRIVACYNAME",555-0187\n,,,,,,,PRIVATEALERT'));
     await ui.page.getByRole('button', {name:'Build Summary'}).click();
     await ui.page.getByText(/Matched 1 request entr/).waitFor();
-    await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).click();
-    await ui.page.getByRole('button', {name:'Unlock workspace', exact:true}).waitFor();
-    assert.equal(await ui.page.getByText(/Matched 1 request entr/).count(), 0, 'lock must clear request analysis');
+    await ui.page.reload();
+    await ui.page.getByRole('heading', {name:'Instructor Request Summary'}).waitFor();
+    assert.equal(await ui.page.getByText(/Matched 1 request entr/).count(), 0, 'reload must clear request analysis');
     // Session Planning requires a selected session with a local roster.
     await ui.page.goto(`${VITE_URL}/`);
     await ui.page.getByRole('button', {name:'Upload CSV', exact:true}).waitFor();
@@ -85,10 +85,10 @@ try {
         for (const req of requests) assert.ok(!`${req.url} ${req.body}`.includes(secret), `private marker sent to ${new URL(req.url).pathname}: ${secret}`);
     }
     assert.ok(!requests.some(req => /analyzeCSV|session-planner\/analyze/.test(req.url)), 'legacy import endpoint called');
-    await ui.page.getByRole('button', {name:'Lock workspace', exact:true}).click();
-    await ui.page.locator('aside').getByRole('button', {name:'Unlock workspace', exact:true}).waitFor();
-    assert.equal(await ui.page.getByText('Swimmer 1', {exact:false}).count(), 0, 'lock must clear planner data');
-    assert.equal(await ui.page.getByText('private-marker.csv', {exact:true}).count(), 0, 'lock must clear selected files');
+    await ui.page.reload();
+    await ui.page.getByRole('heading', {name:'Session Planning'}).waitFor();
+    assert.equal(await ui.page.getByText('Swimmer 1', {exact:false}).count(), 0, 'reload must clear planner data');
+    assert.equal(await ui.page.getByText('private-marker.csv', {exact:true}).count(), 0, 'reload must clear selected files');
     await ui.page.goto(`${VITE_URL}/full-timer-tools`);
     await ui.page.getByRole('heading', {name:'Schematic Maker'}).waitFor();
     const schematicInput = ui.page.locator('label').filter({hasText:'Choose CSV File'}).locator('input[type=file]');
@@ -108,8 +108,14 @@ try {
     const maker = requests.findLast(req => new URL(req.url).pathname === '/api/schematic-maker');
     assert.ok(maker, 'schematic maker must send a request');
     for (const secret of secrets) assert.ok(!`${maker.url} ${maker.body}`.includes(secret), `schematic maker leaked ${secret}`);
+    const peer = await ui.context.newPage();
+    await peer.goto(`${VITE_URL}/`);
+    await peer.getByRole('button', {name:'Logout'}).waitFor();
     await ui.page.getByRole('button', {name:'Logout'}).click();
     await ui.page.waitForURL(`${VITE_URL}/sign-in`);
+    await peer.getByRole('navigation', {name:'Guest navigation'}).waitFor();
+    assert.equal(await peer.getByRole('button', {name:/lock workspace|logout/i}).count(), 0);
+    await peer.close();
     await ui.page.getByPlaceholder('Email', {exact:true}).fill(supervisor.email);
     await ui.page.getByPlaceholder('Password', {exact:true}).fill('Synthetic-test-only-42!');
     await Promise.all([ui.page.waitForURL(`${VITE_URL}/`), ui.page.getByRole('button', {name:'Sign in', exact:true}).click()]);

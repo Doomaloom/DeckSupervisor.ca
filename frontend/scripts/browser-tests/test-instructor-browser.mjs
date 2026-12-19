@@ -174,7 +174,7 @@ try {
         await page.screenshot({path:resolve(output,`${name}-print.png`),fullPage:true});
         await navLink(page, "Attendance");
         await openMenuIfMobile(page);
-        await page.getByRole("button", { name: "Lock workspace", exact: true }).waitFor();
+        assert.equal(await page.getByRole("button", { name: /lock workspace/i, includeHidden: true }).count(), 0);
         if (isMobile(page)) await page.getByRole("button", { name: "Close menu", exact: true }).click();
         await page.getByRole("heading", {name:"Attendance and results",exact:true}).waitFor();
         await openMenuIfMobile(page);

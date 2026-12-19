@@ -93,7 +93,7 @@ describe("navigation inventory per caller", () => {
         expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
         expect(screen.getByRole("heading", { name: "On deck" })).toBeVisible();
         expect(screen.getByRole("complementary")).toContainElement(screen.getByRole("button", { name: "Night swim" }));
-        expect(screen.getByRole("button", { name: "Lock workspace" })).toBeVisible();
+        expect(screen.queryByRole("button", { name: /lock workspace|unlock/i })).toBeNull();
         await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
         expect(document.querySelector("main")).toHaveAttribute("inert");
         await userEvent.click(screen.getByRole("link", { name: "Rosters" }));
@@ -172,6 +172,7 @@ describe("account block and the supervisor / instructor switch", () => {
         expect(screen.getByText("Part-time")).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Instructor View" })).toHaveAttribute("href", "/instructor");
         expect(screen.getByRole("button", { name: "Logout" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /lock workspace|unlock/i })).toBeNull();
         expect(screen.queryByRole("link", { name: "Sign In" })).toBeNull();
     });
     it("full-time: profile name and the Full-time label with the same instructor switch", () => {

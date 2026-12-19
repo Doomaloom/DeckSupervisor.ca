@@ -49,7 +49,7 @@ const browser=await launchBrowser();try{
  await ui.page.getByRole('link',{name:'Rosters',exact:true}).click();
  const repick=ui.page.getByRole('combobox',{name:'Current session'});await repick.locator(`option[value="${session.id}"]`).waitFor({state:'attached'});await repick.selectOption(session.id);
  // This is same-page navigation after password sign-in. The initial workspace is already verified.
- await ui.page.getByRole('button',{name:'Lock workspace',exact:true}).waitFor();
+ assert.equal(await ui.page.getByRole('button',{name:/lock workspace/i,includeHidden:true}).count(),0);
  assert.equal(await ui.page.getByLabel('Account password').count(),0,'fresh sign-in should only require one password');
  assert.equal(await ui.page.getByText('Synthetic C1 Swimmer',{exact:true}).count(),0,'sign-out must clear the old roster');
  const [fileAgain]=await Promise.all([ui.page.waitForEvent('filechooser'),ui.page.getByRole('button',{name:'Import Roster CSV',exact:true}).click()]);await fileAgain.setFiles({name:'c1-private.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});

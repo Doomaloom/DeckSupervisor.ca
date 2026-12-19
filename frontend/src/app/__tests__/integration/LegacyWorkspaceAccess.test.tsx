@@ -20,7 +20,7 @@ import { saveSessions, setCurrentSessionId } from "../../../lib/storage/sessionS
 afterEach(() => vi.unstubAllGlobals());
 
 it.each(["/instructor/attendance", "/results", "/device-exports"])(
-    "opens %s with a signed-in session and rechecks the account after locking",
+    "opens %s with a signed-in session alone",
     async path => {
         vi.stubGlobal("crypto", webcrypto);
         sessionStorage.clear();
@@ -53,17 +53,10 @@ it.each(["/instructor/attendance", "/results", "/device-exports"])(
                 </DayProvider>
             </PrivateWorkspaceProvider>
         </AuthProvider>, { bridge: true });
-        const locked = device ? /Unlock your private workspace/ : /Unlock the private workspace/;
         const title = device ? "Keep IDs for repeat exports" : "Attendance and results";
         expect(await screen.findByRole("heading", { name: title })).toBeVisible();
         expect(screen.queryByLabelText("Account password")).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Lock workspace" }));
-        expect(screen.queryByRole("heading", { name: title })).toBeNull();
-        expect(screen.getByText(locked)).toBeVisible();
-        const reads = fake.callsTo("GET /api/account").length;
-        fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
-        expect(await screen.findByRole("heading", { name: title })).toBeVisible();
-        expect(fake.callsTo("GET /api/account")).toHaveLength(reads + 1);
+        expect(screen.queryByRole("button", { name: /lock workspace/i })).toBeNull();
         expect(fake.callsTo("POST /api/auth/sign-in")).toHaveLength(0);
         view.unmount();
         await signOut();
@@ -71,7 +64,7 @@ it.each(["/instructor/attendance", "/results", "/device-exports"])(
 );
 
 it.each(["/", "/staff-notes", "/rosters", "/print", "/session-planning?popout=1", "/sign-in", "/account"])(
-    "clears private guest views while preserving public forms on lock at %s",
+    "keeps guest drafts available without a separate lock at %s",
     async path => {
         vi.stubGlobal("crypto", webcrypto);
         sessionStorage.clear();
@@ -104,20 +97,12 @@ it.each(["/", "/staff-notes", "/rosters", "/print", "/session-planning?popout=1"
         const draft = await screen.findByPlaceholderText(placeholder);
         fireEvent.change(draft, { target: { value: "Draft text" } });
         expect(draft).toHaveValue("Draft text");
-        act(() => workspace.lockNow());
-        if (path === "/sign-in" || path === "/account") {
-            expect(draft).toBeInTheDocument();
-            expect(draft).toHaveValue("Draft text");
-            return;
-        }
-        expect(draft).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
-        expect(await screen.findByPlaceholderText(placeholder)).toHaveValue("");
+        expect(screen.queryByRole("button", { name: /lock workspace/i })).toBeNull();
     },
 );
 
 it.each(["/print", "/rosters", "/requests", "/full-timer-tools", "/team", "/staff-notes", "/manage-sessions"])(
-    "unmounts a legacy staff view at %s on lock and starts fresh after unlocking",
+    "opens a legacy staff view at %s without separate lock controls",
     async path => {
         vi.stubGlobal("crypto", webcrypto);
         sessionStorage.clear();
@@ -145,11 +130,8 @@ it.each(["/print", "/rosters", "/requests", "/full-timer-tools", "/team", "/staf
         const input = await screen.findByLabelText("Private draft");
         act(() => setCurrentSessionId(account.sessionId));
         fireEvent.change(input, { target: { value: "Session note" } });
-        fireEvent.click(screen.getByRole("button", { name: "Lock workspace" }));
-        expect(input).not.toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: /upload (roster|csv)/i })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
-        expect(await screen.findByLabelText("Private draft")).toHaveValue("");
+        expect(screen.queryByRole("button", { name: /lock workspace/i })).toBeNull();
+        expect(input).toHaveValue("Session note");
         view.unmount();
         await signOut();
     },

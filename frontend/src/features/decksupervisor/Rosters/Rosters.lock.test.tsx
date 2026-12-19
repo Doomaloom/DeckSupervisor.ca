@@ -4,7 +4,7 @@ import RostersPage from "./Rosters.component";
 
 const mocks = vi.hoisted(() => ({ locked: false, useLogic: vi.fn() }));
 vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({
-    usePrivateWorkspace: () => ({ isLocked: mocks.locked, pendingEditsSummary: { count: 0 }, unlock: vi.fn() }),
+    usePrivateWorkspace: () => ({ isLocked: mocks.locked, pendingEditsSummary: { count: 0 } }),
 }));
 vi.mock("./Rosters.logic", () => ({ useRostersLogic: mocks.useLogic }));
 vi.mock("./RosterList/RosterList.component", () => ({ default: () => <div>Private swimmer</div> }));
@@ -31,7 +31,8 @@ describe("roster lock boundary", () => {
         expect(screen.queryByText("Private swimmer")).toBeNull();
         expect(screen.queryByText(/Private review name/)).toBeNull();
         expect(screen.queryByText("Private handoff")).toBeNull();
-        expect(screen.getByRole("button", { name: "Unlock Private Workspace" })).toBeInTheDocument();
+        expect(screen.getByText("Rosters are currently unavailable.")).toBeVisible();
+        expect(screen.queryByRole("button", { name: /unlock/i })).toBeNull();
         mocks.locked = false;
         mocks.useLogic.mockClear();
         rerender(<RostersPage />);

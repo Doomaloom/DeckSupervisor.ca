@@ -1,3 +1,4 @@
+import { handleRemoteSignOut } from "../../lib/auth/authClient";
 import { clearParticipantStorage } from "../../lib/storage/participantStorage";
 import React, {
     createContext,
@@ -10,7 +11,6 @@ import React, {
 } from "react";
 import {
     createPrivateWorkspace,
-    type Countdowns,
     type Environment,
     type KeyProvider,
     type KeyRequest,
@@ -96,6 +96,10 @@ const classSessions = new Map<string, string>();
 // Register only opaque IDs; key material remains in the workspace.
 export function registerWorkspaceClass(sessionId: string, classId: string): void {
     classSessions.set(classId, sessionId);
+}
+
+export function workspaceSessionForClass(classId: string) {
+    return classSessions.get(classId);
 }
 
 export function createWorkspaceKeyProvider(options?: {
@@ -199,7 +203,6 @@ export type PrivateWorkspaceContextValue = {
     isGuest: boolean;
     accountId: string | null;
     snapshot: WorkspaceSnapshot;
-    countdowns: Countdowns;
     storageFailureWarning: string | null;
     pendingEditsSummary: PendingEditsSummary;
     localTeamRoster: { teamId: string; sessionId: string; classes: ClassRoster[] } | null;
@@ -224,7 +227,6 @@ export type PrivateWorkspaceContextValue = {
         value: unknown;
     }) => Promise<RecordHandle>;
     discardRecord: (handle: RecordHandle) => Promise<void>;
-    noteActivity: () => void;
     onClear: (hook: () => void) => () => void;
 };
 
@@ -242,12 +244,6 @@ const EMPTY_SNAPSHOT: WorkspaceSnapshot = {
     storage: "memory",
     crossTab: false,
     warnings: [],
-};
-
-const EMPTY_COUNTDOWNS: Countdowns = {
-    idleMs: null,
-    offlineMs: null,
-    permissionMs: null,
 };
 
 const EMPTY_PENDING_SUMMARY: PendingEditsSummary = {
@@ -268,7 +264,6 @@ function createFallbackWorkspaceContext(): PrivateWorkspaceContextValue {
         isGuest: true,
         accountId: null,
         snapshot: EMPTY_SNAPSHOT,
-        countdowns: EMPTY_COUNTDOWNS,
         storageFailureWarning: null,
         pendingEditsSummary: EMPTY_PENDING_SUMMARY,
         localTeamRoster: null,
@@ -322,7 +317,6 @@ function createFallbackWorkspaceContext(): PrivateWorkspaceContextValue {
         discardRecord: async (handle) => {
             records.delete(handle.id);
         },
-        noteActivity: () => {},
         onClear: () => () => {},
     };
 }
@@ -401,7 +395,6 @@ export function PrivateWorkspaceProvider({
         const unsubscribeScope = onStorageScopeChanged(() => setLocalTeamRoster(null));
         return () => { unsubscribe(); unsubscribeScope(); };
     }, []);
-    const [countdowns, setCountdowns] = useState<Countdowns>(EMPTY_COUNTDOWNS);
     const [pendingEditsSummary, setPendingEditsSummary] =
         useState<PendingEditsSummary>(EMPTY_PENDING_SUMMARY);
 
@@ -440,7 +433,6 @@ export function PrivateWorkspaceProvider({
         const updateSnapshot = () => {
             if (!active) return;
             setSnapshot(ws.getSnapshot());
-            setCountdowns(ws.countdowns());
         };
 
         updateSnapshot();
@@ -448,11 +440,8 @@ export function PrivateWorkspaceProvider({
         let opening = scope.kind === "account" && (autoUnlock || !keyProviderProp);
         const unsubscribe = ws.subscribe((event: WorkspaceEvent) => {
             if (!active) return;
-            // Unmount views holding copies of roster data before asynchronous storage cleanup.
-            if (event.type === "roster-expired" && scope.kind === "account") {
-                ws.lock("roster-expired");
-                return;
-            }
+            if (event.type === "remote-signout") handleRemoteSignOut();
+            if (event.type === "locked" && event.reason === "remote") setUnlockError(true);
             if (!opening && (!pendingUnlock.current || ws.getState() !== "unlocked")) updateSnapshot();
             if (event.type === "locked" || event.type === "purged") {
                 setLocalTeamRoster(null);
@@ -467,10 +456,8 @@ export function PrivateWorkspaceProvider({
                 pendingUnlock.current = pending;
                 try {
                     await pending;
-                } catch (error) {
-                    if (active && !(error instanceof WorkspaceError && error.code === "locked")) {
-                        setUnlockError(true);
-                    }
+                } catch {
+                    if (active) setUnlockError(true);
                 } finally {
                     opening = false;
                     if (pendingUnlock.current === pending) pendingUnlock.current = null;
@@ -510,28 +497,10 @@ export function PrivateWorkspaceProvider({
         if (!ws || snapshot.state !== "unlocked") {
             return;
         }
-        const onInput = () => {
-            ws.noteActivity();
-            setCountdowns(ws.countdowns());
-        };
-        if (typeof window !== "undefined") {
-            window.addEventListener("keydown", onInput, { passive: true });
-            window.addEventListener("pointerdown", onInput, { passive: true });
-            window.addEventListener("touchstart", onInput, { passive: true });
-        }
-        const interval = setInterval(() => {
-            ws.enforce();
-            setCountdowns(ws.countdowns());
-            setSnapshot(ws.getSnapshot());
-        }, 1000);
-        return () => {
-            clearInterval(interval);
-            if (typeof window !== "undefined") {
-                window.removeEventListener("keydown", onInput);
-                window.removeEventListener("pointerdown", onInput);
-                window.removeEventListener("touchstart", onInput);
-            }
-        };
+        // Record expiry is scheduled independently. Keep the clock rollback
+        // safeguard current without tracking user input or re-rendering the app.
+        const interval = setInterval(() => ws.enforce(), 60_000);
+        return () => clearInterval(interval);
     }, [snapshot.state]);
 
     const unlock = useCallback(
@@ -550,7 +519,6 @@ export function PrivateWorkspaceProvider({
             });
             if (workspaceRef.current !== ws) throw new WorkspaceError("locked");
             setSnapshot(ws.getSnapshot());
-            setCountdowns(ws.countdowns());
             await syncPendingSummary(ws);
             return handles;
         },
@@ -562,7 +530,6 @@ export function PrivateWorkspaceProvider({
         if (!ws) return;
         ws.lock(reason);
         setSnapshot(ws.getSnapshot());
-        setCountdowns(ws.countdowns());
     }, []);
 
     const prepareSignOut = useCallback((): SignOutSummary => {
@@ -594,7 +561,6 @@ export function PrivateWorkspaceProvider({
         const revocation = revoke ? revokeRosterKeys() : undefined;
         const result = await cleanup;
         setSnapshot(ws.getSnapshot());
-        setCountdowns(ws.countdowns());
         await syncPendingSummary(ws);
         await revocation;
         return result;
@@ -618,7 +584,6 @@ export function PrivateWorkspaceProvider({
                 nextScope.kind === "account" ? nextScope.accountId : null,
             );
             setSnapshot(ws.getSnapshot());
-            setCountdowns(ws.countdowns());
             await syncPendingSummary(ws);
             return nextState;
         },
@@ -701,10 +666,6 @@ export function PrivateWorkspaceProvider({
         [syncPendingSummary],
     );
 
-    const noteActivity = useCallback(() => {
-        workspaceRef.current?.noteActivity();
-    }, []);
-
     const onClear = useCallback((hook: () => void) => {
         const ws = workspaceRef.current;
         if (!ws) return () => {};
@@ -728,11 +689,10 @@ export function PrivateWorkspaceProvider({
             workspace: workspaceRef.current,
             schemaEpoch: PRIVATE_WORKSPACE_SCHEMA_EPOCH,
             state: snapshot.state,
-            isLocked: snapshot.state === "locked" || snapshot.state === "preparing",
+            isLocked: snapshot.state !== "unlocked",
             isGuest: snapshot.scopeKind === "guest",
             accountId: snapshot.scopeKind === "account" ? activeAccountId : null,
             snapshot,
-            countdowns,
             storageFailureWarning,
             pendingEditsSummary,
             localTeamRoster,
@@ -750,19 +710,16 @@ export function PrivateWorkspaceProvider({
             listRosterHandles,
             putPendingEdit,
             discardRecord,
-            noteActivity,
             onClear,
         }),
         [
             activeAccountId,
             localTeamRoster,
             completeSignOut,
-            countdowns,
             discardRecord,
             listRosterHandles,
             loadRoster,
             lockNow,
-            noteActivity,
             onClear,
             peekRoster,
             pendingEditsSummary,
@@ -781,10 +738,17 @@ export function PrivateWorkspaceProvider({
     return (
         <PrivateWorkspaceContext.Provider value={value}>
             {children}
-            {unlockError && snapshot.state === "locked" && (
-                <p role="alert" className="fixed bottom-4 left-4 z-50 rounded-xl bg-white p-4 shadow-lg">
-                    Workspace still locked. Check your connection and try unlocking again.
+            {snapshot.state === "unavailable" && (
+                <p role="alert" className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-lg rounded border border-line bg-accent p-4 text-text shadow-lg">
+                    This browser can’t open private data. Use a current browser and a secure connection (HTTPS).
                 </p>
+            )}
+            {unlockError && snapshot.state === "locked" && (
+                <div role="alert" className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-lg items-center gap-3 rounded border border-line bg-accent p-4 text-text shadow-lg">
+                    Couldn’t load your private data. Check your connection and try again.
+                    <button type="button" className="min-h-11 rounded bg-primary px-4 font-medium text-onAction"
+                        onClick={() => void unlock().catch(() => {})}>Retry</button>
+                </div>
             )}
         </PrivateWorkspaceContext.Provider>
     );

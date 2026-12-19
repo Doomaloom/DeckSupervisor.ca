@@ -43,6 +43,6 @@ export function projectPrivateRoster(students: import('../../../shared/rosters/p
  }));
  const visible = {...registry,courses};
  const identities = resolvePrivateIdentities(students,visible);
- const warning = identities.length ? '' : locked ? 'Unlock the private workspace to view names.' : 'Import or receive this session’s roster to view names.';
+ const warning = identities.length ? '' : locked ? 'Participant names are currently unavailable.' : 'Import or receive this session’s roster to view names.';
  return {registry:visible,identities,warning};
 }

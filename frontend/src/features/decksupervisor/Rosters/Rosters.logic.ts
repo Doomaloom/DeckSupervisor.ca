@@ -559,7 +559,7 @@ export function useRostersLogic() {
         setFullTimeUploading(true);
         const epoch = scopeRef.current.epoch;
         try {
-            if (!scopeIsCurrent(epoch)) throw new Error("Unlock the workspace before importing.");
+            if (!scopeIsCurrent(epoch)) throw new Error("The session or account changed. Start the import again.");
             if (useNewSchema) {
                 const text = await file.text();
                 if (!scopeIsCurrent(epoch)) return;

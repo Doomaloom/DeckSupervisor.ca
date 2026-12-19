@@ -301,7 +301,7 @@ export default function HandoffPanel({
 
     const handlePrepareHandoff = async () => {
         if (workspace.isLocked) {
-            setError("Unlock your private workspace before preparing a handoff.");
+            setError("Handoffs are unavailable until the roster is ready.");
             return;
         }
         const targetId = recipientAccountId.trim();
@@ -387,7 +387,7 @@ export default function HandoffPanel({
 
     const handleClaimHandoff = async () => {
         if (workspace.isLocked) {
-            setError("Unlock your private workspace before claiming a handoff.");
+            setError("Handoffs are unavailable until the roster is ready.");
             return;
         }
         const ref = claimRef.trim();
@@ -479,7 +479,7 @@ export default function HandoffPanel({
                 </div>
                 {workspace.isLocked ? (
                     <span className="rounded-full border border-danger/40 bg-bg px-3 py-1 text-xs font-semibold text-danger">
-                        Workspace Locked
+                        {workspace.state === "preparing" ? "Loading roster…" : "Roster unavailable"}
                     </span>
                 ) : null}
             </div>

@@ -19,7 +19,6 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         location,
         dirty,
         setDirty,
-        legacyAccount,
         capabilities,
         workflowCapabilities,
         signOut,
@@ -206,18 +205,6 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                 </button>
                             </div>
                         )}
-                {(legacyAccount || capabilities) && (
-                    <button
-                        type="button"
-                        className={railButton}
-                        onClick={() => {
-                            if (workspace.isLocked) void workspace.unlock().catch(() => {});
-                            else workspace.lockNow("manual");
-                        }}
-                    >
-                        {workspace.isLocked ? "Unlock workspace" : "Lock workspace"}
-                    </button>
-                )}
                 <div className="mt-auto flex flex-col gap-3 max-md:flex-row">
                     {!capabilities && workflowCapabilities.supervisor && (
                         <Link

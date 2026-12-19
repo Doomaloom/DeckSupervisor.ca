@@ -1,7 +1,7 @@
 # Private workspace service
 
 Framework-free library that keeps customer names and other private working data encrypted at rest in the
-browser, locked when unattended, and gone when expired. It imports nothing from `features/`, `workflows/`,
+browser, and gone when expired. It imports nothing from `features/`, `workflows/`,
 `app/`, `lib/`, React or Redux. React uses it through [PrivateWorkspaceContext](../../app/providers/PrivateWorkspaceContext.tsx).
 
 Source tags: `PRIV` = `docs/architecture/privacy.md`, `DEC` = `docs/architecture/decisions.md`,
@@ -14,9 +14,9 @@ Source tags: `PRIV` = `docs/architecture/privacy.md`, `DEC` = `docs/architecture
 const ws = createPrivateWorkspace({ scope, schemaEpoch, keyProvider, env?, persistence?, tabId? });
 await ws.prepare();                 // MUST be awaited before rendering anything. state: preparing -> locked | unlocked | unavailable
 ws.getState(); ws.getSnapshot();    // codes, counts, booleans only; JSON.stringify(ws) === JSON.stringify(snapshot)
-ws.subscribe(listener);             // typed events: state, locked, warning, purged
+ws.subscribe(listener);             // typed events: state, locked, remote-signout, roster-expired, warning, purged
 await ws.unlock({ permissionEndsAtWall? });  // checks online access for the signed-in account
-ws.lock('manual'); ws.noteActivity();        // activity = real user input only
+ws.lock('manual');                // internal invalidation
 ws.setPermissionDeadline(atWall | null); ws.countdowns();
 // records are addressed by opaque handles; the API never returns a record to be stored
 await ws.putRoster(workId, value) -> RecordHandle
@@ -57,14 +57,13 @@ Citations are `file:line` in this tree. Test names are `file > name` under this 
 | Keys kept apart from ciphertext, never in any web storage, dropped on lock, sign-out, expiry | PRIV:58 (OWASP separation of keys and data) | `privacy` > "never reach storage", "are dropped on lock, expiry and sign-out"; `startup` > "accounts write nothing to localStorage..." |
 | Key release enforces expiry and identity (server side); client refuses a key past its expiry | PRIV:58, DB `workspace_keys` | `expiry` > "a key the server refuses to release...", `signout` > "the server refusing the pending-edit key" |
 | Roster limit 8 h from import or claim, never extended | PRIV:54, DEC D29 | `expiry` > "is readable 1 ms before 8:00:00 and gone...", "is not extended by reads, edits, unlock or refresh signals" |
-| Coverage window: offline at 12:26, coverage end 12:30, four minutes left | PRIV:54 | `locking` > "coverage ending 12:30 and going offline at 12:26 leaves four minutes, not fifteen"; `expiry` > "coverage window" (3 tests) |
+| Coverage window: offline at 12:26, coverage end 12:30, four minutes left | PRIV:54 | `locking` > "expires the roster at the permission deadline while offline"; `expiry` > "coverage window" (3 tests) |
 | Pending edits 24 h from the original edit; expiry never writes | PRIV:56, DEC D30 | `expiry` > "is present at 23:59:59.999 and gone at 24:00:00, and expiry never writes", "a retry with the same edit ID keeps one record and the original deadline" |
 | Handoff content 15 min; a claim at exactly 15:00 fails; one claim | PRIV:37, DEC D31 | `expiry` > "handoff limit (15 minutes)" (4 tests) |
 | Monotonic plus wall clock, the more conservative wins; rollback detected (persisted high-water mark, purge on reload); forward jump handled. A DESIGN CHOICE: the documents only require tests with a controlled clock (PRIV:72) and a recheck after sleep (PRIV:58) | design choice | `expiry` > "clock handling" (4 tests), `locking` sleep cases |
-| Lock after manual request, 10 min idle, 15 min offline, whichever first, both orders, exact boundaries | DEC D29, PRIV:49, AUTH:31 | `locking` > "lock timing" (all) |
-| Activity is real input only; background refresh never counts | PRIV:42, FE:138, AUTH:31 | `locking` > "background refresh never postpones the idle lock", "a background refresh in one tab does not keep the other..." |
-| Lock drops keys and revokes handles; nothing readable remains in the library, storage or exported state | PRIV:49, PRIV:42, F3 "Allowed data" | `privacy` > "no readable data after lock" (5 triggers, plus positive control) |
-| Cross-tab: activity in one tab counts, a lock locks all, two unattended tabs both lock; degrade by locking more | AUTH:31, PRIV:72 | `locking` > "two tabs" (10 tests) |
+| Idle and offline account and guest sessions remain open | Session lifetime | `locking`, `startup` |
+| Lock drops keys and revokes handles; nothing readable remains in the library, storage or exported state | PRIV:49, PRIV:42, F3 "Allowed data" | `privacy` > "no readable data after lock" (3 triggers, plus positive control) |
+| Account locks and sign-out propagate across tabs. Disposal and recovery failures stay local. | Cross-tab invalidation | `locking` > "two tabs" |
 | Account workspaces start locked until the online access check succeeds | PRIV:47, PRIV:49, DEC D29 | `startup` > "walks preparing -> locked -> unlocked -> locked", `locking` > "unlock requires being online", "unlock is refused when the access check fails" |
 | `prepare()` purges expired and foreign bytes before anything can render | PRIV:60 | `startup` > "nothing is readable... while prepare() is still pending", "purge on start" (8 tests) |
 | Recheck elapsed time after sleep, tab restore, visibility change | PRIV:58 | `expiry` > "sleep, restore and visibility" (4 tests) |
@@ -92,12 +91,11 @@ Citations are `file:line` in this tree. Test names are `file > name` under this 
 1. A `KeyProvider` over `workspace_keys` and the handoff key record (`create`, `release`, `assertAccess` to verify the current session and account access).
 2. `schemaEpoch` (the data version string) and the scope (`{kind:'account', accountId}` or `{kind:'guest'}`), re-supplied through
    `switchScope` on every real identity change (F3 generation rule), after `signOut()` resolved.
-3. Real-input signals only: call `noteActivity()` from keydown, pointerdown, touchstart, wheel handlers. Never from fetch, polling, token refresh or reconnect.
-4. Await `prepare()` before rendering any private view. On startup, the provider automatically calls `unlock()` for a signed-in account, including when a cookie restores the session. After a lock, one click repeats the online account access check without asking for a password. If access fails, private data stays locked.
-5. `setPermissionDeadline` from the access check (coverage end, loss of authority), and `unlock({ permissionEndsAtWall })` after resume.
-6. `onClear` hooks for print previews and object URLs it owns; subscribe to events to show warnings (`storage-unavailable`, `clock-rollback`, `cross-tab-unavailable`).
-7. Keep only handles and `getSnapshot()` in Redux. Never copy the result of `peek`/`load` into shared state.
-8. Purge legacy browser copies outside this library (`cob:*` session keys, `rec-tablet-export:*` in `localStorage`): this library never reads or deletes them.
+3. Await `prepare()` before rendering any private view. The provider calls `unlock()` for a signed-in account, including when a cookie restores the session. If access fails, private data stays locked.
+4. `setPermissionDeadline` from the access check (coverage end, loss of authority), and `unlock({ permissionEndsAtWall })` after resume.
+5. `onClear` hooks for print previews and object URLs it owns; subscribe to events to show warnings (`storage-unavailable`, `clock-rollback`, `cross-tab-unavailable`).
+6. Keep only handles and `getSnapshot()` in Redux. Never copy the result of `peek`/`load` into shared state.
+7. Purge legacy browser copies outside this library (`cob:*` session keys, `rec-tablet-export:*` in `localStorage`): this library never reads or deletes them.
 
 ## Points the documents leave undefined, and the conservative choice made
 
@@ -106,13 +104,13 @@ Citations are `file:line` in this tree. Test names are `file > name` under this 
 - Another account's roster or handoff bytes are purged at startup only when abandoned (see the Web Locks bullet); its pending edits are kept (isolated, unreadable, invisible) until their own 24 h,
   because purging them would defeat D30 recovery after an account switch.
 - A guest start opens IndexedDB read-and-purge only (it can create an empty database) so a shared computer does not keep an abandoned roster. It writes no record and no meta row.
-- "15 minutes offline" is continuous: reconnecting restarts the count; reconnecting is not activity. A known permission end caps the offline window and
-  also ends roster and handoff records, not pending edits (D30 keeps them up to 24 h; the server re-checks on replay).
-- An exact tie between idle and offline reports "idle". The idle lock also applies to guests.
-- A lock or sign-out message from any tab locks this tab whatever its scope. Activity counts only for the same scope. Activity broadcasts are leading-edge
-  throttled to one per second, so receivers may count activity up to one second older than it was (locks earlier, never later).
+- Inactivity and loss of connectivity leave account and guest sessions open. A known permission deadline ends roster and handoff access even offline.
+  Pending edits retain their own expiry and the server checks access on replay.
+- Account tabs clear private data in memory when another account tab locks or signs out. Guest workspaces keep their data.
+- Peer sign-out emits `remote-signout` even during preparation or verification and in guest mode so the provider can cancel pending authentication.
+- `roster-expired` lists the distinct opaque `workIds` of active handles revoked by expiry. Expired records without active handles produce no such event.
 - Wall clock: high-water mark persisted in the database plus the newest record timestamp as a second witness; a start with the clock behind either purges
-  everything (rollback), a forward jump ages records at once and also trips the idle lock. Tolerance 5 s.
+  everything (rollback), a forward jump ages records at once. Tolerance 5 s.
 - Handoff expiry at claim time is measured on the recipient's wall clock against the sealed expiry; the server clock is authoritative. A received roster lasts 8 h from the claim.
 - A failed deletion at sign-out leaves ciphertext, so a marker makes the next start purge every roster and handoff record.
 - Rolling a record back to an older ciphertext revision is not detected (needs a server-held counter); expiry still bounds it.
@@ -130,7 +128,7 @@ Citations are `file:line` in this tree. Test names are `file > name` under this 
 - Identifiers (work, edit, handoff, account): this is a FORMAT CHECK ONLY. Callers must generate identifiers randomly; a name-like string of exactly 22, 32 or 43 allowed characters (for example `AveryAdamsAveryAdamsAv`, 22 characters) passes. Allowed: a UUID, or hex / base64url of exactly 128, 192 or 256 bits. That is a FORMAT check: it refuses names,
   addresses and short text, but it cannot prove an identifier is random. Callers must generate them randomly.
 - The coverage / permission cap survives a lock; `signOut` and `switchScope` clear it.
-- The persisted wall-clock mark is refreshed at most once a minute from `noteActivity` and from every deadline check.
+- Deadline checks refresh the persisted wall-clock mark at most once a minute.
 - The in-memory "seen IV" set only guards against a broken random source within one page; it is bounded (4096, oldest first).
 - Hashing the account ID in storage keys was NOT done: the account ID is a UUID, not a name, and an unkeyed hash of a UUID protects against nobody who can
   already read the server or the session; it would add async plumbing to every key, AAD and sweep comparison. The account ID, work ID, edit ID, revision,
@@ -144,8 +142,7 @@ Lifecycle `resume` event; Safari, Firefox and mobile behaviour of Web Locks and 
 
 ## Accepted inherent limits
 
-- BroadcastChannel is unauthenticated. A forged `lock` or `signout` message only locks more. A forged same-scope `activity` message can postpone the
-  idle lock; that is the same trust as any same-origin script, which could already read unlocked data.
+- BroadcastChannel is unauthenticated. A forged `lock` or `signout` message can interrupt a session.
 - A wall-clock rollback with no persisted witness (a cleared database, or a rollback longer than the mark's age plus tolerance) is undetectable here; the
   strong limit is the server refusing to release a key past its expiry.
 - Rolling a record back to an older, valid ciphertext revision cannot be detected without a server-held counter. Expiry still bounds it.

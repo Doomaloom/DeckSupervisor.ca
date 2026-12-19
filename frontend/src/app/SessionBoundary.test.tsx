@@ -11,6 +11,7 @@ import { NavigationSessionContext, useNavigationSessionState } from "./layout/us
 
 const mocks = vi.hoisted(() => ({
     mine: vi.fn(), auth: vi.fn(), instructor: vi.fn(), upload: vi.fn(),
+    workspace: { subscribe: vi.fn() }, sessionForClass: vi.fn(),
     handles: vi.fn(), read: vi.fn(), classes: vi.fn(), current: vi.fn(), claim: vi.fn(),
 }));
 vi.mock("./providers/AuthContext", () => ({ useAuth: mocks.auth }));
@@ -21,8 +22,8 @@ vi.mock("../features/decksupervisor/Rosters/HandoffPanel", () => ({ default: (pr
     return <button onClick={props.onClaimedRoster}>Claim Handoff</button>;
 } }));
 vi.mock("./csv-import/CsvImportFlowContext", () => ({ useCsvImportFlow: () => ({ requestCsvFile: mocks.upload }) }));
-vi.mock("./providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => ({
-    accountId: "a", isLocked: false, state: "unlocked", listRosterHandles: mocks.handles, loadRoster: mocks.read,
+vi.mock("./providers/PrivateWorkspaceContext", () => ({ workspaceSessionForClass: mocks.sessionForClass, usePrivateWorkspace: () => ({
+    accountId: "a", workspace: mocks.workspace, isLocked: false, state: "unlocked", listRosterHandles: mocks.handles, loadRoster: mocks.read,
 }) }));
 
 function Page({ path }: { path: string }) {
@@ -69,6 +70,32 @@ it.each(["/device-exports", "/instructor/my-classes?session=teach"])("requires t
     mocks.read.mockResolvedValue({ sessionId: "teach", students: [] });
     act(() => request.onImported());
     await screen.findByLabelText("Editor");
+});
+
+it.each(["own", "assigned-class"])("keeps unrelated drafts and rechecks the roster when %s expires", async workId => {
+    mocks.read.mockResolvedValue({ sessionId: "own", students: [], loadedClassIds: ["assigned-class"] });
+    render(<Page path="/session-planning" />);
+    const editor = await screen.findByLabelText("Editor");
+    fireEvent.change(editor, { target: { value: "Draft" } });
+    const notify = mocks.workspace.subscribe.mock.lastCall![0];
+    act(() => notify({ type: "roster-expired", workIds: ["other"] }));
+    expect(screen.getByLabelText("Editor")).toHaveValue("Draft");
+    mocks.handles.mockResolvedValue([]);
+    act(() => notify({ type: "roster-expired", workIds: [workId] }));
+    expect(editor).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Upload CSV" })).toBeVisible();
+});
+
+it("drops an expired class claimed after opening Rosters and retains the original session roster", async () => {
+    render(<Page path="/rosters" />);
+    const editor = await screen.findByLabelText("Editor");
+    mocks.sessionForClass.mockImplementationOnce(id => id === "new-class" ? "own" : undefined);
+    const notify = mocks.workspace.subscribe.mock.lastCall![0];
+    act(() => notify({ type: "roster-expired", workIds: ["new-class"] }));
+    expect(editor).not.toBeInTheDocument();
+    await screen.findByLabelText("Editor");
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Upload CSV" })).toBeNull();
 });
 
 it("keeps the editor through a write but drops it on an account change", async () => {

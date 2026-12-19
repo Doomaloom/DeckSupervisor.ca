@@ -47,7 +47,7 @@ export function SupervisorResults(){
 type ResultsViewProps = {session:SessionRecord;supervisor?:boolean;ownClassIds?:string[];newMode?:boolean;onUploadCsv?:(done:()=>void)=>void};
 export function ResultsView(props:ResultsViewProps){
  const workspace=usePrivateWorkspace();
- if(workspace.isLocked)return <Notice>Unlock the private workspace to view attendance and results.</Notice>;
+ if(workspace.isLocked)return <Notice>{workspace.state==="preparing"?"Loading attendance and results…":"Attendance and results are currently unavailable."}</Notice>;
  return <ResultsContent key={getScopedKey(`results:${props.session.id}:${!!props.newMode}`)} {...props}/>;
 }
 function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMode=false}:ResultsViewProps){

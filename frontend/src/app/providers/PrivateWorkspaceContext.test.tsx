@@ -4,7 +4,7 @@ import { webcrypto } from "node:crypto";
 import type React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchAccountData, workspaceKeysApi } from "../../lib/serverApi";
-import { bootstrapAuthSession, signInWithPassword, signOut } from "../../lib/auth/authClient";
+import { getCurrentSession, bootstrapAuthSession, signInWithPassword, signOut } from "../../lib/auth/authClient";
 import { FakeBroadcastHub, FakePage } from "../../platform/private-workspace/testing/fakeBrowser";
 import { MemoryKeyProvider } from "../../platform/private-workspace";
 import { ControlledClock } from "../../platform/private-workspace/testing/controlledClock";
@@ -98,7 +98,51 @@ describe("PrivateWorkspaceContext", () => {
         expect(verify).toHaveBeenCalledTimes(2);
     });
 
-    it("opens on sign-in and reload and verifies the same account after manual and idle locks", async () => {
+    it("clears local authentication when another tab signs out during access verification", async () => {
+        const hub = new FakeBroadcastHub();
+        const email = "staff@example.invalid";
+        const fetchMock = vi.fn().mockImplementation(async () => Response.json({ session: { user: { id: ACCOUNT_A, email } } }));
+        vi.stubGlobal("fetch", fetchMock);
+        await signInWithPassword(email, "password");
+        let finish!: () => void;
+        const verify = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+        const view = renderHook(() => usePrivateWorkspace(), {
+            wrapper: ({ children }: { children: React.ReactNode }) => (
+                <PrivateWorkspaceProvider accountId={ACCOUNT_A} isGuest={false} onVerifyAccess={verify}
+                    persistence="memory" env={{ clock, crypto: webcrypto as unknown as Crypto, createChannel: hub.factory(), locks: null }}>
+                    {children}
+                </PrivateWorkspaceProvider>
+            ),
+        });
+        await waitFor(() => expect(verify).toHaveBeenCalled());
+        const peer = hub.factory()("cob-private-workspace");
+        await act(async () => {
+            peer.postMessage({ v: 1, kind: "signout", tab: "other", scope: null });
+            await Promise.resolve();
+            finish();
+        });
+        expect(getCurrentSession()).toBeNull();
+        expect(view.result.current.isLocked).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(hub.sent).toHaveLength(1);
+        peer.close();
+        view.unmount();
+    });
+
+    it("explains unavailable browser storage instead of waiting indefinitely", async () => {
+        const { result } = renderHook(() => usePrivateWorkspace(), {
+            wrapper: ({ children }: { children: React.ReactNode }) => (
+                <PrivateWorkspaceProvider isGuest={true} env={{ clock, crypto: null }}>
+                    {children}
+                </PrivateWorkspaceProvider>
+            ),
+        });
+        await waitFor(() => expect(result.current.state).toBe("unavailable"));
+        expect(result.current.isLocked).toBe(true);
+        expect(screen.getByRole("alert")).toHaveTextContent(/secure connection/);
+    });
+
+    it("verifies the account on sign-in and reload, stays open while idle and discards only expired data", async () => {
         const email = "staff@example.invalid";
         const page = new FakePage();
         const session = { user: { id: ACCOUNT_A, email } };
@@ -134,10 +178,11 @@ describe("PrivateWorkspaceContext", () => {
         expect(first.result.current.isLocked).toBe(true);
         await act(async () => { await first.result.current.unlock(); });
         expect(workspaceKeysApi.release).toHaveBeenCalledTimes(1);
-        await act(async () => { await clock.advance(600_000); });
-        expect(first.result.current.isLocked).toBe(true);
-        await act(async () => { await first.result.current.unlock(); });
-        expect(workspaceKeysApi.release).toHaveBeenCalledTimes(2);
+        page.goOffline();
+        await act(async () => { await clock.advance(20 * 60_000); });
+        expect(first.result.current.isLocked).toBe(false);
+        expect(workspaceKeysApi.release).toHaveBeenCalledTimes(1);
+        page.goOnline();
         first.unmount();
         await bootstrapAuthSession();
         vi.mocked(workspaceKeysApi.release).mockResolvedValueOnce({
@@ -147,14 +192,14 @@ describe("PrivateWorkspaceContext", () => {
         await waitFor(() => expect(reload.result.current.state).toBe("unlocked"));
         expect(screen.queryByLabelText("Account password")).toBeNull();
         expect(auth).toHaveBeenCalledTimes(2);
-        expect(fetchAccountData).toHaveBeenCalledTimes(5);
+        expect(fetchAccountData).toHaveBeenCalledTimes(4);
         const [handle] = await reload.result.current.listRosterHandles();
         expect(reload.result.current.peekRoster(handle)).toBe(SECRET_NAME);
         act(() => reload.result.current.setLocalTeamRoster({ teamId: "team", sessionId: WORK_SESSION, classes: [] }));
         page.goOffline();
         await act(async () => { await clock.advance(4 * 60_000); });
         expect(reload.result.current.localTeamRoster).toBeNull();
-        expect(reload.result.current.isLocked).toBe(true);
+        expect(reload.result.current.isLocked).toBe(false);
         expect(() => reload.result.current.peekRoster(handle)).toThrow();
         reload.unmount();
         await signOut();
@@ -229,6 +274,8 @@ describe("PrivateWorkspaceContext", () => {
         expect(result.current.peekRoster(handle)).toEqual({ students: [SECRET_NAME] });
         expect(idb.rows()).toHaveLength(0);
         expect(window.localStorage.length).toBe(0);
+        await act(async () => { await clock.advance(20 * 60_000); });
+        expect(result.current.peekRoster(handle)).toEqual({ students: [SECRET_NAME] });
 
         const key = "cob:guest:studentsBySession";
         setStoredItem(key, SECRET_NAME);

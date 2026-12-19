@@ -202,7 +202,7 @@ const hoCancel = await api(supervisor, "/api/handoffs", {
 await api(supervisor, `/api/handoffs/${hoCancel.handoff_id}/cancel`, { method: "POST", body: {} }, 204);
 await api(instructor, "/api/handoffs/claim", { method: "POST", body: { ref: hoCancel.ref } }, 403);
 
-// 7. Browser UI verification: PrivateWorkspace Lock/Sign-out + /requests gate + zero /api/analyzeCSV.
+// 7. Browser UI verification: PrivateWorkspace sign-out + /requests gate + zero /api/analyzeCSV.
 const browser = await launchBrowser();
 try {
     const progUi = await signInViaUi(browser, programmer.email);
@@ -264,14 +264,14 @@ try {
             assert.ok(!`${req.url} ${req.body}`.includes(secret), `private roster data sent to ${new URL(req.url).pathname}`);
         }
     }
-    await supvUi.page.getByRole("button", { name: "Lock workspace", exact: true }).click();
-    await supvUi.page.getByRole("button", { name: "Unlock workspace", exact: true }).waitFor();
-    assert.equal(await supvUi.page.getByText(rosterName, { exact: true }).count(), 0);
+    assert.equal(await supvUi.page.getByRole("button", { name: /lock workspace/i, includeHidden: true }).count(), 0);
     const [revokeRes] = await Promise.all([
         supvUi.page.waitForResponse((res) => new URL(res.url()).pathname === "/api/workspace-keys/revoke"),
         supvUi.page.getByRole("button", { name: "Logout" }).click(),
     ]);
     assert.equal(revokeRes.status(), 200);
+    await supvUi.page.waitForURL(`${VITE_URL}/sign-in`);
+    assert.equal(await supvUi.page.getByText(rosterName, { exact: true }).count(), 0);
     supvUi.assertClean();
     await supvUi.context.close();
 } finally {

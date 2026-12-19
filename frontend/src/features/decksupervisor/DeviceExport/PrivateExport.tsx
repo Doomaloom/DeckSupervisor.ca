@@ -48,7 +48,7 @@ export function PrivateExport({ sessionId }: { sessionId: string }) {
     const previewError = built.error || planError;
     const instructors = [...new Map(classes.map(c => [c.instructorId, c.instructor])).entries()];
     return <main className="mx-auto min-w-0 max-w-5xl space-y-4 p-3 sm:p-6 [overflow-wrap:anywhere]"><h2 className="text-2xl font-semibold">Device Exports</h2>
-        {workspace.isLocked ? <p>Unlock your private workspace to review a package.</p> : <>
+        {workspace.isLocked ? <p>{workspace.state === "preparing" ? "Loading roster…" : "The roster is currently unavailable."}</p> : <>
         {error && <p role="alert">{error}</p>}
         {!registry && <p>Register the current roster in Results before preparing a package.</p>}
         <label>Instructor <select className="block min-h-11 w-full rounded-lg border border-control bg-accent px-3 sm:max-w-md" value={instructor} onChange={event => setInstructor(event.target.value)}><option value="">Choose an instructor</option>{instructors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>

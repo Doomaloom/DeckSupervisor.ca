@@ -341,14 +341,15 @@ describe("guest mode", () => {
         await expect(g.workspace.listPendingEdits()).rejects.toMatchObject({ code: "guest-not-allowed" });
     });
 
-    it("a guest locks after 10 idle minutes and clears its data", async () => {
+    it("a guest keeps its roster while idle and offline", async () => {
         const b = new FakeBrowser();
         const g = b.tab({ scope: { kind: "guest" } });
         await g.workspace.prepare();
         const h = await g.workspace.putRoster(WORK_1, sampleRoster());
-        await b.clock.advance(10 * 60_000);
-        expect(g.workspace.getState()).toBe("locked");
-        expect(() => g.workspace.peek(h)).toThrowError(expect.objectContaining({ code: "locked" }));
+        g.page.goOffline();
+        await b.clock.advance(30 * 60_000);
+        expect(g.workspace.getState()).toBe("unlocked");
+        expect(g.workspace.peek(h)).toEqual(sampleRoster());
     });
 
     it("accounts write nothing to localStorage, sessionStorage or cookies either", async () => {

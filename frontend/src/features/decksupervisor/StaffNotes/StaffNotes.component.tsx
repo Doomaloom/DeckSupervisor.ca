@@ -84,7 +84,7 @@ function LegacyStaffNotesPage() {
         >
             <header>
                 <h2 className="text-2xl font-semibold text-secondary">Notes</h2>
-                {isGuest && <p>Guest notes and reports are temporary. Export reports before you reload, lock the workspace or sign in.</p>}
+                {isGuest && <p>Guest notes and reports are temporary. Export reports before you reload or sign in.</p>}
             </header>
 
             {!isSessionReady

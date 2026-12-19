@@ -41,6 +41,7 @@ it("offers six instructor destinations and an authorized return above logout", (
         ]
     ) expect(screen.getByRole("link", { name: label })).toBeVisible();
     expect(screen.getByRole("button", { name: "Logout" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /lock workspace|unlock/i })).toBeNull();
 });
 it("denies workflows when the account lacks capability", () => {
     auth.workflowCapabilities = { instructor: false, supervisor: false };

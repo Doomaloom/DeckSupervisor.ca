@@ -592,13 +592,13 @@ describe("private CSV imports", () => {
         expect(mocks.create).not.toHaveBeenCalled();
     });
 
-    it("checks unlock before creating a session", async () => {
+    it("checks account access before creating a session", async () => {
         mocks.match.mockResolvedValue({ sessions: [] });
         mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
         mocks.workspace.unlock.mockRejectedValueOnce(new Error("locked"));
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
-        expect(await screen.findByText(/unlock the private workspace/i)).toBeInTheDocument();
+        expect(await screen.findByText(/couldn’t verify your account/i)).toBeInTheDocument();
         expect(mocks.create).not.toHaveBeenCalled();
         expect(mocks.register).not.toHaveBeenCalled();
     });

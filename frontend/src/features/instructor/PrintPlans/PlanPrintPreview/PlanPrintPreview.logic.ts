@@ -48,7 +48,7 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
 
         async function loadPreview() {
             try {
-                if (newSchema && (marking || interleaved) && workspace.isLocked) throw new Error("Unlock your private workspace to print marking sheets.");
+                if (newSchema && (marking || interleaved) && workspace.isLocked) throw new Error("Marking sheets are unavailable until the roster is ready.");
                 const results = await Promise.all(courses.map(async (course) => ({
                     course,
                     plan: (await fetchLessonPlan(session.id, course.id, week)).plan,

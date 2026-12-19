@@ -22,7 +22,7 @@ function PrivateWorkspaceStatusBanner({
             <div className="flex flex-col gap-1 text-sm">
                 {workspace.isLocked ? (
                     <p className="font-semibold">
-                        Private workspace is locked. Unlock to view or import participant names.
+                        {workspace.state === "preparing" ? "Loading rosters…" : "Rosters are currently unavailable."}
                     </p>
                 ) : null}
                 {workspace.storageFailureWarning ? (
@@ -35,15 +35,6 @@ function PrivateWorkspaceStatusBanner({
                     </p>
                 ) : null}
             </div>
-            {workspace.isLocked ? (
-                <button
-                    type="button"
-                    className="rounded-xl bg-secondary px-4 py-2 text-sm font-semibold text-accent"
-                    onClick={() => void workspace.unlock().catch(() => {})}
-                >
-                    Unlock Private Workspace
-                </button>
-            ) : null}
         </div>
     );
 }
@@ -120,10 +111,10 @@ function RostersPage() {
             </div>
         );
     }
-    return <UnlockedRostersPage />;
+    return <RosterContent />;
 }
 
-function UnlockedRostersPage() {
+function RosterContent() {
     const viewModel = useRostersLogic();
     const mobile = useMobileRosters();
     const [toolsOpen, setToolsOpen] = useState(false);

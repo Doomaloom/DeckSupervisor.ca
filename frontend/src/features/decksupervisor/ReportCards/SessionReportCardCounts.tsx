@@ -64,7 +64,7 @@ export function SessionReportCardCounts() {
                 setNames(Object.fromEntries(detail.instructors.map(i => [i.id, i.display_name])));
                 setSnapshot(saved);
                 if (!roster || !handles.some(h => h.workId === id)) {
-                    throw new Error(workspace.isLocked ? 'Unlock the private workspace to calculate counts.' : 'Load this session’s roster to calculate counts.');
+                    throw new Error(workspace.isLocked ? 'Counts are unavailable until the roster is ready.' : 'Load this session’s roster to calculate counts.');
                 }
                 const counts = deriveCounts(roster.students, schematic.data.assignments);
                 const allowed = new Set(detail.instructors.filter(i => i.active).map(i => i.id));

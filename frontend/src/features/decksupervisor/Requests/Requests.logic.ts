@@ -289,7 +289,7 @@ export function useRequestsLogic() {
             return;
         }
         if (useNewSchema && workspace.isLocked) {
-            setError("Unlock workspace before importing.");
+            setError("Import is unavailable until participant data is ready.");
             return;
         }
 
@@ -322,7 +322,7 @@ export function useRequestsLogic() {
             return;
         }
         if (useNewSchema && workspace.isLocked) {
-            setError("Unlock workspace before importing.");
+            setError("Import is unavailable until participant data is ready.");
             return;
         }
 

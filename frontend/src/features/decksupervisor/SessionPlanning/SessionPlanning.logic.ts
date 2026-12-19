@@ -186,7 +186,7 @@ export function useSessionPlanningLogic() {
         mergeWithCurrent: boolean,
     ) => {
         const generation = importGeneration.current;
-        if (!legacy && workspace.isLocked) { setError("Unlock workspace before importing."); return; }
+        if (!legacy && workspace.isLocked) { setError("Import is unavailable until participant data is ready."); return; }
         try {
             setStatusMessage("Analyzing activity summary and roster...");
             const response = isV2

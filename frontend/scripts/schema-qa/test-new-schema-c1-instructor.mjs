@@ -85,9 +85,8 @@ try {
  const afterLost=await api(instructor, `/api/sessions/${session.id}/results?classId=${first.id}`);
  const saved=afterLost.records.find(r=>r.kind==='attendance'&&!r.deleted);assert.equal(saved.payload.status,'absent');
  await ui.page.unroute(`**/api/sessions/${session.id}/results`);
- await ui.page.getByRole('button',{name:'Lock workspace',exact:true}).click();
- assert.equal(await ui.page.getByText('Synthetic Instructor Swimmer',{exact:true}).count(),0);
- await ui.page.getByRole('button',{name:'Unlock workspace',exact:true}).click();
+ assert.equal(await ui.page.getByRole('button',{name:/lock workspace/i,includeHidden:true}).count(),0);
+ await ui.page.reload();
  await ui.page.getByRole('button',{name:'Review pending edit'}).waitFor();
  let warning='';ui.page.once('dialog',d=>{warning=d.message();});
  await ui.page.getByRole('button',{name:'Logout',exact:true}).click();assert.match(warning,/Pending edits remain encrypted/);

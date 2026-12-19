@@ -124,6 +124,22 @@ async function requestAuth(
 // writes before posting logout and reject new writes while logout is in progress.
 const pendingWrites = new Set<Promise<AuthResponse>>();
 let logout: Promise<void> | null = null;
+let remoteSignOutVersion = 0;
+
+// The initiating tab owns the server request and the shared roster purge.
+// Ignore late cookie checks here, including a check started during bootstrap.
+export function handleRemoteSignOut() {
+    remoteSignOutVersion++;
+    if (logout) return;
+    if (currentSession) {
+        try {
+            sessionStorage.removeItem(`instructor-session:${currentSession.user.id}`);
+        } catch {
+            // Private browsing can disable session storage.
+        }
+    }
+    setSession(null);
+}
 
 async function writeSession(path: string, init: RequestInit) {
     if (logout) throw new Error("Sign-out in progress");
@@ -137,14 +153,15 @@ async function writeSession(path: string, init: RequestInit) {
 }
 
 async function refreshFromCookie(background: boolean): Promise<BrowserSession | null> {
+    const version = remoteSignOutVersion;
     try {
         const data = await writeSession("/api/auth/session", { method: "GET" });
-        if (logout) return null;
+        if (logout || version !== remoteSignOutVersion) return null;
         const next = data.session ?? null;
         setSession(next);
         return next;
     } catch (error) {
-        if (logout) return null;
+        if (logout || version !== remoteSignOutVersion) return null;
         if (error instanceof AuthError && error.status === 401) {
             setSession(null);
             return null;
@@ -182,23 +199,25 @@ export async function refreshSession(background = false): Promise<BrowserSession
 }
 
 export async function signInWithPassword(email: string, password: string) {
+    const version = remoteSignOutVersion;
     const data = await writeSession("/api/auth/sign-in", {
         method: "POST",
         body: JSON.stringify({ email, password }),
     });
-    if (logout) return null;
+    if (logout || version !== remoteSignOutVersion) return null;
     const next = data.session ?? null;
     setSession(next);
     return next;
 }
 
 export async function signUpWithPassword(email: string, password: string) {
+    const version = remoteSignOutVersion;
     const data = await writeSession("/api/auth/sign-up", {
         method: "POST",
         body: JSON.stringify({ email, password }),
     });
     const next = data.session ?? null;
-    if (logout) throw new Error("Sign-out in progress");
+    if (logout || version !== remoteSignOutVersion) throw new Error("Sign-out in progress");
     if (next) {
         setSession(next);
     }

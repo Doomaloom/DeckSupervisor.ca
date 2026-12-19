@@ -6,10 +6,8 @@ export type { ChannelFactory, ChannelLike, CryptoLike, Environment, PageEventKin
 export { browserEnvironment } from "./env";
 export {
     HOUR,
-    IDLE_LOCK_MS,
     LIMITS,
     MINUTE,
-    OFFLINE_LOCK_MS,
     type Countdowns,
     type LockReason,
     type PendingEditInfo,

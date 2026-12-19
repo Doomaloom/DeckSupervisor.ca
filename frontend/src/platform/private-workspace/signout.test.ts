@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type MemoryKeyProvider, type KeyProvider, type KeyRequest, type ReleasedKey } from "./keys";
-import { ACCOUNT_A, ACCOUNT_B, FakeBrowser, WORK_1, WORK_2, advanceActive, expectNoMarkers, nodeCrypto, sampleRoster } from "./testing/harness";
+import { ACCOUNT_A, ACCOUNT_B, FakeBrowser, WORK_1, WORK_2, expectNoMarkers, nodeCrypto, sampleRoster } from "./testing/harness";
 import { HOUR, MINUTE } from "./types";
 import type { WorkspaceEvent } from "./types";
 
@@ -193,7 +193,7 @@ describe("returning after sign-out", () => {
         await t.workspace.switchScope(acct(ACCOUNT_A));
         await t.workspace.unlock();
         expect(await t.workspace.listPendingEdits()).toHaveLength(2);
-        await advanceActive(b, [t], 1);
+        await b.clock.advance(1);
         await t.workspace.settled();
         expect(await t.workspace.listPendingEdits()).toEqual([]);
         expect(b.idb.rows()).toHaveLength(0);

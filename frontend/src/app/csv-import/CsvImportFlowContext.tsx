@@ -563,7 +563,7 @@ export function CsvImportFlowProvider(
                 if (!matchedSession && (!canCreate || target)) throw new Error("This upload cannot create a session. Check your account and start a new upload from Home.");
                 if (privateWorkspace.isLocked) {
                     try { await privateWorkspace.unlock(); }
-                    catch { throw new Error("Unlock the private workspace and try again. No roster changes were made."); }
+                    catch { throw new Error("Couldn’t verify your account. Check your connection and try again. No roster changes were made."); }
                     if (!isCurrent()) return;
                 }
                 let draft: StartingDraft | undefined;
