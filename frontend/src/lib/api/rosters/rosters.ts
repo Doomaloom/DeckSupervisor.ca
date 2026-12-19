@@ -66,6 +66,15 @@ export type EnrolmentReviewItem = {
 };
 
 export const enrolmentsApi = {
+    /** Resolve existing identities without registering anyone or replacing a results roster. */
+    match: (classId: string, matchKeys: string[]) =>
+        request<{
+            enrolments: EnrolmentRegistrationItem[];
+            review: EnrolmentReviewItem[];
+        }>(`/api/classes/${encodeURIComponent(classId)}/enrolments/match`, {
+            method: "POST",
+            body: { match_keys: matchKeys },
+        }),
     register: (classId: string, matchKeys: string[]) =>
         request<{
             enrolments: EnrolmentRegistrationItem[];

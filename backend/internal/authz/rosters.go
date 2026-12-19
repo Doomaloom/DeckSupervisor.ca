@@ -330,6 +330,29 @@ func RegisterEnrolments(
 	matchKeys []string,
 	cfg config.Config,
 ) (*RegisterEnrolmentsResult, error) {
+	return resolveEnrolments(ctx, caller, serviceFn, actorID, classID, matchKeys, cfg, false)
+}
+
+// MatchEnrolments resolves confirmed registrations without creating aliases.
+func MatchEnrolments(
+	ctx context.Context,
+	caller Caller,
+	serviceFn func() (Caller, error),
+	actorID, classID string,
+	matchKeys []string,
+	cfg config.Config,
+) (*RegisterEnrolmentsResult, error) {
+	return resolveEnrolments(ctx, caller, serviceFn, actorID, classID, matchKeys, cfg, true)
+}
+
+func resolveEnrolments(
+	ctx context.Context,
+	caller Caller,
+	serviceFn func() (Caller, error),
+	actorID, classID string,
+	matchKeys []string,
+	cfg config.Config, matchOnly bool,
+) (*RegisterEnrolmentsResult, error) {
 	if !validID(actorID) || !validID(classID) || len(matchKeys) == 0 || len(matchKeys) > maxEnrolmentBatch {
 		return nil, ErrInvalid
 	}
@@ -361,8 +384,10 @@ func RegisterEnrolments(
 	}
 
 	hashedKeys := make([]string, len(matchKeys))
+	keyCounts := make(map[string]int, len(matchKeys))
 	for i, k := range matchKeys {
 		hashedKeys[i] = ComputeEnrolmentAlias(secret, sessionID, classID, k)
+		keyCounts[k]++
 	}
 
 	svc, err := serviceFn()
@@ -374,7 +399,11 @@ func RegisterEnrolments(
 		MatchKey    string  `json:"match_key"`
 		EnrolmentID *string `json:"enrolment_id"`
 	}
-	if err := svc.RPC(ctx, "register_enrolments", map[string]any{
+	rpc := "register_enrolments"
+	if matchOnly {
+		rpc = "match_enrolments"
+	}
+	if err := svc.RPC(ctx, rpc, map[string]any{
 		"p_actor":      actorID,
 		"p_class":      classID,
 		"p_match_keys": hashedKeys,
@@ -406,9 +435,13 @@ func RegisterEnrolments(
 				EnrolmentID: *enrID,
 			})
 		} else {
+			reason := "duplicate_key"
+			if matchOnly && keyCounts[clientKey] == 1 {
+				reason = "unmatched"
+			}
 			res.Review = append(res.Review, EnrolmentReview{
 				MatchKey: clientKey,
-				Reason:   "duplicate_key",
+				Reason:   reason,
 			})
 		}
 	}

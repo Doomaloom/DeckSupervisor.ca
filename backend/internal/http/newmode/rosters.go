@@ -81,7 +81,8 @@ func (s *server) registerRosters(r *mux.Router) {
 	routes := []rosterRouteSpec{
 		// New routes (not present in router.go).
 		{"/api/sessions/match", "GET", s.matchSessions},
-		{"/api/classes/{classId}/enrolments", "POST", s.registerEnrolments},
+		{"/api/classes/{classId}/enrolments", "POST", s.resolveEnrolments(false)},
+		{"/api/classes/{classId}/enrolments/match", "POST", s.resolveEnrolments(true)},
 		{"/api/roster-edits/class", "DELETE", s.clearClassLevel},
 		{"/api/sessions/{sessionId}/custom-rosters", "GET", s.customRosters},
 		// Fallback registrations when mounted on a fresh mux without router.go.
@@ -160,43 +161,50 @@ func (s *server) matchSessions(w http.ResponseWriter, r *http.Request) {
 	ok(w, http.StatusOK, map[string]any{"sessions": sessions})
 }
 
-func (s *server) registerEnrolments(w http.ResponseWriter, r *http.Request) {
-	c, good := s.caller(w, r)
-	if !good {
-		return
+func (s *server) resolveEnrolments(matchOnly bool) http.HandlerFunc {
+	resolve := authz.RegisterEnrolments
+	if matchOnly {
+		resolve = authz.MatchEnrolments
 	}
-	var body struct {
-		MatchKeys []*string `json:"match_keys"`
-	}
-	if !decodeLimit(w, r, &body, false, 128<<10) {
-		return
-	}
-	if body.MatchKeys == nil || len(body.MatchKeys) == 0 || len(body.MatchKeys) > 200 {
-		fail(w, authz.ErrInvalid)
-		return
-	}
-	keys := make([]string, len(body.MatchKeys))
-	for i, k := range body.MatchKeys {
-		if k == nil {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		c, good := s.caller(w, r)
+		if !good {
+			return
+		}
+		var body struct {
+			MatchKeys []*string `json:"match_keys"`
+		}
+		if !decodeLimit(w, r, &body, false, 128<<10) {
+			return
+		}
+		if body.MatchKeys == nil || len(body.MatchKeys) == 0 || len(body.MatchKeys) > 200 {
 			fail(w, authz.ErrInvalid)
 			return
 		}
-		keys[i] = *k
+		keys := make([]string, len(body.MatchKeys))
+		for i, k := range body.MatchKeys {
+			if k == nil {
+				fail(w, authz.ErrInvalid)
+				return
+			}
+			keys[i] = *k
+		}
+		res, err := resolve(
+			r.Context(),
+			c,
+			func() (authz.Caller, error) { return s.api.Clients().Service() },
+			c.User.ID,
+			routeparams.Param(r, "classId"),
+			keys,
+			s.api.ConfigSource().Load(),
+		)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, res)
 	}
-	res, err := authz.RegisterEnrolments(
-		r.Context(),
-		c,
-		func() (authz.Caller, error) { return s.api.Clients().Service() },
-		c.User.ID,
-		routeparams.Param(r, "classId"),
-		keys,
-		s.api.ConfigSource().Load(),
-	)
-	if err != nil {
-		fail(w, authz.Map(err))
-		return
-	}
-	ok(w, http.StatusOK, res)
 }
 
 func (s *server) rosterEdits(w http.ResponseWriter, r *http.Request) {

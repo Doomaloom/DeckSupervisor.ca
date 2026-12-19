@@ -26,6 +26,8 @@ const (
 
 func (s *server) registerSchematics(r *mux.Router) {
 	replaceOrAddRoutes(r, []routeSpec{
+		{"/api/sessions/{sessionId}/setup", "GET", s.sessionSetup},
+		{"/api/sessions/{sessionId}/setup", "PATCH", s.sessionSetup},
 		{path: "/api/schematics", method: "GET", handler: s.getSchematics},
 		{path: "/api/schematics/{sessionId}", method: "GET", handler: s.getSchematic},
 		{path: "/api/schematics/{sessionId}", method: "PUT", handler: s.saveSchematic},
@@ -208,4 +210,22 @@ func normalizeMakerTimestamp(raw string) (day string, normalized string) {
 		}
 	}
 	return "Schedule", raw
+}
+
+func (s *server) sessionSetup(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var patch map[string]json.RawMessage
+	if r.Method == http.MethodPatch && !decodeLimit(w, r, &patch, false, 1024) {
+		return
+	}
+	progress, err := authz.SessionSetup(r.Context(), c, routeparams.Param(r, "sessionId"), patch)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, progress)
 }

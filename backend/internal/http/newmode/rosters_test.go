@@ -460,3 +460,36 @@ func TestRegisterRostersReplacesLegacyRoutesAndRetiresEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestEnrolmentMatchUsesReadOnlyRPC(t *testing.T) {
+	r := mountRostersServer(t, map[string]string{"CUSTOM_ROSTER_PEPPER": "pepper"}, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/rest/v1/classes":
+			if r.Header.Get("apikey") == rostHTTPService {
+				t.Error("class visibility bypassed")
+			}
+			io.WriteString(w, `[{"id":"`+rostHTTPCls+`","session_id":"`+rostHTTPSess+`"}]`)
+		case "/rest/v1/rpc/match_enrolments":
+			var args struct {
+				Actor string   `json:"p_actor"`
+				Class string   `json:"p_class"`
+				Keys  []string `json:"p_match_keys"`
+			}
+			if r.Header.Get("apikey") != rostHTTPService || json.NewDecoder(r.Body).Decode(&args) != nil || args.Actor != rostHTTPAcc || args.Class != rostHTTPCls || len(args.Keys) != 2 || len(args.Keys[0]) != 64 || len(args.Keys[1]) != 64 {
+				t.Error("invalid match RPC")
+				return
+			}
+			io.WriteString(w, `[{"match_key":"`+args.Keys[0]+`","enrolment_id":"`+rostHTTPEnr+`"},{"match_key":"`+args.Keys[1]+`","enrolment_id":null}]`)
+		default:
+			t.Errorf("unexpected upstream %s", r.URL.Path)
+		}
+	})
+	path := "/api/classes/" + rostHTTPCls + "/enrolments/match"
+	if w := doRostersReq(r, "POST", path, "", false); w.Code != 401 {
+		t.Errorf("anonymous=%d", w.Code)
+	}
+	w := doRostersReq(r, "POST", path, `{"match_keys":["known","unknown"]}`, true)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), rostHTTPEnr) || !strings.Contains(w.Body.String(), `"reason":"unmatched"`) || w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("match=%d %s", w.Code, w.Body.String())
+	}
+}

@@ -275,8 +275,8 @@ func TestRegisterSchematicsReplacesExistingLegacyRoutes(t *testing.T) {
 		count += len(m)
 		return nil
 	})
-	if count != 4 {
-		t.Fatalf("route count = %d, want 4 (no duplicate routes)", count)
+	if count != 6 {
+		t.Fatalf("route count = %d, want 6 (no duplicate routes)", count)
 	}
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/schematics?sessionIds=" + httpSessionID},
@@ -287,6 +287,38 @@ func TestRegisterSchematicsReplacesExistingLegacyRoutes(t *testing.T) {
 		w := doReq(r, tc.method, tc.path, "", false)
 		if w.Code == http.StatusTeapot {
 			t.Errorf("%s %s still hit legacy handler", tc.method, tc.path)
+		}
+	}
+}
+
+func TestSessionSetupProgress(t *testing.T) {
+	const result = `{"step":null,"acceptedRevision":1,"dayOneStatus":"skipped"}`
+	r := mountSchematicsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/v1/rpc/session_setup" || r.Header.Get("Authorization") != "Bearer tok" {
+			t.Errorf("unexpected request %s", r.URL.Path)
+		}
+		var args struct {
+			Session string          `json:"p_session"`
+			Patch   json.RawMessage `json:"p_patch"`
+		}
+		if json.NewDecoder(r.Body).Decode(&args) != nil || args.Session != httpSessionID || (string(args.Patch) != "null" && string(args.Patch) != `{"step":null}`) {
+			t.Errorf("unexpected args %+v", args)
+		}
+		io.WriteString(w, result)
+	})
+	path := "/api/sessions/" + httpSessionID + "/setup"
+	for _, method := range []string{"GET", "PATCH"} {
+		if w := doRostersReq(r, method, path, "", false); w.Code != 401 {
+			t.Errorf("anonymous %s=%d", method, w.Code)
+		}
+		w := doRostersReq(r, method, path, `{"step":null}`, true)
+		if w.Code != 200 || strings.TrimSpace(w.Body.String()) != result || w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s=%d %s", method, w.Code, w.Body.String())
+		}
+	}
+	for _, body := range []string{`{}`, `{"accountId":"x"}`, `{"step":"print"}`, `{"acceptedRevision":0}`, `{"dayOneStatus":null}`, `{"dayOneStatus":"done"}`} {
+		if w := doRostersReq(r, "PATCH", path, body, true); w.Code != 400 {
+			t.Errorf("invalid %s=%d", body, w.Code)
 		}
 	}
 }

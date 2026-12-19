@@ -93,6 +93,8 @@ var Routes = map[string]RouteInfo{
 	"/api/report-submissions/{id}":                              {Added, true},
 	"/api/sessions/match":                                       {Added, true},
 	"/api/classes/{classId}/enrolments":                         {Added, true},
+	"/api/classes/{classId}/enrolments/match":                   {Added, true},
+	"/api/sessions/{sessionId}/setup":                           {Added, true},
 	"/api/sessions/{sessionId}/custom-rosters":                  {Added, true},
 	"/api/workspace-keys":                                       {Added, true},
 	"/api/workspace-keys/revoke":                                {Added, true},
