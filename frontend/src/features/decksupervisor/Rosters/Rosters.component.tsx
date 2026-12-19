@@ -1,5 +1,5 @@
 import MobileRosters, { useMobileRosters } from "./MobileRosters";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import HandoffPanel from "./HandoffPanel";
 import type { EnrolmentReviewBannerItem } from "./types";
@@ -126,6 +126,7 @@ function RostersPage() {
 function UnlockedRostersPage() {
     const viewModel = useRostersLogic();
     const mobile = useMobileRosters();
+    const [toolsOpen, setToolsOpen] = useState(false);
     const localCsvInputRef = useRef<HTMLInputElement | null>(null);
     if (viewModel.view === "fullTime") {
         const {
@@ -364,40 +365,53 @@ function UnlockedRostersPage() {
         <div
             id="rosters-page"
             data-component="rosters-page"
-            className="mx-auto flex w-full max-w-6xl flex-col gap-6"
+            className="mx-auto flex w-full max-w-6xl flex-col gap-6 max-lg:gap-2"
         >
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-2xl font-semibold text-secondary">
                     Rosters
                 </h2>
                 {useNewSchema && sessionId ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <input
-                            ref={localCsvInputRef}
-                            type="file"
-                            accept=".csv"
-                            className="hidden"
-                            onChange={(e) => {
-                                void handleLocalRosterUpload(e.target.files?.[0] ?? null);
-                                e.target.value = "";
-                            }}
-                        />
-                        <button
-                            type="button"
-                            className="rounded-2xl border-2 border-secondary/30 bg-accent px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary disabled:opacity-50"
-                            disabled={!localUploadReady || localUploadBusy}
-                            onClick={() => localCsvInputRef.current?.click()}
-                        >
-                            {localUploadBusy ? "Importing..." : "Import Roster CSV"}
-                        </button>
-                        <button
-                            type="button"
-                            className="rounded-2xl border-2 border-secondary/30 bg-accent px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary"
-                            onClick={() => setShowHandoffPanel((open) => !open)}
-                        >
-                            {showHandoffPanel ? "Hide Handoff" : "Roster Handoff"}
-                        </button>
-                    </div>
+                    <>
+                        {mobile && (
+                            <button
+                                type="button"
+                                aria-expanded={toolsOpen}
+                                aria-controls="roster-tools"
+                                className="min-h-11 rounded border border-control bg-accent px-3 text-sm font-medium text-secondary"
+                                onClick={() => setToolsOpen(!toolsOpen)}
+                            >
+                                {toolsOpen ? "Hide tools" : "Import & handoff"}
+                            </button>
+                        )}
+                        <div id="roster-tools" className={mobile && !toolsOpen ? "hidden" : "flex flex-wrap items-center gap-2 max-lg:w-full max-lg:[&_button]:min-h-11"}>
+                            <input
+                                ref={localCsvInputRef}
+                                type="file"
+                                accept=".csv"
+                                className="hidden"
+                                onChange={(e) => {
+                                    void handleLocalRosterUpload(e.target.files?.[0] ?? null);
+                                    e.target.value = "";
+                                }}
+                            />
+                            <button
+                                type="button"
+                                className="rounded-2xl border-2 border-secondary/30 bg-accent px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary disabled:opacity-50"
+                                disabled={!localUploadReady || localUploadBusy}
+                                onClick={() => localCsvInputRef.current?.click()}
+                            >
+                                {localUploadBusy ? "Importing..." : "Import Roster CSV"}
+                            </button>
+                            <button
+                                type="button"
+                                className="rounded-2xl border-2 border-secondary/30 bg-accent px-4 py-2 text-sm font-semibold text-secondary hover:border-secondary"
+                                onClick={() => setShowHandoffPanel((open) => !open)}
+                            >
+                                {showHandoffPanel ? "Hide Handoff" : "Roster Handoff"}
+                            </button>
+                        </div>
+                    </>
                 ) : null}
             </header>
 

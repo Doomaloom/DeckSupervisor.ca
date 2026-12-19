@@ -22,6 +22,9 @@ import { installRecordingWebStorage } from "../../../platform/private-workspace/
 import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import { useCustomRostersPanelLogic } from "./CustomRostersPanel/CustomRostersPanel.logic";
 import { useCustomRosters } from "./hooks/useCustomRosters";
+import { useRosterData } from "./hooks/useRosterData";
+import { initialFilters, searchClasses } from "./mobileSearch";
+import { buildAttendancePrintItems, filterRosterItems } from "./utils";
 import { useRosterEdits } from "./hooks/useRosterEdits";
 import { useRostersLogic } from "./Rosters.logic";
 import { registerRostersInWorkspace } from "./v2RosterSync";
@@ -150,6 +153,28 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             </PrivateWorkspaceProvider>
         );
     }
+
+    it("applies session assignments when local swimmers arrive after metadata", async () => {
+        const { result } = renderHook(() => useRosterData("Sa", SESSION_ID, false), { wrapper: makeWrapper() });
+        await waitFor(() => expect(result.current.metadataSessionId).toBe(SESSION_ID));
+        const swimmer: V2RosterStudent = {
+            id: "late", code: "00101", service_name: "Swimmer 1", level: "Swimmer 1",
+            day: "Sa", time: "09:00-09:30", location: "Pool", schedule: "Sa",
+            instructor: "", name: "Sam Example", phone: "", waitlist: false,
+        };
+        await act(async () => result.current.setStudents([swimmer]));
+        await waitFor(() => expect(result.current.students[0]).toMatchObject({
+            class_id: CLASS_ID, instructor: "Coach Alex",
+        }));
+        const items = result.current.rosters.map(roster => ({ roster }));
+        expect(filterRosterItems(items, "Coach Alex", "", "")).toHaveLength(1);
+        expect(searchClasses(items, "Alex Sam", initialFilters, false, null)).toHaveLength(1);
+        expect(buildAttendancePrintItems(items[0].roster)[0].roster.instructor).toBe("Coach Alex");
+
+        // A replacement can already carry the class id but no instructor.
+        await act(async () => result.current.setStudents([{ ...swimmer, class_id: CLASS_ID } as V2RosterStudent]));
+        expect(result.current.rosters[0].instructor).toBe("Coach Alex");
+    });
 
     it("registers match keys without sending names, surfaces duplicate_key review items, and syncs allow-listed print hashes", async () => {
         vi.mocked(enrolmentsApi.register).mockImplementation(async (_classId, keys) => ({

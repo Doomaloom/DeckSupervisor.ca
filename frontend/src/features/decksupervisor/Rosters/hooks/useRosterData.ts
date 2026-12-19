@@ -171,9 +171,6 @@ export function useRosterData(
                     id: inst.id,
                     display_name: inst.display_name,
                 }));
-                const instructorById = new Map(
-                    instructors.map((i) => [i.id, i.display_name]),
-                );
                 const classes: V2ServerClassMeta[] = (detail.classes ?? [])
                     .filter((cls) => cls.active !== false && Boolean(cls.id))
                     .map((cls) => ({
@@ -189,38 +186,6 @@ export function useRosterData(
                 setMetadataSessionId(sessionId);
                 setV2Instructors(instructors);
                 setV2Access(detail.access ?? null);
-
-                const byCode = new Map<string, string>();
-                const classIdByCode = new Map<string, string>();
-                for (const cls of classes) {
-                    const norm = normalizeEventId(cls.code);
-                    if (norm) classIdByCode.set(norm, cls.id);
-                    const name = cls.session_instructor_id ? instructorById.get(cls.session_instructor_id) : undefined;
-                    if (name) byCode.set(norm, name);
-                }
-                setStudents((current) => {
-                    if (current.length === 0) return current;
-                    let changed = false;
-                    const next = current.map((student) => {
-                        const v2 = student as V2RosterStudent;
-                        const norm = normalizeEventId(student.code);
-                        const resolvedClassId = v2.class_id ?? classIdByCode.get(norm);
-                        const resolvedInstructor = byCode.get(norm) || student.instructor;
-                        if (
-                            v2.class_id === resolvedClassId &&
-                            student.instructor === resolvedInstructor
-                        ) {
-                            return student;
-                        }
-                        changed = true;
-                        return {
-                            ...v2,
-                            ...(resolvedClassId ? { class_id: resolvedClassId } : {}),
-                            instructor: resolvedInstructor,
-                        };
-                    });
-                    return changed ? next : current;
-                });
             })
             .catch(() => {
                 if (active) {
@@ -233,6 +198,31 @@ export function useRosterData(
             active = false;
         };
     }, [generation, isGuest, sessionId, useNewSchema]);
+
+    // Metadata and the private roster load independently. Reconcile after either
+    // arrives, including later CSV replacements and handoffs in the same session.
+    useEffect(() => {
+        if (!useNewSchema || isGuest || !sessionId || metadataSessionId !== sessionId ||
+            !students.length || !serverClasses.length) return;
+
+        const names = new Map(v2Instructors.map((i) => [i.id, i.display_name.trim()]));
+        const byId = new Map(serverClasses.map((cls) => [cls.id, cls]));
+        const byCode = new Map(serverClasses.map((cls) => [normalizeEventId(cls.code), cls]));
+        let changed = false;
+        const resolved = students.map((student: V2RosterStudent) => {
+            const cls = student.class_id
+                ? byId.get(student.class_id)
+                : byCode.get(normalizeEventId(student.code));
+            if (!cls) return student;
+            const assigned = cls.session_instructor_id && names.get(cls.session_instructor_id);
+            const instructor = assigned || student.instructor;
+            if (student.class_id === cls.id && student.instructor === instructor) return student;
+            changed = true;
+            return { ...student, class_id: cls.id, instructor };
+        });
+        // A more recent edit or scope change will trigger its own reconciliation.
+        if (changed) setStudents((current) => current === students ? resolved : current);
+    }, [isGuest, metadataSessionId, serverClasses, sessionId, students, useNewSchema, v2Instructors]);
 
     // Legacy schematic loading
     useEffect(() => {
