@@ -1,3 +1,5 @@
+import { MemoryRouter } from "react-router-dom";
+import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -122,6 +124,7 @@ function programmerAuth(userId = "prog-1") {
 }
 
 beforeEach(() => {
+    setCurrentSessionId("sess-1");
     Object.values(mocks).forEach((fn) => fn.mockReset());
     mocks.appointments.mockResolvedValue({
         centres: [{ id: "c-1", name: "Cedar Centre", familyIds: ["fam-north"] }],
@@ -134,10 +137,59 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    setCurrentSessionId("");
     vi.restoreAllMocks();
 });
 
 describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
+    it("uses only the Home selection for notes and reports even when another session comes first", async () => {
+        const user = userEvent.setup();
+        setCurrentSessionId("sess-2");
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        mocks.mine.mockResolvedValue({ sessions: [baseSession, { ...baseSession, id: "sess-2" }] });
+        mocks.notesCreate.mockResolvedValue({ note: { id: "new", body: "Second", note_type: "general" } });
+        customRender(<StaffNotesPage />);
+        await user.type(await screen.findByLabelText("Note body"), "Second");
+        expect(screen.queryByLabelText("Session")).not.toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Add Note" }));
+        expect(mocks.notesList.mock.calls).toEqual([["sess-2"]]);
+        expect(mocks.notesCreate).toHaveBeenCalledWith(expect.objectContaining({ session_id: "sess-2" }));
+        await user.click(screen.getByRole("button", { name: "Session Reports" }));
+        expect(mocks.templates.mock.calls).toEqual([[SWIMMING, { sessionId: "sess-2" }]]);
+        expect(mocks.submissions.mock.calls).toEqual([["sess-2"]]);
+    });
+
+    it("offers Home without opening another session when the selection disappears", async () => {
+        mocks.useAuth.mockReturnValue(supervisorAuth());
+        mocks.mine.mockResolvedValue({ sessions: [baseSession] });
+        setCurrentSessionId("sess-2");
+        customRender(<MemoryRouter><StaffNotesPage /></MemoryRouter>);
+        expect(await screen.findByRole("link", { name: /Home/ })).toHaveAttribute("href", "/");
+        expect(mocks.notesList).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "Session Reports" })).not.toBeInTheDocument();
+    });
+
+    it("closes notes and reports at coverage expiry without falling back to the first session", async () => {
+        vi.useFakeTimers();
+        try {
+            mocks.useAuth.mockReturnValue(supervisorAuth());
+            setCurrentSessionId("sess-2");
+            const expiry = new Date(Date.now() + 1000).toISOString();
+            mocks.mine.mockResolvedValue({ sessions: [baseSession, {
+                ...baseSession, id: "sess-2", access: "covering", windowEnd: expiry, supervisorWindowEnd: expiry,
+            }] });
+            await act(async () => { customRender(<MemoryRouter><StaffNotesPage /></MemoryRouter>); });
+            expect(screen.getByRole("button", { name: "Session Reports" })).toBeVisible();
+            await act(async () => { vi.advanceTimersByTime(1000); });
+            expect(screen.getByRole("link", { name: /Home/ })).toBeVisible();
+            expect(screen.queryByLabelText("Note body")).not.toBeInTheDocument();
+            expect(screen.queryByRole("button", { name: "Session Reports" })).not.toBeInTheDocument();
+            expect(mocks.notesList.mock.calls).toEqual([["sess-2"]]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("enforces note scoping, omits author email and free-text employee input, enforces 2000-char limit, and supports edit/toggle/manager delete", async () => {
         const user = userEvent.setup();
         mocks.useAuth.mockReturnValue(supervisorAuth("sup-1"));
@@ -363,7 +415,7 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
         mocks.removeSubmission.mockResolvedValue(undefined);
 
         customRender(<StaffNotesPage />);
-        await screen.findByLabelText("Session");
+        await screen.findByRole("button", { name: "Session Reports" });
         await user.click(screen.getByRole("button", { name: "Session Reports" }));
 
         // Non-programmer supervisor does NOT see ReportTemplateBuilder
@@ -414,11 +466,11 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
         }));
 
         customRender(<StaffNotesPage />);
-        const sessionPicker = await screen.findByLabelText("Session");
+        await screen.findByLabelText("Note body");
         await user.type(screen.getByLabelText("Note body"), "Private draft for session one");
         await user.selectOptions(screen.getByLabelText("Note Type"), "coaching");
         await user.click(screen.getByRole("button", { name: "Add Note" }));
-        await user.selectOptions(sessionPicker, "sess-2");
+        act(() => setCurrentSessionId("sess-2"));
         expect(screen.getByLabelText("Note body")).toHaveValue("");
         expect(screen.getByLabelText("Note Type")).toHaveValue("general");
 
@@ -459,11 +511,11 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
             .mockRejectedValueOnce(new Error("Reports could not be loaded for session two."));
 
         customRender(<StaffNotesPage />);
-        const sessionPicker = await screen.findByLabelText("Session");
+        await screen.findByLabelText("Note body");
         await user.click(screen.getByRole("button", { name: "Session Reports" }));
         expect(await screen.findByDisplayValue("Session one saved answers")).toBeVisible();
 
-        await user.selectOptions(sessionPicker, "sess-2");
+        act(() => setCurrentSessionId("sess-2"));
         expect(await screen.findByRole("alert")).toHaveTextContent("Reports could not be loaded for session two.");
         expect(screen.queryByDisplayValue("Session one saved answers")).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Print Report" })).not.toBeInTheDocument();
@@ -568,7 +620,7 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
             expect(screen.queryByDisplayValue("Private report from coverage")).not.toBeInTheDocument();
             expect(screen.queryByRole("button", { name: "Delete Report" })).not.toBeInTheDocument();
             expect(screen.queryByRole("button", { name: "Session Reports" })).not.toBeInTheDocument();
-            expect(screen.getByRole("option", { name: /Linked/ })).toBeInTheDocument();
+            expect(screen.getByText(/Linked/)).toBeInTheDocument();
             expect(screen.getByRole("button", { name: "Add Note" })).toBeEnabled();
 
             await act(async () => { completePrint({ submissions: [report] }); });
@@ -591,7 +643,7 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
         mocks.submissions.mockResolvedValue({ submissions: [] });
 
         customRender(<StaffNotesPage />);
-        await screen.findByLabelText("Session");
+        await screen.findByRole("button", { name: "Session Reports" });
         await user.click(screen.getByRole("button", { name: "Session Reports" }));
 
         const builder = await screen.findByTestId("report-template-builder");
@@ -662,6 +714,7 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
 
         // Swap to user B while user A's mine() request is still pending
         mocks.useAuth.mockReturnValue(supervisorAuth("sup-b"));
+        act(() => setCurrentSessionId("sess-b"));
         view.rerender(<StaffNotesPage />);
 
         await screen.findByText("User B fresh note");

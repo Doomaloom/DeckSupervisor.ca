@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { useSelectedSession } from "../Schematic/useSelectedSession";
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
     ActionButton,
@@ -132,7 +134,7 @@ function SwimmingStaffNotesPage({
     const [scopedFamilies, setScopedFamilies] = useState<ReportBuilderPlaceOption[]>([]);
     const [loadingSessions, setLoadingSessions] = useState(hasAccess);
     const [sessionsError, setSessionsError] = useState("");
-    const [selectedSessionId, setSelectedSessionId] = useState("");
+    const selectedSessionId = useSelectedSession();
 
     const [activeTab, setActiveTab] = useState<StaffNotesTab>("notes");
 
@@ -206,11 +208,6 @@ function SwimmingStaffNotesPage({
                 const mineCentres = mineRes.centres ?? [];
                 setSessions(swimmingSessions);
                 setCentres(mineCentres);
-                setSelectedSessionId((prev) =>
-                    prev && swimmingSessions.some((s) => s.id === prev)
-                        ? prev
-                        : (swimmingSessions[0]?.id ?? ""),
-                );
                 if (isSwimmingProgrammer) {
                     resolveScopedPlaces(mineCentres, apptRes);
                 }
@@ -234,14 +231,9 @@ function SwimmingStaffNotesPage({
         };
     }, [hasAccess, isSwimmingProgrammer, resolveScopedPlaces, userId]);
 
-    const accessibleSessions = sessions.flatMap((session) => {
-        const permissions = getSessionAccess(session, sessionAccessTime);
-        return permissions.mode ? [{ session, permissions }] : [];
-    });
-    const selected = accessibleSessions.find(({ session }) => session.id === selectedSessionId)
-        ?? accessibleSessions[0];
-    const selectedSession = selected?.session ?? null;
-    const permissions = selected?.permissions;
+    const match = sessions.find((session) => session.id === selectedSessionId);
+    const permissions = match && getSessionAccess(match, sessionAccessTime);
+    const selectedSession = permissions?.mode ? match ?? null : null;
     const canAccessSessionReports = permissions?.canReadReports ?? false;
     const canSeeReportsTab = isSwimmingProgrammer || canAccessSessionReports;
     const sessionScope = selectedSession
@@ -294,23 +286,12 @@ function SwimmingStaffNotesPage({
                     <p role="status" className="text-sm text-secondary/75">
                         Loading accessible sessions…
                     </p>
-                ) : accessibleSessions.length === 0 ? (
-                    <EmptyState>No accessible Swimming sessions found.</EmptyState>
+                ) : selectedSession && permissions?.mode ? (
+                    <p className="text-sm font-semibold text-secondary">
+                        {formatSessionOptionLabel({ ...selectedSession, access: permissions.mode }, centres)}
+                    </p>
                 ) : (
-                    <label className="flex flex-col gap-1 text-sm font-semibold text-secondary">
-                        Session
-                        <Select
-                            aria-label="Session"
-                            value={selectedSession?.id ?? ""}
-                            onChange={(e) => setSelectedSessionId(e.target.value)}
-                        >
-                            {accessibleSessions.map(({ session, permissions }) => (
-                                <option key={session.id} value={session.id}>
-                                    {formatSessionOptionLabel({ ...session, access: permissions.mode }, centres)}
-                                </option>
-                            ))}
-                        </Select>
-                    </label>
+                    <Link to="/" className="font-semibold text-primary underline">Choose a session on Home</Link>
                 )}
 
                 {canSeeReportsTab && (
@@ -329,7 +310,7 @@ function SwimmingStaffNotesPage({
                 key={sessionScope}
                 selectedSession={selectedSession}
                 userId={userId}
-                visible={visibleTab === "notes"}
+                visible={!!selectedSession && visibleTab === "notes"}
             />
 
             {visibleTab === "reports" && canSeeReportsTab && (
