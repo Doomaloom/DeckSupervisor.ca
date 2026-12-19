@@ -202,6 +202,7 @@ select t_support.eq((
     'app_private.session_instructors_link_guard ',
     'app_private.session_responsible s',
     'app_private.sessions_guard ',
+    'app_private.insert_session ',
     'app_private.sessions_touch ',
     'app_private.shifts_guard ',
     'app_private.text_has_contact ',
@@ -332,7 +333,7 @@ select t_support.eq((
     'app_private.tablet_key_preview ','app_private.tablet_blob_preview ','public.preview_tablet_handoff s'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  318::bigint, 't01_catalog function count 318 including shift actions');
+  319::bigint, 't01_catalog function count 319 including private session insert');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

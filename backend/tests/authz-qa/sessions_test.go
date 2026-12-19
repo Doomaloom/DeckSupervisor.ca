@@ -505,3 +505,44 @@ end $$;
 		})
 	}
 }
+
+func TestCSVSessionOwnerWithoutDesignation(t *testing.T) {
+	for _, st := range stacks {
+		t.Run(st, func(t *testing.T) {
+			srv := startApp(t, st, serverOpts{})
+			owner := signedIn(t, srv.URL, "plain")
+			other := signedIn(t, srv.URL, "fulltime")
+			fields := map[string]any{
+				"program_id": swimming, "csv_facility": "CSV Owner Pool",
+				"start_date": "2020-01-04", "end_date": "2020-01-25", "weekday": 6,
+				"start_time": "09:00", "end_time": "12:00", "csv": true,
+			}
+			created := owner.do("POST", "/api/sessions", fields)
+			id := idOf(t, created, "session")
+			if strings.Contains(created.Body, "csv_owner_account_id") {
+				t.Fatalf("private owner field returned on create: %s", created.Body)
+			}
+			for _, path := range []string{"sessions/mine", "sessions/match", "sessions/current/" + id} {
+				r := owner.do("GET", "/api/"+path, nil)
+				if r.Status != 200 || !strings.Contains(r.Body, id) || strings.Contains(r.Body, "csv_owner_account_id") {
+					t.Fatalf("%s: %d %s", path, r.Status, r.Body)
+				}
+				if path != "sessions/match" && !strings.Contains(r.Body, `"responsible"`) {
+					t.Fatalf("missing responsible access: %s", r.Body)
+				}
+				if path == "sessions/mine" && !strings.Contains(r.Body, "CSV Owner Pool") {
+					t.Fatalf("missing facility name: %s", r.Body)
+				}
+			}
+			if r := other.do("GET", "/api/sessions/current/"+id, nil); r.Status != 404 {
+				t.Fatalf("other account: %d %s", r.Status, r.Body)
+			}
+			delete(fields, "csv")
+			delete(fields, "csv_facility")
+			fields["centre_id"] = W.ids["cedar"]
+			if r := owner.do("POST", "/api/sessions", fields); r.Status != 403 {
+				t.Fatalf("ordinary creation: %d %s", r.Status, r.Body)
+			}
+		})
+	}
+}

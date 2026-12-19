@@ -15,6 +15,7 @@ const swimmingProgram = "00000000-0000-0000-0000-000000005001"
 
 const (
 	sessionColumns       = "id,program_id,centre_id,team_id,season,year,start_date,end_date,weekday,start_time,end_time,supervisor_designation_id,archived_at,revision"
+	sessionAccessColumns = sessionColumns + ",csv_owner_account_id"
 	sessionPublicColumns = "id,program_id,centre_id,team_id,season,year,start_date,end_date,weekday,start_time,end_time,archived_at,revision"
 )
 
@@ -53,6 +54,13 @@ type Session struct {
 	SupervisorDesignationID *string `json:"supervisor_designation_id,omitempty"`
 	ArchivedAt              *string `json:"archived_at"`
 	Revision                int     `json:"revision"`
+}
+
+// sessionRow keeps the CSV owner account private to authorization queries.
+// Only the embedded Session is returned by the API.
+type sessionRow struct {
+	Session
+	CSVOwnerAccountID *string `json:"csv_owner_account_id"`
 }
 
 type MineSession struct {
@@ -163,6 +171,7 @@ type ClassInput struct {
 
 type callerAuthority struct {
 	accountID      string
+	emailConfirmed bool
 	managed        map[string]map[string]bool
 	designations   map[string]bool
 	designationIDs map[string]bool
@@ -175,6 +184,7 @@ func loadCallerAuthority(ctx context.Context, c Caller) (*callerAuthority, error
 	}
 	auth := &callerAuthority{
 		accountID:      caps.AccountID,
+		emailConfirmed: caps.EmailConfirmed,
 		managed:        map[string]map[string]bool{},
 		designations:   map[string]bool{},
 		designationIDs: map[string]bool{},
@@ -278,8 +288,11 @@ func (a *callerAuthority) oversees(programID, centreID string) bool {
 	return a.managed[programID][centreID]
 }
 
-func (a *callerAuthority) responsible(s Session) bool {
-	return s.SupervisorDesignationID != nil && a.designationIDs[*s.SupervisorDesignationID]
+func (a *callerAuthority) responsible(s sessionRow) bool {
+	if s.SupervisorDesignationID == nil {
+		return a.emailConfirmed && a.accountID != "" && s.CSVOwnerAccountID != nil && *s.CSVOwnerAccountID == a.accountID
+	}
+	return a.designationIDs[*s.SupervisorDesignationID]
 }
 
 func coverageWindowsBySession(ctx context.Context, c Caller) (map[string]SessionAccessSources, error) {
@@ -307,7 +320,7 @@ func uniqueKeys[V any](m map[string]V) func(func(string) bool) {
 	}
 }
 
-func resolveAccess(auth *callerAuthority, s Session, sources SessionAccessSources) SessionAccess {
+func resolveAccess(auth *callerAuthority, s sessionRow, sources SessionAccessSources) SessionAccess {
 	access := SessionAccess{SessionAccessSources: sources}
 	switch {
 	case auth.responsible(s):
@@ -332,9 +345,9 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 		return nil, err
 	}
 
-	var privRows []Session
+	var privRows []sessionRow
 	if err := c.Get(ctx, "/rest/v1/sessions", url.Values{
-		"select": {sessionColumns},
+		"select": {sessionAccessColumns},
 		"order":  {"start_date.desc,id"},
 	}, &privRows); err != nil {
 		return nil, Map(err)
@@ -352,7 +365,7 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 	}
 
 	seen := map[string]bool{}
-	merged := make([]Session, 0, len(privRows)+len(pubRows))
+	merged := make([]sessionRow, 0, len(privRows)+len(pubRows))
 	for _, r := range privRows {
 		seen[r.ID] = true
 		merged = append(merged, r)
@@ -362,10 +375,10 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 		finalEnds[r.ID] = r.FinalLessonEnd
 		if !seen[r.ID] {
 			seen[r.ID] = true
-			merged = append(merged, r.Session)
+			merged = append(merged, sessionRow{Session: r.Session})
 		}
 	}
-	slices.SortStableFunc(merged, func(a, b Session) int {
+	slices.SortStableFunc(merged, func(a, b sessionRow) int {
 		if c := strings.Compare(b.StartDate, a.StartDate); c != 0 {
 			return c
 		}
@@ -470,7 +483,7 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 		}
 		out = append(out, MineSession{
 			FinalLessonEnd:       finalEnds[s.ID],
-			Session:              s,
+			Session:              s.Session,
 			CentreName:           centreNames[s.CentreID],
 			Access:               acc.Mode,
 			WindowEnd:            acc.WindowEnd,
@@ -485,10 +498,10 @@ func CurrentSession(ctx context.Context, c Caller, account, sessionID string) (*
 		return nil, ErrInvalid
 	}
 
-	var rows []Session
+	var rows []sessionRow
 	if err := c.Get(ctx, "/rest/v1/sessions", url.Values{
 		"id":     {"eq." + sessionID},
-		"select": {sessionColumns},
+		"select": {sessionAccessColumns},
 		"limit":  {"1"},
 	}, &rows); err != nil {
 		return nil, Map(err)
@@ -574,7 +587,7 @@ func CurrentSession(ctx context.Context, c Caller, account, sessionID string) (*
 	}
 
 	return &SessionDetail{
-		Session:     sess,
+		Session:     sess.Session,
 		Access:      access,
 		Instructors: instructors,
 		Classes:     classes,
@@ -756,10 +769,10 @@ func SessionInstructors(ctx context.Context, c Caller, sessionID string) ([]Sess
 		return nil, ErrInvalid
 	}
 
-	var sessRows []Session
+	var sessRows []sessionRow
 	if err := c.Get(ctx, "/rest/v1/sessions", url.Values{
 		"id":     {"eq." + sessionID},
-		"select": {"id,program_id,centre_id,supervisor_designation_id"},
+		"select": {"id,program_id,centre_id,supervisor_designation_id,csv_owner_account_id"},
 		"limit":  {"1"},
 	}, &sessRows); err != nil {
 		return nil, Map(err)

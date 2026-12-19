@@ -9,7 +9,7 @@ Astra low agents implemented the work in separate areas for data access, CSV imp
 | Findings | Decision and resulting behaviour |
 | --- | --- |
 | Data 1, Journeys 1 | Generate lesson dates when importing a new schedule. Retry against the existing calendar, preserving shared shifts and cancellations. Refuse incompatible reschedules. |
-| Data 2, Journeys 3 | Check the effective session role on Home, bookmarked routes and upload. Only a responsible supervisor replaces registrations. Linked or covering staff use authorized private matching. Oversight alone retains management access. Guided creation requires a current swimming supervisor designation. |
+| Data 2, Journeys 3 | Check the effective session role on Home, bookmarked routes and upload. Only a responsible supervisor replaces registrations. Linked or covering staff use authorized private matching. Oversight alone retains management access. Migration 0932 later enabled guided CSV creation for confirmed accounts with responsibility limited to the session they create. |
 | Data 3, 4 and 8 | Verify centre, calendar and class identity across import paths. Require confirmation for an unfamiliar facility alias and reject stale session revisions. |
 | Data 5 | Check workspace unlock and ambiguous booked identities early. A multi-request import can still partially succeed. An account and session marker prevents stale local data from appearing ready until a successful retry. Preserve the encrypted records. |
 | Data 6 | Check both revisions under lock before accepting assignment gaps. Invalidate approval when the schedule or named instructor status changes. |

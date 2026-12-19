@@ -484,3 +484,81 @@ func TestCSVSessionRPCs(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCSVSessionOwnerAccess(t *testing.T) {
+	ctx := context.Background()
+	confirmed := true
+	account := sessTestAcc
+	mock := &sessMock{
+		rpcFn: func(name string, _ map[string]any) (string, error) {
+			switch name {
+			case "my_capabilities":
+				b, err := json.Marshal(Capabilities{AccountID: account, EmailConfirmed: confirmed})
+				return string(b), err
+			case "my_session_coverage_windows":
+				return "[]", nil
+			}
+			t.Fatalf("unexpected rpc %s", name)
+			return "", nil
+		},
+		getFn: func(path string, q url.Values) (string, error) {
+			switch path {
+			case "/rest/v1/sessions":
+				if !strings.Contains(q.Get("select"), "csv_owner_account_id") {
+					t.Fatal("missing private owner column")
+				}
+				const fields = `"program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","csv_owner_account_id":"` + sessTestAcc + `"`
+				return `[{"id":"` + id1 + `","start_date":"2020-01-01",` + fields + `},{"id":"` + id2 + `","archived_at":"2020-02-01",` + fields + `}]`, nil
+			case "/rest/v1/centres":
+				if !strings.Contains(q.Get("id"), sessTestCentre1) {
+					t.Fatal("expected scoped centre lookup")
+				}
+				return `[{"id":"` + sessTestCentre1 + `","name":"Cedar"}]`, nil
+			case "/rest/v1/session_instructors":
+				return `[{"id":"` + sessTestInst1 + `","account_id":"` + sessTestStaff + `","active":true}]`, nil
+			case "/rest/v1/session_public_fields", "/rest/v1/classes", "/rest/v1/centre_pools":
+				return "[]", nil
+			}
+			t.Fatalf("unexpected get %s", path)
+			return "", nil
+		},
+	}
+	mine, err := SessionsMine(ctx, mock, account)
+	if err != nil || len(mine.Centres) != 0 || len(mine.Sessions) != 2 {
+		t.Fatalf("mine = %+v, %v", mine, err)
+	}
+	for _, row := range mine.Sessions {
+		if row.Access != "responsible" || row.CentreName != "Cedar" {
+			t.Fatalf("session = %+v", row)
+		}
+	}
+	detail, err := CurrentSession(ctx, mock, account, id1)
+	if err != nil || detail.Access.Mode != "responsible" {
+		t.Fatalf("detail = %+v, %v", detail, err)
+	}
+	for _, response := range []any{mine, detail} {
+		b, err := json.Marshal(response)
+		if err != nil || strings.Contains(string(b), sessTestAcc) || strings.Contains(string(b), "csv_owner") {
+			t.Fatalf("owner leaked in %s, %v", b, err)
+		}
+	}
+	matches, err := MatchSessions(ctx, mock, "", "", "", nil)
+	if err != nil || len(matches) != 1 || matches[0].ID != id1 {
+		t.Fatalf("matches = %+v, %v", matches, err)
+	}
+	for _, tc := range []struct {
+		id                 string
+		confirmed, manager bool
+	}{{sessTestAcc, true, true}, {sessTestAcc, false, false}, {id3, true, false}} {
+		account, confirmed = tc.id, tc.confirmed
+		instructors, err := SessionInstructors(ctx, mock, id1)
+		if err != nil || len(instructors) != 1 || (instructors[0].AccountID != nil) != tc.manager {
+			t.Fatalf("case %+v instructors = %+v, %v", tc, instructors, err)
+		}
+		if !tc.manager {
+			if _, err := CurrentSession(ctx, mock, account, id1); err != ErrNotFound {
+				t.Fatalf("case %+v session visible, err = %v", tc, err)
+			}
+		}
+	}
+}

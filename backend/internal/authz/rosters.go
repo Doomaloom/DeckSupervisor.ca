@@ -117,7 +117,7 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 	}
 
 	q := url.Values{
-		"select":      {sessionColumns},
+		"select":      {sessionAccessColumns},
 		"archived_at": {"is.null"},
 		"order":       {"start_date.desc,id"},
 	}
@@ -134,7 +134,7 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 		q.Set("year", "eq."+strconv.Itoa(*year))
 	}
 
-	sessRows, err := allRows[Session](ctx, c, "sessions", q)
+	sessRows, err := allRows[sessionRow](ctx, c, "sessions", q)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func MatchSessions(ctx context.Context, c Caller, programID, centreID, season st
 		if !auth.responsible(s) && !auth.oversees(s.ProgramID, s.CentreID) {
 			continue
 		}
-		permitted = append(permitted, s)
+		permitted = append(permitted, s.Session)
 		sessionIDs = append(sessionIDs, s.ID)
 		if s.CentreID != "" {
 			centreSet[s.CentreID] = true

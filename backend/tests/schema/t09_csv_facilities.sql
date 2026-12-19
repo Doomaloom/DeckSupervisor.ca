@@ -10,8 +10,8 @@ insert into public.centres(name,active) values
 select jsonb_build_object('program_id','00000000-0000-0000-0000-000000005001',
   'start_date','2040-01-01','end_date','2040-01-28','weekday',6,
   'start_time','15:00','end_time','17:00','csv_facility',E' New\t  Pool ') as fields \gset
-select t_res.act('12');
-select t_support.denies(format('select public.create_csv_session(%L)', :'fields'),'42501','designation required');
+select t_res.act('6');
+select t_support.denies(format('select public.create_csv_session(%L)', :'fields'),'42501','confirmation required');
 select t_res.act('2');
 select public.create_csv_session(:'fields'::jsonb || '{"csv_facility":"Lake"}') as lake_id \gset
 select t_support.check(exists(select from public.sessions where id=:'lake_id'

@@ -51,8 +51,6 @@ select public.replace_session_instructors(t_res.sid(),jsonb_set(:'roster','{0,di
 select t_support.check(public.session_setup(t_res.sid(),null)->>'acceptedRevision' is null,'cleared instructor invalidates approval');
 select public.session_setup(t_res.sid(),'{"acceptedRevision":null}');
 
-select t_res.act('12');
-select t_res.refused($$select public.create_csv_session(jsonb_build_object('program_id','00000000-0000-0000-0000-000000005001','centre_id',t_support.id('cedar'),'start_date','2040-01-01','end_date','2040-01-28','weekday',6,'start_time','15:00','end_time','17:00'))$$,'oversight alone cannot start private CSV setup');
 select t_res.act('2');
 select public.create_csv_session(jsonb_build_object('program_id','00000000-0000-0000-0000-000000005001','centre_id',t_support.id('cedar'),'start_date','2040-01-01','end_date','2040-01-28','weekday',6,'start_time','15:00','end_time','17:00')) as csv_id \gset
 select t_support.check((select supervisor_designation_id=t_support.id('des7') from public.sessions where id=:'csv_id'),'bound to current designation');

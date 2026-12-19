@@ -87,7 +87,7 @@ Every access statement below uses these terms. They map one to one to `app_priva
 | LINKED(class) | usable and confirmed account that is the active `session_instructors.account_id` of the class's schedule entry; no Team, no staff link | `class_assigned` |
 | COVERING(meeting) | accepted, un-ended coverage inside its access window, for that meeting | `meeting_covered` |
 | OPEN(class) | LINKED or COVERING | `can_open_class` |
-| RESPONSIBLE(session) | holder of the session's active supervisor designation (via a verified link) | `session_responsible` |
+| RESPONSIBLE(session) | holder of the session's active supervisor designation or the confirmed CSV owner of that session | `session_responsible` |
 | SUPERVISOR-OPEN(session) | RESPONSIBLE, or assigned/covered supervisor duty inside its window | `can_open_supervisor` |
 | OVERSEER(program, centre) | active programmer role with a management scope on one row matching program and centre (or the centre's family) | `manages` |
 | ADMIN | account with the `central_admin` role | `is_central_admin` |
@@ -1054,6 +1054,7 @@ A term schedule with a centre, a program, optional Team (DB:69).
 | `centre_id` | `uuid not null references public.centres(id) on delete restrict` |
 | `created_by_account_id` | `uuid not null references public.profiles(id) on delete restrict` |
 | `supervisor_designation_id` | `uuid references public.supervisor_designations(staff_role_id) on delete restrict` |
+| `csv_owner_account_id` | `uuid references public.profiles(id) on delete restrict` |
 | `team_id` | `uuid` |
 | `season` | `public.label_text` |
 | `year` | `integer check (year between 2000 and 2100)` |
@@ -1083,11 +1084,12 @@ Indexes:
 
 Triggers on this table:
 
-- sessions_guard (before insert): creator must be a programmer in the program with a covering scope, or hold an active supervisor designation in the program (then supervisor_designation_id is forced to it); creator needs a usable, confirmed account
+- `sessions_guard` requires a usable, confirmed creator. Manual creation requires programmer scope or a supervisor designation. A swimming CSV import without a designation sets `csv_owner_account_id` to the authenticated creator. Assigning a designated supervisor permanently clears CSV ownership.
 - sessions_touch (before update): increments revision, sets updated_at
 
-- **Tenancy:** program_id + centre_id; the responsible supervisor is supervisor_designation_id. A matching location label alone confers nothing (STAFF:28).
-- **Access:** Insert: RPC `create_session` only. Select: responsible supervisor (live designation, session not archived or archived), a programmer overseeing (program, centre), accounts with an active class link or accepted coverage in a class of the session (columns limited by view `session_public_fields` - no supervisor id), a supervisor with an assigned or covered duty on the session (window rules in app_private.can_open_supervisor). Update: responsible supervisor and overseeing programmer through `update_session` (allow-list: season, year, start_date, end_date, weekday, start_time, end_time, team_id, centre_id only before first shift exists). Delete: nobody; `archive_session` sets archived_at. service_role: none.
+- **CSV ownership** applies only to the newly created session. An ended session appears under Past sessions with the same access checks. The owner can link instructors by exact email and use matching published report templates. Ownership alone cannot grant centre-wide requests or shift cancellation. See [migration 0932](../../backend/migrations/0932_csv_session_ownership.sql).
+- The program and centre determine tenancy. A matching location label alone confers nothing (STAFF:28).
+- **Access:** Creation uses `create_session` or `create_csv_session`. Readers include the responsible supervisor (including archived sessions), a programmer overseeing (program, centre), accounts with an active class link or accepted coverage in a class of the session (columns limited by view `session_public_fields` - no supervisor id), a supervisor with an assigned or covered duty on the session (window rules in app_private.can_open_supervisor). Update: responsible supervisor and overseeing programmer through `update_session` (allow-list: season, year, start_date, end_date, weekday, start_time, end_time, team_id, centre_id only before first shift exists). Delete: nobody; `archive_session` sets archived_at. service_role: none.
 - **Retention:** Archived sessions stay. Hard delete only via maintenance, only if no shifts exist (FKs restrict).
 - **Never store:** No participant names, no instructor names array, no location text copies.
 
