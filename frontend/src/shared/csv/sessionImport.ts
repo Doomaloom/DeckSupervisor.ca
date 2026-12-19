@@ -1,27 +1,28 @@
 import {
     fetchInstructorClasses, sessionsApi, type SwimmingCentre, type SwimmingSessionInstructor,
-    type SwimmingClass, type SwimmingClassInput,
+    type SwimmingClass, type SwimmingClassInput, type MatchedSessionSummary, type SwimmingSession,
 } from "../../lib/serverApi";
-import { getSessionAccess } from "../session/sessionAccess";
-import { matchLocalCsvToSessions, normalizeEventId, validateRosterReplacement } from "./csvUtils";
+import { getSessionRole } from "../session/sessionAccess";
+import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
+import { normalizeMatchKeyInput, normalizeEventId, validateRosterReplacement } from "./csvUtils";
+import { validateCalendar, validateSelection } from "./importSelection";
 import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 
 type Current = Awaited<ReturnType<typeof sessionsApi.current>>;
 type ActiveClass = SwimmingClass & { id: string };
 
-export function resolveCentre(candidate: CsvSessionCandidate, centres: SwimmingCentre[]) {
-    const normalize = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
-    const location = normalize(candidate.location);
-    const exact = centres.filter(c => normalize(c.name) === location);
-    const possible = exact.length ? exact : centres.filter(c =>
-        location && normalize(c.name) && location.includes(normalize(c.name)));
-    return possible.length === 1 ? possible[0].id : "";
-}
-
-export function weekday(day: string) {
-    const index = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].indexOf(day);
-    if (index === -1) throw new Error("Use a CSV for a single weekday to create a session.");
-    return index + 1;
+export function validateBookedIdentities(rosters: ClassRoster[]) {
+    validateRosterReplacement(rosters);
+    for (const roster of rosters) {
+        const booked = new Map<string, boolean>();
+        for (const student of roster.students) {
+            const key = normalizeMatchKeyInput(student.name, student.phone);
+            if (booked.has(key) && (!student.waitlist || booked.get(key))) {
+                throw new Error(`Class ${roster.code} has duplicate attendee identities involving a booking. Check names and phone numbers before importing.`);
+            }
+            booked.set(key, !student.waitlist);
+        }
+    }
 }
 
 function indexClasses(classes: SwimmingClass[]) {
@@ -42,7 +43,7 @@ function blankSlots(instructors: SwimmingSessionInstructor[]) {
 // Reserve all existing assignments first. Newly imported classes may share
 // blank slots across consecutive lessons, never a linked person's assignment.
 export function planClasses(rosters: ClassRoster[], classes: SwimmingClass[], instructors: SwimmingSessionInstructor[]) {
-    validateRosterReplacement(rosters);
+    validateBookedIdentities(rosters);
     const current = indexClasses(classes);
     const incoming = new Set(rosters.map(r => normalizeEventId(r.code)));
     const missing = [...current.values()].filter(c => !incoming.has(normalizeEventId(c.code)));
@@ -54,7 +55,10 @@ export function planClasses(rosters: ClassRoster[], classes: SwimmingClass[], in
         const [start, end] = r.time.split("-");
         const level = r.serviceName.trim() || old?.level;
         if (!level || !start || !end || start >= end) throw new Error("Check the service name and start and end times for each class.");
-        if (!old || old.level !== level || old.start_time.slice(0, 5) !== start || old.end_time.slice(0, 5) !== end) changed = true;
+        if (old && (old.start_time.slice(0, 5) !== start || old.end_time.slice(0, 5) !== end)) {
+            throw new Error("This CSV changes existing lesson times. Check the schedule before importing.");
+        }
+        if (!old || old.level !== level) changed = true;
         return {
             code: old?.code ?? r.code, level, start_time: start, end_time: end,
             pool_id: old?.pool_id ?? null, session_instructor_id: old?.session_instructor_id ?? "",
@@ -77,30 +81,12 @@ export function planClasses(rosters: ClassRoster[], classes: SwimmingClass[], in
     return { rows, extra, changed, missing };
 }
 
-async function syncClasses(detail: Current, rosters: ClassRoster[], check: () => void) {
+async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>, check: () => void) {
     const { session, classes } = detail;
     const instructors = detail.instructors.filter(i => i.active !== false);
-    const { rows, extra, changed, missing } = planClasses(rosters, classes, instructors);
-    if (!changed) return [...indexClasses(classes).values()];
-    if (detail.access.mode === "covering") throw new Error("Ask the session supervisor to update the class schedule before importing.");
-    if (missing.length && !window.confirm(
-        "This CSV omits " + missing.length + " active class(es): " + missing.map(c => c.code).join(", ") +
-        ". Replacing the session will remove them from the active roster. Continue only if this file covers the complete session.",
-    )) throw new Error("Import cancelled. Upload the complete CSV to keep all classes.");
+    const { rows, extra, changed } = plan;
     check();
     let revision = session.revision;
-    const start = rows.map(row => row.start_time).sort()[0];
-    const end = rows.map(row => row.end_time).sort().reverse()[0];
-    if (session.start_time && session.end_time &&
-        (start < session.start_time.slice(0, 5) || end > session.end_time.slice(0, 5))) {
-        const extended = await sessionsApi.update(session.id, {
-            start_time: start < session.start_time.slice(0, 5) ? start : session.start_time,
-            end_time: end > session.end_time.slice(0, 5) ? end : session.end_time,
-            expected_revision: revision,
-        });
-        check();
-        revision = extended.session.revision;
-    }
     if (extra.length) {
         const first = Math.max(-1, ...instructors.map(i => i.position)) + 1;
         const response = await sessionsApi.replaceInstructors(session.id, [
@@ -116,46 +102,85 @@ async function syncClasses(detail: Current, rosters: ClassRoster[], check: () =>
         }
         revision = response.revision;
     }
-    const saved = await sessionsApi.replaceClasses(session.id, rows, revision);
+    const saved = changed ? await sessionsApi.replaceClasses(session.id, rows, revision) : { classes, revision };
     check();
     const result = indexClasses(saved.classes);
     if (rows.some(r => !result.has(normalizeEventId(r.code)))) throw new Error("Some classes were not saved. Reload this session and try again.");
+    // Retry even if an earlier attempt already wrote the unchanged classes.
+    await sessionsApi.csvLessons(session.id, saved.revision);
+    check();
     return [...result.values()];
 }
 
+type Selection = {
+    blocks: CsvSessionCandidate[];
+    snapshot: MatchedSessionSummary | SwimmingSession;
+    centres: SwimmingCentre[];
+    expectedRole?: "Instructor" | "Supervisor";
+    canSupervise?: boolean;
+    canTeach?: boolean;
+};
+
+// This phase performs no writes. Full-time imports validate every selected
+// block and gather all confirmations before committing the first session.
 export async function prepareSessionImport(
-    sessionId: string, rosters: ClassRoster[], isCurrent: () => boolean,
-    options: { candidate?: CsvSessionCandidate; supervisorOnly?: boolean; expectedRevision?: number; canSupervise?: boolean; canTeach?: boolean } = {},
+    sessionId: string, rosters: ClassRoster[], isCurrent: () => boolean, options: Selection,
 ) {
     const detail = await sessionsApi.current(sessionId);
     const { session, access } = detail;
-    const authority = () => getSessionAccess({ ...session, ...access, access: access.mode });
-    const supervisor = authority().canReadReports;
+    const authority = () => getSessionRole({ ...session, ...access, access: access.mode });
+    const role = authority();
+    const supervisor = role === "Supervisor";
+    const shared = access.mode === "responsible";
     const check = () => {
-        if (!isCurrent() || session.id !== sessionId || session.archived_at ||
-            (supervisor ? !authority().canReadReports || options.canSupervise === false
-                : !authority().canWriteNotes || options.supervisorOnly || options.canTeach === false)) {
-            throw new Error("This session is no longer available for import. Check your access and try again.");
+        if (!isCurrent()) throw new Error("The workspace changed. Reopen the CSV and try again.");
+        if (options.expectedRole && options.expectedRole !== role) {
+            notifySessionDataWritten("share");
+            throw new Error("Your role changed. Reopen this session from Home before importing.");
+        }
+        if (session.id !== sessionId || session.archived_at || authority() !== role ||
+            (supervisor ? options.canSupervise === false : role !== "Instructor" || options.canTeach === false)) {
+            notifySessionDataWritten("share");
+            throw new Error("This session is no longer available for roster import. Check your access and try again.");
         }
     };
     check();
-    if (options.expectedRevision !== undefined && session.revision !== options.expectedRevision) {
+    const { snapshot, blocks, centres } = options;
+    if (!snapshot.revision || session.revision !== snapshot.revision || snapshot.id !== session.id ||
+        snapshot.centre_id !== session.centre_id || !blocks.length) {
         throw new Error("The session changed. Reopen the CSV to load the latest schedule.");
     }
-    if (options.candidate && !matchLocalCsvToSessions([options.candidate], [{ ...session, classes: [...indexClasses(detail.classes).values()] }])[0].matchedSession) {
-        throw new Error("No classes in this file match the current session schedule.");
-    }
-    if (supervisor) {
-        const serverClasses = await syncClasses(detail, rosters, check);
-        return { serverClasses, rosters, supervisor, check };
-    }
-    const assigned = await fetchInstructorClasses(sessionId);
+    const classes = [...indexClasses(detail.classes).values()];
+    const verified = { ...session, centre_name: snapshot.centre_name, classes };
+    for (const candidate of blocks) validateSelection(candidate, verified, centres);
     check();
-    const ids = new Set(assigned.classes.filter(cls => cls.session_id === sessionId).map(cls => cls.id));
-    const allowed = [...indexClasses(detail.classes).values()].filter(cls => ids.has(cls.id));
-    const codes = new Set(allowed.map(cls => normalizeEventId(cls.code)));
-    const own = rosters.filter(r => codes.has(normalizeEventId(r.code)));
-    if (!own.length) throw new Error("No classes in this file match your teaching assignments.");
+    if (shared) {
+        validateCalendar(session.start_date, session.end_date, session.weekday);
+        const plan = planClasses(rosters, classes, detail.instructors.filter(i => i.active !== false));
+        if (plan.missing.length && !window.confirm(
+            "This CSV omits " + plan.missing.length + " active class(es): " + plan.missing.map(c => c.code).join(", ") +
+            ". Replacing the session will remove them from the active roster. Continue only if this file covers the complete session.",
+        )) throw new Error("Import cancelled. Upload the complete CSV to keep all classes.");
+        check();
+        return { sessionId, supervisor, shared, check, rosters, apply: () => syncClasses(detail, plan, check) };
+    }
+    let allowed = classes;
+    if (!supervisor) {
+        const assigned = await fetchInstructorClasses(sessionId);
+        check();
+        const ids = new Set(assigned.classes.filter(cls => cls.session_id === sessionId).map(cls => cls.id));
+        allowed = classes.filter(cls => ids.has(cls.id));
+    }
+    const assignedClasses = indexClasses(allowed);
+    const own = rosters.filter(r => {
+        const cls = assignedClasses.get(normalizeEventId(r.code));
+        if (!cls) return false;
+        if (r.time !== cls.start_time.slice(0, 5) + "-" + cls.end_time.slice(0, 5)) {
+            throw new Error("Class times differ from your assignment. Check the export before importing.");
+        }
+        return true;
+    });
+    if (!own.length) throw new Error("No classes in this file match your current assignments or coverage.");
     validateRosterReplacement(own);
-    return { serverClasses: allowed, rosters: own, supervisor, check };
+    return { sessionId, supervisor, shared, check, rosters: own, apply: async () => allowed };
 }

@@ -886,8 +886,7 @@ export function matchLocalCsvToSessions(
             if (
                 candLoc &&
                 session.centre_name &&
-                !session.centre_name.toLowerCase().includes(candLoc) &&
-                !candLoc.includes(session.centre_name.toLowerCase())
+                session.centre_name.trim().toLowerCase() !== candLoc
             ) {
                 return false;
             }

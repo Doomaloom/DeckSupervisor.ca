@@ -71,8 +71,9 @@ import { useAuth } from "../../../app/providers/AuthContext";
 
 import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
+import { knownCentres, loadMissingSchedules, matchImportBlocks } from "../../../shared/csv/importSelection";
 import { prepareSessionImport } from "../../../shared/csv/sessionImport";
-import { fetchCsvAnalyze, sessionMatchApi, workspaceKeysApi, rosterEditsV2Api } from "../../../lib/serverApi";
+import { fetchCsvAnalyze, sessionMatchApi, sessionsApi, workspaceKeysApi, rosterEditsV2Api } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
@@ -83,7 +84,6 @@ import { managesSwimming, SWIMMING } from "../../../state/api/accounts/accountCa
 import {
     parseRosterCsvLocal,
     validateRosterReplacement,
-    matchLocalCsvToSessions,
     normalizeEventId,
 } from "../../../shared/csv/csvUtils";
 
@@ -94,7 +94,7 @@ import type { HandoffPayload } from "./HandoffPanel";
 import {
     loadRostersFromWorkspace,
     applyV2LevelEditsToStudents,
-    registerRostersInWorkspace,
+    commitCsvImport,
 } from "./v2RosterSync";
 
 function useOptionalAuth() {
@@ -559,7 +559,10 @@ export function useRostersLogic() {
                 const parsed = parseRosterCsvLocal(text);
                 const matched = await sessionMatchApi.match({ programId: SWIMMING, season: currentTerm?.season, year: currentTerm?.year });
                 if (!scopeIsCurrent(epoch)) return;
-                const candidates = matchLocalCsvToSessions(parsed.candidates, matched.sessions ?? []);
+                const mine = await sessionsApi.mine();
+                if (!scopeIsCurrent(epoch)) return;
+                const centres = knownCentres(mine.centres, mine.sessions);
+                const candidates = matchImportBlocks(parsed.candidates, matched.sessions, centres);
                 const bySession = new Map<string, typeof candidates>();
                 for (const candidate of candidates) {
                     const id = candidate.matchedSession?.id;
@@ -570,41 +573,56 @@ export function useRostersLogic() {
                 }
                 const accepted: ClassRoster[] = [];
                 const reviews: EnrolmentReviewBannerItem[] = [];
-                let failed = 0;
                 const selected = [];
                 for (const [id, group] of bySession) {
                     if (!scopeIsCurrent(epoch)) return;
                     if (!window.confirm(`Import the matched roster for ${group[0].matchedSession?.label ?? "this session"}?`)) continue;
                     const metadata = matched.sessions.find((item) => item.id === id);
                     const rosters = group.flatMap((candidate) => parsed.rostersByCandidateKey[candidate.sessionKey] ?? []);
-                    if (!rosters.length) { failed += 1; continue; }
+                    if (!rosters.length || !metadata) throw new Error("Reopen the latest CSV to reload this session.");
                     validateRosterReplacement(rosters);
-                    selected.push({ id, rosters, metadata });
+                    selected.push({ id, rosters, metadata, group });
                 }
-                for (const { id, rosters, metadata } of selected) {
+                const imports = [];
+                for (const { id, rosters, metadata, group } of selected) {
+                    if (!scopeIsCurrent(epoch)) return;
+                    const prepared = await prepareSessionImport(id, rosters, () => scopeIsCurrent(epoch), {
+                        blocks: group, centres, snapshot: metadata,
+                        canSupervise: auth?.workflowCapabilities?.supervisor,
+                        canTeach: auth?.workflowCapabilities?.instructor,
+                    });
+                    imports.push({ prepared, metadata, label: group[0].matchedSession?.label });
+                }
+                for (const { prepared, metadata } of imports) {
+                    prepared.check();
+                    if (prepared.shared && metadata.classes?.length) {
+                        await workspaceKeysApi.issue({ kind: "roster", session_id: prepared.sessionId });
+                        prepared.check();
+                    }
+                }
+                const completed: string[] = [];
+                for (const { prepared, label } of imports) {
                     if (!scopeIsCurrent(epoch)) return;
                     try {
-                        // Confirm full session authority before registration or persistence.
-                        await workspaceKeysApi.issue({ kind: "roster", session_id: id });
+                        const registration = await commitCsvImport(prepared, workspace);
                         if (!scopeIsCurrent(epoch)) return;
-                        const prepared = await prepareSessionImport(id, rosters, () => scopeIsCurrent(epoch), {
-                            supervisorOnly: true, expectedRevision: metadata?.revision,
-                            canSupervise: auth?.workflowCapabilities?.supervisor,
-                        });
-                        const registration = await registerRostersInWorkspace({
-                            sessionId: id, rosters, serverClasses: prepared.serverClasses, workspace,
-                            shouldContinue: () => { prepared.check(); return true; },
-                        });
-                        if (!scopeIsCurrent(epoch)) return;
-                        accepted.push(...rosters);
+                        accepted.push(...prepared.rosters);
                         reviews.push(...registration.reviewItems);
-                    } catch {
-                        failed += 1;
+                        completed.push(label || prepared.sessionId);
+                    } catch (error) {
+                        if (!scopeIsCurrent(epoch)) return;
+                        workspace.setLocalTeamRoster(null);
+                        setFullTimeRosterClasses([]);
+                        setFullTimeReviewItems([]);
+                        const message = error instanceof Error ? error.message : "Upload the latest complete CSV again.";
+                        setFullTimeUploadError((completed.length ? "Already saved " + completed.join(", ") + ". " : "") +
+                            "Could not finish " + (label || prepared.sessionId) + ". " + message);
+                        return;
                     }
                 }
                 if (!scopeIsCurrent(epoch)) return;
                 if (!accepted.length) {
-                    setFullTimeUploadError(failed ? `${failed} session import(s) could not be authorized or saved. Retry after checking access.` : "No authorized matched sessions were selected.");
+                    setFullTimeUploadError("No authorized matched sessions were selected.");
                     return;
                 }
                 const classes = accepted.map((roster) => ({ ...roster, instructor: "", students: roster.students.map((student) => ({ ...student, instructor: "" })) }));
@@ -612,9 +630,7 @@ export function useRostersLogic() {
                 setFullTimeRosterClasses(classes);
                 setFullTimeRosterFileName(file.name);
                 workspace.setLocalTeamRoster({ teamId: currentTeamId, sessionId: sessionId ?? "", classes });
-                if (failed) setFullTimeUploadError(`${failed} session import(s) could not be authorized or saved. Retry after checking access.`);
-                else if (!classes.length) setFullTimeUploadError("No authorized matched sessions were selected.");
-                else showAppNotice("Selected rosters loaded for this tab and saved under their authorized sessions.", "success");
+                showAppNotice("Selected rosters loaded for this tab and saved under their authorized sessions.", "success");
                 setFullTimeDayFilter("");
                 setFullTimeLevelFilter("");
                 setFullTimeSearchQuery("");
@@ -654,7 +670,7 @@ export function useRostersLogic() {
             setFullTimeLevelFilter("");
             setFullTimeSearchQuery("");
         } catch (error) {
-            console.error(error);
+            if (!scopeIsCurrent(epoch)) return;
             setFullTimeUploadError(
                 error instanceof Error
                     ? error.message
@@ -670,16 +686,27 @@ export function useRostersLogic() {
             return;
         }
         setLocalUploadBusy(true);
+        const epoch = scopeRef.current.epoch;
         try {
-            const epoch = scopeRef.current.epoch;
             if (!scopeIsCurrent(epoch)) return;
             const text = await file.text();
             if (!scopeIsCurrent(epoch)) return;
             const parsed = parseRosterCsvLocal(text, {
                 fallbackDay: selectedDay ?? undefined,
             });
-            const classCodes = new Set(serverClasses.map((cls) => normalizeEventId(cls.code)).filter(Boolean));
-            const blocks = parsed.candidates.filter(c => c.courseCodes.some(code => classCodes.has(normalizeEventId(code))));
+            const mine = await sessionsApi.mine();
+            if (!scopeIsCurrent(epoch)) return;
+            const snapshot = mine.sessions.find(s => s.id === sessionId);
+            if (!snapshot) throw new Error("Check your access to the selected session and try again.");
+            const classCodes = new Set(serverClasses.map(cls => normalizeEventId(cls.code)));
+            const candidates = parsed.candidates.filter(c => c.courseCodes.some(code => classCodes.has(normalizeEventId(code))));
+            const schedules = await loadMissingSchedules(
+                candidates, mine.sessions.filter(s => s.program_id === SWIMMING), () => scopeIsCurrent(epoch),
+            );
+            if (!scopeIsCurrent(epoch)) return;
+            const centres = knownCentres(mine.centres, schedules);
+            const blocks = matchImportBlocks(candidates, schedules, centres)
+                .filter(c => c.matchedSession?.id === sessionId);
             if (blocks.length > 1) throw new Error("Multiple CSV blocks match this session. Upload a single block.");
             if (!blocks.length) {
                 showAppNotice("No classes in this file match the current session.", "error");
@@ -687,16 +714,10 @@ export function useRostersLogic() {
             }
             const prepared = await prepareSessionImport(
                 sessionId, parsed.rostersByCandidateKey[blocks[0].sessionKey], () => scopeIsCurrent(epoch),
-                { canSupervise: auth?.workflowCapabilities?.supervisor, canTeach: auth?.workflowCapabilities?.instructor, candidate: blocks[0] },
+                { canSupervise: auth?.workflowCapabilities?.supervisor, canTeach: auth?.workflowCapabilities?.instructor,
+                    blocks, centres, snapshot },
             );
-            const reg = await registerRostersInWorkspace({
-                sessionId,
-                rosters: prepared.rosters,
-                serverClasses: prepared.serverClasses,
-                instructorOnly: !prepared.supervisor,
-                workspace,
-                shouldContinue: () => { prepared.check(); return true; },
-            });
+            const reg = await commitCsvImport(prepared, workspace);
             if (!scopeIsCurrent(epoch)) return;
             setStudents(reg.students);
             setReviewItems(reg.reviewItems);
@@ -705,6 +726,7 @@ export function useRostersLogic() {
                 "success",
             );
         } catch (error) {
+            if (!scopeIsCurrent(epoch)) return;
             showAppNotice(
                 error instanceof Error
                     ? error.message

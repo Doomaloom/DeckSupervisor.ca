@@ -1,6 +1,7 @@
 import { sessionMatchApi, sessionsApi, type MatchedSessionSummary, type SwimmingCentre } from "../../lib/serverApi";
 import { matchLocalCsvToSessions, normalizeEventId } from "../../shared/csv/csvUtils";
-import { planClasses, resolveCentre, weekday } from "../../shared/csv/sessionImport";
+import { planClasses } from "../../shared/csv/sessionImport";
+import { loadMissingSchedules, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
 import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
 import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 
@@ -17,16 +18,11 @@ export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[],
         const known = sessions.get(row.id);
         if (known) {
             sessions.set(row.id, { ...known, ...row });
-        } else if (matchLocalCsvToSessions(candidates, [{ ...row, start_time: "", end_time: "" }]).some(c => c.matchedSession)) {
-            if (!isCurrent()) throw new Error("Import cancelled.");
-            const detail = await sessionsApi.current(row.id);
-            const classes = detail.classes.flatMap(cls => cls.id ? [{ ...cls, id: cls.id }] : []);
-            sessions.set(row.id, { ...row, classes });
         } else {
             sessions.set(row.id, row);
         }
     }
-    return { sessions: [...sessions.values()], centres: mine.centres };
+    return { sessions: await loadMissingSchedules(candidates, [...sessions.values()], isCurrent), centres: mine.centres };
 }
 
 export async function openSwimmingSession(
@@ -37,9 +33,7 @@ export async function openSwimmingSession(
     const centre = centres.find(c => c.id === centreId);
     if (!centre) throw new Error("Choose a centre to continue.");
     const day = weekday(candidate.dayOfWeek);
-    if (!candidate.startDate || !candidate.endDate || candidate.endDate < candidate.startDate) {
-        throw new Error("Export a CSV with the session start and end dates.");
-    }
+    validateCalendar(candidate.startDate, candidate.endDate, day);
     planClasses(rosters, [], []);
     // Re-check before creating, including retries after a lost response or a
     // centre selection for an unfamiliar facility name.
@@ -56,10 +50,11 @@ export async function openSwimmingSession(
     }
     if (!isCurrent()) throw new Error("Import cancelled.");
     const result = await sessionsApi.create({
+        csv: true,
         program_id: SWIMMING, centre_id: centreId,
         season: candidate.sessionSeason || null, year: candidate.sessionYear || null,
         weekday: day, start_date: candidate.startDate, end_date: candidate.endDate,
         start_time: candidate.sessionStartTime24, end_time: candidate.sessionEndTime24,
     });
-    return result.session;
+    return { ...result.session, centre_name: centre.name };
 }

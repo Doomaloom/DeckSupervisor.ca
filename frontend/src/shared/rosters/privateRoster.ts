@@ -1,3 +1,5 @@
+import { getScopedKey } from "../../lib/storage/storageScope";
+import { getStoredItem, removeStoredItem, setStoredItem } from "../../lib/storage/browserStorage";
 import type { Student } from '../../types/app';
 import type { RecordHandle } from '../../platform/private-workspace';
 
@@ -58,6 +60,34 @@ export function handoffClassesToStudents(
     );
 }
 
+// Only an opaque operation ID is stored. Interrupted multi-request imports
+// leave the encrypted roster intact, but it cannot certify local readiness.
+const importKey = (id: string) => getScopedKey("incomplete-import:" + id);
+const listeners = new Set<(sessionId: string) => void>();
+
+export function onRosterImportChanged(listener: (sessionId: string) => void) {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+}
+
+let sequence = 0;
+export function beginRosterImport(sessionId: string) {
+    const key = importKey(sessionId);
+    const token = Date.now() + "-" + ++sequence;
+    setStoredItem(key, token);
+    return {
+        finish() {
+            if (getStoredItem(key) !== token) throw new Error("Another import started. Reload the latest roster.");
+            removeStoredItem(key);
+        },
+        fail() {
+            if (key === importKey(sessionId) && getStoredItem(key) === token) {
+                for (const listener of listeners) listener(sessionId);
+            }
+        },
+    };
+}
+
 export async function loadRostersFromWorkspace(params: {
     sessionId: string;
     workspace: Pick<
@@ -66,7 +96,7 @@ export async function loadRostersFromWorkspace(params: {
     >;
 }): Promise<V2StoredRosterPayload | null> {
     const { sessionId, workspace } = params;
-    if (workspace.isLocked) {
+    if (workspace.isLocked || getStoredItem(importKey(sessionId))) {
         return null;
     }
     const handles = await workspace.listRosterHandles();
@@ -93,6 +123,7 @@ export async function loadRostersFromWorkspace(params: {
             // Revoked or unrelated class records are not readable.
         }
     }
+    if (getStoredItem(importKey(sessionId))) return null;
     if (!latest && byClass.size === 0) return null;
     const classes = [...byClass.entries()]
         .filter(([, payload]) => !latest || (payload.updatedAt ?? 0) > (latest.updatedAt ?? 0));

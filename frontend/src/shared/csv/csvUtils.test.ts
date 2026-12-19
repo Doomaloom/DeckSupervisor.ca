@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { validateBookedIdentities } from "./sessionImport";
+import { validateCalendar } from "./importSelection";
 import {
     buildCsvHeaderIndex,
     computeClassRosterHash,
@@ -202,5 +204,26 @@ describe("roster identity and schedule blocks", () => {
         expect(matchLocalCsvToSessions(parsed.candidates, sameDates).map(c => c.matchedSession?.id)).toEqual(["101", "102"]);
         expect(() => matchLocalCsvToSessions([parsed.candidates[1]], [sameDates[0]])).toThrow(/active class codes/i);
         expect(() => matchLocalCsvToSessions(parsed.candidates, [sessions[0], { ...sessions[0], id: "tie" }])).toThrow(/multiple sessions/i);
+    });
+});
+
+describe("supervisor import preflight", () => {
+    it("checks lesson weekdays and the 120-date limit before creating a schedule", () => {
+        expect(() => validateCalendar("2026-09-05", "2026-09-26", 6)).not.toThrow();
+        expect(() => validateCalendar("2026-09-06", "2026-09-10", 6)).toThrow(/lesson dates/);
+        expect(() => validateCalendar("2026-09-05", "2029-09-26", 6)).toThrow(/120 lesson dates/);
+    });
+
+    it("rejects booked and waitlisted collisions across batches, but preserves waitlist-only review", () => {
+        const header = "EventID,Day,Time,Name,Phone,Status";
+        const rows = [
+            header, '101,Sa,09:00 - 09:30,"Smith, Jo",555-0101,Waiting',
+            ...Array.from({ length: 200 }, (_, i) => `101,Sa,09:00 - 09:30,Student ${i},5550101,Booked`),
+        ];
+        const file = (status: string) => parseRosterCsvLocal(
+            [...rows, `101,Sa,09:00 - 09:30,Jo Smith,5550101,${status}`].join("\n"),
+        ).rosters;
+        expect(() => validateBookedIdentities(file("Booked"))).toThrow(/duplicate attendee/);
+        expect(() => validateBookedIdentities(file("Waiting"))).not.toThrow();
     });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SwimmingCentre } from "../../lib/serverApi";
-import { resolveCentre } from "../../shared/csv/sessionImport";
+import { resolveCentre } from "../../shared/csv/importSelection";
 import type { CsvSessionCandidate } from "../../types/app";
 import { formatSessionDisplayName } from "../../shared/session/sessionLabels";
 

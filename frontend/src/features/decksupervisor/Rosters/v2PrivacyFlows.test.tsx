@@ -80,6 +80,7 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
         fetchAccountData: vi.fn(),
         fetchCsvAnalyze: vi.fn(),
         sessionsApi: {
+            mine: vi.fn(), csvLessons: vi.fn().mockResolvedValue({ ok: true }),
             current: vi.fn().mockResolvedValue({ session: {}, classes: [], instructors: [] }),
         },
         enrolmentsApi: { register: vi.fn() },
@@ -118,8 +119,16 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         vi.mocked(rosterEditsV2Api.list).mockResolvedValue({ classes: [], enrolments: [] });
         vi.mocked(customRostersV2Api.list).mockResolvedValue({ groups: [] });
         vi.mocked(printUpdatesV2Api.syncHashes).mockResolvedValue(undefined);
+        const session = {
+            id: SESSION_ID, weekday: 6, revision: 1, centre_id: "c1", program_id: SWIMMING,
+            start_date: "2026-09-12", end_date: "2026-11-14", start_time: "08:30", end_time: "12:00",
+        };
+        vi.mocked(sessionsApi.mine).mockResolvedValue({
+            sessions: [{ ...session, centre_name: "Main Pool" }],
+            centres: [{ id: "c1", name: "Main Pool" }, { id: "c2", name: "Main Pool East" }],
+        } as never);
         vi.mocked(sessionsApi.current).mockResolvedValue({
-            session: { id: SESSION_ID, weekday: 6, revision: 1 },
+            session,
             access: { mode: "responsible" },
             classes: [{ id: CLASS_ID, code: "101", level: "Swimmer 1", start_time: "09:00", end_time: "09:30", session_instructor_id: "i1" }],
             instructors: [{ id: "i1", display_name: "Coach Alex" }],
@@ -530,6 +539,32 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         vi.restoreAllMocks();
     });
 
+    it.each([undefined, 2])("requires a current full-time selection revision (%s) before issuing keys", async revision => {
+        authState.accountType = "full_time";
+        vi.spyOn(window, "confirm").mockReturnValue(true);
+        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [{
+            id: SESSION_ID, program_id: SWIMMING, centre_id: "c1", centre_name: "Main Pool",
+            weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14",
+            start_time: "08:30", end_time: "12:00", revision,
+            classes: [{ id: CLASS_ID, code: "101", level: "Swimmer 1", session_instructor_id: "i1", start_time: "09:00", end_time: "09:30" }],
+        }] });
+        const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
+        await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
+        const file = new File([[
+            "EventID,Day,Time,Schedule,Booked,Name,Facility",
+            "101,Sa,09:00 - 09:30,2026-09-12 to 2026-11-14,1,First,Main Pool",
+        ].join("\n")], "team.csv");
+        await act(async () => {
+            if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);
+        });
+        expect(result.current.view === "fullTime" && result.current.fullTimeUploadError).toMatch(/session changed/i);
+        expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
+        expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
+        expect(enrolmentsApi.register).not.toHaveBeenCalled();
+        expect(resultRosterApi.replace).not.toHaveBeenCalled();
+        vi.restoreAllMocks();
+    });
+
     it("full-time v2 upload parses locally without /api/analyzeCSV and avoids plaintext storage", async () => {
         authState.accountType = "full_time";
         vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -540,7 +575,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
                     id: SESSION_ID,
                     program_id: SWIMMING,
                     centre_id: "c1",
-                    centre_name: "Main Pool",
+                    centre_name: "Main Pool", revision: 1,
                     season: "Fall",
                     year: 2026,
                     weekday: 6,
@@ -600,7 +635,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         await waitFor(() => {
             if (result.current.view === "fullTime") expect(result.current.enrolmentReviewItems).toEqual([]);
         });
-        expect(storage.session.writes).toBe(0);
+        expect(storage.session.writes).toBe(1); // only the transient incomplete-import marker
+        expect(storage.session.length).toBe(0);
         expect(storage.local.writes).toBe(0);
     });
 
@@ -610,12 +646,16 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.view === "partTime" && result.current.localUploadReady).toBe(true));
         vi.mocked(enrolmentsApi.register).mockImplementation(async (_id, keys) => ({ enrolments: keys.map((key) => ({ match_key: key, enrolment_id: ENR_1 })), review: [] }));
-        const csv = (code: string) => new File([
-            `EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone\n${code},Swimmer 1,Saturday,9:00 AM - 9:30 AM,Saturday,Main Pool,Secret Swimmer,5550100`,
+        const csv = (code: string, centre = "Main Pool") => new File([
+            `EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone\n${code},Swimmer 1,Saturday,9:00 AM - 9:30 AM,2026-09-12 to 2026-11-14,${centre},Secret Swimmer,5550100`,
         ], "roster.csv");
         await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101")); });
         expect(result.current.workspace.isLocked).toBe(false);
         vi.mocked(enrolmentsApi.register).mockClear();
+        vi.mocked(sessionsApi.csvLessons).mockClear();
+        await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101", "Main Pool East")); });
+        expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
+        expect(enrolmentsApi.register).not.toHaveBeenCalled();
         await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("999")); });
         expect(enrolmentsApi.register).not.toHaveBeenCalled();
         expect(showAppNotice).toHaveBeenCalledWith(expect.stringMatching(/no classes.*match/i), "error");

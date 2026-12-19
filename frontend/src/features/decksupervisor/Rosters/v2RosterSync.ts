@@ -1,4 +1,5 @@
-import { type V2StoredRosterPayload } from '../../../shared/rosters/privateRoster';
+import type { prepareSessionImport } from "../../../shared/csv/sessionImport";
+import { beginRosterImport, type V2StoredRosterPayload } from '../../../shared/rosters/privateRoster';
 export { handoffClassesToStudents, loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
 export type { HandoffClassSnapshot, V2StoredRosterPayload } from '../../../shared/rosters/privateRoster';
 import {
@@ -46,6 +47,40 @@ function normalizeTimeHHMM(value: string | undefined): string | undefined {
     return match ? match[0] : undefined;
 }
 
+export async function commitCsvImport(
+    prepared: Awaited<ReturnType<typeof prepareSessionImport>>,
+    workspace: PrivateWorkspaceContextValue,
+) {
+    prepared.check();
+    const { sessionId, rosters, shared } = prepared;
+    let step = shared ? "scheduling lessons" : "checking access to assigned classes";
+    const marker = beginRosterImport(sessionId);
+    try {
+        const serverClasses = await prepared.apply();
+        prepared.check();
+        if (shared) step = "registering swimmers";
+        const saved = await registerRostersInWorkspace({
+            sessionId, rosters, serverClasses, instructorOnly: !shared, requireConfirmed: true,
+            // The file picker may have been rendered before unlock. putRoster
+            // checks the live workspace and our operation token guards relocks.
+            workspace: { putRoster: workspace.putRoster, isLocked: false },
+            shouldContinue: () => { prepared.check(); return true; },
+            onStep: value => { step = value; },
+        });
+        prepared.check();
+        marker.finish();
+        return saved;
+    } catch (error) {
+        marker.fail();
+        const conflict = (error as { status?: number })?.status === 409 ? "The roster changed during import. " : "";
+        const reason = shared
+            ? "Some schedule or registration changes may already be saved."
+            : "Only currently assigned or covered classes can be loaded. The shared roster is unchanged.";
+        throw new Error(conflict + "Import stopped while " + step + ". " + reason +
+            " Check access and upload the latest complete CSV again to finish.");
+    }
+}
+
 export async function registerRostersInWorkspace(params: {
     sessionId: string;
     rosters: ClassRoster[];
@@ -53,7 +88,7 @@ export async function registerRostersInWorkspace(params: {
     workspace: Pick<PrivateWorkspaceContextValue, "putRoster" | "isLocked">;
     syncPrintHashes?: boolean;
     instructorOnly?: boolean;
-    beforeSave?: () => Promise<void>;
+    onStep?: (step: string) => void;
     requireConfirmed?: boolean;
     shouldContinue?: () => boolean;
 }): Promise<{
@@ -199,6 +234,7 @@ export async function registerRostersInWorkspace(params: {
     if (params.requireConfirmed && !instructorOnly && confirmed.length !== rosters.length) {
         throw new Error("Some booked swimmers need identity review before their results roster can be updated.");
     }
+    if (confirmed.length) params.onStep?.("saving class registrations");
     for (const roster of confirmed) {
         assertCurrent();
         await resultRosterApi.replace(roster.classId, roster.revision, roster.enrolmentIds);
@@ -208,13 +244,13 @@ export async function registerRostersInWorkspace(params: {
     if (syncPrintHashes && baselineClasses.length > 0) {
         const emptyHash = await computeEmptyRosterHash();
         assertCurrent();
+        params.onStep?.("saving print updates");
         printRevisions = (await printUpdatesV2Api.syncHashes(sessionId, baselineClasses, emptyHash))?.revisions;
     }
 
     assertCurrent();
     let handle: RecordHandle | null = null;
-    await params.beforeSave?.();
-    assertCurrent();
+    params.onStep?.("saving the private workspace");
     if (instructorOnly) {
         for (const roster of rosters) {
             assertCurrent();
@@ -227,7 +263,7 @@ export async function registerRostersInWorkspace(params: {
                 reviewItems: reviewItems.filter(review => review.classId === id),
             } satisfies V2StoredRosterPayload);
         }
-    } else if (params.beforeSave || !workspace.isLocked) {
+    } else if (!workspace.isLocked) {
         handle = await workspace.putRoster(sessionId, {
             sessionId,
             updatedAt: Date.now(),

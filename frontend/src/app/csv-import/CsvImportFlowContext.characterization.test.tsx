@@ -6,6 +6,7 @@ import { getExtractedClassesForScope, getExtractedClassesForSession } from "../.
 import { getStudentsForDay } from "../../lib/storage/storage";
 import { setStorageScope } from "../../lib/storage/storageScope";
 import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
+import { loadRostersFromWorkspace, onRosterImportChanged } from "../../shared/rosters/privateRoster";
 import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext";
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     registerWorkspaceClass: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    csvLessons: vi.fn(),
     replaceInstructors: vi.fn(),
     replaceClasses: vi.fn(),
     register: vi.fn(),
@@ -49,7 +51,7 @@ vi.mock("../../shared/csv/csvUtils", async (original) => ({
 }));
 vi.mock("../../lib/serverApi", () => ({
     sessionMatchApi: { match: mocks.match },
-    sessionsApi: { mine: mocks.mine, current: mocks.current, create: mocks.create, update: mocks.update, replaceInstructors: mocks.replaceInstructors, replaceClasses: mocks.replaceClasses },
+    sessionsApi: { csvLessons: mocks.csvLessons, mine: mocks.mine, current: mocks.current, create: mocks.create, update: mocks.update, replaceInstructors: mocks.replaceInstructors, replaceClasses: mocks.replaceClasses },
     fetchInstructorClasses: mocks.assigned,
     enrolmentsApi: { register: mocks.register, match: mocks.matchKeys },
     resultRosterApi: { get: async () => ({ revision: 1, enrolmentIds: ["old"] }), replace: mocks.replace },
@@ -294,20 +296,21 @@ describe("CsvImportFlowContext characterization", () => {
 
 describe("private CSV imports", () => {
     const csv = [
-        "EventID,Day,Time,Schedule,Booked,Name",
-        "101,Sa,09:00 - 09:30,2026-09-05 to 2026-09-26,1,First",
-        "102,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Second",
+        "EventID,Day,Time,Schedule,Booked,Name,Facility",
+        "101,Sa,09:00 - 09:30,2026-09-05 to 2026-09-26,1,First,Pool",
+        "102,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Second,Pool",
     ].join("\n");
     const sessions = ["101", "102"].map((id, index) => ({
-        id, weekday: 6, start_time: "09:00", end_time: "09:30",
+        id, centre_id: "c", centre_name: "Pool", revision: 1, weekday: 6, start_time: "09:00", end_time: "09:30",
         start_date: index ? "2026-10-03" : "2026-09-05",
         end_date: index ? "2026-10-24" : "2026-09-26",
         classes: [{ id: "class-" + id, code: id, level: "Swimmer 1", start_time: "09:00", end_time: "09:30", session_instructor_id: "i" }],
     }));
 
+    let expectedRole: "Supervisor" | "Instructor" | undefined;
     function Target() {
         const { requestCsvFile } = useCsvImportFlow();
-        return <button onClick={() => requestCsvFile({ sessionId: "102", onImported: mocks.onImported })}>target</button>;
+        return <button onClick={() => requestCsvFile({ sessionId: "102", expectedRole, onImported: mocks.onImported })}>target</button>;
     }
     const tree = () => <CsvImportFlowProvider><Target /></CsvImportFlowProvider>;
     function start(text = csv, targeted = true) {
@@ -319,11 +322,13 @@ describe("private CSV imports", () => {
         return view;
     }
     beforeEach(() => {
-        mocks.auth.capabilities = {};
+        expectedRole = undefined;
+        mocks.auth.capabilities = { designations: [{ programId: "00000000-0000-0000-0000-000000005001" }] };
+        mocks.csvLessons.mockResolvedValue({ ok: true });
         mocks.match.mockResolvedValue({ sessions });
         mocks.mine.mockResolvedValue({ sessions: [], centres: [] });
         mocks.current.mockImplementation(async id => ({
-            session: { id, revision: 1 }, access: { mode: "responsible" },
+            session: { ...sessions.find(s => s.id === id), id, revision: 1 }, access: { mode: "responsible" },
             instructors: [], classes: sessions.find(s => s.id === id)?.classes ?? [],
         }));
         mocks.deriveKey.mockResolvedValue("key");
@@ -351,7 +356,7 @@ describe("private CSV imports", () => {
         });
         mocks.assigned.mockResolvedValue({ classes: [{ ...own, session_id: session.id }] });
         mocks.matchKeys.mockResolvedValue({ enrolments: [{ match_key: "key", enrolment_id: "known" }] });
-        start(csv + "\n999,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Unassigned", false);
+        start(csv + "\n999,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Unassigned,Pool", false);
         fireEvent.click(await screen.findByText(/^import /));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/instructor/my-classes?session=102"));
         expect(mocks.registerWorkspaceClass).toHaveBeenCalledWith("102", "class-102");
@@ -374,7 +379,9 @@ describe("private CSV imports", () => {
     it("creates a session with minimal blank slots, checks revisions and opens setup", async () => {
         mocks.match.mockResolvedValue({ sessions: [] });
         mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
-        mocks.create.mockResolvedValue({ session: { id: "created", revision: 1 } });
+        const session = { ...sessions[0], id: "created", end_time: "10:00" };
+        mocks.create.mockResolvedValue({ session });
+        mocks.current.mockResolvedValue({ session, access: { mode: "responsible" }, classes: [], instructors: [] });
         mocks.replaceInstructors.mockResolvedValue({
             instructors: ["a", "b"].map(id => ({ id, display_name: "", account_id: null })), revision: 2,
         });
@@ -385,7 +392,7 @@ describe("private CSV imports", () => {
         fireEvent.click(await screen.findByText(/^import /));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
         expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-            centre_id: "c", weekday: 6, start_date: "2026-09-05", end_date: "2026-09-26",
+            csv: true, centre_id: "c", weekday: 6, start_date: "2026-09-05", end_date: "2026-09-26",
             start_time: "09:00", end_time: "10:00",
         }));
         expect(mocks.createSession).not.toHaveBeenCalled();
@@ -398,10 +405,11 @@ describe("private CSV imports", () => {
             expect.objectContaining({ code: "103", session_instructor_id: "a" }),
         ], 2);
         expect(mocks.replace).toHaveBeenCalledTimes(3);
+        expect(mocks.csvLessons).toHaveBeenCalledWith("created", 3);
     });
 
-    it("extends the same session for a new lesson and preserves names, links and blank slots", async () => {
-        const session = { ...sessions[0], revision: 7 };
+    it("adds classes within the same schedule and preserves names, links and blank slots", async () => {
+        const session = { ...sessions[0], end_time: "10:00", revision: 7 };
         const instructors = [
             { id: "i", display_name: "Coach A", position: 0, account_id: "account" },
             { id: "free", display_name: "", position: 1, account_id: null },
@@ -416,12 +424,12 @@ describe("private CSV imports", () => {
         fireEvent.click(await screen.findByText(/^import /));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
         expect(mocks.create).not.toHaveBeenCalled();
-        expect(mocks.update).toHaveBeenCalledWith("101", { start_time: "09:00", end_time: "10:00", expected_revision: 7 });
+        expect(mocks.update).not.toHaveBeenCalled();
         expect(mocks.replaceClasses).toHaveBeenCalledWith("101", [
             expect.objectContaining({ code: "101", session_instructor_id: "i", level: "Level 1" }),
             expect.objectContaining({ code: "102", session_instructor_id: "free" }),
             expect.objectContaining({ code: "103", session_instructor_id: "free" }),
-        ], 8);
+        ], 7);
         expect(mocks.replaceInstructors).not.toHaveBeenCalled();
     });
 
@@ -429,7 +437,7 @@ describe("private CSV imports", () => {
         const confirm = vi.spyOn(window, "confirm").mockReturnValue(accept);
         const retained = { ...sessions[1].classes[0], code: "00102", pool_id: "pool", session_instructor_id: "linked" };
         mocks.current.mockResolvedValue({
-            session: { id: "102", revision: 3 }, access: { mode: "responsible" },
+            session: sessions[1], access: { mode: "responsible" },
             instructors: [], classes: [retained, ...sessions[0].classes],
         });
         mocks.replaceClasses.mockResolvedValue({ classes: [retained], revision: 4 });
@@ -439,7 +447,7 @@ describe("private CSV imports", () => {
             await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
             expect(mocks.replaceClasses).toHaveBeenCalledWith("102", [
                 expect.objectContaining({ code: "00102", pool_id: "pool", session_instructor_id: "linked" }),
-            ], 3);
+            ], 1);
             expect(mocks.replaceInstructors).not.toHaveBeenCalled();
         } else {
             expect(await screen.findByText(/import cancelled/i)).toBeInTheDocument();
@@ -447,6 +455,138 @@ describe("private CSV imports", () => {
             expect(mocks.register).not.toHaveBeenCalled();
             expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
         }
+    });
+
+    it("loads supervisor coverage privately without changing lessons, hashes or registrations", async () => {
+        const session = sessions[1];
+        mocks.current.mockResolvedValue({
+            session, access: { mode: "covering", supervisorWindowEnd: new Date(Date.now() + 60000).toISOString() },
+            classes: session.classes, instructors: [],
+        });
+        mocks.matchKeys.mockResolvedValue({ enrolments: [] });
+        start();
+        await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+        expect(mocks.matchKeys).toHaveBeenCalledWith("class-102", ["key"]);
+        expect(mocks.registerWorkspaceClass).toHaveBeenCalledWith("102", "class-102");
+        expect(mocks.register).not.toHaveBeenCalled();
+        expect(mocks.csvLessons).not.toHaveBeenCalled();
+        expect(mocks.replace).not.toHaveBeenCalled();
+        expect(mocks.syncHashes).not.toHaveBeenCalled();
+    });
+
+    it("declines pure oversight before any instructor lookup or writes", async () => {
+        mocks.current.mockResolvedValue({ session: sessions[1], access: { mode: "oversight" }, classes: [], instructors: [] });
+        start();
+        expect(await screen.findByText(/check your access/i)).toBeInTheDocument();
+        expect(mocks.assigned).not.toHaveBeenCalled();
+        expect(mocks.csvLessons).not.toHaveBeenCalled();
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    it("cannot elevate a targeted instructor request after a role change", async () => {
+        expectedRole = "Instructor";
+        start();
+        expect(await screen.findByText(/role changed/i)).toBeInTheDocument();
+        expect(mocks.csvLessons).not.toHaveBeenCalled();
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    it.each(["linked", "oversight", "responsible"])("confirms an alias on another device with %s access", async mode => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+        const session = { ...sessions[1], program_id: "00000000-0000-0000-0000-000000005001", centre_name: "Paul Palleschi Recreation Centre" };
+        mocks.match.mockResolvedValue({ sessions: [] });
+        mocks.mine.mockResolvedValue({ sessions: [session], centres: [] });
+        mocks.current.mockResolvedValue({
+            session: { ...session, centre_name: undefined }, access: { mode, linked: mode !== "responsible" },
+            classes: session.classes, instructors: [],
+        });
+        mocks.assigned.mockResolvedValue({ classes: [{ ...session.classes[0], session_id: session.id }] });
+        mocks.matchKeys.mockResolvedValue({ enrolments: [] });
+        start(csv.replace("Second,Pool", "Second,PPRC"));
+        await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+        expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/PPRC.*Paul Palleschi/));
+        expect(mocks.create).not.toHaveBeenCalled();
+        if (mode !== "responsible") {
+            expect(mocks.matchKeys).toHaveBeenCalledWith("class-102", ["key"]);
+            expect(mocks.register).not.toHaveBeenCalled();
+            expect(mocks.csvLessons).not.toHaveBeenCalled();
+            expect(mocks.syncHashes).not.toHaveBeenCalled();
+        } else {
+            expect(mocks.csvLessons).toHaveBeenCalledWith("102", 1);
+        }
+    });
+
+    it("does not offer new sessions without a swimming designation", async () => {
+        mocks.auth.capabilities = { designations: [] };
+        mocks.match.mockResolvedValue({ sessions: [] });
+        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
+        start(newCsv, false);
+        expect(await screen.findByText(/no sessions/i)).toBeInTheDocument();
+        expect(mocks.create).not.toHaveBeenCalled();
+    });
+
+    it("checks unlock before creating a session", async () => {
+        mocks.match.mockResolvedValue({ sessions: [] });
+        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
+        mocks.workspace.unlock.mockRejectedValueOnce(new Error("locked"));
+        start(newCsv, false);
+        fireEvent.click(await screen.findByText(/^import /));
+        expect(await screen.findByText(/unlock the private workspace/i)).toBeInTheDocument();
+        expect(mocks.create).not.toHaveBeenCalled();
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    it("rejects duplicate booked identities before a removal or registration", async () => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+        mocks.current.mockResolvedValue({
+            session: sessions[1], access: { mode: "responsible" },
+            classes: sessions.flatMap(s => s.classes), instructors: [],
+        });
+        start(csv.replace("1,Second", "2,Second") + "\n102,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,2,SECOND,Pool");
+        expect(await screen.findByText(/duplicate attendee/i)).toBeInTheDocument();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(mocks.replaceClasses).not.toHaveBeenCalled();
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    it.each(["hours", "dates", "class times"])("rejects incompatible %s before replacing classes", async change => {
+        if (change === "class times") {
+            const cls = { ...sessions[1].classes[0], start_time: "09:10" };
+            mocks.current.mockResolvedValue({ session: sessions[1], access: { mode: "responsible" }, classes: [cls], instructors: [] });
+        }
+        start(change === "dates" ? csv.replace("10-24", "10-31") :
+            change === "hours" ? csv.replace("09:30,2026-10", "10:00,2026-10") : csv);
+        expect(await screen.findByText(/hours|dates or weekday|existing lesson times/i)).toBeInTheDocument();
+        expect(mocks.update).not.toHaveBeenCalled();
+        expect(mocks.replaceClasses).not.toHaveBeenCalled();
+        expect(mocks.csvLessons).not.toHaveBeenCalled();
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    it.each(["registration", "local save"])("invalidates readiness on a partial %s and supports a fresh retry", async step => {
+        const classes = [...sessions[1].classes, { ...sessions[1].classes[0], code: "999", id: "other" }];
+        mocks.current.mockResolvedValue({ session: sessions[1], access: { mode: "responsible" }, classes, instructors: [] });
+        const listener = vi.fn();
+        const off = onRosterImportChanged(listener);
+        if (step === "registration") mocks.replace.mockResolvedValueOnce({}).mockRejectedValueOnce({ status: 409 });
+        else mocks.workspace.putRoster.mockRejectedValueOnce(new Error("unavailable"));
+        const text = csv + "\n999,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Other,Pool";
+        const view = start(text);
+        expect(await screen.findByText(/already be saved/i)).toBeInTheDocument();
+        if (step === "registration") expect(mocks.syncHashes).not.toHaveBeenCalled();
+        expect(listener).toHaveBeenCalledWith("102");
+        off();
+        const workspace = {
+            isLocked: false, listRosterHandles: async () => [{ workId: "102" }],
+            loadRoster: async () => ({ sessionId: "102", students: [] }),
+        };
+        expect(await loadRostersFromWorkspace({ sessionId: "102", workspace: workspace as never })).toBeNull();
+        expect(mocks.onImported).not.toHaveBeenCalled();
+        view.unmount();
+        start(text);
+        await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+        expect(mocks.csvLessons).toHaveBeenCalledTimes(2);
+        expect(await loadRostersFromWorkspace({ sessionId: "102", workspace: workspace as never })).not.toBeNull();
     });
 
     it("stops a stale selection before changing the roster", async () => {
@@ -486,7 +626,7 @@ describe("private CSV imports", () => {
         view.rerender(tree());
         await act(async () => { finish(); });
         if (stage === "deriveKey") expect(mocks.register).not.toHaveBeenCalled();
-        expect(mocks.workspace.unlock).not.toHaveBeenCalled();
+        expect(mocks.workspace.unlock).toHaveBeenCalledOnce();
         expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
         expect(mocks.showAppNotice).not.toHaveBeenCalled();
         expect(mocks.onImported).not.toHaveBeenCalled();

@@ -29,12 +29,13 @@ import {
     type SwimmingCentre,
 } from "../../lib/serverApi";
 import {
-    matchLocalCsvToSessions,
     parseRosterCsvLocal,
     validateRosterReplacement,
 } from "../../shared/csv/csvUtils";
 import { prepareSessionImport } from "../../shared/csv/sessionImport";
-import { registerRostersInWorkspace } from "../../features/decksupervisor/Rosters/v2RosterSync";
+import { matchImportBlocks } from "../../shared/csv/importSelection";
+import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
+import { commitCsvImport } from "../../features/decksupervisor/Rosters/v2RosterSync";
 import { inspectSwimmingSessions, openSwimmingSession } from "./swimmingCsv";
 import { baseApi } from "../../state/api/baseApi";
 import {
@@ -73,6 +74,7 @@ import { trackUploadedRosters } from "../../lib/api/rosters/rosterPrintUpdates";
 export type CsvImportTarget = {
     sessionId: string;
     label?: string;
+    expectedRole?: "Instructor" | "Supervisor";
     onImported?: () => void;
 };
 
@@ -170,6 +172,8 @@ export function CsvImportFlowProvider(
     const navigate = useNavigate();
     const { accountType, isGuest, user, capabilities, workflowCapabilities } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
+    const canCreate = !!(workflowCapabilities?.supervisor &&
+        capabilities?.designations?.some(d => d.programId === SWIMMING));
     const { setSelectedDay } = useDay();
     const { currentTeamId } = useCurrentTeam();
     const { currentTerm } = useCurrentTerm();
@@ -182,6 +186,7 @@ export function CsvImportFlowProvider(
     const opSeqRef = useRef(0);
     const analyzeAbortRef = useRef<AbortController | null>(null);
     const mountedRef = useRef(true);
+    const directoryRef = useRef<SwimmingCentre[]>([]);
     const matchedV2SessionsRef = useRef<MatchedSessionSummary[]>([]);
 
     const resetOnIdentityChange = () => {
@@ -286,11 +291,11 @@ export function CsvImportFlowProvider(
                 if (!isCurrent()) {
                     return;
                 }
-                centres = workflowCapabilities?.supervisor ? matchedResp.centres : [];
+                directoryRef.current = matchedResp.centres;
+                centres = canCreate ? matchedResp.centres : [];
                 matchedV2SessionsRef.current = matchedResp.sessions;
-                candidates = matchLocalCsvToSessions(
-                    parsed.candidates,
-                    matchedResp.sessions,
+                candidates = matchImportBlocks(
+                    parsed.candidates, matchedResp.sessions, matchedResp.centres,
                 ).filter(c => c.matchedSession || centres?.length);
                 classesBySession = parsed.classesBySession;
                 rostersByCandidate = parsed.rostersByCandidateKey;
@@ -538,6 +543,12 @@ export function CsvImportFlowProvider(
             }
             if (capabilities !== undefined && !isGuest) {
                 validateRosterReplacement(analyzedRosters);
+                if (!matchedSession && (!canCreate || target)) throw new Error("You need a swimming supervisor designation to create this session.");
+                if (privateWorkspace.isLocked) {
+                    try { await privateWorkspace.unlock(); }
+                    catch { throw new Error("Unlock the private workspace and try again. No roster changes were made."); }
+                    if (!isCurrent()) return;
+                }
                 const session = matchedSession
                     ? matchedV2SessionsRef.current.find(s => s.id === matchedSession.id)
                     : await openSwimmingSession(candidate, analyzedRosters, centres, centreId, isCurrent);
@@ -546,22 +557,14 @@ export function CsvImportFlowProvider(
                     throw new Error("The selected session changed. Reopen the CSV and try again.");
                 }
                 const prepared = await prepareSessionImport(session.id, analyzedRosters, isCurrent, {
-                    expectedRevision: session.revision,
+                    snapshot: session,
+                    centres: directoryRef.current,
+                    blocks: [matchedSession ? candidate : { ...candidate, location: session.centre_name ?? candidate.location }],
+                    expectedRole: target?.expectedRole,
                     canSupervise: workflowCapabilities?.supervisor,
                     canTeach: workflowCapabilities?.instructor,
                 });
-                await registerRostersInWorkspace({
-                    sessionId: session.id,
-                    rosters: prepared.rosters,
-                    serverClasses: prepared.serverClasses,
-                    instructorOnly: !prepared.supervisor,
-                    requireConfirmed: true,
-                    workspace: privateWorkspace,
-                    shouldContinue: () => { prepared.check(); return true; },
-                    beforeSave: async () => {
-                        if (privateWorkspace.isLocked) await privateWorkspace.unlock();
-                    },
-                });
+                await commitCsvImport(prepared, privateWorkspace);
                 prepared.check();
                 setCurrentSessionId(session.id);
                 setSelectedDay(candidate.dayOfWeek);
@@ -666,6 +669,7 @@ export function CsvImportFlowProvider(
             setState((current) => ({
                 ...current,
                 processing: false,
+                candidates: capabilities !== undefined && !isGuest ? [] : current.candidates,
                 error: (error as { status?: number })?.status === 409
                     ? "The roster changed during import. Close this dialog and upload the latest CSV again."
                     : error instanceof Error

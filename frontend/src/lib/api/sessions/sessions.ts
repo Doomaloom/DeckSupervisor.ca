@@ -114,6 +114,7 @@ export type SwimmingSessionAccessSources = {
 };
 
 export type SwimmingSession = SwimmingSessionAccessSources & {
+    finalLessonEnd?: string;
     id: string;
     program_id: string;
     centre_id: string;
@@ -159,6 +160,7 @@ export type SwimmingClass = {
 };
 
 export type SwimmingSessionCreateInput = {
+    csv?: boolean;
     program_id: string;
     centre_id: string;
     team_id?: string | null;
@@ -247,6 +249,10 @@ export const sessionsApi = {
                 method: "DELETE",
             }),
         ),
+    csvLessons: (sessionId: string, expectedRevision: number) =>
+        request<{ ok: true }>(`/api/sessions/${encodeURIComponent(sessionId)}/csv-lessons`, {
+            method: "POST", body: { expected_revision: expectedRevision },
+        }),
     replaceInstructors: (
         sessionId: string,
         roster: SwimmingInstructorRosterEntry[],
