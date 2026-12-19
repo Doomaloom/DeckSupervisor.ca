@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class workspace · DeckSupervisor</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  
+  body { background:var(--bg); }
+  .class-shell { min-height:100vh; }
+  .class-header { position:relative; z-index:2; display:flex; align-items:center; gap:20px; min-height:73px; padding:14px 26px; background:var(--primary); color:#fff; }
+  .class-header .ds-brand { color:white; }
+  .class-header select.session-picker { width:242px; border-color:var(--border); }
+  .class-global { display:flex; align-items:center; gap:8px; margin-left:auto; }
+  .class-global a,.class-global button:not(.class-account) { font-size:14px; font-weight:650; }
+  .class-global > a,.class-global > button:not(.class-account),.class-drop > button {
+    display:inline-flex; align-items:center; gap:6px; padding:8px 10px; border-radius:7px; color:white; text-decoration:none; white-space:nowrap;
+  }
+  .class-global > a:hover,.class-global > button:hover,.class-drop > button:hover,
+  .class-global > button[aria-current],.class-drop > button[aria-expanded="true"],.class-drop > button.is-current { background:white;color:var(--secondary); }
+  .class-global > a { text-decoration:underline; text-underline-offset:3px; }
+  .class-account { display:grid; place-items:center; width:36px; height:36px; margin-left:4px; border:1px solid var(--border); border-radius:50%; background:var(--bg); color:var(--primary); font-size:12px; font-weight:800; }
+  .class-global > button.class-account:hover,.class-account[aria-current] { background:#fff; }
+  .class-icon { width:17px; height:17px; flex:none; }
+  .class-drop { position:relative; }
+  .class-pop { position:absolute; top:calc(100% + 11px); right:0; width:214px; padding:7px; border:1px solid var(--line); border-radius:12px; background:white; color:var(--ink); box-shadow:0 12px 36px #14383125; }
+  .class-pop button { display:block; width:100%; padding:10px 12px; border-radius:6px; text-align:left; }
+  .class-pop button:hover,.class-pop button[aria-current] { background:var(--wash); color:var(--accent); }
+  .class-layout { display:grid; grid-template-columns:264px minmax(0,1fr); min-height:calc(100vh - 73px); }
+  .class-side { padding:30px 19px; border-right:1px solid var(--line); background:#fff; }
+  .class-side h2 { margin:0 0 15px 3px; font-size:21px; letter-spacing:-.55px; }
+  .class-filter { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; border-radius:9px; background:var(--bg); }
+  .class-filter button { padding:6px; border:1px solid transparent; border-radius:6px; font-size:13px; font-weight:700; }
+  .class-filter button[aria-pressed="true"] { border-color:var(--line); background:#fff; box-shadow:0 1px 2px #14383112; color:var(--accent); }
+  .class-list { display:grid; gap:8px; margin:17px 0 20px; }
+  .class-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; text-align:left; gap:6px; padding:11px 12px; border:1px solid var(--line); border-radius:9px; }
+  .class-row:hover,.class-row[aria-current] { background:var(--wash); border-color:var(--border); }
+  .class-row[aria-current] { box-shadow:inset 3px 0 var(--accent); }
+  .class-row strong,.class-row small { display:block; }
+  .class-row strong { font-size:14px; }
+  .class-row small { color:var(--muted); font-size:12px; margin-top:2px; }
+  .class-time { color:var(--secondary); font-size:12px; font-weight:750; white-space:nowrap; }
+  .class-schedule-link { display:flex; gap:7px; align-items:center; border-radius:6px; padding:8px 5px; color:var(--accent); font-size:13px; font-weight:750; }
+  .class-schedule-link:hover,.class-schedule-link[aria-current] { text-decoration:underline; text-underline-offset:3px; }
+  .class-main { min-width:0; }
+  .class-context { background:white ; border-bottom:1px solid var(--line); }
+  .class-context-inner { max-width:1180px; margin:auto; padding:22px clamp(22px,3.3vw,52px) 0; }
+  .class-context-title { display:flex; gap:8px 16px; align-items:baseline; flex-wrap:wrap; margin-bottom:17px; }
+  .class-context-title strong { font-size:24px; font-weight:750; letter-spacing:-.75px; }
+  .class-context-title span { color:var(--muted); font-size:14px; }
+  .class-tabs { display:flex; gap:23px; flex-wrap:wrap; }
+  .class-tabs button { padding:8px 2px 12px; border-bottom:3px solid transparent; color:var(--secondary); font-size:14px; font-weight:700; }
+  .class-tabs button:hover,.class-tabs button[aria-current] { color:var(--accent); border-bottom-color:var(--accent); }
+  .class-shell .work .ds-picker { display:none; }
+  @media (max-width:1000px) {
+    .class-header { flex-wrap:wrap; gap:9px 18px; }
+    .class-global { margin-left:0; }
+    .class-layout { grid-template-columns:218px minmax(0,1fr); }
+  }
+  @media (max-width:680px) {
+    .class-header { padding:12px 16px; }
+    .class-global { flex-wrap:wrap; gap:3px; }
+    .class-global > a,.class-global > button:not(.class-account),.class-drop > button { padding:8px; }
+    .class-layout { grid-template-columns:minmax(0,1fr); }
+    .class-side { padding:16px; border-right:0; border-bottom:1px solid var(--line); }
+    .class-filter { max-width:220px; }
+    .class-list { display:flex; overflow-x:auto; padding:4px; margin:10px -4px 4px; }
+    .class-row { flex:0 0 auto; }
+    .class-tabs { gap:12px; }
+    .class-pop { left:0; right:auto; }
+  }
+
+.class-header .class-global>button:hover,.class-drop>button:hover,.class-global>a:hover{background:var(--hover);color:var(--secondary)}
+.class-context{background:white}
+.class-row,.class-tabs button{border-radius:10px}
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="app.js"></script>
+<script>
+const classTabs = [
+  ['rosters', 'Roster'], ['results', 'Attendance'], ['lessons', 'Lesson plan'],
+  ['cards', 'Report cards'], ['print', 'Print']
+];
+const classGroups = [
+  ['Session', ['manage', 'schematic', 'planning', 'devices']],
+  ['Staff', ['staff', 'teams', 'requests', 'notes', 'tools']]
+];
+let classFilter = "All";
+let classDisclosure = '';
+let classLastRow;
+
+function classIcon(path) {
+  return `<svg class="class-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+}
+
+function classCurrent(id) {
+  return page === id ? 'aria-current="page"' : '';
+}
+
+function classMenu(group, items) {
+  const isOpen = classDisclosure === group;
+  const current = items.includes(page);
+  return `<div class="class-drop">
+    <button data-disclose="${group}" type="button" aria-controls="class-menu-${group}" aria-expanded="${isOpen}" class="${current ? 'is-current' : ''}">${group}${classIcon('m7 10 5 5 5-5')}</button>
+    <div class="class-pop" id="class-menu-${group}" ${isOpen ? '' : 'hidden'}>
+      ${items.map(id => `<button data-go="${id}" ${classCurrent(id)}>${labels[id]}</button>`).join('')}
+    </div>
+  </div>`;
+}
+
+function classSide() {
+  const classPage = page === 'coverage' || classTabs.some(([id]) => id === page);
+  return `<h2 id="class-list-heading">Classes</h2>
+    <div class="class-filter" role="group" aria-label="Filter classes">
+      ${['Mine', 'All'].map(filter => `<button type="button" data-class-filter="${filter}" aria-pressed="${classFilter === filter}">${filter}</button>`).join('')}
+    </div>
+    <nav class="class-list" aria-label="Class rosters">
+      ${rows().map((row, index) => {
+        if (classFilter === 'Mine' && row.teacher !== 'Alex Morgan') return '';
+        const selected = classPage && index === active;
+        const current = selected ? `aria-current="${page === 'rosters' ? 'page' : 'true'}"` : '';
+        return `<button class="class-row" data-go="rosters" data-class="${index}" ${current}>
+          <span><strong>${row.level}</strong><small>${row.teacher}</small></span>
+          <span class="class-time">${row.time}</span>
+        </button>`;
+      }).join('')}
+    </nav>
+    <button class="class-schedule-link" data-go="classes" ${classCurrent('classes')}>${classIcon('M7 3v4m10-4v4M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z')}My teaching schedule</button>
+    <button class="class-schedule-link" data-go="library" ${classCurrent('library')}>${classIcon('M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3zM12 7v14')}Activity library</button>`;
+}
+
+function classContext() {
+  const row = rows()[active];
+  if (page !== 'coverage' && !classTabs.some(([id]) => id === page)) return '';
+  return `<div class="class-context"><div class="class-context-inner">
+    <div class="class-context-title"><strong>${row.level}</strong><span>${row.time} · ${row.teacher}</span></div>
+    <nav class="class-tabs" aria-label="Selected class">
+      ${classTabs.map(([id, label]) => `<button data-go="${id}" ${classCurrent(id)}>${label}</button>`).join('')}
+    </nav>
+  </div></div>`;
+}
+
+function render() {
+  const row = rows()[active];
+  if (classLastRow !== row && row.teacher !== 'Alex Morgan') classFilter = 'All';
+  classLastRow = row;
+  document.getElementById('app').innerHTML = `<div class="class-shell">
+    <header class="class-header">
+      ${brand()}
+      ${picker()}
+      <nav class="class-global" aria-label="Global navigation">
+        <button data-go="coverage" ${classCurrent('coverage')}>Coverage</button>
+        ${classGroups.map(([group, links]) => classMenu(group, links)).join('')}
+        <a href="./index.html">All demos</a>
+        <button class="class-account" data-go="account" aria-label="Alex Morgan account" title="Alex Morgan" ${classCurrent('account')}>AM</button>
+      </nav>
+    </header>
+    <div class="class-layout">
+      <aside class="class-side" aria-labelledby="class-list-heading">${classSide()}</aside>
+      <main class="class-main">${classContext()}${content()}</main>
+    </div>
+  </div>`;
+}
+
+function setClassDisclosure(group, returnFocus = false) {
+  const previous = classDisclosure;
+  classDisclosure = group;
+  document.querySelectorAll('[data-disclose]').forEach(button => {
+    const opened = button.dataset.disclose === group;
+    button.setAttribute('aria-expanded', String(opened));
+    document.getElementById(button.getAttribute('aria-controls')).hidden = !opened;
+    if (returnFocus && button.dataset.disclose === previous) button.focus();
+  });
+}
+
+document.addEventListener('click', event => {
+  const trigger = event.target.closest('[data-disclose]');
+  const filter = event.target.closest('[data-class-filter]');
+  if (trigger) setClassDisclosure(classDisclosure === trigger.dataset.disclose ? '' : trigger.dataset.disclose);
+  else if (classDisclosure && !event.target.closest('.class-pop')) setClassDisclosure('');
+  if (filter) {
+    classFilter = filter.dataset.classFilter;
+    if(classFilter==='Mine' && rows()[active].teacher!=='Alex Morgan')return go('rosters',0);
+    document.querySelector('.class-side').innerHTML = classSide();
+    document.querySelector(`[data-class-filter="${classFilter}"]`).focus();
+  }
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && classDisclosure) setClassDisclosure('', true);
+});
+
+window.addEventListener('navchange', () => { classDisclosure = ''; });
+boot(render, 'rosters');
+</script>
+</body>
+</html>

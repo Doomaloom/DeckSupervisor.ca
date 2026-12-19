@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Task launcher — DeckSupervisor</title>
+<link rel="stylesheet" href="app.css">
+<style>
+
+body{background:var(--bg);color:var(--ink)}
+.launch-shell{min-height:100vh;display:flex;flex-direction:column}
+.launch-top{display:flex;align-items:center;gap:18px;padding:13px max(24px,calc((100vw - 1192px)/2));background:var(--primary);color:white;border-bottom:1px solid var(--line)}
+.launch-top .session-picker{margin-left:4px}
+.launch-top a{color:white;font-size:13px;text-decoration:none;white-space:nowrap;margin-left:auto}
+.launch-top a:hover{text-decoration:underline}
+.launch-shell>main{flex:1;min-width:0}
+.launch-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 13px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--secondary);font-size:13px;font-weight:700;white-space:nowrap}
+.launch-button:hover,.launch-button[aria-current]{background:var(--hover)}
+.launch-avatar{width:35px;height:35px;display:grid;place-items:center;border-radius:50%;background:var(--bg);color:var(--secondary);font-weight:750;font-size:12px;flex-shrink:0}
+.launch-icon{width:17px;height:17px;flex-shrink:0;vertical-align:middle}
+.launch-home{max-width:1240px;margin:auto;padding:28px 24px 38px}
+.launch-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px 28px;border:1px solid var(--line);border-radius:15px;background:white;margin-bottom:22px}
+.launch-hero h1{margin:0 0 5px;font-family:Rubik,sans-serif;font-size:clamp(28px,4vw,38px);font-weight:500;letter-spacing:-.04em;line-height:1.05}
+.launch-hero p,.launch-caption{color:var(--muted);font-size:13px;margin:0;line-height:1.5}
+.launch-setup{position:relative;display:flex;gap:9px;align-items:center;white-space:nowrap;background:var(--accent);color:white;padding:10px 13px;border-radius:8px;font-size:13px;font-weight:700}
+.launch-setup:hover{background:var(--primary)}
+.launch-favheader{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}
+.launch-favheader h2,.launch-directory h2{font:500 22px/1.15 Rubik,sans-serif;margin:0;letter-spacing:-.02em}
+.launch-favorites{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:20px}
+.launch-favorites .launch-tile{border:1px solid var(--line);min-height:46px;background:#fff;border-radius:8px}
+.launch-favorites .launch-open{font-weight:700;color:var(--secondary)}
+.launch-favorites .launch-icon{color:var(--secondary)}
+.launch-empty{grid-column:1/-1;margin:0;padding:11px 14px;background:#fff;color:var(--muted);border:1px dashed var(--border);border-radius:8px;font-size:13px}
+.launch-dirhead{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:10px}
+.launch-search{display:flex;gap:7px;align-items:center;border-radius:8px;border:1px solid var(--border);background:#fff;color:var(--muted);padding:0 10px;width:min(265px,100%);height:34px}
+.launch-search:focus-within{outline:2px solid var(--secondary);outline-offset:1px}
+.launch-search input{border:0;background:transparent;min-width:0;width:100%;outline:none;color:var(--ink);font-size:13px}
+.launch-search input:focus-visible{outline:none}
+.launch-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;align-items:start}
+.launch-group{border:1px solid var(--line);border-radius:10px;background:#fff;min-width:0;padding:11px 9px 7px}
+.launch-group h3{display:flex;align-items:center;gap:7px;font-size:13px;margin:0 5px 7px;color:var(--secondary);white-space:nowrap}
+.launch-glyph{display:grid;place-items:center;border-radius:7px;background:var(--bg);color:var(--secondary);width:26px;height:26px;flex-shrink:0}
+.launch-group:nth-child(2) .launch-glyph{background:var(--bg);color:var(--secondary)}
+.launch-group:nth-child(3) .launch-glyph{background:var(--bg);color:var(--secondary)}
+.launch-group:nth-child(4) .launch-glyph{background:var(--bg);color:var(--secondary)}
+.launch-tile{display:flex;align-items:center;min-width:0;border-radius:6px}
+.launch-tile:hover,.launch-tile:focus-within{background:var(--bg)}
+.launch-open{min-height:34px;flex:1;text-align:left;display:flex;align-items:center;gap:8px;padding:5px 7px;font-size:13px;border-radius:6px}
+.launch-open[aria-current]{color:var(--secondary);font-weight:750}
+.launch-arrow{opacity:0;margin-left:auto;color:var(--secondary)}
+.launch-open:hover .launch-arrow,.launch-open:focus-visible .launch-arrow{opacity:1}
+.launch-pin{min-width:30px;min-height:32px;border-radius:6px;color:var(--muted);display:grid;place-items:center}
+.launch-pin:hover{background:var(--hover)}
+.launch-pin[aria-pressed="true"]{color:var(--secondary)}
+.launch-pin[aria-pressed="true"] .launch-icon{fill:var(--primary);stroke:var(--secondary)}
+.launch-pin[aria-disabled="true"]{color:var(--muted);cursor:not-allowed}
+.launch-pin .launch-icon{width:14px;height:14px}
+.launch-modal{width:min(960px,calc(100% - 32px));max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:15px;background:var(--bg);color:var(--ink);padding:22px;box-shadow:0 18px 60px #003b5e3d}
+.launch-modal::backdrop{background:#003b5e70}
+.launch-modalbar{display:flex;justify-content:flex-end;margin-bottom:7px}
+.launch-close{display:grid;place-items:center;width:31px;height:31px;border:1px solid var(--line);background:#fff;border-radius:7px}
+.launch-close:hover{background:var(--bg)}
+.launch-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:970px){.launch-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.launch-top{flex-wrap:wrap;gap:9px;padding:11px 16px}.launch-top .session-picker{order:5;margin-left:0}.launch-home{padding:20px 16px}.launch-hero{align-items:flex-start;flex-direction:column;padding:18px}.launch-favorites{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){.launch-dirhead{align-items:flex-start;flex-direction:column}.launch-groups{grid-template-columns:1fr}}
+
+.launch-hero,.launch-group,.launch-favorites .launch-tile{border:2px solid var(--line);border-radius:var(--card);box-shadow:var(--shadow)}
+.launch-hero h1{font-size:24px;font-weight:600;letter-spacing:normal}
+.launch-directory h2{font-size:18px;font-weight:600;letter-spacing:normal}
+.launch-button,.launch-setup{border-radius:16px;font-size:14px;font-weight:600}
+.launch-button[aria-current]{background:white}
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="app.js"></script>
+<script>
+const launchPaths = {
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 11h18m-13 5h2m4 0h2"/>',
+  book:'<path d="M12 6c-3-3-6-3-9-2v15c3-1 6-1 9 2 3-3 6-3 9-2V4c-3-1-6-1-9 2zm0 0v15"/>',
+  printer:'<path d="M7 8V3h10v5M7 17H3V8h18v9h-4m-10-3h10v7H7zm10-3h1"/>',
+  users:'<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v3m2-17a3 3 0 0 1 0 6m1 3a4 4 0 0 1 3 4v4"/>',
+  search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
+  star:'<path d="m12 3 2.7 5.6 6.2.9-4.5 4.4 1.1 6.2-5.5-3-5.5 3 1.1-6.2-4.5-4.4 6.2-.9z"/>',
+  arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
+  close:'<path d="m6 6 12 12m0-12L6 18"/>'
+};
+function launchIcon(name) {
+  return '<svg class="launch-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + launchPaths[name] + '</svg>';
+}
+const launchGroups = [
+  {name:'Session operations', icon:'calendar', tools:['manage','schematic','planning','results','rosters']},
+  {name:'Teaching', icon:'book', tools:['classes','lessons','library','cards','notes']},
+  {name:'Print & devices', icon:'printer', tools:['print','devices']},
+  {name:'Staff & administration', icon:'users', tools:['coverage','requests','staff','teams','tools','account']}
+];
+const launchSearchTerms = {
+  results:'roll call assessment grades attendance', schematic:'pool layout lanes class schedule',
+  classes:'teaching instructor', tools:'full timer tools planning workbook export', devices:'export tablets',
+  print:'paper sheets labels', cards:'reports certificates', staff:'employees personnel',
+  manage:'session settings setup', rosters:'class lists participants'
+};
+const launchFavoriteKey = 'decks-v1-launcher-favorites';
+let launchFavorites = ['classes','results','rosters','print'];
+try {
+  const savedFavorites = JSON.parse(localStorage.getItem(launchFavoriteKey));
+  if (Array.isArray(savedFavorites)) {
+    launchFavorites = [...new Set(savedFavorites)].filter(id => launchGroups.some(group => group.tools.includes(id))).slice(0, 4);
+  }
+} catch {}
+function launchTile(id, favorite = false) {
+  const title = labels[id];
+  const pinned = launchFavorites.includes(id);
+  const limited = !pinned && launchFavorites.length === 4;
+  const glyph = launchGroups.find(group => group.tools.includes(id)).icon;
+  return '<div class="launch-tile">' +
+    '<button class="launch-open" data-go="' + id + '"' + (page === id ? ' aria-current="page"' : '') + '>' +
+    (favorite ? launchIcon(glyph) : '') + title + '<span class="launch-arrow">' + launchIcon('arrow') + '</span></button>' +
+    '<button class="launch-pin" data-launch-pin="' + id + '" aria-label="' + (pinned ? 'Unpin ' : 'Pin ') + title +
+    '" aria-pressed="' + pinned + '"' + (limited ? ' aria-disabled="true" title="Unpin a favorite first"' : '') + '>' + launchIcon('star') + '</button></div>';
+}
+function launchGrid(query) {
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  const groups = launchGroups.map(group => {
+    const matches = group.tools.filter(id => terms.every(term => (group.name + ' ' + labels[id] + ' ' + (launchSearchTerms[id] || '')).toLowerCase().includes(term)));
+    return matches.length ? '<section class="launch-group"><h3><span class="launch-glyph">' + launchIcon(group.icon) + '</span>' + group.name + '</h3>' + matches.map(id => launchTile(id)).join('') + '</section>' : '';
+  }).join('');
+  return groups || '<p class="launch-empty">No matching tools.</p>';
+}
+function launchStars() {
+  return launchFavorites.length ? launchFavorites.map(id => launchTile(id, true)).join('') :
+    '<p class="launch-empty">Use the star beside a tool to pin it here.</p>';
+}
+function launchDirectory() {
+  return '<section class="launch-directory"><div class="launch-favheader"><h2>Favorites</h2><p class="launch-caption">Pin up to 4 tools.</p></div>' +
+    '<div class="launch-favorites">' + launchStars() + '</div>' +
+    '<div class="launch-dirhead"><h2>All tools</h2><label class="launch-search">' + launchIcon('search') +
+    '<input type="search" autocomplete="off" aria-label="Search tools" placeholder="Search tools"></label></div>' +
+    '<div class="launch-groups">' + launchGrid('') + '</div><span class="launch-sr" role="status"></span></section>';
+}
+function render() {
+  const directory = launchDirectory();
+  document.getElementById('app').innerHTML = '<div class="launch-shell"><header class="launch-top">' + brand() + picker() +
+    '<a href="./index.html">All demos</a><button class="launch-button" data-launch-all' + (page === 'home' ? ' aria-current="page"' : ' aria-haspopup="dialog"') + '>' + launchIcon('grid') + 'All tools</button>' +
+    '<button class="launch-avatar" data-go="account" aria-label="Alex Morgan’s account"' + (page === 'account' ? ' aria-current="page"' : '') + '>AM</button></header><main>' +
+    (page === 'home' ? '<div class="launch-home"><div class="launch-hero"><div><h1>Dashboard</h1><p>Open a tool for your selected session.</p></div><button class="launch-setup" data-setup>' + (dsState().step===2?'Manage session':'Resume setup') + ' ' + launchIcon('arrow') + '</button></div>' + directory + '</div>' : content()) +
+    '</main>' + (page === 'home' ? '' : '<dialog class="launch-modal" aria-label="Tool launcher"><div class="launch-modalbar"><button class="launch-close" data-launch-close aria-label="Close tools">' + launchIcon('close') + '</button></div>' + directory + '</dialog>') + '</div>';
+}
+document.addEventListener('input', event => {
+  if (!event.target.matches('.launch-search input')) return;
+  const directory = event.target.closest('.launch-directory');
+  directory.querySelector('.launch-groups').innerHTML = launchGrid(event.target.value);
+  const count = directory.querySelectorAll('.launch-groups .launch-tile').length;
+  directory.querySelector('[role="status"]').textContent = count + (count === 1 ? ' matching tool' : ' matching tools');
+});
+document.addEventListener('click', event => {
+  if (event.target.closest('[data-launch-all]')) {
+    if (page === 'home') {
+      document.querySelector('.launch-search input').focus();
+    } else {
+      const modal = document.querySelector('.launch-modal');
+      modal.showModal();
+      modal.querySelector('.launch-search input').focus();
+    }
+    return;
+  }
+  const modal = event.target.closest('.launch-modal');
+  if (event.target.closest('[data-launch-close]') || (modal && modal === event.target)) {
+    modal.close();
+    return;
+  }
+  const pin = event.target.closest('[data-launch-pin]');
+  if (!pin || pin.getAttribute('aria-disabled') === 'true') return;
+  const id = pin.dataset.launchPin;
+  const wasPinned = launchFavorites.includes(id);
+  launchFavorites = wasPinned ? launchFavorites.filter(item => item !== id) : [...launchFavorites, id];
+  try { localStorage.setItem(launchFavoriteKey, JSON.stringify(launchFavorites)); } catch {}
+  const directory = pin.closest('.launch-directory');
+  const search = directory.querySelector('.launch-search input');
+  directory.querySelector('.launch-favorites').innerHTML = launchStars();
+  directory.querySelector('.launch-groups').innerHTML = launchGrid(search.value);
+  const nextPin = directory.querySelector('.launch-groups [data-launch-pin="' + id + '"]');
+  (nextPin || search).focus();
+  directory.querySelector('[role="status"]').textContent = labels[id] + (wasPinned ? ' unpinned' : ' pinned');
+});
+boot(render);
+</script>
+</body>
+</html>

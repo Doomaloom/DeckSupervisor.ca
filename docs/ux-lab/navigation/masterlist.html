@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Rosters · Mobile masterlist demo</title>
+<link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="./palettes.css">
+<link rel="stylesheet" href="./masterlist.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></symbol>
+ <symbol id="filter" viewBox="0 0 24 24"><path d="M3 7h8m4 0h6M3 17h3m4 0h11"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+ <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></symbol>
+ <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+ <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+ <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+ <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+ <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3v-.4"/></symbol>
+</svg>
+<div class="stage">
+ <aside>
+  <div class="label">DeckSupervisor.ca &nbsp; / &nbsp; Mobile demo</div>
+  <h1>Find a swimmer<br>on deck</h1>
+  <p>Try the supervisor’s Saturday masterlist. Each class has its own roster. Search stays at the top while you scroll.</p>
+  <h2>Try a lookup</h2>
+  <div class="examples">
+   <button data-example="Patel"><strong>Patel</strong><span>Find one surname across four classes.</span></button>
+   <button data-example="9:30 Jamie Wong"><strong>9:30 Jamie Wong</strong><span>See who’s in Jamie’s second class.</span></button>
+   <button data-example="4103"><strong>4103</strong><span>Look up a class by its course code.</span></button>
+  </div>
+  <p class="note">Fictional records only. Changes reset on reload.</p>
+  <a href="./grouped.html">Back to grouped navigation</a>
+ </aside>
+ <main aria-label="Mobile roster preview">
+  <header>
+   <div class="bar">
+    <a class="icon" href="./grouped.html" aria-label="Back to Home"><svg><use href="#back"/></svg></a>
+    <div><strong>Rosters</strong><span>Lakeside Pool · Saturday</span></div>
+    <button class="icon" id="help" aria-label="Search tips"><svg><use href="#info"/></svg></button>
+    <button class="icon" id="theme" aria-label="Dark mode" aria-pressed="false"><svg><use href="#moon"/></svg></button>
+   </div>
+   <div class="tools">
+    <div class="searchbox">
+     <svg><use href="#search"/></svg>
+     <input id="query" type="search" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Name, class or instructor" aria-label="Search by swimmer, course code, level, time or instructor" enterkeyhint="search">
+     <button class="icon" id="clear" aria-label="Clear search" hidden><svg><use href="#cross"/></svg></button>
+    </div>
+    <button class="icon" id="filters" aria-label="Filter and sort" aria-haspopup="dialog"><svg><use href="#filter"/></svg></button>
+   </div>
+  </header>
+  <div id="summary"></div>
+  <div class="scroll" id="scroll" tabindex="0" role="region" aria-label="Roster results">
+   <div id="results"></div>
+  </div>
+  <div class="sr" id="announcement" role="status"></div>
+ </main>
+</div>
+<dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
+<div id="paper"></div>
+<script src="./masterlist.js"></script>
+</body>
+</html>

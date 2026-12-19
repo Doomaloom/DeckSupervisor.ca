@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Task inbox · Print centre</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  .inbox-home { display:grid;grid-template-columns:minmax(0,1.75fr) minmax(280px,1fr);align-items:start;gap:24px }
+  .inbox-board,.inbox-docs { overflow:hidden;border:1px solid var(--border);border-radius:6px;background:var(--surface) }
+  .inbox-board-head { color:white;background:var(--rail);padding:22px 24px }
+  .inbox-board-head h2,.inbox-docs h2,.inbox-heading h2 { margin:0 }
+  .inbox-board-head p { margin-top:3px;color:#d7e5ef }
+  .inbox-section-head,.inbox-docs-head { padding:20px 24px 12px }
+  .inbox-section-head { display:flex;align-items:center;justify-content:space-between;gap:10px }
+  .inbox-section-head h3 { margin:0 }
+  .inbox-count { background:var(--wash);color:var(--ink);font-size:.82rem;border-radius:4px;padding:3px 8px;white-space:nowrap }
+  .inbox-tasks,.inbox-shortcuts { list-style:none;margin:0;padding:0 12px 12px }
+  .inbox-tasks li + li,.inbox-shortcuts li + li { border-top:1px solid var(--line) }
+  .inbox-item { display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:13px;padding:12px;text-align:left;border-radius:4px;width:100%;min-height:66px }
+  .inbox-item:hover { background:var(--wash) }
+  .inbox-tile { width:40px;height:40px;display:grid;place-items:center;border-radius:4px;background:var(--wash);color:var(--accent) }
+  .inbox-item strong,.inbox-item .muted { display:block }
+  .inbox-item .muted { font-size:.9rem;line-height:1.35;margin-top:3px }
+  .inbox-item-end { color:var(--accent);display:flex;align-items:center;gap:7px;font-size:.88rem;font-weight:600 }
+  .inbox-completed { border-top:1px solid var(--line);background:var(--bg) }
+  .inbox-completed .inbox-tile { color:var(--success) }
+  .inbox-empty { margin:0 24px 20px;color:var(--muted);font-size:.93rem }
+  .inbox-docs-head p { margin-top:4px }
+  .inbox-detail { display:grid;gap:18px }
+  .inbox-back { justify-self:start }
+  .inbox-heading { display:flex;align-items:center;gap:12px }
+  .inbox-heading p { margin-top:4px }
+  .inbox-workspace { display:grid;grid-template-columns:minmax(310px,1fr) minmax(0,1.6fr);align-items:start;gap:22px }
+  .inbox-workspace > * { min-width:0 }
+  .inbox-controls { display:grid;gap:16px }
+  .inbox-controls h3 { margin:0 }
+  .inbox-commit { border-top:1px solid var(--line);padding-top:16px }
+  @media (max-width:820px) {
+    .inbox-home,.inbox-workspace { grid-template-columns:1fr;gap:16px }
+    .inbox-workspace > * { min-width:0 }
+  }
+  @media (max-width:475px) {
+    .inbox-board-head,.inbox-section-head,.inbox-docs-head { padding-left:16px;padding-right:16px }
+    .inbox-tasks,.inbox-shortcuts { padding-left:6px;padding-right:6px }
+    .inbox-item { grid-template-columns:36px minmax(0,1fr) auto;gap:9px;padding:10px }
+    .inbox-item-end span { display:none }
+    .inbox-tile { width:36px;height:36px }
+    .inbox-empty { margin-left:16px;margin-right:16px }
+    .inbox-heading { align-items:start }
+    .inbox-commit .btn { width:100% }
+  }
+</style>
+<body>
+<div id="app"></div>
+<script src="../navigation/icons.js"></script>
+<script src="app.js"></script>
+<script>
+let inboxDetail = false;
+let inboxPreviousJob;
+let inboxPreviousQueue;
+
+function resetLayout() {
+  inboxDetail = false;
+  inboxPreviousJob = s.job;
+  inboxPreviousQueue = s.queue;
+}
+
+function inboxOpen(job, reopen = false) {
+  choose(job);
+  if (reopen) s.done[job] = false;
+  inboxDetail = true;
+  inboxPreviousJob = job;
+  draw(true);
+  document.querySelector('.inbox-heading h2')?.focus({preventScroll:true});
+}
+
+function afterPrinted(job){ if(job!=="updates" || !s.queue.length){inboxDetail=false;window.scrollTo(0,0)} }
+function inboxReturn() {
+  inboxDetail = false;
+  draw(true);
+  document.querySelector(`.inbox-item[data-focus="inbox-${s.job}"]`)?.focus({preventScroll:true});
+}
+
+function inboxRow(job, complete = false, shortcut = false) {
+  let summary = hints[job];
+  if (job === 'updates') {
+    const count = s.queue.length;
+    summary = count ? `${count} ${count === 1 ? 'class needs' : 'classes need'} new sheets.` : 'No class sheets waiting to be reprinted.';
+  }
+  const action = complete && (job !== 'updates' || s.queue.length) ? 'Reopen' : 'Open';
+  return `<li><button type="button" class="inbox-item" data-focus="inbox-${job}" onclick="inboxOpen('${job}', ${action === 'Reopen'})">
+    <span class="inbox-tile">${icon(complete ? 'check' : job)}</span>
+    <span><strong>${titles[job]}</strong><span class="muted">${summary}</span></span>
+    <span class="inbox-item-end">${shortcut ? '' : `<span>${action}</span>`}${icon('next')}</span>
+  </button></li>`;
+}
+
+function inboxHome() {
+  const tasks = instructor ? ['plans'] : ['day', 'updates'];
+  const waiting = tasks.filter(job => job === 'updates' ? s.queue.length > 0 : !s.done[job]);
+  const finished = tasks.filter(job => !waiting.includes(job));
+  return `<div class="inbox-home">
+    <section class="inbox-board" aria-labelledby="inbox-title">
+      <div class="inbox-board-head">
+        <h2 id="inbox-title">Print tasks</h2>
+        <p>${instructor ? 'Prepare your weekly lesson plans and marking sheets.' : 'Prepare for the first day and keep class sheets current.'}</p>
+      </div>
+      <div class="inbox-section-head"><h3>To do</h3><span class="inbox-count">${waiting.length} pending</span></div>
+      ${waiting.length ? `<ul class="inbox-tasks">${waiting.map(job => inboxRow(job)).join('')}</ul>` : '<p class="inbox-empty">You’re caught up.</p>'}
+      <div class="inbox-completed">
+        <div class="inbox-section-head"><h3>Completed</h3><span class="inbox-count">${finished.length} done</span></div>
+        ${finished.length ? `<ul class="inbox-tasks">${finished.map(job => inboxRow(job, true)).join('')}</ul>` : '<p class="inbox-empty">Tasks appear here when you finish them.</p>'}
+      </div>
+    </section>
+    ${instructor ? '' : `<section class="inbox-docs" aria-labelledby="inbox-docs-title">
+      <div class="inbox-docs-head"><h2 id="inbox-docs-title">Single documents</h2><p class="muted">Open anytime to print an individual document.</p></div>
+      <ul class="inbox-shortcuts">${['sheets', 'list', 'map'].map(job => inboxRow(job, false, true)).join('')}</ul>
+    </section>`}
+  </div>`;
+}
+
+function layout() {
+  if (!instructor && s.job === 'updates' && (inboxPreviousJob !== s.job || (inboxPreviousQueue !== s.queue && s.queue.includes(privateCode)))) {
+    inboxDetail = true;
+  }
+  inboxPreviousJob = s.job;
+  inboxPreviousQueue = s.queue;
+  if (!inboxDetail) return inboxHome();
+  return `<section class="inbox-detail" aria-labelledby="inbox-job">
+    <button type="button" class="btn quiet inbox-back" data-focus="inbox-back" onclick="inboxReturn()">${icon('back')} All print tasks</button>
+    <div class="inbox-heading">
+      <span class="inbox-tile">${icon(s.job)}</span>
+      <div><h2 id="inbox-job" tabindex="-1">${titles[s.job]}</h2><p class="muted">${hints[s.job]}</p></div>
+    </div>
+    <div class="inbox-workspace">
+      <div class="panel inbox-controls">
+        <h3>${s.job === 'updates' ? 'Classes to reprint' : 'Print options'}</h3>
+        ${settings()}
+        <div class="inbox-commit">${printBtn()}</div>
+      </div>
+      ${proof()}
+    </div>
+  </section>`;
+}
+
+boot('Task inbox');
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+/* Local mirror of frontend/tailwind.config.js and frontend/src/styles/index.css. */
+@font-face {
+  font-family: Rubik;
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('./rubik-latin.woff2') format('woff2');
+}
+:root {
+  --primary: #007acc;
+  --secondary: #005f99;
+  --bg: #e6f7ff;
+  --text: #333333;
+  --hover: #66d9ef;
+  --card: 24px;
+  --shadow: 0 4px 6px -1px rgb(0 0 0 / .1), 0 2px 4px -2px rgb(0 0 0 / .1);
+  --line: rgb(0 95 153 / .2);
+  --border: rgb(0 95 153 / .4);
+  --muted: rgb(0 95 153 / .82);
+  --ink: var(--secondary);
+  --accent: var(--secondary);
+  --wash: var(--bg);
+  font-family: Rubik, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}

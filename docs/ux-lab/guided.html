@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guided questions · DeckSupervisor</title>
+<style>
+:root{color-scheme:light;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:#102952;background:#eef5fc;--blue:#164bc8;--navy:#102952;--muted:#4c6082;--line:#cddbed}
+*{box-sizing:border-box}body{margin:0}button,input{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #f08739;outline-offset:3px}
+header{background:#0e2a59;color:white;padding:16px max(24px,calc((100vw - 1180px)/2));display:flex;align-items:center;gap:20px;justify-content:space-between;min-height:70px}
+header a{color:white;text-decoration:none;font-weight:650;white-space:nowrap}header a:hover{text-decoration:underline}.brand{font-weight:800;font-size:19px;letter-spacing:-.04em;margin-right:auto}.roles{display:flex;padding:4px;border-radius:9px;background:#214071;gap:3px}.roles button,.reset{border:0;color:white;background:none;padding:6px 13px;border-radius:6px;font-weight:650}.roles button[aria-pressed=true]{background:white;color:var(--navy)}.reset:hover,.roles button[aria-pressed=false]:hover{background:#365784}
+main{max-width:960px;margin:38px auto;padding:0 24px}.context{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:750;margin-bottom:8px}.context small{color:var(--muted);font-size:.89rem;font-weight:650}.segments{display:flex;gap:5px;margin-bottom:20px}.segments span{height:5px;border-radius:4px;flex:1;background:#cfddf0}.segments .passed{background:#658de8}.segments .current{background:#163f9f}
+.panel{background:white;border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 16px 42px #163c7212}.question{padding:34px 46px 28px;position:relative}.art{position:absolute;top:0;right:0;width:193px;height:120px;pointer-events:none}.question h1{position:relative;font-size:clamp(32px,5vw,48px);line-height:1.07;letter-spacing:-.055em;margin:0 0 11px;max-width:calc(100% - 105px)}.intro{color:var(--muted);font-size:1.04rem;margin:0 0 24px;max-width:calc(100% - 95px)}.body{position:relative}.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:24px}.primary,.back{padding:11px 17px;border-radius:8px;font-weight:750}.primary{border:1px solid var(--blue);color:white;background:var(--blue);margin-left:auto}.primary:hover{background:#103ea9}.back{border:0;background:#eaf2fc;color:var(--navy)}.back:hover{background:#dceafb}
+label.field{display:grid;gap:6px;font-weight:750;max-width:480px}input[type=text]{width:100%;padding:11px 13px;border:1px solid #8da5c6;border-radius:8px;color:var(--navy);background:#fbfdff}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}.choice{text-align:left;border:1px solid #a9bedb;background:#f8fbff;color:var(--navy);border-radius:10px;padding:15px;min-height:60px;font-weight:750;display:flex;align-items:center;gap:11px}.choice:before{content:"";width:17px;height:17px;box-sizing:border-box;border-radius:50%;border:2px solid #6680a6;flex:none}.choice[aria-pressed=true]{background:#e8f0ff;border:2px solid var(--blue);padding:14px}.choice[aria-pressed=true]:before{border-color:var(--blue);background:var(--blue);box-shadow:inset 0 0 0 3px #e8f0ff}.choice:hover{border-color:var(--blue)}
+.history{border-top:1px solid var(--line);background:#f8fbff;padding:13px 46px 16px;display:flex;align-items:center;flex-wrap:wrap;gap:8px}.history strong{font-size:.9rem;margin-right:6px}.history button{border:1px solid #bacde7;border-radius:6px;background:white;color:#17428f;padding:4px 9px;font-size:.87rem;font-weight:650}.history button:hover{background:#e8f0ff}.history button[aria-current=step]{border-color:#164bc8}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.tile{border:1px solid var(--line);padding:13px 15px;border-radius:9px;background:#f8fbff}.tile h2,.paper h2{font-size:1.07rem;margin:0 0 5px}.tile p,.paper p{margin:3px 0}.meta{color:var(--muted)}.csv{background:#edf4fc;border:1px solid var(--line);padding:12px 14px;border-radius:8px;white-space:pre-wrap;font-size:.9rem;margin:0}.paper{border:1px solid var(--line);padding:14px;border-radius:8px}.paper table{border-collapse:collapse;width:100%;margin-top:8px}.paper td,.paper th{border-bottom:1px solid var(--line);text-align:left;padding:5px}.paper caption{text-align:left;font-weight:700}.ready{color:#175848;background:#e4f5ee;border-radius:6px;padding:5px 9px;display:inline-block;margin-bottom:10px;font-weight:750}.error{color:#9e2620;margin:10px 0 0;font-weight:650}.error:empty{display:none}
+@media(max-width:620px){header{padding:12px 15px;gap:8px;flex-wrap:wrap}.brand{font-size:16px}.roles button,.reset{padding:5px 8px}main{padding:0 13px;margin:24px auto}.question{padding:24px 18px}.history{padding:12px 18px}.art{opacity:.55;width:115px}.question h1,.intro{max-width:calc(100% - 38px)}.grid,.choices{grid-template-columns:1fr}}
+@media print{body,main,.panel{background:white!important;color:black;margin:0;padding:0;max-width:none;box-shadow:none;border:0}.panel,.question{overflow:visible;padding:0}header,.context,.segments,.history,.question>h1,.intro,.art,.foot,.ready,.error{display:none!important}.grid{display:block}.paper{break-inside:avoid;margin-bottom:20px;border:1px solid #777;padding:16px}.paper+.paper{break-before:page}.paper td,.paper th{padding:10px;border-color:#888}}
+</style>
+<header>
+  <a href="./index.html">‹ All demos</a>
+  <div class="brand">DeckSupervisor</div>
+  <div class="roles" role="group" aria-label="Role">
+    <button type="button" data-role="supervisor">Supervisor</button>
+    <button type="button" data-role="instructor">Instructor</button>
+  </div>
+  <button class="reset" type="button" id="reset">Reset</button>
+</header>
+<main>
+  <div class="context"></div>
+  <div class="segments" aria-hidden="true"></div>
+  <div class="panel">
+    <div class="question">
+      <svg class="art" width="193" height="120" viewBox="0 0 193 120" fill="none" aria-hidden="true">
+        <path d="M52 0h141v111C126 104 82 71 52 0Z" fill="#eaf3ff"/>
+        <path d="M86 0c29 51 64 70 107 84M118 0c20 34 47 51 75 61M59 3c33 60 79 88 134 101" stroke="#9cc3ff" stroke-width="4"/>
+        <path d="M98 15l6 9m12 14 8 8m14 11 9 6m15 8 10 4m13 5 8 3" stroke="#1d57c9" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="161" cy="28" r="8" fill="#ffb16c"/>
+      </svg>
+      <h1 tabindex="-1"></h1>
+      <p class="intro"></p>
+      <div class="body"></div>
+      <p class="error" role="alert"></p>
+      <div class="foot"></div>
+    </div>
+    <div class="history" aria-label="Editable answers"></div>
+  </div>
+</main>
+<script>
+const find = selector => document.querySelector(selector);
+const initial = {
+  supervisor: {step:0, furthest:0, name:"Spring Saturdays", classes:[], teacher:""},
+  instructor: {step:0, furthest:0, mayaAttendance:"", leoAttendance:"", mayaResult:"", leoResult:""}
+};
+let sessions = structuredClone(initial);
+let role = new URLSearchParams(location.search).get("role") === "instructor" ? "instructor" : "supervisor";
+const escapeHtml = text => String(text).replace(/[&<>"']/g, character => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[character]);
+const sampleCsv = `Time,Class,Instructor,Swimmer
+9:00 AM,Swimmer 2,,Maya Chen
+9:00 AM,Swimmer 2,,Leo Park
+9:30 AM,Swimmer 3,Jordan Lee,Nina Bell
+9:30 AM,Swimmer 3,Jordan Lee,Sam Reed`;
+function importClasses() {
+  const classes = new Map();
+  for (const line of sampleCsv.split("\n").slice(1)) {
+    const [time, name, instructor, swimmer] = line.split(",");
+    if (!classes.has(time)) classes.set(time, {time, name, instructor, swimmers:[]});
+    classes.get(time).swimmers.push(swimmer);
+  }
+  return [...classes.values()];
+}
+const attendance = ["Present","Absent"];
+const results = ["Advance to Swimmer 3","Repeat Swimmer 2"];
+const learners = [
+  {name:"Maya Chen", attendance:"mayaAttendance", result:"mayaResult"},
+  {name:"Leo Park", attendance:"leoAttendance", result:"leoResult"}
+];
+const state = () => sessions[role];
+const teacherFor = (item, data) => item.instructor || data.teacher || "Unassigned";
+const schedule = data => '<div class="grid">' + data.classes.map(item => `<section class="tile"><h2>${item.time} · ${item.name}</h2><p>${item.swimmers.join(", ")}</p><p class="meta">${teacherFor(item,data)}</p></section>`).join("") + '</div>';
+const packets = data => {
+  const teachers = [...new Set(data.classes.map(item => teacherFor(item,data)))];
+  return '<div class="grid">' + teachers.map(teacher => `<section class="paper"><h2>${teacher}</h2><p>${escapeHtml(data.name)} · Lakeside Pool</p>${data.classes.map(item => teacherFor(item,data) === teacher ? `<table><caption>${item.time} · ${item.name}</caption><thead><tr><th>Swimmer</th><th>Attendance</th></tr></thead><tbody>${item.swimmers.map(name => `<tr><td>${name}</td><td>____________</td></tr>`).join("")}</tbody></table>` : "").join("")}</section>`).join("") + '</div>';
+};
+const report = (data, printable = false) => '<div class="grid">' + learners.map(learner => `<section class="${printable ? "paper" : "tile"}"><h2>${learner.name}</h2>${printable ? "<p>9:00 AM · Swimmer 2 · Lakeside Pool</p>" : ""}<p>${data[learner.attendance]} for the final lesson</p><p><strong>${data[learner.result]}</strong></p>${printable ? "<p>Alex Morgan</p>" : ""}</section>`).join("") + '</div>';
+const choice = (key, labels) => data => `<div class="choices" role="group" aria-label="Answer">${labels.map(label => `<button class="choice" type="button" data-choice="${key}" aria-pressed="${data[key] === label}">${label}</button>`).join("")}</div>`;
+const supervisor = [
+  {title:"What’s this session called?", intro:"Set up a session at Lakeside Pool.", next:"Continue to class import", summary:d=>d.name, valid:d=>d.name.trim(), error:"Enter a session name.", body:d=>`<label class="field">Session name<input type="text" id="session" maxlength="100" required value="${escapeHtml(d.name)}"></label>`, save:d=>d.name=d.name.trim()},
+  {title:"Bring in your classes", intro:"Use the sample CSV to add two classes and their rosters.", next:"Import sample CSV", summary:()=>"CSV imported", body:()=>`<pre class="csv">${escapeHtml(sampleCsv)}</pre>`, save:d=>d.classes=importClasses()},
+  {title:"Do the rosters look right?", intro:"Check both classes and their swimmers before assigning the open class.", next:"Confirm rosters", summary:()=>"Rosters confirmed", body:schedule},
+  {title:"Who teaches at 9:00 AM?", intro:"Choose an instructor for Swimmer 2. Jordan Lee teaches the 9:30 AM class.", next:"Review schedule", summary:d=>d.teacher, body:choice("teacher",["Alex Morgan","Jordan Lee"]), valid:d=>d.teacher, error:"Choose an instructor for the 9:00 AM class."},
+  {title:"Does the schedule look right?", intro:d=>`${d.name} · Lakeside Pool`, next:"Prepare instructor packets", summary:()=>"Schedule reviewed", body:schedule},
+  {title:"Your packets are ready", intro:"Each instructor’s packet includes their classes, rosters and room to record attendance.", next:"Print instructor packets", body:d=>'<span class="ready">Ready to print</span>'+packets(d)}
+];
+const instructor = [
+  {title:"Ready for your final class?", intro:"Spring Saturdays · Lakeside Pool", next:"Open class and mark attendance", summary:()=>"9:00 AM class", body:()=>'<section class="tile"><h2>9:00 AM · Swimmer 2</h2><p>Maya Chen and Leo Park</p><p class="meta">Mark attendance, decide next levels and prepare report cards.</p></section>'},
+  ...learners.map(learner => ({title:`Was ${learner.name} here?`, intro:"Final lesson attendance · Swimmer 2 at 9:00 AM", next:"Continue", summary:d=>`${learner.name.split(" ")[0]}: ${d[learner.attendance]}`, body:choice(learner.attendance,attendance), valid:d=>d[learner.attendance], error:"Choose Present or Absent to continue."})),
+  ...learners.map(learner => ({title:`What’s next for ${learner.name}?`, intro:"Assess progress over the whole term, even if the swimmer missed the final lesson.", next:"Continue", summary:d=>`${learner.name.split(" ")[0]}: ${d[learner.result].startsWith("Advance") ? "Advance" : "Repeat"}`, body:choice(learner.result,results), valid:d=>d[learner.result], error:"Choose a final assessment to continue."})),
+  {title:"Ready to finish the lesson?", intro:"Check the attendance and final assessment for each swimmer.", next:"Finish lesson", summary:()=>"Lesson reviewed", body:report},
+  {title:"Your report cards are ready", intro:"The lesson is complete. Print a personalized report card for each swimmer.", next:"Print report cards", body:d=>'<span class="ready">Ready to print</span>'+report(d,true)}
+];
+const flow = () => role === "supervisor" ? supervisor : instructor;
+const steps = () => flow().length;
+const title = () => role === "supervisor" ? "Session setup" : "Final lesson · Alex Morgan";
+function move(step) {
+  const data = state();
+  data.step = step;
+  data.furthest = Math.max(step,data.furthest);
+  render(true);
+}
+function advance() {
+  const data = state();
+  const question = flow()[data.step];
+  if (data.step === steps()-1) {
+    window.print();
+    return;
+  }
+  if (question.valid && !question.valid(data)) {
+    find(".error").textContent = question.error;
+    (find("#session") || find(".choice")).focus();
+    return;
+  }
+  question.save?.(data);
+  if (data.furthest === steps()-1 && data.step < steps()-2) {
+    move(steps()-2);
+    return;
+  }
+  move(data.step+1);
+}
+function render(focus=false) {
+  document.querySelector('a[href*="index.html"]').href = './index.html#'+role;
+  document.getElementById('reset').title = 'Restart the '+role+' example';
+  const data = state();
+  const question = flow()[data.step];
+  const complete = data.step === steps()-1;
+  document.querySelectorAll("[data-role]").forEach(button => button.setAttribute("aria-pressed", button.dataset.role === role));
+  find(".context").innerHTML = `<span>${title()}</span><small>${complete ? "Complete · " : ""}Step ${data.step+1} of ${steps()}</small>`;
+  find(".segments").innerHTML = flow().map((_,index) => `<span class="${index === data.step ? "current" : index < data.furthest ? "passed" : ""}"></span>`).join("");
+  find("h1").textContent = question.title;
+  const intro = typeof question.intro === "function" ? question.intro(data) : question.intro;
+  find(".intro").textContent = role === "instructor" && data.step > 0 && data.step < 3 ? intro + " · Lakeside Pool" : intro;
+  find(".body").innerHTML = question.body(data);
+  find(".error").textContent = "";
+  find(".foot").innerHTML = `${data.step ? '<button type="button" class="back">‹ Back</button>' : ""}<button type="button" class="primary">${question.next}</button>`;
+  const history = find(".history");
+  history.hidden = !data.furthest;
+  history.style.display = data.furthest ? "" : "none";
+  history.innerHTML = '<strong>Edit answers</strong>' + flow().slice(0,data.furthest).map((item,index) => `<button type="button" data-step="${index}"${index === data.step ? ' aria-current="step"' : ""}>${escapeHtml(item.summary(data))}</button>`).join("");
+  if (focus) find("h1").focus();
+}
+document.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.role) {
+    if (button.dataset.role !== role) {role = button.dataset.role; render(true);}
+  } else if (button.id === "reset") {
+    sessions[role] = structuredClone(initial[role]);
+    render(true);
+  } else if (button.classList.contains("primary")) {
+    advance();
+  } else if (button.classList.contains("back")) {
+    move(state().step-1);
+  } else if (button.dataset.step !== undefined) {
+    move(Number(button.dataset.step));
+  } else if (button.dataset.choice) {
+    state()[button.dataset.choice] = button.textContent;
+    document.querySelectorAll(".choice").forEach(option => option.setAttribute("aria-pressed",option === button));
+    find(".error").textContent = "";
+  }
+});
+document.addEventListener("input", event => {
+  if (event.target.id === "session") {
+    state().name = event.target.value;
+    find(".error").textContent = "";
+  }
+});
+document.addEventListener("keydown", event => {
+  if (event.target.id === "session" && event.key === "Enter") advance();
+});
+render();
+</script>
+</html>

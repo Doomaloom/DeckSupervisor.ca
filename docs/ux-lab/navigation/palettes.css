@@ -1,0 +1,119 @@
+/* Keep all five variations on the same components and geometry. */
+.palette-bar{background:#f5f7fa;color:#182e47;border-bottom:1px solid #8090a2;padding:9px 16px;display:flex;gap:7px;align-items:center;flex-wrap:wrap;font-size:14px;line-height:1.4}
+.palette-bar strong{margin-right:10px;font-size:12px;letter-spacing:1.25px;text-transform:uppercase}
+.palette-bar button{display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid #738094;border-radius:4px;padding:8px 11px;font-weight:500}
+.palette-bar i{width:22px;height:16px;display:inline-block;border-radius:2px;background:linear-gradient(90deg,var(--chip1) 50%,var(--chip2) 50%)}
+.palette-bar button:hover{background:#e4eaf1}
+.palette-bar [aria-pressed=true]{box-shadow:inset 0 -3px #142c47;border-color:#142c47;font-weight:700}
+.palette-bar [aria-pressed=true]::after{content:"✓";font-weight:700}
+.palette-bar a{margin-left:auto;color:#183b68;text-underline-offset:3px;font-weight:500}
+.palette-bar :focus-visible{outline:3px solid #0a4fb1;outline-offset:2px}
+@media(min-width:561px){
+ body.study{display:flex;flex-direction:column;height:100dvh}
+ .study #app{flex:1;min-height:0;overflow:auto}
+ .study .grouped-shell{height:100%;min-height:0}
+ .study .ds-setup>div{min-height:calc(100% - 80px)}
+ .study .ds-setup{height:100%}
+}
+@media print{.palette-bar{display:none}body.study{height:auto;display:block;color:black;background:white}}
+:root[data-scheme]:not([data-scheme=original]){
+ --surface:#fff;--on-action:#fff;--rail-text:#fff;
+ --header-bg:var(--surface);--header-fg:var(--ink);--header-link:var(--accent);
+ --success:#126342;--focus:#06264e;--rail-focus:#ffda69;
+ --card:6px;--shadow:0 2px 3px rgb(10 36 70 / .05);
+ --primary:var(--rail);--secondary:var(--accent);--text:var(--ink);
+ color-scheme:light;
+}
+:root[data-scheme=harbour]{
+ --rail:#0a2a4b;--rail-item:#13395e;--rail-hover:#205689;--selected:#d9edff;--selected-text:#092b4d;
+ --bg:#f2f6fb;--wash:#dfedfe;--ink:#102743;--muted:#405972;
+ --accent:#075cc4;--action-hover:#004699;--line:#c4d2e2;--border:#617994;
+}
+:root[data-scheme=pool]{
+ --rail:#00558c;--rail-item:#00629e;--rail-hover:#00426c;--selected:#fff;--selected-text:#004671;
+ --bg:#e6f7ff;--wash:#d8f2ff;--ink:#102f46;--muted:#39586c;
+ --accent:#00649f;--action-hover:#004e80;--line:#adcfdf;--border:#577991;
+}
+:root[data-scheme=ice]:not([data-scheme=original]){
+ --rail:#fff;--rail-item:#fff;--rail-text:#153757;--rail-hover:#edf4ff;--selected:#dbeaff;--selected-text:#0a378e;
+ --header-bg:#1749ae;--header-fg:#fff;--header-link:#fff;--exit-border:#fff;
+ --bg:#f5f8fc;--wash:#e2eeff;--ink:#10243e;--muted:#455b72;
+ --accent:#1448ad;--action-hover:#103783;--line:#c6d2e3;--border:#687b96;
+ --rail-focus:#14367f;
+}
+:root[data-scheme=indigo]{
+ --rail:#252e68;--rail-item:#333e7d;--rail-hover:#4656a6;--selected:#e5eaff;--selected-text:#20295e;
+ --bg:#f6f4f0;--wash:#e7ebff;--ink:#242638;--muted:#515464;
+ --accent:#3549b0;--action-hover:#25378c;--line:#d0d1dc;--border:#737588;
+}
+:root[data-scheme=night]:not([data-scheme=original]){
+ color-scheme:dark;--surface:#142a42;--on-action:#07172c;--success:#80ebc7;--focus:#a6e3ff;
+ --rail:#06436e;--rail-item:#0d507f;--rail-hover:#005d94;--selected:#76d7ff;--selected-text:#07172c;
+ --bg:#0b1828;--wash:#1a3d60;--ink:#f1f7ff;--muted:#b6cbe2;
+ --accent:#76d7ff;--action-hover:#b2eaff;--line:#36597b;--border:#83a5c7;
+}
+/* Overrides stay in the study, including on setup, dialogs and class screens. */
+:root:not([data-scheme=original]) .study{
+ background:var(--bg);color:var(--ink);
+ & #app :is(button:not(.session-card),select,textarea,.ds-tag,.badge,.ds-slot,.grouped-avatar,.ds-board section), & dialog :is(button,.sample,.lesson-frame,span){border-radius:4px}
+ & #app .work :is(.ds-card,.ds-call,.session-card), & dialog.work{border-radius:var(--card)}
+ & :is(.grouped-header,.ds-setup>header){background:var(--header-bg);color:var(--header-fg)}
+ & :is(.grouped-session strong,.grouped-session .change,.grouped-demos,.ds-setup>header a){color:var(--header-link)}
+ & :is(.grouped-demos,.ds-setup>header a){text-decoration:underline;text-underline-offset:3px}
+ & :is(.grouped-rail,.ds-setup aside){background:var(--rail);color:var(--rail-text);border-right:1px solid var(--line)}
+ & :is(.grouped-masthead,.grouped-category h2,.grouped-profile small){color:var(--rail-text)}
+ & :is(.grouped-masthead,.grouped-account){border-color:color-mix(in srgb,var(--rail-text) 25%,transparent)}
+ & :is(.grouped-item,.ds-setup aside button){background:var(--rail-item);color:var(--rail-text)}
+ & :is(.grouped-item,.ds-setup aside button):hover{background:var(--rail-hover);color:var(--rail-text);transform:none}
+ & .grouped-item:hover small{color:inherit}
+ & :is(.grouped-item,.ds-setup aside button)[aria-current]{background:var(--selected);color:var(--selected-text);box-shadow:inset 4px 0 var(--selected-text);font-weight:700}
+ & .grouped-item[aria-current] :is(svg,small){color:inherit}
+ & .grouped-avatar{color:var(--selected-text);background:var(--selected)}
+ & .grouped-profile small{font-size:13px;color:inherit}
+ & .ds-setup aside button:disabled{opacity:1;background:transparent}
+ & .ds-setup aside button:disabled::after{content:" · Waiting";font-size:13px}
+ & :is(.ds-card,.ds-call,.ds-slot,.lesson-frame span,dialog.work,.work textarea,.work select,.ds-btn){
+  background:var(--surface);color:var(--ink)
+ }
+ & :is(.ds-picker select,.work textarea,.ds-btn,.work .sample){border-color:var(--border)}
+ & .work textarea::placeholder{color:var(--muted);opacity:1}
+ & .ds-btn:hover{background:var(--wash);color:var(--ink);border-color:var(--accent)}
+ & :is(.ds-primary,.ds-mark .ds-btn[aria-pressed=true],.badge.teaching){background:var(--accent);border-color:var(--accent);color:var(--on-action)}
+ & .ds-primary:hover{background:var(--action-hover);border-color:var(--action-hover);color:var(--on-action)}
+ & .ds-mark .ds-btn[aria-pressed=true]::before{content:"✓ "}
+ & .work .ds-btn.ds-primary:disabled{opacity:1!important;color:var(--muted);background:var(--wash);border:1px dashed var(--border);transform:none;cursor:not-allowed}
+ & :is(.session-card .action,.work .ds-kicker,.work .ds-message){color:var(--accent)}
+ & .session-card .loaded{color:var(--success)}
+ & .session-card{border:1px solid var(--border)}
+ & .session-card:hover{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);transform:none}
+ & :is(.badge:not(.teaching),.lesson-frame,.sample,.ds-board section,.ds-tag){background:var(--wash);color:var(--ink)}
+ & .ds-card .ds-row{border-color:var(--line)}
+ & .work .ds-call p{color:var(--ink)}
+ & .work .ds-btn{font-size:14px}
+ & dialog::backdrop{background:#021326b0}
+ & :is(#app,dialog) :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+ & #app :is(.grouped-rail,.ds-setup aside) :focus-visible{outline:3px solid var(--rail-focus);outline-offset:1px}
+ & #app :is(.grouped-header,.ds-setup>header) :focus-visible{outline-color:var(--header-fg)}
+ & :is(.grouped-header,.ds-setup>header) button.ds-btn{border-color:var(--exit-border,var(--border));background:var(--surface);color:var(--ink)}
+ & main h1:focus{outline:none}
+}
+@media(prefers-reduced-motion:reduce){.study *{transition:none!important}}
+[data-scheme=night] .palette-bar{background:#07172c;color:#fff;border-color:#7897b9}
+[data-scheme=night] .palette-bar button{background:#142e4d;color:white;border-color:#83a5c7}
+[data-scheme=night] .palette-bar button:hover{background:#22496e}
+[data-scheme=night] .palette-bar [aria-pressed=true]{box-shadow:inset 0 -3px #76d7ff}
+[data-scheme=night] .palette-bar a{color:#76d7ff}
+[data-scheme=night] .palette-bar :focus-visible{outline-color:#a6e3ff}
+
+.study .mode-switch{
+ display:inline-flex;align-items:center;gap:8px;padding:7px 11px;margin-left:auto;
+ background:var(--surface);color:var(--ink);border:1px solid var(--border);
+ font-size:14px;font-weight:500;line-height:1.4;white-space:nowrap
+}
+.study .mode-switch:hover{background:var(--wash)}
+.study .mode-switch[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.study .mode-switch[aria-pressed=true]::after{content:"✓"}
+.study .ds-setup>header .mode-switch+a{margin-left:0}
+[data-scheme=night] .study :is(.grouped-rail,.ds-setup aside){border-right:1px solid #4986ab}
+[data-scheme=night] .study .grouped-task-list{scrollbar-color:#9fcce7 var(--rail)}
+@media print{html[data-scheme] body.study,html[data-scheme] .ds-sheet{color:black!important;background:white!important;color-scheme:light}}

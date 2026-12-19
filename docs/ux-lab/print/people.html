@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>By recipient · Print centre</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  .people-intro { margin-bottom: 19px; }
+  .people-intro h2 { margin: 0 0 4px; }
+  .people-layout { display: grid; grid-template-columns: minmax(245px, .8fr) minmax(0, 3fr); gap: 20px; align-items: start; }
+  .people-layout.people-own-plans { display: block; }
+  .people-directory { padding: 13px; }
+  .people-group + .people-group { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+  .people-group h3 { font-size: .73rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 2px 8px 7px; }
+  .people-choice { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px; border: 1px solid transparent; border-radius: 4px; min-height: 54px; }
+  .people-choice + .people-choice { margin-top: 3px; }
+  .people-choice:hover { background: var(--wash); }
+  .people-choice[aria-pressed="true"] { background: var(--wash); border-color: var(--accent); }
+  .people-avatar { width: 36px; height: 36px; flex: 0 0 36px; display: grid; place-items: center; border-radius: 50%; background: var(--wash); color: var(--accent); font-size: .74rem; font-weight: 600; }
+  .people-choice[aria-pressed="true"] .people-avatar { background: var(--accent); color: var(--on-action); }
+  .people-choice strong, .people-choice small { display: block; line-height: 1.32; }
+  .people-choice strong { font-size: .92rem; font-weight: 600; }
+  .people-choice small { font-size: .76rem; color: var(--muted); margin-top: 2px; }
+  .people-choice .people-arrow { margin-left: auto; flex: 0 0 20px; display: grid; place-items: center; color: var(--accent); visibility: hidden; }
+  .people-choice[aria-pressed="true"] .people-arrow, .people-choice:hover .people-arrow { visibility: visible; }
+  .people-workspace { min-width: 0; }
+  .people-banner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding: 18px 20px; background: var(--rail); color: white; border-radius: 6px; margin-bottom: 16px; }
+  .people-banner-copy { flex: 1 1 290px; min-width: 0; }
+  .people-banner h2 { margin: 2px 0 4px; font-weight: 600; scroll-margin-top: 16px; }
+  .people-banner .btn.primary { background: white; border-color: white; color: var(--rail); }
+  .people-banner .btn.primary:not(:disabled):hover { background: #e1edfa; border-color: #e1edfa; }
+  .people-banner p { font-size: .9rem; color: #e1edfa; }
+  .people-recipient { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; color: #d4e6f8; font-size: .75rem; font-weight: 500; }
+  .people-recipient .people-avatar { width: 24px; height: 24px; flex-basis: 24px; background: #ffffff20; color: white; font-size: .64rem; }
+  .people-recipient .people-avatar svg { width: 15px; height: 15px; }
+  .people-printed { display: inline-flex; align-items: center; gap: 4px; margin-left: 5px; padding: 1px 6px; border: 1px solid #ffffff70; border-radius: 4px; }
+  .people-printed svg { width: 13px; height: 13px; }
+  .people-papers { display: grid; grid-template-columns: minmax(270px, .78fr) minmax(270px, 1.22fr); gap: 16px; align-items: start; }
+  .people-papers.people-queue { grid-template-columns: minmax(310px, 1.1fr) minmax(270px, 1fr); }
+  .people-papers > * { min-width: 0; }
+  .people-options h3 { margin: 0 0 12px; }
+  @media (max-width: 960px) {
+    .people-papers, .people-papers.people-queue { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 700px) {
+    .people-layout { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+    .people-directory { padding: 9px; }
+    .people-group { display: flex; flex-wrap: wrap; gap: 5px; }
+    .people-group + .people-group { margin-top: 8px; padding-top: 8px; }
+    .people-group h3 { flex-basis: 100%; margin: 0 4px 2px; }
+    .people-choice { width: auto; flex: 0 1 auto; min-height: 44px; padding: 4px 6px; gap: 6px; }
+    .people-choice + .people-choice { margin: 0; }
+    .people-choice .people-arrow, .people-choice small { display: none; }
+    .people-choice strong { font-size: .82rem; }
+    .people-choice .people-avatar { width: 25px; height: 25px; flex-basis: 25px; font-size: .63rem; }
+    .people-choice .people-avatar svg { width: 15px; height: 15px; }
+    .people-banner { padding: 14px 15px; }
+  }
+</style>
+<body>
+<div id="app"></div>
+<script src="../navigation/icons.js"></script>
+<script src="app.js"></script>
+<script>
+  function peopleRecipients() {
+    if (instructor) {
+      return [{ heading: 'My papers', recipients: [
+        { job: 'plans', name: 'My weekly plans', paper: 'Weekly class plans', badge: 'plans' }
+      ] }];
+    }
+
+    return [
+      { heading: 'Where copies go', recipients: [
+        { job: 'day', name: 'Whole team', paper: 'Day 1 pack', badge: 'day' },
+        { job: 'list', name: 'Front desk', paper: 'Masterlist', badge: 'list' },
+        { job: 'map', name: 'Pool deck', paper: 'Schematic', badge: 'map' }
+      ] },
+      { heading: 'Instructors', recipients: [
+        { job: 'sheets', name: 'All instructors', paper: 'Attendance sheets', badge: 'sheets', teacher: 'All instructors' },
+        ...staff.map((teacher) => ({
+          job: 'sheets',
+          name: teacher,
+          paper: 'Attendance sheets',
+          badge: teacher.split(' ').map((part) => part[0]).join(''),
+          teacher
+        }))
+      ] },
+      { heading: 'Reprints', recipients: [
+        { job: 'updates', name: 'Changed classes', paper: 'Print updates', badge: 'updates' }
+      ] }
+    ];
+  }
+
+  function peopleMatches(recipient) {
+    return recipient.job === s.job && (!recipient.teacher || recipient.teacher === s.teacher);
+  }
+
+  function peopleAvatar(recipient) {
+    const mark = recipient.teacher && recipient.teacher !== 'All instructors' ? recipient.badge : icon(recipient.badge);
+    return '<span class="people-avatar" aria-hidden="true">' + mark + '</span>';
+  }
+
+  function peopleSelect(index) {
+    const recipient = peopleRecipients().flatMap((group) => group.recipients)[index];
+    if (recipient.teacher) s.teacher = recipient.teacher;
+    choose(recipient.job);
+    draw();
+    if (window.matchMedia('(max-width: 700px)').matches) {
+      const title = document.getElementById('people-current-title');
+      title.focus({ preventScroll: true });
+      title.scrollIntoView({ block: 'start' });
+    }
+  }
+
+  function layout() {
+    const directory = peopleRecipients();
+    const recipients = directory.flatMap((group) => group.recipients);
+    const current = recipients.find(peopleMatches) || recipients[0];
+    const directoryMarkup = directory.map((group) => `
+      <section class="people-group">
+        <h3>${group.heading}</h3>
+        ${group.recipients.map((recipient) => `
+          <button class="people-choice" type="button" aria-pressed="${peopleMatches(recipient)}" aria-controls="people-workspace" data-focus="people-recipient-${recipients.indexOf(recipient)}" onclick="peopleSelect(${recipients.indexOf(recipient)})">
+            ${peopleAvatar(recipient)}
+            <span><strong>${recipient.name}</strong><small>${recipient.paper}${recipient.job === 'updates' ? ' · ' + s.queue.length + ' queued' : ''}</small></span>
+            <span class="people-arrow" aria-hidden="true">${icon('next')}</span>
+          </button>`).join('')}
+      </section>`).join('');
+
+    return `
+      <div class="people-intro">
+        <h2>${instructor ? 'Print your class plans' : 'Who needs copies?'}</h2>
+        <p class="muted">${instructor ? 'Choose a week and see what will print.' : 'Choose a recipient or location to see their papers.'}</p>
+      </div>
+      <div class="people-layout${instructor ? ' people-own-plans' : ''}">
+        ${instructor ? '' : `<nav class="panel people-directory" aria-label="Print recipients">${directoryMarkup}</nav>`}
+        <section id="people-workspace" class="people-workspace" aria-labelledby="people-current-title">
+          <div class="people-banner">
+            <div class="people-banner-copy">
+              <div class="people-recipient">
+                ${peopleAvatar(current)} <span>${current.name}</span>
+                ${s.done[s.job] && s.job !== 'sheets' && s.job !== 'plans' && s.job !== 'updates'
+                  ? '<span class="people-printed">' + icon('check') + ' Printed</span>' : ''}
+              </div>
+              <h2 id="people-current-title" tabindex="-1">${titles[s.job]}</h2>
+              <p>${hints[s.job]}</p>
+            </div>
+            ${printBtn()}
+          </div>
+          <div class="people-papers${s.job === 'updates' ? ' people-queue' : ''}">
+            <section class="panel people-options">
+              <h3>${s.job === 'updates' ? 'Reprint queue' : 'Print options'}</h3>
+              ${settings({ hideTeacher: s.job === 'sheets' })}
+            </section>
+            ${proof()}
+          </div>
+        </section>
+      </div>`;
+  }
+
+  boot('By recipient');
+</script>
+</body>
+</html>

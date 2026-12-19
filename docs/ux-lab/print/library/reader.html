@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Side preview · Print centre</title>
+<link rel="stylesheet" href="../app.css">
+<style>
+.reader{display:grid;grid-template-columns:248px minmax(0,1fr);gap:clamp(20px,3vw,42px);align-items:start;border-top:1px solid var(--line)}
+.reader.reader-instructor{grid-template-columns:minmax(0,1fr)}
+.reader-library{padding-top:19px;min-width:0}
+.reader-library h2{font-size:17px;margin:0 0 12px 10px}
+.reader-list{display:grid;gap:5px;margin:0;padding:0;list-style:none}
+.reader-pick{display:grid;grid-template-columns:42px minmax(0,1fr) 17px;gap:10px;align-items:center;width:100%;min-height:62px;padding:8px;border:1px solid transparent;text-align:left;color:var(--ink)}
+.reader-pick:hover{background:var(--wash)}
+.reader-pick[aria-current=true]{border-color:var(--border);background:var(--wash)}
+.reader-pick > svg{width:16px;color:var(--accent)}
+.reader-pick strong,.reader-pick small{display:block}
+.reader-pick small{font-size:12px}
+.reader-specimen{display:grid;place-items:center;width:42px;height:44px;overflow:hidden;border-radius:4px;background:var(--wash);color:var(--accent)}
+.reader-specimen img{align-self:start;margin:4px auto 0;max-width:32px;box-shadow:0 1px 3px #102f463b}
+.reader-queue-link{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.reader-workspace{min-width:0;padding-top:18px;display:grid;gap:16px}
+.reader-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.reader-heading h2{font-size:clamp(23px,2.4vw,31px);letter-spacing:-.4px;margin-bottom:4px}
+.reader-heading p{font-size:14px}
+.reader-status{display:inline-flex;align-items:center;gap:5px;margin-top:5px;color:var(--success);font-size:.875rem}
+.reader-status svg{width:16px;height:16px}
+.reader-view{display:grid;grid-template-columns:minmax(0,1fr) minmax(225px,260px);grid-template-areas:"proof settings";align-items:start;gap:16px;min-width:0}
+.reader-proof{grid-area:proof;min-width:0}
+.reader-proof .pc-sheetview{max-width:370px}
+.reader-proof .pc-wideview{max-width:570px}
+.reader-control{grid-area:settings;min-width:0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.reader-control summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:8px 4px;font-weight:600}
+.reader-control summary::-webkit-details-marker{display:none}
+.reader-control summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.reader-control summary svg{color:var(--accent)}
+.reader-control[open] summary svg{transform:rotate(90deg)}
+.reader-body{padding:4px 4px 12px}
+.reader-fixed h3{font-size:16px;padding:13px 4px}
+.reader-back{display:none}
+@media(max-width:1070px) and (min-width:851px){
+ .reader{grid-template-columns:202px minmax(0,1fr);gap:20px}
+ .reader-view{grid-template-columns:minmax(0,1fr) minmax(202px,225px);gap:10px}
+}
+@media(max-width:850px){
+ .reader,.reader.reader-instructor{grid-template-columns:minmax(0,1fr)}
+ .reader-browsing .reader-workspace,.reader-focused .reader-library{display:none}
+ .reader-library h2{margin-left:9px}
+ .reader-workspace{gap:12px;padding-top:8px}
+ .reader-back{display:inline-flex;justify-self:start;margin-left:-8px}
+ .reader-view{grid-template-columns:minmax(0,1fr);grid-template-areas:"settings" "proof";gap:12px}
+ .reader-heading .pc-print{min-width:0}
+}
+</style>
+<link rel="stylesheet" href="edition.css">
+<body>
+<div id="app"></div>
+<script src="../../navigation/icons.js"></script>
+<script src="../app.js"></script>
+<script src="edition.js"></script>
+<script>
+const readerNarrow=matchMedia('(max-width:850px)');
+let readerFocused=false;
+let readerOptionsOpen=false;
+
+function resetLayout(){
+ readerFocused=false;
+ readerOptionsOpen=false;
+}
+
+function showUpdateOptions(){
+ choose('updates');
+ readerFocused=true;
+ readerOptionsOpen=true;
+}
+
+function libOpen(job){
+ const changed=job!==s.job;
+ if(changed)choose(job);
+ if(changed)readerOptionsOpen=job==='updates';
+ readerFocused=true;
+ draw(readerNarrow.matches);
+ if(readerNarrow.matches)document.getElementById('reader-title')?.focus({preventScroll:true});
+}
+
+function libBack(){
+ readerFocused=false;
+ draw(true);
+ document.querySelector(`[data-lib-job="${s.job}"]`)?.focus({preventScroll:true});
+}
+
+function readerPick(job){
+ const artwork=job==='updates'?icon(job):specimen(job==='day'?'map':job);
+ const subtitle=job==='updates'
+  ?s.queue.length?`${s.queue.length} changed ${s.queue.length===1?'class':'classes'}`:'No changes queued'
+  :s.done[job]?'Marked printed':'';
+ return `<li class="${job==='updates'?'reader-queue-link':''}">
+  <button class="reader-pick" type="button" data-lib-job="${job}" data-focus="reader-${job}" aria-current="${s.job===job}" onclick="libOpen('${job}')">
+   <span class="reader-specimen" aria-hidden="true">${artwork}</span>
+   <span><strong>${titles[job]}</strong>${subtitle?`<small>${subtitle}</small>`:''}</span>
+   ${icon('next')}
+  </button>
+ </li>`;
+}
+
+function readerControls(){
+ const label=s.job==='updates'?'Reprint queue':'Print settings';
+ if(instructor)return `<section class="reader-control reader-fixed" aria-labelledby="reader-settings">
+  <h3 id="reader-settings">${label}</h3>
+  <div class="reader-body">${settings()}</div>
+ </section>`;
+ return `<details class="reader-control" ${readerOptionsOpen?'open':''}>
+  <summary onclick="readerOptionsOpen=!this.parentElement.open">${label}${icon('next')}</summary>
+  <div class="reader-body">${settings()}</div>
+ </details>`;
+}
+
+function layout(){
+ const showDocument=instructor||readerFocused;
+ return `<div class="reader ${showDocument?'reader-focused':'reader-browsing'} ${instructor?'reader-instructor':''}">
+  ${instructor?'':`<nav class="reader-library" aria-labelledby="reader-library-title">
+   <h2 id="reader-library-title">Document library</h2>
+   <ul class="reader-list">${jobs.map(readerPick).join('')}</ul>
+  </nav>`}
+  <section class="reader-workspace" aria-labelledby="reader-title">
+   ${instructor?'':`<button class="btn quiet reader-back" type="button" onclick="libBack()">${icon('back')} Document library</button>`}
+   <div class="reader-heading">
+    <div>
+     <h2 id="reader-title" tabindex="-1">${titles[s.job]}</h2>
+     <p class="muted">${hints[s.job]}</p>
+     ${s.done[s.job]?`<span class="reader-status">${icon('check')} Marked printed</span>`:''}
+    </div>
+    ${printBtn()}
+   </div>
+   <div class="reader-view">
+    ${readerControls()}
+    <div class="reader-proof">${proof()}</div>
+   </div>
+  </section>
+ </div>`;
+}
+
+boot('Side preview');
+</script>
+</body>
+</html>

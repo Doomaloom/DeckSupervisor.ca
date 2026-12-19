@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Guided print · Print centre</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  .gp { display:grid; gap:20px; max-width:1180px; margin:0 auto 40px; }
+  .gp-steps { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .gp-steps li { min-width:0; }
+  .gp-step { width:100%; display:flex; align-items:center; gap:10px; min-height:54px; text-align:left; border-bottom:3px solid var(--line); color:var(--muted); padding:5px 10px; }
+  .gp-step[aria-current="step"] { color:var(--ink); border-color:var(--accent); font-weight:650; background:var(--wash); }
+  .gp-step:enabled:hover { border-color:var(--accent); }
+  .gp-step:disabled { cursor:default;opacity:1 }
+  .gp-index { display:grid; place-items:center; width:26px; height:26px; border-radius:50%; border:1px solid var(--border); flex:none; font-size:13px; }
+  .gp-index svg { width:14px; height:14px; }
+  .gp-step[aria-current="step"] .gp-index { color:var(--on-action); background:var(--accent); border-color:transparent; }
+  .gp-columns { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(260px,1fr); gap:20px; align-items:start; }
+  .gp-columns.gp-preview { grid-template-columns:minmax(260px,1fr) minmax(0,1.6fr); }
+  .gp-main { display:grid; gap:18px; }
+  .gp-title h2 { margin:0 0 4px; }
+  .gp-title h2:focus { outline:none; }
+  .gp-title p { color:var(--muted); }
+  .gp-choices { display:grid; gap:8px; margin:0; padding:0; border:0; min-width:0; }
+  .gp-choice { display:grid; grid-template-columns:auto auto minmax(0,1fr); align-items:center; gap:12px; padding:11px 13px; min-height:62px; background:var(--surface); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
+  .gp-choice:hover { border-color:var(--accent); }
+  .gp-choice:has(input:checked) { border-color:var(--accent); background:var(--wash); box-shadow:inset 3px 0 var(--accent); }
+  .gp-choice:has(input:focus-visible) { outline:2px solid var(--focus); outline-offset:2px; }
+  .gp-choice input { width:17px; height:17px; margin:0; accent-color:var(--accent); }
+  .gp-choice-title { display:flex; flex-wrap:wrap; align-items:center; column-gap:10px; }
+  .gp-choice-desc { display:block; color:var(--muted); font-size:13px; }
+  .gp-rec { color:var(--accent); font-size:12px; font-weight:550; }
+  .gp-side { display:grid; gap:12px; }
+  .gp-side h3 { margin:0; }
+  .gp-side ul { margin:0; padding-left:21px; color:var(--muted); }
+  .gp-side li + li { margin-top:5px; }
+  .gp-illustration { background:var(--rail); color:white; border-radius:6px; height:150px; display:flex; align-items:flex-end; justify-content:center; overflow:hidden; padding:20px 16px 0; gap:8px; }
+  .gp-mock { width:min(25%,105px); height:100%; overflow:hidden; background:white; border:1px solid white; border-radius:3px 3px 0 0; box-shadow:0 3px 12px #0004; pointer-events:none; }
+  .gp-mock:first-child:not(:only-child) { transform:translateY(22px) rotate(-8deg); }
+  .gp-mock:last-child:not(:only-child) { transform:translateY(22px) rotate(8deg); }
+  .gp-mock:only-child { width:125px; }
+  .gp-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding-top:14px; border-top:1px solid var(--line); }
+  .gp-actions > :last-child { margin-left:auto; }
+  .gp-actions button, .gp-edit button { min-height:44px; }
+  .gp-edit { display:flex; flex-wrap:wrap; gap:6px; }
+  .gp-ready { color:var(--success); font-weight:600; }
+  .gp-sheet { min-width:0; }
+  .gp-intro, .gp-confirm { display:grid; gap:12px; }
+  .gp-sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
+  @media (max-width:760px) {
+    .gp { gap:14px; }
+    .gp-columns, .gp-columns.gp-preview { grid-template-columns:minmax(0,1fr); gap:14px; }
+    .gp-preview > section { display:contents; }
+    .gp-preview .gp-intro { padding:14px; border-radius:6px; background:var(--surface); }
+    .gp-preview .gp-sheet { grid-row:2; }
+    .gp-step { gap:5px; padding-inline:3px; font-size:13px; }
+    .gp-index { width:20px; height:20px; font-size:11px; }
+  }
+</style>
+<body>
+<div id="app"></div>
+<script src="../navigation/icons.js"></script>
+<script src="app.js"></script>
+<script>
+  let gpStep = 0;
+  let gpVisited = 0;
+  const gpSteps = ['Choose', 'Options', 'Preview & print'];
+
+  function resetLayout() {
+    gpStep = 0;
+    gpVisited = 0;
+  }
+
+  function showUpdateOptions() {
+    gpStep = 1;
+    gpVisited = 1;
+  }
+
+  function gpMove(step) {
+    gpStep = step;
+    gpVisited = Math.max(gpVisited, step);
+    draw(true);
+    document.getElementById('gp-heading')?.focus({preventScroll:true});
+  }
+
+  function gpChoose(job) {
+    if (s.job === job) return;
+    choose(job);
+    gpVisited = 0;
+    draw();
+    document.getElementById('gp-' + job)?.focus({preventScroll:true});
+  }
+
+  function gpProgress() {
+    return `<ol class="gp-steps" aria-label="Print progress">${gpSteps.map((label, step) => {
+      const current = step === gpStep;
+      return `<li><button class="gp-step" type="button" ${current ? 'aria-current="step"' : ''} ${current || step > gpVisited ? 'disabled' : ''} onclick="gpMove(${step})"><span class="gp-index" aria-hidden="true">${step < gpStep ? icon('check') : step + 1}</span>${label}</button></li>`;
+    }).join('')}</ol>`;
+  }
+
+  function afterPrinted(job){ if(job==="updates"){ gpStep=1;gpVisited=1;window.scrollTo(0,0) } }
+  function gpTitle(title, description) {
+    return `<div class="gp-title"><h2 id="gp-heading" tabindex="-1">${title}</h2><p>${description}</p></div>`;
+  }
+
+  function gpChoices() {
+    const descriptions = {
+      day:'Schematic, masterlist and attendance sheets for the whole team',
+      sheets:'Attendance sheets for one instructor or all instructors',
+      list:'Participant list grouped by class time or sorted by name',
+      map:'Pool layout showing classes and their assigned areas',
+      updates:'Reprint documents for classes that have changed',
+      plans:'Class plans and marking sheets for your assigned classes',
+    };
+    return `<fieldset class="gp-choices"><legend class="gp-sr">Document to print</legend>${jobs.map(job => `
+      <label class="gp-choice" for="gp-${job}">
+        <input id="gp-${job}" type="radio" name="gp-job" ${s.job === job ? 'checked' : ''} onchange="gpChoose('${job}')">
+        <span aria-hidden="true">${icon(job)}</span>
+        <span><span class="gp-choice-title"><strong>${titles[job]}</strong>${job === 'day' ? '<span class="gp-rec">Recommended for Day 1</span>' : ''}${s.done[job] ? '<span class="gp-ready">Printed</span>' : ''}</span>
+        <span class="gp-choice-desc">${descriptions[job]}</span></span>
+      </label>`).join('')}</fieldset>`;
+  }
+
+  function gpSide() {
+    const sheets = samples(s.job).slice(0,3);
+    const description = s.job === 'day' ? '<ul><li>Post the schematic at the pool.</li><li>Keep the masterlist at check-in.</li><li>Give instructors their attendance sheets.</li></ul>' : `<p class="muted">${hints[s.job]}</p>`;
+    return `<aside class="panel gp-side">
+      ${sheets.length ? `<div class="gp-illustration" aria-hidden="true">${sheets.map(sheet => `<div class="gp-mock">${thumb(sheet)}</div>`).join('')}</div>` : ''}
+      <h3>${s.job === 'day' ? 'Get ready for the first day' : titles[s.job]}</h3>${description}
+    </aside>`;
+  }
+
+  function gpChooseView() {
+    return `<div class="gp-columns"><section class="panel gp-main">
+      ${gpTitle('What do you want to print?', instructor ? 'Start with the weekly plans for your classes.' : 'Start with the Day 1 pack or choose a document.')}
+      ${gpChoices()}
+      <div class="gp-actions"><button class="btn primary" type="button" onclick="gpMove(1)">Continue to options ${icon('next')}</button></div>
+    </section>${gpSide()}</div>`;
+  }
+
+  function gpOptionsView() {
+    return `<div class="gp-columns"><section class="panel gp-main">
+      ${gpTitle(titles[s.job] + ' options', s.job === 'updates' ? 'Choose the changed classes to include.' : 'Set up your documents before checking the preview.')}
+      ${settings()}
+      <div class="gp-actions">
+        <button class="btn quiet" type="button" onclick="gpMove(0)">${icon('back')} Back to choose</button>
+        <button class="btn primary" type="button" onclick="gpMove(2)" ${canPrint() ? '' : 'disabled'}>Preview documents ${icon('next')}</button>
+      </div>
+    </section>${gpSide()}</div>`;
+  }
+
+  function gpPreviewView() {
+    const count = pages().length;
+    return `<div class="gp-columns gp-preview"><section class="panel gp-main">
+      <div class="gp-intro">
+        ${gpTitle('Check before printing', 'Review the pages in the preview, then print when you’re ready.')}
+        <div><strong>${titles[s.job]}</strong><p class="muted">${count} ${count === 1 ? 'page' : 'pages'}${s.done[s.job] ? ' · Printed' : ''}</p></div>
+      </div>
+      <div class="gp-confirm">
+        <div class="gp-edit">
+          <button class="btn quiet" type="button" onclick="gpMove(1)">${icon('back')} Edit options</button>
+          <button class="btn quiet" type="button" onclick="gpMove(0)">Change document</button>
+        </div>
+        <div class="gp-actions">${printBtn()}</div>
+      </div>
+    </section><div class="gp-sheet">${proof()}</div></div>`;
+  }
+
+  function layout() {
+    const view = [gpChooseView, gpOptionsView, gpPreviewView][gpStep];
+    return `<div class="gp">${gpProgress()}${view()}</div>`;
+  }
+
+  boot('Guided print');
+</script>
+</body>
+</html>

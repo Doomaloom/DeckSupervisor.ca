@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contrast report · DeckSupervisor</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6fb;color:#102743;font:16px/1.55 Rubik,sans-serif}
+header{background:#0a2a4b;color:white;padding:17px max(5%,calc(50% - 490px));font-weight:600}
+main{width:min(90%,980px);margin:36px auto}
+h1,h2{margin:24px 0 8px;line-height:1.2}
+h2{font-size:20px}
+p{max-width:80ch;margin:8px 0 16px}
+a{color:#074fa2;text-underline-offset:3px}
+a:focus-visible{outline:3px solid #06264e;outline-offset:3px}
+.sheet{overflow:auto;border:1px solid #718396;border-radius:6px;margin:22px 0 8px}
+table{border-collapse:collapse;width:100%;color:#102743;background:white;text-align:left;font-variant-numeric:tabular-nums}
+td,th{padding:14px 16px;border-bottom:1px solid #c4d2e2;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+th{background:#dceafb;font-size:14px}
+td:nth-child(n+2):nth-child(-n+4){white-space:nowrap}
+td:first-child{min-width:170px;font-weight:600}
+.swatches{display:flex;gap:4px;margin:7px 0 0}
+.swatches i{height:16px;width:25px;border-radius:2px;border:1px solid #10274355}
+small{color:#405972;font-size:14px}
+</style>
+</head>
+<body>
+<header>DeckSupervisor.ca &nbsp; / &nbsp; Colour study</header>
+<main>
+<h1>Contrast checks for the grouped sidebar</h1>
+<p>The grouped demo pairs <a href="grouped.html?mode=pool">Pool blue</a> with <a href="grouped.html?mode=night">Night swim</a>. Switch modes in the header to compare them without leaving your current session.</p>
+<p>The original sidebar’s white text over a translucent button measured <b>3.86:1</b> on Home. The five new options use solid colours and mark the current page with a bar and bold text.</p>
+<div class="sheet">
+<table aria-label="Lowest measured contrast by palette">
+<thead><tr><th>Try a palette</th><th>Text</th><th>Control borders</th><th>Focus rings</th><th>What to look for</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+<small>Each value is the lowest ratio sampled for that category. Display values are rounded to two decimal places. Tests used unrounded ratios.</small>
+<h2>How to read the results</h2>
+<p>We checked text against a 4.5:1 target, including large labels. We used a 3:1 target for sampled control boundaries and keyboard focus rings against adjacent backgrounds. See W3C’s guidance on <a href="https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html">text contrast</a> and <a href="https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html">non-text contrast</a>.</p>
+<h2>Scope</h2>
+<p id="scope"></p>
+<p>These checks cover the sample screens and interactions in this desktop demo. They do not establish full WCAG compliance or cover the production application.</p>
+</main>
+<script src="contrast-results.js"></script>
+<script>
+const descriptions={
+ harbour:'A navy sidebar anchors the page. Bright blue marks actions.',
+ pool:'Familiar pool blue on a pale blue canvas.',
+ ice:'A white sidebar lets the cobalt header stand out.',
+ indigo:'Warm grey behind the cards softens the blue.',
+ night:'Ocean blue navigation against a dark slate workspace.'
+};
+for (const {key,title,swatches,min} of results){
+ const row=document.createElement('tr');
+ row.innerHTML='<td><a href="grouped.html?palette='+key+'">'+title+'</a><div class="swatches" aria-hidden="true">'+swatches.map(hex=>'<i style="background:'+hex+'"></i>').join('')+'</div></td>'+
+ min.map(n=>'<td>'+n.toFixed(2)+':1</td>').join('')+'<td>'+descriptions[key]+'</td>';
+ document.querySelector('#rows').append(row);
+}
+document.querySelector('#scope').textContent='Chromium 159 at 1366 × 850 pixels. The axe-core 4.14.1 colour contrast rule found no violations on '+screenCount+' sampled views per palette, including Home, both roles, setup, the CSV prompt and attendance. Separate checks used computed colours and composited backgrounds for visible text, buttons, input borders, hover states and selected keyboard focus rings.';
+</script>
+</body>
+</html>

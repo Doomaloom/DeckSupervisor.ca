@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiet shelf · Print centre</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../app.css">
+<style>
+.shelf{display:grid;gap:28px}
+.shelf-day{display:flex;align-items:center;justify-content:space-between;gap:16px 24px;padding:14px 18px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.shelf-day-info{display:flex;align-items:center;gap:14px}
+.shelf-day-icon{display:grid;place-items:center;width:42px;height:42px;background:var(--wash);color:var(--accent);border-radius:4px;flex:none}
+.shelf-day h2{font-size:18px}
+.shelf-day p,.shelf-card p{font-size:14px;color:var(--muted)}
+.shelf-day p{margin-top:4px}
+.shelf-documents{display:grid;gap:12px}
+.shelf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.shelf-card{position:relative;display:grid;grid-template-rows:auto 1fr;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.shelf-card:hover{border-color:var(--accent)}
+.shelf-card:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+.shelf-art{height:clamp(150px,22vw,270px);padding:20px 15px 0;overflow:hidden;border-bottom:1px solid var(--line);border-radius:5px 5px 0 0;background:var(--wash)}
+.shelf-paper{width:min(86%,252px);margin:auto;border:1px solid #b4bec7;background:white;box-shadow:0 2px 7px #001b3d23}
+.shelf-art-sheets .shelf-paper{width:min(94%,300px)}
+.shelf-card-copy{display:grid;align-content:start;gap:6px;padding:15px 17px 17px}
+.shelf-card-title{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;font-size:18px;line-height:1.25;text-align:left}
+.shelf-card-title::after{content:"";position:absolute;inset:0;border-radius:6px}
+.shelf-card-title svg{color:var(--accent)}
+.shelf-updates{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-block:4px}
+.shelf-updates .btn{padding-inline:0}
+.shelf-updates .btn:hover{text-decoration:underline;text-underline-offset:3px}
+.lib-focus{display:grid;gap:16px}
+.lib-focus-head{display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.lib-focus-heading{display:grid;gap:3px}
+.lib-focus h2{font-size:clamp(24px,3vw,32px);line-height:1.14}
+.lib-back{width:max-content;min-height:44px}
+.lib-focus-grid{display:grid;gap:16px;grid-template-columns:minmax(0,1.45fr) minmax(275px,1fr);align-items:start}
+.lib-focus-grid.lib-focus-queue{grid-template-columns:minmax(0,1fr) minmax(275px,1.2fr)}
+.lib-focus-grid > *{min-width:0}
+.lib-options{padding:0}
+.lib-options summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:15px 16px;min-height:52px}
+.lib-options summary::-webkit-details-marker{display:none}
+.lib-options summary svg{margin-left:auto;flex:none}
+.lib-options[open] summary svg{transform:rotate(90deg)}
+.lib-options-body{display:grid;gap:14px;border-top:1px solid var(--line);padding:16px}
+.lib-options-caption{display:grid;gap:2px}
+.lib-options-caption small{color:var(--muted)}
+.lib-ready{font-size:.88rem;color:var(--success);display:inline-flex;gap:5px;align-items:center}
+.lib-ready svg{width:16px;height:16px}
+
+@media(max-width:780px){
+ .lib-focus-grid,.lib-focus-grid.lib-focus-queue{grid-template-columns:1fr}
+ .lib-focus-grid > .lib-options,.lib-focus-grid > .lib-plan-settings{grid-row:1}
+ .shelf-grid{gap:10px}
+}
+@media(max-width:580px){
+ .shelf{gap:20px}
+ .shelf-day{flex-wrap:wrap;padding:12px;gap:12px}
+ .shelf-day .btn{margin-left:56px}
+ .shelf-grid{grid-template-columns:1fr}
+ .shelf-card{grid-template-columns:106px minmax(0,1fr);grid-template-rows:1fr;min-height:108px}
+ .shelf-art{height:100%;padding:10px 9px 0;border-radius:5px 0 0 5px;border-bottom:0;border-right:1px solid var(--line);position:absolute;inset:0 auto 0 0;width:106px}
+ .shelf-art .shelf-paper{width:100%}
+ .shelf-card-copy{grid-column:2;padding:12px 10px}
+ .shelf-card-title{font-size:16px}
+}
+@media(max-width:355px){
+ .shelf-card{grid-template-columns:86px minmax(0,1fr)}
+ .shelf-art{width:86px}
+}
+</style>
+<link rel="stylesheet" href="edition.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="../../navigation/icons.js"></script>
+<script src="../app.js"></script>
+<script src="edition.js"></script>
+<script>
+const showPack = new URLSearchParams(location.search).has('pack');
+if(showPack) document.title='Pack preview · Print centre';
+let libFocused=false;
+let libOptionsOpen=false;
+let libReturnTo='';
+function resetLayout(){
+ libFocused=false;
+ libOptionsOpen=false;
+ libReturnTo='';
+}
+function showUpdateOptions(){
+ choose('updates');
+ libFocused=true;
+ libOptionsOpen=true;
+ libReturnTo='updates';
+}
+function libOpen(job,page=0){
+ libReturnTo=job;
+ choose(job);
+ s.index=page;
+ libFocused=true;
+ libOptionsOpen=false;
+ draw(true);
+ document.querySelector('#lib-document-title')?.focus({preventScroll:true});
+}
+function libBack(){
+ const card=libReturnTo;
+ resetLayout();
+ choose('day');
+ draw(true);
+ document.querySelector(`[data-lib-job="${card}"]`)?.focus({preventScroll:true});
+}
+
+function shelfCard(job){
+ return `<article class="shelf-card">
+  <div class="shelf-art shelf-art-${job}" aria-hidden="true"><div class="shelf-paper">${specimen(job)}</div></div>
+  <div class="shelf-card-copy">
+   <h3><button type="button" class="shelf-card-title" data-lib-job="${job}" aria-describedby="shelf-description-${job}" onclick="libOpen('${job}')">${titles[job]}${icon('next')}</button></h3>
+   <p id="shelf-description-${job}">${hints[job]}</p>
+   ${s.done[job]?'<span class="lib-ready">'+icon('check')+' Marked printed</span>':''}
+  </div>
+ </article>`;
+}
+function packOverview(count){
+ const docs=samples('day');
+ const listPages=docs.filter(p=>p.bundle==='list').length;
+ const sections=[['map',0],['list',1],['sheets',1+listPages]];
+ const message=count===1?'1 class has a new roster.':count+' classes have new rosters.';
+ return `<section class="pack-summary" aria-labelledby="pack-title">
+  <div class="pack-info">
+   <h2 id="pack-title">Day 1 pack</h2>
+   <p>${docs.length} pages for the whole team</p>
+   ${s.done.day?'<span class="lib-ready">'+icon('check')+' Marked printed</span>':''}
+  </div>
+  <div class="pack-papers" role="group" aria-label="Preview a document in the Day 1 pack">
+   ${sections.map(([job,page])=>`<button class="pack-part" aria-label="Preview ${titles[job]} in Day 1 pack" onclick="libOpen('day',${page})">
+    <span class="pack-image">${specimen(job)}</span>
+    <span>${titles[job]}</span>
+   </button>`).join('')}
+  </div>
+  <button class="btn primary" data-lib-job="day" onclick="libOpen('day')">Open Day 1 pack ${icon('next')}</button>
+ </section>
+ <section class="pack-updates ${count?'pending':''}" aria-labelledby="updates-title">
+  <span class="pack-change-icon">${icon(count?'updates':'check')}</span>
+  <div>
+   <h2 id="updates-title">Print updates</h2>
+   <p>${count?message+' Review the sheets to reprint.':'All caught up. No reprints waiting.'}</p>
+  </div>
+  <button class="btn ${count?'':'quiet'}" data-lib-job="updates" onclick="libOpen('updates')">${count?'Review changes':'View queue'} ${icon('next')}</button>
+ </section>`;
+}
+function libGallery(){
+ const count=s.queue.length;
+ const queueText=count===0?'No roster changes queued':count===1?'1 changed class':`${count} changed classes`;
+ return `<div class="shelf">
+  ${showPack?packOverview(count):`<section class="shelf-day" aria-labelledby="shelf-day-title">
+   <div class="shelf-day-info">
+    <span class="shelf-day-icon">${icon('day')}</span>
+    <div>
+     <h2 id="shelf-day-title">${titles.day}</h2>
+     <p>${hints.day}</p>
+     ${s.done.day?'<span class="lib-ready">'+icon('check')+' Marked printed</span>':''}
+    </div>
+   </div>
+   <button class="btn primary" type="button" data-lib-job="day" onclick="libOpen('day')">Open Day 1 pack ${icon('next')}</button>
+  </section>`}
+  <section class="shelf-documents" aria-labelledby="shelf-documents-title">
+   <div class="shelf-heading">
+    <h2 id="shelf-documents-title">Individual documents</h2>
+    ${showPack?'':`<div class="shelf-updates">
+     <small id="shelf-queue">${queueText}</small>
+     <button class="btn quiet" type="button" data-lib-job="updates" aria-describedby="shelf-queue" onclick="libOpen('updates')">${titles.updates} ${icon('next')}</button>
+    </div>`}
+   </div>
+   <div class="shelf-grid">${['sheets','list','map'].map(shelfCard).join('')}</div>
+  </section>
+ </div>`;
+}
+function libFocus(){
+ const queue=s.job==='updates';
+ const controls=settings();
+ const panel=`<div class="panel stack ${instructor?'lib-plan-settings':''}">${controls}</div>`;
+ return `<section class="lib-focus" aria-labelledby="lib-document-title">
+ ${instructor?'':`<button class="btn quiet lib-back" type="button" onclick="libBack()">${icon('back')} Document library</button>`}
+ <div class="lib-focus-head">
+  <div class="lib-focus-heading">
+   <h2 id="lib-document-title" tabindex="-1">${titles[s.job]}</h2>
+   <p class="muted">${hints[s.job]}</p>
+   ${s.done[s.job]?`<span class="lib-ready">${icon('check')} Marked printed</span>`:''}
+  </div>
+  ${printBtn()}
+ </div>
+ <div class="lib-focus-grid ${queue?'lib-focus-queue':''}">
+  ${queue?panel+proof():proof()+(instructor?panel:`
+  <details class="lib-options panel" ${libOptionsOpen?'open':''}>
+   <summary onclick="libOptionsOpen=!this.parentElement.open"><span class="lib-options-caption"><strong>Customize</strong><small>Update the document and check the live preview</small></span>${icon('next')}</summary>
+   <div class="lib-options-body">${controls}</div>
+  </details>`)}
+ </div>
+ </section>`;
+}
+function layout(){
+ return instructor||libFocused?libFocus():libGallery();
+}
+boot(showPack?'Pack preview':'Quiet shelf');
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Print studio · Print centre</title>
+<link rel="stylesheet" href="app.css">
+<style>
+.studio { display: grid; gap: 16px; }
+.studio-jobs { display: flex; overflow-x: auto; gap: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); scrollbar-width: thin; }
+.studio-job { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1 0 auto; min-height: 44px; padding: 8px 13px; border-radius: 4px; font-weight: 500; white-space: nowrap; }
+.studio-job:hover { background: var(--wash); }
+.studio-job[aria-pressed="true"] { background: var(--rail); color: white; }
+.studio-job svg { flex: none; }
+.studio-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, .47fr); align-items: start; gap: 16px; }
+.studio-canvas { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--wash); }
+.studio-canvas-title { padding: 12px 18px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.studio-canvas-title h2 { font-size: 18px; }
+.studio-proof { padding: 14px; }
+.studio-film { border-top: 1px solid var(--border); background: var(--surface); padding: 12px 16px; }
+.studio-film-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.studio-film h3 { font-size: 15px; }
+.studio-film-count { font-size: 13px; }
+.studio-pages { display: flex; gap: 8px; overflow-x: auto; padding: 7px 3px 6px; scrollbar-width: thin; }
+.studio-page { display: grid; grid-template-rows: 66px auto; align-items: start; gap: 5px; flex: 0 0 94px; padding: 7px 5px 5px; border: 1px solid transparent; border-radius: 4px; }
+.studio-page:hover { background: var(--wash); }
+.studio-page[aria-current="page"] { background: var(--wash); border-color: var(--accent); color: var(--accent); }
+.studio-page-art { display: grid; place-items: center; width: 100%; height: 66px; pointer-events: none; }
+.studio-miniature { display: block; width: 46px; height: 60px; overflow: hidden; background: white; box-shadow: 0 0 0 1px #8495a066, 0 2px 4px #10263122; }
+.studio-miniature.studio-wide { width: 69px; height: 52px; }
+.studio-page-label { font-size: 12px; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
+.studio-inspector { min-width: 0; }
+.studio-inspector-head { display: grid; gap: 6px; }
+.studio-inspector-head p { font-size: 14px; }
+.studio-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.studio-action .btn { flex: 1; justify-content: center; min-height: 44px; }
+.studio-sent { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; color: var(--success); }
+.studio-sent svg { width: 16px; height: 16px; }
+@media (max-width: 900px) and (min-width: 761px) {
+  .studio-stage { grid-template-columns: minmax(0, 1fr) minmax(300px, .65fr); }
+  .studio-proof { padding: 8px; }
+}
+@media (max-width: 760px) {
+  .studio-stage { grid-template-columns: minmax(0, 1fr); }
+  .studio-proof { padding: 8px; }
+  .studio-film { padding-inline: 12px; }
+  .studio-canvas-title { padding-inline: 12px; }
+  .studio-inspector { grid-row: 1; }
+}
+@media(max-width:850px){.studio-jobs{flex-wrap:wrap}.studio-job{padding:6px;font-size:14px;gap:4px;flex:1 1 42%}.studio-job svg{width:16px}.studio-job:first-child{flex-basis:100%}.studio{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:851px){.studio-canvas-title{display:none}.studio .pc-sheetview:not(.pc-wideview){max-width:clamp(235px,34vh,360px)}.studio-proof{padding:8px}.studio .pc-canvas{padding:12px}.studio .pc-proof{display:grid;grid-template-columns:1fr auto}.studio .pc-canvas{grid-column:1/-1;grid-row:2}.studio .pc-tools{grid-row:1;grid-column:2;gap:10px;padding:4px 10px}}
+</style>
+<body>
+<div id="app"></div>
+<script src="../navigation/icons.js"></script>
+<script src="app.js"></script>
+<script>
+function studioEscape(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+}
+
+function studioSelectJob(job) {
+  choose(job);
+  draw();
+  document.getElementById('studio-job-' + job)?.focus({ preventScroll: true });
+}
+
+function studioSelectPage(index) {
+  s.index = index;
+  draw();
+  document.getElementById('studio-page-' + index)?.focus({ preventScroll: true });
+}
+
+function studioReveal(containerId, selector) {
+  const container = document.getElementById(containerId);
+  const item = container?.querySelector(selector);
+  if (!item) return;
+  const containerBounds = container.getBoundingClientRect();
+  const itemBounds = item.getBoundingClientRect();
+  if (itemBounds.right > containerBounds.right || itemBounds.left < containerBounds.left) {
+    container.scrollLeft += itemBounds.left - containerBounds.left - 6;
+  }
+}
+
+function layout() {
+  const documents = pages();
+  const activeIndex = Math.min(s.index, Math.max(0, documents.length - 1));
+  requestAnimationFrame(() => {
+    studioReveal('studio-jobs', '[aria-pressed="true"]');
+    studioReveal('studio-pages', '[aria-current="page"]');
+  });
+  return `<div class="studio">
+    <nav id="studio-jobs" class="studio-jobs" aria-label="Print jobs">
+      ${jobs.map(job => `<button type="button" id="studio-job-${job}" class="studio-job" aria-pressed="${s.job === job}" onclick="studioSelectJob('${job}')">
+        ${icon(job)}<span>${titles[job]}</span>
+      </button>`).join('')}
+    </nav>
+    <div class="studio-stage">
+      <section class="studio-canvas" aria-labelledby="studio-proof-heading">
+        <div class="studio-canvas-title"><h2 id="studio-proof-heading">Print preview</h2></div>
+        <div class="studio-proof">${proof()}</div>
+        ${documents.length ? `<div class="studio-film">
+          <div class="studio-film-title">
+            <h3 id="studio-pages-heading">Pages</h3>
+            <span class="studio-film-count muted">${activeIndex + 1} of ${documents.length}</span>
+          </div>
+          <div id="studio-pages" class="studio-pages" role="group" aria-labelledby="studio-pages-heading">
+            ${documents.map((page, index) => `<button type="button" id="studio-page-${index}" class="studio-page" ${index === activeIndex ? 'aria-current="page"' : ''} aria-label="Page ${index + 1}, ${studioEscape(page.name)}" title="${studioEscape(page.name)}" onclick="studioSelectPage(${index})">
+              <span class="studio-page-art" aria-hidden="true">
+                <span class="studio-miniature${page.landscape ? ' studio-wide' : ''}">${thumb(page)}</span>
+              </span>
+              <span class="studio-page-label">${index + 1}</span>
+            </button>`).join('')}
+          </div>
+        </div>` : ''}
+      </section>
+      <section class="studio-inspector panel stack" aria-labelledby="studio-settings-heading">
+        <div class="studio-inspector-head">
+          <h2 id="studio-settings-heading">${titles[s.job]}</h2>
+          <p class="muted">${hints[s.job]}</p>
+        </div>
+        ${settings()}
+        <div class="studio-action">
+          ${printBtn()}
+          ${s.done[s.job] ? `<span class="studio-sent">${icon('check')} Printed</span>` : ''}
+        </div>
+      </section>
+    </div>
+  </div>`;
+}
+
+boot('Print studio');
+</script>
+</body>
+</html>

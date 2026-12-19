@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compact list · Print centre</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../app.css">
+<style>
+.rows-library{max-width:1040px;margin-inline:auto}
+.rows-library h2{margin-bottom:14px}
+.rows-documents{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+.rows-documents li+li{border-top:1px solid var(--line)}
+.rows-entry{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:20px;align-items:center;width:100%;min-height:91px;padding:11px 22px;text-align:left}
+.rows-entry:hover{background:var(--wash)}
+.rows-entry:focus-visible{position:relative;z-index:1;outline-offset:-3px}
+.rows-entry-day{background:var(--wash);min-height:104px}
+.rows-entry-day:hover{box-shadow:inset 3px 0 var(--accent)}
+.rows-specimen{height:66px;display:grid;place-items:center;overflow:hidden;border-radius:4px;background:var(--wash);color:var(--accent)}
+.rows-specimen-paper{width:61px;height:54px;overflow:hidden;background:white;border:1px solid #99aabc;border-radius:2px}
+.rows-entry-sheets .rows-specimen-paper{height:auto}
+.rows-specimen-paper img{display:block}
+.rows-entry-day .rows-specimen{background:var(--surface);border:1px solid var(--line)}
+.rows-entry-day .rows-specimen svg{width:28px;height:28px}
+.rows-text{display:grid;justify-items:start;gap:3px;min-width:0}
+.rows-entry-title{font-size:17px;line-height:1.22}
+.rows-entry-day .rows-entry-title{font-size:20px}
+.rows-description{font-size:14px}
+.rows-entry > svg{color:var(--accent)}
+.rows-count,.rows-ready{display:inline-flex;align-items:center;gap:5px;font-size:13px}
+.rows-count{width:max-content;max-width:100%;border:1px solid var(--border);background:var(--wash);border-radius:4px;color:var(--accent);font-weight:600;padding:2px 7px}
+.rows-ready{color:var(--success)}
+.rows-ready svg{width:16px;height:16px}
+.rows-focus{display:grid;gap:16px}
+.rows-back{width:max-content}
+.rows-head{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.rows-heading{display:grid;gap:4px}
+.rows-heading h2{font-size:clamp(24px,3vw,32px)}
+.rows-focus-grid{display:grid;grid-template-columns:minmax(275px,1fr) minmax(0,1.4fr);gap:16px;align-items:start}
+.rows-focus-grid.rows-queue{grid-template-columns:minmax(275px,1fr) minmax(0,1.2fr)}
+.rows-options{padding:0;min-width:0}
+.rows-options summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:14px 16px;min-height:52px}
+.rows-options summary::-webkit-details-marker{display:none}
+.rows-options summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.rows-options summary svg{margin-left:auto}
+.rows-options[open] summary svg{transform:rotate(90deg)}
+.rows-options-caption{display:grid;gap:2px}
+.rows-options-body{padding:16px;border-top:1px solid var(--line)}
+@media(max-width:780px){
+ .rows-focus-grid,.rows-focus-grid.rows-queue{grid-template-columns:minmax(0,1fr)}
+ .rows-focus-grid>.rows-options,.rows-focus-grid>.rows-plan-settings{grid-row:1}
+}
+@media(max-width:540px){
+ .rows-entry{grid-template-columns:52px minmax(0,1fr) auto;gap:10px;padding:10px;min-height:80px}
+ .rows-specimen{height:56px}
+ .rows-specimen-paper{width:43px;height:45px}
+ .rows-entry > svg{width:17px;height:17px}
+}
+</style>
+<link rel="stylesheet" href="edition.css">
+<body>
+<div id="app"></div>
+<script src="../../navigation/icons.js"></script>
+<script src="../app.js"></script>
+<script src="edition.js"></script>
+<script>
+let libFocused=false;
+let libOptionsOpen=false;
+let libReturnTo='';
+function resetLayout(){
+ libFocused=false;
+ libOptionsOpen=false;
+ libReturnTo='';
+}
+function showUpdateOptions(){
+ choose('updates');
+ libFocused=true;
+ libOptionsOpen=true;
+ libReturnTo='updates';
+}
+function libOpen(job){
+ libReturnTo=job;
+ choose(job);
+ libFocused=true;
+ libOptionsOpen=false;
+ draw(true);
+ document.querySelector('#lib-document-title')?.focus({preventScroll:true});
+}
+function libBack(){
+ const card=libReturnTo;
+ resetLayout();
+ choose('day');
+ draw(true);
+ document.querySelector(`[data-lib-job="${card}"]`)?.focus({preventScroll:true});
+}
+function rowsPrinted(job){
+ return s.done[job]?`<span class="rows-ready">${icon('check')} Marked printed</span>`:'';
+}
+function rowsEntry(job){
+ const update=job==='updates';
+ const hasPaper=['sheets','list','map'].includes(job);
+ const count=s.queue.length;
+ const description=update&&!count?'No roster changes queued.':hints[job];
+ return `<li>
+  <button class="rows-entry rows-entry-${job}" type="button" data-lib-job="${job}" onclick="libOpen('${job}')">
+   <span class="rows-specimen" aria-hidden="true">${hasPaper?`<span class="rows-specimen-paper">${specimen(job)}</span>`:icon(job)}</span>
+   <span class="rows-text">
+    <strong class="rows-entry-title">${titles[job]}</strong>
+    <span class="rows-description muted">${description}</span>
+    ${update&&count?`<span class="rows-count">${count} changed ${count===1?'class':'classes'}</span>`:rowsPrinted(job)}
+   </span>
+   ${icon('next')}
+  </button>
+ </li>`;
+}
+function libGallery(){
+ return `<section class="rows-library" aria-labelledby="rows-library-title">
+  <h2 id="rows-library-title">Document library</h2>
+  <ul class="rows-documents" role="list">${['day','updates','sheets','list','map'].map(rowsEntry).join('')}</ul>
+ </section>`;
+}
+function libFocus(){
+ const queue=s.job==='updates';
+ const controls=settings();
+ const panel=`<div class="panel stack ${instructor?'rows-plan-settings':''}">${controls}</div>`;
+ return `<section class="rows-focus" aria-labelledby="lib-document-title">
+  ${instructor?'':`<button class="btn quiet rows-back" type="button" onclick="libBack()">${icon('back')} Document library</button>`}
+  <div class="rows-head">
+   <div class="rows-heading">
+    <h2 id="lib-document-title" tabindex="-1">${titles[s.job]}</h2>
+    <p class="muted">${hints[s.job]}</p>
+    ${rowsPrinted(s.job)}
+   </div>
+   ${printBtn()}
+  </div>
+  <div class="rows-focus-grid ${queue?'rows-queue':''}">
+   ${queue||instructor?panel+proof():`
+   <details class="rows-options panel" ${libOptionsOpen?'open':''}>
+    <summary onclick="libOptionsOpen=!this.parentElement.open"><span class="rows-options-caption"><strong>Customize</strong><small>Change print settings and check the preview</small></span>${icon('next')}</summary>
+    <div class="rows-options-body">${controls}</div>
+   </details>
+   ${proof()}`}
+  </div>
+ </section>`;
+}
+function layout(){
+ return instructor||libFocused?libFocus():libGallery();
+}
+boot('Compact list');
+</script>
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Paperwork · DeckSupervisor</title>
+<style>
+:root{color-scheme:light;--ink:#252137;--muted:#655d76;--purple:#643dc3;--purple-dark:#4e29a9;--line:#e5dff0;--canvas:#eeeaf7;--white:#fff;--soft:#f7f4fc;--gold:#82501c;font-family:Inter,system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--canvas);font-size:15px}button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8e64e6;outline-offset:3px}button:disabled{opacity:.55;cursor:default}
+.app-header{height:74px;background:white;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 42px;gap:16px}
+.brand,.header-right,.role-switch,.paper-top,.summary-line,.editor-kicker,.footnote{display:flex;align-items:center}.brand{font-weight:760;gap:11px;font-size:17px;letter-spacing:-.025em}.brand svg{width:34px;height:34px;color:white;background:var(--purple);border-radius:10px;padding:7px}.header-right{gap:20px}.demos{text-decoration:none;font-size:14px;color:var(--muted)}.demos:hover{text-decoration:underline}.reset{border:0;background:none;padding:6px;color:var(--muted);font-size:14px}.reset:hover{color:var(--purple-dark);text-decoration:underline}.role-switch{gap:3px;background:#f2eef9;border-radius:10px;padding:4px}.role-switch button{border:0;background:transparent;color:#554b69;border-radius:7px;padding:7px 10px;font-size:13px;font-weight:650}.role-switch button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #26195519;color:var(--purple-dark)}
+.workspace{max-width:1440px;margin:auto;padding:26px 42px 38px;display:grid;gap:26px;grid-template-columns:minmax(0,1fr) minmax(350px,394px);align-items:start}.preview{min-width:0}.paper-top{justify-content:space-between;margin:0 0 13px;gap:10px;color:var(--muted);font-size:13px}.paper-top strong{color:#403557;font-size:14px;display:flex;align-items:center;gap:8px}.paper-top svg{width:16px;height:16px;color:var(--purple)}.state{background:#fff9e9;color:#79501a;border:1px solid #ead8a9;border-radius:5px;padding:4px 8px;font-weight:650;font-size:12px}.state.ready{background:#def3e8;color:#226343;border-color:#c0e2d1}
+.sheet{background:#fffdf9;border:1px solid #dfd7ea;box-shadow:0 3px 7px #3a235212,0 16px 30px #3a235211;padding:32px clamp(22px,4vw,59px) 24px;font-family:Georgia,serif;min-height:575px;color:#302742;display:flex;flex-direction:column}.document-type{font-family:system-ui,sans-serif;text-transform:uppercase;letter-spacing:.18em;font-weight:750;font-size:11px;color:#64567a}.sheet h1{font-size:clamp(34px,4vw,53px);font-weight:400;letter-spacing:-.045em;line-height:1.04;margin:12px 0 8px}.sheet .sub{font-size:18px;color:#635674}.document-head{border-bottom:3px double #7b6d90;padding-bottom:17px;margin-bottom:20px}.sheet h2{font-size:23px;font-weight:normal;margin:0 0 8px}.document-gap{border:1px dashed #c8b7db;border-radius:7px;background:#f8f4fc;padding:17px;text-align:left;color:#513875;width:100%;font-family:system-ui,sans-serif}.document-gap strong{display:block;font-size:14px;margin-bottom:4px}.document-gap small{font-size:13px}.document-gap:hover,.inline-edit:hover{background:#ede3fa}.inline-edit{font:inherit;color:inherit;padding:0 3px;border:0;border-bottom:1px dashed #a088c2;background:#f3edf9;text-align:left;border-radius:2px}.inline-edit.missing{background:#fff1d1;color:#784a13;border-bottom-color:#ae782d}.class{margin-bottom:17px}.class-meta{color:#675a78;font-size:15px;margin:0 0 9px}.class table{width:100%;border-collapse:collapse;font-size:15px}.class th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:#665a76;font-family:system-ui,sans-serif}.class th,.class td{border-bottom:1px solid #ded7e5;padding:6px 4px}.class td:last-child,.class th:last-child{text-align:right}.attendance-space{display:inline-block;width:67px;border-bottom:1px solid #857998;vertical-align:middle}.document-footer{margin-top:auto;padding-top:20px}.document-footer div{border-top:1px solid #b1a5bc;padding-top:11px;color:#655773;font-size:11px;font-family:system-ui,sans-serif;letter-spacing:.05em}.card{border-bottom:1px solid #dcd2e4;padding:0 0 16px;margin:0 0 17px}.card p{margin:7px 0;font-size:16px}.card .label{color:#645672;font:650 12px system-ui,sans-serif;display:block;margin-bottom:4px}
+.editor{border:1px solid #ded5ed;background:white;border-radius:14px;box-shadow:0 4px 15px #3520520c;overflow:hidden;position:sticky;top:24px}.editor-inner{padding:23px 24px 21px}.editor-kicker{justify-content:space-between;gap:10px;margin-bottom:12px;color:var(--purple-dark);font-weight:750;font-size:12px}.editor-kicker span:first-child{display:flex;align-items:center;gap:7px}.editor-kicker svg{height:14px;width:14px}.progress{display:flex;gap:4px;margin-bottom:19px}.progress button{border:0;padding:0;flex:1;height:6px;border-radius:8px;background:#e9e2f4}.progress button.done{background:#9575d9}.progress button[aria-current=step]{background:var(--purple-dark)}.editor h2{font-size:25px;letter-spacing:-.035em;line-height:1.14;margin:0 0 7px}.description{margin:0 0 19px;color:var(--muted);font-size:14px;line-height:1.5}.field{margin:0 0 14px;display:grid;gap:6px;font-weight:650;font-size:13px}.field input,.field select{width:100%;min-height:40px;padding:8px 10px;background:white;border:1px solid #cfc4dd;border-radius:7px;color:var(--ink);font-weight:500;font-size:14px}.actions{display:flex;align-items:center;gap:10px;margin-top:20px}.primary{min-height:43px;border:1px solid var(--purple);background:var(--purple);color:white;font-weight:700;font-size:14px;padding:8px 13px;border-radius:8px;flex:1}.primary:hover:not(:disabled){background:var(--purple-dark)}.secondary{border:1px solid #d7cde6;background:white;color:#514268;min-height:43px;font-weight:650;padding:8px 12px;border-radius:8px;font-size:14px}.secondary:hover{background:var(--soft)}.footnote{gap:6px;background:#f6f2fb;border-top:1px solid #ebe3f5;padding:13px 24px;color:#615473;font-size:12px}.footnote svg{width:15px;height:15px;flex:none;color:var(--purple)}.review,.sample,.choices{background:var(--soft);border:1px solid #e7def2;border-radius:8px;padding:11px 13px;margin:0 0 10px;font-size:13px}.review strong,.sample strong{display:block;margin-bottom:4px;color:#36284e}.review span,.sample span{color:var(--muted);line-height:1.45}.summary-line{justify-content:space-between;gap:10px}.choices legend{font-weight:700;padding:0 4px}.choices label{display:block;margin:5px 0;line-height:1.4}.choices input{accent-color:var(--purple);margin-right:7px}.confirm{background:#eaf6ef;border:1px solid #cee8d9;color:#225b41;padding:11px;border-radius:7px;font-size:13px}.print-only{display:none}
+@media(max-width:950px){.app-header{padding:0 23px}.workspace{padding:22px 23px;gap:16px;grid-template-columns:minmax(0,1fr) minmax(300px,340px)}.sheet{padding:28px 22px}.editor-inner{padding:20px 17px}.footnote{padding:12px 17px}}
+@media(max-width:690px){.app-header{height:auto;flex-wrap:wrap;padding:13px 16px}.header-right{gap:10px;flex-wrap:wrap}.workspace{display:flex;flex-direction:column;padding:16px}.preview,.editor{width:100%}.editor{order:-1;position:static}.sheet{min-height:470px}}
+@media print{@page{margin:15mm}body{background:white}.app-header,.workspace{display:none}.print-only{display:block;color:black;font:12pt Georgia,serif}.printed-page{break-after:page}.printed-page:last-child{break-after:auto}.printed-page h1{font-size:32pt;font-weight:normal;border-bottom:3px double #555;padding-bottom:9pt;margin:8pt 0 13pt}.printed-page h2{font-size:19pt;font-weight:normal;margin:18pt 0 7pt}.printed-page p{margin:7pt 0}.printed-page table{width:100%;border-collapse:collapse}.printed-page td,.printed-page th{text-align:left;border-bottom:1px solid #aaa;padding:9pt}.printed-page .document-type{color:black}.printed-page .attendance-space{border-color:black;width:75%}}
+</style>
+</head>
+<body>
+<header class="app-header">
+<div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 9c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></svg>DeckSupervisor</div>
+<div class="header-right"><a class="demos" href="./index.html">All demos</a><button class="reset" id="reset">Reset</button><div class="role-switch" aria-label="Example role"><button data-role="supervisor">Supervisor</button><button data-role="instructor">Instructor</button></div></div>
+</header>
+<main class="workspace">
+<section class="preview" aria-label="Document preview">
+<div class="paper-top"><strong><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg>Live print preview</strong><span id="state" class="state" aria-live="polite"></span></div>
+<div class="sheet" id="sheet"></div>
+</section>
+<section class="editor" id="editor" aria-label="Document editor"></section>
+</main>
+<div class="print-only" id="print"></div>
+<script>
+"use strict";
+const sampleCsv = `time,class,instructor,swimmer
+9:00 AM,Swimmer 2,,Maya Chen
+9:00 AM,Swimmer 2,,Leo Park
+9:30 AM,Swimmer 3,Jordan Lee,Nina Bell
+9:30 AM,Swimmer 3,Jordan Lee,Sam Reed`;
+const students = ["Maya Chen","Leo Park"];
+const instructors = ["Alex Morgan","Jordan Lee"];
+const supervisorSteps = ["Session details","Import class list","Review rosters","Assign instructors","Review packet"];
+const instructorSteps = ["Final attendance","Final assessments","Review report cards"];
+const newSupervisor = () => ({step:0, reached:0, name:"Spring Saturdays", pool:"Lakeside Pool", classes:[], ready:false});
+const newInstructor = () => ({step:0, reached:0, attendance:{}, assessment:{}, ready:false});
+let supervisor = newSupervisor();
+let instructor = newInstructor();
+let role = new URLSearchParams(location.search).get("role") === "instructor" ? "instructor" : "supervisor";
+const byId = (id) => document.getElementById(id);
+const current = () => role === "supervisor" ? supervisor : instructor;
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l2.5 2.5L16 9"/></svg>';
+const edit = (step,text, missing=false) => '<button class="inline-edit'+(missing?' missing':'')+'" data-step="'+step+'">'+escapeHtml(text)+'</button>';
+function loadSample() {
+  const classes = [];
+  for (const row of sampleCsv.split("\n").slice(1)) {
+    const [time, level, teacher, swimmer] = row.split(",");
+    let group = classes.find(item => item.time === time && item.level === level);
+    if (!group) {
+      group = {time,level,teacher,roster:[]};
+      classes.push(group);
+    }
+    group.roster.push(swimmer);
+  }
+  supervisor.classes = classes;
+}
+function packetClass(group, editing) {
+  const teacher = editing ? edit(3,group.teacher || "Assign instructor",!group.teacher) : escapeHtml(group.teacher || "Instructor pending");
+  const roster = group.roster.map(person => "<tr><td>"+escapeHtml(person)+"</td><td><span class='attendance-space' aria-label='Blank attendance space'></span></td></tr>").join("");
+  return '<section class="class"><h2>'+escapeHtml(group.time+" · "+group.level)+'</h2><p class="class-meta">'+teacher+'</p><table><thead><tr><th>Swimmer</th><th>Attendance</th></tr></thead><tbody>'+roster+'</tbody></table></section>';
+}
+function reportCard(person, editing) {
+  const attendance = instructor.attendance[person];
+  const assessment = instructor.assessment[person];
+  const attendanceText = attendance || "Record attendance";
+  const assessmentText = assessment || "Choose a result";
+  return '<section class="card"><h2>'+escapeHtml(person)+'</h2><p><span class="label">Final lesson attendance</span>'+(editing?edit(0,attendanceText,!attendance):escapeHtml(attendanceText))+'</p><p><span class="label">Recommended level</span>'+(editing?edit(1,assessmentText,!assessment):escapeHtml(assessmentText))+'</p></section>';
+}
+function renderPreview() {
+  const state = byId("state");
+  state.textContent = current().ready ? "Ready to print" : "Draft";
+  state.classList.toggle("ready",current().ready);
+  if (role === "supervisor") {
+    const schedule = supervisor.classes.length ? supervisor.classes.map(group => packetClass(group,true)).join("") : '<button class="document-gap" data-step="1"><strong>Class schedule needed</strong><small>Import the sample class list to fill in the schedule and attendance sheets.</small></button>';
+    byId("sheet").innerHTML = '<div class="document-head"><div class="document-type">Aquatics · Instructor packet</div><h1>'+edit(0,supervisor.name || "Name this session", !supervisor.name.trim())+'</h1><div class="sub">'+edit(0,supervisor.pool || "Enter a pool", !supervisor.pool.trim())+'</div></div>'+schedule+'<footer class="document-footer"><div>DeckSupervisor Aquatics · Instructor copy</div></footer>';
+    byId("print").innerHTML = supervisor.ready ? instructors.filter(name => supervisor.classes.some(group => group.teacher === name)).map(name => '<section class="printed-page"><div class="document-type">Aquatics · Instructor packet</div><h1>'+escapeHtml(supervisor.name)+'</h1><p>'+escapeHtml(supervisor.pool+" · "+name)+'</p>'+supervisor.classes.filter(group => group.teacher === name).map(group => packetClass(group,false)).join("")+'</section>').join("") : "";
+  } else {
+    byId("sheet").innerHTML = '<div class="document-head"><div class="document-type">Aquatics · Final lesson</div><h1>Swimmer report cards</h1><div class="sub">Lakeside Pool · 9:00 AM Swimmer 2</div></div>'+students.map(person => reportCard(person,true)).join("")+'<footer class="document-footer"><div>Prepared by Alex Morgan · DeckSupervisor Aquatics</div></footer>';
+    byId("print").innerHTML = instructor.ready ? students.map(person => '<section class="printed-page"><div class="document-type">Aquatics · Final lesson report card</div><h1>'+escapeHtml(person)+'</h1><p>Lakeside Pool · 9:00 AM Swimmer 2 · Alex Morgan</p><h2>Final lesson attendance</h2><p>'+escapeHtml(instructor.attendance[person])+'</p><h2>Recommended level</h2><p>'+escapeHtml(instructor.assessment[person])+'</p></section>').join("") : "";
+  }
+}
+function supervisorForm() {
+  switch (supervisor.step) {
+    case 0: return {description:"Confirm the session information that will appear on every instructor packet.",fields:'<label class="field">Session name<input name="name" value="'+escapeHtml(supervisor.name)+'" required></label><label class="field">Pool<input name="pool" value="'+escapeHtml(supervisor.pool)+'" required></label>',action:"Continue to class list"};
+    case 1: return supervisor.classes.length
+      ? {description:"The sample class list is in your draft.",fields:'<div class="sample"><strong>Class list imported</strong><span>2 classes · 4 swimmers</span></div>',action:"Review rosters"}
+      : {description:"Use the provided sample CSV to fill in the class schedule and rosters.",fields:'<div class="sample"><strong>spring-saturdays.csv</strong><span>2 classes · 4 swimmers</span></div>',action:"Import sample CSV"};
+    case 2: return {description:"Check the class times, levels and swimmer names before assigning instructors.", fields:supervisor.classes.map(group => '<div class="review"><strong>'+group.time+' · '+group.level+'</strong><span>'+group.roster.join(", ")+'</span></div>').join(""),action:"Continue to assignments"};
+    case 3: return {description:"Choose an instructor for each class. Their packet will include the swimmers they teach.",fields:supervisor.classes.map((group,index) => '<label class="field">'+group.time+' · '+group.level+'<select name="teacher-'+index+'" required><option value="">Choose an instructor</option>'+instructors.map(name => '<option'+(group.teacher===name?' selected':'')+'>'+name+'</option>').join("")+'</select></label>').join(""),action:"Review instructor packet"};
+    default: {
+      const count = new Set(supervisor.classes.map(group => group.teacher)).size;
+      return {description:"Check the schedule, assignments and attendance space in the preview.",fields:supervisor.ready?'<div class="confirm">'+count+' '+(count===1?'instructor packet is':'instructor packets are')+' ready to print.</div>':'<div class="review"><strong>'+count+' '+(count===1?'instructor packet':'instructor packets')+'</strong><span>2 classes · 4 swimmers · Blank attendance spaces</span></div>',action:supervisor.ready?"Print instructor packets":"Prepare instructor packets"};
+    }
+  }
+}
+function choices(key, options) {
+  return students.map((person,index) => '<fieldset class="choices"><legend>'+person+'</legend>'+options.map(option => '<label><input type="radio" required name="'+key+'-'+index+'" value="'+option+'"'+(instructor[key][person]===option?' checked':'')+'>'+option+'</label>').join("")+'</fieldset>').join("");
+}
+function instructorForm() {
+  switch (instructor.step) {
+    case 0: return {description:"Record attendance for your final Swimmer 2 lesson at Lakeside Pool.",fields:choices("attendance",["Present","Absent"]),action:"Continue to assessments"};
+    case 1: return {description:"Choose a level based on the full term. Swimmers who missed the final lesson can still advance.",fields:choices("assessment",["Advance to Swimmer 3","Repeat Swimmer 2"]),action:"Review report cards"};
+    default: return {description:"Check both swimmers’ attendance and recommended levels in the preview.",fields:instructor.ready?'<div class="confirm">Both personalized report cards are ready to print.</div>':'<div class="review"><strong>2 personalized report cards</strong><span>Maya Chen and Leo Park</span></div>',action:instructor.ready?"Print report cards":"Finish report cards"};
+  }
+}
+function renderEditor(focus=false) {
+  const state = current();
+  const steps = role === "supervisor" ? supervisorSteps : instructorSteps;
+  const form = role === "supervisor" ? supervisorForm() : instructorForm();
+  const progress = steps.map((label,index) => '<button type="button" data-step="'+index+'" aria-label="'+label+'" title="'+label+'" '+(state.step===index?'aria-current="step"':index<state.reached?'class="done"':"")+(index>state.reached?' disabled':'')+'></button>').join("");
+  byId("editor").innerHTML = '<div class="editor-inner"><div class="editor-kicker"><span>'+icon+(role==="supervisor"?"Supervisor workspace":"Alex Morgan · Instructor")+'</span><span>Step '+(state.step+1)+' of '+steps.length+'</span></div><nav class="progress" aria-label="Workflow steps">'+progress+'</nav><h2 id="editor-title" tabindex="-1">'+steps[state.step]+'</h2><p class="description">'+form.description+'</p><form id="work-form" aria-labelledby="editor-title">'+form.fields+'<div class="actions">'+(state.step?'<button type="button" class="secondary" data-step="'+(state.step-1)+'">Back</button>':'')+'<button class="primary">'+form.action+'</button></div></form></div><div class="footnote">'+icon+'Changes appear in the preview as you work.</div>';
+  if (focus) byId("editor-title").focus();
+}
+function render(focus=false) {
+  document.querySelector('a[href*="index.html"]').href = './index.html#'+role;
+  document.getElementById('reset').title = 'Restart the '+role+' example';
+  document.querySelectorAll("[data-role]").forEach(button => button.setAttribute("aria-pressed",button.dataset.role===role));
+  renderPreview();
+  renderEditor(focus);
+}
+function move(step) {
+  const state = current();
+  state.step = step;
+  state.reached = Math.max(step,state.reached);
+  render(true);
+}
+document.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.role && button.dataset.role !== role) {
+    role = button.dataset.role;
+    render(true);
+  }
+  if (button.id === "reset") {
+    if (role === "supervisor") supervisor = newSupervisor();
+    else instructor = newInstructor();
+    render(true);
+  }
+  if (button.dataset.step !== undefined) {
+    const step = Number(button.dataset.step);
+    if (role === "supervisor" && step>0 && (!supervisor.name.trim() || !supervisor.pool.trim())) {
+      move(0);
+      byId("work-form").reportValidity();
+    } else {
+      move(step);
+    }
+  }
+});
+document.addEventListener("input", event => {
+  const field = event.target;
+  if (!field.closest("#work-form")) return;
+  if (role === "supervisor") {
+    if (field.name.startsWith("teacher-")) supervisor.classes[Number(field.name.split("-")[1])].teacher = field.value;
+    else supervisor[field.name] = field.value;
+  } else {
+    const [key,index] = field.name.split("-");
+    instructor[key][students[Number(index)]] = field.value;
+  }
+  if (current().ready) current().ready = false;
+  renderPreview();
+});
+document.addEventListener("submit", event => {
+  if (event.target.id !== "work-form") return;
+  event.preventDefault();
+  if (current().ready && current().step === (role === "supervisor" ? 4 : 2)) {
+    window.print();
+    return;
+  }
+  if (role === "supervisor") {
+    if (!supervisor.name.trim() || !supervisor.pool.trim()) {
+      move(0);
+      const field = byId("work-form").elements[supervisor.name.trim() ? "pool" : "name"];
+      field.focus();
+      return;
+    }
+    if (supervisor.step === 1 && !supervisor.classes.length) loadSample();
+    if (supervisor.step < 4) {
+      move(supervisor.step+1);
+    } else if (supervisor.classes.some(group => !group.teacher)) {
+      move(3);
+      byId("work-form").reportValidity();
+    } else {
+      supervisor.ready = true;
+      render(true);
+    }
+  } else if (instructor.step < 2) {
+    move(instructor.step+1);
+  } else if (students.some(person => !instructor.attendance[person])) {
+    move(0);
+    byId("work-form").reportValidity();
+  } else if (students.some(person => !instructor.assessment[person])) {
+    move(1);
+    byId("work-form").reportValidity();
+  } else {
+    instructor.ready = true;
+    render(true);
+  }
+});
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Document library · Print centre</title>
+<link rel="stylesheet" href="app.css">
+<style>
+.lib-browse{display:grid;gap:24px}
+.lib-cover{display:grid;grid-template-columns:minmax(265px,.8fr) minmax(0,1fr);overflow:hidden;align-items:stretch;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+.lib-cover-copy{display:grid;justify-items:start;align-content:center;gap:12px;padding:clamp(20px,3vw,38px)}
+.lib-cover h2{font-size:clamp(25px,3.4vw,42px);line-height:1.08;margin:0}
+.lib-cover-art{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;overflow:hidden;padding:30px clamp(18px,4vw,52px) 0;background:var(--rail);isolation:isolate}
+.lib-cover-art .lib-paper{border-radius:2px;margin-inline:-7px;max-height:190px;box-shadow:0 4px 16px #001b3d62;background:white}
+.lib-cover-art .lib-paper:first-child{transform:rotate(-9deg) translateY(13px);z-index:1}
+.lib-cover-art .lib-paper:nth-child(2){transform:translateY(0);z-index:2}
+.lib-cover-art .lib-paper:last-child{transform:rotate(9deg) translateY(13px);z-index:1}
+.lib-paper{overflow:hidden;min-width:0}
+.lib-updates{display:flex;gap:12px;text-align:left;align-items:center;width:100%;min-height:58px;padding:12px 16px;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+.lib-updates > svg,.lib-card-title > svg{flex:none;color:var(--accent)}
+.lib-updates strong,.lib-updates small{display:block}
+.lib-updates small{color:var(--muted)}
+.lib-updates > svg:last-child{margin-left:auto}
+.lib-queue{display:grid;place-items:center;border-radius:4px;min-width:26px;height:26px;padding-inline:5px;background:var(--wash);color:var(--ink);font-weight:600;margin-left:auto}
+.lib-queue + svg:last-child{margin-left:0}
+.lib-gallery{display:grid;gap:12px}
+.lib-gallery h2,.lib-focus h2{margin:0}
+.lib-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.lib-card{position:relative;display:grid;grid-template-rows:auto 1fr;overflow:hidden;text-align:left;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink)}
+.lib-card-art{height:146px;padding:17px 16px 0;background:var(--wash);border-bottom:1px solid var(--border);overflow:hidden}
+.lib-card-art .lib-paper{margin:auto;width:min(82%,205px);box-shadow:0 2px 10px #001b3d2b;background:white}
+.lib-card-copy{display:flex;flex-direction:column;gap:6px;padding:14px 16px}
+.lib-card-title{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:1.05rem;text-align:left}
+.lib-card-title::after{content:"";position:absolute;inset:0;border-radius:6px}
+.lib-card:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+.lib-card-copy small{color:var(--muted);font-size:.88rem}
+.lib-card:hover,.lib-updates:hover{border-color:var(--accent)}
+.lib-card:hover .lib-card-art .lib-paper{transform:translateY(-3px)}
+.lib-focus{display:grid;gap:16px}
+.lib-focus-head{display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.lib-focus-heading{display:grid;gap:3px}
+.lib-focus h2{font-size:clamp(24px,3vw,32px);line-height:1.14}
+.lib-back{width:max-content;min-height:44px}
+.lib-focus-grid{display:grid;gap:16px;grid-template-columns:minmax(0,1.45fr) minmax(275px,1fr);align-items:start}
+.lib-focus-grid.lib-focus-queue{grid-template-columns:minmax(0,1fr) minmax(275px,1.2fr)}
+.lib-focus-grid > *{min-width:0}
+.lib-options{padding:0}
+.lib-options summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:15px 16px;min-height:52px}
+.lib-options summary::-webkit-details-marker{display:none}
+.lib-options summary svg{margin-left:auto;flex:none}
+.lib-options[open] summary svg{transform:rotate(90deg)}
+.lib-options-body{display:grid;gap:14px;border-top:1px solid var(--line);padding:16px}
+.lib-options-caption{display:grid;gap:2px}
+.lib-options-caption small{color:var(--muted)}
+.lib-ready{font-size:.88rem;color:var(--success);display:inline-flex;gap:5px;align-items:center}
+.lib-ready svg{width:16px;height:16px}
+@media(max-width:780px){
+ .lib-focus-grid,.lib-focus-grid.lib-focus-queue{grid-template-columns:1fr}
+ .lib-focus-grid > .lib-options,.lib-focus-grid > .lib-plan-settings{grid-row:1}
+ .lib-card-grid{gap:10px}
+}
+@media(max-width:540px){
+ .lib-browse{gap:16px}
+ .lib-cover{grid-template-columns:1fr}
+ .lib-cover-art{height:113px;padding:18px 32px 0}
+ .lib-card-grid{grid-template-columns:1fr}
+ .lib-card{grid-template-columns:111px minmax(0,1fr);grid-template-rows:1fr;align-items:stretch}
+ .lib-card-art{height:auto;min-height:94px;max-height:122px;padding:12px 8px 0;border-bottom:0;border-right:1px solid var(--border)}
+ .lib-card-art .lib-paper{width:90%}
+}
+@media(prefers-reduced-motion:no-preference){
+ .lib-card-art .lib-paper{transition:transform .18s ease}
+}
+</style>
+<body>
+<div id="app"></div>
+<script src="../navigation/icons.js"></script>
+<script src="app.js"></script>
+<script>
+let libFocused=false;
+let libOptionsOpen=false;
+let libReturnTo='';
+function resetLayout(){
+ libFocused=false;
+ libOptionsOpen=false;
+ libReturnTo='';
+}
+function showUpdateOptions(){
+ choose('updates');
+ libFocused=true;
+ libOptionsOpen=true;
+ libReturnTo='updates';
+}
+function libOpen(job){
+ libReturnTo=job;
+ choose(job);
+ libFocused=true;
+ libOptionsOpen=false;
+ draw(true);
+ document.querySelector('#lib-document-title')?.focus({preventScroll:true});
+}
+function libBack(){
+ const card=libReturnTo;
+ resetLayout();
+ choose('day');
+ draw(true);
+ document.querySelector(`[data-lib-job="${card}"]`)?.focus({preventScroll:true});
+}
+function libPage(job){
+ const page=samples(job)[0];
+ return page?`<div class="lib-paper">${thumb(page)}</div>`:'';
+}
+function libGallery(){
+ const count=s.queue.length;
+ return `<div class="lib-browse">
+ <section class="lib-cover" aria-labelledby="lib-pack-title">
+  <div class="lib-cover-copy">
+   <span class="eyebrow">First day of lessons</span>
+   <h2 id="lib-pack-title">${titles.day}</h2>
+   <p class="muted">${hints.day}</p>
+   <button class="btn primary" type="button" data-lib-job="day" onclick="libOpen('day')">Open Day 1 pack ${icon('next')}</button>
+   ${s.done.day?`<span class="lib-ready">${icon('check')} Marked printed</span>`:''}
+  </div>
+  <div class="lib-cover-art" aria-hidden="true">${['map','list','sheets'].map(libPage).join('')}</div>
+ </section>
+ <button class="lib-updates" type="button" data-lib-job="updates" onclick="libOpen('updates')">
+  ${icon('updates')}
+  <span><strong>${titles.updates}</strong><small>${count?count===1?'1 class has a roster change':count+' classes have roster changes':'No roster changes queued'}</small></span>
+  ${count?`<span class="lib-queue" aria-hidden="true">${count}</span>`:''}${icon('next')}
+ </button>
+ <section class="lib-gallery" aria-labelledby="lib-gallery-title">
+  <h2 id="lib-gallery-title">Individual documents</h2>
+  <div class="lib-card-grid">
+   ${['sheets','list','map'].map(job=>`<article class="lib-card">
+    <div class="lib-card-art" aria-hidden="true">${libPage(job)}</div>
+    <div class="lib-card-copy">
+     <button type="button" class="lib-card-title" data-lib-job="${job}" aria-describedby="lib-description-${job}" onclick="libOpen('${job}')">${titles[job]}${icon('next')}</button>
+     <small id="lib-description-${job}">${hints[job]}</small>
+     ${s.done[job]?`<span class="lib-ready">${icon('check')} Marked printed</span>`:''}
+    </div>
+   </article>`).join('')}
+  </div>
+ </section>
+ </div>`;
+}
+function libFocus(){
+ const queue=s.job==='updates';
+ const controls=settings();
+ const panel=`<div class="panel stack ${instructor?'lib-plan-settings':''}">${controls}</div>`;
+ return `<section class="lib-focus" aria-labelledby="lib-document-title">
+ ${instructor?'':`<button class="btn quiet lib-back" type="button" onclick="libBack()">${icon('back')} Document library</button>`}
+ <div class="lib-focus-head">
+  <div class="lib-focus-heading">
+   <h2 id="lib-document-title" tabindex="-1">${titles[s.job]}</h2>
+   <p class="muted">${hints[s.job]}</p>
+   ${s.done[s.job]?`<span class="lib-ready">${icon('check')} Marked printed</span>`:''}
+  </div>
+  ${printBtn()}
+ </div>
+ <div class="lib-focus-grid ${queue?'lib-focus-queue':''}">
+  ${queue?panel+proof():proof()+(instructor?panel:`
+  <details class="lib-options panel" ${libOptionsOpen?'open':''} ontoggle="if(this.isConnected)libOptionsOpen=this.open">
+   <summary><span class="lib-options-caption"><strong>Customize</strong><small>Update the document and check the live preview</small></span>${icon('next')}</summary>
+   <div class="lib-options-body">${controls}</div>
+  </details>`)}
+ </div>
+ </section>`;
+}
+function layout(){
+ return instructor||libFocused?libFocus():libGallery();
+}
+boot('Document library');
+</script>
+</body>
+</html>

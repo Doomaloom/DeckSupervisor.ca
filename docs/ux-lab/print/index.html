@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-scheme="pool">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Print centre · Five demos · DeckSupervisor</title>
+<link rel="stylesheet" href="app.css">
+<style>
+.pc-top .pc-wrap{min-height:64px}
+.pc-wrap{max-width:1280px}
+.lab-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:20px 0}
+.lab-tools select{width:min(100%,350px)}
+.lab-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;padding-bottom:20px}
+.lab-lead{align-self:center;padding:14px 6% 14px 0}
+.lab-lead h1{font-size:clamp(36px,3vw,54px);letter-spacing:-1.5px;margin:10px 0 14px;line-height:1.06}
+.lab-lead p{color:var(--muted);font-size:17px}
+.lab-card{background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:6px;overflow:hidden;display:flex;flex-direction:column;text-decoration:none;color:var(--ink)}
+.lab-card:hover{border-color:var(--accent);box-shadow:0 3px 13px #103c5e25}
+.lab-art{aspect-ratio:2.4;background:var(--wash);border-bottom:1px solid var(--line);overflow:hidden;padding:4% 5% 0}
+.lab-art img{display:block;width:100%;border-radius:4px;box-shadow:0 1px 7px #122a4e30}
+.lab-copy{display:grid;align-content:start;gap:8px;padding:16px 18px}
+.lab-copy h2{font-size:20px;display:flex;align-items:center;gap:10px}
+.lab-copy h2 span{font-size:14px;color:var(--accent);font-weight:500}
+.lab-copy h2 svg{margin-left:auto;color:var(--accent)}
+.lab-copy p{font-size:15px;color:var(--muted)}
+.lab-foot{padding:0 0 28px;font-size:14px}
+@media(max-width:970px){.lab-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:635px){.lab-grid{grid-template-columns:1fr}.lab-lead{padding:0}.lab-tools{margin:12px 0}.lab-tools select{width:100%}.lab-tools span{font-size:14px}.pc-all{font-size:13px}}
+</style></head>
+<body>
+<header class="pc-top"><div class="pc-wrap"><a class="pc-brand" href="../navigation/grouped.html">DeckSupervisor.ca</a><a class="pc-all" href="../">UX lab</a><button id="colour" onclick="theme(document.documentElement.dataset.scheme!=='night');gallery()"></button></div></header>
+<main class="pc-wrap">
+<div class="lab-tools"><select id="session" aria-label="Start demos as" onchange="gallery()"><option>Lakeside · Saturday · Supervisor</option><option>Cedar · Sunday · Instructor</option></select><span class="muted">Sample sessions · No sign-in or CSV needed</span></div>
+<div class="lab-grid" id="grid"></div>
+<p class="muted lab-foot">Print opens your browser’s print dialog. Cancel to try the confirmation step without using paper. Day 1 can print as one pack or three separate jobs.</p>
+</main>
+<script src="../navigation/icons.js"></script>
+<script src="app.js"></script>
+<script>
+const studies=[
+ ['inbox','Task inbox','See what’s left to print and move finished tasks to Completed.','Open your weekly task, print the plans and mark it done.'],
+ ['guide','Guided print','Choose a document, set options and check the pages one step at a time.','Choose your weekly plans, then review the format and pages in order.'],
+ ['library','Document library','Recognize a document by its preview. Open it to print or customize.','Start with a paper preview and change the week or format beside it.'],
+ ['people','By recipient','Choose who needs copies, from the front desk to a specific instructor.','Open your own set of linked classes and choose what to print.'],
+ ['studio','Print studio','Switch documents and inspect individual pages as you adjust settings.','Compare lesson and marking pages using the thumbnail strip.']
+];
+function gallery(){
+ const teaching=!!document.querySelector('#session').selectedIndex,night=document.documentElement.dataset.scheme==='night';
+ const b=document.querySelector('#colour');b.innerHTML=icon(night?'sun':'night');b.title=night?'Pool blue':'Night swim';b.setAttribute('aria-label',b.title);
+ document.querySelector('#grid').innerHTML=`<div class="lab-lead"><span class="eyebrow">Five design studies</span><h1>Print centre</h1><p>${teaching?'Try Week 2 in Combined, then switch to plans only. Week 4 has no saved plans.':'Try preparing Day 1, printing just Jamie’s sheets and reprinting one changed class.'}</p></div>`+
+ studies.map(([id,name,supervisor,plans],i)=>`<a class="lab-card" href="${id}.html${teaching?'?instructor':''}"><div class="lab-art"><img alt="" src="${id}${teaching?'-plans':''}.webp"></div><div class="lab-copy"><h2><span>0${i+1}</span>${name} ${icon('next')}</h2><p>${teaching?plans:supervisor}</p></div></a>`).join('')
+}
+if(new URLSearchParams(location.search).has("instructor"))document.querySelector("#session").selectedIndex=1;
+gallery()
+</script>
+</body></html>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeckSupervisor · Workspaces</title>
+<link rel="stylesheet" href="app.css">
+<style>
+
+.role-shell { --rail:var(--primary); --soft:var(--muted);  min-height:100vh; color:var(--ink); }
+.role-header { height:68px; display:flex; align-items:center; gap:22px; padding:0 24px; background:#fff; border-bottom:1px solid var(--line); }
+.role-context { display:flex; align-items:center; gap:12px; min-width:0; padding-left:22px; border-left:1px solid var(--line); }
+.role-context > span { font-size:12px; color:var(--soft); font-weight:650; }
+.role-header .session-picker { border-color:var(--border); }
+.role-demos { margin-left:auto; color:var(--secondary); font-weight:650; font-size:13px; white-space:nowrap; text-underline-offset:4px; }
+.role-frame { display:flex; min-height:calc(100vh - 68px); }
+.role-rail { flex:0 0 102px; display:flex; flex-direction:column; gap:6px; padding:14px 8px; background:var(--rail); color:white; }
+.role-rail button { display:flex; min-height:57px; width:100%; flex-direction:column; align-items:center; justify-content:center; gap:5px; border-radius:10px; font-size:10px; font-weight:690; }
+.role-rail button:hover { background:var(--hover); }
+.role-rail button[aria-pressed="true"] { background:var(--secondary); color:#fff; box-shadow:inset 0 0 0 1px white; }
+.role-rail button[aria-current="page"] { background:white; color:var(--secondary); }
+.role-rail hr { border:0; border-top:1px solid rgb(255 255 255 / .35); margin:3px 9px; }
+.role-rail .role-account { margin-top:auto; }
+.role-avatar { display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--bg); color:var(--secondary); font-size:10px; font-weight:760; }
+.role-panel { flex:0 0 225px; background:#fff; border-right:1px solid var(--line); padding:24px 12px; }
+.role-panel h2 { font-size:19px; font-weight:730; letter-spacing:-.025em; margin:0 10px 22px; }
+.role-group { margin:0 0 18px; }
+.role-group h3 { font-size:11px; color:var(--soft); margin:0 10px 6px; font-weight:700; }
+.role-link { display:flex; align-items:center; width:100%; gap:9px; min-height:37px; padding:7px 9px; border-radius:8px; position:relative; white-space:nowrap; text-align:left; font-size:13px; font-weight:565; }
+.role-link svg { color:var(--muted); flex-shrink:0; }
+.role-link:hover { background:var(--bg); }
+.role-link[aria-current="page"] { background:var(--bg); color:var(--secondary); font-weight:740; }
+.role-link[aria-current="page"] svg { color:var(--secondary); }
+.role-link[aria-current="page"]::after { content:""; width:5px; height:5px; border-radius:50%; background:var(--accent); margin-left:auto; }
+.role-frame main { min-width:0; flex:1; }
+@media(max-width:950px) {
+  .role-panel { flex-basis:197px; padding-inline:8px; }
+  .role-rail { flex-basis:82px; padding-inline:5px; }
+}
+@media(max-width:740px) {
+  .role-header { height:auto; min-height:68px; padding:10px 14px; gap:10px; flex-wrap:wrap; }
+  .role-context { padding-left:0; border:0; order:3; flex:0 0 100%; }
+  .role-frame { display:block; }
+  .role-rail { flex-direction:row; align-items:center; padding:6px; gap:3px; }
+  .role-rail button { min-height:48px; gap:3px; }
+  .role-rail hr { display:none; }
+  .role-panel { padding:14px; border-bottom:1px solid var(--line); }
+  .role-panel h2 { margin:0 0 9px; font-size:16px; }
+  .role-group { display:flex; flex-wrap:wrap; align-items:center; gap:3px; margin:3px 0; }
+  .role-group h3 { width:100%; margin:6px 0 2px; }
+  .role-link { width:auto; min-height:32px; gap:5px; padding:6px; }
+}
+
+.role-rail button:hover{color:var(--secondary)}
+.role-rail button[aria-pressed="true"]{color:white}
+.role-rail button[aria-current="page"]{color:var(--secondary)}
+.role-link{border-radius:10px}
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="app.js"></script>
+<script>
+const roleNames = { supervisor: 'Supervisor', instructor: 'Instructor', people: 'People' };
+const roleGroups = {
+  supervisor: [
+    ['On deck', ['manage', 'schematic', 'rosters', 'results']],
+    ['Session preparation', ['planning', 'cards', 'notes']],
+    ['Outputs & tools', ['devices', 'print', 'tools']]
+  ],
+  instructor: [
+    ['Teaching', ['classes', 'lessons', 'library']],
+    ['Class operations', ['results', 'print', 'coverage', 'devices']]
+  ],
+  people: [
+    ['Staffing', ['staff', 'teams', 'requests']]
+  ]
+};
+const roleLast = { supervisor: 'manage', instructor: 'classes', people: 'staff' };
+let workspace = 'supervisor';
+const rolePaths = {
+  home: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  supervisor: '<path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10z"/><path d="m9 12 2 2 4-4"/>',
+  instructor: '<path d="m2 8 10-5 10 5-10 5-10-5zm4 2v6c3.5 3 8.5 3 12 0v-6m4-2v8"/>',
+  people: '<circle cx="9" cy="7" r="3"/><path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 4a3 3 0 0 1 0 6m3 4a4 4 0 0 1 3 4v2"/>',
+  coverage: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="m6 6 4 4m4 4 4 4M6 18l4-4m4-4 4-4"/>',
+  manage: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-12 5h8"/>',
+  schematic: '<path d="M3 3h18v18H3zm0 6h18m-8 0v12m-10-6h10"/>',
+  rosters: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".5"/><circle cx="4" cy="12" r=".5"/><circle cx="4" cy="18" r=".5"/>',
+  results: '<path d="M4 4v16h16M8 16v-4m5 4V8m5 8V5"/>',
+  planning: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M9 9v11m5-7h3"/>',
+  cards: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h3m-3 4h5m3-2 2 2 2-3"/>',
+  notes: '<path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h6"/>',
+  devices: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4m-4 0h8"/>',
+  print: '<path d="M7 8V3h10v5M7 17H3V8h18v9h-4M7 13h10v8H7zm10-3h1"/>',
+  tools: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4m3 5 2-2"/>',
+  classes: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18m-14 5h4m3 0h3"/>',
+  lessons: '<path d="M12 6c-3-2-6-3-10-2v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2v15"/>',
+  library: '<path d="M4 4h4v16H4zm4 0h4v16H8zm5 1 4-1 4 15-4 1z"/>',
+  staff: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/>',
+  teams: '<path d="M4 19v-4h16v4M12 15v-4"/><rect x="9" y="4" width="6" height="7" rx="1"/><path d="M2 20h4m4 0h4m4 0h4"/>',
+  requests: '<path d="M3 14 7 5h10l4 9v5H3zm0 0h6l1 2h4l1-2h6"/>'
+};
+const roleIcon = (name, size = 17) => '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">' + rolePaths[name] + '</svg>';
+const roleContains = (role, route) => roleGroups[role].some(([, routes]) => routes.includes(route));
+const roleCurrent = route => page === route ? ' aria-current="page"' : '';
+
+function render() {
+  const commonPage = ['home', 'coverage', 'account'].includes(page);
+  if (!commonPage && !roleContains(workspace, page)) {
+    workspace = Object.keys(roleGroups).find(role => roleContains(role, page)) || workspace;
+  }
+  if (roleContains(workspace, page)) roleLast[workspace] = page;
+
+  const sidebar = roleGroups[workspace].map(([group, routes]) => `
+    <section class="role-group">
+      <h3>${group}</h3>
+      ${routes.map(route => `<button class="role-link" data-go="${route}"${roleCurrent(route)}>${roleIcon(route)}${labels[route]}</button>`).join('')}
+    </section>
+  `).join('');
+  document.getElementById('app').innerHTML = `
+    <div class="role-shell">
+      <header class="role-header">
+        ${brand()}
+        <div class="role-context"><span>Session</span>${picker()}</div>
+        <a class="role-demos" href="./index.html">All demos</a>
+      </header>
+      <div class="role-frame">
+        <nav class="role-rail" aria-label="Workspaces and shortcuts">
+          <button data-go="home"${roleCurrent('home')}>${roleIcon('home',21)}Dashboard</button>
+          <hr>
+          ${Object.entries(roleNames).map(([id,name]) => `<button data-workspace="${id}" aria-pressed="${workspace === id}">${roleIcon(id,22)}${name}</button>`).join('')}
+          <hr>
+          <button data-go="coverage"${roleCurrent('coverage')}>${roleIcon('coverage',22)}Coverage</button>
+          <button class="role-account" data-go="account" aria-label="Account, Alex Morgan"${roleCurrent('account')}><span class="role-avatar" aria-hidden="true">AM</span>Account</button>
+        </nav>
+        <nav class="role-panel" aria-labelledby="workspace-title">
+          <h2 id="workspace-title">${roleNames[workspace]}</h2>
+          ${sidebar}
+        </nav>
+        <main>${content()}</main>
+      </div>
+    </div>
+  `;
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-workspace]');
+  if (!button) return;
+  workspace = button.dataset.workspace;
+  const target = roleLast[workspace];
+  if (page === target) render();
+  else go(target);
+  document.querySelector('[data-workspace="' + workspace + '"]')?.focus();
+});
+
+boot(render);
+</script>
+</body>
+</html>

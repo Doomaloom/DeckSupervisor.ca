@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Task list · DeckSupervisor</title>
+<style>
+:root{color-scheme:light;--pine:#153a30;--pine-dark:#102e27;--cream:#f7f6ee;--paper:#fffef9;--ink:#17342b;--muted:#52665e;--line:#d8dfd3;--fresh:#def48c;--accent:#416610;--white:#edf4e8;font:16px/1.45 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink)}button,input,select{font:inherit}button,a,input,select{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid #6e8523;outline-offset:4px}.rail :focus-visible{outline-color:var(--fresh)}svg{width:21px;height:21px;flex:none;vertical-align:middle}a{color:inherit}h1,h2,p{margin:0}
+.top{background:var(--paper);height:72px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 36px;gap:24px}.brand,.top-tools,.roles{display:flex;align-items:center;gap:12px}.brand{font-weight:750;letter-spacing:-.03em;font-size:21px;white-space:nowrap}.brand-mark{display:grid;place-items:center;width:36px;height:36px;background:var(--pine);color:var(--fresh);border-radius:10px}.top-tools{gap:24px}.top-link,.reset{display:inline-flex;align-items:center;gap:7px;font-weight:650;font-size:14px;white-space:nowrap}.top-link{text-decoration:none}.top-link:hover{text-decoration:underline}.top-link svg,.reset svg{width:17px;height:17px}.reset{border:0;background:none;color:var(--muted);padding:8px 0}.roles{gap:3px;border:1px solid var(--line);border-radius:9px;padding:3px}.role{border:0;background:transparent;color:var(--muted);padding:7px 13px;border-radius:6px;font-weight:650;font-size:14px}.role[aria-pressed=true]{background:var(--pine);color:white}
+.layout{min-height:calc(100vh - 72px);display:grid;grid-template-columns:350px minmax(0,1fr)}.rail{background:var(--pine);color:var(--white);padding:42px 25px 28px;display:flex;flex-direction:column}.rail-head{padding:0 12px 24px}.rail-label,.eyebrow{font-size:13px;font-weight:780;letter-spacing:.12em;text-transform:uppercase}.rail-label{color:#bed1c2}.rail-title{font:400 34px/1.09 Georgia,serif;letter-spacing:-.04em;margin:9px 0 20px}.progress-label{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:650;gap:8px}.progress-label span:last-child{color:#cbdbcb}.progress-track{display:flex;gap:4px;margin-top:10px}.progress-track span{height:5px;flex:1;background:#507166;border-radius:4px}.progress-track span.done{background:var(--fresh)}.checklist{list-style:none;padding:0;margin:0;display:grid;gap:7px}.task{display:grid;grid-template-columns:36px 1fr 18px;align-items:center;text-align:left;gap:11px;width:100%;color:inherit;border:1px solid transparent;border-radius:11px;background:transparent;padding:10px;min-height:66px}.task:hover{background:#21483d}.task[aria-current=step]{background:#284e42;border-color:#83aa80}.task[aria-current=step]:before{content:none}.task-icon{display:grid;place-items:center;width:35px;height:35px;border-radius:9px;color:#d5e1d6;background:#25483e;border:1px solid #547366}.task-icon svg{width:17px;height:17px}.task[data-status=Done] .task-icon{color:var(--fresh);background:#284a37;border-color:#719365}.task[data-status=Ready] .task-icon{color:var(--pine-dark);background:var(--fresh);border-color:var(--fresh)}.task-title{display:block;font-size:15px;font-weight:680;line-height:1.25}.task-status{display:block;font-size:13px;color:#c3d5c7;margin-top:4px}.task[data-status=Ready] .task-status{color:var(--fresh)}.task-arrow{width:17px;color:#adcaaf}.rail-foot{margin:26px 12px 0;padding-top:17px;border-top:1px solid #527065;display:flex;gap:9px;font-size:13px;color:#c3d5c7}.rail-foot svg{width:17px;height:17px}
+.work{padding:44px clamp(30px,6vw,105px) 60px}.work-inner{max-width:790px;margin:auto}.context{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:650;color:var(--muted);padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:31px;flex-wrap:wrap}.context svg{width:18px;height:18px}.context .separator{color:#7a8c80}.eyebrow{color:var(--accent);margin-bottom:10px}.work h1{font:400 clamp(40px,4.4vw,68px)/1.02 Georgia,serif;letter-spacing:-.055em;margin-bottom:14px}.intro{color:var(--muted);font-size:17px;max-width:59ch}.panel{margin-top:27px;background:var(--paper);border:1px solid var(--line);border-radius:15px;overflow:hidden}.panel-head{display:flex;align-items:center;gap:9px;padding:15px 21px;border-bottom:1px solid var(--line);font-size:14px;font-weight:750}.panel-body{padding:22px}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.field{display:grid;gap:7px;font-weight:700;font-size:14px}.field input,.field select{min-width:0;width:100%;min-height:45px;border:1px solid #a9b8aa;border-radius:7px;background:white;color:var(--ink);padding:8px 11px;font-weight:500;font-size:16px}.field input[readonly]{background:#f1f3ea}.hint{font-size:14px;color:var(--muted);margin-top:11px}.action-line{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:23px}.primary,.secondary,.text-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;font-weight:740;border-radius:8px;padding:10px 16px;min-height:44px}.primary{background:var(--fresh);border:1px solid #a3bc49;color:#26380e}.primary:hover{background:#e7faad}.secondary{color:var(--ink);background:var(--paper);border:1px solid #a9b8aa}.secondary:hover{background:#eef3e3}.text-btn{border:0;background:transparent;padding:7px;color:var(--accent);text-decoration:underline;font-size:14px}.next-note{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;margin-top:14px}.next-note svg{width:16px;height:16px}.notice{display:flex;align-items:flex-start;gap:13px;padding:18px 20px;background:#eef3e2;border-radius:11px;margin-top:27px;border:1px solid #d5ddc3}.notice p{color:var(--muted);margin-top:4px}.notice.good{background:#edf5db}.file-name{font-weight:760}.csv{padding:11px 13px;border-radius:7px;border:1px solid var(--line);background:#f1f3ea;margin-top:15px;overflow:auto;font:13px/1.65 ui-monospace,monospace}.rows{display:grid;gap:0;margin:-8px 0}.row{display:grid;grid-template-columns:98px 1fr;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}.time{font-variant-numeric:tabular-nums;font-weight:720}.row h2{font-size:17px}.row p{font-size:14px;color:var(--muted);margin-top:3px}.tag{display:inline-flex;font-size:13px;font-weight:700;border:1px solid #d6dbc4;border-radius:30px;padding:4px 9px;background:#f0f2e7;margin-top:6px}.tag.needs{background:#faf0cf;border-color:#e9d6a2}.attendance-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}.attendance-row:last-child{border-bottom:0}.attendance-row strong{display:block}.attendance-row small{display:block;color:var(--muted);margin-top:3px}.choices{display:flex;gap:7px;flex-wrap:wrap}.choices label{display:flex;align-items:center;gap:5px;padding:6px 9px;border:1px solid #b9c7b8;border-radius:7px;cursor:pointer}.choices label:has(:checked){background:#e8f2d4;border-color:#78975a}.choices input{accent-color:var(--pine)}.attendance-row .field{width:min(100%,240px)}.review-actions{display:flex;gap:5px;flex-wrap:wrap}.preview h2{font:400 25px Georgia,serif;margin:0 0 9px}.preview section+section{border-top:1px solid var(--line);margin-top:19px;padding-top:19px}.preview table{width:100%;border-collapse:collapse;margin:9px 0 15px;text-align:left}.preview th,.preview td{border:1px solid #aab9aa;padding:7px 10px}.preview table th:last-child{width:38%}.preview .preview-class{font-size:15px;font-weight:720;margin-top:10px}.preview p{color:var(--muted)}.print-only{display:none}
+@media(max-width:980px){.layout{grid-template-columns:292px minmax(0,1fr)}.work{padding:35px 35px 45px}.rail{padding:35px 16px}.top{padding:0 24px}}
+@media(max-width:720px){.top{height:auto;min-height:68px;padding:12px 16px;flex-wrap:wrap;gap:12px}.top-tools{gap:12px;flex-wrap:wrap}.layout{grid-template-columns:1fr}.rail{padding:18px 16px}.rail-head{padding:0 4px 13px}.rail-title{font-size:29px;margin:3px 0 9px}.checklist{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px}.task{grid-template-columns:28px 1fr;min-height:57px;gap:7px;padding:6px}.task-icon{width:27px;height:27px;border-radius:6px}.task-arrow,.rail-foot{display:none}.work{padding:25px 16px 40px}.context{margin-bottom:23px}.pair{grid-template-columns:1fr}.attendance-row{align-items:flex-start;flex-direction:column}}
+@media print{.top,.rail,.work{display:none!important}.layout{display:block;min-height:0}.print-only{display:block;color:#000;background:white}.print-only section{break-inside:avoid}.print-only section+section{break-before:page}.print-only h2{font-size:26px}body{background:white}}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 8c3 0 3-2.5 5-2.5S9 8 12 8s3-2.5 5-2.5S19 8 22 8M2 13c3 0 3-2.5 5-2.5s2 2.5 5 2.5 3-2.5 5-2.5 2 2.5 5 2.5M2 18c3 0 3-2.5 5-2.5s2 2.5 5 2.5 3-2.5 5-2.5 2 2.5 5 2.5"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+<symbol id="reset-icon" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 6m-2-6V5m0 6h6"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5.5" y="10" width="13" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2"/></symbol>
+<symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7.5 3v4m9-4v4M3 10h18m-13 5h3m2 0h3"/></symbol>
+<symbol id="file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zm7 0v5h5M9 12h6m-6 4h6"/></symbol>
+<symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-15a3 3 0 0 1 0 6m1 3a4 4 0 0 1 4 4v2"/></symbol>
+<symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></symbol>
+<symbol id="print" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zm9-2h1"/></symbol>
+<symbol id="bookmark" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></symbol>
+</defs>
+</svg>
+<header class="top">
+<div class="brand"><span class="brand-mark" id="brand-mark"></span>DeckSupervisor</div>
+<div class="top-tools">
+<a class="top-link" href="./index.html" id="all-demos">All demos</a>
+<button type="button" class="reset" id="reset">Reset</button>
+<div class="roles" role="group" aria-label="Demo role">
+<button type="button" class="role" data-role="supervisor">Supervisor</button>
+<button type="button" class="role" data-role="instructor">Instructor</button>
+</div>
+</div>
+</header>
+<div class="layout">
+<aside class="rail" aria-label="Task list">
+<div class="rail-head"></div>
+<nav aria-label="Workflow steps"><ol class="checklist"></ol></nav>
+<div class="rail-foot"></div>
+</aside>
+<main class="work"><div class="work-inner" id="work"></div></main>
+</div>
+<div id="print-output" class="print-only preview"></div>
+<script>
+const icon = name => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="icon"><use href="#'+name+'"></use></svg>';
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const supervisor = () => ({position:0, complete:0, name:'Spring Saturdays', location:'Lakeside Pool', classes:[]});
+const instructor = () => ({position:0, complete:0, attendance:{}, results:{}});
+const swimmers = ['Maya Chen','Leo Park'];
+const sample = 'Time,Level,Swimmer,Instructor\n9:00 AM,Swimmer 2,Maya Chen,\n9:00 AM,Swimmer 2,Leo Park,\n9:30 AM,Swimmer 3,Nina Bell,Jordan Lee\n9:30 AM,Swimmer 3,Sam Reed,Jordan Lee';
+const tasks = {
+  supervisor:[
+    ['Session details','calendar','Set up the session','Confirm the name and pool for this set of lessons. The name will appear on the schedule and instructor packets.','Save session details'],
+    ['Import registrations','file','Import registrations','Use the sample registration CSV to create two classes and their rosters.','Import sample CSV'],
+    ['Review class rosters','people','Review class rosters','Check the lesson times, levels, and swimmer names before assigning an instructor.','Confirm class rosters'],
+    ['Assign instructor','person','Assign an instructor','Choose who will teach the 9:00 AM Swimmer 2 class. Jordan Lee is already assigned to the 9:30 AM class.','Save instructor assignments'],
+    ['Review schedule','list','Review the schedule','Confirm the times, rosters, and instructor assignments before preparing the packets.','Prepare instructor packets'],
+    ['Instructor packets','print','Instructor packets are ready','Print the schedule and attendance sheets for the assigned instructors. Each instructor starts on a separate page.','Print instructor packets']
+  ],
+  instructor:[
+    ['Take attendance','people','Take final-lesson attendance','Mark whether each swimmer is present for the final lesson.','Save attendance'],
+    ['Assess swimmers','list','Assess each swimmer','Choose the next level for each swimmer based on the full term. Swimmers who missed the final lesson can still advance.','Save assessments'],
+    ['Review report cards','file','Review the report cards','Confirm attendance and each swimmer’s level recommendation before finishing.','Finish report cards'],
+    ['Print report cards','print','Report cards are ready','Print a personalized report card for each swimmer. Each card starts on a separate page.','Print report cards']
+  ]
+};
+let state = {supervisor:supervisor(), instructor:instructor()};
+let role = new URLSearchParams(location.search).get('role') === 'instructor' ? 'instructor' : 'supervisor';
+const work = document.querySelector('#work');
+const checklist = document.querySelector('.checklist');
+const printArea = document.querySelector('#print-output');
+document.querySelector('#brand-mark').innerHTML = icon('wave');
+document.querySelector('#all-demos').insertAdjacentHTML('afterbegin',icon('back'));
+document.querySelector('#reset').insertAdjacentHTML('afterbegin',icon('reset-icon'));
+document.querySelector('.rail-foot').innerHTML = icon('bookmark')+'<span>Your place is kept while you switch roles in this tab.</span>';
+
+function panel(title, content, symbol) {
+  return '<section class="panel"><div class="panel-head">'+icon(symbol)+' '+title+'</div><div class="panel-body">'+content+'</div></section>';
+}
+function classRows(classes) {
+  return '<div class="rows">'+classes.map(lesson => '<div class="row"><div class="time">'+lesson.time+'</div><div><h2>'+lesson.level+'</h2><p>'+lesson.swimmers.join(', ')+'</p><span class="tag'+(lesson.teacher?'':' needs')+'">'+(lesson.teacher||'Instructor needed')+'</span></div></div>').join('')+'</div>';
+}
+function parseSample() {
+  const classes = [];
+  for (const line of sample.split('\n').slice(1)) {
+    const [time,level,swimmer,teacher] = line.split(',');
+    let lesson = classes.find(item => item.time === time && item.level === level);
+    if (!lesson) {
+      lesson = {time,level,teacher,swimmers:[]};
+      classes.push(lesson);
+    }
+    lesson.swimmers.push(swimmer);
+  }
+  return classes;
+}
+function packets(data) {
+  const instructors = [...new Set(data.classes.map(lesson => lesson.teacher))];
+  return instructors.map(teacher => '<section><h2>'+teacher+'</h2><p>'+escapeHtml(data.name)+' · '+data.location+'</p>'+data.classes.filter(lesson => lesson.teacher === teacher).map(lesson => '<div class="preview-class">'+lesson.time+' · '+lesson.level+'</div><table><thead><tr><th>Swimmer</th><th>Attendance</th></tr></thead><tbody>'+lesson.swimmers.map(name => '<tr><td>'+name+'</td><td>&nbsp;</td></tr>').join('')+'</tbody></table>').join('')+'</section>').join('');
+}
+function reportCards(data) {
+  return swimmers.map(name => '<section><h2>'+name+'</h2><p>Swimmer 2 · 9:00 AM · Lakeside Pool</p><div class="preview-class">'+data.results[name]+'</div><p>Final lesson · '+data.attendance[name]+'</p><p>Instructor · Alex Morgan</p></section>').join('');
+}
+function edit(index, label) {
+  return '<button type="button" class="text-btn" data-step="'+index+'">'+label+'</button>';
+}
+function supervisorContent(data) {
+  switch(data.position) {
+    case 0:
+      return panel('Session information','<div class="pair"><label class="field">Session name<input name="name" required maxlength="80" value="'+escapeHtml(data.name)+'"></label><label class="field">Pool<input readonly value="'+data.location+'"></label></div>','calendar');
+    case 1:
+      return panel('Sample file','<div class="file-name">spring-saturdays.csv</div><p class="hint">4 swimmers · 2 classes</p><pre class="csv">'+sample+'</pre>','file');
+    case 2:
+      return panel('2 classes · 4 swimmers',classRows(data.classes),'people');
+    case 3:
+      return panel('9:00 AM · Swimmer 2','<label class="field">Instructor<select name="teacher" required><option value="">Choose an instructor</option>'+['Alex Morgan','Jordan Lee'].map(name=>'<option'+(data.classes[0].teacher===name?' selected':'')+'>'+name+'</option>').join('')+'</select></label><p class="hint">Roster · '+data.classes[0].swimmers.join(', ')+'</p>','person');
+    case 4:
+      return panel('Schedule and assignments',classRows(data.classes)+'<div class="review-actions">'+edit(0,'Edit session details')+edit(3,'Edit assignments')+'</div>','list');
+    default:
+      return panel('Packet preview','<div class="preview">'+packets(data)+'</div>','print');
+  }
+}
+function instructorContent(data) {
+  const rows = render => swimmers.map((name,index) => '<div class="attendance-row"><div><strong>'+name+'</strong>'+(data.position===1 && data.attendance[name]?'<small>Final lesson · '+data.attendance[name]+'</small>':'')+'</div>'+render(name,index)+'</div>').join('');
+  switch(data.position) {
+    case 0:
+      return panel('Class roster','<div>'+rows((name,index)=>'<div class="choices" role="group" aria-label="Attendance for '+name+'">'+['Present','Absent'].map(value=>'<label><input required type="radio" name="attendance'+index+'" value="'+value+'"'+(data.attendance[name]===value?' checked':'')+'>'+value+'</label>').join('')+'</div>')+'</div>','people');
+    case 1:
+      return panel('Final assessments',rows((name,index)=>'<label class="field">Result for '+name+'<select name="result'+index+'" required><option value="">Choose a result</option>'+['Advance to Swimmer 3','Repeat Swimmer 2'].map(value=>'<option'+(data.results[name]===value?' selected':'')+'>'+value+'</option>').join('')+'</select></label>'),'list');
+    case 2:
+      return panel('Attendance and results',rows(name=>'<span>'+data.attendance[name]+' · '+data.results[name]+'</span>')+'<div class="review-actions">'+edit(0,'Edit attendance')+edit(1,'Edit assessments')+'</div>','file');
+    default:
+      return panel('Report card preview','<div class="preview">'+reportCards(data)+'</div>','print');
+  }
+}
+
+function render(focus=false) {
+  document.querySelector('a[href*="index.html"]').href = './index.html#'+role;
+  document.getElementById('reset').title = 'Restart the '+role+' example';
+  const data = state[role];
+  const list = tasks[role];
+  const active = list[data.position];
+  const count = data.complete;
+  const finished = count === list.length;
+  const waiting = data.position > count;
+  document.querySelectorAll('[data-role]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.role===role));
+  document.querySelector('.rail-head').innerHTML = '<div class="rail-label">Task list</div><div class="rail-title">'+(role==='supervisor'?'Session setup':'Final lesson')+'</div><div class="progress-label"><span>Progress</span><span>'+count+' of '+list.length+' complete</span></div><div class="progress-track" aria-hidden="true">'+list.map((_,index)=>'<span class="'+(index<count?'done':'')+'"></span>').join('')+'</div>';
+  checklist.innerHTML = list.map((task,index)=>{
+    const status = index < count ? 'Done' : index === count ? 'Ready' : 'Waiting';
+    const current = index === data.position;
+    return '<li><button type="button" class="task" data-step="'+index+'" data-status="'+status+'"'+(current?' aria-current="step"':'')+'><span class="task-icon">'+icon(status === 'Done' ? 'check' : status === 'Waiting' ? 'lock' : task[1])+'</span><span><span class="task-title">'+task[0]+'</span><span class="task-status">'+status+'</span></span>'+(current?icon('arrow'):'')+'</button></li>';
+  }).join('');
+  const context = role==='supervisor'
+    ? icon('calendar')+'<span>'+escapeHtml(data.name)+'</span><span class="separator">/</span><span>Lakeside Pool</span>'
+    : icon('person')+'<span>Alex Morgan</span><span class="separator">/</span><span>9:00 AM · Swimmer 2 · Lakeside Pool</span>';
+  const last = data.position === list.length - 1;
+  const note = list[data.position+1];
+  let body;
+  if (waiting) {
+    body = '<div class="notice">'+icon('lock')+'<div><strong>Finish '+list[count][0].toLowerCase()+' first.</strong><p>This task becomes available once the preceding tasks are complete.</p></div></div><div class="action-line"><button type="button" class="primary" data-step="'+count+'">Resume '+list[count][0].toLowerCase()+icon('arrow')+'</button></div>';
+  } else {
+    body = '<form id="task-form">'+(role==='supervisor'?supervisorContent(data):instructorContent(data))+'<div class="action-line"><button class="primary" type="submit">'+active[4]+icon(last?'print':'arrow')+'</button>'+(data.position < count - 1?'<button type="button" class="secondary" data-step="'+(finished?list.length-1:count)+'">'+(finished?'Return to print':'Resume current task')+'</button>':'')+'</div></form>'+(note?'<p class="next-note">'+icon('arrow')+'Next up · '+note[0]+'</p>':'');
+  }
+  work.innerHTML = '<div class="context">'+context+'</div><p class="eyebrow">'+(last && finished?'All tasks complete':'Task '+(data.position+1)+' of '+list.length)+'</p><h1 tabindex="-1">'+(waiting?active[0]:active[2])+'</h1><p class="intro">'+(waiting?'This task is waiting for an earlier step.':active[3])+'</p>'+body;
+  printArea.innerHTML = finished ? (role==='supervisor'?packets(data):reportCards(data)) : '';
+  if(focus) work.querySelector('h1').focus();
+}
+function saveDraft(event) {
+  const data = state[role];
+  const field = event.target;
+  if (role === 'supervisor' && field.name === 'name') { data.name = field.value; data.complete = 0; }
+  if (role === 'supervisor' && field.name === 'teacher') {
+    data.classes[0].teacher = field.value;
+    data.complete = Math.min(data.complete,3);
+  }
+  if (role === 'instructor' && field.name.startsWith('attendance')) {
+    data.attendance[swimmers[Number(field.name.slice(-1))]] = field.value;
+    data.complete = Math.min(data.complete,field.name.startsWith("attendance") ? 0 : 1);
+  }
+  if (role === 'instructor' && field.name.startsWith('result')) {
+    data.results[swimmers[Number(field.name.slice(-1))]] = field.value;
+    data.complete = Math.min(data.complete,field.name.startsWith("attendance") ? 0 : 1);
+  }
+}
+work.addEventListener('input',saveDraft);
+work.addEventListener('submit',event=>{
+  event.preventDefault();
+  const data = state[role];
+  const index = data.position;
+  const last = index === tasks[role].length-1;
+  if (last) {
+    window.print();
+    return;
+  }
+  if (role === 'supervisor' && index === 0) {
+    const name = event.target.elements.name;
+    if (!name.value.trim()) {
+      name.setCustomValidity('Enter a session name.');
+      name.reportValidity();
+      name.addEventListener('input',()=>name.setCustomValidity(''),{once:true});
+      return;
+    }
+    data.name = name.value.trim();
+  }
+  if (role === 'supervisor' && index === 1 && data.classes.length === 0) data.classes = parseSample();
+  data.position = index+1;
+  data.complete = Math.max(data.complete,data.position);
+  if (data.position === tasks[role].length-1) data.complete = tasks[role].length;
+  render(true);
+});
+document.addEventListener('click',event=>{
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.step !== undefined) {
+    const data = state[role];
+    data.position = Number(button.dataset.step);
+    render(true);
+  }
+  if (button.dataset.role && role !== button.dataset.role) {
+    role = button.dataset.role;
+    render(true);
+  }
+  if (button.id === 'reset') {
+    state[role] = role === "supervisor" ? supervisor() : instructor();
+    render(true);
+  }
+});
+render();
+</script>
+</body>
+</html>

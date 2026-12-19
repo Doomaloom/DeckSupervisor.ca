@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Worksheet · DeckSupervisor</title>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#112730;background:#f0f5f6;--ink:#112730;--muted:#4d636c;--border:#d3dfe2;--teal:#006261;--light:#e2f5f2;--dark:#102832}
+*{box-sizing:border-box} body{margin:0} button,input,select{font:inherit} button,select{cursor:pointer} button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid #008783;outline-offset:3px} button{border-radius:7px;font-weight:700} button[disabled]{cursor:default} header{background:var(--dark);color:white} .header-inner{min-height:72px;max-width:1440px;margin:auto;padding:12px 48px;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand,.header-actions,.roles,.section-top,.heading,.progress,.next,.row-actions{display:flex;align-items:center}.brand,.header-actions{gap:18px}.brand strong{font-size:19px;letter-spacing:-.035em}.brand svg{width:31px;height:31px;flex:none}.header-actions a,.reset{color:#e3f1f3;font-size:14px;font-weight:650}.header-actions a{text-underline-offset:4px}.reset{background:transparent;border:0;padding:8px 0}.roles{padding:4px;border:1px solid #527078;border-radius:9px;gap:3px}.roles button{border:0;color:#d9e7ea;background:transparent;padding:8px 12px;font-size:14px}.roles button[aria-pressed=true]{color:var(--dark);background:#d8f4ef}
+main{max-width:1440px;margin:auto;padding:39px 48px 56px}.heading{justify-content:space-between;gap:24px;margin-bottom:25px}.eyebrow{color:var(--teal);font-size:12px;letter-spacing:.1em;font-weight:800;text-transform:uppercase;margin:0 0 7px}h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,4vw,46px);font-weight:760;letter-spacing:-.052em;line-height:1.08}.sub{color:var(--muted);margin-top:9px;line-height:1.45}.progress{gap:13px;min-width:180px;justify-content:flex-end}.progress p{font-size:14px;font-weight:750;white-space:nowrap}.progress small{color:var(--muted);font-size:13px}.progress svg{width:42px;height:42px;flex:none;transform:rotate(-90deg)}
+.next{gap:15px;justify-content:space-between;border:1px solid #b4dcd8;border-left:4px solid #008582;border-radius:9px;padding:15px 17px;background:var(--light);margin-bottom:18px}.next-icon{width:36px;height:36px;flex:none;border-radius:7px;background:#c6eae5;display:grid;place-items:center;color:var(--teal)}.next-icon svg{width:21px;height:21px}.next-copy{flex:1}.next strong{display:block;font-weight:760}.next p{font-size:14px;color:#354f56;line-height:1.4;margin-top:4px}.primary,.secondary{min-height:40px;padding:8px 15px;white-space:nowrap}.primary{background:var(--teal);border:1px solid var(--teal);color:white}.primary:hover{background:#004d4c}.secondary{background:white;border:1px solid #b8cbd0;color:#18393f}.secondary:hover{background:#edf6f6}
+.panel{background:white;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:16px}.section-top{padding:17px 19px;gap:14px;justify-content:space-between}.section-top h2{font-size:19px;letter-spacing:-.027em}.section-top p{color:var(--muted);font-size:14px}.session-grid{display:grid;grid-template-columns:minmax(230px,1fr) minmax(200px,1fr);border-top:1px solid var(--border)}.session-grid>div{padding:12px 19px 15px}.session-grid>div:first-child{border-right:1px solid var(--border)}label,.meta-label{display:block;color:var(--muted);font-size:13px;font-weight:720;margin-bottom:6px}.session-grid input{width:min(100%,440px)}input,select{border:1px solid #b9cbd0;border-radius:6px;background:white;color:var(--ink);padding:8px 10px;min-height:39px} select{width:100%}.session-grid .location{line-height:39px;font-weight:700}.table-scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left;min-width:625px}th,td{padding:12px 17px;border-top:1px solid var(--border);vertical-align:middle}th{background:#f5f8f9;font-size:13px;color:#405861;font-weight:760}td{font-size:15px;line-height:1.4}td:first-child,td:nth-child(2){font-weight:700}td small{display:block;color:var(--muted);font-size:13px}td .empty{color:var(--muted);font-weight:500}.current-cell{background:#e9f8f5;box-shadow:inset 0 0 0 2px #77bfba}.missing{border-color:#70a7a2;background:#f5fcfa}.status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:750;color:#37525a;white-space:nowrap}.status::before{content:"";width:7px;height:7px;border-radius:50%;background:#a0b2b8}.status.ok::before{background:#13856d}.status.open::before{background:#ac6b0e}.panel-footer{border-top:1px solid var(--border);padding:12px 19px;background:#f9fbfb;font-size:14px;color:var(--muted);line-height:1.45}.row-actions{gap:8px}.review td:first-child{width:120px}.review-intro{padding:0 19px 16px;color:var(--muted);font-size:14px}.outputs{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));padding:0 19px 19px}.output{border:1px solid var(--border);border-radius:8px;padding:17px}.output h3{font-size:17px;margin-bottom:6px}.output p{font-size:14px;color:var(--muted);margin-top:6px}.attend{min-width:0;margin-top:12px}.attend td,.attend th{padding:7px 6px;font-size:13px}.attend td:first-child{width:auto}.print-only{display:none}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:760px){main,.header-inner{padding-left:20px;padding-right:20px}.header-inner,.header-actions{flex-wrap:wrap}.header-inner{gap:12px}.header-actions{gap:12px}.heading{align-items:flex-start}.progress{min-width:0}.next{flex-wrap:wrap}.next-copy{min-width:65%}.next button{margin-left:50px}.section-top{align-items:flex-start}.section-top p{text-align:right}.session-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:490px){.heading{align-items:flex-start;flex-direction:column;gap:12px}.session-grid{grid-template-columns:1fr}.session-grid>div:first-child{border-right:0;border-bottom:1px solid var(--border)}.progress svg{width:32px;height:32px}.row-actions{flex-wrap:wrap}}
+@media print{body{background:white;color:black}header,.heading,.next,.worksheet,.review,.screen-only{display:none!important}main{padding:0;max-width:none}.print-only{display:block}.outputs{display:block;padding:0}.output{break-inside:avoid;border:1px solid #aaa;margin-bottom:14pt}.output+.output{break-before:page}.print-only>h2{display:none}.output h3{font-size:16pt}.output p{color:black}.attend th,.attend td{padding:8px;border-color:#aaa}}
+</style>
+</head>
+<body>
+<header><div class="header-inner">
+<div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#c8eee8"/><path d="M6 11c3.4 0 3.4-2.5 6.8-2.5S16.2 11 19.6 11s3.4-2.5 6.4-2.5M6 17c3.4 0 3.4-2.5 6.8-2.5s3.4 2.5 6.8 2.5 3.4-2.5 6.4-2.5M6 23c3.4 0 3.4-2.5 6.8-2.5s3.4 2.5 6.8 2.5 3.4-2.5 6.4-2.5" stroke="#096261" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><strong>DeckSupervisor</strong></div>
+<div class="header-actions"><a href="./index.html">All demos</a><button class="reset" data-action="reset">Reset</button><div class="roles" role="group" aria-label="Role"><button data-action="role" data-role="supervisor">Supervisor</button><button data-action="role" data-role="instructor">Instructor</button></div></div>
+</div></header>
+<div class="sr-only" id="announcement" role="status"></div>
+<main id="app"></main>
+<script>
+const app = document.querySelector('#app');
+const supervisorState = () => ({name:'Spring Saturdays', classes:[], stage:'edit'});
+const instructorState = () => ({people:[{name:'Maya Chen',attendance:'',result:''},{name:'Leo Park',attendance:'',result:''}], stage:'edit'});
+let supervisor = supervisorState();
+let instructor = instructorState();
+let role = new URLSearchParams(location.search).get('role') === 'instructor' ? 'instructor' : 'supervisor';
+const sampleCsv = 'time,class,instructor,swimmer\n9:00 AM,Swimmer 2,,Maya Chen\n9:00 AM,Swimmer 2,,Leo Park\n9:30 AM,Swimmer 3,Jordan Lee,Nina Bell\n9:30 AM,Swimmer 3,Jordan Lee,Sam Reed';
+const instructors = ['Alex Morgan','Jordan Lee'];
+const attend = ['Present','Absent'];
+const result = ['Advance to Swimmer 3','Repeat Swimmer 2'];
+const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const state = () => role === 'supervisor' ? supervisor : instructor;
+const missingInstructor = () => supervisor.classes.findIndex(item => !item.instructor);
+const missingField = () => {
+  for (const field of ['attendance','result']) {
+    const index = instructor.people.findIndex(person => !person[field]);
+    if (index !== -1) return {field,index};
+  }
+  return null;
+};
+const complete = () => role === 'supervisor'
+  ? Boolean(supervisor.name.trim() && supervisor.classes.length && missingInstructor() === -1)
+  : !missingField();
+const select = (field,index,name,value,choices,prompt) =>
+  '<select id="' + field + '-' + index + '" data-field="' + field + '" data-index="' + index +
+  '" aria-label="' + escape(name) + '" class="' + (value ? '' : 'missing') + '"><option value="">' + prompt + '</option>' +
+  choices.map(choice => '<option' + (choice === value ? ' selected' : '') + '>' + choice + '</option>').join('') + '</select>';
+const button = (label,action,style='primary') => '<button class="' + style + '" data-action="' + action + '">' + label + '</button>';
+function importSample() {
+  const rows = new Map();
+  for (const line of sampleCsv.split('\n').slice(1)) {
+    const [time,level,instructor,swimmer] = line.split(',');
+    if (!rows.has(time)) rows.set(time,{time,level,instructor,swimmers:[]});
+    rows.get(time).swimmers.push(swimmer);
+  }
+  supervisor.classes = [...rows.values()];
+}
+function nextStep() {
+  const supervisorRole = role === 'supervisor';
+  if (state().stage === 'done') return {
+    title:supervisorRole ? 'Instructor packets ready' : 'Report cards ready',
+    detail:supervisorRole ? 'Print the packets with rosters and space for attendance.' : 'Both personalized report cards reflect the results you recorded.',
+    label:supervisorRole ? 'Print packets' : 'Print report cards', action:'print'
+  };
+  if (state().stage === 'review') return {
+    title:supervisorRole ? 'Check the schedule' : 'Check attendance and results',
+    detail:supervisorRole ? 'Confirm the times, instructors and rosters before preparing packets.' : 'Confirm both swimmers’ records before preparing their report cards.',
+    label:supervisorRole ? 'Prepare packets' : 'Finish report cards', action:'done'
+  };
+  if (supervisorRole) {
+    if (!supervisor.name.trim()) return {title:'Enter a session name',detail:'The session name appears on the instructor packets.',label:'Go to session name',action:'cell',target:'session-name'};
+    if (!supervisor.classes.length) return {title:'Import the sample schedule',detail:'Load the sample CSV to add two classes and their rosters.',label:'Import sample CSV',action:'import'};
+    const index = missingInstructor();
+    if (index !== -1) return {title:'Assign an instructor',detail:'Choose an instructor for ' + supervisor.classes[index].time + ' ' + supervisor.classes[index].level + '.',label:'Go to instructor',action:'cell',target:'instructor-'+index};
+    return {title:'Review the schedule',detail:'Both classes have an instructor. Check the schedule and rosters together.',label:'Review schedule',action:'review'};
+  }
+  const missing = missingField();
+  if (missing) {
+    const name = instructor.people[missing.index].name;
+    return missing.field === 'attendance'
+      ? {title:'Record attendance for ' + name,detail:'Choose present or absent for the final lesson.',label:'Go to attendance',action:'cell',target:'attendance-'+missing.index}
+      : {title:'Choose a result for ' + name,detail:'Use performance across the whole term, including for anyone absent today.',label:'Go to assessment',action:'cell',target:'result-'+missing.index};
+  }
+  return {title:'Review the swimmer records',detail:'Attendance and final assessments are entered for both swimmers.',label:'Review records',action:'review'};
+}
+function progress() {
+  if (role === 'supervisor') {
+    const assigned = supervisor.classes.filter(slot => slot.instructor).length;
+    const count = Number(Boolean(supervisor.name.trim())) + Number(Boolean(supervisor.classes.length)) + assigned + Number(supervisor.stage === 'done');
+    return {count,total:5,label:'checks complete'};
+  }
+  const count = instructor.people.reduce((sum,person) => sum + Number(Boolean(person.attendance)) + Number(Boolean(person.result)),0) + Number(instructor.stage === 'done');
+  return {count,total:5,label:'checks complete'};
+}
+function instruction(step) {
+  const icon = state().stage === 'done' ? '<path d="m5 12 4 4 10-10"/>' : '<path d="M4 12h15m-6-6 6 6-6 6"/>';
+  return '<section class="next" aria-label="Next action" aria-live="polite"><span class="next-icon"><svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + icon + '</svg></span><div class="next-copy"><strong>' + step.title + '</strong><p>' + step.detail + '</p></div><button class="primary" data-action="' + step.action + '"' + (step.target ? ' data-target="' + step.target + '"' : '') + '>' + step.label + '</button></section>';
+}
+function supervisorWorksheet(step) {
+  const rows = supervisor.classes.length ? supervisor.classes.map((slot,index) =>
+    '<tr><td>' + slot.time + '</td><td>' + slot.level + '</td><td>' + slot.swimmers.map(name => escape(name)).join(', ') + '</td><td class="' + (step.target === 'instructor-'+index ? 'current-cell' : '') + '">' +
+    select('instructor',index,'Instructor for ' + slot.time + ' ' + slot.level,slot.instructor,instructors,'Choose instructor') + '</td><td><span class="status '+ (slot.instructor ? 'ok">Assigned' : 'open">Needs instructor') + '</span></td></tr>').join('')
+    : [1,2].map(n => '<tr><td><span class="empty">Class ' + n + '</span></td><td><span class="empty">—</span></td><td><span class="empty">—</span></td><td><span class="empty">—</span></td><td><span class="status">Awaiting import</span></td></tr>').join('');
+  return '<div class="worksheet"><section class="panel"><div class="section-top"><h2>Session details</h2></div><div class="session-grid"><div class="' + (step.target === 'session-name' ? 'current-cell' : '') + '"><label for="session-name">Session name</label><input id="session-name" maxlength="100" value="' + escape(supervisor.name) + '" required></div><div><div class="meta-label">Facility</div><div class="location">Lakeside Pool</div></div></div></section><section class="panel"><div class="section-top"><h2>Class schedule</h2><p>' + (supervisor.classes.length ? '2 classes · 4 swimmers' : '0 of 2 classes imported') + '</p></div><div class="table-scroll"><table><thead><tr><th scope="col">Time</th><th scope="col">Class</th><th scope="col">Roster</th><th scope="col" style="width:24%">Instructor</th><th scope="col">Status</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="panel-footer">' + (supervisor.classes.length ? 'Select an instructor in the table to update an assignment.' : 'The sample CSV includes lesson times, rosters and any existing instructor assignments.') + '</p></section></div>';
+}
+function instructorWorksheet(step) {
+  const rows = instructor.people.map((person,index) =>
+    '<tr><td>' + escape(person.name) + '</td><td class="' + (step.target === 'attendance-'+index ? 'current-cell' : '') + '">' + select('attendance',index,'Attendance for ' + person.name,person.attendance,attend,'Choose attendance') + '</td><td class="' + (step.target === 'result-'+index ? 'current-cell' : '') + '">' + select('result',index,'Final assessment for ' + person.name,person.result,result,'Choose assessment') + '</td><td><span class="status ' +
+    (person.attendance && person.result ? 'ok">Complete' : 'open">' + (person.attendance ? 'Needs assessment' : 'Needs attendance')) + '</span></td></tr>').join('');
+  return '<section class="worksheet panel"><div class="section-top"><h2>Swimmer records</h2><p>Final lesson · 2 swimmers</p></div><div class="table-scroll"><table><thead><tr><th scope="col">Swimmer</th><th scope="col" style="width:25%">Attendance</th><th scope="col" style="width:33%">Final assessment</th><th scope="col">Status</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="panel-footer">Base the final assessment on the whole term. Record a result for each swimmer, even if they missed the final lesson.</p></section>';
+}
+function review() {
+  const isSupervisor = role === 'supervisor';
+  const rows = isSupervisor ?
+    supervisor.classes.map(slot => '<tr><td>' + slot.time + '</td><td>' + slot.level + '</td><td>' + escape(slot.instructor) + '</td><td>' + slot.swimmers.map(escape).join(', ') + '</td></tr>').join('') :
+    instructor.people.map(person => '<tr><td>' + escape(person.name) + '</td><td>' + escape(person.attendance) + '</td><td>' + escape(person.result) + '</td></tr>').join('');
+  const headers = isSupervisor ? ['Time','Class','Instructor','Roster'] : ['Swimmer','Attendance','Final assessment'];
+  return '<section class="review panel"><div class="section-top"><h2>' + (isSupervisor ? 'Schedule review' : 'Swimmer record review') + '</h2>' + button('Edit worksheet','edit','secondary') + '</div><p class="review-intro">' + (isSupervisor ? escape(supervisor.name) + ' · Lakeside Pool' : 'Alex Morgan · 9:00 AM Swimmer 2 · Lakeside Pool') + '</p><div class="table-scroll"><table><thead><tr>' + headers.map(label => '<th scope="col">' + label + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div></section>';
+}
+function outputCards() {
+  if (role === 'instructor') {
+    return instructor.people.map(person => '<article class="output"><h3>' + escape(person.name) + '</h3><p>Swimmer 2 · 9:00 AM · Lakeside Pool</p><p>Instructor: Alex Morgan</p><p>Final lesson attendance: ' + escape(person.attendance) + '</p><p><strong>Final assessment:</strong> ' + escape(person.result) + '</p></article>').join('');
+  }
+  const groups = new Map();
+  for (const slot of supervisor.classes) {
+    if (!groups.has(slot.instructor)) groups.set(slot.instructor,[]);
+    groups.get(slot.instructor).push(slot);
+  }
+  return [...groups].map(([name,slots]) => '<article class="output"><h3>' + escape(name) + '</h3><p>' + escape(supervisor.name) + ' · Lakeside Pool</p>' + slots.map(slot => '<p><strong>' + slot.time + ' · ' + slot.level + '</strong></p><table class="attend"><thead><tr><th scope="col">Roster</th><th scope="col">Attendance</th></tr></thead><tbody>' + slot.swimmers.map(name => '<tr><td>'+ escape(name) + '</td><td>________________</td></tr>').join('') + '</tbody></table>').join('') + '</article>').join('');
+}
+function output() {
+  const title = role === 'supervisor' ? 'Instructor packets' : 'Personalized report cards';
+  return '<section class="panel screen-only"><div class="section-top"><h2>' + title + '</h2><div class="row-actions">' + button('Edit worksheet','edit','secondary') + '</div></div><div class="outputs">' + outputCards() + '</div></section><section class="print-only"><h2>' + title + '</h2><div class="outputs">' + outputCards() + '</div></section>';
+}
+function render() {
+  document.querySelector('a[href*="index.html"]').href = "./index.html#"+role;
+  document.querySelector(".reset").title = "Restart the "+role+" example";
+  document.querySelectorAll('[data-role]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.role === role)));
+  const isSupervisor = role === 'supervisor';
+  const step = nextStep();
+  const count = progress();
+  const stage = state().stage;
+  const title = isSupervisor ? 'Session worksheet' : 'Final lesson worksheet';
+  const subtitle = isSupervisor ? 'Lakeside Pool · Session setup' : 'Alex Morgan · 9:00 AM Swimmer 2 · Lakeside Pool';
+  app.innerHTML = '<div class="heading"><div><p class="eyebrow">Guided worksheet</p><h1>' + title + '</h1><p class="sub">' + subtitle + '</p></div><div class="progress"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="16" fill="none" stroke="#cedfe1" stroke-width="5"/><circle cx="21" cy="21" r="16" pathLength="100" fill="none" stroke="#0b7976" stroke-width="5" stroke-linecap="round" stroke-dasharray="' + (count.count/count.total*100) + ' 100"/></svg><div><p>' + count.count + ' of ' + count.total + '</p><small>' + count.label + '</small></div></div></div>' +
+    instruction(step) + (stage === 'edit' ? (isSupervisor ? supervisorWorksheet(step) : instructorWorksheet(step)) : stage === 'review' ? review() : output());
+}
+function announceNext() {
+  const step = nextStep();
+  document.querySelector('#announcement').textContent = step.title + '. ' + step.detail;
+}
+function updateSessionName(value) {
+  supervisor.name = value;
+  const step = nextStep();
+  const active = document.activeElement;
+  const next = app.querySelector('.next');
+  if (next.querySelector('strong').textContent !== step.title) {
+    next.outerHTML = instruction(step);
+    announceNext();
+  }
+  const count = progress();
+  app.querySelector('.progress circle:last-child').setAttribute('stroke-dasharray',(count.count/count.total*100)+' 100');
+  app.querySelector('.progress p').textContent = count.count + ' of ' + count.total;
+  if (active.id === 'session-name') active.parentElement.classList.toggle('current-cell',!value.trim());
+}
+document.addEventListener('input',event => {
+  if (event.target.id === 'session-name') updateSessionName(event.target.value);
+});
+document.addEventListener('change',event => {
+  const {field,index} = event.target.dataset;
+  if (!field) return;
+  if (role === 'supervisor') supervisor.classes[index][field] = event.target.value;
+  else instructor.people[index][field] = event.target.value;
+  const control = event.target.id;
+  render();
+  document.getElementById(control)?.focus({preventScroll:true});
+  announceNext();
+});
+document.addEventListener('click',event => {
+  const clicked = event.target.closest('button[data-action]');
+  if (!clicked) return;
+  const {action,target} = clicked.dataset;
+  if (action === 'role') {
+    role = clicked.dataset.role;
+    render();
+    return;
+  }
+  if (action === 'reset') {
+    if (role === 'supervisor') supervisor = supervisorState();
+    else instructor = instructorState();
+    render();
+    document.querySelector('#announcement').textContent = (role === 'supervisor' ? 'Supervisor' : 'Instructor') + ' worksheet reset.';
+    return;
+  }
+  if (action === 'cell') {
+    document.getElementById(target)?.focus();
+    return;
+  }
+  if (action === 'print') {
+    window.print();
+    return;
+  }
+  if (action === 'import') importSample();
+  if (action === 'edit') state().stage = 'edit';
+  if ((action === 'review' || action === 'done') && complete()) state().stage = action;
+  render();
+  (app.querySelector('.next button')).focus({preventScroll:true});
+});
+render();
+</script>
+</body>
+</html>

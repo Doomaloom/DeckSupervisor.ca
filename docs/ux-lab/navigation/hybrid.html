@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workspace menus · DeckSupervisor</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="menu.css">
+<style>
+.top-header{position:sticky;top:0}
+.top-utility .top-width{gap:20px;padding-block:10px;flex-wrap:wrap}
+.top-actions{gap:14px}
+.switcher{display:flex;gap:3px;padding:4px;border-radius:13px;background:var(--secondary)}
+.switcher button{display:flex;align-items:center;gap:7px;font-weight:500;font-size:14px;border-radius:10px;padding:9px 13px;color:white}
+.switcher button:hover{background:var(--primary)}
+.switcher [aria-pressed=true],.switcher [aria-pressed=true]:hover{color:var(--secondary);background:white}
+.top-utility :focus-visible{outline-color:white}
+.top-bar{flex-wrap:wrap}
+.top-dropdown{max-height:calc(100dvh - 210px);overflow:auto}
+.top-dropdown .top-link{color:var(--secondary)}
+.top-navigation .top-width{display:flex;justify-content:space-between}
+.cover-link{margin-left:auto}
+.work h1{scroll-margin-top:175px}
+@media(max-width:1190px){.top-profile-name{display:none}.top-width{width:96%}.switcher button{padding:8px}.top-item{padding-inline:10px}}
+@media(max-width:1020px){.switcher{order:3;width:100%}.switcher button{flex:1;justify-content:center}.top-utility .top-width{gap:8px}.top-dropdown{max-height:50vh}.top-navigation .top-width{display:block}.top-header{position:relative}}
+@media(max-width:550px){.switcher svg,.top-item>svg:first-child{display:none}.top-item{font-size:13px;padding-inline:6px;min-height:38px}.switcher button{padding:8px 5px;font-size:13px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="app.js"></script>
+<script src="menu.js"></script>
+<script>
+// Each workspace combines frequent one-click destinations with compact menus.
+const spaces = {
+ supervisor:{name:'Supervisor',icon:'session',links:[['home','home'],['rosters','sheet'],['results','check']],menus:['session','tools'],last:'home'},
+ instructor:{name:'Instructor',icon:'teaching',links:[['classes','classes'],['results','check'],['lessons','teaching']],menus:['teaching','tools'],last:'classes'},
+ people:{name:'People',icon:'people',links:[['staff','people'],['teams','classes'],['requests','sheet']],menus:['tools'],last:'staff'}
+};
+const menuConfig={
+ session:['Session','Plan classes and manage the pool schedule.',['manage','schematic','planning','notes']],
+ teaching:['Teaching','Support swimmers and record progress.',['library','cards','notes']],
+ tools:['Print & export','Prepare class sheets and tablet files.',['print','devices']]
+};
+const entries = new Map(Object.values(topGroups).flatMap(g=>g.entries).map(row=>[row[0],row]));
+let workspace='supervisor';
+function itemsFor(id,menu){
+ if(menu==='tools' && id==='people')return ['tools','planning'];
+ if(menu==='session' && id==='supervisor')return [...menuConfig.session[2],'cards'];
+ return menuConfig[menu][2];
+}
+function includesPage(id){
+ const w=spaces[id];
+ return w.links.some(([key])=>key===page)||w.menus.some(key=>itemsFor(id,key).includes(page));
+}
+function render(){
+ if(history.state?.space && spaces[history.state.space])workspace=history.state.space;
+ if(!includesPage(workspace) && !['account','coverage'].includes(page)){
+  workspace=Object.keys(spaces).find(includesPage)||'supervisor';
+ }
+ const w=spaces[workspace];
+ if(includesPage(workspace))w.last=page;
+ history.replaceState({space:workspace},'');
+ for(const id of w.menus){
+  const [name,summary]=workspace==='people' ? ['Planning','Review staffing across classes and sessions.'] : menuConfig[id];
+  topGroups[id]={name,summary,entries:itemsFor(workspace,id).map(key=>entries.get(key))};
+ }
+ document.getElementById('app').innerHTML=`<div class="top-shell">
+ <header class="top-header">
+  <div class="top-utility"><div class="top-width">
+   ${brand()}
+   <div class="switcher" role="group" aria-label="Workspace">
+   ${Object.entries(spaces).map(([id,space])=>`<button data-space="${id}" aria-pressed="${id===workspace}">${topIcon(space.icon)}${space.name}</button>`).join('')}
+   </div>
+   <div class="top-actions">${picker()}<a href="./index.html">All demos</a>
+    <button class="top-profile" data-go="account" aria-label="Alex Morgan, account"${topCurrent('account')}><span class="top-avatar">AM</span><span class="top-profile-name">Alex Morgan</span></button>
+   </div>
+  </div></div>
+  <nav class="top-navigation" aria-label="${w.name} navigation"><div class="top-width">
+   <div class="top-bar">${w.links.map(([id,icon])=>topDirect(id,icon)).join('')}
+   ${w.menus.map(id=>topTrigger(id,itemsFor(workspace,id).includes(page))).join('')}</div>
+   <div class="top-bar cover-link">${topDirect('coverage','coverage')}</div>
+   ${w.menus.map(topDropdown).join('')}
+  </div></nav>
+ </header><main>${content()}</main></div>`;
+}
+document.addEventListener('click',e=>{
+ const id=e.target.closest('[data-space]')?.dataset.space;
+ if(!id)return;
+ workspace=id;
+ const dest=spaces[id].last;
+ if(history.state?.space!==id && page===dest)history.pushState({space:id},'');
+ go(dest);
+ document.querySelector('[data-space="'+id+'"]')?.focus({preventScroll:true});
+});
+boot(render);
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeckSupervisor · Navigation demos</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box}
+:root{color:var(--secondary)}
+body{margin:0}
+main,header{width:min(1320px,92%);margin:auto}
+header,.brand,.roles,.bar,.title{display:flex;align-items:center}
+header,.bar,.title{justify-content:space-between}
+header{height:68px;background:var(--primary);color:white;width:100%;padding:0 max(4%,calc((100% - 1320px)/2))}
+.brand{gap:10px;font-size:19px;font-weight:600}
+.brand svg{width:34px;height:34px}
+button,a{font:inherit;color:inherit;cursor:pointer}
+button{border:0;background:none}
+#guide{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;padding:10px 0}
+#guide:hover{text-decoration:underline}
+.bar{gap:18px;padding:22px 0}
+.roles{background:white;border-radius:12px;padding:4px}
+.roles button{border-radius:9px;padding:10px 19px;color:var(--secondary);font-weight:600;font-size:14px}
+.roles [aria-pressed=true]{background:var(--secondary);color:white;box-shadow:0 2px 4px #13383920}
+small{font-size:13px;color:var(--secondary)}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.intro{padding:clamp(14px,2vw,34px) 6% 16px 0;align-self:center}
+.tag{font-size:12px;font-weight:750;letter-spacing:1.8px;text-transform:uppercase;color:var(--secondary)}
+h1{font-size:clamp(36px,3.45vw,55px);letter-spacing:-.03em;line-height:1.03;margin:16px 0 20px}
+p{line-height:1.52;margin:0;color:var(--secondary)}
+.intro p{max-width:380px;font-size:16px}
+a{border-radius:var(--card);background:white;overflow:hidden;border:2px solid var(--line);box-shadow:var(--shadow);text-decoration:none;transition:box-shadow .18s,border-color .18s;display:flex;flex-direction:column}
+a:hover{box-shadow:0 7px 24px #0d362d12;border-color:var(--secondary)}
+:focus-visible{outline:3px solid var(--secondary);outline-offset:3px}
+figure{margin:0;padding:5% 8% 0;background:var(--bg);overflow:hidden;aspect-ratio:2.33}
+img{width:100%;display:block;border-radius:6px 6px 0 0;box-shadow:0 3px 14px #16223524}
+.copy{padding:17px 21px 20px}
+h2{font-size:21px;letter-spacing:-.7px;margin:0}
+.title span{color:var(--secondary);font-size:22px;transition:transform .18s}
+a:hover .title span{transform:translateX(4px)}
+.copy p{font-size:14px;margin-top:6px}
+footer{padding:22px 0 30px}
+dialog{width:min(540px,94vw);border:none;color:inherit;border-radius:18px;padding:32px}
+dialog::backdrop{background:#0b24306b}
+dialog p{font-size:15px;margin:12px 0 18px}
+dialog button{background:var(--secondary);color:white;padding:10px 18px;border-radius:8px}
+@media(max-width:980px){section{grid-template-columns:1fr 1fr}}
+@media(max-width:650px){section{grid-template-columns:1fr}.bar{align-items:start;flex-direction:column}.bar small{display:none}.intro{padding:0 0 6px}.brand{font-size:16px}.roles{width:100%}.roles button{flex:1}}
+.bar .roles{flex-wrap:wrap}
+footer a{display:inline;border:0;box-shadow:none;text-decoration:underline;background:none;color:var(--secondary);border-radius:0}
+footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+@media(max-width:650px){.roles button{padding:9px 10px}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand">DeckSupervisor.ca</div>
+<button id="guide" onclick="document.querySelector('dialog').showModal()">How to compare <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="8.4"/><path d="M10 14V9M10 7V5.5"/></svg></button>
+</header>
+<main>
+<div class="bar">
+<div class="roles" role="group" aria-label="Choose a comparison task">
+<button data-task="print">Print a roster</button>
+<button data-task="shift">Run a class</button>
+<button data-task="staff">Find staff tools</button>
+<button data-task="setup">Resume setup</button>
+</div>
+<small>Seven layouts · Fictional sessions</small>
+</div>
+<section aria-label="Navigation alternatives">
+<div class="intro"><div class="tag">Navigation study &nbsp; / &nbsp; 01–07</div><h1>How would you<br>find your way?</h1><p id="task" aria-live="polite"></p></div>
+</section>
+<footer><a href="./masterlist.html">Try the mobile roster demo →</a><a href="./grouped.html?palette=pool">Compare five blue palettes →</a><small>Each demo opens on its own home screen. The tabs above change the task you’re trying.</small><a href="../index.html">View earlier setup demos →</a></footer>
+</main>
+<dialog aria-labelledby="help">
+<h2 id="help">Try one task in every layout</h2>
+<p>You’re Alex Morgan. In the grouped sidebar, you supervise Lakeside and teach at Cedar. Other demos use the earlier combined tools. Pick a task above the previews. Each layout starts fresh, so you can judge where you’d click first.</p>
+<p>Try finding the same tool from a different page. When you switch from Saturday to Sunday, can you tell which class you’re working on?</p>
+<p>Notice where you pause, open the wrong menu or have to go back to the dashboard. Which layout would you feel comfortable showing a new colleague?</p>
+<p>All data is fictional. Work resets on reload, except for launcher favorites. Class sheets use the browser print dialog. Other actions stay in the demo. Setup uses a prebuilt schematic to test navigation.</p>
+<form method="dialog"><button>Close guide</button></form>
+</dialog>
+<script>
+const designs=[
+ ['grouped','Grouped sidebar · Updated','Start on Home. Open a session to see only the tools for your role. Try Lakeside on Saturday and Cedar on Sunday.'],
+ ['hybrid','Workspace menus','Switch workspaces in the header. Each has its own shortcuts and menus, and remembers your last page.'],
+ ['hover','Hover sidebar','Keep shortcuts in view. Move over the left rail to reveal the tool names without shifting the page.'],
+
+ ['class','Class first','Choose a lesson by time, then move between its roster, attendance, plans and printing.'],
+ ['roles','Separate workspaces','Switch between supervising, teaching and managing people. Each remembers your last page.'],
+ ['top','Top menus','Keep the page wide. Open a menu to see what each tool does before choosing it.'],
+ ['launcher','Tool launcher','Search the full directory or pin your four most useful tools to the dashboard.']
+];
+const tasks={
+ print:'Find the 9:30 AM Swimmer 3 roster at Lakeside Pool. Open the print dialog for just that class, then cancel.',
+ shift:'Open Cedar Pool’s Sunday session. Mark Finn Ray absent and Eli Hill present at 1:00 PM. Save attendance, then check the lesson plan.',
+ staff:'Find out which instructor families requested at 9:00 AM. Then switch to Cedar Pool and request coverage for the 1:30 PM class.',
+ setup:'Resume setup at North Park in the grouped sidebar, or on the dashboard in other demos. Exit before finishing the schematic, then resume and finish.'
+};
+for(const [slug,title,description] of designs){
+ const link=document.createElement('a');
+ link.href=slug+'.html';
+
+ link.innerHTML='<figure><img alt="" src="images/'+slug+'.webp"></figure><div class="copy"><div class="title"><h2>'+title+'</h2><span aria-hidden="true">→</span></div><p>'+description+'</p></div>';
+ document.querySelector('section').append(link);
+}
+function showTask(id){
+ document.querySelector('#task').textContent=tasks[id];
+ document.querySelectorAll('[data-task]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.task===id));
+}
+document.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>{
+ showTask(b.dataset.task);
+ try{sessionStorage.setItem('ds-nav-task',b.dataset.task)}catch{}
+});
+let choice='print';
+try{choice=sessionStorage.getItem('ds-nav-task')||choice}catch{}
+showTask(Object.hasOwn(tasks,choice)?choice:'print');
+</script>
+</body>
+</html>
