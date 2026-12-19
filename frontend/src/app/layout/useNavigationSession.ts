@@ -4,7 +4,7 @@ import { useAuth } from "../providers/AuthContext";
 import { onSessionDataWritten } from "../../lib/sessionDataEvents";
 import { sessionsApi, type SwimmingSession } from "../../lib/serverApi";
 import { getCurrentSessionId, onCurrentSessionChanged } from "../../lib/storage/sessionStorage";
-import { getSessionAccess, useSessionAccessTime } from "../../shared/session/sessionAccess";
+import { getSessionRole, useSessionAccessTime } from "../../shared/session/sessionAccess";
 import { formatSessionTimeRange } from "../../shared/session/sessionLabels";
 import { getWeekdayLabel, normalizeTimeInput } from "../../features/decksupervisor/session-management/utils/swimmingSessions";
 
@@ -20,12 +20,12 @@ export function useNavigationSession(enabled: boolean): NavigationSession | unde
     return useNavigationSessionState(enabled).session;
 }
 
-type NavigationState = { session?: NavigationSession; loading: boolean };
+type NavigationState = { session?: NavigationSession; loading: boolean; retry?: () => void };
 export const NavigationSessionContext = createContext<NavigationState>({ loading: false });
 
-export function useNavigationSessionState(enabled: boolean): NavigationState {
+export function useNavigationSessionState(enabled: boolean, selectedId?: string): NavigationState {
     const { user, capabilities, loading, workflowCapabilities, registerBeforeSignOut } = useAuth();
-    const [loaded, setLoaded] = useState<{ userId: string; sessions: SwimmingSession[] } | null>(null);
+    const [loaded, setLoaded] = useState<{ userId: string; sessions: SwimmingSession[]; failed?: boolean } | null>(null);
     const [revision, setRevision] = useState(0);
     useEffect(() => {
         if (!enabled) return;
@@ -33,7 +33,8 @@ export function useNavigationSessionState(enabled: boolean): NavigationState {
             if (kind === "session" || kind === "share") setRevision((value) => value + 1);
         });
     }, [enabled]);
-    const selected = useSyncExternalStore(enabled ? onCurrentSessionChanged : noSubscription, getCurrentSessionId);
+    const current = useSyncExternalStore(enabled && selectedId === undefined ? onCurrentSessionChanged : noSubscription, getCurrentSessionId);
+    const selected = selectedId ?? current;
     useEffect(() => {
         if (!enabled || !user || capabilities?.accountId !== user.id || loading) { setLoaded(null); return; }
         const controller = new AbortController();
@@ -42,7 +43,7 @@ export function useNavigationSessionState(enabled: boolean): NavigationState {
         // Keep the current editor mounted while refreshing after a write.
         void sessionsApi.mine(controller.signal).then((data) => {
             if (!controller.signal.aborted) setLoaded({ userId: user.id, sessions: data.sessions ?? [] });
-        }).catch(() => { if (!controller.signal.aborted) setLoaded({ userId: user.id, sessions: [] }); });
+        }).catch(() => { if (!controller.signal.aborted) setLoaded({ userId: user.id, sessions: [], failed: true }); });
         return () => {
             unregister?.();
             cancel();
@@ -51,13 +52,17 @@ export function useNavigationSessionState(enabled: boolean): NavigationState {
     const rows = loaded && loaded.userId === user?.id ? loaded.sessions : [];
     const now = useSessionAccessTime(rows);
     if (!enabled || !user || capabilities?.accountId !== user.id || loading || loaded?.userId !== user.id) return { loading: true };
+    if (loaded.failed) return { loading: false, retry: () => {
+        setLoaded(null);
+        setRevision(value => value + 1);
+    } };
     const row = rows.find(item => item.id === selected);
     if (!row) return { loading: false };
-    const access = getSessionAccess(row, now);
-    const role = access.canReadReports ? (workflowCapabilities.supervisor && "Supervisor")
-        : access.mode && workflowCapabilities.instructor && "Instructor";
-    if (!role) return { loading: false };
+    const role = getSessionRole(row, now);
+    if (!role || !(role === "Instructor" ? workflowCapabilities.instructor : workflowCapabilities.supervisor)) {
+        return { loading: false };
+    }
     const label = sessionLabel(row);
     const duplicate = rows.some(item => item.id !== selected && sessionLabel(item) === label);
-    return { loading: false, session: { role, id: selected, label: duplicate ? label + " · " + row.id : label } };
+    return { loading: false, session: { role, id: selected, archived: !!row.archived_at, label: duplicate ? label + " · " + row.id : label } };
 }

@@ -80,3 +80,22 @@ it("falls back to a linked role after supervisor coverage expires", async () => 
         vi.useRealTimers();
     }
 });
+
+it("rearms a long coverage deadline after the maximum browser timeout", async () => {
+    vi.useFakeTimers();
+    try {
+        const cap = 2_147_483_647;
+        setCurrentSessionId("long");
+        mocks.mine.mockResolvedValue({ sessions: [{
+            id: "long", weekday: 2, access: "oversight", supervisorWindowEnd: new Date(Date.now() + cap + 1000).toISOString(),
+        }] });
+        const { result } = renderHook(() => useNavigationSession(true));
+        await act(async () => {});
+        act(() => vi.advanceTimersByTime(cap));
+        expect(result.current?.role).toBe("Supervisor");
+        act(() => vi.advanceTimersByTime(1000));
+        expect(result.current?.role).toBe("Oversight");
+    } finally {
+        vi.useRealTimers();
+    }
+});

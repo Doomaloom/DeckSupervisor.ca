@@ -9,7 +9,7 @@ import { ColourModeToggle } from "../../shared/ColourModeToggle";
 import { canManageStaff, managesSwimming } from "../../state/api/accounts/accountCapabilities";
 import { useAuth } from "../providers/AuthContext";
 
-export type NavigationSession = { id: string; role: "Instructor" | "Supervisor"; label: string };
+export type NavigationSession = { id: string; role: "Instructor" | "Supervisor" | "Oversight"; label: string; archived?: boolean };
 
 type Item = [string, string, typeof HomeIcon];
 type Group = [string, Item[]];
@@ -30,6 +30,15 @@ const supervisor: Group[] = [
         ["/device-exports", "Device Exports", ArrowDownTrayIcon],
     ]],
 ];
+
+const oversight: Group[] = [["Session", [
+    ["/manage-sessions", "Manage Session", AdjustmentsHorizontalIcon],
+    ["/staff-notes", "Session reports", DocumentTextIcon],
+]]];
+
+export function isOversightPage(path: string) {
+    return oversight.some(([, items]) => items.some(([to]) => to === path));
+}
 
 export function isSessionPage(path: string) {
     return path === "/setup" || supervisor.some(([, items]) => items.some(([to]) => to === path));
@@ -70,6 +79,7 @@ export function GroupedNavigation({ session, onNavigate, children }: {
 
     const groups: Group[] = session?.role === "Instructor" ? teaching : session?.role === "Supervisor"
         ? [...supervisor, ["Staff", staff]]
+        : session?.role === "Oversight" ? [...oversight, ["Staff", staff]]
         : [
             ["Session library", [["/?past=1", "Past sessions", ClockIcon]]],
             ["Help", [["/?tutorials=1", "Watch tutorials", PlayCircleIcon]]],

@@ -3,23 +3,28 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { notifySessionDataWritten } from "../lib/sessionDataEvents";
 import { setCurrentSessionId } from "../lib/storage/sessionStorage";
+import { beginRosterImport } from "../shared/rosters/privateRoster";
 import { SessionBoundary } from "./SessionBoundary";
 import { NavigationSessionContext, useNavigationSessionState } from "./layout/useNavigationSession";
 
 const mocks = vi.hoisted(() => ({
     mine: vi.fn(), auth: vi.fn(), instructor: vi.fn(), upload: vi.fn(),
-    handles: vi.fn(), read: vi.fn(),
+    handles: vi.fn(), read: vi.fn(), classes: vi.fn(), current: vi.fn(), claim: vi.fn(),
 }));
 vi.mock("./providers/AuthContext", () => ({ useAuth: mocks.auth }));
-vi.mock("../lib/serverApi", () => ({ sessionsApi: { mine: mocks.mine } }));
+vi.mock("../lib/serverApi", () => ({ sessionsApi: { mine: mocks.mine, current: mocks.current }, fetchInstructorClasses: mocks.classes }));
 vi.mock("../features/instructor/session/InstructorSessionContext", () => ({ useOptionalInstructorSession: mocks.instructor }));
+vi.mock("../features/decksupervisor/Rosters/HandoffPanel", () => ({ default: (props: { onClaimedRoster: () => void }) => {
+    mocks.claim(props);
+    return <button onClick={props.onClaimedRoster}>Claim Handoff</button>;
+} }));
 vi.mock("./csv-import/CsvImportFlowContext", () => ({ useCsvImportFlow: () => ({ requestCsvFile: mocks.upload }) }));
 vi.mock("./providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => ({
     accountId: "a", isLocked: false, state: "unlocked", listRosterHandles: mocks.handles, loadRoster: mocks.read,
 }) }));
 
 function Page({ path }: { path: string }) {
-    const navigation = useNavigationSessionState(!path.startsWith("/instructor"));
+    const navigation = useNavigationSessionState(true, mocks.instructor()?.sessionId);
     return <MemoryRouter initialEntries={[path]}>
         <NavigationSessionContext.Provider value={navigation}>
             <SessionBoundary><input aria-label="Editor" /></SessionBoundary>
@@ -38,6 +43,8 @@ beforeEach(() => {
     mocks.handles.mockResolvedValue([{ workId: "own" }]);
     mocks.read.mockResolvedValue({ sessionId: "own", students: [] });
     mocks.instructor.mockReturnValue(null);
+    mocks.classes.mockResolvedValue({ classes: [] });
+    mocks.current.mockResolvedValue({ session: { id: "own" }, access: { mode: "responsible" }, classes: [] });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -56,7 +63,7 @@ it.each(["/device-exports", "/instructor/my-classes?session=teach"])("requires t
     render(<Page path={path} />);
     fireEvent.click(await screen.findByRole("button", { name: "Upload CSV" }));
     const request = mocks.upload.mock.lastCall![0];
-    expect(request.sessionId).toBe("teach");
+    expect(request).toMatchObject({ sessionId: "teach", expectedRole: "Instructor" });
     mocks.read.mockResolvedValue({ sessionId: "teach", students: [] });
     act(() => request.onImported());
     await screen.findByLabelText("Editor");
@@ -73,15 +80,77 @@ it("keeps the editor through a write but drops it on an account change", async (
     expect(screen.queryByLabelText("Editor")).toBeNull();
 });
 
-it("rejects expired instructor coverage before touching private data", () => {
+it("rejects expired instructor coverage before touching private data", async () => {
     mocks.instructor.mockReturnValue({ sessionId: "teach", session: { id: "teach", windowEnd: new Date(0).toISOString() } });
     render(<Page path="/instructor/print" />);
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/");
+    expect(await screen.findByRole("link")).toHaveAttribute("href", "/");
     expect(mocks.handles).not.toHaveBeenCalled();
 });
 
-it("does not render the previous instructor session while a new link resolves", () => {
+it("does not render the previous instructor session while a new link resolves", async () => {
     mocks.instructor.mockReturnValue({ sessionId: "own", session: { id: "own" } });
     render(<Page path="/instructor/print?session=teach" />);
+    await screen.findByRole("link");
     expect(mocks.handles).not.toHaveBeenCalled();
+});
+
+it("verifies conflicting roles before offering instructor tools and recovers from discovery failure", async () => {
+    mocks.instructor.mockReturnValue({ sessionId: "own", session: { id: "own" } });
+    mocks.mine.mockRejectedValueOnce(new Error("offline"));
+    render(<Page path="/instructor/attendance" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await screen.findByText("Choose a session on Home");
+    expect(mocks.handles).not.toHaveBeenCalled();
+    expect(screen.queryByText("Upload CSV")).toBeNull();
+});
+
+it.each(["/manage-sessions", "/staff-notes"])("keeps oversight access to %s separate from private tools", async path => {
+    mocks.mine.mockResolvedValue({ sessions: [{ id: "own", access: "oversight" }] });
+    render(<Page path={path} />);
+    await screen.findByLabelText("Editor");
+    expect(mocks.handles).not.toHaveBeenCalled();
+});
+
+it("keeps private tools out of oversight", async () => {
+    mocks.mine.mockResolvedValue({ sessions: [{ id: "own", access: "oversight" }] });
+    render(<Page path="/rosters" />);
+    await screen.findByText("Choose a session on Home");
+    expect(mocks.handles).not.toHaveBeenCalled();
+});
+
+it("limits a recipient to their classes and checks the roster again after claiming", async () => {
+    mocks.instructor.mockReturnValue({ sessionId: "teach", session: { id: "teach" } });
+    mocks.mine.mockResolvedValue({ sessions: [{ id: "teach", access: "oversight", linked: true }] });
+    mocks.classes.mockResolvedValue({ classes: [{ id: "a", session_id: "teach" }, { id: "b", session_id: "other" }] });
+    render(<Page path="/instructor/my-classes?session=teach" />);
+    const claim = await screen.findByRole("button", { name: "Claim Handoff" });
+    expect(mocks.claim.mock.lastCall![0]).toMatchObject({ sessionId: "teach", claimOnly: true, allowedClassIds: ["a"] });
+    mocks.read.mockResolvedValue({ sessionId: "teach", classes: [{ class_id: "a", students: [] }] });
+    fireEvent.click(claim);
+    await screen.findByLabelText("Editor");
+    expect(mocks.handles).toHaveBeenCalledTimes(2);
+});
+
+it.each([true, false])("preserves access to archived data when available (%s) and suppresses impossible imports", async available => {
+    mocks.mine.mockResolvedValue({ sessions: [{ id: "own", access: "responsible", archived_at: "2025-01-01" }] });
+    if (!available) mocks.handles.mockResolvedValue([]);
+    render(<Page path="/session" />);
+    if (available) await screen.findByLabelText("Editor");
+    else await screen.findByText(/This session is archived/);
+    expect(screen.queryByText("Upload CSV")).toBeNull();
+    expect(mocks.current).not.toHaveBeenCalled();
+});
+
+it("closes a loaded editor after an interrupted import and requests the same supervisor role", async () => {
+    render(<Page path="/session" />);
+    await screen.findByLabelText("Editor");
+    const partial = beginRosterImport("own");
+    try {
+        act(() => partial.fail());
+        fireEvent.click(await screen.findByRole("button", { name: "Upload CSV" }));
+        expect(screen.queryByLabelText("Editor")).toBeNull();
+        expect(mocks.upload.mock.lastCall![0]).toMatchObject({ sessionId: "own", expectedRole: "Supervisor" });
+    } finally {
+        partial.finish();
+    }
 });

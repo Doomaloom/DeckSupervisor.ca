@@ -308,12 +308,12 @@ describe("HandoffPanel", () => {
         expect(screen.getByLabelText("Handoff Reference Code")).toHaveValue("");
     });
 
-    it.each(["lock", "remove", "reorder"])("checks claim scope during delayed content delivery on %s", async (change) => {
+    it.each(["lock", "remove", "reorder", "reassigned", "wrong session", "wrong class"])("checks claim scope during delayed content delivery on %s", async (change) => {
         const user = userEvent.setup();
         const key = randomKeyBase64();
         const ciphertext = await encryptHandoffPayload(key, HANDOFF_ID, {
-            version: 1, session_id: SESSION_ID,
-            classes: [{ class_id: CLASS_ID, code: "102", level: "Swimmer 2", students: [{ name: "Private", level: "Swimmer 2" }] }],
+            version: 1, session_id: change === "wrong session" ? "other" : SESSION_ID,
+            classes: [{ class_id: change === "wrong class" ? "outside" : CLASS_ID, code: "102", level: "Swimmer 2", students: [{ name: "Private", level: "Swimmer 2" }] }],
         });
         vi.mocked(handoffsApi.claim).mockResolvedValue({ handoff_id: HANDOFF_ID, content_key: key, expires_at: new Date(Date.now() + 60000).toISOString() });
         let deliver!: (value: { ciphertext: string }) => void;
@@ -327,7 +327,9 @@ describe("HandoffPanel", () => {
             <Capture />
             {change === "lock"
                 ? <HandoffPanel sessionId={SESSION_ID} classes={[]} onClaimedRoster={onClaimed} />
-                : <HandoffPanel sessionId={SESSION_ID} claimOnly allowedClassIds={ids} onClaimedRoster={onClaimed} />}
+                : <HandoffPanel sessionId={SESSION_ID} claimOnly allowedClassIds={ids}
+                    refreshAllowedClassIds={async () => change === "reassigned" ? ["other"] : ids}
+                    onClaimedRoster={onClaimed} />}
         </PrivateWorkspaceProvider>;
         const { rerender } = render(panel([CLASS_ID, "other"]));
         await waitFor(() => expect(screen.getByLabelText("Handoff Reference Code")).not.toBeDisabled());
@@ -345,6 +347,9 @@ describe("HandoffPanel", () => {
             await waitFor(() => expect(onClaimed).toHaveBeenCalledTimes(1));
             expect(await wsCtx.listRosterHandles()).toHaveLength(1);
             return;
+        }
+        if (change === "reassigned" || change.startsWith("wrong")) {
+            await screen.findByText(/could not be saved/);
         }
         expect(screen.getByLabelText("Handoff Reference Code")).toHaveValue("");
         expect(onClaimed).not.toHaveBeenCalled();

@@ -26,9 +26,17 @@ export function getSessionAccess(session: SwimmingSession, now = Date.now()) {
     };
 }
 
+// Oversight grants management access, but only active supervision outranks a teaching assignment.
+export function getSessionRole(session: SwimmingSession, now = Date.now()): "Supervisor" | "Instructor" | "Oversight" | undefined {
+    const access = getSessionAccess(session, now);
+    if (access.canSubmitReports) return "Supervisor";
+    if (access.canWriteNotes) return "Instructor";
+    if (access.canReadReports) return "Oversight";
+}
+
 // Re-render at the next access boundary and when a suspended tab becomes active again.
 export function useSessionAccessTime(rows: readonly SwimmingSessionAccessSources[] | undefined): number {
-    const [, refresh] = useReducer((count: number) => count + 1, 0);
+    const [revision, refresh] = useReducer((count: number) => count + 1, 0);
     const now = Date.now();
     let next = Infinity;
     for (const row of rows ?? []) {
@@ -48,7 +56,7 @@ export function useSessionAccessTime(rows: readonly SwimmingSessionAccessSources
             window.removeEventListener("focus", refresh);
             document.removeEventListener("visibilitychange", refresh);
         };
-    }, [next]);
+    }, [next, revision]);
 
     return now;
 }

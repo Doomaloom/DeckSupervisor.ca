@@ -4,6 +4,7 @@ import { readyStore } from "../../../test/readyStore";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import * as instructorReads from "../session/useInstructorReads";
+import { sessionsApi } from "../../../lib/serverApi";
 import InstructorLayout from "./InstructorLayout.component";
 const auth = vi.hoisted(() => ({
     user: { id: "staff" },
@@ -102,6 +103,13 @@ it("uses Home and teaching tools for a linked session on a dual-role account", a
         }],
         classes: async () => [],
     });
+    const mine = vi.spyOn(sessionsApi, "mine").mockResolvedValue({
+        sessions: [{
+            id: "s1", access: "oversight", linked: true, program_id: "swimming", centre_id: "cedar",
+            team_id: null, season: "Spring", year: 2026, weekday: 1, revision: 1,
+            start_date: "2026-03-02", end_date: "2026-05-04", start_time: "10:00", end_time: "11:00",
+        }], centres: [],
+    });
     const current = auth as typeof auth & { capabilities?: { accountId: string } };
     current.capabilities = { accountId: "staff" };
     try {
@@ -122,6 +130,7 @@ it("uses Home and teaching tools for a linked session on a dual-role account", a
         expect(screen.getByRole("button", { name: "Open menu" })).toHaveFocus();
     } finally {
         reads.mockRestore();
+        mine.mockRestore();
         delete current.capabilities;
         sessionStorage.removeItem("instructor-session:staff");
     }

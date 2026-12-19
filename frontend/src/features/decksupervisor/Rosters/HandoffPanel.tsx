@@ -28,6 +28,7 @@ export type HandoffPayload = {
 export type HandoffPanelProps = {
     sessionId: string;
     defaultDay?: string;
+    refreshAllowedClassIds?: () => Promise<string[]>;
     onClaimedRoster?: (payload: HandoffPayload) => void;
 } & (
     | { claimOnly: true; allowedClassIds: string[]; classes?: never }
@@ -170,6 +171,7 @@ export default function HandoffPanel({
     onClaimedRoster,
     claimOnly = false,
     allowedClassIds,
+    refreshAllowedClassIds,
 }: HandoffPanelProps) {
     const workspace = usePrivateWorkspace();
     const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
@@ -412,8 +414,14 @@ export default function HandoffPanel({
             );
             if (!isCurrent()) return;
             const targetSessionId = payload.session_id || sessionId;
-            if (claimOnly && (targetSessionId !== sessionId || payload.classes.some(cls => !allowedClassIds?.includes(cls.class_id)))) {
+            if (claimOnly && (payload.session_id !== sessionId || !payload.classes.length ||
+                payload.classes.some(cls => !allowedClassIds?.includes(cls.class_id)))) {
                 throw new Error('This handoff does not match your assigned classes. Request a new handoff.');
+            }
+            if (claimOnly && refreshAllowedClassIds) {
+                const fresh = await refreshAllowedClassIds();
+                if (!isCurrent()) return;
+                if (payload.classes.some(cls => !fresh.includes(cls.class_id))) throw new Error("Assignment changed.");
             }
             const claimedStudents = handoffClassesToStudents(
                 payload.classes,
@@ -457,7 +465,8 @@ export default function HandoffPanel({
     return (
         <section
             data-component="handoff-panel"
-            className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md"
+            className={claimOnly ? "min-w-0 border-t border-line pt-4 text-secondary" :
+                "rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md"}
         >
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -486,8 +495,8 @@ export default function HandoffPanel({
                 </p>
             ) : null}
 
-            <div className="mt-5 grid gap-6 lg:grid-cols-2">
-                {!claimOnly && <div className="flex flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
+            <div className={claimOnly ? "mt-5 grid grid-cols-1" : "mt-5 grid gap-6 lg:grid-cols-2"}>
+                {!claimOnly && <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
                     <h4 className="text-sm font-semibold uppercase tracking-wide text-secondary/80">
                         Prepare Handoff (Sender)
                     </h4>
@@ -614,7 +623,7 @@ export default function HandoffPanel({
                     ) : null}
                 </div>}
 
-                <div className="flex flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
+                <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-secondary/20 bg-bg p-4">
                     <h4 className="text-sm font-semibold uppercase tracking-wide text-secondary/80">
                         Claim Handoff (Recipient)
                     </h4>
@@ -632,7 +641,7 @@ export default function HandoffPanel({
                     </label>
                     <button
                         type="button"
-                        className="rounded-xl bg-secondary px-4 py-2 text-sm font-semibold text-accent disabled:opacity-50"
+                        className="min-h-11 rounded-xl bg-secondary px-4 py-2 text-sm font-semibold text-accent disabled:opacity-50"
                         onClick={() => void handleClaimHandoff()}
                         disabled={workspace.isLocked || claiming || !claimRef.trim()}
                     >

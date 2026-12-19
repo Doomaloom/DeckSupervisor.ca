@@ -1,3 +1,4 @@
+import { NavigationSessionContext, useNavigationSessionState } from "../../../../app/layout/useNavigationSession";
 import { GroupedNavigation, railButton, SessionHeader, useMobileDrawer } from "../../../../app/layout/GroupedNavigation";
 import { ColourModeToggle } from "../../../../shared/ColourModeToggle";
 import AppNoticeBanner from "../../../../app/layout/AppNoticeBanner";
@@ -32,7 +33,12 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         panelRef,
     } = viewModel;
     useMobileDrawer(!!capabilities && menuOpen, setMenuOpen, panelRef, menuButtonRef);
-    const teaching = capabilities && session && !state.sessionsLoading && !state.sessionError
+    const verifyRole = !!capabilities && workflowCapabilities.supervisor;
+    const navigation = useNavigationSessionState(verifyRole && !!session, session?.id ?? "");
+    const requested = new URLSearchParams(location.search).get("session");
+    const verified = !verifyRole || (navigation.session?.role === "Instructor" && !navigation.session.archived);
+    const teaching = capabilities?.accountId === user?.id && session && !state.sessionsLoading && !state.sessionError &&
+        verified && (!requested || requested === session.id)
         ? { id: session.id, role: "Instructor" as const, label: [session.location, sessionLabel(session)].filter(Boolean).join(" · ") }
         : undefined;
     const home = capabilities ? "/" : "/instructor";
@@ -271,7 +277,9 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                             </Card>
                         </PageShell>
                     )
-                    : children}
+                    : <NavigationSessionContext.Provider value={verifyRole ? navigation : { loading: false, session: teaching }}>
+                        {children}
+                    </NavigationSessionContext.Provider>}
             </main>
         </div>
     );
