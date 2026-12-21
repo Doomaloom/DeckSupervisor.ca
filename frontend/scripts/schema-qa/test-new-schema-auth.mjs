@@ -507,7 +507,7 @@ summary.appointmentMatrix = {
     appPrivateRefused: [appPrivateRpc.status, appPrivateTable.status, appPrivateProfileHdr.status],
 };
 
-// 5. Headless Chromium browser check against http://127.0.0.1:18085
+// 5. Headless Chromium browser check against the disposable QA app
 const browser = await chromium.launch({
     executablePath: "/usr/bin/chromium",
     headless: true,
@@ -515,14 +515,20 @@ const browser = await chromium.launch({
 try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
-    const pageErrors = [];
-    const unexpectedConsoleErrors = [];
+    let pageErrors = 0;
+    let unexpectedConsoleErrors = 0;
     const unexpectedErrorResponses = [];
+    let revokedReleaseURL;
+    let deniedReleases = 0;
     let strictErrorsArmed = false;
 
-    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("pageerror", () => { pageErrors++; });
     page.on("response", (res) => {
         if (!strictErrorsArmed) return;
+        if (res.status() === 403 && res.request().method() === "POST" && res.url() === revokedReleaseURL) {
+            deniedReleases++;
+            return;
+        }
         const urlPath = new URL(res.url()).pathname;
         if (res.status() >= 400) {
             unexpectedErrorResponses.push(`${res.status()} ${urlPath}`);
@@ -530,21 +536,59 @@ try {
     });
     page.on("console", (msg) => {
         if (!strictErrorsArmed || msg.type() !== "error") return;
-        unexpectedConsoleErrors.push(msg.text());
+        if (revokedReleaseURL && msg.location().url === revokedReleaseURL && msg.text().includes("status of 403")) return;
+        unexpectedConsoleErrors++;
     });
 
     await page.goto(`${VITE_URL}/sign-in`);
     await page.getByPlaceholder("Email", { exact: true }).fill(instructorEmail);
     await page.getByPlaceholder("Password", { exact: true }).fill(PASSWORD);
-    await Promise.all([
-        page.waitForURL(`${VITE_URL}/`),
+    const [signedIn] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === "/api/auth/sign-in" && r.request().method() === "POST"),
         page.getByRole("button", { name: "Sign in", exact: true }).click(),
     ]);
+    assert.equal(signedIn.status(), 200);
+    await page.waitForURL(`${VITE_URL}/`);
 
     // Navigate to /instructor and /account under strict zero console/page error monitoring.
     strictErrorsArmed = true;
     const classURL = `${VITE_URL}/instructor/my-classes?session=${sessionId}`;
     await page.goto(classURL);
+
+    // A linked session still needs a roster on this device. The deep-link
+    // upload targets this session and may only match the instructor's class.
+    const csv = [
+        "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone",
+        "QA101,Swimmer 1,Saturday,10:00 AM - 10:30 AM,From 2040-01-01 to 2040-03-31,QA Aquatic Centre,AuthRosterFixture One,555-0138",
+        "QA102,Swimmer 2,Saturday,10:00 AM - 10:30 AM,From 2040-01-01 to 2040-03-31,QA Aquatic Centre,AuthRosterFixture Two,555-0139",
+    ].join("\n");
+    const matchPath = `/api/sessions/${sessionId}/enrolments/match`;
+    const rosterRequests = [];
+    let privateDataSent = false;
+    page.on("request", req => {
+        const path = new URL(req.url()).pathname;
+        if (!path.startsWith("/api/")) return;
+        const sent = `${req.url()} ${req.postData() ?? ""}`.toLowerCase();
+        if (/authrosterfixture|\b555-?013[89]\b|private-auth-fixture\.csv/.test(sent)) privateDataSent = true;
+        if (/\/(enrolments|result-rosters?|csv-schedule|csv-lessons|roster-hashes)(?:\/|$)/.test(path)) {
+            rosterRequests.push(path);
+        }
+    });
+    const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        page.getByRole("button", { name: "Upload CSV", exact: true }).click(),
+    ]);
+    const [matched] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === matchPath && r.request().method() === "POST"),
+        chooser.setFiles({ name: "private-auth-fixture.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }),
+    ]);
+    assert.equal(matched.status(), 200);
+    const match = await matched.json();
+    assert.equal(match.classes.length, 1);
+    const classId = psql(`select id from public.classes where session_id = '${sessionId}' and code = 'QA101';`);
+    assert.equal(match.classes[0].class_id, classId);
+    assert.equal(match.classes[0].revision, null);
+    assert.deepEqual(match.classes[0].enrolment_ids, [null]);
     await page.getByText("QA101", { exact: true }).waitFor();
     assert.equal(await page.getByText("QA102", { exact: true }).count(), 0);
     assert.equal(page.url(), classURL);
@@ -554,14 +598,22 @@ try {
     `);
     assert.equal(visibleCodes(), "");
     assert.deepEqual(await readClasses(instructorClient), []);
-    const [afterUnlink] = await Promise.all([
-        page.waitForResponse(r => r.url().endsWith("/api/instructor/sessions")),
+    // Restoring the local roster must now fail for precisely this class.
+    revokedReleaseURL = `${VITE_URL}/api/workspace-keys/${classId}/release`;
+    const [afterUnlink, denied] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === "/api/instructor/sessions" && r.request().method() === "GET"),
+        page.waitForResponse(r => r.url() === revokedReleaseURL && r.request().method() === "POST"),
         page.reload(),
     ]);
+    assert.deepEqual(denied.request().postDataJSON(), { kind: "roster" });
+    assert.equal(denied.status(), 403);
     assert.equal(afterUnlink.status(), 200);
     assert.deepEqual((await afterUnlink.json()).sessions, []);
-    await page.getByRole("link", { name: "Choose a session", exact: true }).waitFor();
+    const chooseSession = page.getByRole("link", { name: "Choose a session", exact: true });
+    await chooseSession.waitFor();
+    assert.equal(await chooseSession.getAttribute("href"), "/");
     assert.equal(await page.getByText("QA101", { exact: true }).count(), 0);
+    revokedReleaseURL = undefined;
 
     await page.goto(`${VITE_URL}/account`);
     await page.getByRole("heading", { name: "Account", exact: true, level: 2 }).waitFor();
@@ -594,26 +646,27 @@ try {
         newLocation,
     );
 
-    assert.deepEqual(pageErrors, [], `unexpected page errors: ${pageErrors.join("; ")}`);
+    assert.equal(privateDataSent, false, "private roster details sent in plaintext");
+    assert.equal(deniedReleases, 1);
+    assert.deepEqual(rosterRequests, [matchPath], "instructor imports must only match existing registrations");
+    assert.equal(pageErrors, 0, "unexpected page errors");
     assert.deepEqual(
         unexpectedErrorResponses,
         [],
         `unexpected error HTTP responses: ${unexpectedErrorResponses.join("; ")}`,
     );
-    assert.deepEqual(
-        unexpectedConsoleErrors,
-        [],
-        `unexpected console errors: ${unexpectedConsoleErrors.join("; ")}`,
-    );
+    assert.equal(unexpectedConsoleErrors, 0, "unexpected console errors");
 
     summary.browserCheck = {
         signedInViaUi: true,
+        instructorMatchOnly: true,
+        unlinkedRosterDenied: true,
         linkedClassRendered: true,
         unlinkRemovedAccess: true,
         preferredLocationPersisted: newLocation,
-        unexpectedConsoleErrors: unexpectedConsoleErrors.length,
+        unexpectedConsoleErrors,
         unexpectedErrorResponses: unexpectedErrorResponses.length,
-        pageErrors: pageErrors.length,
+        pageErrors,
     };
     await context.close();
 } finally {
