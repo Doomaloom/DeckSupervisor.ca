@@ -170,11 +170,17 @@ func (w *world) setup() error {
 	if err != nil {
 		return err
 	}
-	w.root, w.sock = root, root
-	if out, err := w.sh("initdb", "-D", root+"/data", "-U", "postgres", "--auth=trust", "--no-locale", "--encoding=UTF8"); err != nil {
+	// Keep the short /tmp socket path required by the fixture. The larger
+	// database files and logs can live on a different volume via TMPDIR.
+	w.sock = root
+	w.root, err = os.MkdirTemp("", "authz-pg.")
+	if err != nil {
+		return err
+	}
+	if out, err := w.sh("initdb", "-D", w.root+"/data", "-U", "postgres", "--auth=trust", "--no-locale", "--encoding=UTF8"); err != nil {
 		return fmt.Errorf("initdb: %v %s", err, out)
 	}
-	if _, err := w.sh("pg_ctl", "-D", root+"/data", "-l", root+"/pg.log", "-o", "-k "+root+" -p "+pgPort+" -c listen_addresses=''", "-w", "start"); err != nil {
+	if _, err := w.sh("pg_ctl", "-D", w.root+"/data", "-l", w.root+"/pg.log", "-o", "-k "+root+" -p "+pgPort+" -c listen_addresses=''", "-w", "start"); err != nil {
 		return err
 	}
 	if _, err := w.sh("psql", "-X", "-h", root, "-p", pgPort, "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-qAt", "-c", "create database "+dbName); err != nil {
@@ -330,6 +336,9 @@ func (w *world) teardown() {
 	if w.root != "" {
 		_, _ = w.sh("pg_ctl", "-D", w.root+"/data", "-m", "immediate", "-w", "stop")
 		_ = os.RemoveAll(w.root)
+	}
+	if w.sock != "" {
+		_ = os.RemoveAll(w.sock)
 	}
 }
 

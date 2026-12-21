@@ -36,7 +36,7 @@ for command_name in initdb pg_ctl psql sha256sum; do
 done
 
 started=$(date +%s)
-root=$(mktemp -d /tmp/cob-schema-test.XXXXXX)
+root=$(mktemp -d "${TMPDIR:-/tmp}/cob-schema-test.XXXXXX")
 server_up=0
 cleanup() {
   status=$?
