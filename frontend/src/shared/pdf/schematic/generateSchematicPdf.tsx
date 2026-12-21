@@ -1,4 +1,3 @@
-import { rotatePdf } from "../pdfUtils";
 import { renderPdfArtifact } from "../renderPdf";
 import type { SchematicPdfRequest } from "../types";
 import { SchematicDocument } from "./SchematicDocument";
@@ -15,6 +14,7 @@ export async function generateSchematicPdf(request: SchematicPdfRequest) {
         },
     );
     if (request.rotateCounterClockwise90) {
+        const { rotatePdf } = await import("../pdfUtils");
         artifact.blob = await rotatePdf(artifact.blob, 270);
     }
     return artifact;

@@ -30,7 +30,9 @@ async function preparePdf(doc: Blob, { openPdf, raster }: Awaited<ReturnType<typ
 export function usePreview(model: PrintModel) {
     const { loadPreview, previewScope, previewKey, previewMode, canPreview } = model;
     const issue = model.rosterIssue ?? model.schematicIssue ?? model.masterlistPreviewError ?? model.schematicPreviewError;
-    const [result, setResult] = useState<{ scope: object; key: string; pages: Section[]; error?: string }>();
+    const [result, setResult] = useState<{
+        scope: object; key: string; pages: Section[]; pendingSheets?: Section; error?: string;
+    }>();
     const started = useRef<object | null>(null);
     const loader = useRef(loadPreview);
     useLayoutEffect(() => { loader.current = loadPreview; });
@@ -47,7 +49,15 @@ export function usePreview(model: PrintModel) {
                 // Day 1 always contains both PDFs. Overlap PDF.js startup with
                 // generating them, while HTML-only sheets never load PDF.js.
                 const [docs, packReader] = await Promise.all([
-                    loader.current(), previewMode === "day1" ? loadPdfReader(signal) : undefined,
+                    loader.current(html => {
+                        // The instructor thumbnail is ready independently. Keep the
+                        // reader and page count empty until every section is ready.
+                        if (!signal.aborted) setResult({
+                            scope: previewScope, key: previewKey, pages: [],
+                            pendingSheets: { html, count: html.body.children.length },
+                        });
+                    }),
+                    previewMode === "day1" ? loadPdfReader(signal) : undefined,
                 ]);
                 signal.throwIfAborted();
                 const renderer = packReader ?? (docs.some(doc => doc instanceof Blob) ? await loadPdfReader(signal) : null);
@@ -72,7 +82,10 @@ export function usePreview(model: PrintModel) {
     const current = canPreview && !issue && result?.scope === previewScope && result.key === previewKey ? result : undefined;
     const pages = current?.pages ?? [];
     const error = issue ?? current?.error;
-    return { pages, error, total: pages.reduce((sum, part) => sum + part.count, 0) };
+    return {
+        pages, error, total: pages.reduce((sum, part) => sum + part.count, 0),
+        ...(current?.pendingSheets && { pendingSheets: current.pendingSheets }),
+    };
 }
 
 function attendanceSource(doc: Document, index: number) {

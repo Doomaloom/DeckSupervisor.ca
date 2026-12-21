@@ -1213,9 +1213,15 @@ export function usePrintLogic() {
         const matchingCover = coverOrientation === schematicOptions.orientation ? schematic : undefined;
         return [schematic, buildDay1MasterlistBlob(matchingCover)] as const;
     };
-    const buildPack = () => Promise.all([...buildPackPdfs(), buildSheets(true)]);
+    const buildPack = (onSheets?: (doc: Document) => void) => Promise.all([
+        ...buildPackPdfs(),
+        buildSheets(true).then(doc => {
+            onSheets?.(doc);
+            return doc;
+        }),
+    ]);
 
-    const loadPreview = async () => {
+    const loadPreview = async (onSheets?: (doc: Document) => void) => {
         if (!jobCurrent() || !authorizedMasterlist || !authorizedSheets) throw new Error("Print access unavailable.");
         if (rosterIssue) throw new Error(rosterIssue);
         if (schematicIssue) throw new Error(schematicIssue);
@@ -1225,7 +1231,7 @@ export function usePrintLogic() {
             return url && previewBlob.current?.url === url ? [previewBlob.current.blob] : [];
         }
         if (!schematicPreview.columns.length) throw new Error("No schematic available. Check the session layout.");
-        return buildPack();
+        return buildPack(onSheets);
     };
 
     const handlePrintDay1 = async (combined = false) => {

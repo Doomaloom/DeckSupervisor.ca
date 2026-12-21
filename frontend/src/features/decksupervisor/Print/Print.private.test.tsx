@@ -255,12 +255,16 @@ it('shares pending and complete Day 1 previews, then drops them on edits and wor
         });
         await waitFor(() => expect(m.master).toHaveBeenCalledOnce());
         await waitFor(() => expect(pages.createPdfReader).toHaveBeenCalledOnce());
+        await waitFor(() => expect(result.current.preview.pendingSheets?.count).toBeGreaterThan(0));
+        expect(result.current.preview.total).toBe(0);
+        expect(result.current.preview.pages).toEqual([]);
         expect(pages.openPdf).not.toHaveBeenCalled();
         const initialJob = result.current.model.jobScope;
         act(() => result.current.model.setActiveModal('day1'));
         expect(result.current.model.jobScope).not.toBe(initialJob);
         await act(async () => finish(new Blob(['schematic'])));
         await waitFor(() => expect(result.current.preview.pages, result.current.preview.error).toHaveLength(3));
+        expect(result.current.preview.pendingSheets).toBeUndefined();
         const [first] = result.current.preview.pages;
         expect(pages.createPdfReader).toHaveBeenCalledOnce();
         expect(pages.openPdf).toHaveBeenCalledTimes(2);

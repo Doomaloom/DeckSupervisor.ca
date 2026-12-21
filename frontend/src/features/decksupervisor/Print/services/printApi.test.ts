@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
     generateMasterlistPdf: vi.fn(),
 }));
 
-vi.mock("../../../../shared/pdf", () => ({
+vi.mock("../../../../shared/pdf/masterlist/generateMasterlistPdf", () => ({
     generateMasterlistPdf: mocks.generateMasterlistPdf,
 }));
 

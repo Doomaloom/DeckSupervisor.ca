@@ -6,14 +6,14 @@ type MasterlistPayload = Record<string, unknown>;
 export async function fetchSchematicPdf(
     payload: SchematicPdfPayload,
 ): Promise<Blob> {
-    const { generateSchematicPdf } = await import("../../../../shared/pdf");
+    const { generateSchematicPdf } = await import("../../../../shared/pdf/schematic/generateSchematicPdf");
     return (await generateSchematicPdf(payload as SchematicPdfRequest)).blob;
 }
 
 export async function fetchMasterlistPdf(
     body: MasterlistPayload,
 ): Promise<Blob> {
-    const { generateMasterlistPdf } = await import("../../../../shared/pdf");
+    const { generateMasterlistPdf } = await import("../../../../shared/pdf/masterlist/generateMasterlistPdf");
     return (await generateMasterlistPdf(
         body as unknown as MasterlistPdfRequest,
     ))

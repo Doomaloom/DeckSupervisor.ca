@@ -91,6 +91,7 @@ export function Library({ model, preview, openPack, ...status }: PrintProps & {
     // can change the queue, so recheck it on return from there.
     const count = useUpdateCount(model);
     if (model.activeModal) return null;
+    const thumbnail = (index: number) => preview.pages[index] ?? (index === 2 ? preview.pendingSheets : undefined);
     return <>
         <header className="flex flex-wrap items-center justify-between gap-3">
             <div><h2 className="text-2xl font-semibold">Print centre</h2>
@@ -108,7 +109,7 @@ export function Library({ model, preview, openPack, ...status }: PrintProps & {
                     onClick={() => openPack(index)}>
                     {index > 0 && <span aria-hidden className="absolute -left-3 top-1/4 text-secondary/70 sm:-left-5">+</span>}
                     <span aria-hidden className="block aspect-[1.82] w-full max-w-36 overflow-hidden rounded-sm border border-secondary/20 bg-white shadow-sm group-hover:border-primary">
-                        <Paper thumbnail section={preview.pages[index]} />
+                        <Paper thumbnail section={thumbnail(index)} />
                     </span>
                     {label}
                 </button>)}
@@ -124,7 +125,7 @@ export function Library({ model, preview, openPack, ...status }: PrintProps & {
                     className="grid min-w-0 grid-cols-[32%_1fr] overflow-hidden rounded-card border border-secondary/20 bg-accent text-left hover:border-primary sm:grid-cols-1 sm:grid-rows-[auto_1fr]"
                     onClick={() => model.setActiveModal(key)}>
                     <span aria-hidden className="block h-28 overflow-hidden bg-primary/10 px-2 pt-3 sm:h-48 sm:px-5 sm:pt-5">
-                        <span className="mx-auto block max-w-72 bg-white shadow"><Paper thumbnail section={preview.pages[2 - index]} /></span>
+                        <span className="mx-auto block max-w-72 bg-white shadow"><Paper thumbnail section={thumbnail(2 - index)} /></span>
                     </span>
                     <span className="grid content-start gap-1 p-3 sm:p-4">
                         <span className="flex items-center justify-between gap-1 font-semibold sm:text-lg">{sections[2 - index]} <ChevronRightIcon className="size-4 shrink-0 text-primary" /></span>
