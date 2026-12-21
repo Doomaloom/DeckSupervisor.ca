@@ -24,7 +24,7 @@ const root = createRoot(container);
 root.render(
     <React.StrictMode>
         <StoreProvider store={store}>
-            <AuthProvider includeHome={window.location.pathname === "/"}>
+            <AuthProvider initialPage={window.location.pathname === "/" ? "home" : "account"}>
                 <PrivateWorkspaceProvider>
                     <ExportRegistryLifecycle />
                     <DayProvider>

@@ -26,9 +26,10 @@ const library = {
 const fresh = {
     sessions: [], centres: [], assignments: [{ id: "new", session_day: "Monday", location: "Fresh Pool" }],
 };
-const startup = "/api/account?include=home";
+const startup = "/api/account/bootstrap?include=home";
+const fallback = "/api/account?include=home";
 const combined = "/api/sessions/mine?include=instructor";
-const paths = ["/api/auth/session", startup];
+const paths = [startup];
 
 function Shell() {
     const { initialHome } = useAuth();
@@ -44,7 +45,7 @@ function Shell() {
 }
 
 function app(at = "/") {
-    return <StrictMode><AuthProvider includeHome={at === "/"}>
+    return <StrictMode><AuthProvider initialPage={at === "/" ? "home" : "account"}>
         <DayProvider><MemoryRouter initialEntries={[at]}><Shell /></MemoryRouter></DayProvider>
     </AuthProvider></StrictMode>;
 }
@@ -52,7 +53,9 @@ function app(at = "/") {
 function backend(initial: unknown = { ...account, home: library }) {
     const fake = installFakeBackend();
     fake.route("GET /api/auth/session", () => jsonResponse({ session: { user } }));
-    fake.route("GET " + startup, () => jsonResponse(initial));
+    fake.route("GET " + startup, () => jsonResponse({ session: { user }, account: initial }));
+    fake.route("GET " + fallback, () => jsonResponse(initial));
+    fake.route("GET /api/account/bootstrap", () => jsonResponse({ session: { user }, account }));
     fake.route("GET /api/account", () => jsonResponse(account));
     fake.route("GET " + combined, () => jsonResponse(fresh));
     return { ...fake, paths: () => fake.calls.map(request => request.path) };
@@ -70,7 +73,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-it("opens both feeds with just auth and account, then makes one fresh read per focus or new visit", async () => {
+it("opens both feeds in one request, then makes one fresh read per focus or new visit", async () => {
     const fake = backend();
     const { store } = customRender(app());
     await screen.findByText("Home Pool");
@@ -89,12 +92,34 @@ it("opens both feeds with just auth and account, then makes one fresh read per f
     expect(fake.paths()).toEqual([...paths, combined, combined]);
 });
 
+it.each(["missing", "wrong profile", "wrong capabilities"])("rechecks an unusable startup account (%s)", async reason => {
+    const fake = backend();
+    const initial = reason === "missing" ? undefined : {
+        ...account, home: fresh,
+        ...reason === "wrong profile" ? { profile: { ...account.profile, id: "other" } }
+            : { capabilities: { ...account.capabilities, accountId: "other" } },
+    };
+    fake.route("GET " + startup, () => jsonResponse({ session: { user }, account: initial }));
+    customRender(app());
+    await screen.findByText("Home Pool");
+    expect(screen.queryByText("Fresh Pool")).toBeNull();
+    expect(fake.paths()).toEqual([startup, fallback]);
+});
+
+it("uses the two-step check on servers without a bootstrap route", async () => {
+    const fake = backend();
+    fake.route("GET " + startup, () => textResponse("Not found", 404));
+    customRender(app());
+    await screen.findByText("Home Pool");
+    expect(fake.paths()).toEqual([startup, "/api/auth/session", fallback]);
+});
+
 it("keeps deep links and later auth checks account-only", async () => {
     const fake = backend();
     customRender(app("/elsewhere"));
-    await waitFor(() => expect(fake.paths()).toEqual(["/api/auth/session", "/api/account"]));
+    await waitFor(() => expect(fake.paths()).toEqual(["/api/account/bootstrap"]));
     await act(async () => { await refreshSession(); });
-    expect(fake.paths()).toEqual(["/api/auth/session", "/api/account", "/api/auth/session", "/api/account"]);
+    expect(fake.paths()).toEqual(["/api/account/bootstrap", "/api/auth/session", "/api/account"]);
 });
 
 it("does not include instructor data on refresh for a supervisor-only account", async () => {
@@ -113,7 +138,10 @@ it.each(["absent", "expired", "written", "navigated"])("rejects stale or missing
         ? { ...library, assignments: [{ ...library.assignments[1], windowEnd: new Date(0).toISOString() }] }
         : library;
     const fake = backend();
-    fake.route("GET " + startup, async () => { await pending.promise; return jsonResponse({ ...account, home }); });
+    fake.route("GET " + startup, async () => {
+        await pending.promise;
+        return jsonResponse({ session: { user }, account: { ...account, home } });
+    });
     customRender(app());
     await waitFor(() => expect(fake.paths()).toEqual(paths));
     if (reason === "written") notifySessionDataWritten("session");
@@ -131,12 +159,13 @@ it("discards delayed Home data when the account changes during sign-in", async (
     const pending = gate<void>();
     const other = { ...user, id: "two" };
     const fake = backend();
-    fake.route("GET " + startup, async () => {
+    fake.route("GET " + startup, () => jsonResponse({ session: { user } }));
+    fake.route("GET " + fallback, async () => {
         await pending.promise;
         return jsonResponse({ ...account, home: library });
     });
     customRender(app());
-    await waitFor(() => expect(fake.paths()).toEqual(paths));
+    await waitFor(() => expect(fake.paths()).toEqual([...paths, fallback]));
     workspace.accountId = other.id;
     fake.route("GET /api/auth/session", () => jsonResponse({ session: { user: other } }));
     fake.route("GET /api/account", () => jsonResponse({
@@ -148,7 +177,7 @@ it("discards delayed Home data when the account changes during sign-in", async (
     await act(async () => pending.release());
     expect(screen.queryByText("Home Pool")).toBeNull();
     expect(screen.getByText("Fresh Pool")).toBeVisible();
-    expect(fake.paths()).toEqual([...paths, "/api/auth/session", "/api/account", combined]);
+    expect(fake.paths()).toEqual([...paths, fallback, "/api/auth/session", "/api/account", combined]);
 });
 
 it("rechecks both feeds once at the first live coverage boundary", async () => {

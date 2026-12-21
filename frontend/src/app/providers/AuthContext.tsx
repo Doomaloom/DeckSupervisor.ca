@@ -16,7 +16,7 @@ import {
     signOut as signOutFromBackend,
     signUpWithPassword,
 } from "../../lib/auth/authClient";
-import { type AccountCapabilities, type SwimmingSessionLibrary, updateProfile as updateProfileRequest } from "../../lib/serverApi";
+import { type AccountCapabilities, type AccountDataResponse, type SwimmingSessionLibrary, updateProfile as updateProfileRequest } from "../../lib/serverApi";
 import { onSessionDataWritten } from "../../lib/sessionDataEvents";
 import { readAccountData } from "../../state/api/accounts/account";
 import {
@@ -63,7 +63,8 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-export function AuthProvider({ children, includeHome = false }: { children: React.ReactNode; includeHome?: boolean }) {
+export function AuthProvider({ children, initialPage }: { children: React.ReactNode; initialPage?: "account" | "home" }) {
+    const includeHome = initialPage === "home";
     const [session, setSession] = useState<BrowserSession | null>(null);
     const [user, setUser] = useState<AuthUser | null>(null);
     const [account, setAccount] = useState<{ profile: Profile; capabilities?: AccountCapabilities } | null>(null);
@@ -112,6 +113,7 @@ export function AuthProvider({ children, includeHome = false }: { children: Reac
     const loadProfile = useCallback(async (
         activeUser: AuthUser | null,
         options?: { fresh?: boolean; includeHome?: boolean },
+        initialAccount?: AccountDataResponse,
     ) => {
         const generation = ++profileGeneration.current;
         initialCheck.current = null;
@@ -124,7 +126,7 @@ export function AuthProvider({ children, includeHome = false }: { children: Reac
         }
         setProfileStatus("loading");
         try {
-            const read = readAccountData(activeUser.id, options);
+            const read = initialAccount ? Promise.resolve(initialAccount) : readAccountData(activeUser.id, options);
             if (!options?.fresh) {
                 const id = activeUser.id;
                 const matches = read.then(data =>
@@ -155,7 +157,7 @@ export function AuthProvider({ children, includeHome = false }: { children: Reac
     useEffect(() => {
         let mounted = true;
         let first = true;
-        const applySession = async (nextSession: BrowserSession | null) => {
+        const applySession = async (nextSession: BrowserSession | null, initialAccount?: AccountDataResponse) => {
             if (!mounted) {
                 return;
             }
@@ -166,14 +168,14 @@ export function AuthProvider({ children, includeHome = false }: { children: Reac
             const landing = first && homeVisit.current && window.location.pathname === "/" &&
                 homeVisit.current === (window.history.state?.key ?? "default");
             first = false;
-            await loadProfile(nextUser, landing ? { includeHome: true } : undefined);
+            await loadProfile(nextUser, landing ? { includeHome: true } : undefined, initialAccount);
             if (mounted) {
                 setLoading(false);
             }
         };
 
         let notified = false;
-        void bootstrapAuthSession()
+        void bootstrapAuthSession(initialPage)
             .then(next => { if (!notified) return applySession(next); })
             .catch((error) => {
                 console.error("Failed to bootstrap auth session", error);
@@ -186,9 +188,9 @@ export function AuthProvider({ children, includeHome = false }: { children: Reac
                     setLoading(false);
                 }
             });
-        const unsubscribe = onAuthSessionChanged((nextSession) => {
+        const unsubscribe = onAuthSessionChanged((nextSession, initialAccount) => {
             notified = true;
-            void applySession(nextSession);
+            void applySession(nextSession, initialAccount);
         });
 
         return () => {
@@ -196,7 +198,7 @@ export function AuthProvider({ children, includeHome = false }: { children: Reac
             profileGeneration.current += 1;
             unsubscribe();
         };
-    }, [loadProfile]);
+    }, [loadProfile, initialPage]);
 
     const signIn = useCallback(async (email: string, password: string) => {
         const nextSession = await signInWithPassword(email, password);

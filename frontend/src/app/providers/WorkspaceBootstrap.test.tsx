@@ -27,13 +27,14 @@ function mount(options: { storage?: Promise<void>; online?: boolean; load?: () =
     const requests: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
         requests.push(url);
+        if (url === "/api/account/bootstrap?include=home") return Response.json({ session: { user } });
         if (url === "/api/auth/session") return Response.json({ session: { user } });
         if (url === "/api/account?include=home" || url === "/api/account") return read();
         throw new Error("Unexpected request " + url);
     });
     const view = renderHook(() => ({ auth: useAuth(), local: usePrivateWorkspace() }), {
         wrapper: ({ children }: { children: ReactNode }) =>
-            <StrictMode><AuthProvider includeHome><PrivateWorkspaceProvider env={env}>{children}</PrivateWorkspaceProvider></AuthProvider></StrictMode>,
+            <StrictMode><AuthProvider initialPage="home"><PrivateWorkspaceProvider env={env}>{children}</PrivateWorkspaceProvider></AuthProvider></StrictMode>,
     });
     return { ...view, page, read, requests };
 }
@@ -51,7 +52,7 @@ it("verifies the initial account once even with slow local storage and checks ag
     act(() => result.current.local.lockNow());
     await act(async () => { await result.current.local.unlock(); });
     expect(read).toHaveBeenCalledTimes(2);
-    expect(requests).toEqual(["/api/auth/session", "/api/account?include=home", "/api/account"]);
+    expect(requests).toEqual(["/api/account/bootstrap?include=home", "/api/account?include=home", "/api/account"]);
 });
 
 it("keeps a mismatched profile locked and does not reuse that result on retry", async () => {

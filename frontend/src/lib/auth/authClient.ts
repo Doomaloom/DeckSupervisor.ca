@@ -1,3 +1,5 @@
+import type { AccountDataResponse } from "../serverApi";
+
 export type AuthUser = {
     id: string;
     email: string;
@@ -12,26 +14,26 @@ export type BrowserSession = {
 
 type AuthResponse = {
     session?: BrowserSession | null;
+    account?: AccountDataResponse;
     user?: AuthUser | null;
     message?: string;
 };
 
-type AuthListener = (session: BrowserSession | null) => void;
+type AuthListener = (session: BrowserSession | null, account?: AccountDataResponse) => void;
 
 let currentSession: BrowserSession | null = null;
 let refreshInFlight: Promise<BrowserSession | null> | null = null;
 const listeners = new Set<AuthListener>();
 
-function notify() {
+function notify(account?: AccountDataResponse) {
     for (const listener of listeners) {
-        listener(currentSession);
+        if (account) listener(currentSession, account);
+        else listener(currentSession);
     }
 }
 
-// The server can only store refreshed sign-in cookies on the session check
-// (/api/auth/session); other API calls refresh on the server and discard the
-// result. So a tab left open asks for that check just after the access token
-// expires, which stores the new cookies.
+// The foreground account bootstrap and the background session check both
+// store rotated cookies. A tab left open uses only the background check.
 const REFRESH_AFTER_EXPIRY_MS = 5_000;
 // Never check more often than this, so a clock that runs ahead of the server
 // or a server that is down cannot turn the check into a tight loop.
@@ -56,10 +58,11 @@ function scheduleRefresh(session: BrowserSession | null) {
     }, delay);
 }
 
-function setSession(session: BrowserSession | null) {
+function setSession(session: BrowserSession | null, account?: AccountDataResponse) {
     currentSession = session;
     scheduleRefresh(session);
-    notify();
+    // Hand off the snapshot once. Keep it out of the retained browser session.
+    notify(account);
 }
 
 class AuthError extends Error {
@@ -152,13 +155,30 @@ async function writeSession(path: string, init: RequestInit) {
     }
 }
 
-async function refreshFromCookie(background: boolean): Promise<BrowserSession | null> {
+type InitialPage = "account" | "home";
+
+async function refreshFromCookie(background: boolean, page?: InitialPage): Promise<BrowserSession | null> {
     const version = remoteSignOutVersion;
     try {
-        const data = await writeSession("/api/auth/session", { method: "GET" });
+        let data: AuthResponse | undefined;
+        if (page) {
+            const path = page === "home" ? "/api/account/bootstrap?include=home" : "/api/account/bootstrap";
+            try {
+                data = await writeSession(path, { method: "GET" });
+            } catch (error) {
+                // A legacy server has no bootstrap route. Never retry a refused
+                // or expired session, or start another check after sign-out.
+                if (!(error instanceof AuthError) || ![404, 405, 501].includes(error.status)) throw error;
+                if (logout || version !== remoteSignOutVersion) return null;
+            }
+        }
+        data ??= await writeSession("/api/auth/session", { method: "GET" });
         if (logout || version !== remoteSignOutVersion) return null;
         const next = data.session ?? null;
-        setSession(next);
+        const id = next?.user.id;
+        const account = id && data.account?.profile?.id === id && data.account.capabilities?.accountId === id
+            ? data.account : undefined;
+        setSession(next, account);
         return next;
     } catch (error) {
         if (logout || version !== remoteSignOutVersion) return null;
@@ -184,14 +204,18 @@ export function onAuthSessionChanged(listener: AuthListener) {
     return () => listeners.delete(listener);
 }
 
-export async function bootstrapAuthSession() {
-    return refreshSession();
+export function bootstrapAuthSession(page?: InitialPage) {
+    return checkSession(false, page);
 }
 
-export async function refreshSession(background = false): Promise<BrowserSession | null> {
+export function refreshSession(background = false) {
+    return checkSession(background);
+}
+
+async function checkSession(background: boolean, page?: InitialPage): Promise<BrowserSession | null> {
     if (logout) return null;
     if (!refreshInFlight) {
-        refreshInFlight = refreshFromCookie(background).finally(() => {
+        refreshInFlight = refreshFromCookie(background, page).finally(() => {
             refreshInFlight = null;
         });
     }

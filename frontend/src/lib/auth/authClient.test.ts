@@ -30,6 +30,25 @@ describe("authClient background refresh", () => {
         vi.unstubAllGlobals();
     });
 
+    it.each([401, 503])("does not retry a refused or unavailable account bootstrap (%i)", async status => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response("Unavailable", { status }));
+        vi.stubGlobal("fetch", fetchMock);
+        const start = bootstrapAuthSession("home");
+        if (status === 401) await expect(start).resolves.toBeNull();
+        else await expect(start).rejects.toMatchObject({ status: 503 });
+        expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/account/bootstrap?include=home", expect.any(Object));
+        expect(getCurrentSession()).toBeNull();
+    });
+
+    it("does not request the legacy route if another tab signed out during bootstrap", async () => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response("Not found", { status: 404 }));
+        vi.stubGlobal("fetch", fetchMock);
+        const start = bootstrapAuthSession("account");
+        handleRemoteSignOut();
+        await expect(start).resolves.toBeNull();
+        expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
     it.each(["timer", "explicit", "bootstrap"])("orders logout after a deferred %s check", async mode => {
         let resolve!: (response: Response) => void;
         const pending = new Promise<Response>(done => { resolve = done; });

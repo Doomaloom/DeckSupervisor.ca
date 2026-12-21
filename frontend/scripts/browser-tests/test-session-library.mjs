@@ -138,21 +138,23 @@ async function fixture(req, res) {
   if (latency) await new Promise(resolve => setTimeout(resolve, latency));
   const json = (value) =>
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(value));
-  if (u === "/api/auth/session")
-    return json({
+  const identity = {
+    user,
+    session: {
       user,
-      session: {
-        user,
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-        token_type: "bearer",
-        expires_in: 3600,
-      },
-    });
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      token_type: "bearer",
+      expires_in: 3600,
+    },
+  };
+  if (u === "/api/auth/session") return json(identity);
   const library = { sessions: rows, centres: rows.map((r) => ({ id: r.centre_id, name: r.centre_name })) };
-  if (u === "/api/account") return json({
+  const account = {
     profile, capabilities, invites: [], memberships: [],
     ...(searchParams.get("include") === "home" ? { home: { ...library, assignments: sessions } } : {}),
-  });
+  };
+  if (u === "/api/account/bootstrap") return json({ ...identity, account });
+  if (u === "/api/account") return json(account);
   if (u === "/api/sessions/mine")
     return json(searchParams.get("include") === "instructor" ? { ...library, assignments: sessions } : library);
   if (u === "/api/instructor/sessions")
@@ -274,7 +276,7 @@ try {
   await page.goto(base);
   await page.getByText("Lakeside Pool", { exact: true }).waitFor();
   await page.getByText("Cedar Pool", { exact: true }).waitFor();
-  assert.deepEqual(requests, ["/api/auth/session", "/api/account"], "One account request includes both session lists");
+  assert.deepEqual(http, ["GET /api/account/bootstrap?include=home"], "One request includes the browser session, account and both session lists");
   if (latency) console.log("Cold navigation to Home (ms)", Math.round(performance.now() - startup));
   assert.equal(await lockControls.count(), 0);
   const theme = page.locator("aside").getByRole("button", { name: "Night swim", exact: true });
@@ -312,7 +314,7 @@ try {
   await loadSession.click();
   await link("Open print centre").waitFor();
   assert.equal(await page.locator("input[type=password]").count(), 0);
-  assert.equal(requests.filter(path => path === "/api/account").length, 1, "Share the initial account verification");
+  assert.deepEqual(requests.filter(path => path.startsWith("/api/account")), ["/api/account/bootstrap"], "Share the initial account verification");
   assert.equal(setupReads, 1, "A completed session should need one setup read");
   assert.equal(requests.slice(beforeLoad).includes("/api/sessions/mine"), false, "CSV opens setup without a session list");
   if (latency) console.log("Load existing CSV to overview (ms)", Math.round(performance.now() - loadStart));
@@ -482,7 +484,7 @@ try {
   const beforeReload = requests.length;
   await page.reload();
   await page.getByText(/No saved lesson plan/).first().waitFor();
-  assert.equal(requests.slice(beforeReload).filter(path => path === "/api/account").length, 1, "One verification on reload");
+  assert.deepEqual(http.slice(beforeReload).filter(path => /\/api\/(account|auth)/.test(path)), ["GET /api/account/bootstrap"], "Deep link needs one verification without Home");
   assert.deepEqual(requests.slice(beforeReload).filter(path => path.startsWith("/api/workspace-keys")), ["/api/workspace-keys/rosters"]);
   assert.equal(rosterKeyBatches[1]?.session_id, undefined);
   assert.deepEqual(rosterKeyBatches[1]?.work_ids.slice().sort(), [session.id, ...assigned.map(row => row.id)].sort());
