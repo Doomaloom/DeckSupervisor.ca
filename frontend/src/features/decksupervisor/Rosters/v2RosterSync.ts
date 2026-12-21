@@ -6,7 +6,6 @@ export type { HandoffClassSnapshot, V2StoredRosterPayload } from '../../../share
 import {
     enrolmentsApi,
     resultRosterApi,
-    printUpdatesV2Api,
     type PrintBaselineClassV2,
     sanitizePrintClassDetails,
 } from "../../../lib/serverApi";
@@ -22,7 +21,6 @@ import {
 import type { ClassRoster, Student } from "../../../types/app";
 import type { EnrolmentReviewBannerItem, V2RosterStudent } from "./types";
 
-const MAX_ENROLMENT_BATCH = 200;
 const MAX_CONCURRENT_CLASSES = 4;
 
 // Keep CSV order and drain outstanding requests before reporting a failed import.
@@ -87,11 +85,11 @@ export async function commitCsvImport(
     let step = shared ? "scheduling lessons" : "checking access to assigned classes";
     const marker = beginRosterImport(sessionId);
     try {
-        const serverClasses = await prepared.apply();
+        const { classes: serverClasses, revision: sessionRevision } = await prepared.apply();
         prepared.check();
         if (shared) step = "registering swimmers";
         const saved = await registerRostersInWorkspace({
-            sessionId, rosters, serverClasses, instructorOnly: !shared, requireConfirmed: true,
+            sessionId, sessionRevision, rosters, serverClasses, instructorOnly: !shared,
             // The file picker may have been rendered before unlock. putRoster
             // checks the live workspace and our operation token guards relocks.
             workspace: { putRoster: workspace.putRoster, isLocked: false },
@@ -119,10 +117,9 @@ export async function registerRostersInWorkspace(params: {
     rosters: ClassRoster[];
     serverClasses: V2ServerClassMeta[];
     workspace: Pick<PrivateWorkspaceContextValue, "putRoster" | "isLocked">;
-    syncPrintHashes?: boolean;
+    sessionRevision: number;
     instructorOnly?: boolean;
     onStep?: (step: string) => void;
-    requireConfirmed?: boolean;
     shouldContinue?: () => boolean;
 }): Promise<{
     students: V2RosterStudent[];
@@ -135,7 +132,6 @@ export async function registerRostersInWorkspace(params: {
         serverClasses,
         workspace,
         instructorOnly = false,
-        syncPrintHashes = !instructorOnly,
         shouldContinue = () => true,
     } = params;
 
@@ -148,75 +144,57 @@ export async function registerRostersInWorkspace(params: {
         if (norm) classByCode.set(norm, cls);
     }
 
-    if (instructorOnly && (syncPrintHashes || rosters.some(r => !classByCode.has(normalizeEventId(r.code))))) {
-        throw new Error("Check the classes assigned to you before importing.");
-    }
     const loadedClassIds = new Set<string>();
-    const rows = await mapClasses(rosters, assertCurrent, async (roster, check) => {
-        const students: V2RosterStudent[] = [];
-        const reviewItems: EnrolmentReviewBannerItem[] = [];
-        let baseline: PrintBaselineClassV2 | undefined;
-        let registration: { classId: string; revision: number; enrolmentIds: string[] } | undefined;
-        const normCode = normalizeEventId(roster.code);
-        const serverClass = classByCode.get(normCode);
-        if (serverClass) loadedClassIds.add(serverClass.id);
-        const resultRoster = serverClass && !instructorOnly ? await resultRosterApi.get(serverClass.id) : null;
-        const keyedStudents = await Promise.all(
-            roster.students.map(async (student, index) => {
-                const matchKey = await deriveStudentMatchKey({
-                    name: student.name,
-                    phone: student.phone,
-                });
-                return { student, index, matchKey };
-            }),
-        );
-
-        const enrolmentByKey = new Map<string, string>();
-        const duplicateCounts = new Map<string, number>();
-        for (const item of keyedStudents) {
-            duplicateCounts.set(
-                item.matchKey,
-                (duplicateCounts.get(item.matchKey) ?? 0) + 1,
-            );
+    const inputs = await mapClasses(rosters, assertCurrent, async roster => {
+        const cls = classByCode.get(normalizeEventId(roster.code));
+        if (!cls || loadedClassIds.has(cls.id)) throw new Error("Check the classes assigned to you before importing.");
+        loadedClassIds.add(cls.id);
+        const [keys, hash] = await Promise.all([
+            Promise.all(roster.students.map(student => deriveStudentMatchKey({ name: student.name, phone: student.phone }))),
+            instructorOnly ? undefined : computeClassRosterHash(roster.students),
+        ]);
+        const counts = new Map<string, number>();
+        for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+        if (!instructorOnly && keys.some((key, index) => !roster.students[index].waitlist && counts.get(key)! > 1)) {
+            throw new Error("Some booked swimmers need identity review before their results roster can be updated.");
         }
+        return { roster, cls, keys, counts, hash };
+    });
 
-        if (serverClass && keyedStudents.length > 0) {
-            const keys = keyedStudents.map((item) => item.matchKey);
-            for (let i = 0; i < keys.length; i += MAX_ENROLMENT_BATCH) {
-                const chunk = keys.slice(i, i + MAX_ENROLMENT_BATCH);
-                check();
-                const registered = instructorOnly
-                    ? await enrolmentsApi.match(serverClass.id, chunk)
-                    : await enrolmentsApi.register(serverClass.id, chunk);
-                for (const row of registered.enrolments ?? []) {
-                    if (row.enrolment_id) {
-                        enrolmentByKey.set(row.match_key, row.enrolment_id);
-                    }
+    assertCurrent();
+    const resolved = await enrolmentsApi.resolveBatch(sessionId,
+        inputs.map(({ cls, keys }) => ({ class_id: cls.id, match_keys: keys })), instructorOnly);
+    assertCurrent();
+    const byClass = new Map(resolved.classes.map(row => [row.class_id, row]));
+    if (byClass.size !== inputs.length || resolved.classes.length !== inputs.length) throw new Error("Incomplete registration response.");
+
+    const confirmed: { class_id: string; expected_revision: number; enrolment_ids: string[] }[] = [];
+    const baselines: PrintBaselineClassV2[] = [];
+    const rows = inputs.map(({ roster, cls, keys, counts, hash }) => {
+        const row = byClass.get(cls.id);
+        if (!row || !Array.isArray(row.enrolment_ids) || row.enrolment_ids.length !== keys.length) {
+            throw new Error("Incomplete registration response.");
+        }
+        const review = new Map<string, EnrolmentReviewBannerItem>();
+        const booked: string[] = [];
+        const students: V2RosterStudent[] = roster.students.map((student, index) => {
+            const matchKey = keys[index];
+            const duplicate = counts.get(matchKey)! > 1;
+            const enrolmentId = duplicate ? undefined : row.enrolment_ids[index] ?? undefined;
+            if (!enrolmentId) {
+                if (!instructorOnly && !student.waitlist) {
+                    throw new Error("Some booked swimmers need identity review before their results roster can be updated.");
                 }
-                const seenReviewKeys = new Set<string>();
-                for (const rev of registered.review ?? []) {
-                    if (seenReviewKeys.has(rev.match_key)) {
-                        continue;
-                    }
-                    seenReviewKeys.add(rev.match_key);
-                    const candidateNames = keyedStudents
-                        .filter((item) => item.matchKey === rev.match_key)
-                        .map((item) => item.student.name);
-                    reviewItems.push({
-                        classId: serverClass.id,
-                        code: roster.code,
-                        matchKey: rev.match_key,
-                        reason: rev.reason || "duplicate_key",
-                        candidateNames,
-                    });
-                }
+                const item = review.get(matchKey) ?? {
+                    classId: cls.id, code: roster.code, matchKey,
+                    reason: duplicate ? "duplicate_key" : "unmatched", candidateNames: [] as string[],
+                };
+                item.candidateNames.push(student.name);
+                review.set(matchKey, item);
+            } else if (!student.waitlist) {
+                booked.push(enrolmentId);
             }
-        }
-
-        for (const { student, index, matchKey } of keyedStudents) {
-            const isDup = (duplicateCounts.get(matchKey) ?? 0) > 1;
-            const enrolmentId = isDup ? undefined : enrolmentByKey.get(matchKey);
-            students.push({
+            return {
                 id: enrolmentId ?? `${roster.code}-${index}-${matchKey.slice(0, 12)}`,
                 service_name: roster.serviceName,
                 code: roster.code,
@@ -231,56 +209,36 @@ export async function registerRostersInWorkspace(params: {
                 level: student.level || roster.serviceName,
                 registered_level: student.level || roster.serviceName,
                 waitlist: Boolean(student.waitlist),
-                class_id: serverClass?.id,
+                class_id: cls.id,
                 enrolment_id: enrolmentId,
                 match_key: matchKey,
+            };
+        });
+        if (!instructorOnly) {
+            if (row.revision === null || !Number.isInteger(row.revision) || row.revision < 0 || !hash ||
+                new Set(booked).size !== booked.length) throw new Error("Invalid class registration.");
+            confirmed.push({ class_id: cls.id, expected_revision: row.revision, enrolment_ids: booked });
+            baselines.push({
+                class_id: cls.id, hash_version: 1, roster_hash: hash,
+                class_details: sanitizePrintClassDetails({
+                    code: cls.code, level: cls.level,
+                    start_time: normalizeTimeHHMM(cls.start_time),
+                    end_time: normalizeTimeHHMM(cls.end_time),
+                    registered: booked.length, waitlist: students.length - booked.length,
+                }),
             });
         }
-
-        if (serverClass && resultRoster) {
-            const booked = keyedStudents.filter(item => !item.student.waitlist);
-            const ids = booked.map(item => (duplicateCounts.get(item.matchKey) ?? 0) === 1 ? enrolmentByKey.get(item.matchKey) : undefined);
-            if (ids.every((id): id is string => !!id)) {
-                registration = { classId: serverClass.id, revision: resultRoster.revision, enrolmentIds: ids };
-            }
-        }
-        if (serverClass && syncPrintHashes) {
-            const rosterHash = await computeClassRosterHash(roster.students);
-            const registeredCount = roster.students.filter((s) => !s.waitlist).length;
-            const waitlistCount = roster.students.filter((s) => Boolean(s.waitlist)).length;
-            baseline = {
-                class_id: serverClass.id,
-                hash_version: 1,
-                roster_hash: rosterHash,
-                class_details: sanitizePrintClassDetails({
-                    code: serverClass.code,
-                    level: serverClass.level,
-                    start_time: normalizeTimeHHMM(serverClass.start_time),
-                    end_time: normalizeTimeHHMM(serverClass.end_time),
-                    registered: registeredCount,
-                    waitlist: waitlistCount,
-                }),
-            };
-        }
-        return { students, reviewItems, registration, baseline };
+        return { id: cls.id, students, reviewItems: [...review.values()] };
     });
 
-    assertCurrent();
-    const confirmed = rows.flatMap(row => row.registration ?? []);
-    if (params.requireConfirmed && !instructorOnly && confirmed.length !== rosters.length) {
-        throw new Error("Some booked swimmers need identity review before their results roster can be updated.");
-    }
-    if (confirmed.length) params.onStep?.("saving class registrations");
-    await mapClasses(confirmed, assertCurrent, roster =>
-        resultRosterApi.replace(roster.classId, roster.revision, roster.enrolmentIds));
-    const baselineClasses = rows.flatMap(row => row.baseline ?? []);
-    assertCurrent();
     let printRevisions: Record<string, string> | undefined;
-    if (syncPrintHashes && baselineClasses.length > 0) {
+    if (!instructorOnly) {
         const emptyHash = await computeEmptyRosterHash();
         assertCurrent();
-        params.onStep?.("saving print updates");
-        printRevisions = (await printUpdatesV2Api.syncHashes(sessionId, baselineClasses, emptyHash))?.revisions;
+        params.onStep?.("saving class registrations and print updates");
+        const saved = await resultRosterApi.saveBatch(sessionId, params.sessionRevision, confirmed, baselines, emptyHash);
+        if (!saved.revisions) throw new Error("Missing print revisions.");
+        printRevisions = saved.revisions;
     }
 
     assertCurrent();
@@ -289,17 +247,13 @@ export async function registerRostersInWorkspace(params: {
     let handle: RecordHandle | null = null;
     params.onStep?.("saving the private workspace");
     if (instructorOnly) {
-        for (const roster of rosters) {
-            assertCurrent();
-            const id = classByCode.get(normalizeEventId(roster.code))!.id;
+        const handles = await mapClasses(rows, assertCurrent, async ({ id, students, reviewItems }) => {
             registerWorkspaceClass(sessionId, id);
-            handle = await workspace.putRoster(id, {
-                sessionId,
-                updatedAt: Date.now(),
-                students: students.filter(student => student.class_id === id),
-                reviewItems: reviewItems.filter(review => review.classId === id),
+            return workspace.putRoster(id, {
+                sessionId, updatedAt: Date.now(), students, reviewItems,
             } satisfies V2StoredRosterPayload);
-        }
+        });
+        handle = handles[handles.length - 1] ?? null;
     } else if (!workspace.isLocked) {
         handle = await workspace.putRoster(sessionId, {
             sessionId,

@@ -110,7 +110,7 @@ async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>
     // Retry even if an earlier attempt already wrote the unchanged classes.
     await sessionsApi.csvLessons(session.id, saved.revision);
     check();
-    return [...result.values()];
+    return { classes: [...result.values()], revision: saved.revision };
 }
 
 type Selection = {
@@ -185,5 +185,5 @@ export async function prepareSessionImport(
     });
     if (!own.length) throw new Error("No classes in this file match your current assignments or coverage.");
     validateRosterReplacement(own);
-    return { sessionId, supervisor, shared, check, rosters: own, apply: async () => allowed };
+    return { sessionId, supervisor, shared, check, rosters: own, apply: async () => ({ classes: allowed, revision: session.revision }) };
 }

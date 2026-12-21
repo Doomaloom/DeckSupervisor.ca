@@ -4,7 +4,8 @@ import { registerRostersInWorkspace } from "../Rosters/v2RosterSync";
 
 vi.mock("../../../lib/serverApi", async original => ({
     ...await original<typeof import("../../../lib/serverApi")>(),
-    resultRosterApi: { get: async () => ({ revision: 1 }), replace: vi.fn() },
+    enrolmentsApi: { resolveBatch: async () => ({ classes: [{ class_id: "a", revision: 1, enrolment_ids: [] }] }) },
+    resultRosterApi: { saveBatch: async () => ({ revisions: {} }) },
 }));
 
 it("records only imported classes, even if their rosters are empty", async () => {
@@ -15,7 +16,7 @@ it("records only imported classes, even if their rosters are empty", async () =>
             instructor: "Pat", schedule: "", location: "", students: [] }],
         serverClasses: [{ code: "101", id: "a" }, { code: "102", id: "b" }],
         workspace: { putRoster, isLocked: false },
-        syncPrintHashes: false,
+        sessionRevision: 1,
     });
     expect(putRoster).toHaveBeenCalledWith("session", expect.objectContaining({ loadedClassIds: ["a"] }));
 });

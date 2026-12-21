@@ -100,8 +100,8 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
             mine: vi.fn(), csvLessons: vi.fn().mockResolvedValue({ ok: true }),
             current: vi.fn().mockResolvedValue({ session: {}, classes: [], instructors: [] }),
         },
-        enrolmentsApi: { register: vi.fn() },
-        resultRosterApi: { get: vi.fn().mockResolvedValue({revision: 0, enrolmentIds: []}), replace: vi.fn().mockResolvedValue({revision: 1}) },
+        enrolmentsApi: { resolveBatch: vi.fn() },
+        resultRosterApi: { saveBatch: vi.fn().mockResolvedValue({ revisions: {} }) },
         printUpdatesV2Api: { list: vi.fn(), syncHashes: vi.fn(), resolve: vi.fn() },
         rosterEditsV2Api: {
             list: vi.fn(),
@@ -204,21 +204,17 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
     });
 
     it("registers match keys without sending names, surfaces duplicate_key review items, and syncs allow-listed print hashes", async () => {
-        vi.mocked(enrolmentsApi.register).mockImplementation(async (_classId, keys) => ({
-            enrolments: [{ match_key: keys[0], enrolment_id: ENR_1 }],
-            review: [
-                { match_key: keys[1], reason: "duplicate_key" },
-                { match_key: keys[2], reason: "duplicate_key" },
-            ],
-        }));
+        vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
+            classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: [ENR_1, null, null] }],
+        });
 
         const { result } = renderHook(() => usePrivateWorkspace(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.isLocked).toBe(false));
 
-        vi.mocked(printUpdatesV2Api.syncHashes).mockResolvedValueOnce({ revisions: { [CLASS_ID]: "revision-1" } });
+        vi.mocked(resultRosterApi.saveBatch).mockResolvedValueOnce({ revisions: { [CLASS_ID]: "revision-1" } });
         const res = await act(async () =>
             registerRostersInWorkspace({
-                sessionId: SESSION_ID,
+                sessionId: SESSION_ID, sessionRevision: 1,
                 rosters: [
                     {
                         code: "101",
@@ -230,8 +226,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
                         instructor: "",
                         students: [
                             { name: "Alice Secret", phone: "555-0100", instructor: "", level: "Swimmer 1" },
-                            { name: "Twin Secret", phone: "555-0101", instructor: "", level: "Swimmer 1" },
-                            { name: "Twin Secret", phone: "555-0101", instructor: "", level: "Swimmer 1" },
+                            { name: "Twin Secret", waitlist: true, phone: "555-0101", instructor: "", level: "Swimmer 1" },
+                            { name: "Twin Secret", waitlist: true, phone: "555-0101", instructor: "", level: "Swimmer 1" },
                         ],
                     },
                 ],
@@ -241,13 +237,13 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         );
 
         expect(await result.current.loadRoster(res.handle!)).toMatchObject({ printRevisions: { [CLASS_ID]: "revision-1" } });
-        const sentKeys = vi.mocked(enrolmentsApi.register).mock.calls[0][1];
+        const sentKeys = vi.mocked(enrolmentsApi.resolveBatch).mock.calls[0][1][0].match_keys;
         expect(sentKeys.every((k) => /^[0-9a-f]{64}$/.test(k))).toBe(true);
         expect(JSON.stringify(sentKeys)).not.toContain("Alice");
         expect(JSON.stringify(sentKeys)).not.toContain("Twin");
         expect(res.students[0].enrolment_id).toBe(ENR_1);
         expect(res.reviewItems).toHaveLength(1);
-        expect(resultRosterApi.replace).not.toHaveBeenCalled();
+        expect(vi.mocked(resultRosterApi.saveBatch).mock.calls[0][2][0].enrolment_ids).toEqual([ENR_1]);
         expect(res.reviewItems[0]).toMatchObject({
             code: "101",
             reason: "duplicate_key",
@@ -255,7 +251,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         });
 
         // Print hash sync payload contains allow-listed class_details only (no participant names)
-        const syncPayload = vi.mocked(printUpdatesV2Api.syncHashes).mock.calls[0];
+        const syncPayload = vi.mocked(resultRosterApi.saveBatch).mock.calls[0];
         expect(JSON.stringify(syncPayload)).not.toContain("Alice");
         expect(JSON.stringify(syncPayload)).not.toContain("Twin");
         expect(storage.local.writes).toBe(0);
@@ -550,8 +546,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(result.current.view === "fullTime" && result.current.fullTimeUploadError)
             .toMatch(issue === "tie" ? /multiple sessions/i : /booked total/i);
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
-        expect(enrolmentsApi.register).not.toHaveBeenCalled();
-        expect(resultRosterApi.replace).not.toHaveBeenCalled();
+        expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
+        expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
         expect(printUpdatesV2Api.syncHashes).not.toHaveBeenCalled();
         expect(result.current.workspace.localTeamRoster).toBeNull();
         vi.restoreAllMocks();
@@ -578,8 +574,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(result.current.view === "fullTime" && result.current.fullTimeUploadError).toMatch(/session changed/i);
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
         expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
-        expect(enrolmentsApi.register).not.toHaveBeenCalled();
-        expect(resultRosterApi.replace).not.toHaveBeenCalled();
+        expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
+        expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
         vi.restoreAllMocks();
     });
 
@@ -614,18 +610,18 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
                 },
             ],
         });
-        vi.mocked(enrolmentsApi.register).mockImplementation(async (_id, keys) => ({
-            enrolments: keys.map((k, idx) => ({ match_key: k, enrolment_id: `enr-${idx}` })),
-            review: keys.map((k) => ({ match_key: k, reason: "duplicate_key" })),
-        }));
+        vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
+            classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: ["enr-0", null, null] }],
+        });
 
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.view).toBe("fullTime"));
         await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
 
         const csvContent = [
-            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone",
-            '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Main Pool,"Secret, Alice",555-0100',
+            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone,Status",
+            '101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Main Pool,"Secret, Alice",555-0100,Booked',
+            ...Array(2).fill('101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Main Pool,"Secret, Alice",555-0111,Waiting'),
         ].join("\n");
         const file = new File([csvContent], "rosters.csv", { type: "text/csv" });
 
@@ -640,8 +636,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             expect.objectContaining({ programId: SWIMMING }),
         );
         expect(workspaceKeysApi.issue).toHaveBeenCalledWith({ kind: "roster", session_id: SESSION_ID });
-        expect(enrolmentsApi.register).toHaveBeenCalledWith(CLASS_ID, expect.any(Array));
-        expect(resultRosterApi.replace).toHaveBeenCalledWith(CLASS_ID, 0, ["enr-0"]);
+        expect(enrolmentsApi.resolveBatch).toHaveBeenCalledWith(SESSION_ID, expect.any(Array), false);
+        expect(vi.mocked(resultRosterApi.saveBatch).mock.calls[0][2]).toEqual([{ class_id: CLASS_ID, expected_revision: 0, enrolment_ids: ["enr-0"] }]);
         expect(result.current.workspace.localTeamRoster?.classes).toHaveLength(1);
         vi.mocked(window.confirm).mockReturnValue(false);
         await act(async () => {
@@ -663,19 +659,21 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         authState.capabilities.roles = [];
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.view === "partTime" && result.current.localUploadReady).toBe(true));
-        vi.mocked(enrolmentsApi.register).mockImplementation(async (_id, keys) => ({ enrolments: keys.map((key) => ({ match_key: key, enrolment_id: ENR_1 })), review: [] }));
+        vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
+            classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: [ENR_1] }],
+        });
         const csv = (code: string, centre = "Main Pool") => new File([
             `EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone\n${code},Swimmer 1,Saturday,9:00 AM - 9:30 AM,2026-09-12 to 2026-11-14,${centre},Secret Swimmer,5550100`,
         ], "roster.csv");
         await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101")); });
         expect(result.current.workspace.isLocked).toBe(false);
-        vi.mocked(enrolmentsApi.register).mockClear();
+        vi.mocked(enrolmentsApi.resolveBatch).mockClear();
         vi.mocked(sessionsApi.csvLessons).mockClear();
         await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101", "Main Pool East")); });
         expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
-        expect(enrolmentsApi.register).not.toHaveBeenCalled();
+        expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
         await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("999")); });
-        expect(enrolmentsApi.register).not.toHaveBeenCalled();
+        expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
         expect(showAppNotice).toHaveBeenCalledWith(expect.stringMatching(/no classes.*match/i), "error");
         const handles = await result.current.workspace.listRosterHandles();
         const roster = await result.current.workspace.loadRoster<{ students: Array<{ code: string }> }>(handles[0]);
@@ -737,9 +735,9 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         team.selected = hasTeam;
         authState.accountType = hasTeam ? "full_time" : null;
         authState.capabilities.roles = [{ role: "programmer", programId: SWIMMING, scopes: [{ centreId: "c1" }] }];
-        vi.mocked(enrolmentsApi.register).mockImplementation(async (_classId, keys) => ({
-            enrolments: [{ match_key: keys[0], enrolment_id: ENR_1 }], review: [],
-        }));
+        vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
+            classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: [ENR_1] }],
+        });
         let workspace!: ReturnType<typeof usePrivateWorkspace>;
         function Entry() {
             workspace = usePrivateWorkspace();
@@ -766,7 +764,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         };
         await act(async () => {
             await registerRostersInWorkspace({
-                sessionId: SESSION_ID, workspace, rosters: [roster],
+                sessionId: SESSION_ID, sessionRevision: 1, workspace, rosters: [roster],
                 serverClasses: [{ id: CLASS_ID, code: "101", level: "Swimmer 1", start_time: "09:00", end_time: "09:30" }],
             });
             if (hasTeam) workspace.setLocalTeamRoster({
@@ -978,7 +976,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
 describe("CSV roster replacement", () => {
     const putRoster = vi.fn();
     const upload = (csv: string) => registerRostersInWorkspace({
-        sessionId: SESSION_ID,
+        sessionId: SESSION_ID, sessionRevision: 1,
         serverClasses: [{ id: CLASS_ID, code: "101" }, { id: "second", code: "102" }],
         workspace: { isLocked: false, putRoster },
         rosters: parseRosterCsvLocal(csv).rosters,
@@ -988,9 +986,8 @@ describe("CSV roster replacement", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.mocked(resultRosterApi.get).mockResolvedValue({ revision: 1, enrolmentIds: [ENR_1] });
-        vi.mocked(enrolmentsApi.register).mockImplementation(async (_id, keys) => ({
-            enrolments: keys.map(key => ({ match_key: key, enrolment_id: key })), review: [],
+        vi.mocked(enrolmentsApi.resolveBatch).mockImplementation(async (_id, keys) => ({
+            classes: keys.map(row => ({ class_id: row.class_id, revision: 1, enrolment_ids: row.match_keys })),
         }));
     });
 
@@ -1002,15 +999,15 @@ describe("CSV roster replacement", () => {
         header + first + "102,Sa,09:00 - 09:30,1,Bob,Waiting,",
     ])("rejects incomplete input before any class is changed (%#)", async csv => {
         await expect(upload(csv)).rejects.toThrow(/attendee|booked/i);
-        expect(enrolmentsApi.register).not.toHaveBeenCalled();
-        expect(resultRosterApi.replace).not.toHaveBeenCalled();
+        expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
+        expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
         expect(printUpdatesV2Api.syncHashes).not.toHaveBeenCalled();
         expect(putRoster).not.toHaveBeenCalled();
     });
 
     it.each([",,", "Alice,Waiting,123"])("allows an explicit zero with %s", async attendee => {
         await upload(header + "101,Sa,09:00 - 09:30,0," + attendee);
-        expect(resultRosterApi.replace).toHaveBeenCalledWith(CLASS_ID, 1, []);
+        expect(vi.mocked(resultRosterApi.saveBatch).mock.calls[0][2]).toEqual([{ class_id: CLASS_ID, expected_revision: 1, enrolment_ids: [] }]);
         expect(putRoster).toHaveBeenCalledTimes(1);
     });
 
@@ -1018,7 +1015,7 @@ describe("CSV roster replacement", () => {
         for (const name of ["李明", "王华"]) {
             await upload(header + `101,Sa,09:00 - 09:30,1,${name},Booked,${phone}`);
         }
-        const replacements = vi.mocked(resultRosterApi.replace).mock.calls;
+        const replacements = vi.mocked(resultRosterApi.saveBatch).mock.calls;
         expect(replacements).toHaveLength(2);
         expect(replacements[0][2]).not.toEqual(replacements[1][2]);
     });

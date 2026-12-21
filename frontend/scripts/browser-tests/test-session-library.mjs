@@ -169,13 +169,14 @@ async function fixture(req, res) {
       key: "ab".repeat(32),
       expires_at: new Date(Date.now() + 5400000).toISOString(),
     });
-  if (u.endsWith("/result-roster")) return json({ revision: 1, enrolmentIds: data.enrolmentIds || [] });
   if (u.includes("/enrolments"))
     return json({
-      review: [],
-      enrolments: data.match_keys.map((k) => ({ match_key: k, enrolment_id: id(++sequence) })),
+      classes: data.classes.map(({ class_id, match_keys }) => ({
+        class_id, revision: u.endsWith("/match") ? null : 1,
+        enrolment_ids: match_keys.map(() => id(++sequence)),
+      })),
     });
-  if (u.includes("roster-hashes")) return json({ revisions: { [classes[0].id]: "rev1" } });
+  if (u.endsWith("/result-rosters")) return json({ revisions: { [classes[0].id]: "rev1" } });
   if (u.endsWith("/csv-lessons")) {
     return json({ ok: true });
   }
@@ -379,10 +380,10 @@ try {
   assert.equal(await button("Open Day 1 pack").count(), 0);
   assert.deepEqual(
     calls.filter((p) => p.includes("/enrolments")).sort(),
-    assigned.map((c) => "/api/classes/" + c.id + "/enrolments/match"),
+    ["/api/sessions/" + teaching.id + "/enrolments/match"],
   );
   assert.deepEqual(
-    calls.filter((p) => /\/(setup|csv-lessons|result-roster|roster-hashes|classes|instructors)$/.test(p)),
+    calls.filter((p) => /\/(setup|csv-lessons|result-rosters?|roster-hashes|classes|instructors)$/.test(p)),
     [],
   );
   assert.deepEqual(errors, []);

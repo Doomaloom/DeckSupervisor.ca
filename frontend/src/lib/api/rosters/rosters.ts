@@ -65,7 +65,15 @@ export type EnrolmentReviewItem = {
     reason: string;
 };
 
+type SessionKeys = { class_id: string; match_keys: string[] };
+type SessionEnrolments = { class_id: string; revision: number | null; enrolment_ids: (string | null)[] };
+
 export const enrolmentsApi = {
+    resolveBatch: (sessionId: string, classes: SessionKeys[], matchOnly: boolean) =>
+        request<{ classes: SessionEnrolments[] }>(
+            `/api/sessions/${encodeURIComponent(sessionId)}/enrolments${matchOnly ? "/match" : ""}`,
+            { method: "POST", body: { classes } },
+        ),
     /** Resolve existing identities without registering anyone or replacing a results roster. */
     match: (classId: string, matchKeys: string[]) =>
         request<{
@@ -87,6 +95,14 @@ export const enrolmentsApi = {
 
 /** Confirm the complete booked enrolment list used for results. */
 export const resultRosterApi = {
+    saveBatch: (
+        sessionId: string, expectedRevision: number,
+        rosters: { class_id: string; expected_revision: number; enrolment_ids: string[] }[],
+        baselines: PrintBaselineClassV2[], emptyHash: string,
+    ) => request<{ revisions: Record<string, string> }>(
+        `/api/sessions/${encodeURIComponent(sessionId)}/result-rosters`,
+        { method: "PUT", body: { expected_revision: expectedRevision, rosters, baselines, empty_hash: emptyHash } },
+    ),
     get: (classId: string) => request<{ revision: number; enrolmentIds: string[] }>(`/api/classes/${encodeURIComponent(classId)}/result-roster`),
     replace: (classId: string, expectedRevision: number, enrolmentIds: string[]) => request<{ revision: number }>(`/api/classes/${encodeURIComponent(classId)}/result-roster`, {
         method: 'PUT', body: { expectedRevision, enrolmentIds },

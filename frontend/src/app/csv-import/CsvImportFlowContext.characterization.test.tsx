@@ -25,7 +25,6 @@ const mocks = vi.hoisted(() => ({
     replaceClasses: vi.fn(),
     register: vi.fn(),
     replace: vi.fn(),
-    syncHashes: vi.fn(),
     onImported: vi.fn(),
     deriveKey: vi.fn(),
     navigate: vi.fn(),
@@ -54,9 +53,11 @@ vi.mock("../../lib/serverApi", () => ({
     sessionMatchApi: { match: mocks.match },
     sessionsApi: { csvLessons: mocks.csvLessons, mine: mocks.mine, current: mocks.current, create: mocks.create, update: mocks.update, replaceInstructors: mocks.replaceInstructors, replaceClasses: mocks.replaceClasses },
     fetchInstructorClasses: mocks.assigned,
-    enrolmentsApi: { register: mocks.register, match: mocks.matchKeys },
-    resultRosterApi: { get: async () => ({ revision: 1, enrolmentIds: ["old"] }), replace: mocks.replace },
-    printUpdatesV2Api: { syncHashes: mocks.syncHashes },
+    enrolmentsApi: {
+        resolveBatch: (id: string, classes: unknown, matchOnly: boolean) =>
+            (matchOnly ? mocks.matchKeys : mocks.register)(id, classes),
+    },
+    resultRosterApi: { saveBatch: mocks.replace },
     sanitizePrintClassDetails: (details: unknown) => details,
     fetchCsvAnalyze: mocks.fetchCsvAnalyze,
     createSession: mocks.createSession,
@@ -334,14 +335,17 @@ describe("private CSV imports", () => {
             instructors: [], classes: sessions.find(s => s.id === id)?.classes ?? [],
         }));
         mocks.deriveKey.mockResolvedValue("key");
-        mocks.register.mockResolvedValue({ enrolments: [{ match_key: "key", enrolment_id: "new" }] });
-        mocks.syncHashes.mockResolvedValue({ revisions: { "class-102": "2" } });
+        mocks.register.mockImplementation(async (_session, classes) => ({
+            classes: classes.map(({ class_id, match_keys }: { class_id: string; match_keys: string[] }) =>
+                ({ class_id, revision: 1, enrolment_ids: match_keys.map(() => "new") })),
+        }));
+        mocks.replace.mockResolvedValue({ revisions: { "class-102": "2" } });
     });
 
     it("imports the second block into its target and keeps the revision proof", async () => {
         start();
         await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
-        expect(mocks.replace).toHaveBeenCalledWith("class-102", 1, ["new"]);
+        expect(mocks.replace.mock.calls[0][2]).toEqual([{ class_id: "class-102", expected_revision: 1, enrolment_ids: ["new"] }]);
         expect(mocks.workspace.putRoster).toHaveBeenCalledWith("102", expect.objectContaining({
             students: [expect.objectContaining({ name: "Second" })], printRevisions: { "class-102": "2" },
         }));
@@ -358,7 +362,7 @@ describe("private CSV imports", () => {
             session, access: { mode: "linked" }, classes: [own, other], instructors: [],
         });
         mocks.assigned.mockResolvedValue({ classes: [{ ...own, session_id: session.id }] });
-        mocks.matchKeys.mockResolvedValue({ enrolments: [{ match_key: "key", enrolment_id: "known" }] });
+        mocks.matchKeys.mockResolvedValue({ classes: [{ class_id: "class-102", revision: null, enrolment_ids: ["known"] }] });
         start((csv + "\n999,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Unassigned,Pool").replace(/Pool/g, facility), false);
         const load = await screen.findByText(/^import .*2026-10-03/);
         expect(screen.queryAllByText(/^create at /)).toHaveLength(facility === "Alias" ? 1 : 0);
@@ -368,9 +372,9 @@ describe("private CSV imports", () => {
         expect(mocks.workspace.putRoster).toHaveBeenCalledWith("class-102", expect.objectContaining({
             sessionId: "102", students: [expect.objectContaining({ name: "Second", enrolment_id: "known" })],
         }));
-        expect(mocks.matchKeys).toHaveBeenCalledExactlyOnceWith("class-102", ["key"]);
+        expect(mocks.matchKeys).toHaveBeenCalledExactlyOnceWith("102", [{ class_id: "class-102", match_keys: ["key"] }]);
         expect(mocks.deriveKey).toHaveBeenCalledOnce();
-        for (const write of [mocks.create, mocks.replaceInstructors, mocks.replaceClasses, mocks.register, mocks.replace, mocks.syncHashes]) {
+        for (const write of [mocks.create, mocks.replaceInstructors, mocks.replaceClasses, mocks.register, mocks.replace]) {
             expect(write).not.toHaveBeenCalled();
         }
     });
@@ -414,7 +418,7 @@ describe("private CSV imports", () => {
         fireEvent.click(await screen.findByText(/^import /));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
         expect(mocks.create).not.toHaveBeenCalled();
-        expect(mocks.replace).toHaveBeenCalledWith("class-101", 1, ["new"]);
+        expect(mocks.replace.mock.calls[0][2]).toEqual([{ class_id: "class-101", expected_revision: 1, enrolment_ids: ["new"] }]);
     });
 
     it.each(["different", "missing"])("stops before writing when the saved facility is %s", async scenario => {
@@ -472,7 +476,8 @@ describe("private CSV imports", () => {
             expect.objectContaining({ code: "102", session_instructor_id: "b" }),
             expect.objectContaining({ code: "103", session_instructor_id: "a" }),
         ], 2);
-        expect(mocks.replace).toHaveBeenCalledTimes(3);
+        expect(mocks.replace).toHaveBeenCalledOnce();
+        expect(mocks.replace.mock.calls[0][2]).toHaveLength(3);
         expect(mocks.csvLessons).toHaveBeenCalledWith("created", 3);
     });
 
@@ -531,15 +536,14 @@ describe("private CSV imports", () => {
             session, access: { mode: "covering", supervisorWindowEnd: new Date(Date.now() + 60000).toISOString() },
             classes: session.classes, instructors: [],
         });
-        mocks.matchKeys.mockResolvedValue({ enrolments: [] });
+        mocks.matchKeys.mockResolvedValue({ classes: [{ class_id: "class-102", revision: null, enrolment_ids: [null] }] });
         start();
         await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
-        expect(mocks.matchKeys).toHaveBeenCalledWith("class-102", ["key"]);
+        expect(mocks.matchKeys).toHaveBeenCalledWith("102", [{ class_id: "class-102", match_keys: ["key"] }]);
         expect(mocks.registerWorkspaceClass).toHaveBeenCalledWith("102", "class-102");
         expect(mocks.register).not.toHaveBeenCalled();
         expect(mocks.csvLessons).not.toHaveBeenCalled();
         expect(mocks.replace).not.toHaveBeenCalled();
-        expect(mocks.syncHashes).not.toHaveBeenCalled();
     });
 
     it("declines pure oversight before any instructor lookup or writes", async () => {
@@ -569,16 +573,16 @@ describe("private CSV imports", () => {
             classes: session.classes, instructors: [],
         });
         mocks.assigned.mockResolvedValue({ classes: [{ ...session.classes[0], session_id: session.id }] });
-        mocks.matchKeys.mockResolvedValue({ enrolments: [] });
+        mocks.matchKeys.mockResolvedValue({ classes: [{ class_id: "class-102", revision: null, enrolment_ids: [null] }] });
         start(csv.replace("Second,Pool", "Second,PPRC"));
         await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
         expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/PPRC.*Paul Palleschi/));
         expect(mocks.create).not.toHaveBeenCalled();
         if (mode !== "responsible") {
-            expect(mocks.matchKeys).toHaveBeenCalledWith("class-102", ["key"]);
+            expect(mocks.matchKeys).toHaveBeenCalledWith("102", [{ class_id: "class-102", match_keys: ["key"] }]);
             expect(mocks.register).not.toHaveBeenCalled();
             expect(mocks.csvLessons).not.toHaveBeenCalled();
-            expect(mocks.syncHashes).not.toHaveBeenCalled();
+            expect(mocks.replace).not.toHaveBeenCalled();
         } else {
             expect(mocks.csvLessons).toHaveBeenCalledWith("102", 1);
         }
@@ -636,10 +640,10 @@ describe("private CSV imports", () => {
         mocks.current.mockResolvedValue({ session: sessions[1], access: { mode: "responsible" }, classes, instructors: [] });
         const listener = vi.fn();
         const off = onRosterImportChanged(listener);
-        if (step === "registration") mocks.replace.mockResolvedValueOnce({}).mockRejectedValueOnce({ status: 409 });
+        if (step === "registration") mocks.replace.mockRejectedValueOnce({ status: 409 });
         else if (step === "connection loss") {
             vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Load failed"));
-            mocks.replace.mockResolvedValueOnce({}).mockImplementationOnce(() => request("/test", { method: "PUT" }));
+            mocks.replace.mockImplementationOnce(() => request("/test", { method: "PUT" }));
         } else mocks.workspace.putRoster.mockRejectedValueOnce(new Error("unavailable"));
         const text = csv + "\n999,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Other,Pool";
         const view = start(text);
@@ -647,9 +651,9 @@ describe("private CSV imports", () => {
         if (step === "connection loss") {
             expect(warning).toHaveTextContent("check the session and roster on Home");
             expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-            expect(mocks.replace).toHaveBeenCalledTimes(2);
+            expect(mocks.replace).toHaveBeenCalledOnce();
         }
-        if (step !== "local save") expect(mocks.syncHashes).not.toHaveBeenCalled();
+        if (step !== "local save") expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
         expect(listener).toHaveBeenCalledWith("102");
         off();
         const workspace = {
@@ -690,11 +694,11 @@ describe("private CSV imports", () => {
         expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
     });
 
-    it.each(["deriveKey", "syncHashes", "untargeted syncHashes"] as const)("cancels on user switch during %s", async stage => {
+    it.each(["deriveKey", "batch save", "untargeted batch save"] as const)("cancels on user switch during %s", async stage => {
         let finish!: () => void;
-        const pending = stage === "deriveKey" ? mocks.deriveKey : mocks.syncHashes;
+        const pending = stage === "deriveKey" ? mocks.deriveKey : mocks.replace;
         pending.mockImplementationOnce(() => new Promise<string>(resolve => { finish = () => resolve("key"); }));
-        const targeted = stage !== "untargeted syncHashes";
+        const targeted = stage !== "untargeted batch save";
         const view = start(csv, targeted);
         if (!targeted) fireEvent.click((await screen.findAllByText(/^import /))[0]);
         await waitFor(() => expect(pending).toHaveBeenCalledOnce());

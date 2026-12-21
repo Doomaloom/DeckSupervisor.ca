@@ -1,129 +1,106 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { enrolmentsApi, printUpdatesV2Api, resultRosterApi } from "../../../lib/serverApi";
+import { afterEach, expect, it, vi } from "vitest";
+import { enrolmentsApi, resultRosterApi } from "../../../lib/serverApi";
 import { registerRostersInWorkspace } from "./v2RosterSync";
 
-function gate() {
-    let open!: () => void;
-    const wait = new Promise<void>(resolve => { open = resolve; });
-    return { wait, open };
-}
-
-function fixture() {
-    const serverClasses = Array.from({ length: 5 }, (_, i) => ({ code: String(101 + i), id: String(i) }));
+function fixture(count = 5) {
+    const serverClasses = Array.from({ length: count }, (_, i) => ({ code: String(101 + i), id: String(i) }));
     return {
-        sessionId: "session",
-        serverClasses,
+        sessionId: "session", sessionRevision: 4, serverClasses,
         workspace: { isLocked: false, putRoster: vi.fn() },
-        syncPrintHashes: false,
-        requireConfirmed: true,
         rosters: serverClasses.map(({ code }) => ({
             code, serviceName: "Swimmer 1", day: "Sa", time: "09:00-09:30",
             location: "Pool", schedule: "Sa", instructor: "",
-            students: [{ name: "Session Swimmer", phone: "", instructor: "", level: "Swimmer 1" }],
+            students: Array.from({ length: 8 }, (_, i) => ({
+                name: "Session Swimmer " + i, phone: "555-0100", instructor: "", level: "Swimmer 1",
+            })),
         })),
     };
 }
 
-const revision = { revision: 1, enrolmentIds: [] };
-beforeEach(() => {
-    vi.spyOn(resultRosterApi, "get").mockResolvedValue(revision);
-    vi.spyOn(resultRosterApi, "replace").mockResolvedValue({ revision: 2 });
-    vi.spyOn(enrolmentsApi, "register").mockImplementation(async (id, keys) => ({
-        enrolments: keys.map(match_key => ({ match_key, enrolment_id: "student-" + id })),
-        review: [],
-    }));
-});
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it("bounds both phases and preserves CSV order when the first class finishes last", async () => {
-    const input = fixture();
-    const first = gate(), fifth = gate(), writes = gate(), fourWriting = gate();
-    vi.mocked(resultRosterApi.get).mockImplementation(async id => {
-        if (id === "0") await first.wait;
-        if (id === "4") fifth.open();
-        return revision;
-    });
-    vi.mocked(resultRosterApi.replace).mockImplementation(async () => {
-        if (vi.mocked(resultRosterApi.replace).mock.calls.length === 4) fourWriting.open();
-        await writes.wait;
-        return { revision: 2 };
-    });
-    const pending = registerRostersInWorkspace(input);
-    expect(resultRosterApi.get).toHaveBeenCalledTimes(4);
-    await fifth.wait;
-    expect(resultRosterApi.replace).not.toHaveBeenCalled();
-    first.open();
-    await fourWriting.wait;
-    expect(resultRosterApi.replace).toHaveBeenCalledTimes(4);
-    expect(input.workspace.putRoster).not.toHaveBeenCalled();
-    writes.open();
-    const saved = await pending;
-    const ids = input.serverClasses.map(cls => cls.id);
-    expect(saved.students.map(student => student.class_id)).toEqual(ids);
-    expect(vi.mocked(resultRosterApi.replace).mock.calls.map(([id]) => id)).toEqual(ids);
-});
-
-it("drains pending reads on failure without starting further requests", async () => {
-    const input = fixture();
-    const reads = gate();
-    const error = new Error("conflict");
-    vi.mocked(resultRosterApi.get).mockRejectedValueOnce(error).mockImplementation(async () => {
-        await reads.wait;
-        return revision;
-    });
-    const pending = registerRostersInWorkspace(input);
-    const settled = vi.fn();
-    void pending.then(settled, settled);
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(settled).not.toHaveBeenCalled();
-    reads.open();
-    await expect(pending).rejects.toBe(error);
-    expect(resultRosterApi.get).toHaveBeenCalledTimes(4);
-    expect(enrolmentsApi.register).not.toHaveBeenCalled();
-    expect(input.workspace.putRoster).not.toHaveBeenCalled();
-});
-
-it("drains in-flight replacements after a conflict and skips queued and downstream writes", async () => {
-    const input = { ...fixture(), syncPrintHashes: true };
-    const syncHashes = vi.spyOn(printUpdatesV2Api, "syncHashes").mockResolvedValue(undefined);
-    const fourWriting = gate(), remaining = gate();
-    const conflict = new Error("revision conflict");
-    const replace = vi.mocked(resultRosterApi.replace).mockImplementation(async id => {
-        if (replace.mock.calls.length === 4) fourWriting.open();
-        if (id === "0") {
-            await fourWriting.wait;
-            throw conflict;
+it.each([1, 20, 80])("uses two roster requests and keeps CSV order for %i classes", async count => {
+    const input = fixture(count);
+    const fetch = vi.fn(async (path: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body));
+        expect(init.body).not.toMatch(/Session Swimmer|555-0100/);
+        if (path.endsWith("/enrolments")) {
+            expect(body.classes).toHaveLength(count);
+            const classes = body.classes.map(({ class_id, match_keys }: { class_id: string; match_keys: string[] }) => {
+                expect(match_keys).toHaveLength(8);
+                expect(match_keys.every(k => /^[a-f0-9]{64}$/.test(k))).toBe(true);
+                return { class_id, revision: Number(class_id), enrolment_ids: match_keys.map((_, i) => class_id + "-" + i) };
+            });
+            return Response.json({ classes: classes.reverse() });
         }
-        await remaining.wait;
-        return { revision: 2 };
+        expect(init.method).toBe("PUT");
+        expect(body.expected_revision).toBe(4);
+        expect(body.baselines).toHaveLength(count);
+        expect(body.rosters).toEqual(input.serverClasses.map(({ id }, i) => ({
+            class_id: id, expected_revision: i, enrolment_ids: Array.from({ length: 8 }, (_, n) => id + "-" + n),
+        })));
+        return Response.json({ revisions: { "0": "proof" } });
     });
-    const pending = registerRostersInWorkspace(input);
-    const settled = vi.fn();
-    void pending.then(settled, settled);
-    await fourWriting.wait;
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(settled).not.toHaveBeenCalled();
-    remaining.open();
-    await expect(pending).rejects.toBe(conflict);
-    expect(replace.mock.calls.map(([id]) => id)).toEqual(["0", "1", "2", "3"]);
-    expect(syncHashes).not.toHaveBeenCalled();
+    vi.stubGlobal("fetch", fetch);
+    const saved = await registerRostersInWorkspace(input);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+        "/api/sessions/session/enrolments", "/api/sessions/session/result-rosters",
+    ]);
+    expect(saved.students.map(s => s.enrolment_id)).toEqual(
+        input.serverClasses.flatMap(({ id }) => Array.from({ length: 8 }, (_, i) => id + "-" + i)));
+    expect(input.workspace.putRoster).toHaveBeenCalledExactlyOnceWith("session",
+        expect.objectContaining({ printRevisions: { "0": "proof" } }));
+});
+
+it.each(["missing", "unresolved", "duplicate", "stale", "cancelled"])("stops on a %s registration", async failure => {
+    const input = fixture();
+    let active = true;
+    vi.spyOn(enrolmentsApi, "resolveBatch").mockImplementation(async (_id, inputs) => {
+        const classes = inputs.map(({ class_id, match_keys }) => ({
+            class_id, revision: 1, enrolment_ids: match_keys.map((_, i): string | null => class_id + "-" + i),
+        }));
+        if (failure === "missing") classes.pop();
+        if (failure === "unresolved") classes[4].enrolment_ids[3] = null;
+        if (failure === "duplicate") classes[4].enrolment_ids[3] = classes[4].enrolment_ids[2];
+        if (failure === "cancelled") active = false;
+        return { classes };
+    });
+    const save = vi.spyOn(resultRosterApi, "saveBatch").mockRejectedValue(new Error("conflict"));
+    await expect(registerRostersInWorkspace({ ...input, shouldContinue: () => active })).rejects.toThrow();
+    expect(save).toHaveBeenCalledTimes(failure === "stale" ? 1 : 0);
     expect(input.workspace.putRoster).not.toHaveBeenCalled();
 });
 
-it("stops after losing workspace access during reads", async () => {
-    let current = true;
-    const pending = registerRostersInWorkspace({ ...fixture(), shouldContinue: () => current });
-    current = false;
-    await expect(pending).rejects.toThrow(/workspace changed/);
-    expect(enrolmentsApi.register).not.toHaveBeenCalled();
-    expect(resultRosterApi.replace).not.toHaveBeenCalled();
-});
-
-it("blocks every replacement when one booked roster is ambiguous", async () => {
+it("rejects ambiguous bookings before sending any batch", async () => {
     const input = fixture();
     const last = input.rosters[4];
     last.students.push(last.students[0]);
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
     await expect(registerRostersInWorkspace(input)).rejects.toThrow(/identity review/);
-    expect(resultRosterApi.replace).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
     expect(input.workspace.putRoster).not.toHaveBeenCalled();
+});
+
+it("matches once for instructors and drains bounded key writes on failure", async () => {
+    const input = fixture(8);
+    const fetch = vi.fn(async () => Response.json({
+        classes: input.serverClasses.map(({ id }) => ({ class_id: id, revision: null, enrolment_ids: Array(8).fill(null) })),
+    }));
+    vi.stubGlobal("fetch", fetch);
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const put = input.workspace.putRoster.mockImplementation(async (id: string) => {
+        if (id === "0") throw new Error("key unavailable");
+        await wait;
+    });
+    const pending = registerRostersInWorkspace({ ...input, instructorOnly: true });
+    const settled = vi.fn();
+    void pending.then(settled, settled);
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(4));
+    expect(settled).not.toHaveBeenCalled();
+    release();
+    await expect(pending).rejects.toThrow("key unavailable");
+    expect(put).toHaveBeenCalledTimes(4);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/sessions/session/enrolments/match", expect.anything());
 });
