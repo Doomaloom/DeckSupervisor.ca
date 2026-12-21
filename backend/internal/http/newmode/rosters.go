@@ -531,7 +531,8 @@ func (s *server) deleteRequestAssignment(w http.ResponseWriter, r *http.Request)
 	noContent(w)
 }
 
-// Up to 200 classes with 500 SHA-256 match keys or UUIDs per class.
+// Up to 200 classes with 500 SHA-256 match keys per class, plus optional
+// booked positions and allow-listed print baselines for a shared CSV save.
 func (s *server) resolveRosterBatch(matchOnly bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -540,14 +541,32 @@ func (s *server) resolveRosterBatch(matchOnly bool) http.HandlerFunc {
 			return
 		}
 		var body struct {
-			Classes          []authz.RosterKeys `json:"classes"`
-			ExpectedRevision *int               `json:"expected_revision"`
+			Classes          []authz.RosterKeys                       `json:"classes"`
+			ExpectedRevision *int                                     `json:"expected_revision"`
+			Commit           authz.StrictOpt[authz.RosterCommitInput] `json:"commit"`
 		}
-		if !decodeLimit(w, r, &body, false, 7<<20) {
+		if !decodeLimit(w, r, &body, false, 8<<20) {
 			return
 		}
-		classes, err := authz.ResolveRosterBatch(r.Context(), c, func() (authz.Caller, error) { return s.api.Clients().Service() },
-			c.User.ID, routeparams.Param(r, "sessionId"), body.Classes, matchOnly, body.ExpectedRevision, s.api.ConfigSource().Load())
+		session := routeparams.Param(r, "sessionId")
+		service := func() (authz.Caller, error) { return s.api.Clients().Service() }
+		cfg := s.api.ConfigSource().Load()
+		if body.Commit.Set {
+			if matchOnly || body.Commit.Val == nil {
+				fail(w, authz.ErrInvalid)
+				return
+			}
+			saved, err := authz.CommitRosterBatch(r.Context(), c, service, c.User.ID, session,
+				body.Classes, body.ExpectedRevision, *body.Commit.Val, cfg)
+			if err != nil {
+				fail(w, authz.Map(err))
+				return
+			}
+			ok(w, http.StatusOK, saved)
+			return
+		}
+		classes, err := authz.ResolveRosterBatch(r.Context(), c, service, c.User.ID, session,
+			body.Classes, matchOnly, body.ExpectedRevision, cfg)
 		if err != nil {
 			fail(w, authz.Map(err))
 			return

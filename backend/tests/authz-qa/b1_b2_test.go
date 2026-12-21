@@ -258,6 +258,48 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 				t.Fatal("missing confirmed registration")
 			}
 
+			// A shared CSV can repair lessons and replace confirmed bookings in
+			// the same HTTP request. No failed preflight may start the repair.
+			newKey := sha256Hex("new booking")
+			next := map[string]any{
+				"classes":           []map[string]any{{"class_id": classID, "match_keys": []string{h1, k, h1, newKey}}},
+				"expected_revision": 3,
+			}
+			commit := map[string]any{
+				"booked_indices": [][]int{{0}}, "repair_lessons": true, "empty_hash": emptyH,
+				"baselines": []map[string]any{{"class_id": classID, "hash_version": 1,
+					"roster_hash": sha256Hex("replacement"), "class_details": map[string]any{"registered": 1, "waitlist": 3}}},
+			}
+			next["commit"] = commit
+			call(supv, "POST", batchPath, next, 400) // ambiguous booking
+			commit["booked_indices"] = [][]int{{3}}
+			call(pt1, "POST", batchPath+"/match", next, 400)
+			call(pt1, "POST", batchPath, next, 403)
+			call(plain, "POST", batchPath, next, 403)
+			next["expected_revision"] = 2
+			call(supv, "POST", batchPath, next, 409)
+			next["expected_revision"] = 3
+			meetings := "select count(*) from public.meetings where class_id='" + classID + "'"
+			if ownerQuery(t, meetings) != "0" {
+				t.Fatal("refused request scheduled lessons")
+			}
+			reply := call(supv, "POST", batchPath, next, 200)
+			if json.Unmarshal([]byte(reply), &batch) != nil || len(batch.Classes) != 1 || batch.Classes[0].Revision != 1 ||
+				len(batch.Classes[0].EnrolmentIDs) != 4 || batch.Classes[0].EnrolmentIDs[3] == nil || strings.Contains(reply, newKey) {
+				t.Fatalf("unexpected commit response %s", reply)
+			}
+			newID := *batch.Classes[0].EnrolmentIDs[3]
+			revision := decodeJSON(t, reply)["revisions"].(map[string]any)[classID]
+			if revision == nil || !strings.Contains(call(supv, "GET", "sessions/"+sessID+"/print-updates", nil, 200), revision.(string)) ||
+				ownerQuery(t, meetings) == "0" {
+				t.Fatal("missing print revision or repaired lessons")
+			}
+			delete(next, "commit")
+			matched := call(pt1, "POST", batchPath+"/match", next, 200)
+			if !strings.Contains(matched, newID) || strings.Contains(matched, *ids[1]) || strings.Contains(matched, "revisions") {
+				t.Fatalf("instructor match must contain only the new confirmed booking: %s", matched)
+			}
+
 			// 7. Scoped request_assignments (proga OK, progb/plain 403).
 			call(plain, "POST", "request-assignments", map[string]any{
 				"program_id": swimming, "centre_id": W.ids["cedar"], "event_id": "EV1", "term": "Winter", "instructor_label": "Sam",

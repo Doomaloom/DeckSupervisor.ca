@@ -84,6 +84,9 @@ func TestRostersAuthAndStrictDecode(t *testing.T) {
 
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/api/sessions/match"},
+		{"POST", "/api/sessions/" + rostHTTPSess + "/enrolments"},
+		{"POST", "/api/sessions/" + rostHTTPSess + "/enrolments/match"},
+		{"PUT", "/api/sessions/" + rostHTTPSess + "/result-rosters"},
 		{"POST", "/api/classes/" + rostHTTPCls + "/enrolments"},
 		{"GET", "/api/roster-edits?sessionId=" + rostHTTPSess},
 		{"POST", "/api/roster-edits/level"},
@@ -144,6 +147,52 @@ func TestRostersAuthAndStrictDecode(t *testing.T) {
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("bad[%d] %s %s = %d (%s)", i, tc.method, tc.path, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestRosterCommitRejectsInvalidInputBeforeWrites(t *testing.T) {
+	r := mountRostersServer(t, nil, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("invalid request reached %s", r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	path := "/api/sessions/" + rostHTTPSess + "/enrolments"
+	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	body := `{"classes":[{"class_id":"` + rostHTTPCls + `","match_keys":["` + a + `","` + b + `"]}],
+		"expected_revision":3,"commit":{"booked_indices":[[0,1]],"repair_lessons":true,
+		"baselines":[{"class_id":"` + rostHTTPCls + `","hash_version":1,"roster_hash":"` + a + `",
+		"class_details":{"code":"101","registered":2,"waitlist":0}}],"empty_hash":"` + b + `"}}`
+	for _, tc := range []struct{ from, to string }{
+		{`"expected_revision":3,`, ``},
+		{`"expected_revision":3`, `"expected_revision":0`},
+		{`"repair_lessons":true,`, ``},
+		{`"repair_lessons":true`, `"repair_lessons":null`},
+		{`"repair_lessons":true`, `"repair_lessons":true,"students":[]`},
+		{`[[0,1]]`, `[]`}, {`[[0,1]]`, `[null]`}, {`[[0,1]]`, `[[null,1]]`},
+		{`[[0,1]]`, `[[0.5,1]]`}, {`[[0,1]]`, `[[0,0]]`}, {`[[0,1]]`, `[[1,0]]`},
+		{`[[0,1]]`, `[[-1,1]]`}, {`[[0,1]]`, `[[0,2]]`}, {`[[0,1]]`, `[[0,1],[]]`},
+		{b, a}, // An ambiguous booked match key.
+		{`"hash_version":1`, `"hash_version":null`},
+		{`"roster_hash":"` + a + `"`, `"roster_hash":"bad"`},
+		{`"empty_hash":"` + b + `"`, `"empty_hash":""`},
+		{`"code":"101"`, `"name":"unexpected"`},
+		{`"code":"101"`, `"code":"1234567"`},
+		{`"registered":2`, `"registered":1`}, {`"waitlist":0`, `"waitlist":1`},
+		{rostHTTPCls, rostHTTPInst}, // Valid IDs, mismatched baseline.
+	} {
+		bad := strings.Replace(body, tc.from, tc.to, 1)
+		if bad == body || !json.Valid([]byte(bad)) {
+			t.Fatalf("invalid test fixture %s", bad)
+		}
+		if w := doRostersReq(r, "POST", path, bad, true); w.Code != http.StatusBadRequest {
+			t.Errorf("replacing %s with %s = %d (%s)", tc.from, tc.to, w.Code, w.Body.String())
+		}
+	}
+	if w := doRostersReq(r, "POST", path+"/match", body, true); w.Code != http.StatusBadRequest {
+		t.Errorf("match accepted a commit: %d", w.Code)
+	}
+	prefix, _, _ := strings.Cut(body, `"commit":`)
+	if w := doRostersReq(r, "POST", path, prefix+`"commit":null}`, true); w.Code != http.StatusBadRequest {
+		t.Errorf("explicit null commit became a registration: %d", w.Code)
 	}
 }
 
