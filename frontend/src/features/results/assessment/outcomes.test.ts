@@ -1,11 +1,11 @@
 import {describe,expect,it} from 'vitest';
 import curriculum from '../../../workflows/swimming/curriculum/results/curriculum.json';
-import {describeOutcome,hasOutcome,levelName,outcomeLevels,outcomeOf,planOutcome,recommendedLevel,sameOutcome} from './outcomes';
+import {describeOutcome,hasCurriculumSkills,hasOutcome,levelName,outcomeLevels,outcomeOf,planOutcome,recommendedLevel,sameOutcome} from './outcomes';
 import {acceptedProgress} from './progress';
 import {CURRENT_CURRICULUM_VERSION as V,PREVIOUS_CURRICULUM_VERSION as OLD,successfulByCurrentSkill,toCurrentRecords} from '../../../workflows/swimming/curriculum/results/translate';
 import {findOddities,type FixContext} from './oddities';
 import {currentCardTicks,planCardMarks} from './cardMarking';
-import {reportCardMarks} from '../../../workflows/swimming/report-cards/reportCards';
+import {levelSkills,reportCardMarks} from '../../../workflows/swimming/report-cards/reportCards';
 import type {ResultRecord} from '../../../lib/api/results/results';
 
 let n=0;
@@ -14,6 +14,11 @@ const outcome=(payload:ResultRecord['payload'],over:Partial<ResultRecord>={}):Re
 const plan=(records:ResultRecord[],desired:Parameters<typeof planOutcome>[1]['desired'])=>planOutcome(records,{classId:'c',enrollmentId:'e',desired,context});
 
 describe('completion overrides',()=>{
+ it('checks skill availability against the same curriculum as the full editor',()=>{
+  for(const level of [...outcomeLevels,'','Splash','Splash10X','BronzeStar']) {
+   expect(hasCurriculumSkills(level)).toBe(levelSkills(level).length>0);
+  }
+ });
  it('names levels as the cards print them and offers every curriculum level, in course order, as a next level',()=>{
   expect(['Splash2A','LittleSplash3','ParentandTot1','TeenAdult2','SplashFitness','BronzeStar'].map(levelName)).toEqual(['Splash 2A','Little Splash 3','Parent and Tot 1','Adult/Teen 2','Splash Fitness','Bronze Star']);
   const levels=new Set(Object.keys(curriculum.skills).map(id=>id.split(':')[0]));

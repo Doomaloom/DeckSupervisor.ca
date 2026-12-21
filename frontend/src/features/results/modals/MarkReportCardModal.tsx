@@ -7,7 +7,7 @@ import {criterionNameFor,skillNameFor,successfulByCurrentSkill} from '../../../w
 import type {FixContext} from '../assessment/oddities';
 import {currentCardTicks,levelCriteria,planCardMarks,type CardMarkPlan} from '../assessment/cardMarking';
 import {AttendanceDays,type AttendanceStatus,type AttendanceTapResult} from '../components/AttendanceDays';
-import {levelName,outcomeLevels,outcomeOf,planOutcome,recommendedLevel,sameOutcome,type Outcome} from '../assessment/outcomes';
+import {hasCurriculumSkills,levelName,outcomeLevels,outcomeOf,planOutcome,recommendedLevel,sameOutcome,type Outcome} from '../assessment/outcomes';
 import {selectClass} from '../../../shared/components/formStyles';
 
 const boxClass='h-5 w-5 shrink-0';
@@ -171,7 +171,7 @@ export function MarkReportCardModal({name,details,levelId,unavailable,classId,en
   // A pressed button that is now disabled (the first or last student) hands focus to its partner.
   if(!document.activeElement||document.activeElement===document.body)document.querySelector<HTMLButtonElement>('[data-mark-nav]:not(:disabled)')?.focus();},[enrollmentId]);
  useEffect(()=>{if(error&&scroller.current)scroller.current.scrollTop=0},[error]);
- const usable=!unavailable&&!!levelId&&levelCriteria(levelId).length>0;
+ const usable=!unavailable&&!!levelId&&hasCurriculumSkills(levelId);
  const status=saving||attSaving>0?'Saving…':tab==='skills'&&pending>0?'Unsaved ticks':error?'Not saved':'All saved';
  const navButton=(dir:'previous'|'next')=>{const t=nav[dir],Icon=dir==='previous'?ChevronLeftIcon:ChevronRightIcon,label=dir==='previous'?'Previous':'Next';
   return <button type="button" data-mark-nav={dir} className={navButtonClass} disabled={busy||saving||!t} aria-label={t?`${label} student: ${t.name}`:`${label} student: none`} onClick={()=>go(t)}>

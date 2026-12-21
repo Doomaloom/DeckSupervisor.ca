@@ -34,9 +34,9 @@ import {loadCardAlign} from './printing/cardAlign';
 import {MarkReportCardModal,type MarkNav,type MarkSaveResult} from './modals/MarkReportCardModal';
 import {formatLessonDate,type AttendanceStatus,type AttendanceTapResult} from './components/AttendanceDays';
 import {buildSessionTitle} from '../../shared/session/sessionTitle';
-import {WEB_MARKING_ENABLED,currentCardTicks,levelCriteria,type CardMarkPlan} from './assessment/cardMarking';
+import {WEB_MARKING_ENABLED,currentCardTicks,type CardMarkPlan} from './assessment/cardMarking';
 import {findCurriculumLevel} from '../../workflows/swimming/curriculum/planning/lessonSkills';
-import {describeOutcome,hasOutcome,outcomeOf} from './assessment/outcomes';
+import {describeOutcome,hasCurriculumSkills,hasOutcome,outcomeOf} from './assessment/outcomes';
 import {ResultsReadGuard,assignmentKey,snapshotWithout,withoutClasses} from '../../state/api/results/resultsReads';
 /** New marks, attendance and fixes save in the current curriculum version; older results are translated when read (see translate.ts). */
 const V=CURRENT_CURRICULUM_VERSION;
@@ -205,7 +205,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  const attendanceFor=(enrollmentId:string,date:string)=>{const r=recordById.get(`attendance:${enrollmentId}:${date}`);return (!r||r.deleted?'unmarked':r.payload.status??'unmarked') as 'present'|'absent'|'unmarked';};
  const levelFor=(enrollmentId:string)=>{const local=localFor(enrollmentId);return local?findCurriculumLevel(local.level)?.id:undefined;};
  // A swimmer can be marked when the name and a level with skills resolve; otherwise there is no card to mark.
- const canMark=(enrollmentId:string)=>{const level=levelFor(enrollmentId);return !!level&&levelCriteria(level).length>0;};
+ const canMark=(enrollmentId:string)=>{const level=levelFor(enrollmentId);return !!level&&hasCurriculumSkills(level);};
  // Active swimmers with at least one box ticked on their own level's card, for the per-class line.
  /** Why a swimmer has no report card to print (empty when there is one). */
  const noCardReason=(enrollmentId:string)=>{const local=localFor(enrollmentId);if(!local)return 'Name not resolved yet';const level=findCurriculumLevel(local.level);if(!level)return `“${local.level}” is not a supported curriculum level`;return reportCardMap(level.id)?'':`No report card scan for ${level.id} yet`;};

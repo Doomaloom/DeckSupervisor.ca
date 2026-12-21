@@ -11,6 +11,9 @@ const outcomeRecordId=(enrollmentId:string)=>`outcome:${enrollmentId}`;
 
 /** Curriculum levels in course order, the ones the server accepts as `nextLevel` (result_curriculum levels). */
 const curriculumLevelIds=new Set(Object.keys(curriculum.skills as Record<string,string>).map(id=>id.split(':')[0]));
+// Checking whether Skills is available must not build all criteria for every
+// swimmer each time the page renders. Only the open skill editor needs them.
+export const hasCurriculumSkills=(levelId:string)=>curriculumLevelIds.has(levelId);
 export const outcomeLevels=Object.keys(NEXT_LEVEL).filter(id=>curriculumLevelIds.has(id)).concat([...curriculumLevelIds].filter(id=>!(id in NEXT_LEVEL)));
 /** The swimmer's saved override (deleted or missing records give none). */
 export function outcomeOf(records:ResultRecord[],enrollmentId:string):Outcome{

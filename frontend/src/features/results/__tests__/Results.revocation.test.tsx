@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ResultsView } from '../Results.component';
+import * as marking from '../assessment/cardMarking';
 import { session } from '../../../test/deviceExportFixtures';
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn(), put: vi.fn(), load: vi.fn(), discard: vi.fn(), locked: false }));
@@ -166,6 +167,25 @@ it('applies accepted inline attendance receipts without re-reading the registry,
     expect(mocks.put).toHaveBeenCalledTimes(2);
     expect(mocks.discard).toHaveBeenCalledTimes(2);
     expect(mocks.roster).toHaveBeenCalledOnce();
+});
+
+it('builds the curriculum criteria only when the Skills tab opens',async()=>{
+    const user=userEvent.setup();
+    mocks.roster.mockResolvedValue({students:[student]});
+    const criteria=vi.spyOn(marking,'levelCriteria');
+    try {
+        render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+        await user.selectOptions(await screen.findByLabelText('Lesson date for 123'),'2026-09-04');
+        expect(screen.getByText(/Report cards: 0 of 1 swimmers have marks/)).toBeVisible();
+        await user.click(screen.getByRole('button',{name:'Mark Ada'}));
+        expect(screen.getByRole('tab',{name:'Attendance'})).toHaveAttribute('aria-selected','true');
+        expect(criteria).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('tab',{name:'Skills'}));
+        expect(criteria).toHaveBeenCalledWith('Splash1');
+        expect(screen.getByRole('button',{name:'Mark all skills complete'})).toBeVisible();
+    } finally {
+        criteria.mockRestore();
+    }
 });
 
 it.each(['pending_review','conflict'])('reconciles only the affected class on inline attendance %s',async outcome=>{
