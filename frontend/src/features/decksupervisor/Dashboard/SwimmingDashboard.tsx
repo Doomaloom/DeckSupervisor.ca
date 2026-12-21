@@ -1,15 +1,16 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRightIcon, ArrowUpTrayIcon, ClockIcon, PlayCircleIcon } from "@heroicons/react/24/outline";
 import { useDay } from "../../../app/providers/DayContext";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { useCsvImportFlow } from "../../../app/csv-import/CsvImportFlowContext";
 import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
+import { onSessionDataWritten } from "../../../lib/sessionDataEvents";
 import { hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChanged } from "../../../shared/rosters/privateRoster";
 import { TutorialLibrary } from "../../../shared/tutorials/TutorialLibrary.component";
 import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
-import { type AccountCapabilities, fetchInstructorSessions, type InstructorSession, sessionsApi } from "../../../lib/serverApi";
+import { type AccountCapabilities, fetchInstructorSessions, type InstructorSession, sessionsApi, type SwimmingSessionLibrary } from "../../../lib/serverApi";
 import { canCreateCsvSession, type WorkflowCapabilities } from "../../../state/api/accounts/accountCapabilities";
 import { homeSessions, type HomeSession, type Library } from "./homeSessions";
 
@@ -17,52 +18,95 @@ type Props = {
     userId: string;
     capabilities: AccountCapabilities;
     workflowCapabilities: WorkflowCapabilities;
+    initialHome?: { visit: string; library: SwimmingSessionLibrary };
 };
 
 const action = "inline-flex min-h-11 items-center justify-center gap-2 rounded border px-4 py-2 text-sm font-semibold";
 const secondary = action + " border-control bg-accent text-primary hover:bg-hover";
 const primary = action + " border-primary bg-primary text-onAction hover:bg-actionHover";
 
-export default function SwimmingDashboard({ userId, capabilities, workflowCapabilities }: Props) {
+// Coverage may expire while the account or the private workspace is opening.
+// A new read ignores deadlines that had already passed when it began.
+function nextDeadline(library: SwimmingSessionLibrary, after = -Infinity) {
+    let next = Infinity;
+    function consider(value?: string | null) {
+        if (!value) return;
+        const deadline = Date.parse(value);
+        if (deadline > after) next = Math.min(next, deadline);
+    }
+    for (const row of library.sessions) {
+        consider(row.windowEnd);
+        consider(row.instructorWindowEnd);
+        consider(row.supervisorWindowEnd);
+    }
+    for (const row of library.assignments ?? []) consider(row.windowEnd);
+    return next;
+}
+
+export default function SwimmingDashboard({ userId, capabilities, workflowCapabilities, initialHome }: Props) {
     const confirmed = capabilities.accountId === userId && canCreateCsvSession(capabilities);
     const instructor = confirmed && workflowCapabilities.instructor;
     const [query, setQuery] = useSearchParams();
     const past = query.get("past") === "1";
     const { requestCsvFile } = useCsvImportFlow();
     const { rememberLabels } = useContext(NavigationSessionContext);
-    const [feeds, setFeeds] = useState<{ library: Library; assignments: InstructorSession[]; nextExpiry: number }>();
+    const { key } = useLocation();
+    const opening = useRef(initialHome?.visit === key ? initialHome.library : undefined);
+    const { accountId, isLocked, state } = usePrivateWorkspace();
+    const mismatch = !!accountId && accountId !== userId;
+    const locked = useRef(false);
+    const [loaded, setFeeds] = useState<{ capabilities: AccountCapabilities; library: Library; assignments: InstructorSession[]; nextExpiry: number }>();
+    const feeds = !mismatch && loaded?.capabilities === capabilities ? loaded : undefined;
     const [failure, setFailure] = useState("");
     const [retry, setRetry] = useState(0);
 
     useEffect(() => {
-        let active = true;
+        if (isLocked && state !== "preparing") {
+            opening.current = undefined;
+            locked.current = true;
+        } else if (!isLocked && locked.current && !mismatch) {
+            locked.current = false;
+            setFeeds(undefined);
+            setRetry(n => n + 1);
+        }
+    }, [isLocked, state, mismatch]);
+
+    useEffect(() => {
+        if (!confirmed || mismatch) {
+            opening.current = undefined;
+            setFeeds(undefined);
+            return;
+        }
+        const controller = new AbortController();
+        const { signal } = controller;
         let fetching = false;
         const refresh = async () => {
-            if (fetching || document.visibilityState === "hidden") return;
+            if (signal.aborted || fetching) return;
+            const initial = opening.current;
+            opening.current = undefined;
+            if (document.visibilityState === "hidden") return;
             fetching = true;
             setFailure("");
             const started = Date.now();
             try {
                 // Never present a partial result as proof of the role on a dual-capability account.
-                const [managed, assigned] = await Promise.all([
-                    confirmed ? sessionsApi.mine() : undefined,
-                    instructor ? fetchInstructorSessions() : undefined,
-                ]);
-                if (!active) return;
-                rememberLabels?.(managed?.sessions ?? []);
-                const assignments = assigned?.sessions ?? [];
-                // A deadline can refer to just one covered class. Refresh to discover
-                // remaining linked classes, ignoring already stale deadlines on retry.
-                const nextExpiry = assignments.reduce((next, row) => {
-                    const expiry = Date.parse(row.windowEnd ?? "");
-                    return expiry > started ? Math.min(next, expiry) : next;
-                }, Infinity);
+                const managed = initial && nextDeadline(initial) > started
+                    ? initial : await sessionsApi.mine(signal, instructor ? "instructor" : undefined);
+                if (signal.aborted) return;
+                if (!Array.isArray(managed.sessions)) throw new Error("Missing sessions");
+                // Older servers ignore the include parameter. Wait for the
+                // separate assignment check before exposing either role.
+                const assignments = instructor
+                    ? managed.assignments ?? (await fetchInstructorSessions()).sessions : [];
+                if (signal.aborted) return;
+                if (!Array.isArray(assignments)) throw new Error("Missing assignments");
+                rememberLabels?.(managed.sessions);
                 setFeeds({
-                    library: { sessions: managed?.sessions ?? [], centres: managed?.centres ?? [] },
-                    assignments, nextExpiry,
+                    capabilities, library: { sessions: managed.sessions, centres: managed.centres ?? [] },
+                    assignments, nextExpiry: nextDeadline({ ...managed, assignments }, started),
                 });
             } catch {
-                if (active) {
+                if (!signal.aborted) {
                     setFeeds(undefined);
                     setFailure("Could not verify your session access.");
                 }
@@ -70,15 +114,24 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
                 fetching = false;
             }
         };
-        void refresh();
+        // A StrictMode remount must leave this one-use snapshot to the live reader.
+        void Promise.resolve().then(refresh);
+        const unsubscribe = onSessionDataWritten(() => {
+            opening.current = undefined;
+            if (fetching) {
+                controller.abort();
+                setRetry(n => n + 1);
+            }
+        });
         window.addEventListener("focus", refresh);
         document.addEventListener("visibilitychange", refresh);
         return () => {
-            active = false;
+            controller.abort();
+            unsubscribe();
             window.removeEventListener("focus", refresh);
             document.removeEventListener("visibilitychange", refresh);
         };
-    }, [userId, confirmed, instructor, retry, rememberLabels]);
+    }, [userId, capabilities, confirmed, instructor, retry, rememberLabels, mismatch]);
 
     const { library, assignments, nextExpiry = Infinity } = feeds ?? {};
     const currentCards = () => homeSessions(confirmed ? library : undefined, instructor ? assignments : undefined, Date.now());

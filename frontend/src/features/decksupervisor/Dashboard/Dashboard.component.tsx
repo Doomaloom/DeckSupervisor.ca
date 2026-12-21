@@ -11,7 +11,7 @@ import SwimmingDashboard from "./SwimmingDashboard";
 import { useDashboardLogic } from "./Dashboard.logic";
 
 function DashboardPage() {
-    const { user, capabilities, workflowCapabilities, loading, isGuest, accountType } =
+    const { user, capabilities, workflowCapabilities, loading, isGuest, accountType, initialHome } =
         useAuth();
     if (loading || (user && accountType === null && !capabilities)) {
         return <p role="status">Loading Home…</p>;
@@ -22,6 +22,7 @@ function DashboardPage() {
                 key={user.id}
                 userId={user.id}
                 capabilities={capabilities}
+                initialHome={initialHome}
                 workflowCapabilities={workflowCapabilities}
             />
         );

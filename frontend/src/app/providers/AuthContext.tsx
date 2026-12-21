@@ -16,7 +16,8 @@ import {
     signOut as signOutFromBackend,
     signUpWithPassword,
 } from "../../lib/auth/authClient";
-import { type AccountCapabilities, updateProfile as updateProfileRequest } from "../../lib/serverApi";
+import { type AccountCapabilities, type SwimmingSessionLibrary, updateProfile as updateProfileRequest } from "../../lib/serverApi";
+import { onSessionDataWritten } from "../../lib/sessionDataEvents";
 import { readAccountData } from "../../state/api/accounts/account";
 import {
     deriveWorkflowCapabilities,
@@ -36,6 +37,7 @@ export type Profile = {
 
 type AuthContextValue = {
     capabilities?: AccountCapabilities;
+    initialHome?: { visit: string; library: SwimmingSessionLibrary };
     legacyAccount: boolean;
     workflowCapabilities: { instructor: boolean; supervisor: boolean };
     session: BrowserSession | null;
@@ -61,7 +63,7 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({ children, includeHome = false }: { children: React.ReactNode; includeHome?: boolean }) {
     const [session, setSession] = useState<BrowserSession | null>(null);
     const [user, setUser] = useState<AuthUser | null>(null);
     const [account, setAccount] = useState<{ profile: Profile; capabilities?: AccountCapabilities } | null>(null);
@@ -69,6 +71,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
     const [profileStatus, setProfileStatus] = useState<"loading" | "ready" | "failed">("loading");
     const profileGeneration = useRef(0);
+    // Only the first ready render of the original Home visit can receive the
+    // library. A later sign-in, profile refresh or navigation reads it anew.
+    const homeVisit = useRef<string | undefined>(includeHome ? window.history.state?.key ?? "default" : undefined);
+    const [initialHome, setInitialHome] = useState<AuthContextValue["initialHome"]>();
+    useEffect(() => {
+        if (!includeHome) return;
+        const discard = () => {
+            homeVisit.current = undefined;
+            setInitialHome(undefined);
+        };
+        if (!loading) { discard(); return; }
+        const unsubscribe = onSessionDataWritten(discard);
+        window.addEventListener("popstate", discard);
+        return () => {
+            unsubscribe();
+            window.removeEventListener("popstate", discard);
+        };
+    }, [includeHome, loading]);
     // Pair this sign-in's online account read with the initial workspace
     // unlock, even if IndexedDB preparation outlasts the network request.
     const initialCheck = useRef<{ id: string; check: () => Promise<boolean> } | null>(null);
@@ -91,10 +111,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const loadProfile = useCallback(async (
         activeUser: AuthUser | null,
-        options?: { fresh?: boolean },
+        options?: { fresh?: boolean; includeHome?: boolean },
     ) => {
         const generation = ++profileGeneration.current;
         initialCheck.current = null;
+        setInitialHome(undefined);
         setAccount(null);
         if (knownPreference.current?.id !== activeUser?.id) knownPreference.current = null;
         if (!activeUser) {
@@ -116,6 +137,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     id: activeUser.id,
                     location: data.profile?.preferred_location ?? data.profile?.location,
                 };
+                if (options?.includeHome && homeVisit.current && data.home && data.profile?.id === activeUser.id &&
+                    data.capabilities?.accountId === activeUser.id && data.capabilities.emailConfirmed) {
+                    setInitialHome({ visit: homeVisit.current, library: data.home });
+                }
                 setAccount({ profile: data.profile, capabilities: data.capabilities });
                 setProfileStatus("ready");
             }
@@ -129,6 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         let mounted = true;
+        let first = true;
         const applySession = async (nextSession: BrowserSession | null) => {
             if (!mounted) {
                 return;
@@ -137,7 +163,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const nextUser = nextSession?.user ?? null;
             setUser(nextUser);
             setStorageScope(nextUser?.id ?? "guest");
-            await loadProfile(nextUser);
+            const landing = first && homeVisit.current && window.location.pathname === "/" &&
+                homeVisit.current === (window.history.state?.key ?? "default");
+            first = false;
+            await loadProfile(nextUser, landing ? { includeHome: true } : undefined);
             if (mounted) {
                 setLoading(false);
             }
@@ -225,6 +254,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const signOut = useCallback(async () => {
         profileGeneration.current += 1;
         initialCheck.current = null;
+        setInitialHome(undefined);
         const cleanup = Promise.allSettled(Array.from(beforeSignOutHooks.current, async hook => hook()));
         try {
             if (user) sessionStorage.removeItem(`instructor-session:${user.id}`);
@@ -249,6 +279,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         () => ({
             capabilities: account?.capabilities?.accountId === user?.id && profile?.id === user?.id
                 ? account?.capabilities : undefined,
+            initialHome: !loading && account?.capabilities?.accountId === user?.id && profile?.id === user?.id
+                ? initialHome : undefined,
             legacyAccount: Boolean(user && profile?.id === user.id &&
                 account?.capabilities === undefined &&
                 (profile.account_type === "part_time" || profile.account_type === "full_time")),
@@ -275,6 +307,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         [
             account,
             completeProfile,
+            initialHome,
             loading,
             profile,
             profileStatus,

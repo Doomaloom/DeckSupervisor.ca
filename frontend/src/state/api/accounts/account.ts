@@ -12,8 +12,9 @@ import { invalidateShared, sharedKey, sharedRead, type SharedReadOptions } from 
  */
 export const ACCOUNT_RESOURCE = "account";
 
-export function readAccountData(userId: string, options?: SharedReadOptions) {
-    return sharedRead(sharedKey(userId, ACCOUNT_RESOURCE), () => fetchAccountData(), options);
+export function readAccountData(userId: string, options?: SharedReadOptions & { includeHome?: boolean }) {
+    return sharedRead(sharedKey(userId, ACCOUNT_RESOURCE),
+        () => options?.includeHome ? fetchAccountData("home") : fetchAccountData(), options);
 }
 
 /** The account changed (a write succeeded): reads in flight are no longer joinable and mounted readers may reload. */

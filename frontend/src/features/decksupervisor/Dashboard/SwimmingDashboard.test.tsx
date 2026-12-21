@@ -69,7 +69,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         mocks.workspace.mockImplementation(() => ({ accountId: mocks.useAuth().user.id, isLocked: false }));
         mocks.roster.mockReset();
         mocks.useAuth.mockReset();
-        mocks.mine.mockReset();
+        mocks.mine.mockReset().mockResolvedValue({ sessions: [] });
         mocks.fetchInstructorSessions.mockReset();
     });
 

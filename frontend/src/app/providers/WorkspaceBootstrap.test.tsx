@@ -24,22 +24,24 @@ function mount(options: { storage?: Promise<void>; online?: boolean; load?: () =
     page.online = options.online !== false;
     const env = { page, crypto: nodeCrypto, indexedDB: idb.factory(), createChannel: null, locks: null };
     const read = vi.fn(options.load ?? (async () => Response.json(account)));
+    const requests: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
+        requests.push(url);
         if (url === "/api/auth/session") return Response.json({ session: { user } });
-        if (url === "/api/account") return read();
+        if (url === "/api/account?include=home" || url === "/api/account") return read();
         throw new Error("Unexpected request " + url);
     });
     const view = renderHook(() => ({ auth: useAuth(), local: usePrivateWorkspace() }), {
         wrapper: ({ children }: { children: ReactNode }) =>
-            <StrictMode><AuthProvider><PrivateWorkspaceProvider env={env}>{children}</PrivateWorkspaceProvider></AuthProvider></StrictMode>,
+            <StrictMode><AuthProvider includeHome><PrivateWorkspaceProvider env={env}>{children}</PrivateWorkspaceProvider></AuthProvider></StrictMode>,
     });
-    return { ...view, page, read };
+    return { ...view, page, read, requests };
 }
 
 it("verifies the initial account once even with slow local storage and checks again on every manual unlock", async () => {
     let ready!: () => void;
     const storage = new Promise<void>(resolve => { ready = resolve; });
-    const { result, read } = mount({ storage });
+    const { result, read, requests } = mount({ storage });
     await waitFor(() => expect(result.current.auth.profile?.id).toBe(ACCOUNT_A));
     expect(result.current.local.isLocked).toBe(true);
     ready();
@@ -49,6 +51,7 @@ it("verifies the initial account once even with slow local storage and checks ag
     act(() => result.current.local.lockNow());
     await act(async () => { await result.current.local.unlock(); });
     expect(read).toHaveBeenCalledTimes(2);
+    expect(requests).toEqual(["/api/auth/session", "/api/account?include=home", "/api/account"]);
 });
 
 it("keeps a mismatched profile locked and does not reuse that result on retry", async () => {

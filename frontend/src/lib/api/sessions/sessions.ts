@@ -1,6 +1,7 @@
 import { request } from "../../http/request";
 import { notifySessionDataWritten } from "../../sessionDataEvents";
 import type { AccountProfile } from "../staffing/teams";
+import type { InstructorSession } from "../staffing/instructor";
 
 export function fetchCurrentSession(sessionId: string) {
     return request<{
@@ -223,10 +224,16 @@ export type SwimmingSessionDetail = {
     pools: SwimmingPool[];
 };
 
+export type SwimmingSessionLibrary = {
+    sessions: SwimmingSession[];
+    centres: SwimmingCentre[];
+    assignments?: InstructorSession[];
+};
+
 export const sessionsApi = {
-    mine: (signal?: AbortSignal) =>
-        request<{ sessions: SwimmingSession[]; centres: SwimmingCentre[] }>(
-            "/api/sessions/mine",
+    mine: (signal?: AbortSignal, include?: "instructor") =>
+        request<SwimmingSessionLibrary>(
+            include === "instructor" ? "/api/sessions/mine?include=instructor" : "/api/sessions/mine",
             signal ? { signal } : undefined,
         ),
     current: (sessionId: string, signal?: AbortSignal) =>

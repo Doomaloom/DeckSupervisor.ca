@@ -1,4 +1,5 @@
 import { request } from "../../http/request";
+import type { SwimmingSessionLibrary } from "../sessions/sessions";
 
 export type AccountCapabilities = {
     accountId: string;
@@ -10,6 +11,7 @@ export type AccountCapabilities = {
 
 export type AccountDataResponse = {
     capabilities?: AccountCapabilities;
+    home?: SwimmingSessionLibrary;
     workflow_capabilities?: { instructor: boolean; supervisor: boolean };
     profile: {
         id: string;
@@ -32,8 +34,8 @@ export type AccountDataResponse = {
         teams?: { name: string } | null;
     }>;
 };
-export function fetchAccountData() {
-    return request<AccountDataResponse>("/api/account");
+export function fetchAccountData(include?: "home") {
+    return request<AccountDataResponse>(include === "home" ? "/api/account?include=home" : "/api/account");
 }
 export function updateProfile(
     body: { first_name: string; last_name: string; location?: string | null },
