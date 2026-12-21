@@ -163,7 +163,7 @@ func decodeLimit(w http.ResponseWriter, r *http.Request, v any, lenient bool, li
 // account is the successor of GET /api/account: the caller's profile and
 // capabilities. Capabilities describe screens; they never authorize.
 func (s *server) account(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Cache-Control", "no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
