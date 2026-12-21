@@ -85,7 +85,7 @@ vi.mock("../../../app/hooks/useCurrentTeam", () => ({
         : { currentTeamId: null, currentTeam: null },
 }));
 vi.mock("../../../app/hooks/useCurrentTerm", () => ({
-    useCurrentTerm: () => ({ currentTerm: { key: "fall:2026", label: "Fall 2026", season: "Fall", year: 2026 } }),
+    useCurrentTerm: () => ({ currentTerm: { key: "fall:2026", label: "Fall 2026", season: "fall", year: 2026 } }),
 }));
 vi.mock("../../../lib/browser/appNotice", () => ({
     showAppNotice: vi.fn(),

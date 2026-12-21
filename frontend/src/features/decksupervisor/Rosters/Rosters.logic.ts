@@ -567,7 +567,7 @@ export function useRostersLogic() {
                 const parsed = parseRosterCsvLocal(text);
                 const { sessions, centres } = await importSchedules(parsed.candidates, () => scopeIsCurrent(epoch));
                 const managed = sessions.filter(row => (row.access === "responsible" || row.access === "oversight") &&
-                    (!currentTerm || (row.season === currentTerm.season && row.year === currentTerm.year)));
+                    (!currentTerm || (row.season?.trim().toLowerCase() === currentTerm.season.trim().toLowerCase() && row.year === currentTerm.year)));
                 const candidates = matchImportBlocks(parsed.candidates, managed, centres);
                 const bySession = new Map<string, typeof candidates>();
                 for (const candidate of candidates) {
