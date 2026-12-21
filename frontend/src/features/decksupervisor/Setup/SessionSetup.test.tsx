@@ -3,7 +3,8 @@ import { createMemoryRouter, RouterProvider, MemoryRouter, Routes, Route } from 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StartingDraftContext, type StartingDraft } from "./StartingDraft";
 import { SessionPage, SessionPrint } from "./SessionSetup";
-import type { PrintProps } from "../Print/Library";
+import type { PrintPageProps } from "../Print/Print.component";
+import { useEffect } from "react";
 
 const api = vi.hoisted(() => ({
     account: "manager", selected: "selected", snapshot: vi.fn(), current: vi.fn(), replaceInstructors: vi.fn(), replaceClasses: vi.fn(),
@@ -22,8 +23,10 @@ vi.mock("../../../lib/api/sessions/setup", () => ({
     getSessionSetup: api.snapshot, getSetupProgress: api.progress, updateSetupProgress: api.patch,
 }));
 vi.mock("../Print/Print.component", () => ({
-    default: ({ dayOneStatus, onDayOneStatus }: PrintProps) =>
-        <button onClick={() => onDayOneStatus?.("skipped")}>Print · {dayOneStatus}</button>,
+    default: function Print({ dayOneStatus, onDayOneStatus, onProgressReady }: PrintPageProps) {
+        useEffect(() => onProgressReady?.(api.selected, null), [onProgressReady]);
+        return <button onClick={() => onDayOneStatus?.("skipped")}>Print · {dayOneStatus}</button>;
+    },
 }));
 
 const first = "11111111-1111-4111-8111-111111111111";
@@ -77,6 +80,14 @@ describe("session setup", () => {
         api.patch.mockImplementation(async (_, patch) => ({ ...progress, ...patch }));
         api.get.mockRejectedValue({ status: 404 });
         api.save.mockImplementation(async (_, body) => ({ data: body.data, revision: 1 }));
+    });
+
+    it("allows retrying a separate progress read if Print received a bare session", async () => {
+        api.progress.mockRejectedValueOnce({ status: 503 });
+        start("/print");
+        fireEvent.click(await screen.findByText("Retry"));
+        await screen.findByText("Print · pending");
+        expect(api.progress).toHaveBeenCalledTimes(2);
     });
 
     it.each(["account", "session"])("discards a pending setup after a %s change", async change => {

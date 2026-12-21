@@ -160,6 +160,51 @@ it.each([404, 503])('only falls back to scheduled instructors on a missing schem
     } finally { m.manager = false; }
 });
 
+it('opens the print library without other reads, then refreshes the queue after review', async () => {
+    m.manager = true;
+    m.edits.mockClear();
+    m.saved.mockClear();
+    m.roster.mockResolvedValueOnce(null);
+    const bare = m.detail;
+    m.detail = Object.assign({}, bare, {
+        edits: { classes: [], enrolments: [] },
+        print: { progress: { dayOneStatus: 'pending' }, record: null, pending_updates: 1 },
+    });
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ updates: [
+        { class_id: c1, code: '101', changed_at: '2026-10-05', revision: 'changed' },
+    ] })).mockResolvedValueOnce(Response.json({ updates: [] }));
+    vi.stubGlobal('fetch', fetch);
+    try {
+        const onProgressReady = vi.fn();
+        render(<MemoryRouter><Print onProgressReady={onProgressReady} /></MemoryRouter>);
+        await screen.findByText('1 class has a new roster.');
+        expect(onProgressReady).toHaveBeenCalledExactlyOnceWith('session', 'pending');
+        expect(fetch).not.toHaveBeenCalled();
+        expect(m.saved).not.toHaveBeenCalled();
+        expect(m.edits).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+        await screen.findByText('1 class to print');
+        fireEvent.keyDown(window, { key: 'Escape' });
+        await screen.findByText('All caught up. No reprints waiting.');
+        expect(fetch.mock.calls.map(([path]) => path)).toEqual(Array(2).fill('/api/sessions/session/print-updates'));
+    } finally {
+        vi.unstubAllGlobals();
+        m.detail = bare;
+        m.manager = false;
+    }
+});
+
+it('only uses the assigned subset when the session includes instructor flags', async () => {
+    const bare = m.detail;
+    m.assigned.mockClear();
+    m.detail = { ...bare, classes: bare.classes.map(row => ({ ...row, assigned: row.id === c1 })) };
+    try {
+        const { result } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.instructorNames).toEqual(['Pat']));
+        expect(m.assigned).not.toHaveBeenCalled();
+    } finally { m.detail = bare; }
+});
+
 it('keeps the queue count and layout through document dialogs and rechecks the queue on return', async () => {
     m.manager = true;
     m.saved.mockClear();

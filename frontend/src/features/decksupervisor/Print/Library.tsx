@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowPathIcon, CheckIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import { fetchRosterPrintUpdates } from "../../../lib/serverApi";
@@ -40,17 +40,25 @@ function useUpdateCount(model: PrintModel) {
     const [count, setCount] = useState<number | null | undefined>();
     const sessionId = model.currentSession?.id;
     const privateQueue = !!model.updateSheets;
-    const enabled = !model.isGuest && !!sessionId && model.activeModal !== "updates";
+    const snapshot = model.printSnapshot;
+    const reviewed = useRef<PrintModel["printSnapshot"]>(undefined);
+    const reviewing = model.activeModal === "updates";
+    const enabled = !model.isGuest && !!sessionId && !reviewing;
     useEffect(() => {
         setCount(undefined);
+        if (reviewing) reviewed.current = snapshot;
         if (!enabled) return;
+        if (privateQueue && snapshot && snapshot !== reviewed.current) {
+            setCount(snapshot.pending_updates);
+            return;
+        }
         const controller = new AbortController();
         const { signal } = controller;
         const rows = privateQueue ? readQueue(sessionId, signal) : fetchRosterPrintUpdates(sessionId).then(data => data.updates);
         void rows.then(list => { if (!signal.aborted) setCount(list.length); })
             .catch(() => { if (!signal.aborted) setCount(null); });
         return () => controller.abort();
-    }, [sessionId, enabled, privateQueue]);
+    }, [sessionId, enabled, privateQueue, snapshot, reviewing]);
     return count;
 }
 

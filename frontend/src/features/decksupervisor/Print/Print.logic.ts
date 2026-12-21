@@ -63,10 +63,13 @@ type BlockedPrintJob = {
 export function usePrintLogic() {
     const { profile, isGuest, capabilities, workflowCapabilities, loading } = useAuth();
     const { selectedDay } = useDay();
-    const { session: currentSession, access, detail } = useCurrentSession();
     const { currentTerm } = useCurrentTerm();
     const workspace = usePrivateWorkspace();
     const useNewSchema = loading || capabilities !== undefined;
+    const { session, access, detail } = useCurrentSession({
+        include: "print", enabled: !useNewSchema || !workspace.isLocked,
+    });
+    const currentSession = useNewSchema && !detail ? null : session;
     const authorizedMasterlist = !loading && canPrintMasterlist({ capabilities, workflowCapabilities, sessionAccessMode: access?.mode ?? null, sheetKind: "masterlist" });
     const authorizedSheets = !loading && canPrintMasterlist({ capabilities, workflowCapabilities, sessionAccessMode: access?.mode ?? null, sheetKind: "class_sheets", includeContactColumns: false });
     const scope = JSON.stringify([currentSession?.id, workspace.accountId, profile?.id, workspace.isLocked,
@@ -89,7 +92,9 @@ export function usePrintLogic() {
             setPrivateLayout({ scope, sessionId, classes, instructors: detail.instructors });
         };
         if (authorizedMasterlist) display();
-        else void fetchInstructorClasses(sessionId)
+        else if (!detail.session.archived_at && detail.classes.every(c => typeof c.assigned === "boolean")) {
+            display(new Set(detail.classes.filter(c => c.assigned && c.id).map(c => c.id!)));
+        } else void fetchInstructorClasses(sessionId)
             .then(assigned => display(new Set(assigned.classes.map(c => c.id))))
             .catch(() => { if (active) setPrivateLayout(null); });
         return () => { active = false; };
@@ -101,7 +106,7 @@ export function usePrintLogic() {
         setPrivateRoster(null);
         void Promise.all([
             loadRostersFromWorkspace({ sessionId, workspace }),
-            rosterEditsV2Api.list(sessionId),
+            detail?.edits ?? rosterEditsV2Api.list(sessionId),
         ]).then(([payload, edits]) => {
             if (active) setPrivateRoster({
                 scope,
@@ -111,7 +116,7 @@ export function usePrintLogic() {
             });
         }).catch(() => { if (active) setPrivateRoster(null); });
         return () => { active = false; };
-    }, [useNewSchema, authorizedSheets, workspace.isLocked, workspace.state, workspace.listRosterHandles, workspace.loadRoster, currentSession?.id, scope]);
+    }, [useNewSchema, authorizedSheets, workspace.isLocked, workspace.state, workspace.listRosterHandles, workspace.loadRoster, currentSession?.id, scope, detail]);
     const sessionStudents = useMemo(() => {
         if (!useNewSchema) return undefined;
         if (!authorizedSheets || workspace.isLocked || privateLayout?.scope !== scope || privateRoster?.scope !== scope) return [];
@@ -243,7 +248,9 @@ export function usePrintLogic() {
         setSavedLayout(undefined);
         const sessionId = currentSession?.id;
         if (!useNewSchema || workspace.isLocked || !sessionId || detail?.session.id !== sessionId || !authorizedMasterlist) return;
-        void schematicsV2Api.get(sessionId).catch(error => {
+        // A null record in an authorized snapshot means no layout was saved.
+        const layout = detail.print ? Promise.resolve(detail.print.record) : schematicsV2Api.get(sessionId);
+        void layout.catch(error => {
             if (error?.status === 404) return null;
             throw error;
         }).then(response => {
@@ -1379,6 +1386,7 @@ export function usePrintLogic() {
 
     return {
         view: "ready" as const,
+        printSnapshot: detail?.print,
         handlePrintDay1,
         jobScope,
         previewScope,

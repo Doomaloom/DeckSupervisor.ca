@@ -2,7 +2,7 @@ import PrintPopupBlockedNotice from "../../../components/PrintPopupBlockedNotice
 
 import { PageShell } from "../../../general-components";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DayOneStatus, Library, type PrintProps } from "./Library";
 import { Preview, usePreview } from "./Preview";
 
@@ -19,8 +19,17 @@ import PrintUpdatesModal from "./PrintUpdatesModal/PrintUpdatesModal.component";
 import SchematicOptionsModal from "./SchematicOptionsModal/SchematicOptionsModal.component";
 
 import { SCHEMATIC_SCALE_MAX, SCHEMATIC_SCALE_MIN, SCHEMATIC_SCALE_STEP, usePrintLogic } from "./Print.logic";
-function PrintPage(props: PrintProps) {
+export type PrintPageProps = PrintProps & {
+    onProgressReady?: (sessionId: string, status: NonNullable<PrintProps["dayOneStatus"]> | null) => void;
+};
+
+function PrintPage({ onProgressReady, ...props }: PrintPageProps) {
     const viewModel = usePrintLogic();
+    const sessionId = viewModel.currentSession?.id;
+    const snapshot = viewModel.printSnapshot;
+    useEffect(() => {
+        if (sessionId) onProgressReady?.(sessionId, snapshot?.progress?.dayOneStatus ?? null);
+    }, [sessionId, snapshot, onProgressReady]);
     const {
         setActiveModal,
         activeModal,

@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRightStartOnRectangleIcon, UsersIcon, HomeIcon } from "@heroicons/react/24/outline";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
@@ -260,10 +260,18 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
 }
 
 function PrintProgress({ id }: { id: string }) {
-    const [status, setStatus] = useState<SetupProgress["dayOneStatus"]>();
+    // Undefined while the session is loading. Only a bare session response
+    // (older server or a different access mode) needs a separate status read.
+    const [status, setStatus] = useState<SetupProgress["dayOneStatus"] | null>();
     const [error, setError] = useState(false);
     const [attempt, retry] = useState(0);
+    const onProgressReady = useCallback((sessionId: string, value: SetupProgress["dayOneStatus"] | null) => {
+        if (sessionId !== id) return;
+        setError(false);
+        setStatus(value);
+    }, [id]);
     useEffect(() => {
+        if (status !== null) return;
         const controller = new AbortController();
         const { signal } = controller;
         setError(false);
@@ -273,11 +281,11 @@ function PrintProgress({ id }: { id: string }) {
             if (!signal.aborted && err?.status !== 403) setError(true);
         });
         return () => controller.abort();
-    }, [id, attempt]);
+    }, [id, attempt, status]);
     return (
         <>
             {error && <p role="alert">Could not load Day 1 printing status. <button className={link} onClick={() => retry(n => n + 1)}>Retry</button></p>}
-            <PrintPage dayOneStatus={status} onDayOneStatus={async dayOneStatus => {
+            <PrintPage dayOneStatus={status ?? undefined} onProgressReady={onProgressReady} onDayOneStatus={async dayOneStatus => {
                 const updated = await updateSetupProgress(id, { dayOneStatus });
                 setStatus(updated.dayOneStatus);
             }} />
