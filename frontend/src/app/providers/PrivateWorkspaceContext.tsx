@@ -104,6 +104,7 @@ export function workspaceSessionForClass(classId: string) {
 
 export function createWorkspaceKeyProvider(options?: {
     onVerifyAccess?: (accountId: string) => Promise<void>;
+    initialCheck?: (accountId: string) => Promise<boolean> | undefined;
 }): KeyProvider {
     const verifyAccess =
         options?.onVerifyAccess ??
@@ -194,6 +195,11 @@ export function createWorkspaceKeyProvider(options?: {
         async assertAccess(accountId: string): Promise<void> {
             if (typeof navigator !== "undefined" && navigator.onLine === false) {
                 throw new WorkspaceError("offline");
+            }
+            const initial = options?.initialCheck?.(accountId);
+            if (initial) {
+                if (!await initial) throw new WorkspaceError("key-denied");
+                return;
             }
             await verifyAccess(accountId);
         },
@@ -393,7 +399,7 @@ export function PrivateWorkspaceProvider({
     const [unlockError, setUnlockError] = useState(false);
     const pendingUnlock = useRef<Promise<RecordHandle[]> | null>(null);
     const providerRef = useRef<KeyProvider | undefined>(keyProviderProp);
-    providerRef.current = keyProviderProp ?? createWorkspaceKeyProvider({ onVerifyAccess });
+    const takeInitialAccountCheck = auth?.takeInitialAccountCheck;
 
     const scope = useMemo(
         () => resolveScope(effectiveIsGuest, effectiveAccountId),
@@ -445,6 +451,15 @@ export function PrivateWorkspaceProvider({
 
     useEffect(() => {
         let active = true;
+        // Only the first automatic unlock may share the sign-in request. Even
+        // if it failed before access verification, a retry must go online.
+        let opening = scope.kind === "account" && (autoUnlock || !keyProviderProp);
+        const check = scope.kind === "account" && !keyProviderProp && !onVerifyAccess
+            ? takeInitialAccountCheck?.(scope.accountId) : undefined;
+        providerRef.current = keyProviderProp ?? createWorkspaceKeyProvider({
+            onVerifyAccess,
+            initialCheck: id => opening && scope.kind === "account" && scope.accountId === id ? check?.() : undefined,
+        });
         const ws = createPrivateWorkspace({
             scope,
             schemaEpoch: PRIVATE_WORKSPACE_SCHEMA_EPOCH,
@@ -465,7 +480,6 @@ export function PrivateWorkspaceProvider({
 
         updateSnapshot();
         // Keep consumers in preparing until all restored roster handles are available.
-        let opening = scope.kind === "account" && (autoUnlock || !keyProviderProp);
         const unsubscribe = ws.subscribe((event: WorkspaceEvent) => {
             if (!active) return;
             if (event.type === "remote-signout") handleRemoteSignOut();
@@ -518,6 +532,7 @@ export function PrivateWorkspaceProvider({
         persistence,
         scope,
         syncPendingSummary,
+        takeInitialAccountCheck,
     ]);
 
     useEffect(() => {

@@ -56,6 +56,7 @@ type AuthContextValue = {
     ) => Promise<boolean>;
     signOut: () => Promise<void>;
     registerBeforeSignOut?: (hook: () => Promise<void> | void) => () => void;
+    takeInitialAccountCheck?: (id: string) => (() => Promise<boolean>) | undefined;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -68,6 +69,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
     const [profileStatus, setProfileStatus] = useState<"loading" | "ready" | "failed">("loading");
     const profileGeneration = useRef(0);
+    // Pair this sign-in's online account read with the initial workspace
+    // unlock, even if IndexedDB preparation outlasts the network request.
+    const initialCheck = useRef<{ id: string; check: () => Promise<boolean> } | null>(null);
+    const takeInitialAccountCheck = useCallback((id: string) => {
+        const current = initialCheck.current;
+        if (current?.id !== id) return;
+        initialCheck.current = null;
+        return current.check;
+    }, []);
     // A name-only save may overlap a fresh account read for the same user.
     const knownPreference = useRef<{ id: string; location?: string | null } | null>(null);
     const beforeSignOutHooks = useRef(new Set<() => Promise<void> | void>());
@@ -84,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         options?: { fresh?: boolean },
     ) => {
         const generation = ++profileGeneration.current;
+        initialCheck.current = null;
         setAccount(null);
         if (knownPreference.current?.id !== activeUser?.id) knownPreference.current = null;
         if (!activeUser) {
@@ -92,7 +103,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         setProfileStatus("loading");
         try {
-            const data = await readAccountData(activeUser.id, options);
+            const read = readAccountData(activeUser.id, options);
+            if (!options?.fresh) {
+                const id = activeUser.id;
+                const matches = read.then(data =>
+                    data.profile?.id === id && (!data.capabilities || data.capabilities.accountId === id), () => false);
+                initialCheck.current = { id, check: async () => (await matches) && profileGeneration.current === generation };
+            }
+            const data = await read;
             if (generation === profileGeneration.current) {
                 knownPreference.current = {
                     id: activeUser.id,
@@ -206,6 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const signOut = useCallback(async () => {
         profileGeneration.current += 1;
+        initialCheck.current = null;
         const cleanup = Promise.allSettled(Array.from(beforeSignOutHooks.current, async hook => hook()));
         try {
             if (user) sessionStorage.removeItem(`instructor-session:${user.id}`);
@@ -251,6 +270,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             completeProfile,
             signOut,
             registerBeforeSignOut,
+            takeInitialAccountCheck,
         }),
         [
             account,
@@ -260,6 +280,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             profileStatus,
             refreshProfile,
             registerBeforeSignOut,
+            takeInitialAccountCheck,
             session,
             signIn,
             signOut,

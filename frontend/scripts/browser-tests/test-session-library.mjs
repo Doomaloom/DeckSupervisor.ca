@@ -298,6 +298,7 @@ try {
   await loadSession.click();
   await link("Open print centre").waitFor();
   assert.equal(await page.locator("input[type=password]").count(), 0);
+  assert.equal(requests.filter(path => path === "/api/account").length, 1, "Share the initial account verification");
   assert.equal(setupReads, 1, "A completed session should need one setup read");
   if (latency) console.log("Load existing CSV to overview (ms)", Math.round(performance.now() - loadStart));
   await link("Home").click();
@@ -461,6 +462,7 @@ try {
   const beforeReload = requests.length;
   await page.reload();
   await page.getByText(/No saved lesson plan/).first().waitFor();
+  assert.equal(requests.slice(beforeReload).filter(path => path === "/api/account").length, 1, "One verification on reload");
   assert.deepEqual(requests.slice(beforeReload).filter(path => path.startsWith("/api/workspace-keys")), ["/api/workspace-keys/rosters"]);
   assert.equal(rosterKeyBatches[1]?.session_id, undefined);
   assert.deepEqual(rosterKeyBatches[1]?.work_ids.slice().sort(), [session.id, ...assigned.map(row => row.id)].sort());
