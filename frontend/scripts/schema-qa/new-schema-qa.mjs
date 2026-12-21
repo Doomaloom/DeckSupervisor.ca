@@ -318,3 +318,33 @@ export async function linkSwimmingClasses(supervisor, session, instructor, class
         })) },
     });
 }
+
+// The session boundary uses the role and device roster selected from Home.
+// Exercise the same path as a user so the fixture includes the private key,
+// roster and actual lesson dates without injecting any browser storage.
+export async function chooseFixtureSession(page, session, role, code, hours = "10:00 AM - 10:30 AM") {
+    const card = new RegExp(`${session.season}.*${role}.*Cedar Pool.*(?:Open|Manage) session`, "i");
+    await page.getByRole("button", { name: card }).click();
+    if (role === "Oversight") {
+        await page.waitForURL(url => url.pathname === "/manage-sessions" && url.searchParams.get("session") === session.id);
+        return;
+    }
+    if (role === "Instructor") {
+        await page.getByRole("button", { name: "Claim a shared roster" }).click();
+        await page.waitForURL(url => url.pathname === "/instructor/my-classes" && url.searchParams.get("session") === session.id);
+        return;
+    }
+    const upload = page.getByRole("button", { name: "Upload session CSV", exact: true });
+    const ready = page.getByRole("link", { name: "Exit setup", exact: true })
+        .or(page.getByRole("link", { name: "Open print centre", exact: true })).first();
+    await upload.or(ready).first().waitFor();
+    if (await upload.isVisible()) {
+        const csv = [
+            "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,Booked",
+            `${code},Swimmer 1,Saturday,${hours},From ${session.start_date} to ${session.end_date},Cedar Pool,Synthetic Fixture,1`,
+        ].join("\n");
+        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
+        await chooser.setFiles({ name: "fixture.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    }
+    await ready.waitFor();
+}

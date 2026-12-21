@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {
     CEDAR_CENTRE_ID, SWIMMING_PROGRAM_ID, VITE_URL, api, browserWrite,
-    createSwimmingSession, launchBrowser, linkSwimmingClasses, psql, queryAs,
+    chooseFixtureSession, createSwimmingSession, launchBrowser, linkSwimmingClasses, psql, queryAs,
     seedSwimmingStaff, signInViaUi, signUp,
 } from "./new-schema-qa.mjs";
 
@@ -15,7 +15,7 @@ const poolId = psql(`
     on conflict (centre_id, name) do update set active = true
     returning id;
 `);
-const session = await createSwimmingSession(supervisor);
+const session = await createSwimmingSession(supervisor, { start_time: "10:00", end_time: "10:30" });
 await linkSwimmingClasses(supervisor, session, instructor, [
     { code: "SCH101", pool_id: poolId, start_time: "10:00", end_time: "10:30" },
 ]);
@@ -130,12 +130,13 @@ assert.equal(preserved.ccEmail, "lead@example.test");
 assert.equal(preserved.version, 3);
 await api(supervisor, "/api/session-planner/analyze", { method: "POST", body: {} }, 404);
 
-// 4. Browser UI journeys: Schematics (supervisor edit vs linked instructor read-only), FullTimerTools gate, SessionPlanning.
+// 4. Browser UI journeys: Schematics (supervisor edit vs instructor route restrictions), FullTimerTools gate, SessionPlanning.
 const browser = await launchBrowser();
 try {
     const instUi = await signInViaUi(browser, instructor.email);
-    await instUi.page.goto(`${VITE_URL}/schematic?session=${session.id}`);
-    await instUi.page.getByText(/Read-only view/i).waitFor();
+    await chooseFixtureSession(instUi.page, session, "Instructor");
+    await instUi.page.goto(`${VITE_URL}/schematic`);
+    await instUi.page.getByRole("link", { name: "Choose a session on Home" }).waitFor();
     assert.equal(await instUi.page.getByRole("button", { name: "Save Schedule" }).count(), 0);
     await instUi.page.goto(`${VITE_URL}/full-timer-tools`);
     await instUi.page.getByRole("heading", { name: "Full-time access only" }).waitFor();
@@ -149,12 +150,23 @@ try {
     await progUi.context.close();
 
     const supvUi = await signInViaUi(browser, supervisor.email);
-    await supvUi.page.goto(`${VITE_URL}/schematic?session=${session.id}`);
-    await supvUi.page.getByText("Revision 1", { exact: true }).waitFor();
+    await chooseFixtureSession(supvUi.page, session, "Supervisor", "SCH101");
+    const reads = [];
+    supvUi.page.on("request", request => {
+        const url = new URL(request.url());
+        if (request.method() === "GET" && /^\/api\/(sessions|schematics)\//.test(url.pathname)) reads.push(url.pathname + url.search);
+    });
+    const [read] = await Promise.all([
+        supvUi.page.waitForResponse(r => new URL(r.url()).pathname === `/api/sessions/${session.id}/setup`, { timeout: 10000 }),
+        supvUi.page.goto(`${VITE_URL}/schematic`),
+    ]);
+    assert.equal((await read.json()).record.revision, 1);
     await supvUi.page.getByRole("button", { name: "Save Schedule" }).waitFor();
-    await browserWrite(supvUi.page, "PUT", `/api/schematics/${session.id}`, () =>
+    assert.deepEqual(reads, [`/api/sessions/${session.id}/setup?include=session`]);
+    const saved = await browserWrite(supvUi.page, "PUT", `/api/schematics/${session.id}`, () =>
         supvUi.page.getByRole("button", { name: "Save Schedule" }).click(),
     );
+    assert.equal(saved.revision, 2);
     await supvUi.page.goto(`${VITE_URL}/session-planning?share=${createdShare.code}`);
     await supvUi.page.getByText(/Session Planning/i).first().waitFor();
     supvUi.assertClean();
