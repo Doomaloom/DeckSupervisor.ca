@@ -17,6 +17,7 @@ import {
     signUpWithPassword,
 } from "../../lib/auth/authClient";
 import { type AccountCapabilities, type AccountDataResponse, type SwimmingSessionLibrary, updateProfile as updateProfileRequest } from "../../lib/serverApi";
+import { usePageHandoff } from "../hooks/usePageHandoff";
 import { onSessionDataWritten } from "../../lib/sessionDataEvents";
 import { readAccountData } from "../../state/api/accounts/account";
 import {
@@ -94,25 +95,11 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
     // The password form always redirects to Home. That visit has no router
     // key yet, so let the first mounted Home take the snapshot once. Never
     // put it in browser history, including when the redirect is interrupted.
-    const signInHome = useRef<{ id: string; library: SwimmingSessionLibrary; at: number }>();
+    const signInHome = usePageHandoff<{ id: string; library: SwimmingSessionLibrary }>();
     const takeSignInHome = useCallback((id: string) => {
-        const current = signInHome.current;
-        signInHome.current = undefined;
-        if (current?.id === id && Date.now() - current.at < 5000) return current.library;
-    }, []);
-    useEffect(() => {
-        const discard = () => { signInHome.current = undefined; };
-        const unsubscribe = onSessionDataWritten(discard);
-        window.addEventListener("popstate", discard);
-        window.addEventListener("blur", discard);
-        document.addEventListener("visibilitychange", discard);
-        return () => {
-            unsubscribe();
-            window.removeEventListener("popstate", discard);
-            window.removeEventListener("blur", discard);
-            document.removeEventListener("visibilitychange", discard);
-        };
-    }, []);
+        const current = signInHome.take();
+        return current?.id === id ? current.library : undefined;
+    }, [signInHome]);
     // Pair this sign-in's online account read with the initial workspace
     // unlock, even if IndexedDB preparation outlasts the network request.
     const initialCheck = useRef<{ id: string; check: () => Promise<boolean> } | null>(null);
@@ -140,7 +127,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
     ) => {
         const generation = ++profileGeneration.current;
         initialCheck.current = null;
-        signInHome.current = undefined;
+        signInHome.clear();
         setInitialHome(undefined);
         // A successful name or location edit does not change the signed-in
         // identity. Keep the same form mounted while rechecking the account.
@@ -171,7 +158,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
                     if (options?.includeHome && homeVisit.current) {
                         setInitialHome({ visit: homeVisit.current, library: data.home });
                     } else if (options?.signIn && data.profile.first_name && data.profile.last_name) {
-                        signInHome.current = { id: activeUser.id, library: data.home, at: Date.now() };
+                        signInHome.offer({ id: activeUser.id, library: data.home });
                     }
                 }
                 setAccount({ profile: data.profile, capabilities: data.capabilities });
@@ -184,7 +171,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
                 setProfileStatus("failed");
             }
         }
-    }, []);
+    }, [signInHome]);
 
     useEffect(() => {
         let mounted = true;
@@ -289,7 +276,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
     const signOut = useCallback(async () => {
         profileGeneration.current += 1;
         initialCheck.current = null;
-        signInHome.current = undefined;
+        signInHome.clear();
         setInitialHome(undefined);
         const cleanup = Promise.allSettled(Array.from(beforeSignOutHooks.current, async hook => hook()));
         try {
@@ -303,7 +290,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
         setAccount(null);
         setProfileStatus("ready");
         setStorageScope("guest");
-    }, [user]);
+    }, [user, signInHome]);
 
     const workflowCapabilities = useMemo(
         () => deriveWorkflowCapabilities(user, profile, account?.capabilities),
