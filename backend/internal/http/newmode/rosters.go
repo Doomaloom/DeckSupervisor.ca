@@ -81,6 +81,9 @@ func (s *server) registerRosters(r *mux.Router) {
 	routes := []rosterRouteSpec{
 		// New routes (not present in router.go).
 		{"/api/sessions/match", "GET", s.matchSessions},
+		{"/api/sessions/{sessionId}/enrolments", "POST", s.resolveRosterBatch(false)},
+		{"/api/sessions/{sessionId}/enrolments/match", "POST", s.resolveRosterBatch(true)},
+		{"/api/sessions/{sessionId}/result-rosters", "PUT", s.saveRosterBatch},
 		{"/api/classes/{classId}/enrolments", "POST", s.resolveEnrolments(false)},
 		{"/api/classes/{classId}/enrolments/match", "POST", s.resolveEnrolments(true)},
 		{"/api/roster-edits/class", "DELETE", s.clearClassLevel},
@@ -526,4 +529,46 @@ func (s *server) deleteRequestAssignment(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	noContent(w)
+}
+
+// Up to 200 classes with 500 SHA-256 match keys or UUIDs per class.
+func (s *server) resolveRosterBatch(matchOnly bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		c, good := s.caller(w, r)
+		if !good {
+			return
+		}
+		var body struct {
+			Classes []authz.RosterKeys `json:"classes"`
+		}
+		if !decodeLimit(w, r, &body, false, 7<<20) {
+			return
+		}
+		classes, err := authz.ResolveRosterBatch(r.Context(), c, func() (authz.Caller, error) { return s.api.Clients().Service() },
+			c.User.ID, routeparams.Param(r, "sessionId"), body.Classes, matchOnly, s.api.ConfigSource().Load())
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, map[string]any{"classes": classes})
+	}
+}
+
+func (s *server) saveRosterBatch(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body authz.SaveRosterBatchInput
+	if !decodeLimit(w, r, &body, false, 4<<20) {
+		return
+	}
+	revisions, err := authz.SaveRosterBatch(r.Context(), c, routeparams.Param(r, "sessionId"), body)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"revisions": revisions})
 }

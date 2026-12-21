@@ -176,6 +176,46 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 				"updates": []map[string]any{{"class_id": classID, "revision": upds.Updates[0].Revision}},
 			}, 204)
 
+			// Session batches use caller visibility plus per-class service checks.
+			batchPath := "sessions/" + sessID + "/enrolments"
+			k := sha256Hex("synthetic-key")
+			input := map[string]any{"classes": []map[string]any{{"class_id": classID, "match_keys": []string{h1, k, h1}}}}
+			call(pt1, "POST", batchPath, input, 403)
+			call(plain, "POST", batchPath+"/match", input, 403)
+			call(supv, "POST", batchPath, map[string]any{"classes": []map[string]any{{"class_id": classID, "match_keys": []string{"raw value"}}}}, 400)
+			call(supv, "POST", batchPath, map[string]any{"classes": []map[string]any{{"class_id": classID, "name": "unexpected", "match_keys": []string{k}}}}, 400)
+			resolved := call(supv, "POST", batchPath, input, 200)
+			var batch struct {
+				Classes []struct {
+					EnrolmentIDs []*string `json:"enrolment_ids"`
+					Revision     int       `json:"revision"`
+				} `json:"classes"`
+			}
+			if json.Unmarshal([]byte(resolved), &batch) != nil || len(batch.Classes) != 1 || batch.Classes[0].Revision != 0 || strings.Contains(resolved, k) {
+				t.Fatalf("unexpected batch %s", resolved)
+			}
+			ids := batch.Classes[0].EnrolmentIDs
+			if len(ids) != 3 || ids[0] != nil || ids[1] == nil || ids[2] != nil {
+				t.Fatalf("duplicate review: %s", resolved)
+			}
+			if strings.Contains(call(pt1, "POST", batchPath+"/match", input, 200), *ids[1]) {
+				t.Fatal("unconfirmed registration visible")
+			}
+			save := map[string]any{"expected_revision": 3,
+				"rosters":    []map[string]any{{"class_id": classID, "expected_revision": 0, "enrolment_ids": []string{*ids[1]}}},
+				"baselines":  []map[string]any{{"class_id": classID, "hash_version": 1, "roster_hash": h1}},
+				"empty_hash": emptyH}
+			savePath := "sessions/" + sessID + "/result-rosters"
+			call(pt1, "PUT", savePath, save, 403)
+			saved := decodeJSON(t, call(supv, "PUT", savePath, save, 200))
+			if saved["revisions"].(map[string]any)[classID] == nil {
+				t.Fatal("missing print revision")
+			}
+			call(supv, "PUT", savePath, save, 409)
+			if !strings.Contains(call(pt1, "POST", batchPath+"/match", input, 200), *ids[1]) {
+				t.Fatal("missing confirmed registration")
+			}
+
 			// 7. Scoped request_assignments (proga OK, progb/plain 403).
 			call(plain, "POST", "request-assignments", map[string]any{
 				"program_id": swimming, "centre_id": W.ids["cedar"], "event_id": "EV1", "term": "Winter", "instructor_label": "Sam",

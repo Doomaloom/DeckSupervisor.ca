@@ -747,11 +747,19 @@ func buildClassDetailsMap(opt StrictOpt[ClassDetailsInput]) (map[string]any, err
 
 // SyncRosterHashes validates allow-listed class details and calls sync_print_baselines.
 func SyncRosterHashes(ctx context.Context, c Caller, sessionID string, in SyncRosterHashesInput) error {
+	args, err := printBaselineArgs(sessionID, in)
+	if err != nil {
+		return err
+	}
+	return voidResult(ctx, c, "sync_print_baselines", args)
+}
+
+func printBaselineArgs(sessionID string, in SyncRosterHashesInput) (map[string]any, error) {
 	if !validID(sessionID) || in.Classes == nil || len(in.Classes) > maxPrintBatch {
-		return ErrInvalid
+		return nil, ErrInvalid
 	}
 	if in.EmptyHash != nil && *in.EmptyHash != "" && !sha256HexRe.MatchString(*in.EmptyHash) {
-		return ErrInvalid
+		return nil, ErrInvalid
 	}
 	seen := make(map[string]bool, len(in.Classes))
 	entries := make([]map[string]any, 0, len(in.Classes))
@@ -759,12 +767,12 @@ func SyncRosterHashes(ctx context.Context, c Caller, sessionID string, in SyncRo
 		if !validID(cl.ClassID) || seen[cl.ClassID] ||
 			cl.HashVersion == nil || *cl.HashVersion < 1 || *cl.HashVersion > 9999 ||
 			!sha256HexRe.MatchString(cl.RosterHash) {
-			return ErrInvalid
+			return nil, ErrInvalid
 		}
 		seen[cl.ClassID] = true
 		det, err := buildClassDetailsMap(cl.ClassDetails)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		entries = append(entries, map[string]any{
 			"class_id":      cl.ClassID,
@@ -780,7 +788,7 @@ func SyncRosterHashes(ctx context.Context, c Caller, sessionID string, in SyncRo
 	if in.EmptyHash != nil && *in.EmptyHash != "" {
 		args["p_empty_hash"] = *in.EmptyHash
 	}
-	return voidResult(ctx, c, "sync_print_baselines", args)
+	return args, nil
 }
 
 // MatchingPrintRevisions binds only the uploaded classes to their pending revisions.
