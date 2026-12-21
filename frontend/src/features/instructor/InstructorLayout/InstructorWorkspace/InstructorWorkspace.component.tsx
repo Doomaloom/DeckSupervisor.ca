@@ -3,7 +3,7 @@ import { GroupedNavigation, railButton, SessionHeader, useMobileDrawer } from ".
 import { ColourModeToggle } from "../../../../shared/ColourModeToggle";
 import AppNoticeBanner from "../../../../app/layout/AppNoticeBanner";
 import { ArrowDownTrayIcon, ArrowsRightLeftIcon, Bars3Icon, BookOpenIcon, CalendarDaysIcon, ClipboardDocumentListIcon, HomeIcon, PrinterIcon, UsersIcon, XMarkIcon, } from "@heroicons/react/24/outline";
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, matchPath, NavLink } from "react-router-dom";
 import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { Card, PageShell } from "../../../../general-components";
@@ -32,9 +32,20 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
     } = viewModel;
     useMobileDrawer(!!capabilities && menuOpen, setMenuOpen, panelRef, menuButtonRef);
     const verifyRole = !!capabilities && workflowCapabilities.supervisor;
-    const navigation = useNavigationSessionState(verifyRole && !!session, session?.id ?? "");
-    const requested = new URLSearchParams(location.search).get("session");
-    const verified = !verifyRole || (navigation.session?.role === "Instructor" && !navigation.session.archived);
+    const requested = new URLSearchParams(location.search).get("session") ?? "";
+    // Start /mine alongside the opening schedule, after StrictMode's discarded
+    // mount. A coverage reload still drops the old decision before rechecking.
+    const opening = verifyRole && !!requested && state.sessionsLoading && !state.sessionId && state.accessRevision === 0;
+    const [started, setStarted] = useState(false);
+    useEffect(() => { if (opening) setStarted(true); }, [opening]);
+    const roleId = session?.id ?? (opening && started ? requested : "");
+    const roleCheck = useNavigationSessionState(verifyRole && !!roleId, roleId);
+    // The URL can initiate a read. Only the assignment response selects a
+    // session, and neither an early role response nor a prior link is shown.
+    const navigation = session && (!requested || requested === session.id)
+        ? roleCheck : { loading: state.loading, session: undefined };
+    const verified = !verifyRole || (navigation.session?.role === "Instructor" &&
+        navigation.session.id === session?.id && !navigation.session.archived);
     const teaching = capabilities?.accountId === user?.id && session && !state.sessionsLoading && !state.sessionError &&
         verified && (!requested || requested === session.id)
         ? { id: session.id, role: "Instructor" as const, label: [session.location, sessionLabel(session)].filter(Boolean).join(" · ") }
