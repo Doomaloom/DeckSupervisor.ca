@@ -70,6 +70,7 @@ function Layout({ children }: LayoutProps) {
         accountType,
         isGuest,
         capabilities,
+        workflowCapabilities,
         completeProfile,
         needsProfile,
         profileLoadFailed,
@@ -331,12 +332,17 @@ function Layout({ children }: LayoutProps) {
     const blocked = board && (privateWorkspace.isLocked || privateWorkspace.state !== "unlocked" ||
         privateWorkspace.accountId !== user?.id);
     const opening = board && (path === "/setup" || new URLSearchParams(location.search).get("open") === "1");
-    const navigation = useNavigationSessionState(modern && isSessionPage(path) && !blocked, undefined,
-        opening ? location.state?.setupFrom ?? location.key : undefined);
+    const creatingSession = modern && path === "/manage-sessions" && new URLSearchParams(location.search).get("new") === "1";
+    // New Session has no selected-session gate. The form reads its own
+    // centres in parallel with teams, without a second navigation read.
+    const createOnly = creatingSession && workflowCapabilities.supervisor;
+    const navigation = useNavigationSessionState(modern && isSessionPage(path) && !blocked && !createOnly, undefined, {
+        setup: opening ? location.state?.setupFrom ?? location.key : undefined,
+        library: path === "/manage-sessions" || path === "/staff-notes" ? location.key : undefined,
+    });
     if (blocked && privateWorkspace.state !== "preparing") {
         page = <p role="status">Session data is unavailable. <Link to="/" className="underline">Back to Home</Link></p>;
     }
-    const creatingSession = modern && path === "/manage-sessions" && new URLSearchParams(location.search).get("new") === "1";
     const session = creatingSession || preparing ? undefined : navigation.session;
     // Keep the subtree mounted between the overview and its setup redirect.
     if (setup || (modern && path === "/session")) page = (

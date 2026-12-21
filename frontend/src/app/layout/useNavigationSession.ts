@@ -1,8 +1,8 @@
 import type { NavigationSession } from "./GroupedNavigation";
-import { createContext, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "../providers/AuthContext";
 import { onSessionDataWritten } from "../../lib/sessionDataEvents";
-import { sessionsApi, type AccountCapabilities, type SwimmingSession } from "../../lib/serverApi";
+import { sessionsApi, type AccountCapabilities, type SwimmingSession, type SwimmingSessionLibrary } from "../../lib/serverApi";
 import { getSessionSetup } from "../../lib/api/sessions/setup";
 import { getCurrentSessionId, onCurrentSessionChanged } from "../../lib/storage/sessionStorage";
 import { getSessionRole, useSessionAccessTime } from "../../shared/session/sessionAccess";
@@ -22,11 +22,15 @@ export function useNavigationSession(enabled: boolean): NavigationSession | unde
 }
 
 type SetupSnapshot = Awaited<ReturnType<typeof getSessionSetup>>;
+type LibraryVisit = { key: string; selectedId?: string };
 type Loaded = {
     capabilities: AccountCapabilities;
     revision: number;
     sessions: SwimmingSession[];
     failed?: boolean;
+    libraryVisit?: LibraryVisit;
+    librarySelection?: string;
+    library?: SwimmingSessionLibrary;
     // The setup endpoint verifies a single session, not the whole library.
     only?: string;
     duplicateLabel?: boolean;
@@ -36,13 +40,16 @@ type NavigationState = {
     session?: NavigationSession;
     loading: boolean;
     retry?: () => void;
+    library?: SwimmingSessionLibrary;
     rememberLabels?: (rows: SwimmingSession[]) => void;
     openingSetup?: SetupSnapshot;
     releaseSetup?: () => void;
 };
 export const NavigationSessionContext = createContext<NavigationState>({ loading: false });
 
-export function useNavigationSessionState(enabled: boolean, selectedId?: string, setupVisit?: string): NavigationState {
+type Visit = { setup?: string; library?: string };
+
+export function useNavigationSessionState(enabled: boolean, selectedId?: string, visit?: Visit): NavigationState {
     const { user, capabilities, loading, workflowCapabilities, registerBeforeSignOut } = useAuth();
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [revision, setRevision] = useState(0);
@@ -64,13 +71,19 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string,
     useEffect(() => {
         if (!enabled) return;
         return onSessionDataWritten((kind) => {
-            if (kind === "session" || kind === "share") setRevision((value) => value + 1);
+            if (kind === "session" || kind === "share") setRevision(value => value + 1);
         });
     }, [enabled]);
     const current = useSyncExternalStore(enabled && selectedId === undefined ? onCurrentSessionChanged : noSubscription, getCurrentSessionId);
     const selected = selectedId ?? current;
+    const setupVisit = visit?.setup;
+    // Manage Sessions and Staff Notes both require the full library. Give
+    // each visit and selection its own read, even on browser Back.
+    const libraryVisit = useMemo(() => visit?.library ? { key: visit.library, selectedId } : undefined,
+        [visit?.library, selectedId]);
     const ready = enabled && !!user && capabilities?.accountId === user.id && !loading;
-    const active = ready && loaded && loaded.capabilities === capabilities && (!loaded.only || loaded.only === selected)
+    const active = ready && loaded && loaded.capabilities === capabilities && (!loaded.only || loaded.only === selected) &&
+        (!libraryVisit || (loaded.libraryVisit === libraryVisit && loaded.librarySelection === selected))
         ? loaded : null;
     // Entering from Home or CSV needs one fresh access decision. The setup
     // snapshot already contains it. Manual visits within a verified session
@@ -87,7 +100,7 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string,
         const controller = new AbortController();
         const cancel = () => controller.abort();
         const unregister = registerBeforeSignOut?.(cancel);
-        const scope = { capabilities, revision, only: openingId };
+        const scope = { capabilities, revision, only: openingId, libraryVisit };
         async function load(): Promise<Loaded> {
             if (openingId && openingVisit) {
                 const snapshot = await getSessionSetup(openingId, controller.signal);
@@ -99,16 +112,21 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string,
             }
             // Keep the current editor mounted while refreshing after a write.
             const data = await sessionsApi.mine(controller.signal);
-            return { ...scope, sessions: data.sessions ?? [] };
+            return { ...scope, sessions: data.sessions ?? [], library: libraryVisit ? data : undefined };
         }
-        void load().then(data => {
-            if (!controller.signal.aborted) setLoaded(data);
-        }).catch(() => { if (!controller.signal.aborted) setLoaded({ ...scope, sessions: [], failed: true }); });
+        // /mine covers every selection. A create may change the selection
+        // while the post-write read is in flight, so share that same read.
+        function finish(data: Loaded) {
+            if (!controller.signal.aborted) setLoaded(libraryVisit
+                ? { ...data, librarySelection: libraryVisit.selectedId ?? getCurrentSessionId() }
+                : data);
+        }
+        void load().then(finish, () => finish({ ...scope, sessions: [], failed: true }));
         return () => {
             unregister?.();
             cancel();
         };
-    }, [ready, capabilities, revision, refresh, openingId, openingVisit, registerBeforeSignOut]);
+    }, [ready, capabilities, revision, refresh, openingId, openingVisit, libraryVisit, registerBeforeSignOut]);
     const rows = active?.sessions ?? [];
     const now = useSessionAccessTime(rows);
     if (!active || !capabilities) return { loading: true, rememberLabels };
@@ -129,6 +147,7 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string,
     const duplicate = active.duplicateLabel || rows.some(item => item.id !== selected && sessionLabel(item) === label);
     const result: NavigationState = {
         loading: false,
+        library: libraryVisit ? active.library : undefined,
         session: { role, id: selected, archived: !!row.archived_at, label: duplicate ? label + " · " + row.id : label },
     };
     if (!refresh && role === "Supervisor" && active.opening && active.opening.visit === setupVisit) {

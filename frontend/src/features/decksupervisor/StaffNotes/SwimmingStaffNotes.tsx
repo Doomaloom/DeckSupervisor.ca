@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useSelectedSession } from "../Schematic/useSelectedSession";
-import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import {
     ActionButton,
     Card,
@@ -19,8 +20,10 @@ import {
     type AccountCapabilities,
     sessionsApi,
     staffApi,
+    type StaffAppointments,
     type SwimmingCentre,
     type SwimmingSession,
+    type SwimmingSessionLibrary,
 } from "../../../lib/serverApi";
 import {
     getTemplateLatestVersionNo,
@@ -127,13 +130,18 @@ function SwimmingStaffNotesPage({
         workflowCapabilities.instructor ||
         isSwimmingProgrammer;
 
-    const [sessions, setSessions] = useState<SwimmingSession[]>([]);
+    const { library } = useContext(NavigationSessionContext);
+    const [local, setLocal] = useState<SwimmingSessionLibrary>();
+    const [retry, setRetry] = useState(0);
+    const source = library ?? local;
+    const sessions = useMemo(() => (source?.sessions ?? []).filter(
+        row => !row.program_id || row.program_id === SWIMMING,
+    ), [source]);
     const sessionAccessTime = useSessionAccessTime(sessions);
-    const [centres, setCentres] = useState<SwimmingCentre[]>([]);
-    const [scopedCentres, setScopedCentres] = useState<ReportBuilderPlaceOption[]>([]);
-    const [scopedFamilies, setScopedFamilies] = useState<ReportBuilderPlaceOption[]>([]);
-    const [loadingSessions, setLoadingSessions] = useState(hasAccess);
+    const centres = source?.centres ?? [];
+    const [places, setPlaces] = useState<Pick<StaffAppointments, "centres" | "families">>();
     const [sessionsError, setSessionsError] = useState("");
+    const loadingSessions = hasAccess && !source && !sessionsError;
     const selectedSessionId = useSelectedSession();
 
     const [activeTab, setActiveTab] = useState<StaffNotesTab>("notes");
@@ -148,19 +156,26 @@ function SwimmingStaffNotesPage({
         [capabilities.roles],
     );
 
-    const resolveScopedPlaces = useCallback(
-        (
-            mineCentres: SwimmingCentre[],
-            appointments: {
-                centres?: Array<{ id: string; name: string }>;
-                families?: Array<{ id: string; name: string }>;
-            } | null,
-        ) => {
+    // Only the programmer's report builder needs names outside the session
+    // library. Don't wait for the appointment directory to open notes.
+    const needsPlaces = isSwimmingProgrammer && !!source && programmerScopes.some(scope =>
+        scope.familyId || (scope.centreId && !centres.some(centre => centre.id === scope.centreId)));
+    useEffect(() => {
+        if (!needsPlaces || activeTab !== "reports" || places) return;
+        let active = true;
+        void staffApi.appointments().then(({ centres, families }) => {
+            if (active) setPlaces({ centres, families });
+        }).catch(() => { /* Scope IDs remain available when names cannot be loaded. */ });
+        return () => { active = false; };
+    }, [activeTab, needsPlaces, places]);
+
+    const { scopedCentres, scopedFamilies } = useMemo(
+        () => {
             const centreNames = new Map<string, string>();
-            for (const c of mineCentres) centreNames.set(c.id, c.name);
-            for (const c of appointments?.centres ?? []) centreNames.set(c.id, c.name);
+            for (const c of centres) centreNames.set(c.id, c.name);
+            for (const c of places?.centres ?? []) centreNames.set(c.id, c.name);
             const familyNames = new Map<string, string>();
-            for (const f of appointments?.families ?? []) familyNames.set(f.id, f.name);
+            for (const f of places?.families ?? []) familyNames.set(f.id, f.name);
 
             const nextCentres = new Map<string, ReportBuilderPlaceOption>();
             const nextFamilies = new Map<string, ReportBuilderPlaceOption>();
@@ -178,58 +193,25 @@ function SwimmingStaffNotesPage({
                     });
                 }
             }
-            setScopedCentres([...nextCentres.values()]);
-            setScopedFamilies([...nextFamilies.values()]);
+            return { scopedCentres: [...nextCentres.values()], scopedFamilies: [...nextFamilies.values()] };
         },
-        [programmerScopes],
+        [programmerScopes, centres, places],
     );
 
     useEffect(() => {
-        if (!hasAccess) {
-            setLoadingSessions(false);
-            return;
-        }
-        let active = true;
-        setLoadingSessions(true);
+        setLocal(undefined);
         setSessionsError("");
-
-        const load = async () => {
-            try {
-                const [mineRes, apptRes] = await Promise.all([
-                    sessionsApi.mine(),
-                    isSwimmingProgrammer
-                        ? staffApi.appointments().catch(() => null)
-                        : Promise.resolve(null),
-                ]);
-                if (!active) return;
-                const swimmingSessions = (mineRes.sessions ?? []).filter(
-                    (s) => !s.program_id || s.program_id === SWIMMING,
-                );
-                const mineCentres = mineRes.centres ?? [];
-                setSessions(swimmingSessions);
-                setCentres(mineCentres);
-                if (isSwimmingProgrammer) {
-                    resolveScopedPlaces(mineCentres, apptRes);
-                }
-            } catch (error) {
-                if (!active) return;
-                setSessionsError(
-                    error instanceof Error
-                        ? error.message
-                        : "Failed to load accessible sessions.",
-                );
-            } finally {
-                if (active) {
-                    setLoadingSessions(false);
-                }
-            }
-        };
-
-        void load();
-        return () => {
-            active = false;
-        };
-    }, [hasAccess, isSwimmingProgrammer, resolveScopedPlaces, userId]);
+        if (!hasAccess || library) return;
+        const controller = new AbortController();
+        void sessionsApi.mine(controller.signal).then(data => {
+            if (!controller.signal.aborted) setLocal(data);
+        }).catch(error => {
+            if (!controller.signal.aborted) setSessionsError(
+                error instanceof Error ? error.message : "Failed to load accessible sessions.",
+            );
+        });
+        return () => controller.abort();
+    }, [hasAccess, library, userId, retry]);
 
     const match = sessions.find((session) => session.id === selectedSessionId);
     const permissions = match && getSessionAccess(match, sessionAccessTime);
@@ -277,7 +259,7 @@ function SwimmingStaffNotesPage({
 
             {sessionsError && (
                 <Notice tone="danger" role="alert">
-                    {sessionsError}
+                    {sessionsError} <ActionButton size="sm" variant="outline" onClick={() => setRetry(n => n + 1)}>Retry</ActionButton>
                 </Notice>
             )}
 

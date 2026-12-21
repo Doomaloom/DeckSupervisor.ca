@@ -1,5 +1,6 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useContext, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import { useDay } from "../../../app/providers/DayContext";
 import { getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import {
@@ -410,7 +411,7 @@ function SessionWorkspace({
     const [linkError, setLinkError] = useState("");
 
     useEffect(() => {
-        let active = true;
+        const controller = new AbortController();
         setDetail(undefined);
         setLoadError("");
         setStatusMessage("");
@@ -418,9 +419,9 @@ function SessionWorkspace({
         setConflictDetected(false);
         setLinkError("");
         sessionsApi
-            .current(sessionId)
+            .current(sessionId, controller.signal)
             .then((data) => {
-                if (!active) return;
+                if (controller.signal.aborted) return;
                 if (data.session.id !== sessionId) throw new Error("Session changed.");
                 const activeInstructors = (data.instructors ?? [])
                     .filter((row) => row.active !== false)
@@ -458,11 +459,9 @@ function SessionWorkspace({
                 );
             })
             .catch(() => {
-                if (active) setLoadError("Could not load this session.");
+                if (!controller.signal.aborted) setLoadError("Could not load this session.");
             });
-        return () => {
-            active = false;
-        };
+        return () => controller.abort();
     }, [userId, sessionId, reloadTick]);
 
     if (loadError) {
@@ -1141,6 +1140,7 @@ export default function SwimmingManageSessions({
     workflowCapabilities,
 }: Props) {
     const [searchParams, setSearchParams] = useSearchParams();
+    const { library } = useContext(NavigationSessionContext);
     const { setSelectedDay } = useDay();
     const urlSessionId = selectedFromHome ? "" : searchParams.get("session") ?? "";
     const urlNew = searchParams.get("new") === "1";
@@ -1169,46 +1169,42 @@ export default function SwimmingManageSessions({
 
     const isSupervisor = workflowCapabilities.supervisor;
 
+    // Team choices are optional. Don't hold the session detail request
+    // behind them or re-read them when a session write refreshes navigation.
+    useEffect(() => {
+        if (!isSupervisor) { setTeams([]); return; }
+        let active = true;
+        void readCurrentTeams(userId).then(({ teams }) => {
+            if (active) setTeams((teams ?? []).map(({ id, name }) => ({ id, name })));
+        }).catch(() => { if (active) setTeams([]); });
+        return () => { active = false; };
+    }, [isSupervisor, userId, listRevision]);
+
     useEffect(() => {
         if (!isSupervisor) {
             setSessions(undefined);
             setCentres([]);
-            setTeams([]);
             setLoadError("");
             return;
         }
-        let active = true;
-        setSessions(undefined);
+        const controller = new AbortController();
+        // A post-save refresh must leave the editor and its drafts mounted.
+        if (!library) setSessions(undefined);
         setLoadError("");
-        Promise.all([
-            sessionsApi.mine(),
-            readCurrentTeams(userId).catch(() => ({ teams: [] })),
-        ])
-            .then(([mineData, teamData]) => {
-                if (!active) return;
-                const activeSessions = (mineData.sessions ?? []).filter(
-                    (s) => !s.archived_at,
-                );
-                const nextCentres = mineData.centres ?? [];
-                setSessions(activeSessions);
-                setCentres(nextCentres);
-                setTeams(
-                    (teamData.teams ?? []).map((t) => ({ id: t.id, name: t.name })),
-                );
-                setCreateDraft((prev) =>
-                    prev.centre_id ? prev : emptyDraft(nextCentres),
-                );
-                if (activeSessions.length === 0) {
-                    setInlineCreate(true);
-                }
-            })
-            .catch(() => {
-                if (active) setLoadError("Could not load sessions.");
-            });
-        return () => {
-            active = false;
-        };
-    }, [isSupervisor, userId, listRevision]);
+        const read = library ? Promise.resolve(library) : sessionsApi.mine(controller.signal);
+        void read.then(mineData => {
+            if (controller.signal.aborted) return;
+            const activeSessions = (mineData.sessions ?? []).filter(s => !s.archived_at);
+            const nextCentres = mineData.centres ?? [];
+            setSessions(activeSessions);
+            setCentres(nextCentres);
+            setCreateDraft(prev => prev.centre_id ? prev : emptyDraft(nextCentres));
+            if (!activeSessions.length) setInlineCreate(true);
+        }).catch(() => {
+            if (!controller.signal.aborted) setLoadError("Could not load sessions.");
+        });
+        return () => controller.abort();
+    }, [isSupervisor, userId, listRevision, library]);
 
     const activeSessions = (sessions ?? []).flatMap((session) => {
         const permissions = getSessionAccess(session, sessionAccessTime);
@@ -1271,7 +1267,8 @@ export default function SwimmingManageSessions({
             } else {
                 setSearchParams({});
             }
-            setListRevision((n) => n + 1);
+            // The selected-session route verifies its new selection itself.
+            if (!library) setListRevision((n) => n + 1);
         } catch {
             setCreateError("Could not create the session. Check your centre access and fields.");
         } finally {
@@ -1410,8 +1407,8 @@ export default function SwimmingManageSessions({
                                     prev?.filter((item) => item.id !== archivedId),
                                 );
                                 setSelectedId("");
-                                setSearchParams({});
-                                setListRevision((n) => n + 1);
+                                if (searchParams.size) setSearchParams({});
+                                if (!library) setListRevision((n) => n + 1);
                             }}
                         />
                     )}

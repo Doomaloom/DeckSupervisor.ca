@@ -631,6 +631,19 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
         }
     });
 
+    it("skips the appointment directory when every report centre is in the session list", async () => {
+        const account = programmerAuth();
+        account.capabilities.roles[0].scopes = [{ centreId: "c-1" }];
+        mocks.useAuth.mockReturnValue(account);
+        mocks.mine.mockResolvedValue({ sessions: [baseSession], centres: [{ id: "c-1", name: "Cedar Centre" }] });
+        customRender(<StaffNotesPage />);
+        await screen.findByLabelText("Note body");
+        fireEvent.click(screen.getByRole("button", { name: "Session Reports" }));
+        const builder = await screen.findByTestId("report-template-builder");
+        expect(within(builder).getByRole("option", { name: "Cedar Centre" })).toBeInTheDocument();
+        expect(mocks.appointments).not.toHaveBeenCalled();
+    });
+
     it("gates ReportTemplateBuilder to scoped Swimming programmers only", async () => {
         const user = userEvent.setup();
         mocks.useAuth.mockReturnValue(programmerAuth("prog-1"));
@@ -644,9 +657,11 @@ describe("SwimmingStaffNotes (Modules 13 & 14)", () => {
 
         customRender(<StaffNotesPage />);
         await screen.findByRole("button", { name: "Session Reports" });
+        expect(mocks.appointments).not.toHaveBeenCalled();
         await user.click(screen.getByRole("button", { name: "Session Reports" }));
 
         const builder = await screen.findByTestId("report-template-builder");
+        expect(mocks.appointments).toHaveBeenCalledTimes(1);
         expect(within(builder).getByText("Swimming Report Templates")).toBeInTheDocument();
         expect(within(builder).getByRole("option", { name: "Cedar Centre" })).toBeInTheDocument();
         expect(within(builder).getByRole("option", { name: "Family" })).toBeInTheDocument();
