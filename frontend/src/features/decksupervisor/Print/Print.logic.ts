@@ -228,12 +228,15 @@ export function usePrintLogic() {
         activeModal === "day1" ||
         (activeModal === "instructors" && instructorExtras.schematicCoverPage) ||
         (activeModal === "masterlist" && masterlistExtras.schematicCoverPage);
-    const [savedLayout, setSavedLayout] = useState<{ scope: string; layout: SchematicLayoutV2 | null; failed?: boolean }>();
+    // Keep one layout for the authorized session snapshot, including an
+    // in-flight read when the user opens a document without a cover.
+    const layoutScope = useMemo(() => ({}), [scope, detail]);
+    const [savedLayout, setSavedLayout] = useState<{ scope: object; layout: SchematicLayoutV2 | null; failed?: boolean }>();
     useEffect(() => {
         let active = true;
         setSavedLayout(undefined);
         const sessionId = currentSession?.id;
-        if (!useNewSchema || !needsSchematic || workspace.isLocked || !sessionId || !authorizedMasterlist) return;
+        if (!useNewSchema || workspace.isLocked || !sessionId || detail?.session.id !== sessionId || !authorizedMasterlist) return;
         void schematicsV2Api.get(sessionId).catch(error => {
             if (error?.status === 404) return null;
             throw error;
@@ -241,22 +244,23 @@ export function usePrintLogic() {
             if (!active) return;
             const record = unwrapSchematicRecord(response);
             if (record && record.session_id !== sessionId) throw new Error("Session changed.");
-            setSavedLayout({ scope, layout: record?.data ?? null });
+            setSavedLayout({ scope: layoutScope, layout: record?.data ?? null });
         }).catch(() => {
-            if (active) setSavedLayout({ scope, layout: null, failed: true });
+            if (active) setSavedLayout({ scope: layoutScope, layout: null, failed: true });
         });
         return () => { active = false; };
-    }, [useNewSchema, needsSchematic, authorizedMasterlist, workspace.isLocked, currentSession?.id, scope]);
-    const schematicFailed = needsSchematic && savedLayout?.scope === scope && savedLayout.failed;
-    const schematicReady = !useNewSchema || !needsSchematic ||
-        (!workspace.isLocked && privateLayout?.scope === scope && savedLayout?.scope === scope && !schematicFailed);
-    const schematicIssue = schematicFailed ? "Could not load this session’s schematic. Reopen the print centre to retry."
+    }, [useNewSchema, authorizedMasterlist, workspace.isLocked, currentSession?.id, detail, layoutScope]);
+    const schematicFailed = savedLayout?.scope === layoutScope && savedLayout.failed;
+    const layoutReady = !workspace.isLocked && privateLayout?.scope === scope && savedLayout?.scope === layoutScope && !schematicFailed;
+    const schematicReady = !useNewSchema || !needsSchematic || layoutReady;
+    const schematicIssue = needsSchematic && schematicFailed ? "Could not load this session’s schematic. Reopen the print centre to retry."
         : !schematicReady ? "Loading the session schematic…" : null;
     const legacySchematicPreview = useSchematicSchedule(selectedDay ?? null, !useNewSchema && needsSchematic);
-    const schematicPreview = useMemo(() => useNewSchema && needsSchematic && schematicReady && privateLayout && savedLayout
+    const privatePreview = useMemo(() => layoutReady && privateLayout && savedLayout
         ? privateSchematic(privateLayout.classes, privateLayout.instructors, printStudents ?? [], savedLayout.layout)
-        : useNewSchema ? { columns: [], instructors: [] } : legacySchematicPreview,
-        [useNewSchema, needsSchematic, schematicReady, savedLayout, privateLayout, printStudents, legacySchematicPreview]);
+        : { columns: [], instructors: [] },
+        [layoutReady, savedLayout, privateLayout, printStudents]);
+    const schematicPreview = useNewSchema ? privatePreview : legacySchematicPreview;
     const instructorNames = useNewSchema ? [...new Set((printStudents ?? []).map(s => s.instructor).filter(Boolean))].sort() : legacyInstructorNames;
     const sessionInfo = currentSession;
     const sessionTitle = buildSessionTitle(

@@ -36,12 +36,13 @@ export function DayOneStatus({ dayOneStatus, onDayOneStatus }: PrintProps) {
     </div>;
 }
 
-function Updates({ model }: { model: PrintModel }) {
+function useUpdateCount(model: PrintModel) {
     const [count, setCount] = useState<number | null | undefined>();
     const sessionId = model.currentSession?.id;
     const privateQueue = !!model.updateSheets;
-    const enabled = !model.isGuest && !!sessionId;
+    const enabled = !model.isGuest && !!sessionId && model.activeModal !== "updates";
     useEffect(() => {
+        setCount(undefined);
         if (!enabled) return;
         const controller = new AbortController();
         const { signal } = controller;
@@ -50,6 +51,11 @@ function Updates({ model }: { model: PrintModel }) {
             .catch(() => { if (!signal.aborted) setCount(null); });
         return () => controller.abort();
     }, [sessionId, enabled, privateQueue]);
+    return count;
+}
+
+function Updates({ model, count }: { model: PrintModel; count: ReturnType<typeof useUpdateCount> }) {
+    const enabled = !model.isGuest && !!model.currentSession?.id;
     const Icon = count === 0 ? CheckIcon : ArrowPathIcon;
     return <section className={surface + " grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto]" + (count ? " border-l-4 border-l-primary" : "")}>
         <Icon aria-hidden className="size-10 rounded bg-primary/10 p-2 text-primary" />
@@ -73,6 +79,10 @@ const cards = [
 export function Library({ model, preview, openPack, ...status }: PrintProps & {
     model: PrintModel; preview: ReturnType<typeof usePreview>; openPack: (section: number) => void;
 }) {
+    // Keep the count through document dialogs. Only the updates dialog
+    // can change the queue, so recheck it on return from there.
+    const count = useUpdateCount(model);
+    if (model.activeModal) return null;
     return <>
         <header className="flex flex-wrap items-center justify-between gap-3">
             <div><h2 className="text-2xl font-semibold">Print centre</h2>
@@ -98,7 +108,7 @@ export function Library({ model, preview, openPack, ...status }: PrintProps & {
             <button type="button" className={action + " min-w-48"} onClick={() => openPack(0)}>Open Day 1 pack <ChevronRightIcon className="size-4" /></button>
             {status.dayOneStatus && <div className="col-span-full"><DayOneStatus {...status} /></div>}
         </section>
-        <Updates key={model.updateScope} model={model} />
+        <Updates model={model} count={count} />
         <section>
             <h3 className="mb-3 text-lg font-semibold">Individual documents</h3>
             <div className="grid gap-3 sm:grid-cols-3">

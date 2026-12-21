@@ -102,10 +102,10 @@ function PrintPage(props: PrintProps) {
     </div>;
     return (
         <PageShell id="print-page" data-component="print-page" className="min-w-0 gap-4 text-secondary">
-            {!activeModal && <Library {...props} model={viewModel} preview={preview} openPack={index => {
+            <Library key={viewModel.updateScope} {...props} model={viewModel} preview={preview} openPack={index => {
                 setStart(index);
                 setActiveModal("day1");
-            }} />}
+            }} />
             {activeModal === "updates" && (
                 <PrintUpdatesModal
                     key={viewModel.updateScope}

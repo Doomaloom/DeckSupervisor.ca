@@ -1,6 +1,8 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { usePrintLogic } from './Print.logic';
+import Print from './Print.component';
 const [c1, c2, i1, i2] = vi.hoisted(() => [1, 2, 3, 4].map(n => '00000000-0000-4000-8000-00000000000' + n));
 const m = vi.hoisted(() => ({ manager: false, open: vi.fn(() => ({close:vi.fn()})), dialog: vi.fn().mockReturnValue(true), edits: vi.fn().mockResolvedValue({classes:[],enrolments:[]}), saved: vi.fn().mockResolvedValue({session_id:'session',revision:2,data:{version:1, spaces:[], assignments:[
     {order:2,lane:2,classIds:[c1],instructorId:i1},
@@ -125,6 +127,7 @@ it('withholds the raw roster when the level edit read fails', async () => {
 it.each([404, 503])('only falls back to scheduled instructors on a missing schematic (%i)', async status => {
     m.manager = true;
     m.dialog.mockClear();
+    m.saved.mockClear();
     m.saved.mockRejectedValueOnce({status});
     m.pdf.mockClear();
     try {
@@ -140,8 +143,47 @@ it.each([404, 503])('only falls back to scheduled instructors on a missing schem
             act(() => result.current.setActiveModal('masterlist'));
             await act(async () => { await result.current.handlePrintMasterlist(); });
             expect(m.dialog).toHaveBeenCalled();
+            act(() => result.current.setActiveModal('instructors'));
+            m.attendance.mockClear();
+            await act(async () => { await result.current.handlePrintAllInstructorSheets(); });
+            expect(m.attendance).toHaveBeenCalledOnce();
+            act(() => result.current.handleToggleInstructorCover());
+            await expect(result.current.loadPreview()).rejects.toThrow(/Could not load/);
+            expect(m.saved).toHaveBeenCalledOnce();
         }
     } finally { m.manager = false; }
+});
+
+it('keeps the queue count and layout through document dialogs and rechecks the queue on return', async () => {
+    m.manager = true;
+    m.saved.mockClear();
+    // A missing local roster still allows inspection of the queue.
+    m.roster.mockResolvedValueOnce(null);
+    const update = { class_id: c1, code: '101', changed_at: '2026-10-05', revision: 'changed' };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ updates: [update] }))
+        .mockResolvedValueOnce(Response.json({ updates: [update] }))
+        .mockResolvedValueOnce(Response.json({ updates: [] }));
+    vi.stubGlobal('fetch', fetch);
+    try {
+        render(<MemoryRouter><Print /></MemoryRouter>);
+        await screen.findByText('1 class has a new roster.');
+        for (const name of ['Open Day 1 pack', 'Masterlist', 'Instructor sheets', 'Schematic']) {
+            fireEvent.click(screen.getByRole('button', { name }));
+            fireEvent.keyDown(window, { key: 'Escape' });
+            expect(screen.getByText('1 class has a new roster.')).toBeVisible();
+        }
+        expect(fetch).toHaveBeenCalledOnce();
+        fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+        await screen.findByText('1 class to print');
+        expect(fetch).toHaveBeenCalledTimes(2);
+        fireEvent.keyDown(window, { key: 'Escape' });
+        await screen.findByText('All caught up. No reprints waiting.');
+        expect(fetch.mock.calls.map(([path]) => path)).toEqual(Array(3).fill('/api/sessions/session/print-updates'));
+        expect(m.saved).toHaveBeenCalledExactlyOnceWith('session');
+    } finally {
+        vi.unstubAllGlobals();
+        m.manager = false;
+    }
 });
 
 it('blocks incomplete session previews and jobs before opening windows, but keeps loaded classes available', async () => {
