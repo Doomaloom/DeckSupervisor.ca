@@ -373,27 +373,34 @@ func (s *server) revoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) instructorSessions(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
 	}
-	rows, err := authz.InstructorSessions(r.Context(), c, c.User.ID)
+	session := r.URL.Query().Get("classesFor")
+	rows, err := authz.ReadInstructorSchedule(r.Context(), c, session, true)
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
-	ok(w, http.StatusOK, map[string]any{"sessions": rows})
+	if session != "" {
+		ok(w, http.StatusOK, rows)
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"sessions": rows.Sessions})
 }
 
 func (s *server) instructorClasses(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
 	}
-	rows, err := authz.InstructorClasses(r.Context(), c, c.User.ID, routeparams.Param(r, "sessionId"))
+	rows, err := authz.ReadInstructorSchedule(r.Context(), c, routeparams.Param(r, "sessionId"), false)
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
-	ok(w, http.StatusOK, map[string]any{"classes": rows})
+	ok(w, http.StatusOK, map[string]any{"classes": rows.Classes})
 }
