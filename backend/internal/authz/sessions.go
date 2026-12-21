@@ -409,8 +409,12 @@ func listSessions(ctx context.Context, c Caller, account string, blocks []Import
 	if err != nil {
 		return nil, err
 	}
+	return data.list(blocks != nil)
+}
+
+func (data *sessionSnapshot) list(imports bool) (*MineSessionsResult, error) {
 	out := &MineSessionsResult{Sessions: make([]MineSession, 0, len(data.Sessions)), Centres: data.Centres}
-	if blocks != nil {
+	if imports {
 		out.KnownCentres = data.KnownCentres
 	}
 	for _, row := range data.Sessions {
@@ -421,7 +425,7 @@ func listSessions(ctx context.Context, c Caller, account string, blocks []Import
 		if !row.Oversees && !row.Responsible {
 			row.SupervisorDesignationID = nil
 		}
-		if blocks != nil && (row.ProgramID != swimmingProgram || row.ArchivedAt != nil || row.Classes == nil) {
+		if imports && (row.ProgramID != swimmingProgram || row.ArchivedAt != nil || row.Classes == nil) {
 			return nil, ErrUpstream
 		}
 		out.Sessions = append(out.Sessions, MineSession{

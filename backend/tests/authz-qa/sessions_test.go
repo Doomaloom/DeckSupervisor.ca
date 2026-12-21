@@ -2,6 +2,7 @@ package authzqa
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -470,6 +471,23 @@ end $$;
 			pt2 := signedIn(t, srv.URL, pt2Persona)
 
 			mine := decodeJSON(t, pt2.do("GET", "/api/sessions/mine", nil).Body)
+			taught := decodeJSON(t, pt2.do("GET", "/api/instructor/sessions", nil).Body)["sessions"]
+			expectedHome := map[string]any{"sessions": mine["sessions"], "centres": mine["centres"], "assignments": taught}
+			home := pt2.do("GET", "/api/sessions/mine?include=instructor", nil)
+			if home.Status != 200 || !reflect.DeepEqual(decodeJSON(t, home.Body), expectedHome) {
+				t.Fatalf("combined Home must agree with both standalone feeds, got %d", home.Status)
+			}
+			ordinary := decodeJSON(t, pt2.do("GET", "/api/account", nil).Body)
+			bootstrap := pt2.do("GET", "/api/account?include=home", nil)
+			account := decodeJSON(t, bootstrap.Body)
+			if bootstrap.Status != 200 || !strings.Contains(bootstrap.Header.Get("Cache-Control"), "no-store") ||
+				!reflect.DeepEqual(account["home"], expectedHome) {
+				t.Fatalf("initial library must use the same access and masking, got %d", bootstrap.Status)
+			}
+			delete(account, "home")
+			if !reflect.DeepEqual(account, ordinary) {
+				t.Fatal("initial account fields do not match standard account response")
+			}
 			modes := map[string]string{}
 			centresByID := map[string]string{}
 			for _, item := range mine["sessions"].([]any) {

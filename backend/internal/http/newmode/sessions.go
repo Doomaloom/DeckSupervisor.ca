@@ -44,8 +44,18 @@ func (s *server) importOptions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) sessionsMine(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
+		return
+	}
+	if r.URL.Query().Get("include") == "instructor" {
+		home, err := authz.ReadSwimmingHome(r.Context(), c, c.User.ID)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, home)
 		return
 	}
 	res, err := authz.SessionsMine(r.Context(), c, c.User.ID)

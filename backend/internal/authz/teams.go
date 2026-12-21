@@ -131,33 +131,6 @@ type Invite struct {
 	Teams   *teamName `json:"teams"`
 }
 
-func AccountTeams(ctx context.Context, c Caller, account string) ([]Invite, []Membership, error) {
-	memberships := []Membership{}
-	q := url.Values{"select": {"team_id,role,teams(name)"}, "account_id": {"eq." + account}, "order": {"team_id"}}
-	if err := c.Get(ctx, "/rest/v1/team_members", q, &memberships); err != nil {
-		return nil, nil, Map(err)
-	}
-	invites, err := PendingInvites(ctx, c, account, "")
-	if err != nil || len(invites) == 0 {
-		return invites, memberships, err
-	}
-	var names []struct {
-		TeamID string `json:"team_id"`
-		Name   string `json:"name"`
-	}
-	if err := c.RPC(ctx, "my_pending_team_names", map[string]any{}, &names); err != nil {
-		return nil, nil, Map(err)
-	}
-	byID := map[string]*teamName{}
-	for _, n := range names {
-		byID[n.TeamID] = &teamName{Name: n.Name}
-	}
-	for i := range invites {
-		invites[i].Teams = byID[invites[i].TeamID]
-	}
-	return invites, memberships, nil
-}
-
 func PendingInvites(ctx context.Context, c Caller, account, team string) ([]Invite, error) {
 	q := url.Values{"select": {"id,team_id,invitee_account_id,status"}, "status": {"eq.pending"}, "order": {"created_at,id"}}
 	if team == "" {

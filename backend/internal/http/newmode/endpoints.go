@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -161,42 +160,26 @@ func decodeLimit(w http.ResponseWriter, r *http.Request, v any, lenient bool, li
 	return true
 }
 
-type profileRow struct {
-	ID                string  `json:"id"`
-	Email             *string `json:"email"`
-	FirstName         *string `json:"first_name"`
-	LastName          *string `json:"last_name"`
-	PreferredLocation *string `json:"preferred_location"`
-}
-
 // account is the successor of GET /api/account: the caller's profile and
 // capabilities. Capabilities describe screens; they never authorize.
 func (s *server) account(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
 	}
-	caps, err := authz.GetCapabilities(r.Context(), c)
+	withHome := r.URL.Query().Get("include") == "home"
+	data, err := authz.ReadAccount(r.Context(), c, c.User.ID, withHome)
+	if err == authz.ErrUpstream && withHome && r.Context().Err() == nil {
+		// An unavailable schedule must not prevent access to the account.
+		// The dashboard can still request the two feeds together on its own.
+		data, err = authz.ReadAccount(r.Context(), c, c.User.ID, false)
+	}
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
-	var rows []profileRow
-	q := url.Values{"id": {"eq." + c.User.ID}, "select": {"id,email,first_name,last_name,preferred_location"}, "limit": {"1"}}
-	if err := c.Get(r.Context(), "/rest/v1/profiles", q, &rows); err != nil {
-		fail(w, authz.Map(err))
-		return
-	}
-	var profile *profileRow
-	if len(rows) > 0 {
-		profile = &rows[0]
-	}
-	invites, memberships, err := authz.AccountTeams(r.Context(), c, c.User.ID)
-	if err != nil {
-		fail(w, authz.Map(err))
-		return
-	}
-	ok(w, http.StatusOK, map[string]any{"profile": profile, "capabilities": caps, "invites": invites, "memberships": memberships})
+	ok(w, http.StatusOK, data)
 }
 
 func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +199,7 @@ func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
 	if body.Location != nil {
 		loc = *body.Location
 	}
-	var row profileRow
+	var row authz.AccountProfile
 	if err := c.RPC(r.Context(), "update_my_profile", map[string]any{"p_first_name": body.FirstName, "p_last_name": body.LastName, "p_preferred_location": loc}, &row); err != nil {
 		fail(w, authz.Map(err))
 		return
