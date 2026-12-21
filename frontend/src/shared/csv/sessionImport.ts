@@ -11,16 +11,38 @@ import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 type Current = Awaited<ReturnType<typeof sessionsApi.current>>;
 type ActiveClass = SwimmingClass & { id: string };
 
-export function validateBookedIdentities(rosters: ClassRoster[]) {
-    validateRosterReplacement(rosters);
+// ResolveRosterBatch checks every input row, including duplicates, before
+// withholding ambiguous matches. Its internal 200-key chunks aren't a CSV limit.
+const MAX_CLASS_ROWS = 500;
+const MAX_CLASS_ENROLMENTS = 300;
+
+function validateMatchRows(rosters: ClassRoster[]) {
     for (const roster of rosters) {
-        const booked = new Map<string, boolean>();
+        if (roster.students.length > MAX_CLASS_ROWS) {
+            throw new Error(`Class ${roster.code} exceeds the limit of ${MAX_CLASS_ROWS} attendee rows, including waitlisted swimmers. Check the class code and export the complete roster again.`);
+        }
+    }
+    validateRosterReplacement(rosters);
+}
+
+export function validateBookedIdentities(rosters: ClassRoster[]) {
+    validateMatchRows(rosters);
+    for (const roster of rosters) {
+        const matches = new Map<string, "booked" | "waiting" | "ambiguous">();
         for (const student of roster.students) {
             const key = normalizeMatchKeyInput(student.name, student.phone);
-            if (booked.has(key) && (!student.waitlist || booked.get(key))) {
+            const previous = matches.get(key);
+            if (previous && (!student.waitlist || previous === "booked")) {
                 throw new Error(`Class ${roster.code} has duplicate attendee identities involving a booking. Check names and phone numbers before importing.`);
             }
-            booked.set(key, !student.waitlist);
+            matches.set(key, previous ? "ambiguous" : student.waitlist ? "waiting" : "booked");
+        }
+        // register_enrolments needs one enrolment for each unambiguous key,
+        // including waitlisted swimmers. Count after scanning the whole class.
+        // Only the server can also account for enrolments from earlier files.
+        const required = [...matches.values()].filter(match => match !== "ambiguous").length;
+        if (required > MAX_CLASS_ENROLMENTS) {
+            throw new Error(`Class ${roster.code} exceeds the limit of ${MAX_CLASS_ENROLMENTS} enrolments, including waitlisted swimmers. Check names and phone numbers before importing.`);
         }
     }
 }
@@ -187,6 +209,8 @@ export async function prepareSessionImport(
         return true;
     });
     if (!own.length) throw new Error("No classes in this file match your current assignments or coverage.");
-    validateRosterReplacement(own);
+    // Private imports only match existing enrolments. Unassigned rows are
+    // never sent, and unmatched or ambiguous names can stay on this device.
+    validateMatchRows(own);
     return { sessionId, supervisor, shared, check, rosters: own, apply: async () => ({ classes: allowed, revision: session.revision }) };
 }

@@ -568,20 +568,22 @@ export function CsvImportFlowProvider(
                     "No roster data was returned for the selected CSV session.",
                 );
             }
-            if (isGuest || capabilities !== undefined) {
+            if (isGuest || (capabilities !== undefined && matchedSession)) {
                 validateRosterReplacement(analyzedRosters);
             }
             if (capabilities !== undefined && !isGuest) {
                 if (!matchedSession && (!canCreate || target)) throw new Error("This upload cannot create a session. Check your account and start a new upload from Home.");
+                // Reject impossible new rosters before unlocking or creating
+                // anything. Existing imports need the current assignment first.
+                const newSlots = matchedSession ? undefined : planClasses(analyzedRosters, [], []).extra.length;
                 if (privateWorkspace.isLocked) {
                     try { await privateWorkspace.unlock(); }
                     catch { throw new Error("Couldn’t verify your account. Check your connection and try again. No roster changes were made."); }
                     if (!isCurrent()) return;
                 }
                 let draft: StartingDraft | undefined;
-                if (!matchedSession && user) {
-                    const slots = planClasses(analyzedRosters, [], []).extra.length;
-                    draft = { accountId: user.id, rows: Array.from({ length: slots }, (_, slot) => ({ slot, display_name: "" })) };
+                if (newSlots !== undefined && user) {
+                    draft = { accountId: user.id, rows: Array.from({ length: newSlots }, (_, slot) => ({ slot, display_name: "" })) };
                     setState(current => ({ ...current, startingSetup: draft }));
                 }
                 const { session, created, createdDetail } = matchedSession

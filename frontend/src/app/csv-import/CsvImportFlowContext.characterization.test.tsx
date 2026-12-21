@@ -8,6 +8,7 @@ import { getStudentsForDay } from "../../lib/storage/storage";
 import { setStorageScope } from "../../lib/storage/storageScope";
 import type { ClassRoster, CsvSessionCandidate } from "../../types/app";
 import { loadRostersFromWorkspace, onRosterImportChanged } from "../../shared/rosters/privateRoster";
+import { deriveStudentMatchKey } from "../../shared/csv/localRosterCsv";
 import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext";
 
 const mocks = vi.hoisted(() => ({
@@ -602,6 +603,86 @@ describe("private CSV imports", () => {
         start(csv.replace("1,Second", "2,Second") + "\n102,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,2,SECOND,Pool");
         expect(await screen.findByText(/duplicate attendee/i)).toBeInTheDocument();
         expect(confirm).not.toHaveBeenCalled();
+        expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
+        expect(mocks.register).not.toHaveBeenCalled();
+    });
+
+    // Swimmers with the same name and different phone numbers match separately.
+    // The two spellings of the repeated waitlist entry normalize to one key.
+    function largeClass(booked: number, repeats = 0, code = "102") {
+        const row = (name: string, phone: string, status: string) =>
+            `${code},Level 2,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,${booked},${name},${phone},${status},Pool`;
+        return [
+            "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Phone,Status,Facility",
+            ...Array.from({ length: booked }, (_, i) => row("Alex Bell", String(1000 + i), "Booked")),
+            row("Sam Lake", "5550100", "Waiting"),
+            ...Array.from({ length: repeats }, (_, i) => i % 2
+                ? row("Jo Lee", "5550101", "Waiting") : row('"Lee, Jo"', "555-0101", "Waiting")),
+        ].join("\n");
+    }
+
+    it.each([true, false])("rejects impossible class sizes before writing any data (new session = %s)", async create => {
+        if (create) mocks.match.mockResolvedValue({ sessions: [], centres: [] });
+        for (const [text, message] of [
+            [largeClass(300), /Class 102.*300 enrolments/],
+            [largeClass(299, 201), /Class 102.*500 attendee rows/],
+        ] as const) {
+            const view = start(text, !create);
+            if (create) fireEvent.click(await screen.findByText(/^import /));
+            expect(await screen.findByText(message)).toBeVisible();
+            view.unmount();
+        }
+        if (create) expect(mocks.workspace.unlock).not.toHaveBeenCalled();
+        for (const write of [mocks.create, mocks.saveCsvSchedule, mocks.csvLessons, mocks.register,
+            mocks.replace, mocks.workspace.putRoster]) {
+            expect(write).not.toHaveBeenCalled();
+        }
+    });
+
+    it("accepts 500 rows with 300 unambiguous enrolments, leaving repeated waitlist entries for review", async () => {
+        const session = sessions[1];
+        mocks.match.mockResolvedValue({ sessions: [], centres: [] });
+        mocks.create.mockResolvedValue({ session, access: { mode: "responsible" }, classes: [], instructors: [] });
+        mocks.saveCsvSchedule.mockResolvedValue({ classes: session.classes, slot_ids: ["i"], revision: 3 });
+        mocks.deriveKey.mockImplementation(deriveStudentMatchKey);
+        mocks.register.mockResolvedValue({ classes: [{
+            class_id: "class-102", revision: 1,
+            enrolment_ids: Array.from({ length: 500 }, (_, i) => i < 300 ? "id-" + i : null),
+        }] });
+        start(largeClass(299, 200), false);
+        fireEvent.click(await screen.findByText(/^import /));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/setup"));
+        expect(mocks.create).toHaveBeenCalledOnce();
+        expect(mocks.saveCsvSchedule).toHaveBeenCalledOnce();
+        expect(mocks.register.mock.calls[0][1][0].match_keys).toHaveLength(500);
+        expect(mocks.replace.mock.calls[0][2][0].enrolment_ids).toHaveLength(299);
+        expect(mocks.workspace.putRoster.mock.calls[0][1].reviewItems[0].candidateNames).toHaveLength(200);
+    });
+
+    it.each([500, 501])("checks the row limit only on assigned classes in private imports (%i rows)", async count => {
+        const session = sessions[1];
+        const cls = session.classes[0];
+        mocks.current.mockResolvedValue({
+            session, access: { mode: "linked" }, instructors: [],
+            classes: [{ ...cls, assigned: true }, { ...cls, code: "999", id: "other", assigned: false }],
+        });
+        mocks.deriveKey.mockImplementation(deriveStudentMatchKey);
+        mocks.matchKeys.mockResolvedValue({ classes: [{
+            class_id: cls.id, revision: null, enrolment_ids: Array(count).fill(null),
+        }] });
+        const own = largeClass(count - 1).replace(",1001,Booked", ",1000,Booked");
+        const unassigned = largeClass(500, 0, "999").split("\n").slice(1);
+        start([own, ...unassigned].join("\n"));
+        if (count === 500) {
+            await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+            expect(mocks.matchKeys.mock.calls[0][1]).toHaveLength(1);
+            expect(mocks.matchKeys.mock.calls[0][1][0].match_keys).toHaveLength(500);
+            expect(mocks.workspace.putRoster.mock.calls[0][1].students).toHaveLength(500);
+        } else {
+            expect(await screen.findByText(/Class 102.*500 attendee rows/)).toBeVisible();
+            expect(mocks.matchKeys).not.toHaveBeenCalled();
+            expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
+        }
         expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
         expect(mocks.register).not.toHaveBeenCalled();
     });
