@@ -131,11 +131,11 @@ const errors = [],
 // loads in Playwright can leave document.fonts.ready waiting indefinitely.
 async function fixture(req, res) {
   const { pathname: u, searchParams } = new URL(req.url, "http://localhost");
-  if (latency) await new Promise(resolve => setTimeout(resolve, latency));
   const chunks = [];
   for await (const part of req) chunks.push(part);
   const body = Buffer.concat(chunks).toString();
   const data = body ? JSON.parse(body) : {};
+  if (latency) await new Promise(resolve => setTimeout(resolve, latency));
   const json = (value) =>
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(value));
   if (u === "/api/auth/session")
@@ -172,7 +172,11 @@ async function fixture(req, res) {
     });
   if (u.startsWith("/api/sessions/current/")) {
     const row = rows.find((r) => u.endsWith(r.id)) || session;
+    const include = searchParams.get("include");
+    const edits = { classes: [], enrolments: [] };
     return json({
+      ...(include === "rosters" ? { edits, groups: [] } : {}),
+      ...(include === "print" ? { edits, print: { progress, record: layout, pending_updates: updates.length } } : {}),
       session: row,
       access: { mode: row.access },
       classes: row === teaching ? assigned.map(cls => ({ ...cls, assigned: true })) : classes,
@@ -252,10 +256,12 @@ try {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   const requests = [];
+  const http = [];
   page.on("request", req => {
     const { pathname, search } = new URL(req.url());
     if (!pathname.startsWith("/api/")) return;
     requests.push(pathname);
+    http.push(req.method() + " " + pathname + search);
     if (process.env.DS_TEST_TRACE) console.log(req.method(), pathname, search);
   });
   page.setDefaultTimeout(15000);
@@ -340,7 +346,7 @@ try {
     await page.keyboard.press("Escape");
   }
   const currentPath = "/api/sessions/current/" + session.id;
-  assert.equal(requests.slice(beforePrint).filter(path => path === currentPath).length, 1, "Print reads one session detail");
+  assert.deepEqual(http.slice(beforePrint), ["GET " + currentPath + "?include=print"], "One read opens Print and previews all documents");
   for (const covers of [false, true]) {
     await button("Open Day 1 pack").click();
     await counter.waitFor();
@@ -383,7 +389,10 @@ try {
   await button("Mark printed").click();
   await page.getByText("Marked printed", { exact: true }).waitFor();
   const printReads = () => requests.slice(beforePrint);
-  assert.equal(printReads().filter(path => path.endsWith("/print-updates")).length, 1, "Keep queue count across document dialogs");
+  assert.deepEqual(http.slice(beforePrint), [
+    "GET " + currentPath + "?include=print",
+    "PATCH /api/sessions/" + session.id + "/setup",
+  ], "Only the Day 1 status change needs the server");
   await button("Review changes").click();
   const reprint = page.waitForEvent("popup");
   await button("Print class 3041").click();
@@ -396,8 +405,8 @@ try {
   await page.keyboard.press("Escape");
   await button("Review changes").waitFor();
   await button("Night swim").click();
-  assert.equal(printReads().filter(path => path.startsWith("/api/schematics/")).length, 1, "Read layout once while printing");
-  assert.equal(printReads().filter(path => path.endsWith("/print-updates")).length, 4, "Refresh queue on review, reprint and return");
+  assert.equal(printReads().filter(path => path.startsWith("/api/schematics/")).length, 0, "Reuse layout while printing");
+  assert.equal(printReads().filter(path => path.endsWith("/print-updates")).length, 3, "Refresh queue on review, reprint and return");
   const beforeRosters = requests.length;
   await link("Rosters").click();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -421,9 +430,7 @@ try {
     await page.setViewportSize({ width, height });
     await checkWidth();
   }
-  const rosterReads = requests.slice(beforeRosters);
-  assert.equal(rosterReads.filter(path => path === currentPath).length, 1, "Rosters reads one session detail");
-  assert.equal(rosterReads.filter(path => path.endsWith("/custom-rosters")).length, 1, "Rosters reads custom groups once");
+  assert.deepEqual(http.slice(beforeRosters), ["GET " + currentPath + "?include=rosters"], "One read opens Rosters with edits and custom groups");
   assert.equal(requests.includes("/api/teams/current"), false, "Session pages skip unrelated team reads");
   // A session in the instructor role must ask for its own roster. Only
   // read-only matching is allowed even though this account also supervises.
