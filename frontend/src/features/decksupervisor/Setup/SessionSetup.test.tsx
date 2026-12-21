@@ -2,24 +2,24 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider, MemoryRouter, Routes, Route } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StartingDraftContext, type StartingDraft } from "./StartingDraft";
-import { GuidedSetup, SessionOverview, SessionPrint } from "./SessionSetup";
+import { SessionPage, SessionPrint } from "./SessionSetup";
 import type { PrintProps } from "../Print/Library";
 
 const api = vi.hoisted(() => ({
-    current: vi.fn(), replaceInstructors: vi.fn(), replaceClasses: vi.fn(),
+    account: "manager", selected: "selected", snapshot: vi.fn(), current: vi.fn(), replaceInstructors: vi.fn(), replaceClasses: vi.fn(),
     get: vi.fn(), save: vi.fn(), progress: vi.fn(), patch: vi.fn(),
 }));
 vi.mock("../../../app/providers/AuthContext", () => ({
-    useAuth: () => ({ isGuest: false, user: { id: "manager" }, capabilities: { accountId: "manager" },
+    useAuth: () => ({ isGuest: false, user: { id: api.account }, capabilities: { accountId: api.account },
         workflowCapabilities: { supervisor: true } }),
 }));
-vi.mock("../Schematic/useSelectedSession", () => ({ useSelectedSession: () => "selected" }));
+vi.mock("../Schematic/useSelectedSession", () => ({ useSelectedSession: () => api.selected }));
 vi.mock("../../../lib/serverApi", async importActual => ({
     ...await importActual<typeof import("../../../lib/serverApi")>(),
     sessionsApi: api, schematicsV2Api: api,
 }));
 vi.mock("../../../lib/api/sessions/setup", () => ({
-    getSetupProgress: api.progress, updateSetupProgress: api.patch,
+    getSessionSetup: api.snapshot, getSetupProgress: api.progress, updateSetupProgress: api.patch,
 }));
 vi.mock("../Print/Print.component", () => ({
     default: ({ dayOneStatus, onDayOneStatus }: PrintProps) =>
@@ -40,7 +40,7 @@ const session = {
     instructors: teachers, classes: [lesson], access: { mode: "responsible" },
 };
 const saved = (instructorId?: string) => ({
-    revision: 7, data: { assignments: [{ instructorId, order: 0, lane: 0, classIds: [id] }] },
+    session_id: "selected", revision: 7, data: { assignments: [{ instructorId, order: 0, lane: 0, classIds: [id] }] },
 });
 const progress = { step: null, dayOneStatus: "pending", acceptedRevision: null };
 
@@ -48,8 +48,8 @@ function start(path = "/session?open=1", sidebar = false) {
     return render(<MemoryRouter initialEntries={[path]}>
         {sidebar && <aside><div id="setup-sidebar" /><div id="setup-navigation" /></aside>}
         <Routes>
-            <Route path="/session" element={<SessionOverview />} />
-            <Route path="/setup" element={<GuidedSetup />} />
+            <Route path="/session" element={<SessionPage guided={false} />} />
+            <Route path="/setup" element={<SessionPage guided />} />
             <Route path="/print" element={<SessionPrint />} />
         </Routes>
     </MemoryRouter>);
@@ -57,7 +57,7 @@ function start(path = "/session?open=1", sidebar = false) {
 
 function startDataRouter() {
     const router = createMemoryRouter([
-        { path: "/setup", element: <GuidedSetup /> },
+        { path: "/setup", element: <SessionPage guided /> },
         { path: "/rosters", element: <p>Roster page</p> },
         { path: "/print", element: <p>Print page</p> },
         { path: "/", element: <p>Home page</p> },
@@ -70,18 +70,57 @@ describe("session setup", () => {
     afterEach(() => vi.restoreAllMocks());
     beforeEach(() => {
         vi.resetAllMocks();
-        api.current.mockResolvedValue(session);
+        api.account = "manager";
+        api.selected = "selected";
+        api.snapshot.mockResolvedValue({ detail: session, progress, record: null });
         api.progress.mockResolvedValue(progress);
         api.patch.mockImplementation(async (_, patch) => ({ ...progress, ...patch }));
         api.get.mockRejectedValue({ status: 404 });
         api.save.mockImplementation(async (_, body) => ({ data: body.data, revision: 1 }));
     });
 
+    it.each(["account", "session"])("discards a pending setup after a %s change", async change => {
+        let finish!: (value: unknown) => void;
+        api.snapshot.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const page = <MemoryRouter initialEntries={["/setup"]}><SessionPage guided /></MemoryRouter>;
+        const view = render(page);
+        const [, signal] = api.snapshot.mock.calls[0];
+        if (change === "session") api.selected = "new";
+        else api.account = "new";
+        const detail = { ...session, session: { ...session.session, id: api.selected }, access: { mode: "linked" } };
+        api.snapshot.mockResolvedValue({ detail, progress: null, record: null });
+        view.rerender(<MemoryRouter initialEntries={["/setup"]}><SessionPage guided={false} /></MemoryRouter>);
+        await screen.findByText(/Setup is unavailable/);
+        expect(signal.aborted).toBe(true);
+        await act(async () => finish({ detail: session, progress, record: saved(first) }));
+        expect(screen.getByText(/Setup is unavailable/)).toBeVisible();
+        expect(api.snapshot).toHaveBeenCalledTimes(2);
+    });
+
+    it("retries a failed load without treating missing progress as a fresh setup", async () => {
+        api.snapshot.mockResolvedValueOnce({ detail: session, record: null, progress: null });
+        start();
+        fireEvent.click(await screen.findByText("Retry"));
+        await screen.findByText("001");
+        expect(api.snapshot).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the reviewed layout open if a revision changed before acceptance", async () => {
+        api.snapshot.mockResolvedValue({ detail: session, progress, record: saved() });
+        api.patch.mockRejectedValue({ status: 409 });
+        start();
+        fireEvent.click(await screen.findByText("Mark complete anyway"));
+        await screen.findByText(/Could not confirm/);
+        expect(api.patch).toHaveBeenCalledTimes(1);
+        expect(api.current).not.toHaveBeenCalled();
+        expect(screen.queryByText("Print · pending")).toBeNull();
+    });
+
     it("retains blank slot IDs, ignores inactive rows and opens print only after saving the schematic", async () => {
         const blank = { ...session, instructors: [
             { ...teachers[0], active: false }, { ...teachers[0], display_name: "", account_id: null },
         ] };
-        api.current.mockResolvedValueOnce(blank).mockResolvedValueOnce(blank);
+        api.snapshot.mockResolvedValue({ detail: blank, progress, record: null });
         api.replaceInstructors.mockResolvedValue({ instructors: [teachers[0]], revision: 12 });
         start(undefined, true);
         const input = await screen.findByRole("textbox");
@@ -107,11 +146,11 @@ describe("session setup", () => {
             accountId: "manager", sessionId: "selected", slotIds: [first, "another-slot"],
             rows: [{ slot: 1, display_name: "Coach Morgan" }],
         } };
-        api.current.mockResolvedValue({ ...session,
+        api.snapshot.mockResolvedValue({ detail: { ...session,
             instructors: teachers.map(row => ({ ...row, display_name: "", account_id: null })),
-        });
+        }, progress, record: null });
         render(<MemoryRouter initialEntries={["/setup"]}>
-            <StartingDraftContext.Provider value={draft}><GuidedSetup /></StartingDraftContext.Provider>
+            <StartingDraftContext.Provider value={draft}><SessionPage guided /></StartingDraftContext.Provider>
         </MemoryRouter>);
         expect(await screen.findByRole("alert")).toHaveTextContent(/instructor list changed/i);
         expect(screen.getAllByRole("textbox").map(field => (field as HTMLInputElement).value)).toEqual(["", ""]);
@@ -122,7 +161,7 @@ describe("session setup", () => {
     it("removes an imported slot, keeps its class and reopens with only the remaining instructor", async () => {
         const slots = teachers.map(row => ({ ...row, display_name: "", account_id: null }));
         const instructors = [{ ...slots[0], active: false }, { ...teachers[1], position: 0 }];
-        api.current.mockResolvedValue({ ...session, instructors: slots });
+        api.snapshot.mockResolvedValue({ detail: { ...session, instructors: slots }, progress, record: null });
         api.replaceInstructors.mockResolvedValue({ instructors, revision: 12 });
         const view = start("/setup");
         fireEvent.click(await screen.findByRole("button", { name: "Remove instructor 1" }));
@@ -135,15 +174,14 @@ describe("session setup", () => {
         ], 11);
         expect(api.replaceClasses).not.toHaveBeenCalled();
         view.unmount();
-        api.current.mockResolvedValue({ ...session, instructors });
-        api.progress.mockResolvedValue({ ...progress, step: "instructors" });
+        api.snapshot.mockResolvedValue({ detail: { ...session, instructors }, progress: { ...progress, step: "instructors" }, record: null });
         start("/setup");
         expect(await screen.findByRole("textbox")).toHaveValue("Morgan");
     });
 
     it("saves partial names against existing slots and remembers the instructor step", async () => {
         const slots = teachers.map(row => ({ ...row, account_id: null, display_name: "" }));
-        api.current.mockResolvedValue({ ...session, instructors: slots });
+        api.snapshot.mockResolvedValue({ detail: { ...session, instructors: slots }, progress, record: null });
         api.replaceInstructors.mockResolvedValue({ instructors: [teachers[0], slots[1]], revision: 12 });
         start("/setup");
         const inputs = await screen.findAllByRole("textbox");
@@ -158,37 +196,41 @@ describe("session setup", () => {
     });
 
     it("opens a configured session directly even with an old saved step", async () => {
-        api.get.mockResolvedValue(saved(first));
-        api.progress.mockResolvedValue({ ...progress, step: "instructors" });
+        api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, step: "instructors" }, record: saved(first) });
         start();
         await screen.findByText("Setup complete");
+        expect(api.snapshot).toHaveBeenCalledTimes(1);
         expect(api.patch).not.toHaveBeenCalled();
     });
 
     it("returns to a deliberately revisited task without changing links", async () => {
-        api.progress.mockResolvedValue({ ...progress, step: "instructors" });
+        api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, step: "instructors" }, record: null });
         start();
         expect(await screen.findByDisplayValue("Avery")).toBeInTheDocument();
         expect(screen.getByText(/Linked account/)).toBeVisible();
+        expect(api.snapshot).toHaveBeenCalledTimes(1);
+        expect(api.current).not.toHaveBeenCalled();
+        expect(api.get).not.toHaveBeenCalled();
+        expect(api.progress).not.toHaveBeenCalled();
         expect(api.replaceInstructors).not.toHaveBeenCalled();
     });
 
     it("warns on gaps and accepts only the reviewed schematic revision", async () => {
-        api.get.mockResolvedValue(saved());
-        api.progress.mockResolvedValue({ ...progress, acceptedRevision: 6 });
+        api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, acceptedRevision: 6 }, record: saved() });
         start();
         fireEvent.click(await screen.findByText("Mark complete anyway"));
         await screen.findByText("Print · pending");
+        expect(api.current).not.toHaveBeenCalled();
         expect(api.patch).toHaveBeenCalledWith("selected", { step: null, acceptedRevision: 7, expectedSessionRevision: 11 });
         expect(api.save).not.toHaveBeenCalled();
         expect(api.replaceClasses).not.toHaveBeenCalled();
     });
 
     it("respects current acceptance without making a printing choice", async () => {
-        api.get.mockResolvedValue(saved());
-        api.progress.mockResolvedValue({ ...progress, acceptedRevision: 7 });
+        api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, acceptedRevision: 7 }, record: saved() });
         start();
         await screen.findByText("Setup complete");
+        expect(api.snapshot).toHaveBeenCalledTimes(1);
         expect(screen.getByText("Day 1 printing · Pending")).toBeInTheDocument();
         expect(api.patch).not.toHaveBeenCalled();
     });
@@ -196,7 +238,7 @@ describe("session setup", () => {
     it("rejects both writes on conflict and preserves unchanged classes, codes, times and pool", async () => {
         const other = { ...lesson, id: "44444444-4444-4444-8444-444444444444", code: "002",
             start_time: "16:30", end_time: "17:00", session_instructor_id: second };
-        api.current.mockResolvedValue({ ...session, classes: [lesson, other] });
+        api.snapshot.mockResolvedValue({ detail: { ...session, classes: [lesson, other] }, progress, record: null });
         api.save.mockRejectedValue({ status: 409 });
         start("/setup?session=wrong");
         await screen.findByText("001");
@@ -213,11 +255,11 @@ describe("session setup", () => {
         expect(api.replaceClasses).not.toHaveBeenCalled();
         expect(screen.queryByText("Print · pending")).toBeNull();
         expect(screen.getByText("Save Schedule")).toBeDisabled();
-        expect(api.current).toHaveBeenCalledWith("selected");
+        expect(api.snapshot).toHaveBeenCalledWith("selected", expect.any(AbortSignal));
     });
 
     it("guards instructor row edits, failed drafts, task changes and Back", async () => {
-        api.progress.mockResolvedValue({ ...progress, step: "instructors" });
+        api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, step: "instructors" }, record: null });
         api.replaceInstructors.mockRejectedValue(new Error("offline"));
         const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
         const router = startDataRouter();
@@ -271,7 +313,7 @@ describe("session setup", () => {
     });
 
     it("clears the departure warning after saving an instructor draft", async () => {
-        api.progress.mockResolvedValue({ ...progress, step: "instructors" });
+        api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, step: "instructors" }, record: null });
         api.replaceInstructors.mockResolvedValue({ instructors: teachers, revision: 12 });
         const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
         startDataRouter();

@@ -122,6 +122,13 @@ func TestSessionsLifecycleAndAccessModes(t *testing.T) {
 			call(plain, "GET", "sessions/current/"+supvSID, nil, 404)
 			call(progb, "GET", "sessions/current/"+supvSID, nil, 404)
 			call(proga, "GET", "sessions/current/not-a-uuid", nil, 400)
+			setupPath := "sessions/" + supvSID + "/setup?include=session"
+			call(plain, "GET", setupPath, nil, 404)
+			setup := decodeJSON(t, call(supv, "GET", setupPath, nil, 200))
+			if setup["record"] != nil || setup["progress"].(map[string]any)["dayOneStatus"] != "pending" ||
+				setup["detail"].(map[string]any)["session"].(map[string]any)["id"] != supvSID {
+				t.Fatalf("setup = %v", setup)
+			}
 
 			// Partial PATCH preserves unset fields and stale expected_revision gets 409.
 			call(supv, "PATCH", "sessions/"+supvSID, "null", 400)
@@ -231,6 +238,12 @@ func TestSessionsLifecycleAndAccessModes(t *testing.T) {
 			plainCurrRaw := call(plain, "GET", "sessions/current/"+supvSID, nil, 200)
 			if strings.Contains(plainCurrRaw, W.accounts["plain"]) || strings.Contains(plainCurrRaw, "supervisor_designation_id") {
 				t.Fatalf("linked current leaked private id: %s", plainCurrRaw)
+			}
+			linkedSetup := call(plain, "GET", setupPath, nil, 200)
+			linkedData := decodeJSON(t, linkedSetup)
+			if linkedData["progress"] != nil || linkedData["record"] != nil ||
+				strings.Contains(linkedSetup, "account_id") || strings.Contains(linkedSetup, "supervisor_designation_id") {
+				t.Fatalf("linked setup exposed management data: %s", linkedSetup)
 			}
 			plainCurr := decodeJSON(t, plainCurrRaw)
 			if plainCurr["access"].(map[string]any)["mode"] != "linked" || len(plainCurr["pools"].([]any)) == 0 {

@@ -301,7 +301,7 @@ select t_support.eq((
     'public.publish_report_template a',
     'public.register_enrolments s',
     'public.resolve_roster_batch s','public.save_roster_batch a',
-    'public.my_session_snapshot a',
+    'public.my_session_snapshot a','public.my_setup_snapshot a',
     'public.match_enrolments s','public.session_setup a','public.save_schematic_schedule a','public.create_csv_session a','public.csv_lessons a',
     'public.replace_report_card_counts a',
     'public.resolve_print_updates a',
@@ -335,7 +335,7 @@ select t_support.eq((
     'app_private.tablet_key_preview ','app_private.tablet_blob_preview ','public.preview_tablet_handoff s'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  322::bigint, 't01_catalog function count including session snapshot');
+  323::bigint, 't01_catalog function count including setup snapshot');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

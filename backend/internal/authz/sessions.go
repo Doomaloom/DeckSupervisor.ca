@@ -347,13 +347,17 @@ func readSnapshot(ctx context.Context, c Caller, account, session string, blocks
 	if err := c.RPC(ctx, "my_session_snapshot", map[string]any{"p_session": id, "p_blocks": blocks}, &result); err != nil {
 		return nil, Map(err)
 	}
-	if !validID(result.AccountID) || account != result.AccountID {
-		return nil, ErrNotAllowed
+	return &result, result.check(account)
+}
+
+func (data *sessionSnapshot) check(account string) error {
+	if !validID(data.AccountID) || account != data.AccountID {
+		return ErrNotAllowed
 	}
-	if result.Sessions == nil || result.Centres == nil {
-		return nil, ErrUpstream
+	if data.Sessions == nil || data.Centres == nil {
+		return ErrUpstream
 	}
-	return &result, nil
+	return nil
 }
 
 func (s snapshotRow) access() SessionAccess {
@@ -434,6 +438,10 @@ func CurrentSession(ctx context.Context, c Caller, account, sessionID string) (*
 	if err != nil {
 		return nil, err
 	}
+	return data.detail(sessionID)
+}
+
+func (data *sessionSnapshot) detail(sessionID string) (*SessionDetail, error) {
 	if len(data.Sessions) != 1 || data.Sessions[0].ID != sessionID {
 		return nil, ErrNotFound
 	}

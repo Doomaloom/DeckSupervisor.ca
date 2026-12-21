@@ -330,8 +330,9 @@ function Layout({ children }: LayoutProps) {
     const navigation = useNavigationSessionState(modern && isSessionPage(path));
     const creatingSession = modern && path === "/manage-sessions" && new URLSearchParams(location.search).get("new") === "1";
     const session = creatingSession || preparing ? undefined : navigation.session;
-    if (setup) page = (
-        <SetupHandoff starting={preparing} accountId={user?.id} sessionId={selectedSessionId}>
+    // Keep the subtree mounted between the overview and its setup redirect.
+    if (setup || (modern && path === "/session")) page = (
+        <SetupHandoff starting={preparing} accountId={user?.id} sessionId={setup ? selectedSessionId : undefined}>
             {page}
         </SetupHandoff>
     );

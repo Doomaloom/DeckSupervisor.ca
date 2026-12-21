@@ -21,7 +21,7 @@ const teachingPages = new Set([
 // Home handles normal entry. This also protects a resumed tab, deep link or
 // session switch, where a different session's locally loaded data isn't enough.
 export function SessionBoundary({ children }: { children: ReactNode }) {
-    const { pathname, search } = useLocation();
+    const { pathname, search, key, state } = useLocation();
     const { capabilities, user, isGuest, loading, workflowCapabilities } = useAuth();
     const navigation = useContext(NavigationSessionContext);
     const instructor = useOptionalInstructorSession();
@@ -54,7 +54,10 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
     if (create || !session || session.role === "Oversight" || !allowed) return <Link className="font-semibold text-primary underline" to="/">Choose a session on Home</Link>;
     // A replacement CSV or handoff may have arrived on Rosters. Take a new
     // snapshot when entering either board, without reacting to edits within it.
-    const board = path === "/schematic" || path === "/setup" ? path : "";
+    // Only the automatic overview redirect keeps the same visit. Manual
+    // navigation (including Exit setup) must check the new roster and layout.
+    const board = path === "/setup" || path === "/session" ? ":setup:" + (state?.setupFrom ?? key)
+        : path === "/schematic" ? path : "";
     return <RosterCheck key={user.id + ":" + session.id + ":" + session.role + board} account={user.id}
         id={session.id} role={session.role} archived={!!session.archived} teaching={teaching}>
         {session.role === "Supervisor" && workflowCapabilities?.supervisor === false

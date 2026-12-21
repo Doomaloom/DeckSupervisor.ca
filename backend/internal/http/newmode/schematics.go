@@ -220,6 +220,15 @@ func (s *server) sessionSetup(w http.ResponseWriter, r *http.Request) {
 	if !good {
 		return
 	}
+	if r.Method == http.MethodGet && r.URL.Query().Get("include") == "session" {
+		result, err := authz.LoadSessionSetup(r.Context(), c, c.User.ID, routeparams.Param(r, "sessionId"))
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, result)
+		return
+	}
 	var patch map[string]json.RawMessage
 	if r.Method == http.MethodPatch && !decodeLimit(w, r, &patch, false, 1024) {
 		return

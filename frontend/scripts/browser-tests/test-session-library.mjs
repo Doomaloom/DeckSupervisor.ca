@@ -120,13 +120,17 @@ const sessions = [
     weeks: ["2083-09-11", "2083-09-18"],
   },
 ];
+let setupRecord = layout;
+let setupReads = 0;
+const latency = Number(process.env.DS_TEST_LATENCY_MS || 0);
 let sequence = 50;
 const errors = [],
   unknown = new Set();
 // Use a real loopback server for static resources. Intercepting popup font
 // loads in Playwright can leave document.fonts.ready waiting indefinitely.
 async function fixture(req, res) {
-  const u = new URL(req.url, "http://localhost").pathname;
+  const { pathname: u, searchParams } = new URL(req.url, "http://localhost");
+  if (latency) await new Promise(resolve => setTimeout(resolve, latency));
   const chunks = [];
   for await (const part of req) chunks.push(part);
   const body = Buffer.concat(chunks).toString();
@@ -186,6 +190,14 @@ async function fixture(req, res) {
   if (u.endsWith("/csv-lessons")) {
     return json({ ok: true });
   }
+  if (u.endsWith("/setup") && searchParams.get("include") === "session") {
+    setupReads++;
+    return json({
+      detail: { session, access: { mode: session.access }, classes, instructors, pools: [] },
+      record: setupRecord,
+      progress,
+    });
+  }
   if (u.endsWith("/setup")) return json(Object.assign(progress, data));
   if (u.endsWith("/print-updates")) return json({ updates });
   if (u.startsWith("/api/schematics/")) return json(layout);
@@ -226,6 +238,10 @@ try {
   });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
+  if (process.env.DS_TEST_TRACE) page.on("request", req => {
+    const { pathname, search } = new URL(req.url());
+    if (pathname.startsWith("/api/")) console.log(req.method(), pathname, search);
+  });
   page.setDefaultTimeout(15000);
   const button = (name) => page.getByRole("button", { name, exact: true });
   const lockControls = page.getByRole("button", { name: /lock workspace/i, includeHidden: true });
@@ -266,9 +282,25 @@ try {
   const loadSession = page.getByRole("button", { name: /Load existing session/i });
   await loadSession.waitFor();
   assert.equal(await page.getByRole("dialog").locator("select").count(), 0);
+  const loadStart = performance.now();
   await loadSession.click();
   await link("Open print centre").waitFor();
   assert.equal(await page.locator("input[type=password]").count(), 0);
+  assert.equal(setupReads, 1, "A completed session should need one setup read");
+  if (latency) console.log("Load existing CSV to overview (ms)", Math.round(performance.now() - loadStart));
+  await link("Home").click();
+  setupRecord = null;
+  const lakeside = page.getByText("Lakeside Pool", { exact: true });
+  await lakeside.waitFor();
+  const resumeStart = performance.now();
+  await lakeside.click();
+  await page.getByRole("heading", { name: "Build the schematic" }).waitFor();
+  assert.equal(setupReads, 2, "Opening incomplete setup should reuse the initial load");
+  if (latency) console.log("Open unfinished session to setup (ms)", Math.round(performance.now() - resumeStart));
+  setupRecord = layout;
+  await link("Exit setup").click();
+  await page.getByText("Setup complete", { exact: true }).waitFor();
+  assert.equal(setupReads, 3, "Manual exit should reflect the latest saved layout");
   await link("Open print centre").click();
   const counter = page.getByText(/^Page \d+ of \d+$/);
   for (const [section, start] of [

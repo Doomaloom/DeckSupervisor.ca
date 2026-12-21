@@ -1,14 +1,14 @@
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRightStartOnRectangleIcon, UsersIcon, HomeIcon } from "@heroicons/react/24/outline";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../app/providers/AuthContext";
-import { getSetupProgress, updateSetupProgress, type SetupProgress } from "../../../lib/api/sessions/setup";
-import { sessionsApi, schematicsV2Api } from "../../../lib/serverApi";
+import { getSessionSetup, getSetupProgress, updateSetupProgress, type SetupProgress } from "../../../lib/api/sessions/setup";
+import { sessionsApi } from "../../../lib/serverApi";
 import EditGuard, { canLeave } from "../Schematic/EditGuard";
 import { isConflictError } from "../session-management/utils/swimmingSessions";
 import PrintPage from "../Print/Print.component";
-import SwimmingSchematic, { unwrapSchematicRecord } from "../Schematic/SwimmingSchematic";
+import SwimmingSchematic from "../Schematic/SwimmingSchematic";
 import { useSelectedSession } from "../Schematic/useSelectedSession";
 import { canEditSchematicV2 } from "../Schematic/utils/layoutV2";
 import { checklist, type SetupState } from "./checklist";
@@ -34,12 +34,12 @@ function ManualLinks() {
     return rail ? createPortal(links, rail) : links;
 }
 
-function SessionPage({ guided }: { guided: boolean }) {
+export function SessionPage({ guided }: { guided: boolean }) {
     const id = useSelectedSession();
     const { user } = useAuth();
     const [attempt, retry] = useState(0);
     if (!id) return <Link className={link} to="/">Choose a session on Home</Link>;
-    return <LoadSetup key={[user?.id, id, guided, attempt].join(":")}
+    return <LoadSetup key={[user?.id, id, attempt].join(":")}
         id={id} guided={guided} reload={() => retry(n => n + 1)} />;
 }
 
@@ -48,34 +48,29 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
     const [failed, setFailed] = useState(false);
     const [manual, setManual] = useState(false);
     const [params] = useSearchParams();
+    const location = useLocation();
     useEffect(() => {
         const controller = new AbortController();
         const { signal } = controller;
         async function load() {
-            const response = await sessionsApi.current(id);
+            const { detail, record, progress } = await getSessionSetup(id, signal);
             if (signal.aborted) return;
-            if (response.session.id !== id) throw new Error("Session changed");
-            if (!canEditSchematicV2(response.access) || response.session.archived_at) {
+            if (detail.session.id !== id) throw new Error("Session changed");
+            if (!canEditSchematicV2(detail.access) || detail.session.archived_at) {
                 setManual(true);
                 return;
             }
-            const [record, progress] = await Promise.all([
-                schematicsV2Api.get(id).catch(error => {
-                    if (error?.status === 404) return null;
-                    throw error;
-                }),
-                getSetupProgress(id, signal),
-            ]);
-            if (!signal.aborted) setState({
-                detail: { ...response, classes: response.classes ?? [], instructors: response.instructors ?? [] },
-                record: unwrapSchematicRecord(record), progress,
-            });
+            if (!progress || (record && record.session_id !== id)) throw new Error("Incomplete setup");
+            setState({ detail, record, progress });
         }
         void load().catch(() => { if (!signal.aborted) setFailed(true); });
         return () => controller.abort();
     }, [id]);
 
-    if (manual) return guided ? <Navigate replace to="/session" /> : (
+    // Carry only the router key through this automatic redirect. The loaded
+    // state lives in this component and disappears with its roster check.
+    const redirect = (to: string) => <Navigate replace to={to} state={{ setupFrom: location.key }} />;
+    if (manual) return guided ? redirect("/session") : (
         <div className="grid gap-4">
             <h1 className="text-2xl font-semibold">Session overview</h1>
             <p>Setup is unavailable with your current access.</p>
@@ -96,7 +91,7 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
     );
     const status = checklist(state);
     if (!guided && params.get("open") === "1") {
-        return <Navigate replace to={status.complete ? "/session" : "/setup"} />;
+        return redirect(status.complete ? "/session" : "/setup");
     }
     return (
         <div className="mx-auto grid w-full min-w-0 max-w-6xl auto-rows-min grid-cols-1 content-start gap-5 text-text">
@@ -209,9 +204,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
         setBusy(true);
         setError("");
         try {
-            const latest = await sessionsApi.current(id);
-            if (!alive.current) return;
-            if (latest.session.revision !== revision) throw new Error("Session changed");
+            // The PATCH checks both revisions under the session lock.
             const progress = await updateSetupProgress(id, { step: null, acceptedRevision: record.revision, expectedSessionRevision: revision });
             if (progress.acceptedRevision !== record.revision) throw new Error("Layout changed");
             if (alive.current) setPrinting(true);
@@ -261,14 +254,6 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
                 )}
         </>
     );
-}
-
-export function GuidedSetup() {
-    return <SessionPage guided />;
-}
-
-export function SessionOverview() {
-    return <SessionPage guided={false} />;
 }
 
 function PrintProgress({ id }: { id: string }) {

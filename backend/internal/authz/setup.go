@@ -47,3 +47,40 @@ func SessionSetup(ctx context.Context, caller Caller, sessionID string, patch ma
 	}
 	return &result, nil
 }
+
+type SetupSnapshot struct {
+	Detail   *SessionDetail `json:"detail"`
+	Progress *SetupProgress `json:"progress"`
+	Record   *Schematic     `json:"record"`
+}
+
+// LoadSessionSetup reuses CurrentSession's access and field masking rules.
+// A non-editor can still open the manual overview without setup metadata.
+func LoadSessionSetup(ctx context.Context, c Caller, account, sessionID string) (*SetupSnapshot, error) {
+	if !validID(sessionID) {
+		return nil, ErrInvalid
+	}
+	var data struct {
+		Detail   sessionSnapshot `json:"detail"`
+		Progress *SetupProgress  `json:"progress"`
+		Record   *Schematic      `json:"record"`
+	}
+	if err := c.RPC(ctx, "my_setup_snapshot", map[string]any{"p_session": sessionID}, &data); err != nil {
+		return nil, Map(err)
+	}
+	if err := data.Detail.check(account); err != nil {
+		return nil, err
+	}
+	detail, err := data.Detail.detail(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	result := &SetupSnapshot{Detail: detail}
+	if detail.Session.ArchivedAt == nil && (detail.Access.Mode == "responsible" || detail.Access.Mode == "oversight") {
+		if data.Progress == nil || (data.Record != nil && data.Record.SessionID != sessionID) {
+			return nil, ErrUpstream
+		}
+		result.Progress, result.Record = data.Progress, data.Record
+	}
+	return result, nil
+}

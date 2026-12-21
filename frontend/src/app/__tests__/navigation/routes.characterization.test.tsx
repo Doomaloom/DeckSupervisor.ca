@@ -21,8 +21,7 @@ vi.mock("../../../features/instructor/InstructorHome/InstructorHome.component", 
 vi.mock("../../../features/instructor/MyClasses/MyClasses.component", () => page("MyClasses"));
 vi.mock("../../../features/instructor/Attendance/Attendance.component", () => ({ default: ({ title }: { title?: string }) => <p>Attendance title={title}</p> }));
 vi.mock("../../../features/decksupervisor/Setup/SessionSetup", () => ({
-    SessionOverview: () => <p>SessionOverview</p>,
-    GuidedSetup: () => <p>GuidedSetup</p>,
+    SessionPage: ({ guided }: { guided: boolean }) => <p>{guided ? "GuidedSetup" : "SessionOverview"}</p>,
     SessionPrint: () => <p>SessionPrint</p>,
 }));
 vi.mock("../../../features/decksupervisor/Dashboard/Dashboard.component", () => page("DashboardPage"));

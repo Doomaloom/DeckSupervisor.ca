@@ -14,19 +14,25 @@ select t_support.check((select enrolment_id is null from public.match_enrolments
 select t_res.act('2');
 select public.replace_result_roster(t_res.cls(1),0,array[t_res.enr(1)]);
 select t_support.check(public.session_setup(t_res.sid(),null) = '{"step":null,"acceptedRevision":null,"dayOneStatus":"pending"}'::jsonb,'default setup');
+select t_support.check(public.my_setup_snapshot(t_res.sid())->'record'='null'::jsonb,'setup can open before first layout save');
 select public.save_schematic(t_res.sid(),'{}',0);
 select revision as original_revision from public.sessions where id=t_res.sid() \gset
 select public.session_setup(t_res.sid(),jsonb_build_object('step','schematic','acceptedRevision',1,'expectedSessionRevision',:original_revision));
 select t_support.check(public.session_setup(t_res.sid(),'{"dayOneStatus":"printed"}') =
   '{"step":"schematic","acceptedRevision":1,"dayOneStatus":"printed"}'::jsonb,'patch preserves other fields');
 select t_support.check((select revision=:original_revision from public.sessions where id=t_res.sid()),'progress leaves shared revision alone');
+select t_support.check(public.my_setup_snapshot(t_res.sid()) @>
+  '{"record":{"revision":1},"progress":{"step":"schematic","acceptedRevision":1,"dayOneStatus":"printed"}}'::jsonb,
+  'setup reads the reviewed layout and account progress together');
 select t_res.act('12');
+select t_support.check(public.my_setup_snapshot(t_res.sid())#>>'{progress,dayOneStatus}'='pending','setup snapshot uses current manager');
 select t_support.check(public.session_setup(t_res.sid(),null)->>'dayOneStatus'='pending','another manager has independent progress');
 select t_res.act('2');
 select public.save_schematic(t_res.sid(),'{}',1);
 select t_support.check(public.session_setup(t_res.sid(),null)->>'acceptedRevision' is null,'new layout invalidates acceptance');
 select t_support.denies($$select public.session_setup(t_res.sid(),jsonb_build_object('acceptedRevision',1,'expectedSessionRevision',t_sched.rev(t_res.sid())))$$,'40001','stale layout rejected','stale');
 select t_res.act('7');
+select t_support.check(not (public.my_setup_snapshot(t_res.sid()) ?| array['record','progress']),'instructor cannot read management setup');
 select t_res.refused($$select public.session_setup(t_res.sid(),null)$$,'instructor cannot read progress');
 select t_res.refused($$select public.session_setup(t_res.sid(),'{"step":"schematic"}')$$,'instructor cannot write progress');
 select t_res.act('service');
