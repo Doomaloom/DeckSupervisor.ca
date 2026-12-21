@@ -599,7 +599,7 @@ export function CsvImportFlowProvider(
                     setState(current => ({ ...current, startingSetup: undefined }));
                 }
                 const prepared = await prepareSessionImport(session.id, analyzedRosters, isCurrent, {
-                    snapshot: session, createdDetail, signal: controller.signal,
+                    snapshot: session, verifiedDetail: createdDetail, signal: controller.signal,
                     onSlots: ids => { if (created && draft) draft.slotIds = ids; },
                     centres: directoryRef.current,
                     blocks: [candidate],

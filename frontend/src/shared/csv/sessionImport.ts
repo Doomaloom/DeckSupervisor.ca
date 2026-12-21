@@ -111,7 +111,8 @@ async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>
 type Selection = {
     blocks: CsvSessionCandidate[];
     snapshot: CsvSchedule | SwimmingSession;
-    createdDetail?: Current;
+    // Fresh current-session or creation response from this import operation.
+    verifiedDetail?: Current;
     signal?: AbortSignal;
     centres: SwimmingCentre[];
     expectedRole?: "Instructor" | "Supervisor";
@@ -125,7 +126,7 @@ type Selection = {
 export async function prepareSessionImport(
     sessionId: string, rosters: ClassRoster[], isCurrent: () => boolean, options: Selection,
 ) {
-    const detail = options.createdDetail ?? await sessionsApi.current(sessionId, options.signal);
+    const detail = options.verifiedDetail ?? await sessionsApi.current(sessionId, options.signal);
     const { session, access } = detail;
     const authority = () => getSessionRole({ ...session, ...access, access: access.mode });
     const role = authority();

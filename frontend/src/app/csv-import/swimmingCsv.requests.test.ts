@@ -86,7 +86,7 @@ for (const mode of ["existing", "changed", "known centre", "new centre"]) {
             ? { session: sessions[0], createdDetail: undefined }
             : await openSwimmingSession(block, centres, current);
         const prepared = await prepareSessionImport(session.id, rosters, current, {
-            snapshot: session, createdDetail, blocks: [block], centres, expectedRole: "Supervisor", onSlots,
+            snapshot: session, verifiedDetail: createdDetail, blocks: [block], centres, expectedRole: "Supervisor", onSlots,
         });
         const putRoster = vi.fn();
         const result = await commitCsvImport(prepared, { putRoster } as never);
