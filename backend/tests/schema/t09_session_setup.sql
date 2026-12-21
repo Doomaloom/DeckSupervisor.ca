@@ -37,10 +37,33 @@ select t_res.act('2');
 select public.replace_result_roster(t_res.cls(1),1,'{}');
 select t_res.act('service');
 select t_support.check((select enrolment_id is null from public.match_enrolments(t_res.acct('7'),t_res.cls(1),array[repeat('a',64)])), 'dropped registration withheld');
+-- Count attempts before conflict handling. S1 has three classes, two
+-- instructors and an already materialised first lesson.
+select t_res.act('postgres');
+create temp table attempts(kind text);
+create function t_res.count_attempt() returns trigger language plpgsql as $$
+begin
+  insert into pg_temp.attempts values (tg_table_name);
+  return new;
+end $$;
+create trigger attempted_meeting before insert on public.meetings
+  for each row execute function t_res.count_attempt();
+create trigger attempted_duty before insert on public.duties
+  for each row when (new.role_code='instructor') execute function t_res.count_attempt();
 select t_res.act('2');
 select t_support.check(public.csv_lessons(t_res.sid(),t_sched.rev(t_res.sid()))=0,'retry preserves curated one-day term');
 select t_support.check((select final_lesson_end='2040-01-07 16:00Z'::timestamptz from public.session_public_fields where id=t_res.sid()), 'actual final class before shift end');
 
+select t_res.act('postgres');
+select t_support.check(not exists(select from attempts),'unchanged reload skips meeting and instructor inserts');
+select t_res.act('2');
+select public.materialise_shifts(t_res.sid(),array['2040-01-14'::date]);
+select t_res.act('postgres');
+select t_support.check((select count(*)=3 from attempts where kind='meetings'),'one insert per new meeting');
+select t_support.check((select count(*)=2 from attempts where kind='duties'),'one insert per distinct instructor');
+drop trigger attempted_meeting on public.meetings;
+drop trigger attempted_duty on public.duties;
+select t_res.act('2');
 select public.session_setup(t_res.sid(),jsonb_build_object('acceptedRevision',2,'expectedSessionRevision',t_sched.rev(t_res.sid())));
 select jsonb_agg(jsonb_build_object('id',id,'display_name',display_name,'position',position) order by position) as roster
   from public.session_instructors where session_id=t_res.sid() and active \gset
