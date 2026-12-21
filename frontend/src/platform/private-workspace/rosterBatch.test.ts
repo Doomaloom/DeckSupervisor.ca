@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import type { KeyProvider, ReleasedKey } from "./keys";
 import { WorkspaceError } from "./errors";
-import { ACCOUNT_A, ACCOUNT_B, FakeBrowser, WORK_1, WORK_2 } from "./testing/harness";
+import { Sealer } from "./sealing";
+import { ACCOUNT_A, ACCOUNT_B, FakeBrowser, WORK_1, WORK_2, reachableMarkers, sampleRoster } from "./testing/harness";
 
 const session = "60000000-0000-4000-8000-000000000001";
 type Batch = NonNullable<KeyProvider["rosterKeys"]>;
@@ -66,6 +67,56 @@ it.each([2, 20, 80])("uses one batch for %i classes per import or unlock and reu
     expect(browser.provider.calls.release).toBe(count);
     expect(keys.every(k => k.material.every(byte => byte === 0))).toBe(true);
 });
+
+it.each(["restore", "damaged record", "lock", "account change"])(
+    "bounds cold verification, preserves handle order and stops on invalidation (%s)", async outcome => {
+        const { browser, batch } = fixture();
+        const { workspace } = await browser.openUnlocked();
+        for (let i = 0; i < 6; i++) {
+            await workspace.putRoster(i % 2 === 0 ? WORK_1 : WORK_2, { ...sampleRoster(), index: i });
+        }
+        workspace.lock();
+        if (outcome === "damaged record") {
+            const [key, row] = browser.idb.rows()[4] as [string, { revision: number }];
+            browser.idb.setRaw(key, { ...row, revision: row.revision + 1 });
+        }
+        let resume!: () => void;
+        const gate = new Promise<void>(resolve => { resume = resolve; });
+        const open = Sealer.prototype.open;
+        const spy = vi.spyOn(Sealer.prototype, "open").mockImplementationOnce(async function (this: Sealer, ...args) {
+            const value = await open.call(this, ...args);
+            await gate;
+            return value;
+        });
+        try {
+            const restoring = workspace.unlock();
+            await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(4));
+            expect(batch).toHaveBeenCalledOnce();
+            if (outcome === "lock" || outcome === "account change") {
+                const rejected = expect(restoring).rejects.toMatchObject({ code: "locked" });
+                if (outcome === "lock") workspace.lock();
+                else await workspace.switchScope({ kind: "account", accountId: ACCOUNT_B });
+                resume();
+                await rejected;
+                expect(spy).toHaveBeenCalledTimes(4);
+                expect(workspace.getState()).toBe("locked");
+                expect(reachableMarkers(workspace)).toEqual([]);
+                expect(browser.idb.rows()).toHaveLength(outcome === "lock" ? 6 : 0);
+                return;
+            }
+            resume();
+            const restored = await restoring;
+            expect(spy).toHaveBeenCalledTimes(6);
+            // One group per work ID. Completion order must not reorder records.
+            expect(restored.map(h => workspace.peek<{ index: number }>(h).index)).toEqual(
+                outcome === "damaged record" ? [0, 2, 1, 3, 5] : [0, 2, 4, 1, 3, 5]);
+            expect(browser.idb.rows()).toHaveLength(restored.length);
+        } finally {
+            resume();
+            spy.mockRestore();
+        }
+    },
+);
 
 it("keeps encrypted records on a whole-request denial, then retires only a specifically denied item", async () => {
     const { browser, batch } = fixture();

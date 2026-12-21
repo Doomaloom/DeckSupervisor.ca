@@ -462,7 +462,7 @@ export class PrivateWorkspace {
     private async restoreRoster(generation: number): Promise<RecordHandle[]> {
         const records = await this.ownRecords("roster");
         this.sameGeneration(generation);
-        const byWork = new Map<string, Array<{ key: string; record: StoredRecord }>>();
+        const byWork = new Map<string, typeof records>();
         for (const item of records) {
             const list = byWork.get(item.record.workId) ?? [];
             list.push(item);
@@ -470,6 +470,26 @@ export class PrivateWorkspace {
         }
         const handles: RecordHandle[] = [];
         const denied = await this.prepareRosterBatch([...byWork.keys()], generation);
+        // Keep key releases sequential. Only overlap local reads and verification
+        // for records with an authorized key, preserving their original order.
+        const pending: typeof records = [];
+        const verify = async () => {
+            const loaded = await Promise.all(pending.map(async item => {
+                this.sameGeneration(generation);
+                const handle = this.adoptHandle(item.key, item.record);
+                try {
+                    await this.load(handle);
+                    return handle;
+                } catch (error) {
+                    this.sameGeneration(generation);
+                    if (!(error instanceof WorkspaceError) || error.code !== "integrity-failure") throw error;
+                    return null;
+                }
+            }));
+            this.sameGeneration(generation);
+            for (const handle of loaded) if (handle) handles.push(handle);
+            pending.length = 0;
+        };
         for (const [workId, items] of byWork) {
             this.sameGeneration(generation);
             try {
@@ -483,18 +503,11 @@ export class PrivateWorkspace {
                 continue;
             }
             for (const item of items) {
-                if (generation !== this.generation) fail("locked");
-                const handle = this.adoptHandle(item.key, item.record);
-                try {
-                    await this.load(handle);
-                    this.sameGeneration(generation);
-                    handles.push(handle);
-                } catch (error) {
-                    this.sameGeneration(generation);
-                    if (!(error instanceof WorkspaceError) || error.code !== "integrity-failure") throw error;
-                }
+                pending.push(item);
+                if (pending.length === 4) await verify();
             }
         }
+        if (pending.length) await verify();
         this.sameGeneration(generation);
         return handles;
     }
