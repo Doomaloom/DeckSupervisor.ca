@@ -288,7 +288,11 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			if ownerQuery(t, meetings) != "0" {
 				t.Fatal("refused request scheduled lessons")
 			}
-			reply := call(supv, "POST", batchPath, next, 200)
+			reply := call(supv, "POST", batchPath+"?include=setup", next, 200)
+			setup := decodeJSON(t, reply)["setup"]
+			if setup == nil || !reflect.DeepEqual(setup, decodeJSON(t, call(supv, "GET", "sessions/"+sessID+"/setup?include=session", nil, 200))) {
+				t.Fatal("missing or inconsistent setup after a successful CSV replacement")
+			}
 			if json.Unmarshal([]byte(reply), &batch) != nil || len(batch.Classes) != 1 || batch.Classes[0].Revision != 1 ||
 				len(batch.Classes[0].EnrolmentIDs) != 4 || batch.Classes[0].EnrolmentIDs[3] == nil || strings.Contains(reply, newKey) {
 				t.Fatalf("unexpected commit response %s", reply)

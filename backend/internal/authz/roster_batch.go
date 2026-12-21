@@ -29,6 +29,7 @@ type RosterCommitInput struct {
 }
 
 type CommittedRosterBatch struct {
+	Setup     *SetupSnapshot    `json:"setup,omitempty"`
 	Classes   []ResolvedRoster  `json:"classes"`
 	Revisions map[string]string `json:"revisions"`
 }
