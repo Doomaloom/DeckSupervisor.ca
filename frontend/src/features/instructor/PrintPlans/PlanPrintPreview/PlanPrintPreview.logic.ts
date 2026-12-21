@@ -3,9 +3,27 @@ import { useAuth } from "../../../../app/providers/AuthContext";
 import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { loadRostersFromWorkspace } from "../../../../shared/rosters/privateRoster";
 import { openPdfPrintDialog, openPrintWindow } from "../../../../lib/browser/browserPrint";
-import { fetchLessonPlan, fetchInstructorClasses, resultRosterApi, type InstructorClass, type InstructorSession } from "../../../../lib/serverApi";
+import { fetchLessonPlan, type InstructorClass, type InstructorSession } from "../../../../lib/serverApi";
+import { fetchFreshLessonPlans } from "../../../../lib/api/staffing/lessonPlanBatch";
 import type { PdfArtifact } from "../../../../shared/pdf/types";
-import { SavedEntry } from "../PrintPlans.logic";
+import type { SavedEntry } from "../PrintPlans.logic";
+
+type WeekSnapshot = Awaited<ReturnType<typeof fetchFreshLessonPlans>>;
+
+function versionOf(snapshot: WeekSnapshot) {
+    return JSON.stringify([
+        snapshot.plans.map(p => [p.class_id, p.revision]),
+        snapshot.rosters.map(r => [r.class_id, r.revision]),
+    ]);
+}
+
+function readError(cause: unknown) {
+    if ((cause as { status?: number } | null)?.status === 403) {
+        return "Your class access changed. Refresh the page before printing.";
+    }
+    return cause instanceof Error ? cause.message : "Unable to load the lesson plan preview.";
+}
+
 export function usePlanPrintPreviewLogic({ session, courses, week, combined, marking = false, interleaved = false }: {
     session: InstructorSession;
     courses: InstructorClass[];
@@ -17,9 +35,10 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
     const { capabilities, loading: authLoading } = useAuth();
     const workspace = usePrivateWorkspace();
     const newSchema = authLoading || capabilities !== undefined;
+    const version = useRef("");
     const epoch = useRef(0);
     const renderedEpoch = useRef(-1);
-    const courseScope = JSON.stringify([courses.map(course => course.id), week, marking, interleaved]);
+    const courseScope = JSON.stringify([courses.map(course => course.id), week, combined, marking, interleaved, newSchema]);
     const scope = useRef({ session: session.id, account: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, courseScope });
     if (scope.current.session !== session.id || scope.current.account !== workspace.accountId || scope.current.locked !== workspace.isLocked || scope.current.workspace !== workspace.workspace || scope.current.courseScope !== courseScope) {
         scope.current = { session: session.id, account: workspace.accountId, locked: workspace.isLocked, workspace: workspace.workspace, courseScope }; epoch.current++;
@@ -32,13 +51,30 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
     const [error, setError] = useState("");
     const [retry, setRetry] = useState(0);
 
+    function currentWeek(signal?: AbortSignal) {
+        return fetchFreshLessonPlans(session.id, courses.map(c => ({ class_id: c.id, weeks: [week] })),
+            { includeRosters: marking || interleaved, signal });
+    }
+
     useEffect(() => {
+        const controller = new AbortController();
         let active = true;
         const currentEpoch = ++epoch.current;
         const isCurrent = () => active && currentEpoch === epoch.current;
-        const clear = () => { epoch.current++; setArtifact(null); setPrintDocument(null); setPreviewHtml(null); setPreviewUrl(null); setLoading(false); setError(""); };
-        const offClear = workspace.onClear(clear);
         let objectUrl: string | null = null;
+        const clear = () => {
+            controller.abort();
+            epoch.current++;
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+            objectUrl = null;
+            setArtifact(null);
+            setPrintDocument(null);
+            setPreviewHtml(null);
+            setPreviewUrl(null);
+            setLoading(false);
+            setError("");
+        };
+        const offClear = workspace.onClear(clear);
         setArtifact(null);
         setPrintDocument(null);
         setPreviewHtml(null);
@@ -49,41 +85,54 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
         async function loadPreview() {
             try {
                 if (newSchema && (marking || interleaved) && workspace.isLocked) throw new Error("Marking sheets are unavailable until the roster is ready.");
-                const results = await Promise.all(courses.map(async (course) => ({
-                    course,
-                    plan: (await fetchLessonPlan(session.id, course.id, week)).plan,
-                })));
-                if (!isCurrent()) return;
-                const saved = results.filter((entry): entry is SavedEntry =>
-                    entry.plan !== null
-                );
+                let saved: SavedEntry[];
+                let confirmed: WeekSnapshot["rosters"] = [];
+                if (newSchema) {
+                    // Let an immediate StrictMode cleanup cancel before the first network read.
+                    await Promise.resolve();
+                    if (!isCurrent()) return;
+                    const batch = await currentWeek(controller.signal);
+                    if (!isCurrent()) return;
+                    version.current = versionOf(batch);
+                    confirmed = batch.rosters;
+                    const byClass = new Map(batch.plans.map(plan => [plan.class_id, plan]));
+                    saved = courses.flatMap(course => {
+                        const plan = byClass.get(course.id);
+                        return plan ? [{ course, plan }] : [];
+                    });
+                } else {
+                    const results = await Promise.all(courses.map(async course => ({
+                        course, plan: (await fetchLessonPlan(session.id, course.id, week)).plan,
+                    })));
+                    if (!isCurrent()) return;
+                    saved = results.filter((entry): entry is SavedEntry => entry.plan !== null);
+                }
                 if (!saved.length) return;
 
                 if (marking || interleaved) {
-                    const { buildCombinedSkillMarkingDocument } = await import(
-                        "../../../../workflows/swimming/print/attendance/buildSkillMarkingDocument"
-                    );
+                    const [buildDocument, roster] = await Promise.all([
+                        interleaved
+                            ? import("../../../../workflows/swimming/print/attendance/buildLessonPlanMarkingDocument").then(m => m.buildLessonPlanMarkingDocument)
+                            : import("../../../../workflows/swimming/print/attendance/buildSkillMarkingDocument").then(m => m.buildCombinedSkillMarkingDocument),
+                        newSchema ? loadRostersFromWorkspace({ sessionId: session.id, workspace }) : null,
+                    ]);
+                    if (!isCurrent()) return;
                     let studentsByClass: Map<string, {name: string}[]>;
                     if (newSchema) {
-                        const [assigned, roster] = await Promise.all([fetchInstructorClasses(session.id), loadRostersFromWorkspace({ sessionId: session.id, workspace })]);
-                        if (!isCurrent()) return;
-                        const allowed = new Set(assigned.classes.map(course => course.id));
-                        if (saved.some(entry => !allowed.has(entry.course.id))) throw new Error("Your class access changed. Refresh the page before printing.");
-                        const confirmed = await Promise.all(saved.map(entry => resultRosterApi.get(entry.course.id)));
-                        if (!isCurrent()) return;
-                        studentsByClass = new Map(saved.map((entry, index) => {
-                            const ids = new Set(confirmed[index].enrolmentIds);
-                            const students = (roster?.students ?? []).filter(student => student.class_id === entry.course.id && student.enrolment_id && ids.has(student.enrolment_id) && !student.waitlist);
-                            if (new Set(students.map(student => student.enrolment_id)).size !== students.length) throw new Error("Resolve duplicate roster identities before printing.");
-                            return [entry.course.id, students.map(student => ({ name: student.name }))];
-                        }));
+                        const allowed = new Map(confirmed.map(r => [r.class_id, new Set(r.enrolmentIds)]));
+                        const seen = new Set<string>();
+                        studentsByClass = new Map(saved.map(entry => [entry.course.id, []]));
+                        for (const student of roster?.students ?? []) {
+                            const id = student.enrolment_id;
+                            if (!student.class_id || !id || student.waitlist || !allowed.get(student.class_id)?.has(id)) continue;
+                            if (seen.has(id)) throw new Error("Resolve duplicate roster identities before printing.");
+                            seen.add(id);
+                            studentsByClass.get(student.class_id)?.push({ name: student.name });
+                        }
                     } else {
                         const { loadMarkingStudents } = await import("../loadMarkingStudents");
                         studentsByClass = new Map(saved.map(entry => [entry.course.id, loadMarkingStudents(session, entry.course)]));
                     }
-                    const buildDocument = interleaved
-                        ? (await import("../../../../workflows/swimming/print/attendance/buildLessonPlanMarkingDocument")).buildLessonPlanMarkingDocument
-                        : buildCombinedSkillMarkingDocument;
                     const prepared = buildDocument(session, saved.map((entry) => ({
                         ...entry, students: studentsByClass.get(entry.course.id) ?? [],
                     })));
@@ -105,9 +154,7 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
                 setPreviewUrl(objectUrl);
             } catch (e) {
                 if (isCurrent()) {
-                    setError(e instanceof Error
-                        ? e.message
-                        : "Unable to load the lesson plan preview.");
+                    setError(readError(e));
                 }
             } finally {
                 if (isCurrent()) setLoading(false);
@@ -115,37 +162,59 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
         }
         void loadPreview();
         return () => {
-            active = false; epoch.current++; offClear();
+            active = false; controller.abort(); epoch.current++; offClear();
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
     }, [session.id, courses, week, combined, marking, interleaved, retry, newSchema, workspace.isLocked, workspace.accountId, workspace.workspace, workspace.onClear]);
 
+    const displayed = renderedEpoch.current;
+    const available = !newSchema || (displayed === epoch.current &&
+        !((marking || interleaved) && workspace.isLocked));
+
     async function printPdf() {
-        if (newSchema && (marking || interleaved) && (workspace.isLocked || renderedEpoch.current !== epoch.current)) return;
-        if (printDocument) {
-            const target = openPrintWindow(printDocument.title);
-            if (!target) {
-                setError("Allow popups to print your PDF.");
-                return;
-            }
-            try {
-                const { printPreparedAttendanceDocument } = await import(
-                    "../../../../workflows/swimming/print/attendance/printAttendanceHtml"
-                );
-                await printPreparedAttendanceDocument(printDocument, target);
-            } catch (cause) {
-                target.close();
-                setError(cause instanceof Error ? cause.message : "Unable to print the prepared sheets.");
-            }
-            return;
-        }
-        if (!artifact) return;
-        const target = openPrintWindow(artifact.title);
+        if (!available || displayed !== epoch.current || (!printDocument && !artifact)) return;
+        const started = epoch.current;
+        const target = openPrintWindow(printDocument?.title ?? artifact!.title);
         if (!target) {
             setError("Allow popups to print your PDF.");
             return;
         }
-        if (!openPdfPrintDialog(artifact.blob, target, artifact)) {
+        // Open synchronously for popup blockers. Never give a window an old
+        // document after a lock, reassignment or a changed plan/roster.
+        if (newSchema) {
+            try {
+                const fresh = await currentWeek();
+                if (started !== epoch.current) return target.close();
+                if (version.current !== versionOf(fresh)) {
+                    throw new Error("The lesson plans or roster changed. Refresh the preview before printing.");
+                }
+            } catch (cause) {
+                target.close();
+                if (started === epoch.current) {
+                    renderedEpoch.current = -1;
+                    setPrintDocument(null);
+                    setArtifact(null);
+                    setPreviewHtml(null);
+                    setPreviewUrl(null);
+                    setError(readError(cause));
+                }
+                return;
+            }
+        }
+        if (printDocument) {
+            try {
+                const { printPreparedAttendanceDocument } = await import(
+                    "../../../../workflows/swimming/print/attendance/printAttendanceHtml"
+                );
+                if (started !== epoch.current) return target.close();
+                await printPreparedAttendanceDocument(printDocument, target);
+            } catch (cause) {
+                target.close();
+                if (started === epoch.current) setError(cause instanceof Error ? cause.message : "Unable to print the prepared sheets.");
+            }
+            return;
+        }
+        if (artifact && !openPdfPrintDialog(artifact.blob, target, artifact)) {
             target.close();
             setError("Unable to print the PDF.");
         }
@@ -155,11 +224,11 @@ export function usePlanPrintPreviewLogic({ session, courses, week, combined, mar
         view: "ready" as const,
         error,
         setRetry,
-        canPrint: Boolean(artifact || printDocument) && !(newSchema && (marking || interleaved) && (workspace.isLocked || renderedEpoch.current !== epoch.current)),
-        previewHtml: newSchema && (marking || interleaved) && (workspace.isLocked || renderedEpoch.current !== epoch.current) ? null : previewHtml,
+        canPrint: available && Boolean(artifact || printDocument),
+        previewHtml: available ? previewHtml : null,
         printPdf,
         loading,
-        previewUrl,
+        previewUrl: available ? previewUrl : null,
         combined,
     };
 
