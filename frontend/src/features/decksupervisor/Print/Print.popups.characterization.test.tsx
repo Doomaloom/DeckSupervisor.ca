@@ -308,9 +308,10 @@ describe("Day 1 flow: three windows", () => {
         act(() => { result.current.handleToggleDay1Option("schematicCoverPage"); });
         act(() => { result.current.handleToggleDay1Option("highlightInstructorName"); });
         await day1(result);
-        // Masterlist is fetched first, then the cover (cache), then the blank page, then the merge.
+        // The schematic doubles as the identical cover. Start the blank
+        // page and the masterlist before waiting on any of the three.
         expect(h.events.filter((e) => !e.startsWith("open"))).toEqual([
-            "cache", "fetchSchematic", "fetchMasterlist", "cache", "fetchSchematic", "fetchBlank", "merge", "attendance",
+            "cache", "fetchSchematic", "fetchBlank", "fetchMasterlist", "merge", "attendance",
         ]);
         const merged = h.merge.mock.calls[0];
         expect(merged[0]).toHaveLength(3);
@@ -320,6 +321,27 @@ describe("Day 1 flow: three windows", () => {
         expect(options.schematicCover.highlightEachInstructor).toBe(true);
         expect(options.schematicCover.blankBack).toBe(true);
         expect(options.schematicCover.request).toMatchObject({ orientation: "portrait", highlightInstructor: false, selectedInstructor: "none", scalePercent: 100 });
+    });
+
+    it("prepares independent sections together and preserves a differently oriented cover", async () => {
+        let finish!: (pdf: Blob) => void;
+        h.schematic.mockImplementationOnce(() => new Promise<Blob>(resolve => { finish = resolve; }));
+        const { result } = renderHook(() => usePrintLogic());
+        act(() => {
+            result.current.setActiveModal("day1");
+            result.current.handleToggleDay1Option("schematicCoverPage");
+            result.current.setCoverOrientation("landscape");
+        });
+        const printing = result.current.handlePrintDay1(false);
+        expect(h.schematic.mock.calls.map(([payload]) => payload.orientation)).toEqual(["portrait", "landscape"]);
+        expect(h.blank).toHaveBeenCalledOnce();
+        expect(h.masterlist).toHaveBeenCalledOnce();
+        expect(h.attendance).not.toHaveBeenCalled();
+        await act(async () => { finish(new Blob(["schematic"])); await printing; });
+        expect(h.attendance).toHaveBeenCalledOnce();
+        expect(h.merge.mock.calls[0][0]).toEqual(await Promise.all([
+            h.schematic.mock.results[1].value, h.blank.mock.results[0].value, h.masterlist.mock.results[0].value,
+        ]));
     });
 
     it("turning the cover page off also clears the highlight; highlight cannot be turned on without the cover", () => {
@@ -754,12 +776,11 @@ describe("instructor sheets", () => {
 });
 
 describe("preview object URLs", () => {
-    it("masterlist preview: 250 ms debounce, one URL per blob, revoked on unmount", async () => {
+    it("masterlist preview starts immediately, creates one URL per blob and revokes it on unmount", async () => {
         const { result, unmount } = renderHook(() => usePrintLogic());
         act(() => { result.current.setActiveModal("masterlist"); });
-        await act(async () => { await vi.advanceTimersByTimeAsync(249); });
         expect(h.preview).not.toHaveBeenCalled();
-        await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
         await flush();
         expect(h.preview).toHaveBeenCalledTimes(1);
         const url = result.current.masterlistPreviewUrl;
@@ -807,8 +828,11 @@ describe("preview object URLs", () => {
         expect(await result.current.loadPreview()).toEqual([]);
         act(() => { result.current.handleChangeMasterlistFontSize("14"); });
         expect(await result.current.loadPreview()).toEqual([]);
-        await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(79); });
+        expect(h.preview).toHaveBeenCalledOnce();
+        await act(async () => { await vi.advanceTimersByTimeAsync(1); });
         await flush();
+        expect(h.preview).toHaveBeenCalledTimes(2);
         const second = result.current.masterlistPreviewUrl;
         expect(second).not.toBe(first);
         expect(await result.current.loadPreview()).toEqual([expect.any(Blob)]);
@@ -838,12 +862,11 @@ describe("preview object URLs", () => {
         expect(c.result.current.masterlistPreviewError).toBe("No roster data found for the selected day.");
     });
 
-    it("schematic preview: 300 ms debounce, URL revoked when the modal closes and on unmount", async () => {
+    it("schematic preview starts immediately and revokes the URL when the modal closes", async () => {
         const { result, unmount } = renderHook(() => usePrintLogic());
         act(() => { result.current.setActiveModal("schematic"); });
-        await act(async () => { await vi.advanceTimersByTimeAsync(299); });
         expect(h.cache).not.toHaveBeenCalled();
-        await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
         await flush();
         const url = result.current.schematicPreviewUrl;
         expect(url).toMatch(/^blob:url-\d+$/);
@@ -861,7 +884,10 @@ describe("preview object URLs", () => {
         act(() => result.current.handleSelectSchematicOrientation("landscape"));
         act(() => result.current.handleSelectSchematicOrientation("portrait"));
         expect(await result.current.loadPreview()).toEqual([]);
-        await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(79); });
+        expect(h.cache).toHaveBeenCalledOnce();
+        await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+        expect(h.cache).toHaveBeenCalledTimes(2);
         expect(await result.current.loadPreview()).toEqual([expect.any(Blob)]);
         expect(result.current.schematicPreviewError).toBeNull();
     });

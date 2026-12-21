@@ -34,6 +34,7 @@ import { buildAttendancePrintItems, buildCustomRosterGroups, buildRosterGroups, 
 import type { BooleanFormatOptionKey, FormatOptions, MasterlistAlphabeticalNameBasis, MasterlistLayout, } from "../../../types/app";
 
 import type { PrintOptionKey } from "./types";
+import { PREVIEW_EDIT_DELAY_MS } from "./constants";
 
 import { openPdfPrintDialog, openPrintWindow } from "../../../lib/browser/browserPrint";
 
@@ -190,6 +191,11 @@ export function usePrintLogic() {
         string | null
     >(null);
     const jobScope = useMemo(() => ({}), [scope, activeModal, selectedDay, privateRoster, privateLayout]);
+    // The library thumbnails and Day 1 reader show the same documents.
+    // Each actual print job is still tied to the exact dialog that opened it.
+    const previewMode = activeModal ?? "day1";
+    const previewScope = useMemo(() => ({}), [scope, previewMode, selectedDay, privateRoster, privateLayout]);
+    const startedPdf = useRef<object | null>(null);
     const liveScope = useRef<object | null>(null);
     const [blockedPrintJob, saveBlockedJob] = useState<BlockedPrintJob | null>(null);
     useLayoutEffect(() => {
@@ -353,11 +359,11 @@ export function usePrintLogic() {
         let active = true;
         let objectUrl: string | null = null;
         const timeoutId = window.setTimeout(() => {
+            startedPdf.current = previewScope;
             setIsMasterlistPreviewLoading(true);
             setMasterlistPreviewError(null);
 
-            fetchMasterlistPreviewPdf(body)
-                .then(blob => withMasterlistCover(blob, masterlistExtras.schematicCoverPage))
+            buildMasterlistPdf(() => fetchMasterlistPreviewPdf(body), masterlistExtras.schematicCoverPage)
                 .then((blob) => {
                     objectUrl = URL.createObjectURL(blob);
                     if (!active) {
@@ -383,7 +389,7 @@ export function usePrintLogic() {
                         setIsMasterlistPreviewLoading(false);
                     }
                 });
-        }, 250);
+        }, startedPdf.current === previewScope ? PREVIEW_EDIT_DELAY_MS : 0);
 
         return () => {
             active = false;
@@ -393,6 +399,7 @@ export function usePrintLogic() {
         };
     }, [
         activeModal,
+        previewScope,
         currentSession,
         currentTerm,
         masterlistFormatOptions, masterlistExtras, coverOrientation, schematicScalePercent, schematicReady, rosterIssue,
@@ -708,6 +715,7 @@ export function usePrintLogic() {
         let active = true;
         let objectUrl: string | null = null;
         const timeoutId = window.setTimeout(() => {
+            startedPdf.current = previewScope;
             setIsSchematicPreviewLoading(true);
             setSchematicPreviewError(null);
 
@@ -737,7 +745,7 @@ export function usePrintLogic() {
                         setIsSchematicPreviewLoading(false);
                     }
                 });
-        }, 300);
+        }, startedPdf.current === previewScope ? PREVIEW_EDIT_DELAY_MS : 0);
 
         return () => {
             active = false;
@@ -749,6 +757,7 @@ export function usePrintLogic() {
         };
     }, [
         activeModal,
+        previewScope,
         dateRange,
         deckSupervisorName,
         schematicOptions.highlightInstructor,
@@ -763,34 +772,21 @@ export function usePrintLogic() {
         weeksLabel,
     ]);
 
-    const fetchSchematicCoverWithBlank = async (
-        orientation: "portrait" | "landscape",
-        highlightOptions?: {
-            highlightInstructor: boolean;
-            selectedInstructor: string;
-        },
-        rotateForInstructorSheets = false,
+    const buildMasterlistPdf = async (
+        generate: () => Promise<Blob>, cover: boolean, filename = "masterlist", matchingSchematic?: Promise<Blob>,
     ) => {
-        if (schematicPreview.columns.length === 0) {
-            throw new Error("No schematic data found for the selected day.");
-        }
-
-        const shouldRotateCounterClockwise90 = rotateForInstructorSheets &&
-            orientation === "portrait";
-        const schematicCover = await getCachedSchematicPdf({
-            ...buildSchematicPayload(
-                orientation,
-                highlightOptions ??
-                { highlightInstructor: false, selectedInstructor: "none" },
-            ),
-            rotateCounterClockwise90: shouldRotateCounterClockwise90,
-        });
-        const blankPage = await fetchBlankPdf({
-            orientation,
-            rotateCounterClockwise90: shouldRotateCounterClockwise90,
-        });
-
-        return { schematicCover, blankPage };
+        if (!cover) return generate();
+        if (!schematicPreview.columns.length) throw new Error("No schematic data found for the selected day.");
+        const [schematic, blank, masterlist] = await Promise.all([
+            matchingSchematic ?? getCachedSchematicPdf(buildSchematicPayload(coverOrientation)),
+            fetchBlankPdf({ orientation: coverOrientation, rotateCounterClockwise90: false }),
+            generate(),
+        ]);
+        return concatPdfs([
+            { blob: schematic, filename: "schematic-cover.pdf" },
+            { blob: blank, filename: "schematic-blank.pdf" },
+            { blob: masterlist, filename: "masterlist.pdf" },
+        ], { filename, title: "Masterlist" });
     };
 
     const handlePrintSchematic = async () => {
@@ -1134,70 +1130,15 @@ export function usePrintLogic() {
             if (!masterlistBody) {
                 throw new Error("No roster data found for the selected day.");
             }
-            let schematicCover: Blob | null = null;
-            let schematicBlank: Blob | null = null;
-            if (masterlistExtras.schematicCoverPage) {
-                const result = await fetchSchematicCoverWithBlank(
-                    coverOrientation,
-                );
-                schematicCover = result.schematicCover;
-                schematicBlank = result.blankPage;
-            }
-
-            const masterlistBlob = await fetchMasterlistPdf(masterlistBody);
-
-            if (schematicCover) {
-                const combined = await concatPdfs(
-                    [
-                        {
-                            blob: schematicCover,
-                            filename: "schematic-cover.pdf",
-                        },
-                        ...(schematicBlank
-                            ? [{
-                                blob: schematicBlank,
-                                filename: "schematic-blank.pdf",
-                            }]
-                            : []),
-                        { blob: masterlistBlob, filename: "masterlist.pdf" },
-                    ],
-                    { filename: "masterlist", title: "Masterlist" },
-                );
-                if (!jobCurrent()) return printWindow?.close();
-                if (
-                    !printWindow ||
-                    !openPdfPrintDialog(combined, printWindow, {
-                        title: "Masterlist",
-                        filename: "masterlist.pdf",
-                    })
-                ) {
-                    setBlockedPrintJob({
-                        jobLabel: "Masterlist",
-                        filename: "masterlist.pdf",
-                        pdfBlob: combined,
-                        retry: () => {
-                            void handlePrintMasterlist();
-                        },
-                    });
-                }
-            } else {
-                if (!jobCurrent()) return printWindow?.close();
-                if (
-                    !printWindow ||
-                    !openPdfPrintDialog(masterlistBlob, printWindow, {
-                        title: "Masterlist",
-                        filename: "masterlist.pdf",
-                    })
-                ) {
-                    setBlockedPrintJob({
-                        jobLabel: "Masterlist",
-                        filename: "masterlist.pdf",
-                        pdfBlob: masterlistBlob,
-                        retry: () => {
-                            void handlePrintMasterlist();
-                        },
-                    });
-                }
+            const pdfBlob = await buildMasterlistPdf(() => fetchMasterlistPdf(masterlistBody), masterlistExtras.schematicCoverPage);
+            if (!jobCurrent()) return printWindow?.close();
+            if (!printWindow || !openPdfPrintDialog(pdfBlob, printWindow, { title: "Masterlist", filename: "masterlist.pdf" })) {
+                setBlockedPrintJob({
+                    jobLabel: "Masterlist",
+                    filename: "masterlist.pdf",
+                    pdfBlob,
+                    retry: () => { void handlePrintMasterlist(); },
+                });
             }
         } catch (error) {
             console.error(error);
@@ -1209,7 +1150,7 @@ export function usePrintLogic() {
         }
     };
 
-    const buildDay1MasterlistBlob = async () => {
+    const buildDay1MasterlistBlob = async (matchingSchematic?: Promise<Blob>) => {
         if (
             !authorizedMasterlist
         ) {
@@ -1238,35 +1179,7 @@ export function usePrintLogic() {
             throw new Error("No roster data found for the selected day.");
         }
 
-        const masterlistBlob = await fetchMasterlistPdf(body);
-        return withMasterlistCover(masterlistBlob, day1Options.schematicCoverPage);
-    };
-
-    const withMasterlistCover = async (masterlistBlob: Blob, cover: boolean) => {
-        const pdfs: Array<{ blob: Blob; filename: string }> = [];
-
-        if (cover) {
-            const result = await fetchSchematicCoverWithBlank(coverOrientation);
-            pdfs.push({
-                blob: result.schematicCover,
-                filename: "schematic-cover.pdf",
-            });
-            pdfs.push({
-                blob: result.blankPage,
-                filename: "schematic-blank.pdf",
-            });
-        }
-
-        pdfs.push({ blob: masterlistBlob, filename: "masterlist.pdf" });
-
-        if (pdfs.length === 1) {
-            return masterlistBlob;
-        }
-
-        return concatPdfs(pdfs, {
-            filename: "day1-masterlist",
-            title: "Masterlist",
-        });
+        return buildMasterlistPdf(() => fetchMasterlistPdf(body), day1Options.schematicCoverPage, "day1-masterlist", matchingSchematic);
     };
 
     const buildSheets = async (pack: boolean) => {
@@ -1287,6 +1200,14 @@ export function usePrintLogic() {
         });
     };
 
+    const buildPackPdfs = () => {
+        const schematic = getCachedSchematicPdf(buildSchematicPayload(schematicOptions.orientation));
+        // A plain cover is the same page as the pack schematic when their orientations match.
+        const matchingCover = coverOrientation === schematicOptions.orientation ? schematic : undefined;
+        return [schematic, buildDay1MasterlistBlob(matchingCover)] as const;
+    };
+    const buildPack = () => Promise.all([...buildPackPdfs(), buildSheets(true)]);
+
     const loadPreview = async () => {
         if (!jobCurrent() || !authorizedMasterlist || !authorizedSheets) throw new Error("Print access unavailable.");
         if (rosterIssue) throw new Error(rosterIssue);
@@ -1297,11 +1218,7 @@ export function usePrintLogic() {
             return url && previewBlob.current?.url === url ? [previewBlob.current.blob] : [];
         }
         if (!schematicPreview.columns.length) throw new Error("No schematic available. Check the session layout.");
-        return [
-            await getCachedSchematicPdf(buildSchematicPayload(schematicOptions.orientation)),
-            await buildDay1MasterlistBlob(),
-            await buildSheets(true),
-        ];
+        return buildPack();
     };
 
     const handlePrintDay1 = async (combined = false) => {
@@ -1360,10 +1277,11 @@ export function usePrintLogic() {
                 return;
             }
             try {
-                const { printPack } = await import("./packPages");
-                const schematic = await getCachedSchematicPdf(buildSchematicPayload(schematicOptions.orientation));
-                const masterlist = await buildDay1MasterlistBlob();
-                await printPack([schematic, masterlist], await buildSheets(true), popup, jobCurrent);
+                const [{ printPack }, [schematic, masterlist, sheets]] = await Promise.all([
+                    import("./packPages"), buildPack(),
+                ]);
+                if (!jobCurrent()) return popup.close();
+                await printPack([schematic, masterlist], sheets, popup, jobCurrent);
             } catch (error) {
                 popup.close();
                 if (jobCurrent()) showAppNotice(error instanceof Error ? error.message : "Unable to prepare the pack. Try separate jobs.", "error");
@@ -1389,13 +1307,10 @@ export function usePrintLogic() {
         }
 
         try {
-            const schematicBlob = await getCachedSchematicPdf(
-                buildSchematicPayload(schematicOptions.orientation, {
-                    highlightInstructor: false,
-                    selectedInstructor: "none",
-                }),
-            );
-            const masterlistBlob = await buildDay1MasterlistBlob();
+            const [schematicBlob, masterlistBlob, { printAttendanceHtml }] = await Promise.all([
+                ...buildPackPdfs(),
+                import("../../../workflows/swimming/print/attendance/printAttendanceHtml"),
+            ]);
             const attendanceRosters = orderedNames.flatMap((name) =>
                 (grouped.get(name) ?? []).flatMap((roster) =>
                     buildAttendancePrintItems(roster)
@@ -1411,9 +1326,6 @@ export function usePrintLogic() {
                 title: "Masterlist",
                 filename: "masterlist.pdf",
             });
-            const { printAttendanceHtml } = await import(
-                "../../../workflows/swimming/print/attendance/printAttendanceHtml"
-            );
             const attendanceResult = await printAttendanceHtml(
                 {
                     session: sessionTitle,
@@ -1469,8 +1381,11 @@ export function usePrintLogic() {
         view: "ready" as const,
         handlePrintDay1,
         jobScope,
+        previewScope,
+        previewMode,
         loadPreview,
-        previewKey: JSON.stringify([sessionTitle, schematicIssue, schematicReady, schematicScalePercent, schematicOptions,
+        schematicIssue,
+        previewKey: JSON.stringify([sessionTitle, dateRange, weeksLabel, deckSupervisorName, schematicIssue, schematicReady, schematicScalePercent, schematicOptions,
             day1Options, coverOrientation, masterlistFormatOptions, instructorExtras, instructorCoverOrientation,
             masterlistPreviewUrl, schematicPreviewUrl, schematicPreview.columns, schematicPreview.instructors]),
         canPreview: authorizedMasterlist && authorizedSheets && (!useNewSchema || !workspace.isLocked),

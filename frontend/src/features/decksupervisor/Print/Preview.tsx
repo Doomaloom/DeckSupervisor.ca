@@ -1,50 +1,68 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { usePrintLogic } from "./Print.logic";
+import { PREVIEW_EDIT_DELAY_MS } from "./constants";
 import { prepareSkillMarkingLayout } from "../../../workflows/swimming/print/attendance/prepareSkillMarkingLayout";
 
 export const sections = ["Schematic", "Masterlist", "Instructor sheets"];
 export type PrintModel = ReturnType<typeof usePrintLogic>;
-type Section = { pdf: PDFDocumentProxy; count: number } | { html: Document; count: number };
+type Section = { image: (index: number, thumbnail: boolean) => Promise<{ src: string }>; count: number }
+    | { html: Document; count: number };
+
+async function preparePdf(doc: Blob, signal: AbortSignal, { openPdf, raster }: typeof import("./packPages")): Promise<Section> {
+    const pdf = await openPdf(doc, signal);
+    // Both library cards use the same first page. Keep only its small
+    // thumbnail, for as long as this particular preview is current.
+    let thumbnail: ReturnType<typeof raster> | undefined;
+    return {
+        count: pdf.numPages,
+        image(index, small) {
+            if (small && !index) return thumbnail ??= raster(pdf, 1, 440);
+            return raster(pdf, index + 1, small ? 440 : 1600);
+        },
+    };
+}
 
 export function usePreview(model: PrintModel) {
-    const { loadPreview, jobScope, previewKey, rosterIssue, activeModal, canPreview } = model;
+    const { loadPreview, previewScope, previewKey, previewMode, canPreview } = model;
+    const issue = model.rosterIssue ?? model.schematicIssue ?? model.masterlistPreviewError ?? model.schematicPreviewError;
     const [result, setResult] = useState<{ scope: object; key: string; pages: Section[]; error?: string }>();
+    const started = useRef<object | null>(null);
     const loader = useRef(loadPreview);
     useLayoutEffect(() => { loader.current = loadPreview; });
     useEffect(() => {
-        if (rosterIssue || !canPreview || activeModal === "updates") return;
+        if (issue || !canPreview || previewMode === "updates") return;
         const controller = new AbortController();
         const { signal } = controller;
+        // Start a newly available pack immediately. Only debounce edits
+        // within a preview. Individual PDFs already debounce their own edits.
+        const edit = started.current === previewScope && (previewMode === "day1" || previewMode === "instructors");
         const timer = window.setTimeout(async () => {
+            started.current = previewScope;
             try {
                 const docs = await loader.current();
-                const pages: Section[] = [];
-                for (const doc of docs) {
-                    signal.throwIfAborted();
-                    if (doc instanceof Blob) {
-                        const { openPdf } = await import("./packPages");
-                        const pdf = await openPdf(doc, signal);
-                        pages.push({ pdf, count: pdf.numPages });
-                    } else {
-                        pages.push({ html: doc, count: doc.body.children.length });
-                    }
-                }
-                if (!signal.aborted) setResult({ scope: jobScope, key: previewKey, pages });
+                signal.throwIfAborted();
+                const renderer = docs.some(doc => doc instanceof Blob) ? await import("./packPages") : null;
+                signal.throwIfAborted();
+                const pages = await Promise.all(docs.map(doc => doc instanceof Blob
+                    ? preparePdf(doc, signal, renderer!)
+                    : { html: doc, count: doc.body.children.length }));
+                if (!signal.aborted) setResult({ scope: previewScope, key: previewKey, pages });
             } catch (cause) {
-                if (!signal.aborted) setResult({ scope: jobScope, key: previewKey, pages: [],
+                if (signal.aborted) return;
+                controller.abort();
+                setResult({ scope: previewScope, key: previewKey, pages: [],
                     error: cause instanceof Error ? cause.message : "Could not load the preview." });
             }
-        }, activeModal === "masterlist" || activeModal === "schematic" ? 0 : 180);
+        }, edit ? PREVIEW_EDIT_DELAY_MS : 0);
         return () => {
             window.clearTimeout(timer);
             controller.abort();
             setResult(undefined);
         };
-    }, [jobScope, previewKey, rosterIssue, activeModal, canPreview]);
-    const current = result?.scope === jobScope && result.key === previewKey ? result : undefined;
+    }, [previewScope, previewKey, issue, previewMode, canPreview]);
+    const current = canPreview && !issue && result?.scope === previewScope && result.key === previewKey ? result : undefined;
     const pages = current?.pages ?? [];
-    const error = rosterIssue ?? model.masterlistPreviewError ?? model.schematicPreviewError ?? current?.error;
+    const error = issue ?? current?.error;
     return { pages, error, total: pages.reduce((sum, part) => sum + part.count, 0) };
 }
 
@@ -60,16 +78,16 @@ export function Paper({ section, index = 0, thumbnail = false }: { section?: Sec
     const [failed, setFailed] = useState(false);
     useEffect(() => {
         setFailed(false);
-        if (!section || !("pdf" in section)) return;
+        if (!section || !("image" in section)) return;
         let active = true;
-        void import("./packPages").then(({ raster }) => raster(section.pdf, index + 1, thumbnail ? 440 : 1600))
+        void section.image(index, thumbnail)
             .then(({ src }) => { if (active) setImage({ src, section, index }); })
             .catch(() => { if (active) setFailed(true); });
         return () => { active = false; };
     }, [section, index, thumbnail]);
     if (failed) return <span>Preview unavailable</span>;
     if (!section) return null;
-    if ("pdf" in section) return image?.index === index && image.section === section
+    if ("image" in section) return image?.index === index && image.section === section
         ? <img className="block w-full bg-white" alt="" src={image.src} /> : null;
     return <span className="relative block aspect-[11/8.5] w-full overflow-hidden bg-white [container-type:inline-size]">
         <iframe sandbox="allow-same-origin" tabIndex={-1} title="Instructor sheet preview"

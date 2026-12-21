@@ -1,6 +1,8 @@
 import { ArrowPathIcon, CalendarDaysIcon, ClipboardDocumentListIcon, FolderIcon, UsersIcon, } from "@heroicons/react/24/outline";
 import type { PrintOption } from "./types";
 
+export const PREVIEW_EDIT_DELAY_MS = 80;
+
 export const printOptions: PrintOption[] = [
     {
         key: "day1",

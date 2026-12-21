@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { usePrintLogic } from './Print.logic';
 import Print from './Print.component';
+import { Paper, usePreview } from './Preview';
 const [c1, c2, i1, i2] = vi.hoisted(() => [1, 2, 3, 4].map(n => '00000000-0000-4000-8000-00000000000' + n));
 const m = vi.hoisted(() => ({ manager: false, open: vi.fn(() => ({close:vi.fn()})), dialog: vi.fn().mockReturnValue(true), edits: vi.fn().mockResolvedValue({classes:[],enrolments:[]}), saved: vi.fn().mockResolvedValue({session_id:'session',revision:2,data:{version:1, spaces:[], assignments:[
     {order:2,lane:2,classIds:[c1],instructorId:i1},
@@ -26,6 +27,11 @@ vi.mock('../../../lib/browser/browserPrint',()=>({openPrintWindow:m.open,openPdf
 vi.mock('../../../shared/pdf',()=>({mergePdfs:vi.fn().mockResolvedValue(new Blob(['merged']))}));
 vi.mock('../../../workflows/swimming/print/attendance/openAttendancePrintWindow',()=>({openAttendancePrintWindow:m.open}));
 vi.mock('../../../workflows/swimming/print/attendance/printAttendanceHtml',()=>({printAttendanceHtml:m.attendance}));
+const pages = vi.hoisted(() => ({
+    openPdf: vi.fn().mockResolvedValue({ numPages: 1 }),
+    raster: vi.fn().mockResolvedValue({ src: 'data:image/png;base64,AA==' }),
+}));
+vi.mock('./packPages', () => pages);
 it('prints only assigned class sheets without contacts', async()=>{
  const {result}=renderHook(()=>usePrintLogic());
  await waitFor(()=>expect(result.current.instructorNames).toEqual(['Pat']));
@@ -182,6 +188,52 @@ it('keeps the queue count and layout through document dialogs and rechecks the q
         expect(m.saved).toHaveBeenCalledExactlyOnceWith('session');
     } finally {
         vi.unstubAllGlobals();
+        m.manager = false;
+    }
+});
+
+it('shares pending and complete Day 1 previews, then drops them on edits and workspace lock', async () => {
+    m.manager = true;
+    let finish!: (pdf: Blob) => void;
+    m.pdf.mockClear().mockImplementationOnce(() => new Promise<Blob>(resolve => { finish = resolve; }));
+    m.master.mockClear();
+    pages.openPdf.mockClear();
+    pages.raster.mockClear();
+    try {
+        const { result, rerender } = renderHook(() => {
+            const model = usePrintLogic();
+            return { model, preview: usePreview(model) };
+        });
+        await waitFor(() => expect(m.master).toHaveBeenCalledOnce());
+        const initialJob = result.current.model.jobScope;
+        act(() => result.current.model.setActiveModal('day1'));
+        expect(result.current.model.jobScope).not.toBe(initialJob);
+        await act(async () => finish(new Blob(['schematic'])));
+        await waitFor(() => expect(result.current.preview.pages, result.current.preview.error).toHaveLength(3));
+        const [first] = result.current.preview.pages;
+        const signal = pages.openPdf.mock.calls[0][1] as AbortSignal;
+        act(() => result.current.model.setActiveModal(null));
+        expect(result.current.preview.pages[0]).toBe(first);
+        const cards = render(<><Paper thumbnail section={first} /><Paper thumbnail section={first} /></>);
+        await waitFor(() => expect(cards.container.querySelectorAll('img')).toHaveLength(2));
+        expect(pages.raster).toHaveBeenCalledOnce();
+        cards.unmount();
+        act(() => result.current.model.setActiveModal('day1'));
+        expect(result.current.preview.pages[0]).toBe(first);
+        expect(m.pdf).toHaveBeenCalledOnce();
+        expect(m.master).toHaveBeenCalledOnce();
+        expect(signal.aborted).toBe(false);
+        act(() => result.current.model.handleChangeSchematicScale(95));
+        expect(result.current.preview.total).toBe(0);
+        expect(signal.aborted).toBe(true);
+        await waitFor(() => expect(result.current.preview.pages, result.current.preview.error).toHaveLength(3));
+        expect(m.master).toHaveBeenCalledTimes(2);
+        workspace.isLocked = true;
+        rerender();
+        expect(result.current.preview.total).toBe(0);
+        expect(pages.openPdf.mock.calls.every(([, signal]) => signal.aborted)).toBe(true);
+    } finally {
+        workspace.isLocked = false;
         m.manager = false;
     }
 });
