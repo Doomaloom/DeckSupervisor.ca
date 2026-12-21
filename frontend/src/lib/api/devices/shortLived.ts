@@ -10,6 +10,11 @@ export type WorkspaceKeyResponse = {
 };
 
 export const workspaceKeysApi = {
+    rosters: (body: { account_id: string; work_ids: string[]; session_id?: string }) =>
+        request<{ keys: { work_id: string; key: WorkspaceKeyResponse | null }[] }>(
+            "/api/workspace-keys/rosters", { method: "POST", body },
+        ),
+
     issue: (body: {
         kind: WorkspaceKeyKind;
         session_id: string;

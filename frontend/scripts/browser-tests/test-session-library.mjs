@@ -123,6 +123,7 @@ const sessions = [
 let setupRecord = layout;
 let setupReads = 0;
 const latency = Number(process.env.DS_TEST_LATENCY_MS || 0);
+const rosterKeyBatches = [];
 let sequence = 50;
 const errors = [],
   unknown = new Set();
@@ -175,12 +176,18 @@ async function fixture(req, res) {
       pools: [],
     });
   }
-  if (u.startsWith("/api/workspace-keys"))
-    return json({
+  if (u.startsWith("/api/workspace-keys")) {
+    const key = {
       key_ref: id(99),
       key: "ab".repeat(32),
       expires_at: new Date(Date.now() + 5400000).toISOString(),
-    });
+    };
+    if (u.endsWith("/rosters")) {
+      rosterKeyBatches.push(data);
+      return json({ keys: data.work_ids.map(work_id => ({ work_id, key })) });
+    }
+    return json(key);
+  }
   if (u.includes("/enrolments"))
     return json({
       classes: data.classes.map(({ class_id, match_keys }) => ({
@@ -361,6 +368,8 @@ try {
   // Completing Day 1 and cancelling a reprint must leave the revision queued.
   await button("Mark printed").click();
   await page.getByText("Marked printed", { exact: true }).waitFor();
+  const printReads = () => requests.slice(beforePrint);
+  assert.equal(printReads().filter(path => path.endsWith("/print-updates")).length, 1, "Keep queue count across document dialogs");
   await button("Review changes").click();
   const reprint = page.waitForEvent("popup");
   await button("Print class 3041").click();
@@ -373,6 +382,8 @@ try {
   await page.keyboard.press("Escape");
   await button("Review changes").waitFor();
   await button("Night swim").click();
+  assert.equal(printReads().filter(path => path.startsWith("/api/schematics/")).length, 1, "Read layout once while printing");
+  assert.equal(printReads().filter(path => path.endsWith("/print-updates")).length, 4, "Refresh queue on review, reprint and return");
   const beforeRosters = requests.length;
   await link("Rosters").click();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -406,6 +417,7 @@ try {
   await link("Home").click();
   await page.getByText("Cedar Pool", { exact: true }).click();
   await button("Upload session CSV").waitFor();
+  const beforeTeaching = requests.length;
   const calls = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
@@ -437,6 +449,21 @@ try {
     calls.filter((p) => /\/(setup|csv-lessons|csv-schedule|result-rosters?|roster-hashes|classes|instructors)$/.test(p)),
     [],
   );
+  const teachingCalls = requests.slice(beforeTeaching);
+  assert.equal(teachingCalls.some(path => path.endsWith("/classes")), false, "Session responses include assigned classes");
+  assert.deepEqual(teachingCalls.filter(path => path.includes("/plans/")), [
+    "/api/instructor/sessions/" + teaching.id + "/plans/read",
+  ]);
+  assert.deepEqual(teachingCalls.filter(path => path.startsWith("/api/workspace-keys")), ["/api/workspace-keys/rosters"]);
+  assert.deepEqual(rosterKeyBatches, [
+    { account_id: user.id, work_ids: assigned.map(row => row.id), session_id: teaching.id },
+  ]);
+  const beforeReload = requests.length;
+  await page.reload();
+  await page.getByText(/No saved lesson plan/).first().waitFor();
+  assert.deepEqual(requests.slice(beforeReload).filter(path => path.startsWith("/api/workspace-keys")), ["/api/workspace-keys/rosters"]);
+  assert.equal(rosterKeyBatches[1]?.session_id, undefined);
+  assert.deepEqual(rosterKeyBatches[1]?.work_ids.slice().sort(), [session.id, ...assigned.map(row => row.id)].sort());
   assert.deepEqual(errors, []);
   assert.deepEqual([...unknown], []);
   console.log(

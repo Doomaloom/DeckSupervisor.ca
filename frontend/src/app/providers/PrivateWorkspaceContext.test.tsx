@@ -23,6 +23,7 @@ vi.mock("../../lib/serverApi", () => ({
     workspaceKeysApi: {
         issue: vi.fn(),
         release: vi.fn(),
+        rosters: vi.fn(),
         revoke: vi.fn(),
     },
     handoffsApi: {
@@ -127,6 +128,28 @@ describe("PrivateWorkspaceContext", () => {
         expect(hub.sent).toHaveLength(1);
         peer.close();
         view.unmount();
+    });
+
+    it("accepts only complete ordered keys and distinguishes omitted items from explicit denials", async () => {
+        const api = vi.mocked(workspaceKeysApi.rosters);
+        const provider = createWorkspaceKeyProvider();
+        const request = { accountId: ACCOUNT_A, schemaEpoch: PRIVATE_WORKSPACE_SCHEMA_EPOCH, workIds: [WORK_SESSION, EDIT_ID] };
+        const key = { key_ref: "ref", key: "ab".repeat(32), expires_at: new Date(clock.wall + 30000).toISOString() };
+        const one = { work_id: WORK_SESSION, key };
+        const two = { work_id: EDIT_ID, key };
+        api.mockResolvedValueOnce({ keys: [one, { work_id: EDIT_ID, key: null }] });
+        const result = await provider.rosterKeys!(request);
+        expect(result[0]?.material).toHaveLength(32);
+        expect(result[1]).toBeNull();
+        expect(api).toHaveBeenCalledExactlyOnceWith({ account_id: ACCOUNT_A, work_ids: [WORK_SESSION, EDIT_ID] });
+        for (const keys of [[one], [one, one], [two, one], [one, { ...two, key: { ...key, key: "aa" } }]]) {
+            api.mockResolvedValueOnce({ keys });
+            await expect(provider.rosterKeys!(request)).rejects.toMatchObject({ code: "offline" });
+        }
+        api.mockResolvedValueOnce({ keys: [one, { ...two, key: null }] });
+        await expect(provider.rosterKeys!({ ...request, sessionId: ACCOUNT_B })).rejects.toMatchObject({ code: "offline" });
+        expect(workspaceKeysApi.release).not.toHaveBeenCalled();
+        expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
     });
 
     it("explains unavailable browser storage instead of waiting indefinitely", async () => {

@@ -92,7 +92,7 @@ export async function commitCsvImport(
             sessionId, sessionRevision, rosters, serverClasses, instructorOnly: !shared,
             // The file picker may have been rendered before unlock. putRoster
             // checks the live workspace and our operation token guards relocks.
-            workspace: { putRoster: workspace.putRoster, isLocked: false },
+            workspace: { putRoster: workspace.putRoster, prepareRosterKeys: workspace.prepareRosterKeys, isLocked: false },
             shouldContinue: () => { prepared.check(); return true; },
             onStep: value => { step = value; },
         });
@@ -116,7 +116,7 @@ export async function registerRostersInWorkspace(params: {
     sessionId: string;
     rosters: ClassRoster[];
     serverClasses: V2ServerClassMeta[];
-    workspace: Pick<PrivateWorkspaceContextValue, "putRoster" | "isLocked">;
+    workspace: Pick<PrivateWorkspaceContextValue, "putRoster" | "prepareRosterKeys" | "isLocked">;
     sessionRevision: number;
     instructorOnly?: boolean;
     onStep?: (step: string) => void;
@@ -247,6 +247,10 @@ export async function registerRostersInWorkspace(params: {
     let handle: RecordHandle | null = null;
     params.onStep?.("saving the private workspace");
     if (instructorOnly) {
+        if (rows.length > 1 && workspace.prepareRosterKeys) {
+            await workspace.prepareRosterKeys(sessionId, rows.map(row => row.id));
+            assertCurrent();
+        }
         const handles = await mapClasses(rows, assertCurrent, async ({ id, students, reviewItems }) => {
             registerWorkspaceClass(sessionId, id);
             return workspace.putRoster(id, {

@@ -83,6 +83,21 @@ it("rejects ambiguous bookings before sending any batch", async () => {
     expect(input.workspace.putRoster).not.toHaveBeenCalled();
 });
 
+it("primes all instructor keys once and stops before any record write on an account change", async () => {
+    const input = fixture(20);
+    vi.spyOn(enrolmentsApi, "resolveBatch").mockResolvedValue({
+        classes: input.serverClasses.map(({ id }) => ({ class_id: id, revision: null, enrolment_ids: Array(8).fill(null) })),
+    });
+    let current = true;
+    const prepareRosterKeys = vi.fn(async () => { current = false; });
+    await expect(registerRostersInWorkspace({
+        ...input, instructorOnly: true, shouldContinue: () => current,
+        workspace: { ...input.workspace, prepareRosterKeys },
+    })).rejects.toThrow(/workspace changed/);
+    expect(prepareRosterKeys).toHaveBeenCalledExactlyOnceWith("session", input.serverClasses.map(cls => cls.id));
+    expect(input.workspace.putRoster).not.toHaveBeenCalled();
+});
+
 it("matches once for instructors and drains bounded key writes on failure", async () => {
     const input = fixture(8);
     const fetch = vi.fn(async () => Response.json({

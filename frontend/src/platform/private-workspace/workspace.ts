@@ -469,9 +469,11 @@ export class PrivateWorkspace {
             byWork.set(item.record.workId, list);
         }
         const handles: RecordHandle[] = [];
+        const denied = await this.prepareRosterBatch([...byWork.keys()], generation);
         for (const [workId, items] of byWork) {
             this.sameGeneration(generation);
             try {
+                if (denied.has(workId)) fail("key-denied");
                 await this.ensureKey("roster", workId, false);
             } catch (error) {
                 this.sameGeneration(generation);
@@ -928,6 +930,57 @@ export class PrivateWorkspace {
             createdAtWall: record.createdAtWall,
             expiresAtWall: record.expiresAtWall,
         };
+    }
+
+    /** Prime the same per-class keyring used by putRoster. No raw keys leave this layer. */
+    async prepareRosterKeys(sessionId: string, classIds: string[]): Promise<void> {
+        const generation = this.requireUnlocked();
+        assertOpaque(sessionId);
+        for (const id of classIds) assertOpaque(id);
+        await this.prepareRosterBatch(classIds, generation, sessionId);
+    }
+
+    private async prepareRosterBatch(workIds: string[], generation: number, sessionId?: string): Promise<Set<string>> {
+        const denied = new Set<string>();
+        const provider = this.provider;
+        if (this.scope?.kind !== "account" || !provider?.rosterKeys || workIds.length < 2) return denied;
+        const accountId = this.requireAccount();
+        const keyring = this.keyring!;
+        const pending = [...new Set(workIds)].filter(id => !keyring.get("roster", id));
+        // The server caps live workspace keys at 100. Restoring older records may
+        // encounter additional expired work. A new import must issue atomically.
+        const limit = 100;
+        if (sessionId && pending.length > limit) fail("invalid-argument");
+        for (let start = 0; start < pending.length; start += limit) {
+            this.sameGeneration(generation);
+            if (!this.env.page.isOnline()) fail("offline");
+            const ids = pending.slice(start, start + limit);
+            const batch = await provider.rosterKeys({ accountId, schemaEpoch: this.epoch, workIds: ids, sessionId });
+            try {
+                this.sameGeneration(generation);
+                if (batch.length !== ids.length) fail("offline");
+                for (const [i, key] of batch.entries()) {
+                    this.sameGeneration(generation);
+                    if (key === null) {
+                        if (sessionId) fail("key-denied");
+                        denied.add(ids[i]);
+                        continue;
+                    }
+                    try {
+                        await keyring.adopt("roster", ids[i], key);
+                    } catch (error) {
+                        if (sessionId || !(error instanceof WorkspaceError) || error.code !== "key-expired") throw error;
+                        denied.add(ids[i]);
+                    }
+                }
+                this.sameGeneration(generation);
+            } finally {
+                // Covers lock/account changes between receiving the response and
+                // importing its last key, including material not yet adopted.
+                for (const key of batch) key?.material.fill(0);
+            }
+        }
+        return denied;
     }
 
     private async ensureKey(purpose: Purpose, workId: string, create: boolean) {

@@ -39,6 +39,14 @@ export interface KeyProvider {
     create(request: KeyRequest): Promise<ReleasedKey>;
     /** Release an existing key. Rejects "key-missing" | "key-expired" | "key-denied" | "offline". */
     release(request: KeyRequest): Promise<ReleasedKey>;
+    /** Issue for one session, or release for restore. Only an explicit per-work denial
+     * may return null. Any request-wide failure rejects without retiring records. */
+    rosterKeys?(request: {
+        accountId: string;
+        schemaEpoch: string;
+        workIds: string[];
+        sessionId?: string;
+    }): Promise<(ReleasedKey | null)[]>;
     /** Online session and account access check performed before the workspace unlocks. Rejects "key-denied" | "offline". */
     assertAccess?(accountId: string): Promise<void>;
 }

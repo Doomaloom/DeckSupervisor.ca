@@ -120,6 +120,33 @@ export function createWorkspaceKeyProvider(options?: {
         });
 
     return {
+        async rosterKeys({ accountId, workIds, sessionId }) {
+            const result: (ReleasedKey | null)[] = [];
+            try {
+                const { keys } = await workspaceKeysApi.rosters({
+                    account_id: accountId, work_ids: workIds, ...(sessionId ? { session_id: sessionId } : {}),
+                });
+                if (keys.length !== workIds.length) throw new WorkspaceError("offline");
+                for (const [index, row] of keys.entries()) {
+                    if (row.work_id !== workIds[index]) throw new WorkspaceError("offline");
+                    if (row.key === null && !sessionId) {
+                        result.push(null);
+                        continue;
+                    }
+                    if (!row.key || !row.key.key_ref || !Number.isFinite(Date.parse(row.key.expires_at))) {
+                        throw new WorkspaceError("offline");
+                    }
+                    const material = decodeKeyMaterial(row.key.key);
+                    result.push({ keyRef: row.key.key_ref, material, expiresAtWall: Date.parse(row.key.expires_at) });
+                    if (material.length !== 32) throw new WorkspaceError("offline");
+                }
+                return result;
+            } catch (error) {
+                for (const key of result) key?.material.fill(0);
+                throw mapKeyApiError(error);
+            }
+        },
+
         async create(req: KeyRequest): Promise<ReleasedKey> {
             if (req.purpose !== "roster" && req.purpose !== "pending_edits") {
                 throw new WorkspaceError("key-denied");
@@ -215,6 +242,7 @@ export type PrivateWorkspaceContextValue = {
         next: { accountId: string | null; isGuest: boolean; keyProvider?: KeyProvider },
     ) => Promise<WorkspaceState>;
     refreshPendingEdits: () => Promise<PendingEditsSummary>;
+    prepareRosterKeys?: (sessionId: string, classIds: string[]) => Promise<void>;
     putRoster: (workId: string, value: unknown) => Promise<RecordHandle>;
     updateRecord: (handle: RecordHandle, value: unknown) => Promise<RecordHandle>;
     loadRoster: <T = unknown>(handle: RecordHandle) => Promise<T>;
@@ -634,6 +662,12 @@ export function PrivateWorkspaceProvider({
         return ws.peek<T>(handle);
     }, []);
 
+    const prepareRosterKeys = useCallback(async (sessionId: string, classIds: string[]) => {
+        const ws = workspaceRef.current;
+        if (!ws) throw new WorkspaceError("not-ready");
+        await ws.prepareRosterKeys(sessionId, classIds);
+    }, []);
+
     const listRosterHandles = useCallback(async (sessionId?: string) => {
         const ws = workspaceRef.current;
         if (!ws) throw new WorkspaceError("not-ready");
@@ -703,6 +737,7 @@ export function PrivateWorkspaceProvider({
             completeSignOut,
             switchAccount,
             refreshPendingEdits,
+            prepareRosterKeys,
             putRoster,
             updateRecord,
             loadRoster,
@@ -725,6 +760,7 @@ export function PrivateWorkspaceProvider({
             pendingEditsSummary,
             prepareSignOut,
             putPendingEdit,
+            prepareRosterKeys,
             putRoster,
             refreshPendingEdits,
             snapshot,
