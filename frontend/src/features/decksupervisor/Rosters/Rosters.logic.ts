@@ -114,7 +114,7 @@ export function useRostersLogic() {
     const user = auth?.user ?? null;
     const useNewSchema = auth?.capabilities !== undefined;
     const workspace = usePrivateWorkspace();
-    const { access, sessionId, session } = useCurrentSession();
+    const { access, sessionId, session, detail } = useCurrentSession();
     const navigation = useContext(NavigationSessionContext);
     // The verified session route uses its private classes even for staff who
     // also manage teams. Outside that route, keep the team planning workflow.
@@ -124,7 +124,7 @@ export function useRostersLogic() {
         accountType === "full_time" ||
         (useNewSchema && managesSwimming(auth?.capabilities))
     );
-    const { currentTeam, currentTeamId } = useCurrentTeam();
+    const { currentTeam, currentTeamId } = useCurrentTeam(!useNewSchema || isFullTimeView);
     const { currentTerm } = useCurrentTerm();
     const fullTimeTermKey = currentTerm?.key ?? "no-term";
     const identity = user?.id ?? auth?.capabilities?.accountId;
@@ -187,6 +187,7 @@ export function useRostersLogic() {
         selectedDay ?? "",
         sessionId ?? undefined,
         isGuest,
+        detail,
     );
     const { customRosters, saveCustomRosters, updateCustomRosterLevel } =
         useCustomRosters(
@@ -292,7 +293,7 @@ export function useRostersLogic() {
         clearBlockedPrintJob,
         handlePrintRoster,
         retryBlockedPrint,
-    } = useRosterPrint();
+    } = useRosterPrint(session);
     const emptyMessage = getEmptyMessage(students.length);
 
     // Local imports are held only in this tab and cleared on scope changes.

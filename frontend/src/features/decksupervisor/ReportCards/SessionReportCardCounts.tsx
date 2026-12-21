@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useCurrentSession } from '../../../app/hooks/useCurrentSession';
 import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
-import { sessionsApi, schematicsV2Api, type SchematicAssignmentV2 } from '../../../lib/serverApi';
+import { schematicsV2Api, type SchematicAssignmentV2 } from '../../../lib/serverApi';
 import { resultRequest } from '../../../lib/api/results/results';
 import { loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
 import { TermReportCardTotals } from './TermReportCardTotals';
@@ -31,13 +31,14 @@ export function deriveCounts(students: { class_id?: string; waitlist: boolean }[
 }
 
 export function SessionReportCardCounts() {
-    const { session, loading } = useCurrentSession();
+    const [reload, setReload] = useState(0);
+    const { session, detail, loading } = useCurrentSession({ reload });
     const workspace = usePrivateWorkspace();
     const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
     const [names, setNames] = useState<Record<string, string>>({});
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
-    const [reload, setReload] = useState(0);
+    const [totalsRevision, refreshTotals] = useState(0);
     const [preview, setPreview] = useState<Count[] | null>(null);
     const [confirmEmpty, setConfirmEmpty] = useState(false);
     const [sourceRevision, setSourceRevision] = useState<{ schematic: number; roster: number } | null>(null);
@@ -51,12 +52,12 @@ export function SessionReportCardCounts() {
         setSourceRevision(null);
         setConfirmEmpty(false);
         setError('');
-        if (!id) return;
+        if (!id || !detail) return;
         setBusy(true);
         void (async () => {
             try {
-                const [saved, detail, schematic, roster, handles] = await Promise.all([
-                    resultRequest<Snapshot>(path), sessionsApi.current(id), schematicsV2Api.get(id),
+                const [saved, schematic, roster, handles] = await Promise.all([
+                    resultRequest<Snapshot>(path), schematicsV2Api.get(id),
                     loadRostersFromWorkspace({ sessionId: id, workspace }),
                     workspace.isLocked ? Promise.resolve([]) : workspace.listRosterHandles(),
                 ]);
@@ -88,7 +89,7 @@ export function SessionReportCardCounts() {
             }
         })();
         return () => { active = false; };
-    }, [id, path, reload, workspace.isLocked]);
+    }, [id, path, detail, workspace.isLocked]);
 
     async function save() {
         if (!snapshot || !preview || !sourceRevision || (preview.length === 0 && !confirmEmpty)) return;
@@ -103,6 +104,7 @@ export function SessionReportCardCounts() {
             }
             const updated = await resultRequest<{ revision: number }>(path, 'PUT', { expectedRevision: snapshot.revision, counts: preview });
             setSnapshot({ revision: updated.revision, counts: preview });
+            refreshTotals(n => n + 1);
             setPreview(null);
         } catch (error) {
             setError(error instanceof Error ? error.message : 'Counts changed or could not be saved. Reload and review the preview.');
@@ -131,6 +133,6 @@ export function SessionReportCardCounts() {
                 </>}
             </>}
         </>}
-        <TermReportCardTotals sessionId={id} revision={snapshot?.revision} />
+        {detail && <TermReportCardTotals session={detail.session} revision={totalsRevision} />}
     </section>;
 }

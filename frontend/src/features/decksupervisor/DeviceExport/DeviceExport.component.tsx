@@ -40,5 +40,6 @@ export default function DeviceExportPage() {
     if (viewModel.version === "legacy") {
         return <ExportSession key={`${viewModel.generation}:${viewModel.scope}:${viewModel.sessionId}`} session={viewModel.session} isGuest={viewModel.isGuest} scope={viewModel.scope} generation={viewModel.generation} userId={viewModel.userId} />;
     }
-    return <PrivateExport key={`${viewModel.generation}:${viewModel.scope}:${viewModel.sessionId}`} sessionId={viewModel.sessionId} />;
+    if (!viewModel.detail) return <p role="alert">Cannot verify current session details.</p>;
+    return <PrivateExport detail={viewModel.detail} key={`${viewModel.generation}:${viewModel.scope}:${viewModel.sessionId}`} sessionId={viewModel.sessionId} />;
 }

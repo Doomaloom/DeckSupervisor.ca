@@ -96,7 +96,7 @@ function Layout({ children }: LayoutProps) {
     const { requestCsvFile, startingSetup } = useCsvImportFlow();
     const { loading: currentSessionLoading, session: currentSession, sessionId: selectedSessionId } =
         useCurrentSession({ enabled: !capabilities && !privateUnavailable });
-    const { currentTeam, loading: teamLoading } = useCurrentTeam();
+    const { currentTeam, loading: teamLoading } = useCurrentTeam(!capabilities && accountType != null);
     const { currentTerm } = useCurrentTerm();
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
     const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../../../app/providers/AuthContext";
 import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { applyPersistedLevelEdits, hashStudentNames } from "../../../../lib/api/rosters/rosterEdits";
-import { rosterEditsV2Api, sessionsApi, type SwimmingSessionAccess } from "../../../../lib/serverApi";
+import { rosterEditsV2Api, sessionsApi, type SwimmingSessionAccess, type SwimmingSessionDetail } from "../../../../lib/serverApi";
 import { loadRosterEdits } from "../../../../state/api/rosters/rosterEdits";
 import { isSupersededRead } from "../../../../state/api/sessions/sessionsLoader";
 import { loadSchematic as readSchematic } from "../../../../state/api/planning/schematicsLoader";
@@ -82,6 +82,7 @@ export function useRosterData(
     selectedDay: string,
     sessionId?: string,
     isGuest?: boolean,
+    selectedDetail?: SwimmingSessionDetail | null,
 ) {
     const auth = useOptionalAuth();
     const useNewSchema = auth?.capabilities !== undefined;
@@ -156,17 +157,13 @@ export function useRosterData(
         setServerClasses([]);
         setV2Instructors([]);
         setV2Access(null);
-        if (!useNewSchema || !sessionId || isGuest) {
-            setServerClasses([]);
-            setV2Instructors([]);
-            setV2Access(null);
-            return;
-        }
+        if (!useNewSchema || !sessionId || isGuest || selectedDetail === null) return;
         let active = true;
-        void sessionsApi
-            .current(sessionId)
+        // A standalone reader can fetch its own metadata. On Rosters, null
+        // means the parent is still verifying the selection or access failed.
+        void (selectedDetail ? Promise.resolve(selectedDetail) : sessionsApi.current(sessionId))
             .then((detail) => {
-                if (!active) return;
+                if (!active || detail.session.id !== sessionId) return;
                 const instructors = (detail.instructors ?? []).map((inst) => ({
                     id: inst.id,
                     display_name: inst.display_name,
@@ -197,7 +194,7 @@ export function useRosterData(
         return () => {
             active = false;
         };
-    }, [generation, isGuest, sessionId, useNewSchema]);
+    }, [generation, isGuest, sessionId, useNewSchema, selectedDetail]);
 
     // Metadata and the private roster load independently. Reconcile after either
     // arrives, including later CSV replacements and handoffs in the same session.

@@ -19,7 +19,7 @@ import { useSchematicBoard } from "./useSchematicBoard";
 
 export function useSchematicSchedule(selectedDay: string | null, enabled = true) {
     const { access, session: currentSession, sessionId, loading } =
-        useCurrentSession();
+        useCurrentSession({ enabled });
     const scopeOf = useSessionLoaderScope();
     const generation = useSessionGeneration();
     const [students, setStudents] = useState<Student[]>([]);

@@ -1,13 +1,12 @@
 import { useState } from "react";
-import { useCurrentSession } from "../../../../app/hooks/useCurrentSession";
+import type { SessionRecord } from "../../../../app/hooks/useCurrentSession";
 import { showAppNotice } from "../../../../lib/browser/appNotice";
 import { openAttendancePrintWindow } from "../../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
 import { formatSessionDisplayName } from "../../../../shared/session/sessionLabels";
 import type { RosterGroup } from "../types";
 import { buildAttendancePrintItems } from "../utils";
 
-export function useRosterPrint() {
-    const { session: currentSession } = useCurrentSession();
+export function useRosterPrint(currentSession: SessionRecord | null) {
     const [blockedPrintJob, setBlockedPrintJob] = useState<
         {
             jobLabel: string;

@@ -15,7 +15,7 @@ export type TeamRecord = {
     available_locations: string[];
 };
 
-export function useCurrentTeam() {
+export function useCurrentTeam(enabled = true) {
     const { isGuest, user } = useAuth();
     const [currentTeamId, setCurrentTeamIdState] = useState(() =>
         getCurrentTeamId()
@@ -46,7 +46,7 @@ export function useCurrentTeam() {
     useEffect(() => {
         let active = true;
         const load = async () => {
-            if (isGuest || !user) {
+            if (!enabled || isGuest || !user) {
                 if (!active) {
                     return;
                 }
@@ -88,7 +88,7 @@ export function useCurrentTeam() {
         return () => {
             active = false;
         };
-    }, [currentTeamId, isGuest, reloadTick, user]);
+    }, [enabled, currentTeamId, isGuest, reloadTick, user]);
 
     const currentTeam = useMemo(
         () => teams.find((team) => team.id === currentTeamId) ?? null,
@@ -105,10 +105,10 @@ export function useCurrentTeam() {
     }, []);
 
     return {
-        teams,
-        currentTeamId,
-        currentTeam,
-        loading,
+        teams: enabled ? teams : [],
+        currentTeamId: enabled ? currentTeamId : "",
+        currentTeam: enabled ? currentTeam : null,
+        loading: enabled && loading,
         setCurrentTeamId,
     };
 }

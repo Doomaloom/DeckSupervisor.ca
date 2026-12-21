@@ -32,7 +32,7 @@ beforeEach(() => {
     serveVersion("2");
     mocks.auth.mockReturnValue(account);
     mocks.session.mockReturnValue({
-        session: { id: "session" }, sessionId: "session", access: { mode: "linked" },
+        session: { id: "session" }, detail: { session: { id: "session" } }, sessionId: "session", access: { mode: "linked" },
     });
 });
 afterEach(() => vi.unstubAllGlobals());

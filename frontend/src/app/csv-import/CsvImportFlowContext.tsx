@@ -179,7 +179,7 @@ export function CsvImportFlowProvider(
     const privateWorkspace = usePrivateWorkspace();
     const canCreate = !!user && capabilities?.accountId === user.id && canCreateCsvSession(capabilities);
     const { setSelectedDay } = useDay();
-    const { currentTeamId } = useCurrentTeam();
+    const { currentTeamId } = useCurrentTeam(capabilities === undefined && accountType != null);
     const { currentTerm } = useCurrentTerm();
     const store = useContext(ReactReduxContext)?.store;
     const storeView = useSessionStoreView();

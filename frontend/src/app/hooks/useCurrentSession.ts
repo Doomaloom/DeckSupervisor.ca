@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../providers/AuthContext";
-import { sessionsApi } from "../../lib/serverApi";
+import { sessionsApi, type SwimmingSessionDetail } from "../../lib/serverApi";
 import { isSupersededRead, loadCurrentSession } from "../../state/api/sessions/sessionsLoader";
 import { useSessionStoreView } from "../../state/api/sessions/sessionsScope";
 import {
@@ -34,9 +34,10 @@ export type SessionAccess = {
 
 const identityOf = (generation: number, userId: string) => `${generation}:${userId.toLowerCase()}`;
 
-export function useCurrentSession(options?: { enabled?: boolean }) {
+export function useCurrentSession(options?: { enabled?: boolean; reload?: number }) {
     const enabled = options?.enabled ?? true;
     const { isGuest, user, capabilities, loading: authLoading } = useAuth();
+    const [detail, setDetail] = useState<SwimmingSessionDetail | null>(null);
     const [session, setSession] = useState<SessionRecord | null>(null);
     const [access, setAccess] = useState<SessionAccess>({
         mode: "guest",
@@ -56,6 +57,7 @@ export function useCurrentSession(options?: { enabled?: boolean }) {
     // The identity (generation and user) the record in state was read under; null while it did not come from the server.
     const [recordIdentity, setRecordIdentity] = useState<string | null>(null);
     const [recordSessionId, setRecordSessionId] = useState("");
+    const detailGeneration = capabilities ? store.generation : undefined;
     const generationRef = useRef(store.generation);
     generationRef.current = store.generation;
 
@@ -77,6 +79,7 @@ export function useCurrentSession(options?: { enabled?: boolean }) {
     useEffect(() => {
         let active = true;
         const load = async () => {
+            setDetail(null);
             if (!enabled) {
                 if (active) {
                     setRecordIdentity(null);
@@ -152,6 +155,8 @@ export function useCurrentSession(options?: { enabled?: boolean }) {
                     const data = await sessionsApi.current(sessionId);
                     if (!active || generationRef.current !== scope.generation) return;
                     const row = data.session;
+                    if (row.id !== sessionId) throw new Error("Session changed.");
+                    setDetail(data);
                     const mode = ["responsible", "oversight", "linked", "covering"].includes(data.access.mode)
                         ? data.access.mode as SessionAccess["mode"] : "none";
                     setRecordIdentity(identity);
@@ -166,6 +171,7 @@ export function useCurrentSession(options?: { enabled?: boolean }) {
                     return;
                 }
                 if (!data.session) {
+                    setRecordIdentity(null);
                     setSession(null);
                     setAccess({ mode: "none", allowRosterEdits: false });
                     setLoading(false);
@@ -179,9 +185,9 @@ export function useCurrentSession(options?: { enabled?: boolean }) {
                 return;
             } catch (error) {
                 // Superseded by an identity change: the effect re-runs for the new identity; nothing is shown meanwhile (masked).
-                if (isSupersededRead(error)) {
-                    return;
-                }
+                if (!active || isSupersededRead(error)) return;
+                setRecordIdentity(null);
+                setDetail(null);
                 setSession(null);
                 setAccess({ mode: "none", allowRosterEdits: false });
                 setLoading(false);
@@ -193,7 +199,7 @@ export function useCurrentSession(options?: { enabled?: boolean }) {
         return () => {
             active = false;
         };
-    }, [enabled, isGuest, refreshKey, sessionId, user, capabilities, authLoading]);
+    }, [enabled, isGuest, refreshKey, sessionId, user, capabilities, authLoading, detailGeneration, options?.reload]);
 
     // A record read under another identity is never shown for this one, not even for the render between the identity
     // change and the effect that starts the new read.
@@ -202,6 +208,10 @@ export function useCurrentSession(options?: { enabled?: boolean }) {
     return {
         sessionId,
         session: stale ? null : session,
+        // The class list, instructors and permissions came from this same read.
+        // Keep them in component state only and mask them on any scope change.
+        detail: enabled && !stale && !loading && !isGuest && user && capabilities?.accountId === user.id &&
+            detail?.session.id === sessionId ? detail : null,
         access: stale ? { mode: "none" as const, allowRosterEdits: false } : access,
         loading: stale || loading,
     };

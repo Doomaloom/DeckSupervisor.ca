@@ -17,13 +17,39 @@ it("maps v2 session data and hides the prior session while a new one loads", asy
     mocks.current.mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; }));
     const { result } = renderHook(() => useCurrentSession());
     await waitFor(() => expect(result.current.session?.id).toBe("s1"));
+    expect(result.current.detail?.session.id).toBe("s1");
     expect(result.current.session?.session_day).toBe("Tu");
     expect(result.current.access.mode).toBe("responsible");
     act(() => setCurrentSessionId("s2"));
+    expect(result.current.detail).toBeNull();
     expect(result.current.session).toBeNull();
     expect(result.current.access.mode).toBe("none");
     expect(result.current.loading).toBe(true);
     await act(async () => { resolveNext({ session: { id: "s2", team_id: null, weekday: 6, season: null, year: null, start_date: "", end_date: "", start_time: "", end_time: "" }, access: { mode: "linked" }, instructors: [] }); });
     expect(result.current.session?.id).toBe("s2");
     expect(result.current.session?.session_day).toBe("Sa");
+});
+
+
+it("never reuses class data after switching accounts, disabling reads or receiving the wrong session", async () => {
+    setCurrentSessionId("s1");
+    const auth = mocks.auth;
+    const response = { session: { id: "s1" }, access: { mode: "responsible" }, classes: [{ id: "private" }] };
+    mocks.current.mockResolvedValueOnce(response);
+    const { result, rerender } = renderHook((enabled: boolean) => useCurrentSession({ enabled }), { initialProps: true });
+    await waitFor(() => expect(result.current.detail).toBe(response));
+    mocks.current.mockResolvedValueOnce({ ...response, session: { id: "another" } });
+    try {
+        mocks.auth = { ...auth, user: { id: "b" }, capabilities: { accountId: "b" } };
+        rerender(true);
+        expect(result.current.detail).toBeNull();
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(result.current.detail).toBeNull();
+        expect(result.current.access.mode).toBe("none");
+        rerender(false);
+        expect(result.current.detail).toBeNull();
+        expect(mocks.current).toHaveBeenCalledTimes(2);
+    } finally {
+        mocks.auth = auth;
+    }
 });

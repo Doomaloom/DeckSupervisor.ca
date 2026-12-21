@@ -6,16 +6,16 @@ const m = vi.hoisted(() => ({ manager: false, open: vi.fn(() => ({close:vi.fn()}
     {order:2,lane:2,classIds:[c1],instructorId:i1},
     {order:0,lane:0,classIds:[c2],instructorId:i2},
     {order:1,lane:1,classIds:[]},
-]}}), pdf: vi.fn().mockResolvedValue(new Blob(['pdf'])), master: vi.fn().mockResolvedValue(new Blob(['pdf'])), attendance: vi.fn().mockResolvedValue({status:'printed'}), assigned: vi.fn().mockResolvedValue({classes:[{id:c1}]}), roster: vi.fn().mockResolvedValue({students:[{id:'s1',class_id:c1,enrolment_id:'e1',name:'Allowed',phone:'555-secret',code:'101',day:'Mo',time:'09:00 - 09:30',service_name:'Splash 1',level:'Splash 1',location:'Pool',schedule:'',instructor:'Pat',waitlist:false},{id:'s2',class_id:c2,enrolment_id:'e2',name:'Not assigned',phone:'other-secret',code:'102',day:'Mo',time:'09:30 - 10:00',service_name:'Splash 2',level:'Splash 2',location:'Pool',schedule:'',instructor:'Other',waitlist:false}]}), current: vi.fn().mockResolvedValue({session:{id:'session'},instructors:[{id:i1,display_name:'Pat',active:true},{id:i2,display_name:'Other',active:true}],classes:[{id:c1,code:'101',level:'Splash 1',start_time:'09:00',end_time:'09:30',session_instructor_id:i1,active:true},{id:c2,code:'102',level:'Splash 2',start_time:'09:30',end_time:'10:00',session_instructor_id:i2,active:true}]}) }));
+]}}), pdf: vi.fn().mockResolvedValue(new Blob(['pdf'])), master: vi.fn().mockResolvedValue(new Blob(['pdf'])), attendance: vi.fn().mockResolvedValue({status:'printed'}), assigned: vi.fn().mockResolvedValue({classes:[{id:c1}]}), roster: vi.fn().mockResolvedValue({students:[{id:'s1',class_id:c1,enrolment_id:'e1',name:'Allowed',phone:'555-secret',code:'101',day:'Mo',time:'09:00 - 09:30',service_name:'Splash 1',level:'Splash 1',location:'Pool',schedule:'',instructor:'Pat',waitlist:false},{id:'s2',class_id:c2,enrolment_id:'e2',name:'Not assigned',phone:'other-secret',code:'102',day:'Mo',time:'09:30 - 10:00',service_name:'Splash 2',level:'Splash 2',location:'Pool',schedule:'',instructor:'Other',waitlist:false}]}), detail: {session:{id:'session'},instructors:[{id:i1,display_name:'Pat',active:true},{id:i2,display_name:'Other',active:true}],classes:[{id:c1,code:'101',level:'Splash 1',start_time:'09:00',end_time:'09:30',session_instructor_id:i1,active:true},{id:c2,code:'102',level:'Splash 2',start_time:'09:30',end_time:'10:00',session_instructor_id:i2,active:true}]} }));
 vi.mock('../../../app/providers/AuthContext',()=>({useAuth:()=>({loading:false,isGuest:false,profile:{},capabilities:{emailConfirmed:true,roles:m.manager ? [] : [{role:'instructor',programId:null}],designations:m.manager ? [{programId:'swimming'}] : []}})}));
 vi.mock('../../../app/providers/DayContext',()=>({useDay:()=>({selectedDay:'Mo'})}));
-vi.mock('../../../app/hooks/useCurrentSession',()=>({useCurrentSession:()=>({session:{id:'session',session_day:'Mo',instructors:[],start_date:'2026-09-01'},access:{mode:m.manager ? 'responsible' : 'linked'}})}));
+vi.mock('../../../app/hooks/useCurrentSession',()=>({useCurrentSession:()=>({detail:m.detail,session:{id:'session',session_day:'Mo',instructors:[],start_date:'2026-09-01'},access:{mode:m.manager ? 'responsible' : 'linked'}})}));
 vi.mock('../../../app/hooks/useCurrentTerm',()=>({useCurrentTerm:()=>({currentTerm:null})}));
 vi.mock('../../../app/hooks/useCurrentTeam',()=>({useCurrentTeam:()=>({currentTeamId:''})}));
 const workspace = {isLocked:false,accountId:'account',state:'ready',listRosterHandles:()=>{},loadRoster:()=>{}};
 vi.mock('../../../app/providers/PrivateWorkspaceContext',()=>({usePrivateWorkspace:()=>workspace}));
 vi.mock('../Rosters/v2RosterSync',async original=>({...await original<typeof import('../Rosters/v2RosterSync')>(),loadRostersFromWorkspace:m.roster}));
-vi.mock('../../../lib/serverApi',async (original)=>({...await original<typeof import('../../../lib/serverApi')>(),rosterEditsV2Api:{list:m.edits},sessionsApi:{current:m.current},fetchInstructorClasses:m.assigned,schematicsV2Api:{get:m.saved}}));
+vi.mock('../../../lib/serverApi',async (original)=>({...await original<typeof import('../../../lib/serverApi')>(),rosterEditsV2Api:{list:m.edits},fetchInstructorClasses:m.assigned,schematicsV2Api:{get:m.saved}}));
 vi.mock('./hooks/useSessionInstructors',()=>({useSessionInstructors:()=>[]}));
 vi.mock('../Schematic/hooks/useSchematicSchedule',()=>({useSchematicSchedule:()=>({columns:[],instructors:[]})}));
 vi.mock('./services/printApi',()=>({fetchSchematicPdf:m.pdf,fetchMasterlistPdf:m.master,fetchMasterlistPreviewPdf:vi.fn(),fetchBlankPdf:vi.fn().mockResolvedValue(new Blob(['blank']))}));
@@ -175,8 +175,8 @@ it('blocks incomplete session previews and jobs before opening windows, but keep
 it('accepts an explicitly empty second class and ignores inactive classes', async () => {
     m.manager = true;
     const { students } = await m.roster();
-    const session = await m.current();
-    m.current.mockResolvedValueOnce({ ...session, classes: [...session.classes, { ...session.classes[0], id:'inactive', active:false }] });
+    const session = m.detail;
+    m.detail = { ...session, classes: [...session.classes, { ...session.classes[0], id:'inactive', active:false }] };
     m.roster.mockResolvedValueOnce({ students: [students[0]], loadedClassIds: [c1, c2] });
     m.attendance.mockClear();
     try {
@@ -184,5 +184,5 @@ it('accepts an explicitly empty second class and ignores inactive classes', asyn
         await waitFor(() => expect(result.current.rosterIssue).toBeNull());
         await act(async () => { await result.current.handlePrintDay1(false); });
         expect(m.attendance).toHaveBeenCalledTimes(1);
-    } finally { m.manager = false; }
+    } finally { m.manager = false; m.detail = session; }
 });

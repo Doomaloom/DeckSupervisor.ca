@@ -320,6 +320,20 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         enrolment_ids: [ENR_1], revision: 1,
     });
 
+    it("joins late roster and instructor details to a single custom group read", async () => {
+        vi.mocked(customRostersV2Api.list).mockClear().mockResolvedValue({
+            groups: [{ ...group(GROUP_1, null), session_instructor_id: "coach" }],
+        });
+        const { result, rerender } = renderHook((ready: boolean) => useCustomRosters("Sa",
+            ready ? [{ id: "local", class_id: CLASS_ID, enrolment_id: ENR_1, code: "101", name: "Local" } as never] : [],
+            SESSION_ID, undefined, { instructors: ready ? [{ id: "coach", display_name: "Sam" }] : [] }),
+            { initialProps: false });
+        await waitFor(() => expect(result.current.customRosters).toHaveLength(1));
+        rerender(true);
+        expect(result.current.customRosters[0]).toMatchObject({ instructor: "Sam", sourceCodes: ["101"], studentIds: ["local"] });
+        expect(customRostersV2Api.list).toHaveBeenCalledTimes(1);
+    });
+
     it("keeps weekday and session-wide groups distinct through edits, conflicts and reloads", async () => {
         const groups = [group("Monday", 1), group("Tuesday", 2), group("Shared", null)];
         vi.mocked(customRostersV2Api.list).mockResolvedValue({ groups });

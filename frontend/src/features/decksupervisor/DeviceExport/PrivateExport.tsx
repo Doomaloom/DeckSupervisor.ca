@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
-import { sessionsApi } from '../../../lib/serverApi';
+import type { SwimmingSessionDetail } from '../../../lib/serverApi';
 import { fetchResultRegistry, type ResultRegistry } from '../../../lib/api/results/results';
 import { loadRostersFromWorkspace, type PrivateStudent } from '../../../shared/rosters/privateRoster';
 import { buildPrivatePackage, type PrivateExportClass } from './services/buildPrivatePackage';
 import { TabletHandoff } from './TabletHandoff';
 import { loadPrivatePlans } from './services/loadPrivatePlans';
 
-export function PrivateExport({ sessionId }: { sessionId: string }) {
+export function PrivateExport({ sessionId, detail }: { sessionId: string; detail: SwimmingSessionDetail }) {
     const workspace = usePrivateWorkspace();
     const [classes, setClasses] = useState<PrivateExportClass[]>([]);
     const [students, setStudents] = useState<PrivateStudent[]>([]);
@@ -20,15 +20,15 @@ export function PrivateExport({ sessionId }: { sessionId: string }) {
         let current = true;
         const clear = () => { current = false; setClasses([]); setStudents([]); setRegistry(null); setInstructor(''); setError(''); setPlans(null); setPlanError(''); };
         const off = workspace.onClear(clear);
-        if (!workspace.isLocked) void Promise.all([sessionsApi.current(sessionId), fetchResultRegistry(sessionId), loadRostersFromWorkspace({ sessionId, workspace })]).then(([data, result, roster]) => {
+        if (!workspace.isLocked) void Promise.all([fetchResultRegistry(sessionId), loadRostersFromWorkspace({ sessionId, workspace })]).then(([result, roster]) => {
             if (!current) return;
-            const instructors = new Map(data.instructors.filter(i => i.active).map(i => [i.id, i.display_name]));
-            const pools = new Map(data.pools.map(p => [p.id, p.name]));
-            setClasses(data.classes.filter(c => c.active !== false && c.id && instructors.has(c.session_instructor_id)).map(c => ({ id: c.id!, code: c.code, name: c.level, level: c.level, startTime: c.start_time.slice(0, 5), location: pools.get(c.pool_id ?? '') ?? '', instructorId: c.session_instructor_id, instructor: instructors.get(c.session_instructor_id)! })));
+            const instructors = new Map(detail.instructors.filter(i => i.active).map(i => [i.id, i.display_name]));
+            const pools = new Map(detail.pools.map(p => [p.id, p.name]));
+            setClasses(detail.classes.filter(c => c.active !== false && c.id && instructors.has(c.session_instructor_id)).map(c => ({ id: c.id!, code: c.code, name: c.level, level: c.level, startTime: c.start_time.slice(0, 5), location: pools.get(c.pool_id ?? '') ?? '', instructorId: c.session_instructor_id, instructor: instructors.get(c.session_instructor_id)! })));
             setRegistry(result); setStudents(roster?.students ?? []);
         }).catch(() => { if (current) setError('Could not load the current classes, Results registry and private roster.'); });
         return () => { current = false; off(); };
-    }, [sessionId, workspace.isLocked, workspace.accountId, workspace.workspace, workspace.onClear]);
+    }, [sessionId, detail, workspace.isLocked, workspace.accountId, workspace.workspace, workspace.onClear]);
     const built = useMemo(() => {
         if (!instructor || !registry || workspace.isLocked) return { pkg: null, error: '' };
         try { return { pkg: buildPrivatePackage(sessionId, instructor, classes, students, registry), error: '' }; }

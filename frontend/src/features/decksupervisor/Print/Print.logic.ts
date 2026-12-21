@@ -4,7 +4,7 @@ import { useAuth } from "../../../app/providers/AuthContext";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { applyV2LevelEditsToStudents, loadRostersFromWorkspace } from "../Rosters/v2RosterSync";
 import { rosterClassIds, type PrivateStudent } from "../../../shared/rosters/privateRoster";
-import { fetchInstructorClasses, rosterEditsV2Api, sessionsApi, schematicsV2Api, type SchematicLayoutV2, type SwimmingClass, type SwimmingSessionInstructor } from "../../../lib/serverApi";
+import { fetchInstructorClasses, rosterEditsV2Api, schematicsV2Api, type SchematicLayoutV2, type SwimmingClass, type SwimmingSessionInstructor } from "../../../lib/serverApi";
 import { unwrapSchematicRecord } from "../Schematic/SwimmingSchematic";
 import { privatePrintStudents, privateSchematic } from "./utils/privatePrintAdapter";
 import { canPrintMasterlist } from "../masterlist/permissions";
@@ -62,7 +62,7 @@ type BlockedPrintJob = {
 export function usePrintLogic() {
     const { profile, isGuest, capabilities, workflowCapabilities, loading } = useAuth();
     const { selectedDay } = useDay();
-    const { session: currentSession, access } = useCurrentSession();
+    const { session: currentSession, access, detail } = useCurrentSession();
     const { currentTerm } = useCurrentTerm();
     const workspace = usePrivateWorkspace();
     const useNewSchema = loading || capabilities !== undefined;
@@ -80,21 +80,19 @@ export function usePrintLogic() {
     useEffect(() => {
         const sessionId = currentSession?.id;
         setPrivateLayout(null);
-        if (!useNewSchema || !authorizedSheets || workspace.isLocked || !sessionId) return;
+        if (!useNewSchema || !authorizedSheets || workspace.isLocked || !sessionId || detail?.session.id !== sessionId) return;
         let active = true;
-        void (async () => {
-            const [data, assigned] = await Promise.all([
-                sessionsApi.current(sessionId),
-                authorizedMasterlist ? Promise.resolve(null) : fetchInstructorClasses(sessionId),
-            ]);
+        const display = (allowed?: Set<string>) => {
             if (!active) return;
-            if (data.session.id !== sessionId) throw new Error("Session changed.");
-            const allowed = assigned ? new Set(assigned.classes.map(c => c.id)) : null;
-            const classes = data.classes.filter(c => c.active !== false && c.id && (!allowed || allowed.has(c.id)));
-            setPrivateLayout({ scope, sessionId, classes, instructors: data.instructors });
-        })().catch(() => { if (active) setPrivateLayout(null); });
+            const classes = detail.classes.filter(c => c.active !== false && c.id && (!allowed || allowed.has(c.id)));
+            setPrivateLayout({ scope, sessionId, classes, instructors: detail.instructors });
+        };
+        if (authorizedMasterlist) display();
+        else void fetchInstructorClasses(sessionId)
+            .then(assigned => display(new Set(assigned.classes.map(c => c.id))))
+            .catch(() => { if (active) setPrivateLayout(null); });
         return () => { active = false; };
-    }, [useNewSchema, authorizedSheets, authorizedMasterlist, workspace.isLocked, workspace.accountId, currentSession?.id, scope]);
+    }, [useNewSchema, authorizedSheets, authorizedMasterlist, workspace.isLocked, currentSession?.id, scope, detail]);
     useEffect(() => {
         const sessionId = currentSession?.id;
         if (!useNewSchema || !authorizedSheets || workspace.isLocked || !sessionId) { setPrivateRoster(null); return; }
@@ -150,7 +148,7 @@ export function usePrintLogic() {
     const [activeInfo, setActiveInfo] = useState<PrintOptionKey | null>(null);
     const [activeModal, setActiveModal] = useState<PrintOptionKey | null>(null);
     const legacyInstructorNames = useSessionInstructors(
-        activeModal === "instructors" || activeModal === "schematic",
+        !useNewSchema && (activeModal === "instructors" || activeModal === "schematic"), currentSession,
     );
     const [day1Options, setDay1Options] = useState({
         schematicCoverPage: false,

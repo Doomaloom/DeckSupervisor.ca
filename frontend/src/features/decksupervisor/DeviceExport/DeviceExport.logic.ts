@@ -40,7 +40,7 @@ export function useDeviceExportLogic() {
                     capabilities.emailConfirmed === true &&
                     (workflowCapabilities?.supervisor === true || workflowCapabilities?.instructor === true))
             ));
-    const { session, sessionId, loading, access } = useCurrentSession({ enabled: Boolean(verified) });
+    const { session, sessionId, loading, access, detail } = useCurrentSession({ enabled: Boolean(verified) });
     if (authLoading || version === "loading" || (gate && !gate.ready)) {
         return { view: "loading" as const };
     }
@@ -66,6 +66,7 @@ export function useDeviceExportLogic() {
     return {
         view: "ready" as const,
         version,
+        detail,
         scope,
         sessionId,
         session,

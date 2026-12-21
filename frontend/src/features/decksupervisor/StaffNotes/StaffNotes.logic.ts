@@ -47,7 +47,7 @@ export function useStaffNotesLogic() {
     const isSessionReady = isFullTime
         ? Boolean(currentTeamId && currentTerm)
         : Boolean(sessionId);
-    const instructorNames = useSessionInstructors(true);
+    const instructorNames = useSessionInstructors(true, currentSession);
     const [activeTab, setActiveTab] = useState<TabKey>("general");
     const [notes, setNotes] = useState<NoteItem[]>([]);
     const [todos, setTodos] = useState<TodoItem[]>([]);

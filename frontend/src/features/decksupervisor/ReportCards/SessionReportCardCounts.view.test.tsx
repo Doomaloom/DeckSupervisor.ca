@@ -3,20 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SessionReportCardCounts } from './SessionReportCardCounts';
 
-const mocks = vi.hoisted(() => ({ request: vi.fn(), roster: vi.fn() }));
-vi.mock('../../../app/hooks/useCurrentSession', () => ({ useCurrentSession: () => ({ session: { id: 's' } }) }));
-vi.mock('../../../app/providers/PrivateWorkspaceContext', () => ({
-    usePrivateWorkspace: () => ({ isLocked: false, listRosterHandles: async () => [{ workId: 's' }] }),
-}));
-vi.mock('../../../lib/serverApi', () => ({
-    sessionsApi: { current: async () => ({
+const mocks = vi.hoisted(() => ({ request: vi.fn(), roster: vi.fn(), detail: {
         instructors: [
             { id: 'one', display_name: 'Jo', active: true },
             { id: 'two', display_name: 'Dana', active: true },
             { id: 'three', display_name: 'Former', active: false },
         ],
         classes: [{ id: 'a' }, { id: 'b' }],
-    }) },
+    } }));
+vi.mock('../../../app/hooks/useCurrentSession', () => ({ useCurrentSession: () => ({ session: { id: 's' }, detail: mocks.detail }) }));
+vi.mock('../../../app/providers/PrivateWorkspaceContext', () => ({
+    usePrivateWorkspace: () => ({ isLocked: false, listRosterHandles: async () => [{ workId: 's' }] }),
+}));
+vi.mock('../../../lib/serverApi', () => ({
     schematicsV2Api: { get: async () => ({ revision: 2, data: { assignments: [
         { instructorId: 'one', classIds: ['a'] }, { instructorId: 'two', classIds: ['b'] },
     ] } }) },

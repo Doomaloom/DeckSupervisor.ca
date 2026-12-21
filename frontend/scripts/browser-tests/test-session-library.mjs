@@ -238,9 +238,12 @@ try {
   });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
-  if (process.env.DS_TEST_TRACE) page.on("request", req => {
+  const requests = [];
+  page.on("request", req => {
     const { pathname, search } = new URL(req.url());
-    if (pathname.startsWith("/api/")) console.log(req.method(), pathname, search);
+    if (!pathname.startsWith("/api/")) return;
+    requests.push(pathname);
+    if (process.env.DS_TEST_TRACE) console.log(req.method(), pathname, search);
   });
   page.setDefaultTimeout(15000);
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -301,6 +304,7 @@ try {
   await link("Exit setup").click();
   await page.getByText("Setup complete", { exact: true }).waitFor();
   assert.equal(setupReads, 3, "Manual exit should reflect the latest saved layout");
+  const beforePrint = requests.length;
   await link("Open print centre").click();
   const counter = page.getByText(/^Page \d+ of \d+$/);
   for (const [section, start] of [
@@ -312,6 +316,8 @@ try {
     await page.getByText("Page " + start + " of 10", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
   }
+  const currentPath = "/api/sessions/current/" + session.id;
+  assert.equal(requests.slice(beforePrint).filter(path => path === currentPath).length, 1, "Print reads one session detail");
   for (const covers of [false, true]) {
     await button("Open Day 1 pack").click();
     await counter.waitFor();
@@ -365,6 +371,7 @@ try {
   await page.keyboard.press("Escape");
   await button("Review changes").waitFor();
   await button("Night swim").click();
+  const beforeRosters = requests.length;
   await link("Rosters").click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("searchbox", { name: "Search rosters" }).fill("Wong Stone");
@@ -387,6 +394,10 @@ try {
     await page.setViewportSize({ width, height });
     await checkWidth();
   }
+  const rosterReads = requests.slice(beforeRosters);
+  assert.equal(rosterReads.filter(path => path === currentPath).length, 1, "Rosters reads one session detail");
+  assert.equal(rosterReads.filter(path => path.endsWith("/custom-rosters")).length, 1, "Rosters reads custom groups once");
+  assert.equal(requests.includes("/api/teams/current"), false, "Session pages skip unrelated team reads");
   // A session in the instructor role must ask for its own roster. Only
   // read-only matching is allowed even though this account also supervises.
   await page.setViewportSize({ width: 1366, height: 840 });
