@@ -1,5 +1,9 @@
 # Browser workflow timings
 
+[Open the interactive report](workflow-performance.html) to replay the waits,
+follow the highlighted controls in the supervisor screens and download a
+synthetic 20-class CSV for a test workspace. The file works offline.
+
 These measurements compare `464a829` with the application at `e8c59f6` on the
 `optimize` branch. Each entry is the median of five local Chromium trials with
 the production frontend, Go API, disposable PostgreSQL database, local gateway
