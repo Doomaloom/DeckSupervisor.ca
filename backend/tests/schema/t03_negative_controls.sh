@@ -83,6 +83,9 @@ SQL
 
 control "access end made inclusive of one more second" t03_40_coverage_windows.sql \
   "t03_window the end is exclusive" <<'SQL'
+-- Widen both the candidate filters and the final live check.
+select t_nc.weaken('app_private.can_open_class(uuid,uuid,timestamptz)', '< r.access_end', '< r.access_end + interval ''1 second''');
+select t_nc.weaken('app_private.can_open_supervisor(uuid,uuid,timestamptz)', '< r.access_end', '< r.access_end + interval ''1 second''');
 select t_nc.weaken('app_private.coverage_in_force(uuid,uuid,text,timestamptz)', '< r.access_end', '< r.access_end + interval ''1 second''');
 SQL
 
@@ -124,6 +127,8 @@ SQL
 
 control "coverage of one class opens the neighbouring class" t03_40_coverage_windows.sql \
   "t03_window at 08:30:00 Sam opens exactly" <<'SQL'
+-- Include every meeting on the shift in both the candidate list and the live check.
+select t_nc.weaken('app_private.can_open_class(uuid,uuid,timestamptz)', 'join public.meetings m on m.id = cm.meeting_id', 'join public.duties d on d.id = cm.duty_id join public.meetings m on m.shift_id = d.shift_id');
 select t_nc.weaken('app_private.coverage_in_force(uuid,uuid,text,timestamptz)', 'where cm.meeting_id = p_meeting and cm.holds', 'where cm.holds and cm.duty_id in (select d2.id from public.duties d2 join public.meetings m2 on m2.shift_id = d2.shift_id where m2.id = p_meeting)');
 SQL
 
