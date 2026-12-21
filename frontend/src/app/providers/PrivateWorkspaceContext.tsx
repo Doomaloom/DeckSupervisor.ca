@@ -248,6 +248,7 @@ export type PrivateWorkspaceContextValue = {
         next: { accountId: string | null; isGuest: boolean; keyProvider?: KeyProvider },
     ) => Promise<WorkspaceState>;
     refreshPendingEdits: () => Promise<PendingEditsSummary>;
+    prepareSessionRosterKey: (sessionId: string) => Promise<void>;
     prepareRosterKeys?: (sessionId: string, classIds: string[]) => Promise<void>;
     putRoster: (workId: string, value: unknown) => Promise<RecordHandle>;
     updateRecord: (handle: RecordHandle, value: unknown) => Promise<RecordHandle>;
@@ -324,6 +325,7 @@ function createFallbackWorkspaceContext(): PrivateWorkspaceContextValue {
         },
         switchAccount: async () => "unlocked",
         refreshPendingEdits: async () => EMPTY_PENDING_SUMMARY,
+        prepareSessionRosterKey: async () => { throw new WorkspaceError("not-ready"); },
         putRoster: async (workId, value) => {
             const handle: RecordHandle = {
                 id: `mem-${++seq}`,
@@ -677,6 +679,12 @@ export function PrivateWorkspaceProvider({
         return ws.peek<T>(handle);
     }, []);
 
+    const prepareSessionRosterKey = useCallback(async (sessionId: string) => {
+        const ws = workspaceRef.current;
+        if (!ws) throw new WorkspaceError("not-ready");
+        await ws.prepareSessionRosterKey(sessionId);
+    }, []);
+
     const prepareRosterKeys = useCallback(async (sessionId: string, classIds: string[]) => {
         const ws = workspaceRef.current;
         if (!ws) throw new WorkspaceError("not-ready");
@@ -752,6 +760,7 @@ export function PrivateWorkspaceProvider({
             completeSignOut,
             switchAccount,
             refreshPendingEdits,
+            prepareSessionRosterKey,
             prepareRosterKeys,
             putRoster,
             updateRecord,
@@ -775,6 +784,7 @@ export function PrivateWorkspaceProvider({
             pendingEditsSummary,
             prepareSignOut,
             putPendingEdit,
+            prepareSessionRosterKey,
             prepareRosterKeys,
             putRoster,
             refreshPendingEdits,

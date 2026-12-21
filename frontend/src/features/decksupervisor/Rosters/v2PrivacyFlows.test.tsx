@@ -125,6 +125,7 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
 describe("Rosters v2 privacy & FD-39 flows", () => {
     let clock: ControlledClock;
     let idb: FakeIndexedDbBackend;
+    let memKeys: MemoryKeyProvider;
     let storage: ReturnType<typeof installRecordingWebStorage>;
 
     beforeEach(() => {
@@ -158,15 +159,16 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
     });
 
     function makeWrapper() {
-        const memKeys = new MemoryKeyProvider(
+        const provider = new MemoryKeyProvider(
             () => clock.wallNow(),
             (bytes) => webcrypto.getRandomValues(bytes),
         );
+        memKeys = provider;
         return ({ children }: { children: React.ReactNode }) => (
             <PrivateWorkspaceProvider
                 accountId={ACCOUNT_A}
                 isGuest={false}
-                keyProvider={memKeys}
+                keyProvider={provider}
                 autoUnlock={true}
                 env={{
                     clock,
@@ -559,6 +561,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         });
         expect(result.current.view === "fullTime" && result.current.fullTimeUploadError)
             .toMatch(issue === "tie" ? /multiple sessions/i : /booked total/i);
+        expect(memKeys.calls.create).toBe(0);
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
         expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
@@ -587,6 +590,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);
         });
         expect(result.current.view === "fullTime" && result.current.fullTimeUploadError).toMatch(/session changed/i);
+        expect(memKeys.calls.create).toBe(0);
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
         expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
@@ -597,7 +601,6 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
     it("full-time v2 upload parses locally without /api/analyzeCSV and avoids plaintext storage", async () => {
         authState.accountType = "full_time";
         vi.spyOn(window, "confirm").mockReturnValue(true);
-        vi.mocked(workspaceKeysApi.issue).mockResolvedValue({ key_ref: "key", key: "unused", expires_at: new Date(Date.now() + 60000).toISOString() });
         vi.mocked(sessionMatchApi.options).mockResolvedValue({
             centres: [],
             sessions: [{
@@ -630,10 +633,20 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
 
         expect(fetchCsvAnalyze).not.toHaveBeenCalled();
         expect(sessionMatchApi.options).toHaveBeenCalledWith([{ weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14" }]);
-        expect(workspaceKeysApi.issue).toHaveBeenCalledWith({ kind: "roster", session_id: SESSION_ID });
+        expect(memKeys.calls.create).toBe(1);
+        expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).toHaveBeenCalledWith(SESSION_ID, expect.any(Array), false, 1);
         expect(vi.mocked(resultRosterApi.saveBatch).mock.calls[0][2]).toEqual([{ class_id: CLASS_ID, expected_revision: 0, enrolment_ids: ["enr-0"] }]);
         expect(result.current.workspace.localTeamRoster?.classes).toHaveLength(1);
+        // A warm key must never let a later denied import write anything.
+        memKeys.denyAccount(ACCOUNT_A);
+        await act(async () => {
+            if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);
+        });
+        expect(memKeys.calls.create).toBe(2);
+        expect(sessionsApi.csvLessons).toHaveBeenCalledTimes(1);
+        expect(enrolmentsApi.resolveBatch).toHaveBeenCalledTimes(1);
+        expect(resultRosterApi.saveBatch).toHaveBeenCalledTimes(1);
         vi.mocked(window.confirm).mockReturnValue(false);
         await act(async () => {
             if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);

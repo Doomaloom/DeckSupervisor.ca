@@ -74,7 +74,7 @@ import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
 import { importSchedules, matchImportBlocks } from "../../../shared/csv/importSelection";
 import { prepareSessionImport } from "../../../shared/csv/sessionImport";
-import { fetchCsvAnalyze, workspaceKeysApi, rosterEditsV2Api } from "../../../lib/serverApi";
+import { fetchCsvAnalyze, rosterEditsV2Api } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
@@ -608,7 +608,7 @@ export function useRostersLogic() {
                 for (const { prepared, metadata } of imports) {
                     prepared.check();
                     if (prepared.shared && metadata.classes?.length) {
-                        await workspaceKeysApi.issue({ kind: "roster", session_id: prepared.sessionId });
+                        await workspace.prepareSessionRosterKey(prepared.sessionId);
                         prepared.check();
                     }
                 }

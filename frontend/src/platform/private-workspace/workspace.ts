@@ -932,6 +932,15 @@ export class PrivateWorkspace {
         };
     }
 
+    /** Recheck a shared session before a multi-session import writes anything.
+     * Even a warm key needs current authority. The subsequent put reuses it. */
+    async prepareSessionRosterKey(sessionId: string): Promise<void> {
+        this.requireUnlocked();
+        this.requireAccount();
+        assertOpaque(sessionId);
+        await this.requestKey("roster", sessionId, true);
+    }
+
     /** Prime the same per-class keyring used by putRoster. No raw keys leave this layer. */
     async prepareRosterKeys(sessionId: string, classIds: string[]): Promise<void> {
         const generation = this.requireUnlocked();
@@ -984,9 +993,11 @@ export class PrivateWorkspace {
     }
 
     private async ensureKey(purpose: Purpose, workId: string, create: boolean) {
+        return this.keyring!.get(purpose, workId) ?? this.requestKey(purpose, workId, create);
+    }
+
+    private async requestKey(purpose: Purpose, workId: string, create: boolean) {
         const keyring = this.keyring!;
-        const held = keyring.get(purpose, workId);
-        if (held) return held;
         const generation = this.generation;
         if (this.scope?.kind === "guest") return keyring.generateLocal(purpose, workId);
         const accountId = this.requireAccount();

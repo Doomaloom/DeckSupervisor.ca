@@ -1,10 +1,36 @@
 import { expect, it, vi } from "vitest";
 import type { KeyProvider, ReleasedKey } from "./keys";
 import { WorkspaceError } from "./errors";
-import { ACCOUNT_A, FakeBrowser, WORK_1, WORK_2 } from "./testing/harness";
+import { ACCOUNT_A, ACCOUNT_B, FakeBrowser, WORK_1, WORK_2 } from "./testing/harness";
 
 const session = "60000000-0000-4000-8000-000000000001";
 type Batch = NonNullable<KeyProvider["rosterKeys"]>;
+
+it("checks each session import once and reuses the result for a cold or warm save", async () => {
+    const browser = new FakeBrowser();
+    const { workspace } = await browser.openUnlocked();
+    for (const count of [1, 2]) {
+        await workspace.prepareSessionRosterKey(session);
+        expect(browser.provider.calls.create).toBe(count);
+        await workspace.putRoster(session, { sessionId: session });
+        expect(browser.provider.calls.create).toBe(count);
+    }
+    browser.provider.denyAccount(ACCOUNT_A);
+    await expect(workspace.prepareSessionRosterKey(session)).rejects.toMatchObject({ code: "key-denied" });
+});
+
+it("discards a session key arriving after an account switch", async () => {
+    const browser = new FakeBrowser();
+    const { workspace } = await browser.openUnlocked();
+    const material = new Uint8Array(32).fill(7);
+    vi.spyOn(browser.provider, "create").mockImplementationOnce(async () => {
+        await workspace.switchScope({ kind: "account", accountId: ACCOUNT_B });
+        return { keyRef: "late", material, expiresAtWall: browser.clock.wallNow() + 60000 };
+    });
+    await expect(workspace.prepareSessionRosterKey(session)).rejects.toMatchObject({ code: "locked" });
+    expect(material.every(b => b === 0)).toBe(true);
+    expect(await workspace.unlock()).toEqual([]);
+});
 
 function fixture() {
     const browser = new FakeBrowser();
