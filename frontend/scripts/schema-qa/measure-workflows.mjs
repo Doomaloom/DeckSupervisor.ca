@@ -6,6 +6,8 @@ import { api, createSwimmingSession, launchBrowser, seedSwimmingStaff, VITE_URL 
 assert.equal(process.env.SCHEMA_QA_PREVIEW, "1", "Benchmark the production build, not the development server");
 const trials = Number(process.env.SCHEMA_QA_TRIALS || 5);
 assert.ok(Number.isInteger(trials) && trials >= 1 && trials <= 10);
+const scenario = process.env.SCHEMA_QA_SCENARIO || "existing";
+assert.ok(["existing", "create"].includes(scenario));
 const { supervisor } = await seedSwimmingStaff("timing");
 const session = await createSwimmingSession(supervisor, { end_time: "11:00" });
 const base = "/api/sessions/" + session.id;
@@ -64,10 +66,7 @@ async function run(trial) {
     });
     const samples = {};
     let step;
-    const measure = async (name, trigger, selector, text) => {
-        step = name;
-        const offset = requests.length;
-        await trigger();
+    async function timeUntil(selector, text) {
         const ready = await page.waitForFunction(([selector, text]) => {
             for (const el of document.querySelectorAll(selector)) {
                 if (el.textContent.includes(text) && el.getClientRects().length) {
@@ -75,7 +74,15 @@ async function run(trial) {
                 }
             }
         }, [selector, text], { polling: "raf" });
-        const { ms } = await ready.jsonValue();
+        return (await ready.jsonValue()).ms;
+    }
+    const measure = async (name, trigger, selector, text) => {
+        step = name;
+        const offset = requests.length;
+        await trigger();
+        // The draft is editable before registration finishes and Save becomes available.
+        const editable = name === "create" ? await timeUntil("main form fieldset input:enabled", "") : undefined;
+        const ms = await timeUntil(selector, text);
         // Older roster views can show names before checking edits and custom
         // groups. Include the time to finish all initial reads separately.
         let settled = ms;
@@ -88,7 +95,7 @@ async function run(trial) {
             }
             assert.equal(inflight.size, 0);
         }
-        samples[name] = { ms, calls: requests.length - offset, ...(settled !== ms ? { settled } : {}) };
+        samples[name] = { ms, calls: requests.length - offset, editable, ...(settled !== ms ? { settled } : {}) };
         if (process.env.SCHEMA_QA_TRACE) {
             console.log(name, ms, requests.slice(offset));
             const timings = await page.evaluate(() => performance.getEntriesByType("resource")
@@ -106,23 +113,40 @@ async function run(trial) {
         await page.getByPlaceholder("Password", { exact: true }).fill("Synthetic-test-only-42!");
         await measure("login", () => page.getByRole("button", { name: "Sign in", exact: true }).click(), ...home);
         await measure("reloadHome", () => page.reload(), ...home);
-        await measure("inspect", () => page.locator('input[type=file]').first().setInputFiles({
-            name: "timing.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
-        }), "button", "Load existing session");
-        await measure("import", () => page.getByRole("button", { name: /Load existing session/i }).click(), "a", "Open print centre");
-        await measure("returnHome", () => link("Home").click(), ...home);
-        await measure("reopen", () => page.getByRole("button", { name: /Cedar Pool.*Open session/i }).click(), "a", "Open print centre");
-        await measure("print", () => link("Open print centre").click(), '[role="status"]', "pages for the whole team");
-        await measure("rosters", () => link("Rosters").click(), "main", swimmer);
-        await measure("results", () => link("Attendance and Results").click(), '[data-component="results-class-card"]', swimmer);
-        assert.equal(await page.locator('[data-component="results-class-card"]').count(), 20);
-        const card = page.locator('[data-component="results-class-card"]').filter({ hasText: swimmer });
-        const date = card.getByLabel("Lesson date for 3041");
-        await date.selectOption("2040-01-07");
-        const mark = card.getByLabel("Attendance for " + swimmer, { exact: true });
-        const value = await mark.inputValue() === "present" ? "absent" : "present";
-        await measure("attendance", () => mark.selectOption(value), '[data-component="results-class-card"]',
-            value === "present" ? "Present 1" : "Absent 1");
+        const inspect = (file, action) => measure("inspect", () => page.locator('input[type=file]').first().setInputFiles({
+            name: "timing.csv", mimeType: "text/csv", buffer: Buffer.from(file),
+        }), "button", action);
+        if (scenario === "create") {
+            // Use a previously unseen facility and distinct course codes on each trial.
+            const file = csv.replaceAll("Cedar Pool", "Willow " + trial + " Pool")
+                .replace(/^\d+,/gm, code => (parseInt(code, 10) + trial * 100) + ",");
+            await inspect(file, "Create new session");
+            await measure("create", () => page.getByRole("button", { name: /Create new session .*Willow/i }).click(),
+                "main form button", "Save and continue");
+            const fields = page.locator("main form fieldset").getByRole("textbox");
+            assert.equal(await fields.count(), 5);
+            for (const [i, teacher] of roster.entries()) await fields.nth(i).fill(teacher.display_name);
+            await measure("saveNames", () => page.getByRole("button", { name: "Save and continue" }).click(),
+                "main button", "Save Schedule");
+        } else {
+            await inspect(csv, "Load existing session");
+            await measure("import", () => page.getByRole("button", { name: /Load existing session/i }).click(), "a", "Open print centre");
+            await measure("returnHome", () => link("Home").click(), ...home);
+            await measure("reopen", () => page.getByRole("button", { name: /Cedar Pool.*Open session/i }).click(), "a", "Open print centre");
+            await measure("print", () => link("Open print centre").click(), '[role="status"]', "pages for the whole team");
+            await measure("rosters", () => link("Rosters").click(), "main", swimmer);
+            await measure("results", () => link("Attendance and Results").click(), '[data-component="results-class-card"]', swimmer);
+            assert.equal(await page.locator('[data-component="results-class-card"]').count(), 20);
+            const card = page.locator('[data-component="results-class-card"]').filter({ hasText: swimmer });
+            const date = card.getByLabel("Lesson date for 3041");
+            await date.selectOption("2040-01-07");
+            const mark = card.getByLabel("Attendance for " + swimmer, { exact: true });
+            const value = await mark.inputValue() === "present" ? "absent" : "present";
+            await measure("attendance", () => mark.selectOption(value), '[data-component="results-class-card"]',
+                value === "present" ? "Present 1" : "Absent 1");
+            await measure("nextAttendance", () => mark.selectOption(value === "present" ? "absent" : "present"),
+                '[data-component="results-class-card"]', value === "present" ? "Absent 1" : "Present 1");
+        }
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ trial, samples }));
         results.push(samples);
@@ -144,9 +168,10 @@ try {
     };
     const summary = Object.fromEntries(Object.keys(results[0]).map(key => [key, {
         ms: median(results.map(row => row[key].ms)), calls: median(results.map(row => row[key].calls)),
+        ...(results[0][key].editable !== undefined ? { editable: median(results.map(row => row[key].editable)) } : {}),
         ...(results[0][key].settled ? { settled: median(results.map(row => row[key].settled)) } : {}),
     }]));
-    console.log(JSON.stringify({ trials, apiDelayMs: Number(process.env.SCHEMA_QA_API_DELAY_MS || 0), median: summary }));
+    console.log(JSON.stringify({ trials, scenario, apiDelayMs: Number(process.env.SCHEMA_QA_API_DELAY_MS || 0), median: summary }));
 } finally {
     await browser.close();
 }
