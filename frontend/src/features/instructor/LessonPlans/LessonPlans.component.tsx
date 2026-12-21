@@ -7,12 +7,13 @@ import { timeToMinutes } from "../../../shared/schedule/time";
 import { useLessonPlansLogic } from "./LessonPlans.logic";
 
 export default function LessonPlans() {
-    const { title } = useLessonPlansLogic();
+    const { title, loadPlan } = useLessonPlansLogic();
     return (
         <PlanSelection title={title} unframed>
             {(s, c, w) => (
                 <LessonEditor
                     key={`${s.id}:${c.id}:${w}`}
+                    loadPlan={loadPlan}
                     sessionId={s.id}
                     classId={c.id}
                     week={w}

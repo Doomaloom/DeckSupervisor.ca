@@ -10,14 +10,8 @@ import LessonRowLocation from "./LessonRowLocation.component";
 import DurationPicker from "./DurationPicker/DurationPicker.component";
 import WorkoutBuilderModal from "./WorkoutBuilderModal/WorkoutBuilderModal.component";
 import { curriculumLevels, findPlanningSkill, isWorkoutSkill } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
-import { rowActivities, useLessonEditorLogic } from "./LessonEditor.logic";
-export function LessonEditor(props: {
-    sessionId: string;
-    classId: string;
-    week: string;
-    level: string;
-    lessonDuration: number;
-}) {
+import { rowActivities, useLessonEditorLogic, type LessonEditorProps } from "./LessonEditor.logic";
+export function LessonEditor(props: LessonEditorProps) {
     const viewModel = useLessonEditorLogic(props);
     if (viewModel.view === "loading") {
         return <p role="status">Loading saved lesson plan…</p>;

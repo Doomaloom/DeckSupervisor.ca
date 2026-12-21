@@ -4,6 +4,8 @@ import { registerIdentitySweeper } from "../../state/identityCleanup";
 
 type PlanResponse = { plan: LessonPlan | null; revision?: number };
 type Entry = {
+    reader?: symbol;
+    writing?: boolean;
     value?: PlanResponse;
     expiresAt: number;
     pending?: Promise<PlanResponse>;
@@ -42,6 +44,8 @@ export async function readLessonPlan(
     classId: string,
     week: string,
     load: () => Promise<PlanResponse>,
+    reader?: symbol,
+    onMiss?: () => void,
 ): Promise<PlanResponse> {
     if (scope === "guest") return load();
     const key = keyFor(session, classId, week);
@@ -50,10 +54,14 @@ export async function readLessonPlan(
         if (!entry.pending && entry.expiresAt <= Date.now()) entries.delete(entryKey);
     }
     const cached = entries.get(key);
-    if (cached?.value) return structuredClone(cached.value);
-    if (cached?.pending) return structuredClone(await cached.pending);
+    // A batch belongs to one mounted set of assignments. Reopening a session
+    // or refreshing access cannot replay a prefetched plan from an older set.
+    if (cached && (cached.reader === reader || cached.writing)) {
+        if (cached.value) return structuredClone(cached.value);
+        if (cached.pending) return structuredClone(await cached.pending);
+    }
 
-    const entry: Entry = { expiresAt: 0 };
+    const entry: Entry = { expiresAt: 0, reader };
     entries.set(key, entry);
     const pending = Promise.resolve().then(load).then((value) => {
         if (entries.get(key) === entry) {
@@ -66,6 +74,8 @@ export async function readLessonPlan(
         if (!entry.value && entries.get(key) === entry) entries.delete(key);
     });
     entry.pending = pending;
+    // Register the rest of this batch synchronously, before the loader starts.
+    onMiss?.();
     return structuredClone(await pending);
 }
 
@@ -77,7 +87,7 @@ export async function writeLessonPlan(
 ) {
     if (scope === "guest") return save();
     const key = keyFor(session, classId, week);
-    const entry: Entry = { expiresAt: 0 };
+    const entry: Entry = { expiresAt: 0, reader: entries.get(key)?.reader, writing: true };
     // Replacing the entry prevents earlier reads from caching stale data.
     // Readers arriving during a save wait for its server-confirmed result.
     entries.set(key, entry);
@@ -88,6 +98,7 @@ export async function writeLessonPlan(
         }
         return result;
     }).finally(() => {
+        entry.writing = false;
         entry.pending = undefined;
         if (!entry.value && entries.get(key) === entry) entries.delete(key);
     });

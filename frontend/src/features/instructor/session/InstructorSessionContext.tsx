@@ -184,6 +184,7 @@ function useSessionState() {
         requestedSession !== sessionId;
     return {
         sessions,
+        supportsSnapshot,
         accessRevision,
         reloadCoverage,
         sessionId,

@@ -19,13 +19,16 @@ type RowDrag = {
 
 export { rowActivities, rowsForSave };
 
-export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDuration }: {
+export type LessonEditorProps = {
     sessionId: string;
     classId: string;
     week: string;
     level: string;
     lessonDuration: number;
-}) {
+    loadPlan?: typeof fetchLessonPlan;
+};
+
+export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDuration, loadPlan = fetchLessonPlan }: LessonEditorProps) {
     const [workoutRow, setWorkoutRow] = useState<number | null>(null);
     const [libraryRow, setLibraryRow] = useState<number | null>(null);
     const dragHelpId = useId();
@@ -95,7 +98,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
         setSaving(false);
         setLoading(true);
         setError("");
-        fetchLessonPlan(sessionId, classId, week).then((r) => {
+        loadPlan(sessionId, classId, week).then((r) => {
             if (current) {
                 const loadedRows = (r.plan?.rows || []).map(withDefaultWorkout);
                 const loadedLevel = r.plan?.curriculum_level || "";
@@ -130,7 +133,7 @@ export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDu
             }
             if (generation.current === currentGeneration) generation.current++;
         };
-    }, [sessionId, classId, week, retry, assignedLevel]);
+    }, [sessionId, classId, week, retry, assignedLevel, loadPlan]);
     useEffect(() => {
         window.dispatchEvent(
             new CustomEvent("instructor-draft", { detail: dirty }),
