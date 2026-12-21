@@ -180,10 +180,14 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			batchPath := "sessions/" + sessID + "/enrolments"
 			k := sha256Hex("synthetic-key")
 			input := map[string]any{"classes": []map[string]any{{"class_id": classID, "match_keys": []string{h1, k, h1}}}}
+			call(supv, "POST", batchPath, input, 400)
+			input["expected_revision"] = 2
+			call(supv, "POST", batchPath, input, 409)
+			input["expected_revision"] = 3
 			call(pt1, "POST", batchPath, input, 403)
 			call(plain, "POST", batchPath+"/match", input, 403)
-			call(supv, "POST", batchPath, map[string]any{"classes": []map[string]any{{"class_id": classID, "match_keys": []string{"raw value"}}}}, 400)
-			call(supv, "POST", batchPath, map[string]any{"classes": []map[string]any{{"class_id": classID, "name": "unexpected", "match_keys": []string{k}}}}, 400)
+			call(supv, "POST", batchPath, map[string]any{"expected_revision": 3, "classes": []map[string]any{{"class_id": classID, "match_keys": []string{"raw value"}}}}, 400)
+			call(supv, "POST", batchPath, map[string]any{"expected_revision": 3, "classes": []map[string]any{{"class_id": classID, "name": "unexpected", "match_keys": []string{k}}}}, 400)
 			resolved := call(supv, "POST", batchPath, input, 200)
 			var batch struct {
 				Classes []struct {

@@ -540,13 +540,14 @@ func (s *server) resolveRosterBatch(matchOnly bool) http.HandlerFunc {
 			return
 		}
 		var body struct {
-			Classes []authz.RosterKeys `json:"classes"`
+			Classes          []authz.RosterKeys `json:"classes"`
+			ExpectedRevision *int               `json:"expected_revision"`
 		}
 		if !decodeLimit(w, r, &body, false, 7<<20) {
 			return
 		}
 		classes, err := authz.ResolveRosterBatch(r.Context(), c, func() (authz.Caller, error) { return s.api.Clients().Service() },
-			c.User.ID, routeparams.Param(r, "sessionId"), body.Classes, matchOnly, s.api.ConfigSource().Load())
+			c.User.ID, routeparams.Param(r, "sessionId"), body.Classes, matchOnly, body.ExpectedRevision, s.api.ConfigSource().Load())
 		if err != nil {
 			fail(w, authz.Map(err))
 			return

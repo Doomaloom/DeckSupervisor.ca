@@ -163,7 +163,7 @@ export async function registerRostersInWorkspace(params: {
 
     assertCurrent();
     const resolved = await enrolmentsApi.resolveBatch(sessionId,
-        inputs.map(({ cls, keys }) => ({ class_id: cls.id, match_keys: keys })), instructorOnly);
+        inputs.map(({ cls, keys }) => ({ class_id: cls.id, match_keys: keys })), instructorOnly, params.sessionRevision);
     assertCurrent();
     const byClass = new Map(resolved.classes.map(row => [row.class_id, row]));
     if (byClass.size !== inputs.length || resolved.classes.length !== inputs.length) throw new Error("Incomplete registration response.");

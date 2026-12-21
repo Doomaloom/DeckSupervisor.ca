@@ -25,6 +25,7 @@ it.each([1, 20, 80])("uses two roster requests and keeps CSV order for %i classe
         const body = JSON.parse(String(init.body));
         expect(init.body).not.toMatch(/Session Swimmer|555-0100/);
         if (path.endsWith("/enrolments")) {
+            expect(body.expected_revision).toBe(4);
             expect(body.classes).toHaveLength(count);
             const classes = body.classes.map(({ class_id, match_keys }: { class_id: string; match_keys: string[] }) => {
                 expect(match_keys).toHaveLength(8);

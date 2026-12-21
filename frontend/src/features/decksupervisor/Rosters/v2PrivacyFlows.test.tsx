@@ -631,7 +631,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(fetchCsvAnalyze).not.toHaveBeenCalled();
         expect(sessionMatchApi.options).toHaveBeenCalledWith([{ weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14" }]);
         expect(workspaceKeysApi.issue).toHaveBeenCalledWith({ kind: "roster", session_id: SESSION_ID });
-        expect(enrolmentsApi.resolveBatch).toHaveBeenCalledWith(SESSION_ID, expect.any(Array), false);
+        expect(enrolmentsApi.resolveBatch).toHaveBeenCalledWith(SESSION_ID, expect.any(Array), false, 1);
         expect(vi.mocked(resultRosterApi.saveBatch).mock.calls[0][2]).toEqual([{ class_id: CLASS_ID, expected_revision: 0, enrolment_ids: ["enr-0"] }]);
         expect(result.current.workspace.localTeamRoster?.classes).toHaveLength(1);
         vi.mocked(window.confirm).mockReturnValue(false);

@@ -21,8 +21,9 @@ type ResolvedRoster struct {
 // ResolveRosterBatch checks the caller's visible classes before using the
 // service-only alias RPC. The RPC rechecks current authority for each class.
 func ResolveRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Caller, error),
-	actor, session string, classes []RosterKeys, matchOnly bool, cfg config.Config) ([]ResolvedRoster, error) {
-	if !validID(actor) || !validID(session) || len(classes) == 0 || len(classes) > maxPrintBatch {
+	actor, session string, classes []RosterKeys, matchOnly bool, expectedRevision *int, cfg config.Config) ([]ResolvedRoster, error) {
+	if !validID(actor) || !validID(session) || len(classes) == 0 || len(classes) > maxPrintBatch ||
+		(!matchOnly && expectedRevision == nil) || (expectedRevision != nil && *expectedRevision < 1) {
 		return nil, ErrInvalid
 	}
 	seen := map[string]bool{}
@@ -81,6 +82,7 @@ func ResolveRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Ca
 	var result []ResolvedRoster
 	if err := svc.RPC(ctx, "resolve_roster_batch", map[string]any{
 		"p_actor": actor, "p_session": session, "p_classes": aliases, "p_match_only": matchOnly,
+		"p_expected_revision": expectedRevision,
 	}, &result); err != nil {
 		return nil, Map(err)
 	}

@@ -83,10 +83,10 @@ type SessionKeys = { class_id: string; match_keys: string[] };
 type SessionEnrolments = { class_id: string; revision: number | null; enrolment_ids: (string | null)[] };
 
 export const enrolmentsApi = {
-    resolveBatch: (sessionId: string, classes: SessionKeys[], matchOnly: boolean) =>
+    resolveBatch: (sessionId: string, classes: SessionKeys[], matchOnly: boolean, sessionRevision: number) =>
         request<{ classes: SessionEnrolments[] }>(
             `/api/sessions/${encodeURIComponent(sessionId)}/enrolments${matchOnly ? "/match" : ""}`,
-            { method: "POST", body: { classes } },
+            { method: "POST", body: matchOnly ? { classes } : { classes, expected_revision: sessionRevision } },
         ),
     /** Resolve existing identities without registering anyone or replacing a results roster. */
     match: (classId: string, matchKeys: string[]) =>

@@ -1,7 +1,8 @@
 -- Go verifies caller visibility and supplies only class-scoped aliases. Keep
 -- the existing registration and read-only matching policies for every class.
 -- Return IDs in request order. Never return a server alias to the browser.
-create function public.resolve_roster_batch(p_actor uuid, p_session uuid, p_classes jsonb, p_match_only boolean)
+create function public.resolve_roster_batch(p_actor uuid, p_session uuid, p_classes jsonb, p_match_only boolean,
+  p_expected_revision integer)
   returns jsonb language plpgsql security definer set search_path = ''
 as $$
 declare
@@ -21,9 +22,12 @@ begin
     raise exception 'invalid batch' using errcode = '22023';
   end if;
   if not p_match_only then
-    perform 1 from public.sessions s where s.id = p_session and s.archived_at is null for update;
+    select s.revision into revision from public.sessions s where s.id = p_session and s.archived_at is null for update;
     if not found or not app_private.session_responsible(p_actor, p_session) then
       raise exception 'not allowed' using errcode = '42501';
+    end if;
+    if revision is distinct from p_expected_revision then
+      raise exception 'stale session' using errcode = '40001';
     end if;
   end if;
   for item in select * from jsonb_to_recordset(p_classes) as i(class_id uuid, match_keys text[]) loop
@@ -91,6 +95,11 @@ begin
   if session_revision is distinct from p_expected_revision then
     raise exception 'stale session' using errcode = '40001';
   end if;
+  -- Baseline sync treats omitted classes as empty. Require a full snapshot.
+  if (select count(*) from public.classes c where c.session_id = p_session and c.active)
+     <> jsonb_array_length(p_rosters) then
+    raise exception 'incomplete roster' using errcode = '22023';
+  end if;
   for item in select * from jsonb_to_recordset(p_rosters) as r(class_id uuid, expected_revision integer, enrolment_ids uuid[]) loop
     if not exists (select 1 from public.classes c where c.session_id = p_session and c.id = item.class_id and c.active) then
       raise exception 'not allowed' using errcode = '42501';
@@ -112,10 +121,10 @@ begin
 end
 $$;
 
-revoke all on function public.resolve_roster_batch(uuid,uuid,jsonb,boolean),
+revoke all on function public.resolve_roster_batch(uuid,uuid,jsonb,boolean,integer),
   public.save_roster_batch(uuid,integer,jsonb,jsonb,text) from public, anon, authenticated, service_role;
-grant execute on function public.resolve_roster_batch(uuid,uuid,jsonb,boolean) to service_role;
+grant execute on function public.resolve_roster_batch(uuid,uuid,jsonb,boolean,integer) to service_role;
 grant execute on function public.save_roster_batch(uuid,integer,jsonb,jsonb,text) to authenticated;
 insert into app_private.expected_fn_grants(object,grantee,privilege) values
-  ('public.resolve_roster_batch(uuid,uuid,jsonb,boolean)','service_role','EXECUTE'),
+  ('public.resolve_roster_batch(uuid,uuid,jsonb,boolean,integer)','service_role','EXECUTE'),
   ('public.save_roster_batch(uuid,integer,jsonb,jsonb,text)','authenticated','EXECUTE');
