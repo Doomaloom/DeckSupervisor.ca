@@ -490,6 +490,9 @@ $(W 'app_private.invalidate_handoffs_auth()' "    exception when others then
       null;
     end;")
 SQL
+control_conc "the single issue account lock removed" 6 "single issue waits on the batch account lock" <<SQL
+$(W 'public.issue_workspace_key(text,uuid,uuid,timestamptz)' "perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('roster-keys:' || v_me::text, 0));" 'null;')
+SQL
 control_conc "the unique-violation fallback of the first roster issue removed" 6 "first issue from two sessions: the second one did not fail" <<SQL
 $(W 'app_private.key_ws_issue(uuid,text,uuid,uuid,timestamptz,timestamptz,timestamptz,timestamptz)' 'exception when unique_violation then' 'exception when no_data_found then')
 SQL

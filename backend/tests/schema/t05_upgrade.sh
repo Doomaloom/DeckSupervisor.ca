@@ -44,12 +44,15 @@ select t_sched.world();
 select t_sched.reset_clock();
 commit;
 SQL
-snap() { psql_db swimtest_u5_a -At -c "select (select count(*) from public.sessions) || ',' || (select count(*) from public.classes) || ',' || (select count(*) from public.session_instructors) || ',' || (select count(*) from public.duties) || ',' || (select count(*) from public.shifts) || ',' || (select count(*) from public.meetings) || ',' || (select count(*) from public.audit_events) || ',' || (select count(*) from public.staff_roles)  || ',' || (select md5(string_agg(s::text, '' order by s.id)) from public.sessions s)"; }
+# Compare every pre-upgrade field by name. Migration 0932 adds the CSV
+# owner column, which must stay null on sessions created before the upgrade.
+snap() { psql_db swimtest_u5_a -At -c "select (select count(*) from public.sessions) || ',' || (select count(*) from public.classes) || ',' || (select count(*) from public.session_instructors) || ',' || (select count(*) from public.duties) || ',' || (select count(*) from public.shifts) || ',' || (select count(*) from public.meetings) || ',' || (select count(*) from public.audit_events) || ',' || (select count(*) from public.staff_roles)  || ',' || (select md5(string_agg((to_jsonb(s) - 'csv_owner_account_id')::text, '' order by s.id)) from public.sessions s)"; }
 before=$(snap)
 check "the earlier blocks hold rows before the upgrade" "yes" "$([ "$(psql_db swimtest_u5_a -At -c 'select count(*) from public.sessions')" -gt 0 ] && echo yes || echo no)"
 build swimtest_u5_a >"$tmp/a2.log" 2>&1 || { cat "$tmp/a2.log" >&2; exit 1; }
 check "0300 onwards applied on top" "yes" "$(grep -q 'applied 0350' "$tmp/a2.log" && echo yes || echo no)"
 check "every row of the earlier blocks is preserved (counts and a digest of the sessions)" "$before" "$(snap)"
+check "pre-existing sessions have no CSV owner" "0" "$(psql_db swimtest_u5_a -At -c 'select count(*) from public.sessions where csv_owner_account_id is not null')"
 check "the result tables start empty: no old grant, receipt, record, conflict or registry" "0" "$(psql_db swimtest_u5_a -At -c "select (select count(*) from public.result_grants)+(select count(*) from public.result_operations)+(select count(*) from public.result_records)+(select count(*) from public.result_history)+(select count(*) from public.result_conflicts)+(select count(*) from public.result_datasets)+(select count(*) from public.result_courses)+(select count(*) from public.result_enrollments)+(select count(*) from public.result_aliases)")"
 # Verify the exact authorization failure rather than treating any SQL failure as denial.
 psql_db swimtest_u5_a >/dev/null <<'SQL'

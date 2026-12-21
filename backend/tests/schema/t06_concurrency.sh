@@ -314,9 +314,12 @@ fi
 
 if want 6; then
 # ---- 6. first issue of a roster key from two sessions; stamps taken after the lock -------------------------------------------------
-# X issues Jo's first roster key for class A and holds its transaction open; C issues the same key and waits on the unique index.
-# When X commits, C must get X's key (the unique-violation fallback), not an error and not a second key.
-hold "$(as 5) select key_ref from public.issue_workspace_key('roster', t_support.id('S1'), t_support.id('cA'));"
+# Exercise the insert fallback separately from the public per-account lock.
+# X stages Jo's first key directly through the internal insert function.
+# C must wait on the unique index, then get the same key when X commits.
+hold "select o_ref from app_private.clock_now() as stamp,
+  app_private.key_ws_issue(t_support.uid(5), 'roster', t_support.id('S1'), t_support.id('cA'),
+                           stamp, stamp + interval '8 hours', null, stamp);"
 psqlx C -c "begin; $(as 5) select key_ref from public.issue_workspace_key('roster', t_support.id('S1'), t_support.id('cA')); commit;" >"$tmp/c.out" 2>"$tmp/c.err" & pc=$!
 waiting C || true
 release
@@ -324,6 +327,15 @@ wait "$pc" || true
 xref=$(grep -E '^[0-9a-f-]{36}$' "$tmp/x.out" | head -1 || true); cref=$(grep -E '^[0-9a-f-]{36}$' "$tmp/c.out" | head -1 || true)
 check "first issue from two sessions: the second one did not fail" "0" "$(grep -c -E 'ERROR|duplicate' "$tmp/c.err" || true)"
 check "first issue from two sessions: both got the same key and only one row exists" "1 true" "$(q "select count(*) || ' ' || bool_and(id::text = '$xref' and id::text = '$cref') from public.workspace_keys where account_id = t_support.uid(5) and kind = 'roster' and work_id = t_support.id('cA')::text and revoked_at is null")"
+# A batch and a single issue share the account lock before either counts
+# live keys. Waiting on the same work row alone cannot enforce the account cap.
+hold "$(as 5) select key_ref from public.roster_workspace_keys(auth.uid(), array[t_support.id('cA')], t_support.id('S1'));"
+psqlx C -c "begin; $(as 5) select key_ref from public.issue_workspace_key('roster', t_support.id('S1'), t_support.id('cA')); commit;" >"$tmp/c.out" 2>"$tmp/c.err" & pc=$!
+waiting C "$pc" || true
+check "single issue waits on the batch account lock" "1" "$(q "select count(*) from pg_stat_activity where datname = current_database() and application_name = 'C' and wait_event_type = 'Lock' and wait_event = 'advisory'")"
+release
+wait "$pc" || true
+check "single issue returns the original key after the batch" "$xref" "$(grep -E '^[0-9a-f-]{36}$' "$tmp/c.out" | head -1 || true)"
 # a cancel that waited stamps its revocation when it got the lock, not when it began
 send cl1 5 7 cA
 hid=$(q "select t_support.id('h_cl1')")
