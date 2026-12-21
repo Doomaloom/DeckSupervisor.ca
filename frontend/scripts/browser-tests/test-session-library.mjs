@@ -148,9 +148,13 @@ async function fixture(req, res) {
         expires_in: 3600,
       },
     });
-  if (u === "/api/account") return json({ profile, capabilities, invites: [], memberships: [] });
+  const library = { sessions: rows, centres: rows.map((r) => ({ id: r.centre_id, name: r.centre_name })) };
+  if (u === "/api/account") return json({
+    profile, capabilities, invites: [], memberships: [],
+    ...(searchParams.get("include") === "home" ? { home: { ...library, assignments: sessions } } : {}),
+  });
   if (u === "/api/sessions/mine")
-    return json({ sessions: rows, centres: rows.map((r) => ({ id: r.centre_id, name: r.centre_name })) });
+    return json(searchParams.get("include") === "instructor" ? { ...library, assignments: sessions } : library);
   if (u === "/api/instructor/sessions")
     return json(searchParams.get("classesFor") === teaching.id ? { sessions, classes: assigned } : { sessions });
   if (u.startsWith("/api/instructor/sessions/") && u.endsWith("/classes"))
@@ -260,9 +264,12 @@ try {
   const link = (name) => page.getByRole("link", { name, exact: true });
   const checkWidth = async () =>
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+  const startup = performance.now();
   await page.goto(base);
   await page.getByText("Lakeside Pool", { exact: true }).waitFor();
   await page.getByText("Cedar Pool", { exact: true }).waitFor();
+  assert.deepEqual(requests, ["/api/auth/session", "/api/account"], "One account request includes both session lists");
+  if (latency) console.log("Cold navigation to Home (ms)", Math.round(performance.now() - startup));
   assert.equal(await lockControls.count(), 0);
   const theme = page.locator("aside").getByRole("button", { name: "Night swim", exact: true });
   assert.equal(await button("Help with this page").count(), 0);
@@ -295,19 +302,25 @@ try {
   await loadSession.waitFor();
   assert.equal(await page.getByRole("dialog").locator("select").count(), 0);
   const loadStart = performance.now();
+  const beforeLoad = requests.length;
   await loadSession.click();
   await link("Open print centre").waitFor();
   assert.equal(await page.locator("input[type=password]").count(), 0);
   assert.equal(requests.filter(path => path === "/api/account").length, 1, "Share the initial account verification");
   assert.equal(setupReads, 1, "A completed session should need one setup read");
+  assert.equal(requests.slice(beforeLoad).includes("/api/sessions/mine"), false, "CSV opens setup without a session list");
   if (latency) console.log("Load existing CSV to overview (ms)", Math.round(performance.now() - loadStart));
   await link("Home").click();
   setupRecord = null;
   const lakeside = page.getByText("Lakeside Pool", { exact: true });
   await lakeside.waitFor();
+  assert.equal(requests.filter(path => path === "/api/sessions/mine").length, 1, "Refresh both Home feeds in one read");
+  assert.equal(requests.includes("/api/instructor/sessions"), false);
+  const beforeResume = requests.length;
   const resumeStart = performance.now();
   await lakeside.click();
   await page.getByRole("heading", { name: "Build the schematic" }).waitFor();
+  assert.deepEqual(requests.slice(beforeResume), ["/api/sessions/" + session.id + "/setup"]);
   assert.equal(setupReads, 2, "Opening incomplete setup should reuse the initial load");
   if (latency) console.log("Open unfinished session to setup (ms)", Math.round(performance.now() - resumeStart));
   setupRecord = layout;
