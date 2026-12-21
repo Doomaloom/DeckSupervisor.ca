@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {
     CAMPS_PROGRAM_ID, CEDAR_CENTRE_ID, SWIMMING_PROGRAM_ID, VITE_URL,
-    launchBrowser, psql, setupStaffAndRole, signInViaUi, signUp,
+    browserWrite, chooseFixtureSession, launchBrowser, psql, setupStaffAndRole, signInViaUi, signUp,
 } from "./new-schema-qa.mjs";
 
 const summary = {};
@@ -73,15 +73,43 @@ assert.equal((await instructor.client.request("/api/sessions/current/00000000-00
 
 const browser = await launchBrowser();
 let sessionId = "";
+let firstClassId;
+let revision;
+const roster = [
+    "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,Booked",
+    "SW101,Swimmer 1,Saturday,10:00 AM - 10:30 AM,From 2040-01-01 to 2040-03-31,Cedar Pool,Synthetic First,1",
+    "SW102,Swimmer 2,Saturday,10:00 AM - 10:30 AM,From 2040-01-01 to 2040-03-31,Cedar Pool,Synthetic Second,1",
+];
+
+async function loadRoster(page, button, firstClassOnly = false) {
+    const [file] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        page.getByRole("button", { name: button, exact: true }).click(),
+    ]);
+    const csv = firstClassOnly ? roster.slice(0, 2) : roster;
+    await file.setFiles({ name: "synthetic.csv", mimeType: "text/csv", buffer: Buffer.from(csv.join("\n")) });
+}
+
+function countSessionLists(page) {
+    let reads = 0;
+    // Vite development runs React StrictMode, which aborts the first
+    // effect on mount. Count completed reads in the actual editor.
+    page.on("requestfinished", req => {
+        if (new URL(req.url()).pathname === "/api/sessions/mine") reads++;
+    });
+    return () => reads;
+}
+
 try {
     // 2. Plain Instructor lands on `/` -> sees empty state and no supervisor create controls.
     {
         const { context, page, assertClean } = await signInViaUi(browser, instructor.email);
-        await page.getByRole("heading", { name: "Instructor Dashboard", exact: true }).waitFor();
-        await page.getByText("No shifts assigned yet.", { exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
+        await page.getByText(/No active sessions yet\./).waitFor();
+        await page.getByRole("link", { name: "Activity Library", exact: true }).waitFor();
         assert.equal(await page.getByRole("link", { name: "New Session" }).count(), 0);
-        assert.equal(await page.getByRole("link", { name: "Manage Sessions" }).count(), 0);
-        assert.equal(await page.getByRole("link", { name: "Switch to Instructor workspace" }).count(), 0);
+        assert.equal(await page.getByRole("link", { name: /^Manage Sessions?$/ }).count(), 0);
+        assert.equal(await page.getByRole("navigation", { name: "Supervisor navigation" }).count(), 0);
         assertClean();
         await context.close();
     }
@@ -90,10 +118,13 @@ try {
     // 3. Supervisor creates session WITHOUT a Team, adds instructors + classes, links Jordan directly via exact email.
     {
         const { context, page, assertClean } = await signInViaUi(browser, supervisor.email);
-        await page.getByRole("heading", { name: "Swimming Dashboard", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
+        await page.getByText(/No active sessions yet\./).waitFor();
+        const lists = countSessionLists(page);
         await page.getByRole("link", { name: "New Session", exact: true }).click();
         await page.waitForURL(/\/manage-sessions\?new=1/);
         await page.getByRole("heading", { name: "Create New Session", exact: true }).waitFor();
+        assert.equal(lists(), 1, "the create form needs one session list for centre choices");
 
         const createForm = page.locator("form").filter({ hasText: "Create New Session" });
         await createForm.getByLabel("Centre").selectOption(CEDAR_CENTRE_ID);
@@ -115,20 +146,33 @@ try {
         sessionId = createdBody.session.id;
         assert.equal(createdBody.session.team_id, null);
 
+        // A manual session starts with no private roster. Load SW101 on this
+        // device, then use the editor to configure both instructors and classes.
+        await page.getByRole("heading", { name: "Load this session’s roster" }).waitFor();
+        const schedule = await browserWrite(page, "PUT", `/api/sessions/${sessionId}/csv-schedule`,
+            () => loadRoster(page, "Upload CSV", true));
+        assert.deepEqual(schedule.classes.map(cls => cls.code), ["SW101"]);
+        firstClassId = schedule.classes[0].id;
+        revision = schedule.revision;
+        assert.ok(revision > createdBody.session.revision);
         await page.getByRole("heading", { name: "Edit Session Details", exact: true }).waitFor();
+        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
 
-        // Add 2 instructors: Jordan and Other.
+        // Replace the unnamed slot with two instructors, Jordan and Other.
         const instForm = page.locator("form").filter({ hasText: "Schedule Instructors" });
+        await instForm.getByRole("button", { name: "Remove instructor" }).click();
         await instForm.getByRole("button", { name: "Add instructor" }).click();
         await instForm.getByRole("button", { name: "Add instructor" }).click();
         await instForm.getByLabel("Instructor 1 name").fill("Jordan");
         await instForm.getByLabel("Instructor 2 name").fill("Other");
         await instForm.getByRole("button", { name: "Save instructors" }).click();
         await page.getByText("Instructors saved.", { exact: true }).waitFor();
-        await page.getByText("Revision 2", { exact: true }).waitFor();
+        revision++;
+        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
 
         // Add 2 classes: SW101 -> Jordan, SW102 -> Other.
         const classesForm = page.locator("form").filter({ hasText: "Classes" });
+        await classesForm.getByRole("button", { name: "Remove class" }).click();
         await classesForm.getByRole("button", { name: "Add class" }).click();
         await classesForm.getByRole("button", { name: "Add class" }).click();
         await classesForm.getByLabel("Class 1 code").fill("SW101");
@@ -143,7 +187,8 @@ try {
         await classesForm.getByLabel("Class 2 end").fill("10:30");
         await classesForm.getByRole("button", { name: "Save classes" }).click();
         await page.getByText("Classes saved.", { exact: true }).waitFor();
-        await page.getByText("Revision 3", { exact: true }).waitFor();
+        revision++;
+        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
 
         // Direct link Jordan to plain instructor by exact email lookup (NO Team, NO staff record).
         const linkSection = page.getByLabel("Direct Instructor Account Links");
@@ -154,20 +199,20 @@ try {
         await page.getByText("Instructor linked.", { exact: true }).waitFor();
         await jordanBox.getByText("Direct link active", { exact: true }).waitFor();
 
-        // Check Dashboard Responsible badge + X3 Workspace switching (/ <-> /instructor).
-        await page.getByRole("link", { name: "Back to Dashboard", exact: true }).click();
+        // The shared Home now links to teaching tools without a workspace switcher.
+        await page.getByRole("link", { name: "Switch session on Home", exact: true }).click();
         await page.waitForURL(`${VITE_URL}/`);
         await page.getByText("Responsible", { exact: true }).waitFor();
-        await page.getByRole("link", { name: "Switch to Instructor workspace", exact: true }).click();
-        await page.waitForURL(`${VITE_URL}/instructor`);
-        await page.getByText("Instructor View", { exact: true }).waitFor();
-        await page.getByRole("link", { name: "Supervisor View", exact: true }).click();
+        await page.getByRole("link", { name: "Activity Library", exact: true }).click();
+        await page.waitForURL(`${VITE_URL}/instructor/activity-library`);
+        await page.getByRole("heading", { name: "Activity Library", exact: true }).waitFor();
+        await page.getByRole("link", { name: "Home", exact: true }).click();
         await page.waitForURL(`${VITE_URL}/`);
-        await page.getByRole("heading", { name: "Swimming Dashboard", exact: true }).waitFor();
+        await page.getByRole("button", { name: /Winter 2040.*Supervisor.*Cedar Pool.*Responsible/ }).waitFor();
 
         assertClean();
         await context.close();
-        summary.supervisorCreateLinkAndSwitch = { sessionWithoutTeam: true, linkedJordan: true, workspaceSwitched: true };
+        summary.supervisorCreateLinkAndSwitch = { sessionWithoutTeam: true, linkedJordan: true, teachingToolsAndHome: true };
     }
 
     // 4. Plain Instructor sees SW101 (not SW102), declines a Team invite and keeps access.
@@ -180,9 +225,13 @@ try {
 
     {
         const { context, page, assertClean } = await signInViaUi(browser, instructor.email);
-        await page.getByRole("heading", { name: "Instructor Dashboard", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Home", exact: true }).waitFor();
         await page.getByText(/Saturday.*Winter 2040/).first().waitFor();
-        await page.goto(`${VITE_URL}/instructor/my-classes?session=${sessionId}`);
+        await chooseFixtureSession(page, { id: sessionId, season: "Winter" }, "Instructor");
+        const matched = await browserWrite(page, "POST", `/api/sessions/${sessionId}/enrolments/match`,
+            () => loadRoster(page, "Upload CSV"));
+        assert.deepEqual(matched.classes.map(cls => cls.class_id), [firstClassId], "only the linked class can be matched");
+        assert.ok(matched.classes[0].enrolment_ids[0], "the instructor must match the registered swimmer");
         await page.getByText("SW101", { exact: true }).waitFor();
         assert.equal(await page.getByText("SW102", { exact: true }).count(), 0);
 
@@ -194,6 +243,7 @@ try {
 
         await page.goto(`${VITE_URL}/instructor/my-classes?session=${sessionId}`);
         await page.getByText("SW101", { exact: true }).waitFor();
+        assert.equal(await page.getByText("SW102", { exact: true }).count(), 0);
 
         assertClean();
         await context.close();
@@ -227,8 +277,21 @@ try {
     assert.equal(dbCampsVisible, "0");
 
     {
+        const { context, page, assertClean } = await signInViaUi(browser, campsProg.email);
+        await page.getByText(/No active sessions yet\./).waitFor();
+        assert.equal(await page.getByRole("button", { name: /Cedar Pool/ }).count(), 0);
+        assertClean();
+        await context.close();
+    }
+    {
         const { context, page, assertClean } = await signInViaUi(browser, swimProg.email);
         await page.getByText("Oversight", { exact: true }).waitFor();
+        const lists = countSessionLists(page);
+        await chooseFixtureSession(page, progCurrent.json.session, "Oversight");
+        await page.getByRole("heading", { name: "Edit Session Details", exact: true }).waitFor();
+        assert.equal(lists(), 1, "oversight navigation and the editor should share one session list");
+        assert.equal(await page.getByRole("link", { name: "Rosters", exact: true }).count(), 0);
+        assert.equal(await page.getByRole("button", { name: "Upload CSV", exact: true }).count(), 0);
         assertClean();
         await context.close();
     }
@@ -237,29 +300,39 @@ try {
     // 5. Supervisor UI edits session, triggers 409 stale revision, unlinks Jordan, and archives session.
     {
         const { context, page, assertClean, expectNext409 } = await signInViaUi(browser, supervisor.email);
-        await page.goto(`${VITE_URL}/manage-sessions?session=${sessionId}`);
+        await page.getByRole("button", { name: /Winter 2040.*Supervisor.*Cedar Pool.*Responsible/ }).click();
+        const registration = await browserWrite(page, "POST", `/api/sessions/${sessionId}/enrolments`,
+            () => loadRoster(page, "Upload session CSV"));
+        assert.equal(registration.classes.length, 2);
+        await page.getByRole("link", { name: "Go to Rosters", exact: true }).click();
+        await page.getByRole("link", { name: "Manage Session", exact: true }).click();
         await page.getByRole("heading", { name: "Edit Session Details", exact: true }).waitFor();
+        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
 
         const editForm = page.locator("form").filter({ hasText: "Edit Session Details" });
         await editForm.getByLabel("Season").selectOption("Spring");
         await editForm.getByRole("button", { name: "Save session", exact: true }).click();
         await page.getByText("Session saved.", { exact: true }).waitFor();
-        await page.getByText("Revision 4", { exact: true }).waitFor();
+        revision++;
+        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
 
-        // Bump revision behind the scenes via programmer API so the UI's revision (4) is stale.
+        // Bump revision behind the scenes via programmer API so the editor is stale.
         const bumpRes = await swimProg.client.request(`/api/sessions/${sessionId}`, {
             method: "PATCH",
-            body: { season: "Summer", expected_revision: 4 },
+            body: { season: "Summer", expected_revision: revision },
         });
         assert.equal(bumpRes.status, 200, bumpRes.raw);
-        assert.equal(bumpRes.json.session.revision, 5);
+        revision++;
+        assert.equal(bumpRes.json.session.revision, revision);
 
         expectNext409();
         await editForm.getByLabel("Season").selectOption("Fall");
-        await editForm.getByRole("button", { name: "Save session", exact: true }).click();
+        await browserWrite(page, "PATCH", `/api/sessions/${sessionId}`,
+            () => editForm.getByRole("button", { name: "Save session", exact: true }).click(), 409);
         await page.getByText(/Session was updated elsewhere\. Reload to get the latest revision\./).waitFor();
         await page.getByRole("button", { name: "Reload session", exact: true }).click();
-        await page.getByText("Revision 5", { exact: true }).waitFor();
+        await page.getByText(`Revision ${revision}`, { exact: true }).waitFor();
+        assert.equal(await editForm.getByLabel("Season").inputValue(), "Summer");
 
         // Unlink Jordan directly and verify DB, API, and Instructor UI immediately lose access.
         const linkSection = page.getByLabel("Direct Instructor Account Links");
@@ -280,18 +353,23 @@ try {
         assert.equal(dbInstClassesAfterUnlink, "0");
 
         // Archive session and confirm it leaves active list and Dashboard.
-        await page.getByRole("button", { name: "Archive session", exact: true }).click();
-        await page.getByRole("heading", { name: "Create New Session", exact: true }).waitFor();
+        await browserWrite(page, "DELETE", `/api/sessions/${sessionId}`,
+            () => page.getByRole("button", { name: "Archive session", exact: true }).click(), 204);
+        await page.getByRole("heading", { name: "Edit Session Details", exact: true }).waitFor({ state: "hidden" });
         assert.equal(await page.getByLabel("Selected session").count(), 0);
         await page.goto(`${VITE_URL}/`);
         await page.getByText(/No active sessions yet\./).waitFor();
+        await page.getByRole("link", { name: "View past sessions" }).click();
+        await page.getByRole("button", { name: /Summer 2040.*Supervisor.*Cedar Pool.*Archived/ }).waitFor();
 
         // Confirm no personal markers in storage.
         const storageDump = await page.evaluate(() => ({
             ls: Object.entries(localStorage),
             ss: Object.entries(sessionStorage),
         }));
-        assert.equal(JSON.stringify(storageDump).includes("@example.test"), false);
+        for (const marker of ["@example.test", "Synthetic First", "Synthetic Second"]) {
+            assert.equal(JSON.stringify(storageDump).includes(marker), false);
+        }
 
         assertClean();
         await context.close();
