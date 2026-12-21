@@ -1,22 +1,19 @@
-import {SupervisorResults} from "../features/results/Results.component";
+import {
+    ActivityLibrary, deferred, DeviceExportPage, InstructorPlaceholder, LessonPlans,
+    PrintPlans, SessionPlanningPage, StaffNotesPage, SupervisorResults,
+} from "./pages/deferred";
 import ForgotPasswordPage from "../shared/pages/ForgotPassword/ForgotPassword.component";
 import ResetPasswordPage from "../shared/pages/ResetPassword/ResetPassword.component";
-import PrintPlans from "../features/instructor/PrintPlans/PrintPlans.component";
-import ActivityLibrary from "../features/instructor/ActivityLibrary/ActivityLibrary.component";
-import LessonPlans from "../features/instructor/LessonPlans/LessonPlans.component";
 import InstructorHome from "../features/instructor/InstructorHome/InstructorHome.component";
 import MyClasses from "../features/instructor/MyClasses/MyClasses.component";
-import InstructorPlaceholder from "../features/instructor/Attendance/Attendance.component";
 import { Route, Routes } from "react-router-dom";
 import { SessionPage, SessionPrint } from "../features/decksupervisor/Setup/SessionSetup";
 import DashboardPage from "../features/decksupervisor/Dashboard/Dashboard.component";
 import ManageSessionsPage from "../features/decksupervisor/ManageSessions/ManageSessions.component";
-import DeviceExportPage from "../features/decksupervisor/DeviceExport/DeviceExport.component";
 import PrintPage from "../features/decksupervisor/Print/Print.component";
 import RostersPage from "../features/decksupervisor/Rosters/Rosters.component";
 import SchematicPage from "../features/decksupervisor/Schematic/Schematic.component";
 import ReportCardsPage from "../features/decksupervisor/ReportCards/ReportCards.component";
-import StaffNotesPage from "../features/decksupervisor/StaffNotes/StaffNotes.component";
 import FullTimerToolsPage from "../features/decksupervisor/FullTimerTools/FullTimerTools.component";
 import RequestsPage from "../features/decksupervisor/Requests/Requests.component";
 import NotFoundPage from "../shared/pages/NotFound/NotFound.component";
@@ -25,7 +22,6 @@ import AccountPage from "../shared/pages/Account/Account.component";
 import Staff from "../features/decksupervisor/Staff/Staff";
 import { canManageStaff, managesSwimming } from "../state/api/accounts/accountCapabilities";
 import TeamPage from "../features/decksupervisor/Team/Team.component";
-import SessionPlanningPage from "../features/decksupervisor/SessionPlanning/SessionPlanning.component";
 import CoveragePage from "../features/coverage/CoveragePage";
 import { useAuth } from "./providers/AuthContext";
 
@@ -84,14 +80,14 @@ function AppRoutes() {
             <Route path="/instructor/my-classes" element={<MyClasses />} />
             <Route
                 path="/instructor/activity-library"
-                element={<ActivityLibrary />}
+                element={deferred(<ActivityLibrary />)}
             />
-            <Route path="/instructor/lesson-plans" element={<LessonPlans />} />
+            <Route path="/instructor/lesson-plans" element={deferred(<LessonPlans />)} />
             <Route
                 path="/instructor/attendance"
-                element={<InstructorPlaceholder title="Attendance" />}
+                element={deferred(<InstructorPlaceholder title="Attendance" />)}
             />
-            <Route path="/instructor/print" element={<PrintPlans />} />
+            <Route path="/instructor/print" element={deferred(<PrintPlans />)} />
             <Route path="/sign-in" element={<SignInPage />} />
             <Route path="/account" element={<AccountPage />} />
             <Route path="/staff" element={<StaffRoute />} />
@@ -101,14 +97,14 @@ function AppRoutes() {
             <Route path="/session" element={<SessionPage guided={false} />} />
             <Route path="/setup" element={<SessionPage guided />} />
             <Route path="/manage-sessions" element={<ManageSessionsPage />} />
-            <Route path="/device-exports" element={<DeviceExportPage />} />
-            <Route path="/results" element={<SupervisorResults />} />
+            <Route path="/device-exports" element={deferred(<DeviceExportPage />)} />
+            <Route path="/results" element={deferred(<SupervisorResults />)} />
             <Route path="/print" element={<PrintRoute />} />
             <Route path="/rosters" element={<RostersPage />} />
             <Route path="/schematic" element={<SchematicPage />} />
             <Route path="/report-cards" element={<ReportCardsPage />} />
-            <Route path="/staff-notes" element={<StaffNotesPage />} />
-            <Route path="/session-planning" element={<SessionPlanningPage />} />
+            <Route path="/staff-notes" element={deferred(<StaffNotesPage />)} />
+            <Route path="/session-planning" element={deferred(<SessionPlanningPage />)} />
             <Route
                 path="/requests"
                 element={

@@ -150,10 +150,10 @@ describe("route access gates", () => {
     const open = Object.keys(inventory).filter((p) => !fullTimeOnly.includes(p) && !staffOnly.includes(p));
 
     describe.each(Object.keys(kinds))("caller kind %s", (kind) => {
-        it.each(open)("%s renders its page without any gate", (path) => {
+        it.each(open)("%s renders its page without any gate", async (path) => {
             auth.value = kinds[kind];
             setup(path);
-            expect(screen.getByText(inventory[path])).toBeVisible();
+            expect(await screen.findByText(inventory[path])).toBeVisible();
             expect(screen.queryByText("Full-time access only")).toBeNull();
         });
     });

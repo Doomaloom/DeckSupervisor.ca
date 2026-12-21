@@ -160,7 +160,7 @@ describe("deep links and reload", () => {
     it("opens a nested instructor deep link inside the instructor shell", async () => {
         await mount("/instructor/lesson-plans");
         const workspace = await screen.findByTestId("instructor-workspace");
-        expect(within(workspace).getByText("LessonPlans")).toBeVisible();
+        expect(await within(workspace).findByText("LessonPlans")).toBeVisible();
     });
 
     it("an unknown deep link renders not-found and leaves the URL untouched (no redirect)", async () => {

@@ -173,7 +173,7 @@ describe("shell placement", () => {
         await mountAt(path);
         const csv = screen.getByTestId("csv-provider");
         const layout = within(csv).getByTestId("layout");
-        expect(within(layout).getByText(text)).toBeVisible();
+        expect(await within(layout).findByText(text)).toBeVisible();
         expect(screen.queryByTestId("instructor-workspace")).toBeNull();
     });
 
@@ -194,7 +194,7 @@ describe("shell placement", () => {
         await mountAt(path);
         const csv = screen.getByTestId("csv-provider");
         const workspace = await within(csv).findByTestId("instructor-workspace");
-        expect(within(workspace).getByText(text)).toBeVisible();
+        expect(await within(workspace).findByText(text)).toBeVisible();
         expect(screen.queryByTestId("layout")).toBeNull();
     });
 
