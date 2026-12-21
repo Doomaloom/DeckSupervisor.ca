@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -131,6 +132,23 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			if !strings.Contains(editsBody, "Swimmer 2") || !strings.Contains(editsBody, "Swimmer 3") {
 				t.Fatalf("expected edits in GET /api/roster-edits, got %s", editsBody)
 			}
+			current := "sessions/current/" + sessID
+			for _, include := range []string{"rosters", "print"} {
+				path := current + "?include=" + include
+				call(plain, "GET", path, nil, 404)
+				response := pt1.do("GET", "/api/"+path, nil)
+				if response.Status != 200 || !strings.Contains(response.Header.Get("Cache-Control"), "no-store") ||
+					strings.Contains(response.Body, "account_id") || strings.Contains(response.Body, "supervisor_designation_id") {
+					t.Fatalf("linked %s page was not private: %d %s", include, response.Status, response.Body)
+				}
+				page := decodeJSON(t, response.Body)
+				if _, present := page["print"]; present || !reflect.DeepEqual(page["edits"], decodeJSON(t, editsBody)) {
+					t.Fatalf("linked %s page edits or setup: %v", include, page)
+				}
+				if include == "rosters" && !reflect.DeepEqual(page["groups"], []any{}) {
+					t.Fatalf("linked groups = %v", page["groups"])
+				}
+			}
 			call(pt1, "DELETE", "roster-edits/class", map[string]any{"class_id": classID}, 403)
 			call(supv, "DELETE", "roster-edits/class", map[string]any{"class_id": classID}, 204)
 			call(supv, "POST", "roster-edits/class", map[string]any{"class_id": classID}, 404) // retired POST
@@ -145,6 +163,12 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 				"id": groupID, "session_id": sessID, "label": "Stale",
 				"class_ids": []string{classID}, "enrolment_ids": []string{enrBeta}, "expected_revision": 99,
 			}, 409)
+			wantRoster := decodeJSON(t, call(supv, "GET", current, nil, 200))
+			wantRoster["edits"] = decodeJSON(t, call(supv, "GET", "roster-edits?sessionId="+sessID, nil, 200))
+			wantRoster["groups"] = decodeJSON(t, call(supv, "GET", "sessions/"+sessID+"/custom-rosters", nil, 200))["groups"]
+			if got := decodeJSON(t, call(supv, "GET", current+"?include=rosters", nil, 200)); !reflect.DeepEqual(got, wantRoster) {
+				t.Fatalf("roster page = %v, standalone reads = %v", got, wantRoster)
+			}
 			call(supv, "DELETE", "custom-rosters/resolve", nil, 404)
 			call(supv, "POST", "custom-rosters/resolve", nil, 404)
 			call(supv, "DELETE", "custom-rosters/"+groupID+"?expected_revision=1", nil, 204)
@@ -171,6 +195,20 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			_ = json.Unmarshal([]byte(updBody), &upds)
 			if len(upds.Updates) != 1 || upds.Updates[0].ClassID != classID {
 				t.Fatalf("expected 1 print update, got %s", updBody)
+			}
+			call(supv, "PUT", "schematics/"+sessID, map[string]any{
+				"expected_revision": 0, "data": map[string]any{"version": 1, "cover": true},
+			}, 200)
+			call(supv, "PATCH", "sessions/"+sessID+"/setup", map[string]any{"dayOneStatus": "printed"}, 200)
+			wantPrint := decodeJSON(t, call(supv, "GET", current, nil, 200))
+			wantPrint["edits"] = decodeJSON(t, call(supv, "GET", "roster-edits?sessionId="+sessID, nil, 200))
+			wantPrint["print"] = map[string]any{
+				"progress":        decodeJSON(t, call(supv, "GET", "sessions/"+sessID+"/setup", nil, 200)),
+				"record":          decodeJSON(t, call(supv, "GET", "schematics/"+sessID, nil, 200)),
+				"pending_updates": float64(len(upds.Updates)),
+			}
+			if got := decodeJSON(t, call(supv, "GET", current+"?include=print", nil, 200)); !reflect.DeepEqual(got, wantPrint) {
+				t.Fatalf("print page = %v, standalone reads = %v", got, wantPrint)
 			}
 			call(supv, "POST", "sessions/"+sessID+"/print-updates/resolve", map[string]any{
 				"updates": []map[string]any{{"class_id": classID, "revision": upds.Updates[0].Revision}},

@@ -67,11 +67,12 @@ func (s *server) sessionsMine(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) currentSession(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
 	}
-	res, err := authz.CurrentSession(r.Context(), c, c.User.ID, routeparams.Param(r, "id"))
+	res, err := authz.LoadSessionPage(r.Context(), c, c.User.ID, routeparams.Param(r, "id"), r.URL.Query().Get("include"))
 	if err != nil {
 		fail(w, authz.Map(err))
 		return

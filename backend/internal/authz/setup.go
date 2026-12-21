@@ -11,6 +11,10 @@ type SetupProgress struct {
 	DayOneStatus     string  `json:"dayOneStatus"`
 }
 
+func validDayOneStatus(status string) bool {
+	return status == "pending" || status == "printed" || status == "skipped"
+}
+
 // SessionSetup reads when patch is nil. Explicit nulls clear nullable fields.
 func SessionSetup(ctx context.Context, caller Caller, sessionID string, patch map[string]json.RawMessage) (*SetupProgress, error) {
 	if !validID(sessionID) || (patch != nil && len(patch) == 0) {
@@ -34,7 +38,7 @@ func SessionSetup(ctx context.Context, caller Caller, sessionID string, patch ma
 				return nil, ErrInvalid
 			}
 		case "dayOneStatus":
-			if json.Unmarshal(value, &label) != nil || (label != "pending" && label != "printed" && label != "skipped") {
+			if json.Unmarshal(value, &label) != nil || !validDayOneStatus(label) {
 				return nil, ErrInvalid
 			}
 		default:
@@ -52,6 +56,10 @@ type SetupSnapshot struct {
 	Detail   *SessionDetail `json:"detail"`
 	Progress *SetupProgress `json:"progress"`
 	Record   *Schematic     `json:"record"`
+}
+
+func (detail *SessionDetail) canReadSetup() bool {
+	return detail.Session.ArchivedAt == nil && (detail.Access.Mode == "responsible" || detail.Access.Mode == "oversight")
 }
 
 // LoadSessionSetup reuses CurrentSession's access and field masking rules.
@@ -76,7 +84,7 @@ func LoadSessionSetup(ctx context.Context, c Caller, account, sessionID string) 
 		return nil, err
 	}
 	result := &SetupSnapshot{Detail: detail}
-	if detail.Session.ArchivedAt == nil && (detail.Access.Mode == "responsible" || detail.Access.Mode == "oversight") {
+	if detail.canReadSetup() {
 		if data.Progress == nil || (data.Record != nil && data.Record.SessionID != sessionID) {
 			return nil, ErrUpstream
 		}
