@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCurrentSession } from '../../../app/hooks/useCurrentSession';
 import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
-import { schematicsV2Api, type SchematicAssignmentV2 } from '../../../lib/serverApi';
+import { schematicsV2Api, type SchematicAssignmentV2, type ReportCardSnapshot as Snapshot } from '../../../lib/serverApi';
 import { resultRequest } from '../../../lib/api/results/results';
 import { loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
 import { TermReportCardTotals } from './TermReportCardTotals';
 
-type Count = { sessionInstructorId: string; count: number };
-type Snapshot = { revision: number; counts: Count[] };
+type Count = Snapshot['counts'][number];
 
 /** Only booked students with an unambiguous saved assignment can contribute to a replacement. */
 export function deriveCounts(students: { class_id?: string; waitlist: boolean }[], assignments: SchematicAssignmentV2[]): Count[] {
@@ -32,7 +31,7 @@ export function deriveCounts(students: { class_id?: string; waitlist: boolean }[
 
 export function SessionReportCardCounts() {
     const [reload, setReload] = useState(0);
-    const { session, detail, loading } = useCurrentSession({ reload });
+    const { session, detail, loading } = useCurrentSession({ reload, include: 'report-cards' });
     const workspace = usePrivateWorkspace();
     const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
     const [names, setNames] = useState<Record<string, string>>({});
@@ -42,25 +41,33 @@ export function SessionReportCardCounts() {
     const [preview, setPreview] = useState<Count[] | null>(null);
     const [confirmEmpty, setConfirmEmpty] = useState(false);
     const [sourceRevision, setSourceRevision] = useState<{ schematic: number; roster: number } | null>(null);
+    const usedSnapshots = useRef(new WeakSet<Snapshot>());
+    const generation = useRef(0);
     const id = session?.id ?? '';
     const path = `/api/sessions/${encodeURIComponent(id)}/report-card-counts`;
 
     useEffect(() => {
-        let active = true;
+        const current = generation.current;
         setSnapshot(null);
         setPreview(null);
         setSourceRevision(null);
         setConfirmEmpty(false);
         setError('');
         if (!id || !detail) return;
+        // Unlocking the workspace must not restore counts from before a save.
+        const opening = detail.report_cards && !usedSnapshots.current.has(detail.report_cards.snapshot)
+            ? detail.report_cards : undefined;
         setBusy(true);
         void (async () => {
             try {
                 const [saved, schematic, roster] = await Promise.all([
-                    resultRequest<Snapshot>(path), schematicsV2Api.get(id),
+                    opening ? opening.snapshot : resultRequest<Snapshot>(path),
+                    opening ? opening.record : schematicsV2Api.get(id),
                     loadRostersFromWorkspace({ sessionId: id, workspace, requireSessionRecord: true }),
                 ]);
-                if (!active) return;
+                if (current !== generation.current) return;
+                if (opening) usedSnapshots.current.add(opening.snapshot);
+                if (!schematic) throw new Error('Save a Schematic for this session before calculating counts.');
                 setNames(Object.fromEntries(detail.instructors.map(i => [i.id, i.display_name])));
                 setSnapshot(saved);
                 if (!roster) {
@@ -80,36 +87,41 @@ export function SessionReportCardCounts() {
                 if (detail.classes.some(c => c.active !== false && !represented.has(c.id))) {
                     throw new Error('The roster does not account for every active class. Import a complete roster before updating counts.');
                 }
-                if (active) { setPreview(counts); setSourceRevision({ schematic: schematic.revision, roster: roster.updatedAt }); }
+                setPreview(counts);
+                setSourceRevision({ schematic: schematic.revision, roster: roster.updatedAt });
             } catch (e) {
-                if (active) setError(e instanceof Error ? e.message : 'Could not update report card counts.');
+                if (current === generation.current) setError(e instanceof Error ? e.message : 'Could not update report card counts.');
             } finally {
-                if (active) setBusy(false);
+                if (current === generation.current) setBusy(false);
             }
         })();
-        return () => { active = false; };
+        return () => { generation.current++; };
     }, [id, path, detail, workspace.isLocked]);
 
     async function save() {
         if (!snapshot || !preview || !sourceRevision || (preview.length === 0 && !confirmEmpty)) return;
+        const current = generation.current;
         setBusy(true);
         setError('');
         try {
             const [currentSchematic, currentRoster] = await Promise.all([
                 schematicsV2Api.get(id), loadRostersFromWorkspace({ sessionId: id, workspace, requireSessionRecord: true }),
             ]);
+            if (current !== generation.current) return;
             if (!currentRoster || currentSchematic.revision !== sourceRevision.schematic || currentRoster.updatedAt !== sourceRevision.roster) {
                 throw new Error('Roster or Schematic changed. Reload and review the preview.');
             }
             const updated = await resultRequest<{ revision: number }>(path, 'PUT', { expectedRevision: snapshot.revision, counts: preview });
+            if (current !== generation.current) return;
             setSnapshot({ revision: updated.revision, counts: preview });
             refreshTotals(n => n + 1);
             setPreview(null);
         } catch (error) {
+            if (current !== generation.current) return;
             setError(error instanceof Error ? error.message : 'Counts changed or could not be saved. Reload and review the preview.');
             setPreview(null);
         } finally {
-            setBusy(false);
+            if (current === generation.current) setBusy(false);
         }
     }
 

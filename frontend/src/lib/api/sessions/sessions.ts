@@ -219,7 +219,12 @@ const notifySessionWrite = <T>(promise: Promise<T>): Promise<T> =>
         return response;
     });
 
-export type SessionPage = "rosters" | "print";
+export type SessionPage = "rosters" | "print" | "report-cards";
+
+export type ReportCardSnapshot = {
+    revision: number;
+    counts: { sessionInstructorId: string; count: number }[];
+};
 
 export type SwimmingSessionDetail = {
     session: SwimmingSession;
@@ -235,6 +240,10 @@ export type SwimmingSessionDetail = {
         progress: SetupProgress;
         record: SchematicRecordV2 | null;
         pending_updates: number;
+    };
+    report_cards?: {
+        snapshot: ReportCardSnapshot;
+        record: SchematicRecordV2 | null;
     };
 };
 

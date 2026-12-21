@@ -22,6 +22,9 @@ export function TermReportCardTotals({ session, revision }: {
         void (async () => {
             try {
                 if (!session.season || !session.year) throw new Error('The selected session has no term.');
+                // Skip superseded mounts before starting the separately authorized read.
+                await Promise.resolve();
+                if (!active) return;
                 const query = new URLSearchParams({ programId: session.program_id, centreId: session.centre_id, season: session.season, year: String(session.year) });
                 const result = await resultRequest<{ totals: Total[] }>(`/api/report-cards/totals?${query}`);
                 if (active) setTotals(result.totals);
