@@ -27,8 +27,11 @@ const nextWeek = new Date(Date.parse(today) + 7 * 24 * 60 * minute).toISOString(
 const startTime = localTime(shiftStart, timeZone);
 const middleTime = localTime(shiftStart + 30 * minute, timeZone);
 const endTime = localTime(shiftEnd, timeZone);
+// Use the same season as the CSV's first lesson, even when testing near a term boundary.
+const month = Number(today.slice(5, 7));
+const season = month < 3 ? "Winter" : month < 6 ? "Spring" : month < 9 ? "Summer" : "Fall";
 const session = await createSwimmingSession(supervisor, {
-    year: Number(today.slice(0, 4)), weekday: new Date(today).getUTCDay() || 7,
+    season, year: Number(today.slice(0, 4)), weekday: new Date(today).getUTCDay() || 7,
     start_date: today, end_date: nextWeek, start_time: startTime, end_time: endTime,
 });
 await linkSwimmingClasses(supervisor, session, instructor, [
@@ -60,6 +63,7 @@ async function assertClasses(account, codes) {
     assert.deepEqual(classes.map((row) => row.code), codes);
     assert.equal(queryAs(account, `select coalesce(string_agg(code, ',' order by code), '')
         from public.classes where session_id = '${session.id}'`), codes.join(","));
+    return classes;
 }
 
 function dutyCard(page, duty) {
@@ -131,10 +135,22 @@ try {
     const currentAccepted = await acceptInBrowser(substitutePage, current);
     assert.equal(Date.parse(currentAccepted.access_start), Date.parse(currentAccepted.accepted_at));
     assert.equal(Date.parse(currentAccepted.access_end), shiftEnd + 30 * minute);
-    await assertClasses(substitute, ["COV101"]);
+    const [covered] = await assertClasses(substitute, ["COV101"]);
     await substitutePage.getByText("In window", { exact: true }).waitFor();
     await substitutePage.getByRole("link", { name: "Open covered instructor work", exact: true }).click();
     await substitutePage.waitForURL(/\/instructor\/my-classes\?session=/);
+    const weekday = new Intl.DateTimeFormat("en-CA", { timeZone, weekday: "long" }).format(shiftStart);
+    const csv = [
+        "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility",
+        `COV101,Swimmer 1,${weekday},${startTime} - ${middleTime},${today} to ${nextWeek},1,Synthetic A2B Swimmer,Cedar Pool`,
+    ].join("\n");
+    const [file] = await Promise.all([
+        substitutePage.waitForEvent("filechooser"),
+        substitutePage.getByRole("button", { name: "Upload CSV", exact: true }).click(),
+    ]);
+    const matched = await browserWrite(substitutePage, "POST", `/api/sessions/${session.id}/enrolments/match`, () =>
+        file.setFiles({ name: "a2b.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }));
+    assert.deepEqual(matched.classes.map(row => row.class_id), [covered.id], "match only the covered class");
     await substitutePage.getByText("COV101", { exact: true }).waitFor();
     assert.equal(await substitutePage.getByText("COV102", { exact: true }).count(), 0);
     await assertClasses(instructor, ["COV101", "COV102"]);
@@ -152,9 +168,29 @@ try {
     assert.equal(queryAs(substitute, `select status from public.coverage_requests where id = '${current.id}'`), "replaced");
     await assertClasses(substitute, []);
     await assertClasses(replacement, ["COV101"]);
-    await substitutePage.reload();
+    // The stored class roster forces a key check on reload. Only its precise
+    // denial is expected once the substitute has been replaced.
+    substituteUi.assertClean();
+    const release = `${VITE_URL}/api/workspace-keys/${covered.id}/release`;
+    const afterReplacementErrors = [];
+    substitutePage.on("pageerror", () => afterReplacementErrors.push("page error"));
+    substitutePage.on("response", res => {
+        if (res.status() >= 400) afterReplacementErrors.push([res.status(), res.request().method(), res.url()]);
+    });
+    substitutePage.on("console", message => {
+        if (message.type() === "error" && !(message.location().url === release && message.text().includes("status of 403"))) {
+            afterReplacementErrors.push("console error");
+        }
+    });
+    const [denied] = await Promise.all([
+        substitutePage.waitForResponse(res => res.url() === release && res.request().method() === "POST"),
+        substitutePage.reload(),
+    ]);
+    assert.deepEqual(denied.request().postDataJSON(), { kind: "roster" });
+    assert.equal(denied.status(), 403);
     await substitutePage.getByRole("link", { name: "Choose a session", exact: true }).waitFor();
     assert.equal(await substitutePage.getByText("COV101", { exact: true }).count(), 0);
+    assert.equal(await substitutePage.getByText("Synthetic A2B Swimmer", { exact: true }).count(), 0);
 
     await browserWrite(manager, "POST", `/api/coverage/${upcoming.id}/revoke`, () =>
         dutyCard(manager, futureDuty).getByRole("button", { name: "Revoke / Intervene", exact: true }).click(), 204);
@@ -177,7 +213,7 @@ try {
     assert.equal(await replacementUi.page.getByRole("link", { name: "Open covered instructor work" }).count(), 0);
 
     managerUi.assertClean();
-    substituteUi.assertClean();
+    assert.deepEqual(afterReplacementErrors, [[403, "POST", release]]);
     replacementUi.assertClean();
     console.log(JSON.stringify({
         shiftMaterialisation: `Browser created two ${timeZone} shifts and four meetings`,
