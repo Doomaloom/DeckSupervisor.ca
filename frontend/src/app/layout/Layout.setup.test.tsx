@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import SwimmingDashboard from "../../features/decksupervisor/Dashboard/SwimmingDashboard";
+import SchematicPage from "../../features/decksupervisor/Schematic/Schematic.component";
 import { SessionPage } from "../../features/decksupervisor/Setup/SessionSetup";
 import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
 import { setCurrentSessionId } from "../../lib/storage/sessionStorage";
@@ -33,6 +34,25 @@ const snapshot = {
 };
 const mine = "/api/sessions/mine";
 const setup = "/api/sessions/own/setup?include=session";
+const schematic = "/api/schematics/own";
+const instructor = "11111111-1111-4111-8111-111111111111";
+const classId = "22222222-2222-4222-8222-222222222222";
+const board = {
+    ...snapshot,
+    detail: {
+        ...snapshot.detail, session: { ...session, revision: 2 },
+        instructors: [{ id: instructor, display_name: "Coach", active: true }],
+        classes: [{ id: classId, code: "91001", level: "Swimmer 1", session_instructor_id: instructor,
+            start_time: "10:00", end_time: "10:30", active: true }],
+    },
+    record: {
+        session_id: session.id, revision: 4,
+        data: { version: 1, cover: true, spaces: [], assignments: [
+            { lane: 0, order: 0, classIds: [] },
+            { lane: 1, order: 1, classIds: [classId], instructorId: instructor },
+        ] },
+    },
+};
 
 function open(path: string) {
     return renderShell(path, account, { children: (
@@ -42,6 +62,7 @@ function open(path: string) {
                     capabilities={account.capabilities} workflowCapabilities={account.workflowCapabilities} />} />
                 <Route path="/session" element={<SessionPage guided={false} />} />
                 <Route path="/setup" element={<SessionPage guided />} />
+                <Route path="/schematic" element={<SchematicPage />} />
                 <Route path="/rosters" element={<p>Rosters page</p>} />
             </Routes>
         </SessionBoundary>
@@ -160,12 +181,12 @@ it.each([{ mode: "linked" }, { mode: "oversight" }, { mode: "covering", supervis
     },
 );
 
-it("aborts a pending setup on lock and waits for this account's workspace before trying again", async () => {
+it.each(["/setup", "/schematic"])("aborts %s on lock and waits for this account's workspace before trying again", async path => {
     let finish!: (value: unknown) => void;
     const data = vi.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
         .mockResolvedValue(snapshot);
     const { calls, impl } = installFetch({ [setup]: data });
-    const view = open("/setup");
+    const view = open(path);
     const signal = impl.mock.calls[0][1]?.signal;
     workspace.isLocked = true;
     workspace.state = "locked";
@@ -180,6 +201,70 @@ it("aborts a pending setup on lock and waits for this account's workspace before
     expect(calls).toHaveLength(1);
     workspace.accountId = account.capabilities.accountId;
     view.rerenderShell(account);
-    await screen.findByRole("textbox", { name: "Instructor 1" });
+    if (path === "/setup") await screen.findByRole("textbox", { name: "Instructor 1" });
+    else await screen.findByRole("button", { name: "Save Schedule" });
+    expect(calls.map(call => call.path)).toEqual([setup, setup]);
+});
+
+it("opens Schematic in one request, keeps the leave guard and saves the loaded layout revision", async () => {
+    const { calls } = installFetch({
+        [setup]: board, [schematic]: { ...board.record, revision: 5 },
+        [mine]: { sessions: [{ ...session, access: "responsible" }] },
+    });
+    open("/schematic");
+    const course = await screen.findByText("91001");
+    expect(course.closest("[data-schematic-column]")).toHaveAttribute("data-schematic-column", "1");
+    expect(screen.getByRole("link", { name: "Switch session on Home" })).toBeVisible();
+    expect(calls.map(call => call.path)).toEqual([setup]);
+    fireEvent.click(screen.getByText("Add column"));
+    const column = screen.getByLabelText("Delete empty column 3");
+    await act(async () => notifySessionDataWritten("share"));
+    expect(column).toBeVisible();
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Save Schedule" }));
+    await screen.findByText("Schematic saved.");
+    expect(calls.map(call => call.path)).toEqual([setup, mine, schematic]);
+    expect(calls.at(-1)).toMatchObject({ method: "PUT", body: { expected_revision: 4, data: { cover: true } } });
+});
+
+it("takes a fresh snapshot for a manual Schematic visit and after a save conflict", async () => {
+    const read = vi.fn().mockResolvedValueOnce({ ...board, record: null }).mockResolvedValue(board);
+    const save = vi.fn().mockRejectedValueOnce({ status: 409 }).mockResolvedValue({ ...board.record, revision: 5 });
+    const { calls } = installFetch({ [mine]: { sessions: [{ ...session, access: "responsible" }] }, [setup]: read, [schematic]: save });
+    open("/rosters");
+    fireEvent.click(await screen.findByRole("link", { name: "Schematic" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save Schedule" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reload schematic" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save Schedule" }));
+    await screen.findByText("Schematic saved.");
+    expect(calls.map(call => call.path)).toEqual([mine, setup, schematic, setup, schematic]);
+    expect(calls.filter(call => call.method === "PUT").map(call => call.body)).toMatchObject([
+        { expected_revision: 0 }, { expected_revision: 4 },
+    ]);
+});
+
+it.each(["covering", "archived"])("reads the separate layout when setup metadata is withheld (%s)", async mode => {
+    const until = new Date(Date.now() + 60000).toISOString();
+    const detail = mode === "covering" ? {
+        ...board.detail, access: { mode, supervisorWindowEnd: until, windowEnd: until },
+    } : { ...board.detail, session: { ...board.detail.session, archived_at: "2026-01-01" } };
+    const { calls } = installFetch({ [setup]: { detail, record: null, progress: null }, [schematic]: board.record });
+    open("/schematic");
+    const course = await screen.findByText("91001");
+    expect(course.closest("[data-schematic-column]")).toHaveAttribute("data-schematic-column", "1");
+    expect(calls.map(call => call.path)).toEqual([setup, schematic]);
+    if (mode === "covering") expect(screen.queryByRole("button", { name: "Save Schedule" })).toBeNull();
+});
+
+it("never edits a layout returned for another session and replaces it on manual retry", async () => {
+    const read = vi.fn().mockResolvedValueOnce({ ...board, record: { ...board.record, session_id: "other" } })
+        .mockResolvedValue(board);
+    const { calls } = installFetch({ [setup]: read });
+    open("/schematic");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load schematic");
+    expect(screen.queryByText("91001")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save Schedule" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload schematic" }));
+    await screen.findByText("91001");
     expect(calls.map(call => call.path)).toEqual([setup, setup]);
 });

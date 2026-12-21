@@ -2,6 +2,8 @@ import EditGuard, { canLeave } from "./EditGuard";
 import { ClassCountsContext } from "../../../shared/rosters/classCounts";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
+import { getSessionSetup } from "../../../lib/api/sessions/setup";
 import {
     ActionButton,
     EmptyState,
@@ -26,7 +28,7 @@ import {
 } from "../../../lib/serverApi";
 import { SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../shared/schedule/constants";
 import { buildTimeLabels } from "../../../shared/schedule/time";
-import { useSessionAccessTime } from "../../../shared/session/sessionAccess";
+import { getSessionRole, useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import {
     formatSessionTermLabel,
     formatSessionTimeRange,
@@ -84,6 +86,40 @@ export function unwrapSchematicRecord(
     return null;
 }
 
+async function readRecord(id: string) {
+    try {
+        return unwrapSchematicRecord(await schematicsV2Api.get(id));
+    } catch (error) {
+        if ((error as { status?: number } | null)?.status === 404) return null;
+        throw error;
+    }
+}
+
+async function loadBoard(
+    id: string, signal: AbortSignal, direct: boolean, opening?: Awaited<ReturnType<typeof getSessionSetup>>,
+) {
+    if (!direct) {
+        // Standalone boards have their own session selector and access rules.
+        const [detail, record] = await Promise.all([sessionsApi.current(id, signal), readRecord(id)]);
+        return { detail, record };
+    }
+    const { detail, progress, record } = opening ?? await getSessionSetup(id, signal);
+    const { session, access } = detail;
+    if (signal.aborted || session.id !== id ||
+        getSessionRole({ ...session, ...access, access: access.mode }) !== "Supervisor") {
+        throw new Error("Session changed.");
+    }
+    // Archived sessions and temporary coverage omit setup metadata. Only
+    // an explicit null from a complete setup response means an empty layout.
+    if (!progress || session.archived_at || access.mode !== "responsible" || record === undefined) {
+        return { detail, record: await readRecord(id) };
+    }
+    if (record && (record.session_id !== id || !record.data || !Number.isInteger(record.revision) || record.revision < 1)) {
+        throw new Error("Invalid schematic.");
+    }
+    return { detail, record };
+}
+
 function pageWidthForSchematic(columnCount: number) {
     const preferredWidthRem = 8 + columnCount * 8;
     return `min(calc(100% + 1rem), max(min(100%, 72rem), ${preferredWidthRem}rem))`;
@@ -111,6 +147,11 @@ export default function SwimmingSchematic({
     );
 
     const selectedSessionId = sessionId ?? localId;
+    const navigation = useContext(NavigationSessionContext);
+    const direct = !!sessionId && navigation.session?.id === sessionId && navigation.session.role === "Supervisor";
+    // Capture this visit's response before the roster boundary releases it.
+    // Keep it distinct from the wizard's embedded editor and its reload flow.
+    const [opening] = useState(() => !initial && direct ? navigation.openingSetup : undefined);
     const [detail, setDetail] = useState<LoadedSchematicSession | null>(initial?.detail ?? null);
     const [schematicLayout, setSchematicLayout] = useState<SchematicLayoutV2 | null>(initial?.record?.data ?? null);
     const [spaces, setSpaces] = useState<SchematicSpaceV2[]>(initial?.record?.data.spaces ?? []);
@@ -184,31 +225,25 @@ export default function SwimmingSchematic({
             setLoadingDetail(false);
             return;
         }
-        let active = true;
+        const controller = new AbortController();
+        const { signal } = controller;
         setLoadingDetail(true);
         setErrorMessage("");
         setStatusMessage("");
         setConflictDetected(false);
 
-        const readSchematic = schematicsV2Api.get(selectedSessionId).catch((err) => {
-            const status = (err as { status?: number } | null)?.status;
-            if (status === 404) {
-                return null;
-            }
-            throw err;
-        });
-
-        Promise.all([sessionsApi.current(selectedSessionId), readSchematic])
-            .then(([sessionRes, schematicRes]) => {
-                if (!active) return;
-                if (sessionRes.session.id !== selectedSessionId) throw new Error("Session changed.");
+        loadBoard(selectedSessionId, signal, direct, reloadTick === 0 ? opening : undefined)
+            .then(({ detail: sessionRes, record }) => {
+                if (signal.aborted) return;
+                if (sessionRes.session.id !== selectedSessionId || (record?.session_id && record.session_id !== selectedSessionId)) {
+                    throw new Error("Session changed.");
+                }
                 setDetail({
                     session: sessionRes.session,
                     access: sessionRes.access,
                     instructors: sessionRes.instructors ?? [],
                     classes: sessionRes.classes ?? [],
                 });
-                const record = unwrapSchematicRecord(schematicRes);
                 if (record) {
                     setSchematicLayout(record.data);
                     setSpaces(record.data.spaces ?? []);
@@ -222,19 +257,19 @@ export default function SwimmingSchematic({
                 }
             })
             .catch(() => {
-                if (!active) return;
+                if (signal.aborted) return;
                 setDetail(null);
                 setErrorMessage("Could not load schematic for this session.");
             })
             .finally(() => {
-                if (active) setLoadingDetail(false);
+                if (!signal.aborted) setLoadingDetail(false);
             });
 
         return () => {
-            active = false;
+            controller.abort();
             savingRef.current = null;
         };
-    }, [preloaded, selectedSessionId, reloadTick]);
+    }, [preloaded, selectedSessionId, reloadTick, direct, opening]);
 
     const courses = useMemo(
         () => coursesFromSwimmingClasses(detail?.classes ?? []),
@@ -361,13 +396,13 @@ export default function SwimmingSchematic({
     );
 
     const accessTime = useSessionAccessTime(
-        detail ? [detail.session] : undefined,
+        detail ? [detail.session, detail.access] : undefined,
     );
     const canEdit = canEditSchematicV2(detail?.access);
     const isReadOnly = !canEdit;
     const isExpiredCoverage =
         detail?.access.mode === "covering" &&
-        !(Date.parse(detail.access.windowEnd ?? "") > accessTime);
+        !(Date.parse(detail.access.supervisorWindowEnd ?? detail.access.windowEnd ?? "") > accessTime);
 
     const sessionLabel = useMemo(() => {
         if (!detail) return "Schematic";
@@ -544,7 +579,7 @@ export default function SwimmingSchematic({
                         {errorMessage && (
                             <Notice tone="danger" role="alert">
                                 {errorMessage}{" "}
-                                {conflictDetected && (
+                                {(conflictDetected || (direct && !detail && !loadingDetail)) && (
                                     <ActionButton
                                         size="sm"
                                         variant="outline"

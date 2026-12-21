@@ -328,16 +328,17 @@ function Layout({ children }: LayoutProps) {
     useMobileDrawer(grouped && isMobileNavOpen, setIsMobileNavOpen, sidebarRef, mobileMenuButtonRef);
     const preparing = modern && startingSetup && startingSetup.accountId === user?.id ? startingSetup : undefined;
     const setup = modern && (!!preparing || path === "/setup");
-    const board = modern && (path === "/session" || path === "/setup");
+    const board = modern && (path === "/session" || path === "/setup" || path === "/schematic");
     const blocked = board && (privateWorkspace.isLocked || privateWorkspace.state !== "unlocked" ||
         privateWorkspace.accountId !== user?.id);
-    const opening = board && (path === "/setup" || new URLSearchParams(location.search).get("open") === "1");
+    const opening = board && (path !== "/session" || new URLSearchParams(location.search).get("open") === "1");
+    const boardVisit = path === "/schematic" ? location.key : location.state?.setupFrom ?? location.key;
     const creatingSession = modern && path === "/manage-sessions" && new URLSearchParams(location.search).get("new") === "1";
     // New Session has no selected-session gate. The form reads its own
     // centres in parallel with teams, without a second navigation read.
     const createOnly = creatingSession && workflowCapabilities.supervisor;
     const navigation = useNavigationSessionState(modern && isSessionPage(path) && !blocked && !createOnly, undefined, {
-        setup: opening ? location.state?.setupFrom ?? location.key : undefined,
+        setup: opening ? boardVisit : undefined,
         library: path === "/manage-sessions" || path === "/staff-notes" ? location.key : undefined,
     });
     if (blocked && privateWorkspace.state !== "preparing") {
