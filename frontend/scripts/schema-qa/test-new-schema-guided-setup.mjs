@@ -16,11 +16,12 @@ try {
     // Pause both network phases, independent of the speed of the test machine.
     const create = Promise.withResolvers();
     const setup = Promise.withResolvers();
+    const snapshot = /\/api\/sessions\/[^/]+\/setup\?include=session$/;
     await page.route('**/api/sessions', async route => {
         await create.promise;
         await route.continue();
     });
-    await page.route('**/api/sessions/*/setup', async route => {
+    await page.route(snapshot, async route => {
         await setup.promise;
         await route.continue();
     });
@@ -35,7 +36,7 @@ try {
     assert.equal(await fields.count(), 3);
     await page.getByRole('button', { name: 'Remove instructor 2' }).click();
     await fields.first().fill('Coach');
-    const checking = page.waitForRequest('**/api/sessions/*/setup');
+    const checking = page.waitForRequest(snapshot);
     create.resolve();
     await checking;
     assert.equal(await fields.count(), 2);
