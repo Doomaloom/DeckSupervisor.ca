@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { FakeBrowser, WORK_1, WORK_2 } from "../../platform/private-workspace/testing/harness";
 import type { PrivateWorkspace } from "../../platform/private-workspace";
+import { Sealer } from "../../platform/private-workspace/sealing";
 import { beginRosterImport, loadRostersFromWorkspace } from "./privateRoster";
 
 function read(ws: PrivateWorkspace, sessionId = WORK_1, requireSessionRecord = false) {
@@ -53,6 +54,53 @@ it("discovers another tab's handoff and its replacements without trusting a muta
     expect(updated?.students.map(s => s.name)).toEqual(["Roster 12"]);
     expect(updated?.updatedAt).toBe(12);
 });
+
+it.each(["open", "lock", "interrupted import"])(
+    "checks repeated imports in bounded groups and merges handoffs in handle order (%s)", async outcome => {
+        const browser = new FakeBrowser();
+        const { workspace } = await browser.openUnlocked();
+        const { workspace: writer } = await browser.openUnlocked();
+        // Later handles win timestamp ties, even if the earlier read finishes last.
+        for (let i = 0; i < 6; i++) {
+            await writer.putRoster(i < 4 ? WORK_1 : WORK_2, {
+                ...roster(WORK_1, i < 4 ? 10 : 11),
+                students: [
+                    ...(i < 4 ? [{ class_id: "other", name: "session " + i }] : []),
+                    { class_id: WORK_2, name: "class " + i },
+                ],
+            });
+        }
+        let resume!: () => void;
+        const gate = new Promise<void>(resolve => { resume = resolve; });
+        const open = Sealer.prototype.open;
+        const opened = vi.spyOn(Sealer.prototype, "open").mockImplementationOnce(async function (this: Sealer, ...args) {
+            const value = await open.call(this, ...args);
+            await gate;
+            return value;
+        });
+        let marker: ReturnType<typeof beginRosterImport> | undefined;
+        try {
+            const pending = read(workspace);
+            await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(4));
+            if (outcome === "lock") workspace.lock();
+            if (outcome === "interrupted import") marker = beginRosterImport(WORK_1);
+            resume();
+            const loaded = await pending;
+            if (outcome === "open") {
+                expect(loaded?.students.map(s => s.name)).toEqual(["session 3", "class 5"]);
+                expect(opened).toHaveBeenCalledTimes(6);
+                expect(browser.provider.calls.release).toBe(2);
+            } else {
+                expect(loaded).toBeNull();
+                expect(opened).toHaveBeenCalledTimes(4);
+            }
+        } finally {
+            resume();
+            opened.mockRestore();
+            marker?.finish();
+        }
+    },
+);
 
 it("ignores incomplete imports and distinguishes a handoff from an authenticated session record", async () => {
     const { workspace } = await new FakeBrowser().openUnlocked();

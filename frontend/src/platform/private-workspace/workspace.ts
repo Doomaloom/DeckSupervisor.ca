@@ -121,6 +121,7 @@ export class PrivateWorkspace {
 
     private readonly handles = new Map<string, HandleEntry>();
     private readonly handleByKey = new Map<string, string>();
+    private readonly rosterReleases = new Map<string, ReturnType<PrivateWorkspace["requestKey"]>>();
     private readonly plain = new Map<string, unknown>();
     private readonly tracked = new Map<string, Tracked>();
     private permission: Countdown | null = null;
@@ -415,6 +416,7 @@ export class PrivateWorkspace {
     private lockLocally(reason: LockReason): void {
         const wasUnlocked = this.state === "unlocked";
         this.generation++;
+        this.rosterReleases.clear();
         this.keyring?.clear();
         this.plain.clear();
         this.handles.clear();
@@ -1006,7 +1008,22 @@ export class PrivateWorkspace {
     }
 
     private async ensureKey(purpose: Purpose, workId: string, create: boolean) {
-        return this.keyring!.get(purpose, workId) ?? this.requestKey(purpose, workId, create);
+        const existing = this.keyring!.get(purpose, workId);
+        if (existing) return existing;
+        if (create || purpose !== "roster" || this.scope?.kind !== "account") {
+            return this.requestKey(purpose, workId, create);
+        }
+        // Several records written in a sibling tab may need the same release.
+        // Share only an outstanding read in this unlocked workspace.
+        const pending = this.rosterReleases.get(workId);
+        if (pending) return pending;
+        const release = this.requestKey(purpose, workId, false);
+        this.rosterReleases.set(workId, release);
+        try {
+            return await release;
+        } finally {
+            if (this.rosterReleases.get(workId) === release) this.rosterReleases.delete(workId);
+        }
     }
 
     private async requestKey(purpose: Purpose, workId: string, create: boolean) {

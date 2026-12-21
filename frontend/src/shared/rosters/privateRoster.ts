@@ -1,7 +1,7 @@
 import { getScopedKey } from "../../lib/storage/storageScope";
 import { getStoredItem, removeStoredItem, setStoredItem } from "../../lib/storage/browserStorage";
 import type { Student } from '../../types/app';
-import type { RecordHandle } from '../../platform/private-workspace';
+import { isWorkspaceError, type RecordHandle } from '../../platform/private-workspace';
 
 export type PrivateStudent = Student & { class_id?: string; enrolment_id?: string; match_key?: string };
 type PrivateReviewItem = { classId: string; code: string; matchKey: string; reason: string; candidateNames: string[] };
@@ -118,28 +118,39 @@ export async function loadRostersFromWorkspace(params: {
     const handles = await workspace.listRosterHandles(sessionId);
     let latest: V2StoredRosterPayload | null = null;
     const byClass = new Map<string, V2StoredRosterPayload>();
-    for (const handle of handles) {
+    const open = async (handle: RecordHandle) => {
         try {
             const payload = await workspace.loadRoster<V2StoredRosterPayload>(handle);
-            if (!payload || payload.sessionId !== sessionId) continue;
+            if (!payload || payload.sessionId !== sessionId) return null;
             const resolvedStudents = Array.isArray(payload.students)
                 ? payload.students
                 : Array.isArray(payload.classes)
                 ? handoffClassesToStudents(payload.classes)
                 : null;
-            if (!resolvedStudents) continue;
-            const normalized = { ...payload, students: resolvedStudents };
-            if (handle.workId === sessionId) {
-                if (!latest || (payload.updatedAt ?? 0) >= (latest.updatedAt ?? 0)) latest = normalized;
+            return resolvedStudents ? { ...payload, students: resolvedStudents } : null;
+        } catch (error) {
+            // Skip an unreadable record, but never publish a partial result after a lock.
+            return isWorkspaceError(error, "locked") ? "locked" as const : null;
+        }
+    };
+    // Verify every candidate, including earlier imports and newer handoffs.
+    // Apply them in handle order so tied timestamps keep the same winner.
+    for (let i = 0; i < handles.length; i += 4) {
+        const batch = handles.slice(i, i + 4);
+        const payloads = await Promise.all(batch.map(open));
+        if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) return null;
+        for (const [index, payload] of payloads.entries()) {
+            if (payload === "locked") return null;
+            if (!payload) continue;
+            const { workId } = batch[index];
+            if (workId === sessionId) {
+                if (!latest || (payload.updatedAt ?? 0) >= (latest.updatedAt ?? 0)) latest = payload;
             } else {
-                const previous = byClass.get(handle.workId);
-                if (!previous || (payload.updatedAt ?? 0) >= (previous.updatedAt ?? 0)) byClass.set(handle.workId, normalized);
+                const previous = byClass.get(workId);
+                if (!previous || (payload.updatedAt ?? 0) >= (previous.updatedAt ?? 0)) byClass.set(workId, payload);
             }
-        } catch {
-            // Revoked or unrelated class records are not readable.
         }
     }
-    if (hasIncompleteRosterImport(sessionId)) return null;
     if (!latest && (params.requireSessionRecord || byClass.size === 0)) return null;
     const classes = [...byClass.entries()]
         .filter(([, payload]) => !latest || (payload.updatedAt ?? 0) > (latest.updatedAt ?? 0));

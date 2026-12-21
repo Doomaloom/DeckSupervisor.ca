@@ -33,6 +33,37 @@ it("discards a session key arriving after an account switch", async () => {
     expect(await workspace.unlock()).toEqual([]);
 });
 
+it("shares a pending roster release only until lock and wipes its late response", async () => {
+    const browser = new FakeBrowser();
+    const { workspace } = await browser.openUnlocked();
+    const { workspace: writer } = await browser.openUnlocked();
+    for (let i = 0; i < 4; i++) await writer.putRoster(WORK_1, sampleRoster());
+    const handles = await workspace.listHandles("roster");
+    const release = browser.provider.release.bind(browser.provider);
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    let late!: ReleasedKey;
+    const requests = vi.spyOn(browser.provider, "release").mockImplementationOnce(async request => {
+        late = await release(request);
+        await gate;
+        return late;
+    });
+    const reading = Promise.allSettled(handles.map(handle => workspace.load(handle)));
+    await vi.waitFor(() => expect(requests).toHaveBeenCalledOnce());
+    workspace.lock();
+    const restoring = workspace.unlock();
+    try {
+        await vi.waitFor(() => expect(requests).toHaveBeenCalledTimes(2));
+    } finally {
+        resume();
+    }
+    for (const result of await reading) expect(result).toMatchObject({ status: "rejected", reason: { code: "locked" } });
+    expect(late.material.every(byte => byte === 0)).toBe(true);
+    const recovered = await restoring;
+    expect(recovered).toHaveLength(4);
+    expect(workspace.peek(recovered[0])).toEqual(sampleRoster());
+});
+
 function fixture() {
     const browser = new FakeBrowser();
     const individual = browser.provider;
