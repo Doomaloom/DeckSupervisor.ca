@@ -12,19 +12,26 @@ type Entry = {
 const lifetime = 5 * 60 * 1000;
 const entries = new Map<string, Entry>();
 let scope = getStorageScope();
+let generation = 0;
+
+/** A multi-page read must stop even if the same user has signed back in. */
+export const lessonPlanGeneration = () => generation;
+
+function clear() {
+    generation++;
+    entries.clear();
+}
 
 onStorageScopeChanged((nextScope) => {
     if (nextScope !== scope) {
-        entries.clear();
+        clear();
         scope = nextScope;
     }
 });
 
 // The store's identity change (account A to B, to guest, to an account) empties the cache as well, so the cache does
 // not depend on the storage-scope event alone: a plan read for one account is never served after the identity moved on.
-registerIdentitySweeper(() => {
-    entries.clear();
-});
+registerIdentitySweeper(clear);
 
 function keyFor(session: string, classId: string, week: string) {
     return JSON.stringify([scope, session, classId, week]);
