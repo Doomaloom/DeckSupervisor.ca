@@ -748,8 +748,18 @@ func LinkSessionInstructor(ctx context.Context, c Caller, sessionID, instructorI
 }
 
 func classEntries(sessionID string, classes []ClassInput) ([]map[string]any, error) {
-	if !validID(sessionID) || classes == nil || len(classes) > 200 {
+	return classEntriesWithSlots(sessionID, classes, 0)
+}
+
+// Only the CSV transaction can resolve new-N references. Ordinary class
+// and schematic saves still require a persisted instructor ID for every row.
+func classEntriesWithSlots(sessionID string, classes []ClassInput, newSlots int) ([]map[string]any, error) {
+	if !validID(sessionID) || classes == nil || len(classes) > 200 || newSlots < 0 || newSlots > 100 {
 		return nil, ErrInvalid
+	}
+	used := make(map[string]bool, newSlots)
+	for i := range newSlots {
+		used["new-"+strconv.Itoa(i)] = false
 	}
 	entries := make([]map[string]any, 0, len(classes))
 	for _, cl := range classes {
@@ -762,7 +772,12 @@ func classEntries(sessionID string, classes []ClassInput) ([]map[string]any, err
 		} else if cl.InstructorID != "" && cl.InstructorID != instID {
 			return nil, ErrInvalid
 		}
-		if !validID(instID) || strings.TrimSpace(cl.Code) == "" || strings.TrimSpace(cl.Level) == "" ||
+		if _, ok := used[instID]; ok {
+			used[instID] = true
+		} else if !validID(instID) {
+			return nil, ErrInvalid
+		}
+		if strings.TrimSpace(cl.Code) == "" || strings.TrimSpace(cl.Level) == "" ||
 			strings.TrimSpace(cl.StartTime) == "" || strings.TrimSpace(cl.EndTime) == "" {
 			return nil, ErrInvalid
 		}
@@ -781,6 +796,11 @@ func classEntries(sessionID string, classes []ClassInput) ([]map[string]any, err
 			"start_time":            cl.StartTime,
 			"end_time":              cl.EndTime,
 		})
+	}
+	for _, assigned := range used {
+		if !assigned {
+			return nil, ErrInvalid
+		}
 	}
 	return entries, nil
 }
@@ -817,4 +837,35 @@ func CSVLessons(ctx context.Context, c Caller, id string, revision int) error {
 		return Map(err)
 	}
 	return nil
+}
+
+type CSVSchedule struct {
+	Classes  []SessionClass `json:"classes"`
+	SlotIDs  []string       `json:"slot_ids"`
+	Revision int            `json:"revision"`
+}
+
+func SaveCSVSchedule(ctx context.Context, c Caller, sessionID string, classes []ClassInput, newSlots, expectedRevision int) (*CSVSchedule, error) {
+	entries, err := classEntriesWithSlots(sessionID, classes, newSlots)
+	if err != nil || len(entries) == 0 || len(entries) != len(classes) || expectedRevision < 1 {
+		return nil, ErrInvalid
+	}
+	var result CSVSchedule
+	if err := c.RPC(ctx, "save_csv_schedule", map[string]any{
+		"p_session":           sessionID,
+		"p_classes":           entries,
+		"p_new_slots":         newSlots,
+		"p_expected_revision": expectedRevision,
+	}, &result); err != nil {
+		return nil, Map(err)
+	}
+	if result.Revision <= expectedRevision || len(result.Classes) != len(entries) || result.SlotIDs == nil || len(result.SlotIDs) != newSlots {
+		return nil, ErrUpstream
+	}
+	for _, row := range result.Classes {
+		if row.SessionID != sessionID || !row.Active || !validID(row.ID) {
+			return nil, ErrUpstream
+		}
+	}
+	return &result, nil
 }

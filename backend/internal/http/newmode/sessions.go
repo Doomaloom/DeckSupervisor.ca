@@ -13,6 +13,7 @@ import (
 
 func (s *server) registerSessions(r *mux.Router) {
 	r.HandleFunc("/api/sessions/import-options", s.importOptions).Methods("POST")
+	r.HandleFunc("/api/sessions/{sessionId}/csv-schedule", s.saveCSVSchedule).Methods("PUT")
 	r.HandleFunc("/api/sessions/{sessionId}/csv-lessons", s.csvLessons).Methods("POST")
 	r.HandleFunc("/api/sessions/{sessionId}/instructors", s.replaceInstructors).Methods("PUT")
 	r.HandleFunc("/api/sessions/{sessionId}/instructors/{instructorId}/link", s.linkInstructor).Methods("PUT")
@@ -232,6 +233,27 @@ func (s *server) replaceClasses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, http.StatusOK, map[string]any{"classes": rows, "revision": rev})
+}
+
+func (s *server) saveCSVSchedule(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		Classes          []authz.ClassInput `json:"classes"`
+		NewSlots         int                `json:"new_slots"`
+		ExpectedRevision int                `json:"expected_revision"`
+	}
+	if !decodeLimit(w, r, &body, false, 256<<10) {
+		return
+	}
+	result, err := authz.SaveCSVSchedule(r.Context(), c, routeparams.Param(r, "sessionId"), body.Classes, body.NewSlots, body.ExpectedRevision)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, result)
 }
 
 func (s *server) csvLessons(w http.ResponseWriter, r *http.Request) {
