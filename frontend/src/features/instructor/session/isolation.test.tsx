@@ -9,7 +9,8 @@ const mock = vi.hoisted(() => ({
     auth: {
         user: { id: "account-a" } as { id: string } | null,
         loading: false,
-        workflowCapabilities: { instructor: true, supervisor: true },
+        capabilities: undefined as undefined | { accountId: string },
+        workflowCapabilities: { instructor: true, supervisor: false },
         signOut: vi.fn(),
     },
     fetchInstructorSessions: vi.fn(),
@@ -45,6 +46,7 @@ const course = (id: string) => ({
 });
 beforeEach(() => {
     mock.auth.user = { id: "account-a" };
+    mock.auth.capabilities = undefined;
     sessionStorage.clear();
     mock.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions });
     mock.fetchInstructorClasses.mockReset().mockImplementation(async (
@@ -95,4 +97,30 @@ it("denies direct guest routes without instructor fetches", () => {
     expect(screen.getByText("Sign in to Instructor View")).toBeVisible();
     expect(mock.fetchInstructorClasses).not.toHaveBeenCalled();
     expect(mock.fetchInstructorSessions).not.toHaveBeenCalled();
+});
+
+it("loads the selected schedule and classes together without retaining old assignments", async () => {
+    mock.auth.capabilities = { accountId: "account-a" };
+    sessionStorage.setItem("instructor-session:account-a", "session-b");
+    mock.fetchInstructorSessions.mockResolvedValueOnce({ sessions, classes: [course("session-b")] });
+    const view = customRender(<View />, { store: readyStore() });
+    await screen.findByRole("link", { name: /Plan session-b/ });
+    expect(mock.fetchInstructorSessions.mock.calls).toEqual([["session-b"]]);
+    expect(mock.fetchInstructorClasses).not.toHaveBeenCalled();
+    view.unmount();
+    mock.fetchInstructorSessions.mockResolvedValueOnce({ sessions, classes: [] });
+    customRender(<View />, { store: readyStore() });
+    await screen.findByText(/No classes are linked/);
+    expect(mock.fetchInstructorClasses).not.toHaveBeenCalled();
+    expect(mock.fetchInstructorSessions).toHaveBeenCalledTimes(2);
+});
+
+it("rejects an embedded class from another session", async () => {
+    mock.auth.capabilities = { accountId: "account-a" };
+    sessionStorage.setItem("instructor-session:account-a", "session-b");
+    mock.fetchInstructorSessions.mockResolvedValueOnce({ sessions, classes: [course("session-a")] });
+    customRender(<View />, { store: readyStore() });
+    await screen.findByText(/Unable to load classes/);
+    expect(mock.fetchInstructorClasses).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: /Plan session-a/ })).toBeNull();
 });

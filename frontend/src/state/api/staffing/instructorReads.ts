@@ -1,4 +1,4 @@
-import { fetchInstructorClasses, fetchInstructorSessions, type InstructorClass, type InstructorSession } from "../../../lib/serverApi";
+import { fetchInstructorClasses, fetchInstructorSessions, type InstructorClass, type InstructorSchedule, type InstructorSession } from "../../../lib/serverApi";
 import { createSelector } from "@reduxjs/toolkit";
 import { registerIdentitySweeper } from "../../identityCleanup";
 import { selectGeneration, selectIdentityAndSelectionReady } from "../../selectors";
@@ -119,12 +119,20 @@ export function projectInstructorSessions(response: unknown): InstructorSession[
     return rows;
 }
 
-/** The sessions of the signed-in user. A response without the shape rejects with the text the screen shows. */
-export function loadInstructorSessions(generation: number, accessRevision = 0): Promise<InstructorSession[]> {
-    return shared(`sessions:${generation}:${accessRevision}`, async () => {
-        const rows = projectInstructorSessions(await fetchInstructorSessions());
-        if (!rows) throw new Error("Unable to load sessions");
-        return rows;
+/** Optionally include the remembered selection in the same caller snapshot.
+ * The class rows live only in the mounted instructor view, outside Redux. */
+export function loadInstructorSessions(generation: number, accessRevision = 0, classesFor = ""): Promise<InstructorSchedule> {
+    return shared(`sessions:${generation}:${accessRevision}:${classesFor}`, async () => {
+        const response = await (classesFor ? fetchInstructorSessions(classesFor) : fetchInstructorSessions());
+        const sessions = projectInstructorSessions(response);
+        if (!sessions) throw new Error("Unable to load sessions");
+        if (!classesFor || response.classes === undefined) return { sessions };
+        if (!Array.isArray(response.classes) || response.classes.some(c => !c?.id || c.session_id !== classesFor)) {
+            throw new Error("Unable to load classes");
+        }
+        const classes = response.classes.map(({ id, session_id, assignment_id, instructor, code, level, start_time, end_time }) =>
+            ({ id, session_id, assignment_id, instructor, code, level, start_time, end_time }));
+        return { sessions, classes };
     });
 }
 

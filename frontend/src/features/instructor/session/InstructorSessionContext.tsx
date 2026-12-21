@@ -5,7 +5,8 @@ import { type InstructorClass, type InstructorSession, } from "../../../lib/serv
 import { isIgnorableRead, useInstructorReads } from "./useInstructorReads";
 
 function useSessionState() {
-    const { user } = useAuth();
+    const { user, capabilities } = useAuth();
+    const supportsSnapshot = capabilities !== undefined;
     const location = useLocation();
     const [sessions, setSessions] = useState<InstructorSession[]>([]);
     const [sessionId, setSessionId] = useState("");
@@ -25,6 +26,9 @@ function useSessionState() {
     );
     const initialSession = useRef(requestedSession);
     const reads = useInstructorReads();
+    // Consumed once when this response selects its session. A later change
+    // of selection always checks assignments again, even when switching back.
+    const snapshot = useRef<{ id: string; classes: InstructorClass[] } | null>(null);
 
     const reloadCoverage = useCallback(() => {
         currentAccessRevision.current += 1;
@@ -37,11 +41,15 @@ function useSessionState() {
 
     useEffect(() => {
         setSessionsLoading(true);
+        snapshot.current = null;
         // Not allowed to read yet (the store has not resolved identity): keep the loading state.
         if (reads.key === "wait") return;
         let active = true;
         setSessionError("");
-        reads.sessions(accessRevision).then((list) => {
+        const classesFor = supportsSnapshot
+            ? sessionId || initialSession.current || sessionStorage.getItem(`instructor-session:${user!.id}`) || ""
+            : "";
+        reads.sessions(accessRevision, classesFor).then(({ sessions: list, classes }) => {
             if (!active || currentAccessRevision.current !== accessRevision) return;
             const now = Date.now();
             const expired = Math.max(0, ...list.map((session) => Date.parse(session.windowEnd ?? ""))
@@ -52,6 +60,9 @@ function useSessionState() {
                 return;
             }
             const visible = list.filter((session) => !session.windowEnd || now < Date.parse(session.windowEnd));
+            if (classes && classesFor && visible.some(s => s.id === classesFor)) {
+                snapshot.current = { id: classesFor, classes };
+            }
             setSessions(visible);
             setSessionId((current) => {
                 const preferred = current || initialSession.current ||
@@ -70,7 +81,7 @@ function useSessionState() {
         return () => {
             active = false;
         };
-    }, [user!.id, retry, reads.key, accessRevision, reloadCoverage]);
+    }, [user!.id, retry, reads.key, accessRevision, reloadCoverage, supportsSnapshot]);
 
     useEffect(() => {
         const next = Math.min(...sessions.map((session) =>
@@ -130,6 +141,14 @@ function useSessionState() {
         setClasses([]);
         setClassError("");
         if (!sessionId || sessionsLoading || sessionError) {
+            setClassesLoading(false);
+            return;
+        }
+        const included = snapshot.current;
+        snapshot.current = null;
+        if (included?.id === sessionId && (!selectedDeadline || Date.now() < Date.parse(selectedDeadline))) {
+            setClasses(included.classes);
+            setClassesForSession(sessionId);
             setClassesLoading(false);
             return;
         }

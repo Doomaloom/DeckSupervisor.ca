@@ -74,8 +74,8 @@ describe("instructor classes loader", () => {
         api.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions: [session] });
         const [a, b] = await Promise.all([loadInstructorSessions(0), loadInstructorSessions(0)]);
         expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(1);
-        a[0].location = "edited";
-        expect(b[0].location).toBe(MARKERS.freeText);
+        a.sessions[0].location = "edited";
+        expect(b.sessions[0].location).toBe(MARKERS.freeText);
         expect(pendingInstructorReads()).toBe(0);
         const hold = deferred<unknown>();
         api.fetchInstructorSessions.mockReset().mockImplementationOnce(() => hold.promise);
@@ -93,4 +93,20 @@ describe("instructor classes loader", () => {
         await Promise.all([loadInstructorSessions(0), loadInstructorSessions(1), loadInstructorSessions(0)]);
         expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(2);
     });
+});
+
+it("shares schedule reads only for the same generation, access revision and selection", async () => {
+    const session = { id: S, session_day: "Monday", weeks: [] };
+    api.fetchInstructorSessions.mockReset().mockResolvedValue({
+        sessions: [session], classes: [{ ...row("Jo"), private: "unrelated" }],
+    });
+    const [first, twin] = await Promise.all([
+        loadInstructorSessions(1, 0, S), loadInstructorSessions(1, 0, S), loadInstructorSessions(1, 1, S),
+        loadInstructorSessions(1, 0),
+    ]);
+    expect(api.fetchInstructorSessions.mock.calls).toEqual([[S], [S], []]);
+    expect(first.classes).toEqual([row("Jo")]);
+    first.classes![0].instructor = "local";
+    expect(twin.classes![0].instructor).toBe("Jo");
+    expect(pendingInstructorReads()).toBe(0);
 });

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import type { InstructorClass, InstructorSession } from "../../../lib/serverApi";
+import type { InstructorClass, InstructorSchedule } from "../../../lib/serverApi";
 import { loadInstructorClasses, loadInstructorSessions, selectInstructorGeneration, StaleInstructorRead } from "../../../state/api/staffing/instructorReads";
 import { useAppSelector } from "../../../state/hooks";
 
@@ -9,7 +9,7 @@ export const isIgnorableRead = (cause: unknown) => cause instanceof StaleInstruc
 export type InstructorReads = {
     /** Changes whenever the reads must start over (the identity generation). "wait": not allowed to read yet. */
     key: string;
-    sessions: (accessRevision?: number) => Promise<InstructorSession[]>;
+    sessions: (accessRevision?: number, classesFor?: string) => Promise<InstructorSchedule>;
     classes: (sessionId: string, accessRevision?: number) => Promise<InstructorClass[]>;
 };
 
@@ -21,7 +21,10 @@ export type InstructorReads = {
  */
 export function useInstructorReads(): InstructorReads {
     const generation = useAppSelector(selectInstructorGeneration);
-    const sessions = useCallback((accessRevision?: number) => loadInstructorSessions(generation!, accessRevision), [generation]);
+    const sessions = useCallback(
+        (accessRevision?: number, classesFor?: string) => loadInstructorSessions(generation!, accessRevision, classesFor),
+        [generation],
+    );
     const classes = useCallback(
         (sessionId: string, accessRevision?: number) => loadInstructorClasses(generation!, sessionId, accessRevision).then((r) => r.classes),
         [generation],

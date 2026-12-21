@@ -26,10 +26,13 @@ export type InstructorClass = {
     start_time: string;
     end_time: string;
 };
-export function fetchInstructorSessions() {
-    return request<{ sessions: InstructorSession[] }>(
-        "/api/instructor/sessions",
-    );
+export type InstructorSchedule = { sessions: InstructorSession[]; classes?: InstructorClass[] };
+
+export function fetchInstructorSessions(classesFor?: string) {
+    // A bad or obsolete deep link still opens the session chooser.
+    const query = classesFor && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(classesFor)
+        ? `?classesFor=${encodeURIComponent(classesFor)}` : "";
+    return request<InstructorSchedule>(`/api/instructor/sessions${query}`);
 }
 export function fetchInstructorClasses(sessionId: string) {
     return request<{ classes: InstructorClass[] }>(

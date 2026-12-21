@@ -98,10 +98,10 @@ it.each(["/instructor/coverage/", "/INSTRUCTOR/", "/Instructor/Activity-Library/
 it("uses Home and teaching tools for a linked session on a dual-role account", async () => {
     const reads = vi.spyOn(instructorReads, "useInstructorReads").mockReturnValue({
         key: "staff",
-        sessions: async () => [{
+        sessions: async () => ({ sessions: [{
             id: "s1", location: "Cedar", session_day: "Mo", session_season: "Spring",
             session_year: 2026, start_date: null, end_date: null, weeks: [],
-        }],
+        }] }),
         classes: async () => [],
     });
     const mine = vi.spyOn(sessionsApi, "mine").mockResolvedValue({
