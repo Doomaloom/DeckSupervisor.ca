@@ -508,6 +508,21 @@ end $$;
 				t.Fatalf("current S2: %d %s", r2.Status, r2.Body)
 			}
 			c2 := decodeJSON(t, r2.Body)
+			classes := c2["classes"].([]any)
+			if len(classes) != 1 || classes[0].(map[string]any)["supervisor_covered"] != true || classes[0].(map[string]any)["assigned"] != false {
+				t.Fatalf("S2 covered classes = %v", classes)
+			}
+			keys := map[string]any{"classes": []map[string]any{{
+				"class_id": classes[0].(map[string]any)["id"], "match_keys": []string{strings.Repeat("a", 64)},
+			}}}
+			if matched := pt2.do("POST", "/api/sessions/"+s2ID+"/enrolments/match", keys); matched.Status != 200 ||
+				!strings.Contains(matched.Body, `"enrolment_ids":[null]`) {
+				t.Fatalf("S2 read-only match: %d %s", matched.Status, matched.Body)
+			}
+			keys["expected_revision"] = 3
+			if write := pt2.do("POST", "/api/sessions/"+s2ID+"/enrolments", keys); write.Status != 403 {
+				t.Fatalf("covering supervisor registration: %d %s", write.Status, write.Body)
+			}
 			a2 := c2["access"].(map[string]any)
 			if a2["mode"] != "covering" || a2["windowEnd"] == nil || a2["windowEnd"] != a2["supervisorWindowEnd"] || a2["instructorWindowEnd"] != nil {
 				t.Fatalf("S2 access = %v", a2)

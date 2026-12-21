@@ -170,7 +170,7 @@ async function fixture(req, res) {
     return json({
       session: row,
       access: { mode: row.access },
-      classes: row === teaching ? assigned : classes,
+      classes: row === teaching ? assigned.map(cls => ({ ...cls, assigned: true })) : classes,
       instructors,
       pools: [],
     });

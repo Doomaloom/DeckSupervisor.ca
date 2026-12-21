@@ -157,6 +157,8 @@ export type SwimmingClass = {
     start_time: string;
     end_time: string;
     active?: boolean;
+    assigned?: boolean;
+    supervisor_covered?: boolean;
 };
 
 export type SwimmingSessionCreateInput = (

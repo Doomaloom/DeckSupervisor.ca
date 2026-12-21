@@ -163,8 +163,13 @@ export async function prepareSessionImport(
         check();
         return { sessionId, supervisor, shared, check, rosters, apply: () => syncClasses(detail, plan, check, options.onSlots) };
     }
-    let allowed = classes;
-    if (!supervisor) {
+    let allowed;
+    if (supervisor) {
+        allowed = classes.filter(cls => cls.supervisor_covered === true);
+    } else if (classes.every(cls => typeof cls.assigned === "boolean")) {
+        allowed = classes.filter(cls => cls.assigned);
+    } else {
+        // Older session responses did not include assignment flags.
         const assigned = await fetchInstructorClasses(sessionId);
         check();
         const ids = new Set(assigned.classes.filter(cls => cls.session_id === sessionId).map(cls => cls.id));

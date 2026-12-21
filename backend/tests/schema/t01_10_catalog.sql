@@ -278,6 +278,7 @@ select t_support.eq((
     'app_private.me_can_read_reports as',
     'app_private.me_can_read_template as',
     'app_private.me_can_supervise_class as',
+    'app_private.covers_supervisor_class ','app_private.me_covers_supervisor_class a',
     'app_private.me_entry_linked as',
     'app_private.print_baselines_guard ',
     'app_private.print_updates_guard ',
@@ -336,7 +337,7 @@ select t_support.eq((
     'app_private.tablet_key_preview ','app_private.tablet_blob_preview ','public.preview_tablet_handoff s'
   ]) x), 't01_catalog exact EXECUTE grants of every function (provisioning, baseline and writers: none)');
 select t_support.eq((select count(*) from pg_proc p where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace)),
-  326::bigint, 't01_catalog function count including CSV schedule and instructor snapshots');
+  328::bigint, 't01_catalog function count including CSV schedule and instructor snapshots');
 
 -- Every trigger the contract lists exists with the contract's timing.
 select t_support.eq((select count(*) from pg_trigger t where not tgisinternal and tgname in (

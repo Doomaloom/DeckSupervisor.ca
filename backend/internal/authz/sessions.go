@@ -108,6 +108,8 @@ type SessionClass struct {
 	StartTime           string  `json:"start_time"`
 	EndTime             string  `json:"end_time"`
 	Active              bool    `json:"active"`
+	Assigned            *bool   `json:"assigned,omitempty"`
+	SupervisorCovered   *bool   `json:"supervisor_covered,omitempty"`
 }
 
 type CentrePool struct {

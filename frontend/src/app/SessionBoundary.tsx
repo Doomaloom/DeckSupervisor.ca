@@ -158,6 +158,9 @@ async function allowedClasses(account: string, id: string, role: PrivateRole) {
     const active = classes.flatMap(row => row.session_id === id && row.id && row.active !== false ? [row.id] : []);
     if (access.mode === "responsible") return active;
     // A covering supervisor may be responsible for only part of a session.
+    if (classes.every(row => typeof row.supervisor_covered === "boolean")) {
+        return classes.flatMap(row => row.session_id === id && row.id && row.active !== false && row.supervisor_covered ? [row.id] : []);
+    }
     const coverage = await coverageApi.mine();
     const covered = new Set(coverage.active
         .filter(row => row.substitute_account_id === account && row.role_code === "supervisor" && row.in_window &&

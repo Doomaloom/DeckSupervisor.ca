@@ -355,7 +355,8 @@ describe("private CSV imports", () => {
         const session = { ...sessions[1], program_id: "00000000-0000-0000-0000-000000005001", revision: 4, access: "linked" };
         mocks.match.mockResolvedValue({ sessions: [session], centres: [] });
         mocks.current.mockResolvedValue({
-            session, access: { mode: "linked" }, classes: [own, other], instructors: [],
+            session, access: { mode: "linked" }, instructors: [],
+            classes: [{ ...own, assigned: true }, { ...other, assigned: false }],
         });
         mocks.assigned.mockResolvedValue({ classes: [{ ...own, session_id: session.id }] });
         mocks.matchKeys.mockResolvedValue({ classes: [{ class_id: "class-102", revision: null, enrolment_ids: ["known"] }] });
@@ -370,6 +371,7 @@ describe("private CSV imports", () => {
         }));
         expect(mocks.matchKeys).toHaveBeenCalledExactlyOnceWith("102", [{ class_id: "class-102", match_keys: ["key"] }]);
         expect(mocks.deriveKey).toHaveBeenCalledOnce();
+        expect(mocks.assigned).not.toHaveBeenCalled();
         for (const write of [mocks.create, mocks.csvLessons, mocks.saveCsvSchedule, mocks.register, mocks.replace]) {
             expect(write).not.toHaveBeenCalled();
         }
@@ -517,10 +519,13 @@ describe("private CSV imports", () => {
         const session = sessions[1];
         mocks.current.mockResolvedValue({
             session, access: { mode: "covering", supervisorWindowEnd: new Date(Date.now() + 60000).toISOString() },
-            classes: session.classes, instructors: [],
+            classes: [
+                { ...session.classes[0], supervisor_covered: true },
+                { ...session.classes[0], id: "neighbor", code: "999", supervisor_covered: false },
+            ], instructors: [],
         });
         mocks.matchKeys.mockResolvedValue({ classes: [{ class_id: "class-102", revision: null, enrolment_ids: [null] }] });
-        start();
+        start(csv + "\n999,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,1,Unassigned,Pool");
         await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
         expect(mocks.matchKeys).toHaveBeenCalledWith("102", [{ class_id: "class-102", match_keys: ["key"] }]);
         expect(mocks.registerWorkspaceClass).toHaveBeenCalledWith("102", "class-102");

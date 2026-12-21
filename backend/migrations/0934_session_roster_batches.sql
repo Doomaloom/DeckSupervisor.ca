@@ -1,5 +1,25 @@
--- Go verifies caller visibility and supplies only class-scoped aliases. Keep
--- the existing registration and read-only matching policies for every class.
+-- Coverage is per meeting. A session-wide oversight role or coverage of
+-- another class does not authorize matching a swimmer in this class.
+create function app_private.covers_supervisor_class(p_actor uuid, p_class uuid)
+  returns boolean language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.coverage_requests r
+    join public.coverage_meetings cm on cm.request_id = r.id and cm.holds
+    join public.meetings m on m.id = cm.meeting_id
+    where r.substitute_account_id = p_actor and r.status = 'accepted' and r.ended_at is null
+      and m.class_id = p_class and app_private.coverage_in_force(p_actor, m.id, 'supervisor', app_private.clock()))
+$$;
+create function app_private.me_covers_supervisor_class(p_class uuid)
+  returns boolean language sql stable security definer set search_path = ''
+as $$ select app_private.covers_supervisor_class(auth.uid(), p_class) $$;
+revoke all on function app_private.covers_supervisor_class(uuid,uuid),
+  app_private.me_covers_supervisor_class(uuid) from public, anon, authenticated, service_role;
+grant execute on function app_private.me_covers_supervisor_class(uuid) to authenticated;
+insert into app_private.expected_fn_grants(object,grantee,privilege)
+  values ('app_private.me_covers_supervisor_class(uuid)','authenticated','EXECUTE');
+
+-- Go verifies caller visibility and supplies only class-scoped aliases.
 -- Return IDs in request order. Never return a server alias to the browser.
 create function public.resolve_roster_batch(p_actor uuid, p_session uuid, p_classes jsonb, p_match_only boolean,
   p_expected_revision integer)
@@ -33,7 +53,8 @@ begin
   for item in select * from jsonb_to_recordset(p_classes) as i(class_id uuid, match_keys text[]) loop
     if not exists (select 1 from public.classes c join public.sessions s on s.id = c.session_id
                    where c.id = item.class_id and c.session_id = p_session and c.active and s.archived_at is null)
-       or (p_match_only and not app_private.can_open_class(p_actor, item.class_id, app_private.clock()))
+       or (p_match_only and not (app_private.can_open_class(p_actor, item.class_id, app_private.clock())
+           or app_private.covers_supervisor_class(p_actor, item.class_id)))
        or (not p_match_only and not app_private.can_supervise_class(p_actor, item.class_id, app_private.clock())) then
       raise exception 'not allowed' using errcode = '42501';
     end if;
@@ -42,20 +63,30 @@ begin
       raise exception 'invalid class' using errcode = '22023';
     end if;
     seen := array_append(seen, item.class_id);
-    ids := '{}';
-    -- Go withholds ambiguous aliases across the entire class before chunking.
-    for first_key in 1..cardinality(keys) by 200 loop
-      if p_match_only then
-        select array_agg(m.enrolment_id order by m.ordinality) into chunk_ids
-          from public.match_enrolments(p_actor, item.class_id, keys[first_key:first_key+199]) with ordinality m;
-      else
+    revision := null;
+    if p_match_only then
+      -- As in match_enrolments, never match historical or unconfirmed IDs.
+      if exists (select 1 from unnest(keys) k where k is null or k !~ '^[0-9a-f]{64}$') then
+        raise exception 'invalid keys' using errcode = '22023';
+      end if;
+      ids := array(
+        select case when count(*) over (partition by k.key) = 1 then confirmed.id end
+        from unnest(keys) with ordinality k(key,ord)
+        left join (
+          select a.match_key, e.id from public.enrolment_aliases a
+          join public.enrolments e on e.id=a.enrolment_id and e.class_id=a.class_id and e.active
+          join app_private.result_rosters r on r.class_id=a.class_id and e.id=any(r.enrolment_ids)
+          where a.class_id=item.class_id
+        ) confirmed on confirmed.match_key=k.key
+        order by k.ord);
+    else
+      ids := '{}';
+      -- Go withholds ambiguous aliases across the entire class before chunking.
+      for first_key in 1..cardinality(keys) by 200 loop
         select array_agg(m.enrolment_id order by m.ordinality) into chunk_ids
           from public.register_enrolments(p_actor, item.class_id, keys[first_key:first_key+199]) with ordinality m;
-      end if;
-      ids := ids || chunk_ids;
-    end loop;
-    revision := null;
-    if not p_match_only then
+        ids := ids || chunk_ids;
+      end loop;
       select r.revision into revision from app_private.result_rosters r where r.class_id = item.class_id;
       revision := coalesce(revision, 0);
     end if;

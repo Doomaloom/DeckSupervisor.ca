@@ -67,7 +67,11 @@ begin
       order by i.position,i.id) from public.session_instructors i where i.session_id=p_session and i.active),'[]'::jsonb),
     'classes',coalesce((select jsonb_agg(jsonb_build_object(
       'id',c.id,'session_id',c.session_id,'code',c.code,'level',c.level,'pool_id',c.pool_id,
-      'session_instructor_id',c.session_instructor_id,'start_time',c.start_time,'end_time',c.end_time,'active',c.active)
+      'session_instructor_id',c.session_instructor_id,'start_time',c.start_time,'end_time',c.end_time,'active',c.active,
+      'assigned',case when exists (select 1 from eligible e where e.id=p_session and (e.linked or e."instructorWindowEnd" is not null))
+        then app_private.me_can_open_class(c.id) else false end,
+      'supervisor_covered',case when exists (select 1 from eligible e where e.id=p_session and e."supervisorWindowEnd" is not null)
+        then app_private.me_covers_supervisor_class(c.id) else false end)
       order by c.code,c.id) from public.classes c where c.session_id=p_session and c.active),'[]'::jsonb),
     'pools',coalesce((select jsonb_agg(jsonb_build_object(
       'id',p.id,'centre_id',p.centre_id,'name',p.name,'active',p.active) order by p.name,p.id)
