@@ -1,6 +1,6 @@
 import {
     fetchInstructorClasses, sessionsApi, type SwimmingCentre, type SwimmingSessionInstructor,
-    type SwimmingClass, type SwimmingClassInput, type MatchedSessionSummary, type SwimmingSession,
+    type SwimmingClass, type SwimmingClassInput, type CsvSchedule, type SwimmingSession,
 } from "../../lib/serverApi";
 import { getSessionRole } from "../session/sessionAccess";
 import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
@@ -115,7 +115,8 @@ async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>
 
 type Selection = {
     blocks: CsvSessionCandidate[];
-    snapshot: MatchedSessionSummary | SwimmingSession;
+    snapshot: CsvSchedule | SwimmingSession;
+    createdDetail?: Current;
     centres: SwimmingCentre[];
     expectedRole?: "Instructor" | "Supervisor";
     onSlots?: (ids: string[]) => void;
@@ -128,7 +129,7 @@ type Selection = {
 export async function prepareSessionImport(
     sessionId: string, rosters: ClassRoster[], isCurrent: () => boolean, options: Selection,
 ) {
-    const detail = await sessionsApi.current(sessionId);
+    const detail = options.createdDetail ?? await sessionsApi.current(sessionId);
     const { session, access } = detail;
     const authority = () => getSessionRole({ ...session, ...access, access: access.mode });
     const role = authority();

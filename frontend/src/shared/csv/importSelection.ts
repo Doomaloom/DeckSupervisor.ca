@@ -1,4 +1,4 @@
-import { sessionsApi, type MatchedSessionSummary, type SwimmingCentre } from "../../lib/serverApi";
+import { sessionMatchApi, type CsvSchedule, type ImportBlock, type SwimmingCentre } from "../../lib/serverApi";
 import type { CsvSessionCandidate } from "../../types/app";
 import { matchLocalCsvToSessions, normalizeEventId } from "./csvUtils";
 
@@ -11,8 +11,10 @@ export function resolveCentre(candidate: CsvSessionCandidate, centres: SwimmingC
     return exact[0]?.id ?? "";
 }
 
+const days = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+
 export function weekday(day: string) {
-    const index = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].indexOf(day);
+    const index = days.indexOf(day);
     if (index === -1) throw new Error("Use a CSV for a single weekday to create a session.");
     return index + 1;
 }
@@ -29,7 +31,7 @@ export function validateCalendar(start: string, end: string, day: number) {
     if (count < 1 || count > 120) throw new Error("The session must contain between 1 and 120 lesson dates.");
 }
 
-export function knownCentres(centres: SwimmingCentre[], sessions: MatchedSessionSummary[]) {
+export function knownCentres(centres: SwimmingCentre[], sessions: CsvSchedule[]) {
     const directory = new Map(centres.map(c => [c.id, c]));
     for (const row of sessions) {
         if (row.centre_name && !directory.has(row.centre_id)) {
@@ -39,32 +41,44 @@ export function knownCentres(centres: SwimmingCentre[], sessions: MatchedSession
     return [...directory.values()];
 }
 
-// /mine includes sessions that /match does not, notably instructor links.
-// A centre alias is only safe to offer after comparing the class codes of
-// every otherwise compatible session.
-export async function loadMissingSchedules(
-    candidates: CsvSessionCandidate[], rows: MatchedSessionSummary[], isCurrent: () => boolean,
-) {
-    const sessions: MatchedSessionSummary[] = [];
-    for (const row of rows) {
-        if (row.archived_at) continue;
-        const schedule = { ...row, centre_name: "", start_time: "", end_time: "" };
-        if (row.classes || !matchLocalCsvToSessions(candidates, [schedule]).some(c => c.matchedSession)) {
-            sessions.push(row);
-            continue;
-        }
-        if (!isCurrent()) throw new Error("Import cancelled.");
-        const detail = await sessionsApi.current(row.id);
-        const classes = detail.classes.flatMap(cls => cls.id ? [{ ...cls, id: cls.id }] : []);
-        sessions.push({ ...row, classes });
+// Only date ranges and weekdays leave the browser. Resolve facility aliases
+// and competing class codes locally against the complete visible result.
+export async function importSchedules(candidates: CsvSessionCandidate[], isCurrent: () => boolean) {
+    if (!isCurrent()) throw new Error("Import cancelled.");
+    if (!candidates.length) throw new Error("No session candidates were found in this CSV.");
+    const ranges = new Map<string, ImportBlock>();
+    for (const candidate of candidates) {
+        const block = {
+            // Non-weekly labels can occur alongside weekly sessions in one export.
+            // Leave them to the local matcher. Creation still requires one weekday.
+            weekday: days.indexOf(candidate.dayOfWeek.trim()) + 1 || undefined,
+            start_date: candidate.startDate || undefined,
+            end_date: candidate.endDate || undefined,
+        };
+        ranges.set(JSON.stringify(block), block);
     }
-    return sessions;
+    const blocks = [...ranges.values()];
+    // Keep even a very large export within the endpoint's 200-window limit.
+    const query = blocks.length <= 200 ? blocks :
+        [...new Set(blocks.map(b => b.weekday))].map(weekday => ({ weekday }));
+    const result = await sessionMatchApi.options(query);
+    if (!isCurrent()) throw new Error("Import cancelled.");
+    if (result.sessions.some(row => !Array.isArray(row.classes))) {
+        throw new Error("Session information is incomplete. Reopen the CSV and try again.");
+    }
+    const directory = new Map((result.known_centres ?? []).map(c => [c.id, c]));
+    for (const centre of result.centres) directory.set(centre.id, centre);
+    return {
+        sessions: result.sessions,
+        centres: knownCentres([...directory.values()], result.sessions),
+        managedCentres: result.centres,
+    };
 }
 
 // Match the centre by ID before comparing the schedule. A facility alias
 // needs both exact dates and a continuing class, then human confirmation.
 export function matchImportBlocks(
-    candidates: CsvSessionCandidate[], sessions: MatchedSessionSummary[], centres: SwimmingCentre[],
+    candidates: CsvSessionCandidate[], sessions: CsvSchedule[], centres: SwimmingCentre[],
     { allowAliases = true } = {},
 ) {
     const directory = knownCentres(centres, sessions);
@@ -81,7 +95,7 @@ export function matchImportBlocks(
 }
 
 export function validateSelection(
-    candidate: CsvSessionCandidate, session: MatchedSessionSummary, centres: SwimmingCentre[],
+    candidate: CsvSessionCandidate, session: CsvSchedule, centres: SwimmingCentre[],
 ) {
     if (candidate.startDate !== session.start_date || candidate.endDate !== session.end_date ||
         weekday(candidate.dayOfWeek) !== session.weekday) {

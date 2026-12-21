@@ -116,7 +116,7 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
             remove: vi.fn(),
         },
         sessionMatchApi: {
-            match: vi.fn(),
+            options: vi.fn(),
         },
         workspaceKeysApi: { issue: vi.fn(), release: vi.fn(), revoke: vi.fn() },
     };
@@ -141,8 +141,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             id: SESSION_ID, weekday: 6, revision: 1, centre_id: "c1", program_id: SWIMMING,
             start_date: "2026-09-12", end_date: "2026-11-14", start_time: "08:30", end_time: "12:00",
         };
-        vi.mocked(sessionsApi.mine).mockResolvedValue({
-            sessions: [{ ...session, centre_name: "Main Pool" }],
+        vi.mocked(sessionMatchApi.options).mockResolvedValue({
+            sessions: [{ ...session, centre_name: "Main Pool", classes: [{ id: CLASS_ID, code: "101" }] }],
             centres: [{ id: "c1", name: "Main Pool" }, { id: "c2", name: "Main Pool East" }],
         } as never);
         vi.mocked(sessionsApi.current).mockResolvedValue({
@@ -525,14 +525,14 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         vi.spyOn(window, "confirm").mockReturnValue(true);
         vi.spyOn(console, "error").mockImplementation(() => {});
         const sessions = ["101", "102"].map((code, index) => ({
-            id: code, program_id: SWIMMING, centre_id: "c1", weekday: 6,
+            id: code, program_id: SWIMMING, centre_id: "c1", weekday: 6, access: "responsible", season: "Fall", year: 2026,
             start_date: index ? "2026-10-03" : "2026-09-05",
             end_date: index ? "2026-10-24" : "2026-09-26",
             start_time: "09:00", end_time: "09:30",
             classes: [{ id: code, code, level: "1", session_instructor_id: "i", start_time: "09:00", end_time: "09:30" }],
         }));
         if (issue === "tie") sessions.push({ ...sessions[1], id: "other" });
-        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions });
+        vi.mocked(sessionMatchApi.options).mockResolvedValue({ sessions, centres: [] } as never);
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
         const file = new File([[
@@ -556,12 +556,13 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
     it.each([undefined, 2])("requires a current full-time selection revision (%s) before issuing keys", async revision => {
         authState.accountType = "full_time";
         vi.spyOn(window, "confirm").mockReturnValue(true);
-        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [{
+        vi.mocked(sessionMatchApi.options).mockResolvedValue({ centres: [], sessions: [{
+            access: "responsible", season: "Fall", year: 2026,
             id: SESSION_ID, program_id: SWIMMING, centre_id: "c1", centre_name: "Main Pool",
             weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14",
             start_time: "08:30", end_time: "12:00", revision,
             classes: [{ id: CLASS_ID, code: "101", level: "Swimmer 1", session_instructor_id: "i1", start_time: "09:00", end_time: "09:30" }],
-        }] });
+        }] } as never);
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
         const file = new File([[
@@ -583,32 +584,14 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         authState.accountType = "full_time";
         vi.spyOn(window, "confirm").mockReturnValue(true);
         vi.mocked(workspaceKeysApi.issue).mockResolvedValue({ key_ref: "key", key: "unused", expires_at: new Date(Date.now() + 60000).toISOString() });
-        vi.mocked(sessionMatchApi.match).mockResolvedValue({
-            sessions: [
-                {
-                    id: SESSION_ID,
-                    program_id: SWIMMING,
-                    centre_id: "c1",
-                    centre_name: "Main Pool", revision: 1,
-                    season: "Fall",
-                    year: 2026,
-                    weekday: 6,
-                    start_date: "2026-09-12",
-                    end_date: "2026-11-14",
-                    start_time: "08:30",
-                    end_time: "12:00",
-                    classes: [
-                        {
-                            id: CLASS_ID,
-                            code: "101",
-                            level: "Swimmer 1",
-                            session_instructor_id: "i1",
-                            start_time: "09:00",
-                            end_time: "09:30",
-                        },
-                    ],
-                },
-            ],
+        vi.mocked(sessionMatchApi.options).mockResolvedValue({
+            centres: [],
+            sessions: [{
+                id: SESSION_ID, program_id: SWIMMING, centre_id: "c1", centre_name: "Main Pool", revision: 1,
+                access: "responsible", team_id: null, season: "Fall", year: 2026, weekday: 6,
+                start_date: "2026-09-12", end_date: "2026-11-14", start_time: "08:30", end_time: "12:00",
+                classes: [{ id: CLASS_ID, code: "101" }],
+            }],
         });
         vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
             classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: ["enr-0", null, null] }],
@@ -632,9 +615,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         });
 
         expect(fetchCsvAnalyze).not.toHaveBeenCalled();
-        expect(sessionMatchApi.match).toHaveBeenCalledWith(
-            expect.objectContaining({ programId: SWIMMING }),
-        );
+        expect(sessionMatchApi.options).toHaveBeenCalledWith([{ weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14" }]);
         expect(workspaceKeysApi.issue).toHaveBeenCalledWith({ kind: "roster", session_id: SESSION_ID });
         expect(enrolmentsApi.resolveBatch).toHaveBeenCalledWith(SESSION_ID, expect.any(Array), false);
         expect(vi.mocked(resultRosterApi.saveBatch).mock.calls[0][2]).toEqual([{ class_id: CLASS_ID, expected_revision: 0, enrolment_ids: ["enr-0"] }]);
@@ -727,7 +708,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         });
         act(() => result.current.workspace.lockNow());
         await act(async () => { finish("EventID,AttendeeName\n101,Private Name"); await pending; });
-        expect(sessionMatchApi.match).not.toHaveBeenCalled();
+        expect(sessionMatchApi.options).not.toHaveBeenCalled();
         expect(result.current.workspace.localTeamRoster).toBeNull();
     });
 

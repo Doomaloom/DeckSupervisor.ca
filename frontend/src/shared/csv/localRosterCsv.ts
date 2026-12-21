@@ -1,4 +1,4 @@
-import type { MatchedSessionSummary } from "../../lib/serverApi";
+import type { CsvSchedule } from "../../lib/serverApi";
 import type {
     ClassRoster,
     CsvSessionCandidate,
@@ -846,11 +846,11 @@ function normalizeTimeShort(value: string | null | undefined): string {
 
 /**
  * Matches local CSV session candidates against session metadata returned by
- * `sessionMatchApi.match(...)` purely in the browser. Zero participant names leave the browser.
+ * the session API purely in the browser. Zero participant names leave the browser.
  */
 export function matchLocalCsvToSessions(
     candidates: CsvSessionCandidate[],
-    serverSessions: MatchedSessionSummary[],
+    serverSessions: CsvSchedule[],
 ): CsvSessionCandidate[] {
     return candidates.map((candidate) => {
         const candDay = candidate.dayOfWeek.trim();
@@ -858,7 +858,7 @@ export function matchLocalCsvToSessions(
         const candLoc = candidate.location.trim().toLowerCase();
 
         const codes = new Set(candidate.courseCodes.map(normalizeEventId));
-        const sharesClass = (session: MatchedSessionSummary) => session.classes?.some(cls =>
+        const sharesClass = (session: CsvSchedule) => session.classes?.some(cls =>
             cls.active !== false && codes.has(normalizeEventId(cls.code)),
         );
         const matches = serverSessions.filter((session) => {

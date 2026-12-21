@@ -13,7 +13,6 @@ import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext"
 const mocks = vi.hoisted(() => ({
     workspace: { isLocked: true, unlock: vi.fn(), putRoster: vi.fn() },
     match: vi.fn(),
-    mine: vi.fn(),
     current: vi.fn(),
     matchKeys: vi.fn(),
     assigned: vi.fn(),
@@ -50,8 +49,8 @@ vi.mock("../../shared/csv/csvUtils", async (original) => ({
     deriveStudentMatchKey: mocks.deriveKey,
 }));
 vi.mock("../../lib/serverApi", () => ({
-    sessionMatchApi: { match: mocks.match },
-    sessionsApi: { csvLessons: mocks.csvLessons, mine: mocks.mine, current: mocks.current, create: mocks.create, update: mocks.update, replaceInstructors: mocks.replaceInstructors, replaceClasses: mocks.replaceClasses },
+    sessionMatchApi: { options: mocks.match },
+    sessionsApi: { csvLessons: mocks.csvLessons, current: mocks.current, create: mocks.create, update: mocks.update, replaceInstructors: mocks.replaceInstructors, replaceClasses: mocks.replaceClasses },
     fetchInstructorClasses: mocks.assigned,
     enrolmentsApi: {
         resolveBatch: (id: string, classes: unknown, matchOnly: boolean) =>
@@ -328,8 +327,7 @@ describe("private CSV imports", () => {
         expectedRole = undefined;
         mocks.auth.capabilities = { accountId: "user-a", emailConfirmed: true, designations: [] };
         mocks.csvLessons.mockResolvedValue({ ok: true });
-        mocks.match.mockResolvedValue({ sessions });
-        mocks.mine.mockResolvedValue({ sessions: [], centres: [] });
+        mocks.match.mockResolvedValue({ sessions, centres: [] });
         mocks.current.mockImplementation(async id => ({
             session: { ...sessions.find(s => s.id === id), id, revision: 1 }, access: { mode: "responsible" },
             instructors: [], classes: sessions.find(s => s.id === id)?.classes ?? [],
@@ -356,8 +354,7 @@ describe("private CSV imports", () => {
         const own = sessions[1].classes[0];
         const other = { ...own, id: "class-999", code: "999" };
         const session = { ...sessions[1], program_id: "00000000-0000-0000-0000-000000005001", revision: 4, access: "linked" };
-        mocks.match.mockResolvedValue({ sessions: [] });
-        mocks.mine.mockResolvedValue({ sessions: [session], centres: [] });
+        mocks.match.mockResolvedValue({ sessions: [session], centres: [] });
         mocks.current.mockResolvedValue({
             session, access: { mode: "linked" }, classes: [own, other], instructors: [],
         });
@@ -386,16 +383,14 @@ describe("private CSV imports", () => {
         "103,Level 3,Sa,09:30 - 10:00,2026-09-05 to 2026-09-26,1,Third,Pool",
     ].join("\n");
     it("rejects ambiguous facility names before creating a session", async () => {
-        mocks.match.mockResolvedValue({ sessions: [] });
-        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }, { id: "other", name: " POOL " }] });
+        mocks.match.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }, { id: "other", name: " POOL " }] });
         start(newCsv, false);
         expect(await screen.findByText(/multiple centres/i)).toBeInTheDocument();
         expect(mocks.create).not.toHaveBeenCalled();
     });
 
     it.each(["changed", "vanished"])("stops when the preview centre has %s", async scenario => {
-        mocks.match.mockResolvedValue({ sessions: [] });
-        mocks.mine.mockResolvedValueOnce({ sessions: [], centres: [{ id: "c", name: "Pool" }] })
+        mocks.match.mockResolvedValueOnce({ sessions: [], centres: [{ id: "c", name: "Pool" }] })
             .mockResolvedValue({ sessions: [], centres: scenario === "changed" ? [{ id: "other", name: "Pool" }] : [] });
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
@@ -413,7 +408,7 @@ describe("private CSV imports", () => {
     });
 
     it("reuses a session found on retry without centre membership", async () => {
-        mocks.match.mockResolvedValueOnce({ sessions: [] }).mockResolvedValue({ sessions: [sessions[0]] });
+        mocks.match.mockResolvedValueOnce({ sessions: [], centres: [] }).mockResolvedValue({ sessions: [sessions[0]], centres: [] });
         start(newCsv.split("\n").slice(0, 2).join("\n").replace("Level 1", "Swimmer 1"), false);
         fireEvent.click(await screen.findByText(/^import /));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
@@ -422,12 +417,8 @@ describe("private CSV imports", () => {
     });
 
     it.each(["different", "missing"])("stops before writing when the saved facility is %s", async scenario => {
-        mocks.match.mockResolvedValue({ sessions: [] });
-        const empty = { sessions: [], centres: [] };
-        mocks.mine.mockResolvedValueOnce(empty).mockResolvedValueOnce(empty).mockResolvedValue({
-            sessions: [], centres: scenario === "different" ? [{ id: "c", name: "Another Pool" }] : [],
-        });
-        mocks.create.mockResolvedValue({ session: { ...sessions[0], centre_name: undefined } });
+        mocks.match.mockResolvedValue({ sessions: [], centres: [] });
+        mocks.create.mockResolvedValue({ session: { ...sessions[0], centre_name: scenario === "different" ? "Another Pool" : undefined } });
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
         expect(await screen.findByText(scenario === "different" ? /different facility/i : /could not be verified/i)).toBeInTheDocument();
@@ -439,18 +430,12 @@ describe("private CSV imports", () => {
         const known = scenario === "known centre";
         const other = { id: "other", name: "Other" };
         const elsewhere = { ...sessions[0], centre_id: other.id, centre_name: other.name, end_time: "10:00" };
-        mocks.match.mockResolvedValue({ sessions: scenario === "same codes elsewhere" ? [elsewhere] : [] });
         const centres = known ? [other, { id: "c", name: " POOL " }] : scenario === "no centres" ? [] : [other];
-        const session = { ...sessions[0], id: "created", end_time: "10:00", centre_name: undefined };
+        const session = { ...sessions[0], id: "created", end_time: "10:00", centre_name: "Pool" };
         const linked = scenario === "linked elsewhere";
-        const preview = { sessions: linked ? [{ ...elsewhere, program_id: "00000000-0000-0000-0000-000000005001", access: "linked" }] : [], centres };
-        mocks.mine.mockResolvedValueOnce(preview).mockResolvedValueOnce(preview).mockResolvedValue(
-            scenario === "no centres"
-                ? { sessions: [{ ...session, centre_name: "Pool" }], centres: [] }
-                : { sessions: [], centres: [...centres, { id: "c", name: " POOL " }] },
-        );
-        mocks.create.mockResolvedValue({ session });
-        mocks.current.mockResolvedValue({ session, access: { mode: "responsible" }, classes: [], instructors: [] });
+        const rows = linked ? [{ ...elsewhere, access: "linked" }] : scenario === "same codes elsewhere" ? [elsewhere] : [];
+        mocks.match.mockResolvedValue({ sessions: rows, centres });
+        mocks.create.mockResolvedValue({ session, access: { mode: "responsible" }, classes: [], instructors: [], pools: [] });
         mocks.replaceInstructors.mockResolvedValue({
             instructors: ["a", "b"].map(id => ({ id, display_name: "", account_id: null })), revision: 2,
         });
@@ -466,7 +451,8 @@ describe("private CSV imports", () => {
             start_time: "09:00", end_time: "10:00",
         }));
         expect(mocks.createSession).not.toHaveBeenCalled();
-        expect(mocks.mine).toHaveBeenCalledTimes(known ? 2 : 3);
+        expect(mocks.match).toHaveBeenCalledTimes(2);
+        expect(mocks.current).not.toHaveBeenCalled();
         expect(mocks.create.mock.calls[0][0]).not.toHaveProperty(known ? "csv_facility" : "centre_id");
         expect(mocks.replaceInstructors).toHaveBeenCalledWith("created", [
             { display_name: "", position: 0 }, { display_name: "", position: 1 },
@@ -487,7 +473,7 @@ describe("private CSV imports", () => {
             { id: "i", display_name: "Coach A", position: 0, account_id: "account" },
             { id: "free", display_name: "", position: 1, account_id: null },
         ];
-        mocks.match.mockResolvedValue({ sessions: [session] });
+        mocks.match.mockResolvedValue({ sessions: [session], centres: [] });
         mocks.current.mockResolvedValue({ session, access: { mode: "responsible" }, instructors, classes: session.classes });
         mocks.update.mockResolvedValue({ session: { ...session, revision: 8 } });
         mocks.replaceClasses.mockImplementation(async (_id, rows) => ({
@@ -566,8 +552,7 @@ describe("private CSV imports", () => {
     it.each(["linked", "oversight", "responsible"])("confirms an alias on another device with %s access", async mode => {
         const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
         const session = { ...sessions[1], program_id: "00000000-0000-0000-0000-000000005001", centre_name: "Paul Palleschi Recreation Centre" };
-        mocks.match.mockResolvedValue({ sessions: [] });
-        mocks.mine.mockResolvedValue({ sessions: [session], centres: [] });
+        mocks.match.mockResolvedValue({ sessions: [session], centres: [] });
         mocks.current.mockResolvedValue({
             session: { ...session, centre_name: undefined }, access: { mode, linked: mode !== "responsible" },
             classes: session.classes, instructors: [],
@@ -590,16 +575,14 @@ describe("private CSV imports", () => {
 
     it("does not offer new sessions before email confirmation", async () => {
         mocks.auth.capabilities = { accountId: "user-a", emailConfirmed: false, designations: [] };
-        mocks.match.mockResolvedValue({ sessions: [] });
-        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
+        mocks.match.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
         start(newCsv, false);
         expect(await screen.findByText(/confirm your email/i)).toBeInTheDocument();
         expect(mocks.create).not.toHaveBeenCalled();
     });
 
     it("checks account access before creating a session", async () => {
-        mocks.match.mockResolvedValue({ sessions: [] });
-        mocks.mine.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
+        mocks.match.mockResolvedValue({ sessions: [], centres: [{ id: "c", name: "Pool" }] });
         mocks.workspace.unlock.mockRejectedValueOnce(new Error("locked"));
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
@@ -670,7 +653,7 @@ describe("private CSV imports", () => {
     });
 
     it("stops a stale selection before changing the roster", async () => {
-        mocks.match.mockResolvedValue({ sessions: [{ ...sessions[1], revision: 0 }] });
+        mocks.match.mockResolvedValue({ sessions: [{ ...sessions[1], revision: 0 }], centres: [] });
         start();
         expect(await screen.findByText(/session changed/i)).toBeInTheDocument();
         expect(mocks.register).not.toHaveBeenCalled();
@@ -678,7 +661,7 @@ describe("private CSV imports", () => {
     });
 
     it("rejects a targeted tie without writing or creating a session", async () => {
-        mocks.match.mockResolvedValue({ sessions: [...sessions, { ...sessions[1], id: "tie" }] });
+        mocks.match.mockResolvedValue({ sessions: [...sessions, { ...sessions[1], id: "tie" }], centres: [] });
         start();
         expect(await screen.findByText(/multiple sessions/i)).toBeInTheDocument();
         expect(mocks.createSession).not.toHaveBeenCalled();

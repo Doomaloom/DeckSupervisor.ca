@@ -1,8 +1,8 @@
-import { sessionMatchApi, sessionsApi, type MatchedSessionSummary, type SwimmingCentre } from "../../lib/serverApi";
+import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
+import { sessionsApi, type SwimmingCentre } from "../../lib/serverApi";
 import { getSessionRole } from "../../shared/session/sessionAccess";
 import { normalizeEventId } from "../../shared/csv/csvUtils";
-import { canonicalName, knownCentres, loadMissingSchedules, matchImportBlocks, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
-import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
+import { canonicalName, importSchedules, matchImportBlocks, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
 import type { CsvSessionCandidate } from "../../types/app";
 import { isTransportFailure } from "../../lib/http/request";
 
@@ -19,25 +19,10 @@ export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[],
     }
 }
 
-// /match is limited to supervised sessions. /mine also includes teaching and
-// coverage, plus the directory of known centres.
 async function readSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean) {
-    const [matched, mine] = await Promise.all([
-        sessionMatchApi.match({ programId: SWIMMING }),
-        sessionsApi.mine(),
-    ]);
-    const sessions = new Map<string, MatchedSessionSummary>(matched.sessions.map(s => [s.id, s]));
-    for (const row of mine.sessions) {
-        if (row.archived_at || row.program_id !== SWIMMING) continue;
-        const known = sessions.get(row.id);
-        if (known) {
-            sessions.set(row.id, { ...known, ...row });
-        } else {
-            sessions.set(row.id, row);
-        }
-    }
-    const teaching = new Set(mine.sessions.filter(row => getSessionRole(row) === "Instructor").map(row => row.id));
-    return { sessions: await loadMissingSchedules(candidates, [...sessions.values()], isCurrent), centres: mine.centres, teaching };
+    const result = await importSchedules(candidates, isCurrent);
+    const teaching = new Set(result.sessions.filter(row => getSessionRole(row) === "Instructor").map(row => row.id));
+    return { ...result, teaching };
 }
 
 export async function openSwimmingSession(
@@ -51,8 +36,8 @@ export async function openSwimmingSession(
     validateCalendar(candidate.startDate, candidate.endDate, day);
     // Re-check access and possible retries after a lost creation response.
     const latest = await inspectSwimmingSessions([candidate], isCurrent);
-    const centreId = resolveCentre(candidate, latest.centres);
-    const directory = knownCentres(latest.centres, latest.sessions);
+    const centreId = resolveCentre(candidate, latest.managedCentres);
+    const directory = latest.centres;
     const knownId = resolveCentre(candidate, directory);
     if (previewId && previewId !== knownId) {
         throw new Error("Centre access changed. Reopen the CSV and try again.");
@@ -78,17 +63,10 @@ export async function openSwimmingSession(
     });
     const { session } = result;
     if (!isCurrent()) throw new Error("Import cancelled.");
-    let name = session.centre_name || directory.find(c => c.id === session.centre_id)?.name;
-    if (!name && session.centre_id) {
-        // Creation returns an ID. Verify its saved name before writing any roster data.
-        const mine = await sessionsApi.mine();
-        if (!isCurrent()) throw new Error("Import cancelled.");
-        name = mine.centres.find(c => c.id === session.centre_id)?.name ||
-            mine.sessions.find(s => s.id === session.id && s.centre_id === session.centre_id)?.centre_name || undefined;
-    }
+    const name = session.centre_name;
     if (!session.centre_id || !name) throw new Error("The session centre could not be verified. Reload the schedule.");
     if ((knownId && session.centre_id !== knownId) || canonicalName(name) !== canonicalName(facility)) {
         throw new Error("The created session has a different facility. Reopen the CSV and try again.");
     }
-    return { session: { ...session, centre_name: name }, created: true };
+    return { session, created: true, createdDetail: "access" in result ? result : undefined };
 }

@@ -32,7 +32,7 @@ vi.mock("../providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.
 vi.mock("../hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: "" }) }));
 vi.mock("../hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
 vi.mock("../../lib/serverApi", () => ({
-    sessionMatchApi: { match: mocks.match },
+    sessionMatchApi: { options: mocks.match },
     sessionsApi: { mine: async () => ({ sessions: [], centres: [] }), create: mocks.create },
     fetchCsvAnalyze: mocks.fetchCsvAnalyze,
     createSession: mocks.createSession,
@@ -292,7 +292,7 @@ it("retries a dropped session check once and lets the user retry the same file",
     mocks.isGuest = false;
     mocks.modern = true;
     mocks.match.mockImplementationOnce(droppedRequest).mockImplementationOnce(droppedRequest)
-        .mockResolvedValueOnce({ sessions: [] });
+        .mockResolvedValueOnce({ sessions: [], centres: [] });
     uploadRoster();
     expect(await screen.findByRole("alert")).toHaveTextContent("No changes were made");
     expect(mocks.match).toHaveBeenCalledTimes(2);
@@ -314,7 +314,7 @@ it("does not replay a dropped session creation or offer an immediate retry", asy
 it("recovers from a single dropped session check without user action", async () => {
     mocks.isGuest = false;
     mocks.modern = true;
-    mocks.match.mockImplementationOnce(droppedRequest).mockResolvedValueOnce({ sessions: [] });
+    mocks.match.mockImplementationOnce(droppedRequest).mockResolvedValueOnce({ sessions: [], centres: [] });
     uploadRoster();
     expect(await screen.findByRole("button", { name: /^Create new session / })).toBeInTheDocument();
     expect(mocks.match).toHaveBeenCalledTimes(2);
@@ -323,8 +323,8 @@ it("recovers from a single dropped session check without user action", async () 
 it("can retry the last read before session creation but never replays the creation itself", async () => {
     mocks.isGuest = false;
     mocks.modern = true;
-    mocks.match.mockResolvedValueOnce({ sessions: [] })
-        .mockImplementationOnce(droppedRequest).mockResolvedValueOnce({ sessions: [] });
+    mocks.match.mockResolvedValueOnce({ sessions: [], centres: [] })
+        .mockImplementationOnce(droppedRequest).mockResolvedValueOnce({ sessions: [], centres: [] });
     mocks.create.mockImplementationOnce(droppedRequest);
     upload([
         "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility",

@@ -72,15 +72,15 @@ import { useAuth } from "../../../app/providers/AuthContext";
 
 import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
-import { knownCentres, loadMissingSchedules, matchImportBlocks } from "../../../shared/csv/importSelection";
+import { importSchedules, matchImportBlocks } from "../../../shared/csv/importSelection";
 import { prepareSessionImport } from "../../../shared/csv/sessionImport";
-import { fetchCsvAnalyze, sessionMatchApi, sessionsApi, workspaceKeysApi, rosterEditsV2Api } from "../../../lib/serverApi";
+import { fetchCsvAnalyze, workspaceKeysApi, rosterEditsV2Api } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
 import { trackMatchedSessionRosters } from "../../../lib/api/rosters/rosterPrintUpdates";
 
-import { managesSwimming, SWIMMING } from "../../../state/api/accounts/accountCapabilities";
+import { managesSwimming } from "../../../state/api/accounts/accountCapabilities";
 
 import {
     parseRosterCsvLocal,
@@ -564,12 +564,10 @@ export function useRostersLogic() {
                 const text = await file.text();
                 if (!scopeIsCurrent(epoch)) return;
                 const parsed = parseRosterCsvLocal(text);
-                const matched = await sessionMatchApi.match({ programId: SWIMMING, season: currentTerm?.season, year: currentTerm?.year });
-                if (!scopeIsCurrent(epoch)) return;
-                const mine = await sessionsApi.mine();
-                if (!scopeIsCurrent(epoch)) return;
-                const centres = knownCentres(mine.centres, mine.sessions);
-                const candidates = matchImportBlocks(parsed.candidates, matched.sessions, centres);
+                const { sessions, centres } = await importSchedules(parsed.candidates, () => scopeIsCurrent(epoch));
+                const managed = sessions.filter(row => (row.access === "responsible" || row.access === "oversight") &&
+                    (!currentTerm || (row.season === currentTerm.season && row.year === currentTerm.year)));
+                const candidates = matchImportBlocks(parsed.candidates, managed, centres);
                 const bySession = new Map<string, typeof candidates>();
                 for (const candidate of candidates) {
                     const id = candidate.matchedSession?.id;
@@ -584,7 +582,7 @@ export function useRostersLogic() {
                 for (const [id, group] of bySession) {
                     if (!scopeIsCurrent(epoch)) return;
                     if (!window.confirm(`Import the matched roster for ${group[0].matchedSession?.label ?? "this session"}?`)) continue;
-                    const metadata = matched.sessions.find((item) => item.id === id);
+                    const metadata = managed.find((item) => item.id === id);
                     const rosters = group.flatMap((candidate) => parsed.rostersByCandidateKey[candidate.sessionKey] ?? []);
                     if (!rosters.length || !metadata) throw new Error("Reopen the latest CSV to reload this session.");
                     validateRosterReplacement(rosters);
@@ -701,17 +699,12 @@ export function useRostersLogic() {
             const parsed = parseRosterCsvLocal(text, {
                 fallbackDay: selectedDay ?? undefined,
             });
-            const mine = await sessionsApi.mine();
-            if (!scopeIsCurrent(epoch)) return;
-            const snapshot = mine.sessions.find(s => s.id === sessionId);
-            if (!snapshot) throw new Error("Check your access to the selected session and try again.");
             const classCodes = new Set(serverClasses.map(cls => normalizeEventId(cls.code)));
             const candidates = parsed.candidates.filter(c => c.courseCodes.some(code => classCodes.has(normalizeEventId(code))));
-            const schedules = await loadMissingSchedules(
-                candidates, mine.sessions.filter(s => s.program_id === SWIMMING), () => scopeIsCurrent(epoch),
-            );
-            if (!scopeIsCurrent(epoch)) return;
-            const centres = knownCentres(mine.centres, schedules);
+            if (!candidates.length) throw new Error("No classes in this file match the current session.");
+            const { sessions: schedules, centres } = await importSchedules(candidates, () => scopeIsCurrent(epoch));
+            const snapshot = schedules.find(s => s.id === sessionId);
+            if (!snapshot) throw new Error("Check your access to the selected session and try again.");
             const blocks = matchImportBlocks(candidates, schedules, centres)
                 .filter(c => c.matchedSession?.id === sessionId);
             if (blocks.length > 1) throw new Error("Multiple CSV blocks match this session. Upload a single block.");

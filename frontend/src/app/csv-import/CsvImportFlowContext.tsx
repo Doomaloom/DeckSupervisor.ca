@@ -25,7 +25,7 @@ import {
 } from "../../lib/api/results/reportCardSync";
 import {
     createSession,
-    type MatchedSessionSummary,
+    type CsvSchedule,
     type SwimmingCentre,
 } from "../../lib/serverApi";
 import {
@@ -34,7 +34,7 @@ import {
 } from "../../shared/csv/csvUtils";
 import { StartingDraftContext, type StartingDraft } from "../../features/decksupervisor/Setup/StartingDraft";
 import { planClasses, prepareSessionImport } from "../../shared/csv/sessionImport";
-import { knownCentres, matchImportBlocks } from "../../shared/csv/importSelection";
+import { matchImportBlocks } from "../../shared/csv/importSelection";
 import { canCreateCsvSession } from "../../state/api/accounts/accountCapabilities";
 import { commitCsvImport } from "../../features/decksupervisor/Rosters/v2RosterSync";
 import { isTransportFailure } from "../../lib/http/request";
@@ -192,7 +192,7 @@ export function CsvImportFlowProvider(
     const analyzeAbortRef = useRef<AbortController | null>(null);
     const mountedRef = useRef(true);
     const directoryRef = useRef<SwimmingCentre[]>([]);
-    const matchedV2SessionsRef = useRef<MatchedSessionSummary[]>([]);
+    const matchedV2SessionsRef = useRef<CsvSchedule[]>([]);
 
     const resetOnIdentityChange = () => {
         handoff.current = null;
@@ -302,7 +302,7 @@ export function CsvImportFlowProvider(
                         return;
                     }
                     directoryRef.current = matchedResp.centres;
-                    centres = canCreate ? knownCentres(matchedResp.centres, matchedResp.sessions) : [];
+                    centres = canCreate ? matchedResp.centres : [];
                     matchedV2SessionsRef.current = matchedResp.sessions;
                     const teaching = matchedResp.sessions.filter(row => matchedResp.teaching.has(row.id));
                     candidates = matchImportBlocks(
@@ -580,7 +580,7 @@ export function CsvImportFlowProvider(
                     draft = { accountId: user.id, rows: Array.from({ length: slots }, (_, slot) => ({ slot, display_name: "" })) };
                     setState(current => ({ ...current, startingSetup: draft }));
                 }
-                const { session, created } = matchedSession
+                const { session, created, createdDetail } = matchedSession
                     ? { session: matchedV2SessionsRef.current.find(s => s.id === matchedSession.id), created: false }
                     : await openSwimmingSession(candidate, state.centres ?? [], isCurrent);
                 if (!isCurrent()) return;
@@ -595,7 +595,7 @@ export function CsvImportFlowProvider(
                     setState(current => ({ ...current, startingSetup: undefined }));
                 }
                 const prepared = await prepareSessionImport(session.id, analyzedRosters, isCurrent, {
-                    snapshot: session,
+                    snapshot: session, createdDetail,
                     onSlots: ids => { if (created && draft) draft.slotIds = ids; },
                     centres: directoryRef.current,
                     blocks: [candidate],

@@ -213,6 +213,14 @@ const notifySessionWrite = <T>(promise: Promise<T>): Promise<T> =>
         return response;
     });
 
+export type SwimmingSessionDetail = {
+    session: SwimmingSession;
+    access: SwimmingSessionAccess;
+    instructors: SwimmingSessionInstructor[];
+    classes: SwimmingClass[];
+    pools: SwimmingPool[];
+};
+
 export const sessionsApi = {
     mine: (signal?: AbortSignal) =>
         request<{ sessions: SwimmingSession[]; centres: SwimmingCentre[] }>(
@@ -220,16 +228,10 @@ export const sessionsApi = {
             signal ? { signal } : undefined,
         ),
     current: (sessionId: string) =>
-        request<{
-            session: SwimmingSession;
-            access: SwimmingSessionAccess;
-            instructors: SwimmingSessionInstructor[];
-            classes: SwimmingClass[];
-            pools: SwimmingPool[];
-        }>(`/api/sessions/current/${encodeURIComponent(sessionId)}`),
+        request<SwimmingSessionDetail>(`/api/sessions/current/${encodeURIComponent(sessionId)}`),
     create: (body: SwimmingSessionCreateInput) =>
         notifySessionWrite(
-            request<{ session: SwimmingSession }>("/api/sessions", {
+            request<SwimmingSessionDetail | { session: SwimmingSession }>("/api/sessions", {
                 method: "POST",
                 body,
             }),

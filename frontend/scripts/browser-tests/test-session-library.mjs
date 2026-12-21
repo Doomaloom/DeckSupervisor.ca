@@ -152,7 +152,13 @@ async function fixture(req, res) {
       classes: assigned,
     });
   if (u.includes("/plans/")) return json({ plan: null });
-  if (u === "/api/sessions/match") return json({ sessions: [{ ...session, instructors, classes }] });
+  if (u === "/api/sessions/import-options")
+    return json({
+      sessions: rows.filter(r => !r.archived_at).map(r => ({
+        ...r, classes: (r === teaching ? assigned : classes).map(({ id, code }) => ({ id, code })),
+      })),
+      centres: rows.map(r => ({ id: r.centre_id, name: r.centre_name })),
+    });
   if (u.startsWith("/api/sessions/current/")) {
     const row = rows.find((r) => u.endsWith(r.id)) || session;
     return json({
