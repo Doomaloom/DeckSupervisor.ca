@@ -11,7 +11,7 @@ const output = resolve(process.argv[2] || "/tmp/activity-library-qa");
 const catalog = JSON.parse(await readFile(resolve(root, "src/workflows/swimming/curriculum/activities.json"), "utf8"));
 const fixture = "/__activity-library-fixture.tsx";
 const session = {
-    id: "qa-session",
+    id: "00000000-0000-4000-8000-000000000001",
     session_day: "Monday",
     session_season: "Fall",
     session_year: 2026,
@@ -21,7 +21,7 @@ const session = {
     weeks: ["2026-10-05"],
 };
 const course = {
-    id: "qa-class",
+    id: "00000000-0000-4000-8000-000000000002",
     session_id: session.id,
     assignment_id: "qa",
     instructor: "Synthetic Instructor",
@@ -40,7 +40,7 @@ const port = await new Promise((resolvePort, reject) => {
 });
 const server = await createServer({
     root,
-    server: { host: "127.0.0.1", port, strictPort: true },
+    server: { host: "127.0.0.1", port, strictPort: true, hmr: false, watch: null },
     appType: "custom",
     plugins: [{
         name: "activity-library-fixture",
@@ -49,27 +49,17 @@ const server = await createServer({
             if (id === fixture) return fixture;
         },
         load(id) {
-            if (
-                id.endsWith("/src/app/providers/AuthContext.tsx")
-            ) {
-                return `export const useAuth=()=>({user:{id:'qa-only'},loading:false,workflowCapabilities:{instructor:true,supervisor:false},signOut:async()=>{}})`;
+            if (id.endsWith("/src/app/providers/AuthContext.tsx")) {
+                return `
+      const auth = {
+        user:{id:'qa-only'},loading:false,isGuest:false,signOut:async()=>{},
+        capabilities:{accountId:'qa-only',emailConfirmed:true,roles:[{role:'instructor',programId:null}],designations:[]},
+        workflowCapabilities:{instructor:true,supervisor:false}
+      };
+      export const useAuth=()=>auth;`;
             }
             if (id.endsWith("/src/app/providers/PrivateWorkspaceContext.tsx")) {
                 return `export const usePrivateWorkspace=()=>({prepareSignOut:()=>({pendingEditsRetained:0})})`;
-            }
-            if (id.endsWith("/src/lib/serverApi.ts")) {
-                return `
-      let plan=null;
-      export const fetchInstructorSessions=async()=>({sessions:[${
-                    JSON.stringify(session)
-                }]});
-      export const fetchInstructorClasses=async()=>({classes:[${
-                    JSON.stringify(course)
-                }]});
-      export const fetchLessonPlan=async()=>({plan});
-      export const fetchFreshLessonPlan=fetchLessonPlan;
-      export const saveLessonPlan=async(_s,_c,week,rows,curriculum_level)=>{plan={week,rows:structuredClone(rows),curriculum_level};window.__savedPlan=plan;return {plan}};
-    `;
             }
             if (id === fixture) {
                 return `
@@ -81,7 +71,10 @@ const server = await createServer({
       import ActivityLibrary from '/src/features/instructor/ActivityLibrary/ActivityLibrary.component';
       import LessonPlans from '/src/features/instructor/LessonPlans/LessonPlans.component';
       import {readyStore} from '/src/test/readyStore';
+      import {setStorageScope} from '/src/lib/storage/storageScope';
       import '/src/styles/index.css';
+      setStorageScope('qa-only');
+      window.addEventListener('instructor-draft', event => { window.__planDirty = event.detail; });
       createRoot(document.getElementById('root')).render(<React.StrictMode><Provider store={readyStore()}><RouterProvider router={createBrowserRouter([
         {element:<InstructorLayout><Outlet/></InstructorLayout>,children:[
           {path:'/instructor/activity-library',element:<ActivityLibrary/>},
@@ -124,11 +117,59 @@ try {
         const page = await context.newPage();
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
+        // Keep the real session and plan clients, including StrictMode request sharing and save revisions.
+        const sessions = "/api/instructor/sessions";
+        const readPath = `${sessions}/${session.id}/plans/read`;
+        const writePath = `${sessions}/${session.id}/classes/${course.id}/plans/${session.weeks[0]}`;
+        const expectedRead = { classes: [{ class_id: course.id, weeks: session.weeks }], include_rosters: false };
+        const planReads = [];
+        let scheduleReads = 0;
+        let plan = null;
+        await page.route(`${base}/api/**`, route => {
+            const request = route.request();
+            const { pathname, search } = new URL(request.url());
+            const path = pathname + search;
+            if (request.method() === "GET" && path === sessions) {
+                return route.fulfill({ json: { sessions: [session] } });
+            }
+            if (request.method() === "GET" && path === `${sessions}?classesFor=${session.id}`) {
+                scheduleReads++;
+                return route.fulfill({ json: { sessions: [session], classes: [course] } });
+            }
+            if (request.method() === "POST" && path === readPath) {
+                planReads.push(request.postDataJSON());
+                return route.fulfill({ json: { plans: plan ? [plan] : [], rosters: [] } });
+            }
+            if (request.method() === "PUT" && path === writePath) {
+                const revision = plan?.revision ?? 0;
+                if (request.headers()["x-lesson-plan-revision"] !== String(revision)) {
+                    errors.push("Wrong lesson plan revision");
+                    return route.fulfill({ status: 409 });
+                }
+                plan = {
+                    ...request.postDataJSON(),
+                    session_id: session.id, class_id: course.id, week: session.weeks[0],
+                    revision: revision + 1, updated_at: new Date().toISOString(),
+                };
+                return route.fulfill({ json: { plan } });
+            }
+            errors.push(`Unexpected ${request.method()} ${path}`);
+            return route.fulfill({ status: 404 });
+        });
+        const applyAndSave = async (button, matches) => {
+            await Promise.all([
+                page.waitForResponse(response =>
+                    response.url() === base + writePath && response.request().method() === "PUT" &&
+                    response.ok() && matches(response.request().postDataJSON().rows[0]),
+                ),
+                button.click(),
+            ]);
+            // Let the editor acknowledge the revision and release its navigation blocker.
+            await page.waitForFunction(() => window.__planDirty === false);
+        };
         await page.goto(base + "/instructor/activity-library");
         await page.getByRole("heading", { name: "Activity Library", exact: true }).waitFor({ timeout: 8000 }).catch(async error => { throw new Error(`Activity Library did not load: ${errors.join("; ")}\n${(await page.locator("body").innerText()).slice(0, 1000)}`, { cause: error }); });
         const isMobile = name === "mobile";
-        // On mobile the session label and the nav links live in the menu panel (InstructorWorkspace),
-        // which is hidden until the "Open menu" button is pressed.
         const openMenu = async () => {
             if (!isMobile) return;
             await page.getByRole("button", { name: "Open menu", exact: true }).click();
@@ -136,13 +177,19 @@ try {
         };
         const navigate = async label => {
             await openMenu();
-            await page.getByRole("link", { name: label, exact: true }).click();
+            const nav = page.getByRole("navigation", { name: "Instructor navigation" });
+            const link = nav.getByRole("link", { name: label, exact: true });
+            assert.equal(new URL(await link.getAttribute("href"), base).searchParams.get("session"), session.id);
+            await link.click();
+            await page.getByRole("heading", { name: label, exact: true }).waitFor();
         };
-        if (isMobile) {
-            assert.equal(await page.getByText("No session selected", { exact: true }).isVisible(), false);
-        }
+        const mainNav = page.getByRole("navigation", { name: "Main navigation" });
+        if (isMobile) assert.equal(await mainNav.isVisible(), false);
         await openMenu();
-        await page.getByText("No session selected", { exact: true }).waitFor();
+        await mainNav.waitFor();
+        assert.equal(await mainNav.getByRole("link", { name: "Activity Library" }).getAttribute("aria-current"), "page");
+        assert.equal(await mainNav.getByRole("link", { name: "Lesson Plans" }).count(), 0);
+        assert.equal(await page.getByLabel("Current session").count(), 0);
         if (isMobile) {
             await page.getByRole("button", { name: "Close menu", exact: true }).click();
             await page.getByRole("button", { name: "Open menu", exact: true }).waitFor();
@@ -154,8 +201,10 @@ try {
         await page.getByRole("button", { name: "Workouts", exact: true }).click();
         await page.getByText("13-18 years: Interval workout 2", { exact: true }).click();
         await page.screenshot({ path: resolve(output, `${name}-workouts.png`), fullPage: true });
-        await page.goto(base + "/instructor/lesson-plans?session=qa-session&class=qa-class");
+        await page.goto(`${base}/instructor/lesson-plans?session=${session.id}&class=${course.id}`);
         await page.getByText(/No lesson plan saved/).waitFor();
+        assert.equal(scheduleReads, 1);
+        assert.deepEqual(planReads, [expectedRead]);
         await page.getByLabel("Curriculum level").selectOption("Splash1");
         await page.getByRole("button", { name: "Add activity", exact: true }).click();
         await page.getByLabel("Skill 1", { exact: true }).selectOption({ label: "Submerge & exhale ×5" });
@@ -180,11 +229,10 @@ try {
         await dialog.getByText("Five Little Ducks", { exact: true }).click();
         assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
         await page.screenshot({ path: resolve(output, `${name}-picker.png`), fullPage: false });
-        await dialog.getByRole("button", { name: "Use Five Little Ducks" }).click();
+        await applyAndSave(dialog.getByRole("button", { name: "Use Five Little Ducks" }), row => row?.activities?.length === 2);
         await dialog.waitFor({ state: "detached" });
         assert.equal(await page.getByLabel("Activity / drill 1", { exact: true }).inputValue(), "Existing draft");
-        await page.waitForFunction(() => window.__savedPlan?.rows[0]?.activities?.length === 2);
-        assert.match(await page.evaluate(() => window.__savedPlan.rows[0].activities[1].text), /Five Little Ducks/);
+        assert.match(plan.rows[0].activities[1].text, /Five Little Ducks/);
         assert.equal(await page.getByLabel("Duration (minutes) 1", { exact: true }).inputValue(), "12");
         await navigate("Activity Library");
         await navigate("Lesson Plans");
@@ -238,17 +286,29 @@ try {
         assert.equal(await workoutDialog.count(), 1);
         assert.equal(await workoutDialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
         await page.screenshot({ path: resolve(output, `${name}-workout-builder.png`), fullPage: false });
-        await workoutDialog.getByRole("button", { name: "Use workout", exact: true }).click();
+        await applyAndSave(workoutDialog.getByRole("button", { name: "Use workout", exact: true }), row => row?.workout?.title === "Edited PDF workout");
         await workoutDialog.waitFor({ state: "detached" });
-        await page.waitForFunction(() => window.__savedPlan?.rows[0]?.workout?.title === "Edited PDF workout");
         assert.match(await page.getByLabel("Workout summary 1", { exact: true }).textContent(), /rest 15 seconds/);
         await navigate("Activity Library");
         await navigate("Lesson Plans");
-        await page.getByLabel("Workout summary 1", { exact: true }).waitFor();
-        assert.match(await page.getByLabel("Workout summary 1", { exact: true }).textContent(), /Edited PDF workout/);
+        const summary = page.getByLabel("Workout summary 1", { exact: true });
+        assert.match(await summary.textContent(), /Edited PDF workout/);
+        assert.equal(scheduleReads, 1, "Switching between library and plans should reuse the session");
+        assert.deepEqual(planReads, Array(3).fill(expectedRead), "Each editor visit should read one fresh plan");
+        await page.reload();
+        assert.match(await summary.textContent(), /Edited PDF workout/);
+        assert.match(await summary.textContent(), /rest 15 seconds/);
+        assert.equal(scheduleReads, 2);
+        assert.deepEqual(planReads, Array(4).fill(expectedRead));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         assert.deepEqual(errors, []);
-        evidence.push({ viewport: name, noSessionLibrary: true, modalFocusAndEscape: true, multipleActivitiesPreserved: true, autosaveAndReload: true, workoutConfirmCancelKeepsActivities: true, workoutConfirmAcceptClearsActivities: true, structuredWorkoutReloaded: true, noOverflow: true, browserErrors: errors });
+        evidence.push({
+            viewport: name, noSessionLibrary: true, modalFocusAndEscape: true,
+            multipleActivitiesPreserved: true, autosaveAndReload: true,
+            workoutConfirmCancelKeepsActivities: true, workoutConfirmAcceptClearsActivities: true,
+            structuredWorkoutReloaded: true, scheduleReads, planReads: planReads.length,
+            noOverflow: true, browserErrors: errors,
+        });
         await context.close();
     }
     await writeFile(resolve(output, "results.json"), JSON.stringify(evidence, null, 2));
