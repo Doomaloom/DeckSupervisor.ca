@@ -52,12 +52,12 @@ export type CsvSchedule = Omit<MatchedSessionSummary, "classes"> & SwimmingSessi
 export type ImportBlock = { weekday?: number; start_date?: string; end_date?: string };
 
 export const sessionMatchApi = {
-    options: (blocks: ImportBlock[]) =>
+    options: (blocks: ImportBlock[], signal?: AbortSignal) =>
         request<{
             sessions: (SwimmingSession & { classes: { id: string; code: string }[] })[];
             centres: SwimmingCentre[];
             known_centres?: SwimmingCentre[];
-        }>("/api/sessions/import-options", { method: "POST", body: { blocks } }),
+        }>("/api/sessions/import-options", { method: "POST", body: { blocks }, signal }),
     match: (params: SessionMatchQuery) => {
         const search = new URLSearchParams({ programId: params.programId });
         if (params.centreId) search.set("centreId", params.centreId);

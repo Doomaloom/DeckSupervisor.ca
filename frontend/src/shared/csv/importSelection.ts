@@ -43,7 +43,7 @@ export function knownCentres(centres: SwimmingCentre[], sessions: CsvSchedule[])
 
 // Only date ranges and weekdays leave the browser. Resolve facility aliases
 // and competing class codes locally against the complete visible result.
-export async function importSchedules(candidates: CsvSessionCandidate[], isCurrent: () => boolean) {
+export async function importSchedules(candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal) {
     if (!isCurrent()) throw new Error("Import cancelled.");
     if (!candidates.length) throw new Error("No session candidates were found in this CSV.");
     const ranges = new Map<string, ImportBlock>();
@@ -61,7 +61,7 @@ export async function importSchedules(candidates: CsvSessionCandidate[], isCurre
     // Keep even a very large export within the endpoint's 200-window limit.
     const query = blocks.length <= 200 ? blocks :
         [...new Set(blocks.map(b => b.weekday))].map(weekday => ({ weekday }));
-    const result = await sessionMatchApi.options(query);
+    const result = await (signal ? sessionMatchApi.options(query, signal) : sessionMatchApi.options(query));
     if (!isCurrent()) throw new Error("Import cancelled.");
     if (result.sessions.some(row => !Array.isArray(row.classes))) {
         throw new Error("Session information is incomplete. Reopen the CSV and try again.");

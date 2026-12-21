@@ -8,26 +8,26 @@ import { isTransportFailure } from "../../lib/http/request";
 
 // A phone may briefly lose its connection while the file picker is open.
 // Only retry read-only checks, including the final check before creation.
-export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean) {
+export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal) {
     try {
-        return await readSwimmingSessions(candidates, isCurrent);
+        return await readSwimmingSessions(candidates, isCurrent, signal);
     } catch (error) {
-        if (!isTransportFailure(error) || !isCurrent()) throw error;
+        if (!isTransportFailure(error) || signal?.aborted || !isCurrent()) throw error;
         await new Promise(resolve => setTimeout(resolve, 350));
-        if (!isCurrent()) throw error;
-        return readSwimmingSessions(candidates, isCurrent);
+        if (signal?.aborted || !isCurrent()) throw error;
+        return readSwimmingSessions(candidates, isCurrent, signal);
     }
 }
 
-async function readSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean) {
-    const result = await importSchedules(candidates, isCurrent);
+async function readSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal) {
+    const result = await importSchedules(candidates, isCurrent, signal);
     const teaching = new Set(result.sessions.filter(row => getSessionRole(row) === "Instructor").map(row => row.id));
     return { ...result, teaching };
 }
 
 export async function openSwimmingSession(
     candidate: CsvSessionCandidate, centres: SwimmingCentre[],
-    isCurrent: () => boolean,
+    isCurrent: () => boolean, signal?: AbortSignal,
 ) {
     const facility = candidate.location.trim();
     if (!facility) throw new Error("Export the roster with a Facility or Location value for this session.");
@@ -35,7 +35,7 @@ export async function openSwimmingSession(
     const day = weekday(candidate.dayOfWeek);
     validateCalendar(candidate.startDate, candidate.endDate, day);
     // Re-check access and possible retries after a lost creation response.
-    const latest = await inspectSwimmingSessions([candidate], isCurrent);
+    const latest = await inspectSwimmingSessions([candidate], isCurrent, signal);
     const centreId = resolveCentre(candidate, latest.managedCentres);
     const directory = latest.centres;
     const knownId = resolveCentre(candidate, directory);

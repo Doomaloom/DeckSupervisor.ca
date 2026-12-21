@@ -112,6 +112,7 @@ type Selection = {
     blocks: CsvSessionCandidate[];
     snapshot: CsvSchedule | SwimmingSession;
     createdDetail?: Current;
+    signal?: AbortSignal;
     centres: SwimmingCentre[];
     expectedRole?: "Instructor" | "Supervisor";
     onSlots?: (ids: string[]) => void;
@@ -124,7 +125,7 @@ type Selection = {
 export async function prepareSessionImport(
     sessionId: string, rosters: ClassRoster[], isCurrent: () => boolean, options: Selection,
 ) {
-    const detail = options.createdDetail ?? await sessionsApi.current(sessionId);
+    const detail = options.createdDetail ?? await sessionsApi.current(sessionId, options.signal);
     const { session, access } = detail;
     const authority = () => getSessionRole({ ...session, ...access, access: access.mode });
     const role = authority();

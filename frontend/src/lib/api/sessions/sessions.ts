@@ -229,8 +229,8 @@ export const sessionsApi = {
             "/api/sessions/mine",
             signal ? { signal } : undefined,
         ),
-    current: (sessionId: string) =>
-        request<SwimmingSessionDetail>(`/api/sessions/current/${encodeURIComponent(sessionId)}`),
+    current: (sessionId: string, signal?: AbortSignal) =>
+        request<SwimmingSessionDetail>(`/api/sessions/current/${encodeURIComponent(sessionId)}`, signal ? { signal } : undefined),
     create: (body: SwimmingSessionCreateInput) =>
         notifySessionWrite(
             request<SwimmingSessionDetail | { session: SwimmingSession }>("/api/sessions", {

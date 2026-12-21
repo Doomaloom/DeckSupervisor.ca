@@ -297,7 +297,7 @@ export function CsvImportFlowProvider(
                 if (isGuest) {
                     candidates = parsed.candidates;
                 } else {
-                    const matchedResp = await inspectSwimmingSessions(parsed.candidates, isCurrent);
+                    const matchedResp = await inspectSwimmingSessions(parsed.candidates, isCurrent, controller.signal);
                     if (!isCurrent()) {
                         return;
                     }
@@ -373,7 +373,7 @@ export function CsvImportFlowProvider(
                     candidates: [],
                     loading: false,
                 }));
-                await importCandidate(own, analyzed, target, { opSeq, opEpoch });
+                await importCandidate(own, analyzed, target, { opSeq, opEpoch, controller });
                 return;
             }
 
@@ -539,12 +539,16 @@ export function CsvImportFlowProvider(
         candidate: CsvSessionCandidate,
         state: AnalyzedCsv,
         target: CsvImportTarget | null,
-        inheritedOp?: { opSeq: number; opEpoch: number },
+        inheritedOp?: { opSeq: number; opEpoch: number; controller: AbortController },
     ) => {
         if (!state.file) {
             return;
         }
 
+        // Stop obsolete lookups, but never abort or retry a write in flight.
+        if (!inheritedOp) analyzeAbortRef.current?.abort();
+        const controller = inheritedOp?.controller ?? new AbortController();
+        analyzeAbortRef.current = controller;
         const opSeq = inheritedOp?.opSeq ?? ++opSeqRef.current;
         const opEpoch = inheritedOp?.opEpoch ?? currentCsvIdentityEpoch();
         const isCurrent = () =>
@@ -582,7 +586,7 @@ export function CsvImportFlowProvider(
                 }
                 const { session, created, createdDetail } = matchedSession
                     ? { session: matchedV2SessionsRef.current.find(s => s.id === matchedSession.id), created: false }
-                    : await openSwimmingSession(candidate, state.centres ?? [], isCurrent);
+                    : await openSwimmingSession(candidate, state.centres ?? [], isCurrent, controller.signal);
                 if (!isCurrent()) return;
                 if (!session || (target && session.id !== target.sessionId)) {
                     throw new Error("The selected session changed. Reopen the CSV and try again.");
@@ -595,7 +599,7 @@ export function CsvImportFlowProvider(
                     setState(current => ({ ...current, startingSetup: undefined }));
                 }
                 const prepared = await prepareSessionImport(session.id, analyzedRosters, isCurrent, {
-                    snapshot: session, createdDetail,
+                    snapshot: session, createdDetail, signal: controller.signal,
                     onSlots: ids => { if (created && draft) draft.slotIds = ids; },
                     centres: directoryRef.current,
                     blocks: [candidate],
@@ -723,6 +727,8 @@ export function CsvImportFlowProvider(
                     ? error.message
                     : "Failed to import the selected session.",
             }));
+        } finally {
+            if (analyzeAbortRef.current === controller) analyzeAbortRef.current = null;
         }
     };
 

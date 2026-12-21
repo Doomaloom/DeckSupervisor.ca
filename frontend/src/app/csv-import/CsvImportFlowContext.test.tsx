@@ -337,6 +337,23 @@ it("can retry the last read before session creation but never replays the creati
     expect(screen.queryByRole("button", { name: /Try again|Create new session/ })).toBeNull();
 });
 
+it("aborts an in-flight schedule lookup on close without replaying it", async () => {
+    mocks.isGuest = false;
+    mocks.modern = true;
+    let lookup: AbortSignal | undefined;
+    mocks.match.mockImplementationOnce((_blocks, signal: AbortSignal) => new Promise((_, reject) => {
+        lookup = signal;
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }));
+    uploadRoster();
+    const close = await screen.findByRole("button", { name: "Close" });
+    await waitFor(() => expect(lookup?.aborted).toBe(false));
+    fireEvent.click(close);
+    expect(lookup?.aborted).toBe(true);
+    expect(mocks.match).toHaveBeenCalledTimes(1);
+    expect(mocks.create).not.toHaveBeenCalled();
+});
+
 it("cancels a pending session retry when the dialog closes", async () => {
     mocks.isGuest = false;
     mocks.modern = true;
