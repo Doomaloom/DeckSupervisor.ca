@@ -10,6 +10,7 @@ type SessionPage struct {
 	Groups      *[]CustomRosterGroup `json:"groups,omitempty"`
 	Print       *PrintPage           `json:"print,omitempty"`
 	ReportCards *ReportCardPage      `json:"report_cards,omitempty"`
+	Results     *ResultsPage         `json:"results,omitempty"`
 }
 
 type PrintPage struct {
@@ -47,7 +48,7 @@ func LoadSessionPage(ctx context.Context, c Caller, account, sessionID, include 
 	if !validID(sessionID) {
 		return nil, ErrInvalid
 	}
-	if include == "rosters" || include == "print" || include == "report-cards" {
+	if include == "rosters" || include == "print" || include == "report-cards" || include == "results" {
 		page, err := readSessionPage(ctx, c, account, sessionID, include)
 		if err != ErrUpstream || ctx.Err() != nil {
 			return page, err
@@ -66,6 +67,7 @@ func readSessionPage(ctx context.Context, c Caller, account, sessionID, include 
 		Edits       *RosterEditsResult `json:"edits"`
 		Print       *PrintPage         `json:"print"`
 		ReportCards *ReportCardPage    `json:"report_cards"`
+		Results     *ResultsPage       `json:"results"`
 		Groups      []struct {
 			CustomRosterGroup
 			OwnerAccountID string `json:"owner_account_id"`
@@ -73,9 +75,12 @@ func readSessionPage(ctx context.Context, c Caller, account, sessionID, include 
 	}
 	name := "my_roster_page"
 	args := map[string]any{"p_session": sessionID}
-	if include == "report-cards" {
+	switch include {
+	case "report-cards":
 		name = "my_report_card_page"
-	} else {
+	case "results":
+		name = "my_results_page"
+	default:
 		args["p_include"] = include
 	}
 	if err := c.RPC(ctx, name, args, &data); err != nil {
@@ -89,6 +94,15 @@ func readSessionPage(ctx context.Context, c Caller, account, sessionID, include 
 		return nil, err
 	}
 	page := &SessionPage{SessionDetail: detail}
+	if include == "results" {
+		if detail.Access.Mode == "responsible" && detail.Session.ArchivedAt == nil {
+			if !data.Results.valid(sessionID) {
+				return nil, ErrUpstream
+			}
+			page.Results = data.Results
+		}
+		return page, nil
+	}
 	if include == "report-cards" {
 		if detail.canReadSetup() {
 			if !data.ReportCards.valid(sessionID) {

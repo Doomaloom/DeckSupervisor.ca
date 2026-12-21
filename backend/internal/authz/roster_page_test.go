@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"cob-aquatics/internal/services/supabase"
@@ -138,6 +139,75 @@ func TestSessionPageReadAndFallback(t *testing.T) {
 			}
 			if tc.name == "no layout" && (page.ReportCards.Record != nil || page.ReportCards.Snapshot.Counts == nil || *page.ReportCards.Snapshot.Revision != 0) {
 				t.Fatal("lost empty counts or absent layout")
+			}
+		})
+	}
+}
+
+func TestSupervisorResultsOpening(t *testing.T) {
+	for _, test := range []string{"current", "linked", "empty", "wrong account", "wrong session", "history", "missing page", "denied"} {
+		t.Run(test, func(t *testing.T) {
+			calls := 0
+			mock := &sessMock{rpcFn: func(name string, args map[string]any) (string, error) {
+				calls++
+				detail := sessionSnapshot{AccountID: sessTestAcc, Centres: []TeamCentre{},
+					Sessions: []snapshotRow{{Session: Session{ID: id1}, Responsible: true}}}
+				if name == "my_session_snapshot" {
+					b, err := json.Marshal(detail)
+					return string(b), err
+				}
+				if name != "my_results_page" || !reflect.DeepEqual(args, map[string]any{"p_session": id1}) {
+					t.Fatalf("unexpected call %s %v", name, args)
+				}
+				registry := map[string]any{
+					"schemaVersion": 1, "sessionId": id1, "datasetId": "decksupervisor:" + id1,
+					"courses": []any{map[string]any{
+						"sourceId": "c1", "classId": id2, "lessonDates": []string{"2040-01-07"},
+						"swimmers": []any{map[string]any{"sourceId": id1, "enrollmentId": id1, "active": true, "matchKey": "unwanted"}},
+					}},
+				}
+				current := map[string]any{"schemaVersion": 1, "records": []any{}, "conflicts": []any{}, "history": []any{}}
+				switch test {
+				case "denied":
+					return "", &supabase.APIError{Code: "42501", StatusCode: 403}
+				case "linked":
+					detail.Sessions = []snapshotRow{{Session: Session{ID: id1}, SessionAccessSources: SessionAccessSources{Linked: true}}}
+				case "wrong account":
+					detail.AccountID = id2
+				case "wrong session":
+					registry["sessionId"] = id2
+				case "history":
+					current["history"] = []any{map[string]string{"secret": "unwanted"}}
+				case "empty":
+					registry["courses"] = []any{}
+					current = nil
+				case "missing page":
+					current = nil
+				}
+				b, err := json.Marshal(map[string]any{"detail": detail, "results": map[string]any{"registry": registry, "current": current}})
+				return string(b), err
+			}}
+			page, err := LoadSessionPage(t.Context(), mock, sessTestAcc, id1, "results")
+			if test == "denied" || test == "wrong account" {
+				if err != ErrNotAllowed || page != nil || calls != 1 {
+					t.Fatalf("retried refused request: %v, %d", err, calls)
+				}
+				return
+			}
+			want := test == "current" || test == "empty"
+			wantCalls := 1
+			if !want && test != "linked" {
+				wantCalls++ // Malformed projection falls back to bare session metadata.
+			}
+			if err != nil || (page.Results != nil) != want || calls != wantCalls {
+				t.Fatalf("unexpected page: %+v, err %v, calls %d", page, err, calls)
+			}
+			if test == "current" {
+				body, err := json.Marshal(page.Results)
+				if err != nil || strings.Contains(string(body), "unwanted") || page.Results.Current.Records == nil ||
+					page.Results.Registry.Courses[0].Swimmers[0].EnrollmentID != id1 {
+					t.Fatal("unexpected results projection")
+				}
 			}
 		})
 	}

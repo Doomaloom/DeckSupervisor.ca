@@ -24,11 +24,23 @@ func resultCursor(s string) bool {
 	return len(s) >= 2 && len(s) <= 81 && (s[0] == '0' || s[0] == '1')
 }
 
+func (page *CurrentResultsPage) valid(after *string) bool {
+	if page == nil || page.SchemaVersion != 1 || page.Records == nil || page.Conflicts == nil || page.History == nil || len(page.History) != 0 {
+		return false
+	}
+	count := len(page.Records) + len(page.Conflicts)
+	return count <= 4096 && (page.Next == nil || count > 0 && resultCursor(*page.Next) && (after == nil || *page.Next > *after))
+}
+
+func validDataset(id string) bool {
+	ds, ok := strings.CutPrefix(id, "decksupervisor:")
+	return ok && validID(strings.ToLower(ds))
+}
+
 // ReadCurrentResults uses the caller's credentials for each page. The RPC
 // checks all classes and the dataset again, including on continuation.
 func ReadCurrentResults(ctx context.Context, c Caller, session string, req CurrentResultsRequest) (*CurrentResultsPage, error) {
-	ds, ok := strings.CutPrefix(req.DatasetID, "decksupervisor:")
-	if !validID(session) || !ok || !validID(strings.ToLower(ds)) || len(req.ClassIDs) < 1 || len(req.ClassIDs) > 32 ||
+	if !validID(session) || !validDataset(req.DatasetID) || len(req.ClassIDs) < 1 || len(req.ClassIDs) > 32 ||
 		req.After != nil && !resultCursor(*req.After) {
 		return nil, ErrInvalid
 	}
@@ -45,10 +57,46 @@ func ReadCurrentResults(ctx context.Context, c Caller, session string, req Curre
 	}, &page); err != nil {
 		return nil, Map(err)
 	}
-	count := len(page.Records) + len(page.Conflicts)
-	if page.SchemaVersion != 1 || page.Records == nil || page.Conflicts == nil || page.History == nil || len(page.History) != 0 ||
-		count > 4096 || page.Next != nil && (count == 0 || !resultCursor(*page.Next) || req.After != nil && *page.Next <= *req.After) {
+	if !page.valid(req.After) {
 		return nil, ErrUpstream
 	}
 	return &page, nil
+}
+
+// ResultsPage deliberately has no names, matching keys or grant tokens.
+// A session without courses has a valid registry but no records to fetch.
+type ResultsPage struct {
+	Registry struct {
+		SchemaVersion int    `json:"schemaVersion"`
+		SessionID     string `json:"sessionId"`
+		DatasetID     string `json:"datasetId"`
+		Courses       []struct {
+			SourceID     string   `json:"sourceId"`
+			ClassID      string   `json:"classId"`
+			InstructorID string   `json:"instructorId"`
+			LessonDates  []string `json:"lessonDates"`
+			Swimmers     []struct {
+				SourceID     string `json:"sourceId"`
+				EnrollmentID string `json:"enrollmentId"`
+				Active       bool   `json:"active"`
+			} `json:"swimmers"`
+		} `json:"courses"`
+	} `json:"registry"`
+	Current *CurrentResultsPage `json:"current"`
+}
+
+func (p *ResultsPage) valid(sessionID string) bool {
+	if p == nil || p.Registry.SessionID != sessionID || p.Registry.SchemaVersion != 1 ||
+		!validDataset(p.Registry.DatasetID) || p.Registry.Courses == nil {
+		return false
+	}
+	if len(p.Registry.Courses) == 0 {
+		return p.Current == nil
+	}
+	for _, course := range p.Registry.Courses {
+		if !validID(course.ClassID) || course.SourceID == "" || course.LessonDates == nil || course.Swimmers == nil {
+			return false
+		}
+	}
+	return p.Current.valid(nil)
 }
