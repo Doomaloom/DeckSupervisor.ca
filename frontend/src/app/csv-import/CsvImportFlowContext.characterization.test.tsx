@@ -20,8 +20,7 @@ const mocks = vi.hoisted(() => ({
     create: vi.fn(),
     update: vi.fn(),
     csvLessons: vi.fn(),
-    replaceInstructors: vi.fn(),
-    replaceClasses: vi.fn(),
+    saveCsvSchedule: vi.fn(),
     register: vi.fn(),
     replace: vi.fn(),
     onImported: vi.fn(),
@@ -50,7 +49,7 @@ vi.mock("../../shared/csv/csvUtils", async (original) => ({
 }));
 vi.mock("../../lib/serverApi", () => ({
     sessionMatchApi: { options: mocks.match },
-    sessionsApi: { csvLessons: mocks.csvLessons, current: mocks.current, create: mocks.create, update: mocks.update, replaceInstructors: mocks.replaceInstructors, replaceClasses: mocks.replaceClasses },
+    sessionsApi: { csvLessons: mocks.csvLessons, current: mocks.current, create: mocks.create, update: mocks.update, saveCsvSchedule: mocks.saveCsvSchedule },
     fetchInstructorClasses: mocks.assigned,
     enrolmentsApi: {
         resolveBatch: (id: string, classes: unknown, matchOnly: boolean) =>
@@ -371,7 +370,7 @@ describe("private CSV imports", () => {
         }));
         expect(mocks.matchKeys).toHaveBeenCalledExactlyOnceWith("102", [{ class_id: "class-102", match_keys: ["key"] }]);
         expect(mocks.deriveKey).toHaveBeenCalledOnce();
-        for (const write of [mocks.create, mocks.replaceInstructors, mocks.replaceClasses, mocks.register, mocks.replace]) {
+        for (const write of [mocks.create, mocks.csvLessons, mocks.saveCsvSchedule, mocks.register, mocks.replace]) {
             expect(write).not.toHaveBeenCalled();
         }
     });
@@ -422,7 +421,7 @@ describe("private CSV imports", () => {
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
         expect(await screen.findByText(scenario === "different" ? /different facility/i : /could not be verified/i)).toBeInTheDocument();
-        expect(mocks.replaceClasses).not.toHaveBeenCalled();
+        expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
         expect(mocks.register).not.toHaveBeenCalled();
     });
 
@@ -436,11 +435,11 @@ describe("private CSV imports", () => {
         const rows = linked ? [{ ...elsewhere, access: "linked" }] : scenario === "same codes elsewhere" ? [elsewhere] : [];
         mocks.match.mockResolvedValue({ sessions: rows, centres });
         mocks.create.mockResolvedValue({ session, access: { mode: "responsible" }, classes: [], instructors: [], pools: [] });
-        mocks.replaceInstructors.mockResolvedValue({
-            instructors: ["a", "b"].map(id => ({ id, display_name: "", account_id: null })), revision: 2,
-        });
-        mocks.replaceClasses.mockImplementation(async (_id, rows) => ({
-            classes: rows.map((row: { code: string }) => ({ ...row, id: row.code })), revision: 3,
+        mocks.saveCsvSchedule.mockImplementation(async (_id, rows) => ({
+            classes: rows.map((row: { code: string; session_instructor_id: string }) => ({
+                ...row, id: row.code, session_instructor_id: row.session_instructor_id === "new-0" ? "a" : "b",
+            })),
+            slot_ids: ["a", "b"], revision: 3,
         }));
         start(newCsv, false);
         fireEvent.click(await screen.findByText(linked ? "create at Pool" : /^import /));
@@ -454,17 +453,15 @@ describe("private CSV imports", () => {
         expect(mocks.match).toHaveBeenCalledTimes(2);
         expect(mocks.current).not.toHaveBeenCalled();
         expect(mocks.create.mock.calls[0][0]).not.toHaveProperty(known ? "csv_facility" : "centre_id");
-        expect(mocks.replaceInstructors).toHaveBeenCalledWith("created", [
-            { display_name: "", position: 0 }, { display_name: "", position: 1 },
-        ], 1);
-        expect(mocks.replaceClasses).toHaveBeenCalledWith("created", [
-            expect.objectContaining({ code: "101", session_instructor_id: "a" }),
-            expect.objectContaining({ code: "102", session_instructor_id: "b" }),
-            expect.objectContaining({ code: "103", session_instructor_id: "a" }),
-        ], 2);
+        expect(mocks.saveCsvSchedule).toHaveBeenCalledExactlyOnceWith("created", [
+            expect.objectContaining({ code: "101", session_instructor_id: "new-0" }),
+            expect.objectContaining({ code: "102", session_instructor_id: "new-1" }),
+            expect.objectContaining({ code: "103", session_instructor_id: "new-0" }),
+        ], 2, 1);
         expect(mocks.replace).toHaveBeenCalledOnce();
+        expect(mocks.replace.mock.calls[0][1]).toBe(3);
         expect(mocks.replace.mock.calls[0][2]).toHaveLength(3);
-        expect(mocks.csvLessons).toHaveBeenCalledWith("created", 3);
+        expect(mocks.csvLessons).not.toHaveBeenCalled();
     });
 
     it("adds classes within the same schedule and preserves names, links and blank slots", async () => {
@@ -476,20 +473,20 @@ describe("private CSV imports", () => {
         mocks.match.mockResolvedValue({ sessions: [session], centres: [] });
         mocks.current.mockResolvedValue({ session, access: { mode: "responsible" }, instructors, classes: session.classes });
         mocks.update.mockResolvedValue({ session: { ...session, revision: 8 } });
-        mocks.replaceClasses.mockImplementation(async (_id, rows) => ({
-            classes: rows.map((row: { code: string }) => ({ ...row, id: row.code })), revision: 9,
+        mocks.saveCsvSchedule.mockImplementation(async (_id, rows) => ({
+            classes: rows.map((row: { code: string }) => ({ ...row, id: row.code })), slot_ids: [], revision: 8,
         }));
         start(newCsv, false);
         fireEvent.click(await screen.findByText(/^import /));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/session?open=1"));
         expect(mocks.create).not.toHaveBeenCalled();
         expect(mocks.update).not.toHaveBeenCalled();
-        expect(mocks.replaceClasses).toHaveBeenCalledWith("101", [
+        expect(mocks.saveCsvSchedule).toHaveBeenCalledExactlyOnceWith("101", [
             expect.objectContaining({ code: "101", session_instructor_id: "i", level: "Level 1" }),
             expect.objectContaining({ code: "102", session_instructor_id: "free" }),
             expect.objectContaining({ code: "103", session_instructor_id: "free" }),
-        ], 7);
-        expect(mocks.replaceInstructors).not.toHaveBeenCalled();
+        ], 0, 7);
+        expect(mocks.csvLessons).not.toHaveBeenCalled();
     });
 
     it.each([true, false])("requires confirmation before removing absent classes (accept = %s)", async accept => {
@@ -499,18 +496,18 @@ describe("private CSV imports", () => {
             session: sessions[1], access: { mode: "responsible" },
             instructors: [], classes: [retained, ...sessions[0].classes],
         });
-        mocks.replaceClasses.mockResolvedValue({ classes: [retained], revision: 4 });
+        mocks.saveCsvSchedule.mockResolvedValue({ classes: [retained], slot_ids: [], revision: 2 });
         start();
         await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining("101")));
         if (accept) {
             await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
-            expect(mocks.replaceClasses).toHaveBeenCalledWith("102", [
+            expect(mocks.saveCsvSchedule).toHaveBeenCalledExactlyOnceWith("102", [
                 expect.objectContaining({ code: "00102", pool_id: "pool", session_instructor_id: "linked" }),
-            ], 1);
-            expect(mocks.replaceInstructors).not.toHaveBeenCalled();
+            ], 0, 1);
+            expect(mocks.csvLessons).not.toHaveBeenCalled();
         } else {
             expect(await screen.findByText(/import cancelled/i)).toBeInTheDocument();
-            expect(mocks.replaceClasses).not.toHaveBeenCalled();
+            expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
             expect(mocks.register).not.toHaveBeenCalled();
             expect(mocks.workspace.putRoster).not.toHaveBeenCalled();
         }
@@ -600,7 +597,7 @@ describe("private CSV imports", () => {
         start(csv.replace("1,Second", "2,Second") + "\n102,Sa,09:00 - 09:30,2026-10-03 to 2026-10-24,2,SECOND,Pool");
         expect(await screen.findByText(/duplicate attendee/i)).toBeInTheDocument();
         expect(confirm).not.toHaveBeenCalled();
-        expect(mocks.replaceClasses).not.toHaveBeenCalled();
+        expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
         expect(mocks.register).not.toHaveBeenCalled();
     });
 
@@ -613,7 +610,7 @@ describe("private CSV imports", () => {
             change === "hours" ? csv.replace("09:30,2026-10", "10:00,2026-10") : csv);
         expect(await screen.findByText(/hours|dates or weekday|existing lesson times/i)).toBeInTheDocument();
         expect(mocks.update).not.toHaveBeenCalled();
-        expect(mocks.replaceClasses).not.toHaveBeenCalled();
+        expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
         expect(mocks.csvLessons).not.toHaveBeenCalled();
         expect(mocks.register).not.toHaveBeenCalled();
     });

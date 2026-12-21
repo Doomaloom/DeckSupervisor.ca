@@ -83,33 +83,28 @@ export function planClasses(rosters: ClassRoster[], classes: SwimmingClass[], in
 
 async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>, check: () => void, onSlots?: (ids: string[]) => void) {
     const { session, classes } = detail;
-    const instructors = detail.instructors.filter(i => i.active !== false);
     const { rows, extra, changed } = plan;
     check();
-    let revision = session.revision;
-    if (extra.length) {
-        const first = Math.max(-1, ...instructors.map(i => i.position)) + 1;
-        const response = await sessionsApi.replaceInstructors(session.id, [
-            ...instructors.map(({ id, display_name, position }) => ({ id, display_name, position })),
-            ...extra.map((_, i) => ({ display_name: "", position: first + i })),
-        ], revision);
+    if (!changed) {
+        // A previous import may have saved its classes before scheduling lessons.
+        await sessionsApi.csvLessons(session.id, session.revision);
         check();
-        const added = blankSlots(response.instructors).filter(i => !instructors.some(old => old.id === i.id));
-        if (added.length !== extra.length || response.revision === undefined) throw new Error("Instructor slots changed. Reload this session and try again.");
-        for (const row of rows) {
-            const index = extra.indexOf(row.session_instructor_id);
-            if (index >= 0) row.session_instructor_id = added[index].id;
-        }
-        onSlots?.(added.map(row => row.id));
-        revision = response.revision;
+        return { classes: [...indexClasses(classes).values()], revision: session.revision };
     }
-    const saved = changed ? await sessionsApi.replaceClasses(session.id, rows, revision) : { classes, revision };
+    const saved = await sessionsApi.saveCsvSchedule(session.id, rows, extra.length, session.revision);
     check();
+    const slots = saved.slot_ids;
+    if (!Array.isArray(slots) || slots.length !== extra.length || new Set(slots).size !== extra.length ||
+        slots.some(id => !id || detail.instructors.some(old => old.id === id))) {
+        throw new Error("Instructor slots changed. Reload this session and try again.");
+    }
+    const resolved = new Map(extra.map((key, index) => [key, slots[index]]));
     const result = indexClasses(saved.classes);
-    if (rows.some(r => !result.has(normalizeEventId(r.code)))) throw new Error("Some classes were not saved. Reload this session and try again.");
-    // Retry even if an earlier attempt already wrote the unchanged classes.
-    await sessionsApi.csvLessons(session.id, saved.revision);
-    check();
+    if (result.size !== rows.length || rows.some(r => result.get(normalizeEventId(r.code))?.session_instructor_id !==
+        (resolved.get(r.session_instructor_id) ?? r.session_instructor_id))) {
+        throw new Error("Some classes were not saved. Reload this session and try again.");
+    }
+    if (slots.length) onSlots?.(slots);
     return { classes: [...result.values()], revision: saved.revision };
 }
 

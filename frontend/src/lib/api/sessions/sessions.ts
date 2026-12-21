@@ -256,6 +256,13 @@ export const sessionsApi = {
         request<{ ok: true }>(`/api/sessions/${encodeURIComponent(sessionId)}/csv-lessons`, {
             method: "POST", body: { expected_revision: expectedRevision },
         }),
+    saveCsvSchedule: (sessionId: string, classes: SwimmingClassInput[], newSlots: number, expectedRevision: number) =>
+        notifySessionWrite(
+            request<{ classes: SwimmingClass[]; slot_ids: string[]; revision: number }>(
+                `/api/sessions/${encodeURIComponent(sessionId)}/csv-schedule`,
+                { method: "PUT", body: { classes, new_slots: newSlots, expected_revision: expectedRevision } },
+            ),
+        ),
     replaceInstructors: (
         sessionId: string,
         roster: SwimmingInstructorRosterEntry[],

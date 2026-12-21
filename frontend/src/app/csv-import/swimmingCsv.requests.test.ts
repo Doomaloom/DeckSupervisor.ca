@@ -30,19 +30,21 @@ function parse(count: number) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-for (const mode of ["existing", "known centre", "new centre"]) {
+for (const mode of ["existing", "changed", "known centre", "new centre"]) {
     it.each([1, 20, 80])("bounds requests through " + mode + " import with %i classes", async count => {
-        const existing = mode === "existing";
+        const existing = mode === "existing" || mode === "changed";
+        const revision = mode === "existing" ? 1 : mode === "changed" ? 2 : 3;
+        const onSlots = vi.fn();
         const { candidates, classes, rosters } = parse(count);
         const instructors = classes.map((c, position) => ({
-            id: c.session_instructor_id, position, display_name: "", active: true, account_id: null,
+            id: c.session_instructor_id, position, display_name: "Existing Coach", active: true, account_id: null,
         }));
         const paths: string[] = [];
         const detail = { session: schedule, access: { mode: "responsible" }, pools: [] };
         vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
             paths.push(path);
             const body = JSON.parse(String(init.body ?? "{}"));
-            expect(String(init.body)).not.toMatch(/Local Swimmer|416-555-0100/);
+            expect(String(init.body)).not.toMatch(/Local Swimmer|416-555-0100|Existing Coach/);
             switch (path) {
                 case "/api/sessions/import-options":
                     expect(body).toEqual({ blocks: [windowFilter] });
@@ -50,26 +52,27 @@ for (const mode of ["existing", "known centre", "new centre"]) {
                         sessions: existing ? [{ ...schedule, classes: classes.map(({ code, id }) => ({ code, id })) }] : [],
                         centres: mode === "new centre" ? [] : [pool],
                     });
-                case "/api/sessions/current/s": return Response.json({ ...detail, instructors, classes });
+                case "/api/sessions/current/s": return Response.json({
+                    ...detail, instructors,
+                    classes: mode === "changed" ? classes.map(c => ({ ...c, level: "Previous level" })) : classes,
+                });
                 case "/api/sessions":
                     expect(body).toMatchObject(mode === "new centre" ? { csv_facility: pool.name } : { centre_id: pool.id });
                     return Response.json({ ...detail, instructors: [], classes: [] });
-                case "/api/sessions/s/instructors":
-                    expect(body.roster).toHaveLength(count);
-                    return Response.json({ instructors, revision: 2 });
-                case "/api/sessions/s/classes":
-                    expect(body.expected_revision).toBe(2);
+                case "/api/sessions/s/csv-schedule":
+                    expect(init.method).toBe("PUT");
+                    expect(body).toMatchObject({ new_slots: existing ? 0 : count, expected_revision: 1 });
                     expect(body.classes).toHaveLength(count);
-                    return Response.json({ classes, revision: 3 });
+                    return Response.json({ classes, slot_ids: existing ? [] : instructors.map(i => i.id), revision });
                 case "/api/sessions/s/csv-lessons":
-                    expect(body.expected_revision).toBe(existing ? 1 : 3);
+                    expect(body.expected_revision).toBe(1);
                     return Response.json({ ok: true });
                 case "/api/sessions/s/enrolments":
                     return Response.json({ classes: body.classes.map(({ class_id, match_keys }: {
                         class_id: string; match_keys: string[];
                     }) => ({ class_id, revision: 0, enrolment_ids: match_keys.map((_, i) => class_id + "-" + i) })) });
                 case "/api/sessions/s/result-rosters":
-                    expect(body.expected_revision).toBe(existing ? 1 : 3);
+                    expect(body.expected_revision).toBe(revision);
                     expect(body.rosters).toHaveLength(count);
                     return Response.json({ revisions: {} });
                 default: throw new Error(path);
@@ -83,21 +86,52 @@ for (const mode of ["existing", "known centre", "new centre"]) {
             ? { session: sessions[0], createdDetail: undefined }
             : await openSwimmingSession(block, centres, current);
         const prepared = await prepareSessionImport(session.id, rosters, current, {
-            snapshot: session, createdDetail, blocks: [block], centres, expectedRole: "Supervisor",
+            snapshot: session, createdDetail, blocks: [block], centres, expectedRole: "Supervisor", onSlots,
         });
         const putRoster = vi.fn();
         const result = await commitCsvImport(prepared, { putRoster } as never);
         expect(result.students).toHaveLength(8 * count);
         expect(putRoster).toHaveBeenCalledTimes(1);
+        if (existing) expect(onSlots).not.toHaveBeenCalled();
+        else expect(onSlots).toHaveBeenCalledExactlyOnceWith(instructors.map(i => i.id));
         expect(paths).toEqual([
             "/api/sessions/import-options",
-            ...existing ? ["/api/sessions/current/s"] : [
-                "/api/sessions/import-options", "/api/sessions", "/api/sessions/s/instructors", "/api/sessions/s/classes",
-            ],
-            "/api/sessions/s/csv-lessons", "/api/sessions/s/enrolments", "/api/sessions/s/result-rosters",
+            ...existing ? ["/api/sessions/current/s"] : ["/api/sessions/import-options", "/api/sessions"],
+            mode === "existing" ? "/api/sessions/s/csv-lessons" : "/api/sessions/s/csv-schedule",
+            "/api/sessions/s/enrolments", "/api/sessions/s/result-rosters",
         ]);
     });
 }
+
+it.each(["conflict", "connection loss", "misordered slots", "missing class"])(
+    "stops after one schedule request on %s without sharing provisional slots or registering swimmers", async failure => {
+        const { candidates, rosters, classes } = parse(2);
+        const fetch = vi.fn().mockResolvedValueOnce(Response.json({
+            sessions: [{ ...schedule, classes: [] }], centres: [pool],
+        })).mockResolvedValueOnce(Response.json({
+            session: schedule, access: { mode: "responsible" }, instructors: [], classes: [], pools: [],
+        }));
+        if (failure === "connection loss") fetch.mockRejectedValueOnce(new TypeError("Load failed"));
+        else if (failure === "conflict") fetch.mockResolvedValueOnce(new Response("", { status: 409 }));
+        else fetch.mockResolvedValueOnce(Response.json({
+            classes: failure === "missing class" ? classes.slice(1) : classes,
+            slot_ids: failure === "misordered slots" ? ["slot1", "slot0"] : ["slot0", "slot1"], revision: 3,
+        }));
+        vi.stubGlobal("fetch", fetch);
+        const { sessions, centres } = await inspectSwimmingSessions(candidates, current);
+        const onSlots = vi.fn();
+        const putRoster = vi.fn();
+        const prepared = await prepareSessionImport("s", rosters, current, {
+            snapshot: sessions[0], blocks: candidates, centres, expectedRole: "Supervisor", onSlots,
+        });
+        await expect(commitCsvImport(prepared, { putRoster } as never)).rejects.toThrow(/stopped while scheduling lessons/);
+        expect(onSlots).not.toHaveBeenCalled();
+        expect(putRoster).not.toHaveBeenCalled();
+        expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+            "/api/sessions/import-options", "/api/sessions/current/s", "/api/sessions/s/csv-schedule",
+        ]);
+    },
+);
 
 it("sends one range for repeated blocks and catches a new conflicting code outside the CSV hours", async () => {
     const [candidate] = parse(1).candidates;
