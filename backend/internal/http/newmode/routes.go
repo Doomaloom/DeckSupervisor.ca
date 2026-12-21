@@ -97,6 +97,7 @@ var Routes = map[string]RouteInfo{
 	"/api/classes/{classId}/enrolments/match":                   {Added, true},
 	"/api/sessions/{sessionId}/enrolments":                      {Added, true},
 	"/api/sessions/{sessionId}/enrolments/match":                {Added, true},
+	"/api/sessions/{sessionId}/results/read":                    {Added, true},
 	"/api/sessions/{sessionId}/result-rosters":                  {Added, true},
 	"/api/sessions/{sessionId}/csv-schedule":                    {Added, true},
 	"/api/sessions/{sessionId}/csv-lessons":                     {Added, true},
