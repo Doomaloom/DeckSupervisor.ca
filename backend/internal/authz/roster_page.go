@@ -6,9 +6,10 @@ import "context"
 // the client use its existing independent reader. An empty array is final.
 type SessionPage struct {
 	*SessionDetail
-	Edits  *RosterEditsResult   `json:"edits,omitempty"`
-	Groups *[]CustomRosterGroup `json:"groups,omitempty"`
-	Print  *PrintPage           `json:"print,omitempty"`
+	Edits       *RosterEditsResult   `json:"edits,omitempty"`
+	Groups      *[]CustomRosterGroup `json:"groups,omitempty"`
+	Print       *PrintPage           `json:"print,omitempty"`
+	ReportCards *ReportCardPage      `json:"report_cards,omitempty"`
 }
 
 type PrintPage struct {
@@ -17,14 +18,37 @@ type PrintPage struct {
 	PendingUpdates *int           `json:"pending_updates"`
 }
 
+type ReportCardPage struct {
+	Snapshot *ReportCardSnapshot `json:"snapshot"`
+	Record   *Schematic          `json:"record"`
+}
+
+type ReportCardSnapshot struct {
+	Revision *int              `json:"revision"`
+	Counts   []ReportCardCount `json:"counts"`
+}
+
+func (p *ReportCardPage) valid(sessionID string) bool {
+	if p == nil || p.Snapshot == nil || p.Snapshot.Revision == nil || *p.Snapshot.Revision < 0 || p.Snapshot.Counts == nil {
+		return false
+	}
+	for _, count := range p.Snapshot.Counts {
+		if !validID(count.SessionInstructorID) || count.Count == nil || *count.Count < 0 || *count.Count > 1000 {
+			return false
+		}
+	}
+	// No schematic is a valid opening state. An unrelated one is never usable.
+	return p.Record == nil || (p.Record.SessionID == sessionID && p.Record.Revision >= 1 && len(p.Record.Data) > 0)
+}
+
 // LoadSessionPage keeps an unavailable optional RPC from blocking the
 // ordinary session read. Never retry a refusal, missing session or cancellation.
 func LoadSessionPage(ctx context.Context, c Caller, account, sessionID, include string) (*SessionPage, error) {
 	if !validID(sessionID) {
 		return nil, ErrInvalid
 	}
-	if include == "rosters" || include == "print" {
-		page, err := readRosterPage(ctx, c, account, sessionID, include)
+	if include == "rosters" || include == "print" || include == "report-cards" {
+		page, err := readSessionPage(ctx, c, account, sessionID, include)
 		if err != ErrUpstream || ctx.Err() != nil {
 			return page, err
 		}
@@ -36,17 +60,25 @@ func LoadSessionPage(ctx context.Context, c Caller, account, sessionID, include 
 	return &SessionPage{SessionDetail: detail}, nil
 }
 
-func readRosterPage(ctx context.Context, c Caller, account, sessionID, include string) (*SessionPage, error) {
+func readSessionPage(ctx context.Context, c Caller, account, sessionID, include string) (*SessionPage, error) {
 	var data struct {
-		Detail sessionSnapshot    `json:"detail"`
-		Edits  *RosterEditsResult `json:"edits"`
-		Print  *PrintPage         `json:"print"`
-		Groups []struct {
+		Detail      sessionSnapshot    `json:"detail"`
+		Edits       *RosterEditsResult `json:"edits"`
+		Print       *PrintPage         `json:"print"`
+		ReportCards *ReportCardPage    `json:"report_cards"`
+		Groups      []struct {
 			CustomRosterGroup
 			OwnerAccountID string `json:"owner_account_id"`
 		} `json:"groups"`
 	}
-	if err := c.RPC(ctx, "my_roster_page", map[string]any{"p_session": sessionID, "p_include": include}, &data); err != nil {
+	name := "my_roster_page"
+	args := map[string]any{"p_session": sessionID}
+	if include == "report-cards" {
+		name = "my_report_card_page"
+	} else {
+		args["p_include"] = include
+	}
+	if err := c.RPC(ctx, name, args, &data); err != nil {
 		return nil, Map(err)
 	}
 	if err := data.Detail.check(account); err != nil {
@@ -56,10 +88,20 @@ func readRosterPage(ctx context.Context, c Caller, account, sessionID, include s
 	if err != nil {
 		return nil, err
 	}
+	page := &SessionPage{SessionDetail: detail}
+	if include == "report-cards" {
+		if detail.canReadSetup() {
+			if !data.ReportCards.valid(sessionID) {
+				return nil, ErrUpstream
+			}
+			page.ReportCards = data.ReportCards
+		}
+		return page, nil
+	}
 	if data.Edits == nil || data.Edits.Classes == nil || data.Edits.Enrolments == nil {
 		return nil, ErrUpstream
 	}
-	page := &SessionPage{SessionDetail: detail, Edits: data.Edits}
+	page.Edits = data.Edits
 	if include == "rosters" {
 		if data.Groups == nil {
 			return nil, ErrUpstream
