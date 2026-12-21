@@ -12,7 +12,8 @@ const m = vi.hoisted(() => ({ manager: false, open: vi.fn(() => ({close:vi.fn()}
 ]}}), pdf: vi.fn().mockResolvedValue(new Blob(['pdf'])), master: vi.fn().mockResolvedValue(new Blob(['pdf'])), attendance: vi.fn().mockResolvedValue({status:'printed'}), assigned: vi.fn().mockResolvedValue({classes:[{id:c1}]}), roster: vi.fn().mockResolvedValue({students:[{id:'s1',class_id:c1,enrolment_id:'e1',name:'Allowed',phone:'555-secret',code:'101',day:'Mo',time:'09:00 - 09:30',service_name:'Splash 1',level:'Splash 1',location:'Pool',schedule:'',instructor:'Pat',waitlist:false},{id:'s2',class_id:c2,enrolment_id:'e2',name:'Not assigned',phone:'other-secret',code:'102',day:'Mo',time:'09:30 - 10:00',service_name:'Splash 2',level:'Splash 2',location:'Pool',schedule:'',instructor:'Other',waitlist:false}]}), detail: {session:{id:'session'},instructors:[{id:i1,display_name:'Pat',active:true},{id:i2,display_name:'Other',active:true}],classes:[{id:c1,code:'101',level:'Splash 1',start_time:'09:00',end_time:'09:30',session_instructor_id:i1,active:true},{id:c2,code:'102',level:'Splash 2',start_time:'09:30',end_time:'10:00',session_instructor_id:i2,active:true}]} }));
 vi.mock('../../../app/providers/AuthContext',()=>({useAuth:()=>({loading:false,isGuest:false,profile:{},capabilities:{emailConfirmed:true,roles:m.manager ? [] : [{role:'instructor',programId:null}],designations:m.manager ? [{programId:'swimming'}] : []}})}));
 vi.mock('../../../app/providers/DayContext',()=>({useDay:()=>({selectedDay:'Mo'})}));
-vi.mock('../../../app/hooks/useCurrentSession',()=>({useCurrentSession:()=>({detail:m.detail,session:{id:'session',session_day:'Mo',instructors:[],start_date:'2026-09-01'},access:{mode:m.manager ? 'responsible' : 'linked'}})}));
+const session = vi.hoisted(() => ({id:'session',session_day:'Mo',instructors:[],start_date:'2026-09-01'}));
+vi.mock('../../../app/hooks/useCurrentSession',()=>({useCurrentSession:()=>({detail:m.detail,session,access:{mode:m.manager ? 'responsible' : 'linked'}})}));
 vi.mock('../../../app/hooks/useCurrentTerm',()=>({useCurrentTerm:()=>({currentTerm:null})}));
 vi.mock('../../../app/hooks/useCurrentTeam',()=>({useCurrentTeam:()=>({currentTeamId:''})}));
 const workspace = {isLocked:false,accountId:'account',state:'ready',listRosterHandles:()=>{},loadRoster:()=>{}};
@@ -21,7 +22,7 @@ vi.mock('../Rosters/v2RosterSync',async original=>({...await original<typeof imp
 vi.mock('../../../lib/serverApi',async (original)=>({...await original<typeof import('../../../lib/serverApi')>(),rosterEditsV2Api:{list:m.edits},fetchInstructorClasses:m.assigned,schematicsV2Api:{get:m.saved}}));
 vi.mock('./hooks/useSessionInstructors',()=>({useSessionInstructors:()=>[]}));
 vi.mock('../Schematic/hooks/useSchematicSchedule',()=>({useSchematicSchedule:()=>({columns:[],instructors:[]})}));
-vi.mock('./services/printApi',()=>({fetchSchematicPdf:m.pdf,fetchMasterlistPdf:m.master,fetchMasterlistPreviewPdf:vi.fn(),fetchBlankPdf:vi.fn().mockResolvedValue(new Blob(['blank']))}));
+vi.mock('./services/printApi',()=>({fetchSchematicPdf:m.pdf,fetchMasterlistPdf:m.master,fetchMasterlistPreviewPdf:m.master,fetchBlankPdf:vi.fn().mockResolvedValue(new Blob(['blank']))}));
 vi.mock('../../../lib/cache/printPdfCache',()=>({ensureCachedSchematicPdf:(_s:unknown,_d:unknown,_k:unknown,fn:()=>Promise<Blob>)=>fn()}));
 vi.mock('../../../lib/browser/browserPrint',()=>({openPrintWindow:m.open,openPdfPrintDialog:m.dialog}));
 vi.mock('../../../shared/pdf',()=>({mergePdfs:vi.fn().mockResolvedValue(new Blob(['merged']))}));
@@ -284,7 +285,8 @@ it('shares pending and complete Day 1 previews, then drops them on edits and wor
         expect(result.current.preview.total).toBe(0);
         expect(signal.aborted).toBe(true);
         await waitFor(() => expect(result.current.preview.pages, result.current.preview.error).toHaveLength(3));
-        expect(m.master).toHaveBeenCalledTimes(2);
+        expect(m.pdf).toHaveBeenCalledTimes(2);
+        expect(m.master).toHaveBeenCalledOnce();
         workspace.isLocked = true;
         rerender();
         expect(result.current.preview.total).toBe(0);
@@ -293,6 +295,65 @@ it('shares pending and complete Day 1 previews, then drops them on edits and wor
         workspace.isLocked = false;
         m.manager = false;
     }
+});
+
+it('shares the masterlist across Day 1, preview and print only for the same format and unlocked roster', async () => {
+    m.manager = true;
+    m.master.mockClear();
+    m.dialog.mockClear();
+    const original = new Blob(['original']);
+    const edited = new Blob(['edited']);
+    m.master.mockResolvedValueOnce(original).mockResolvedValueOnce(edited);
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:masterlist');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    try {
+        const { result, rerender, unmount } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.instructorNames).toEqual(['Other', 'Pat']));
+        const pack = await result.current.loadPreview();
+        expect(pack[1]).toBe(original);
+        act(() => result.current.setActiveModal('masterlist'));
+        await waitFor(() => expect(create).toHaveBeenCalledWith(original));
+        await act(async () => { await result.current.handlePrintMasterlist(); });
+        expect(m.dialog.mock.calls[0][0]).toBe(original);
+        expect(m.master).toHaveBeenCalledOnce();
+        act(() => result.current.handleToggleMasterlistOption('borders'));
+        await waitFor(() => expect(create).toHaveBeenCalledWith(edited));
+        await act(async () => { await result.current.handlePrintMasterlist(); });
+        expect(m.dialog.mock.calls[1][0]).toBe(edited);
+        expect(m.master).toHaveBeenCalledTimes(2);
+        expect(m.master.mock.calls[0][0].options.borders).not.toBe(m.master.mock.calls[1][0].options.borders);
+
+        workspace.isLocked = true;
+        rerender();
+        expect(result.current.masterlistPreviewUrl).toBeNull();
+        const roster = await m.roster();
+        m.roster.mockResolvedValueOnce({
+            ...roster, students: roster.students.map((student: { name: string }) => ({ ...student, name: 'After unlock' })),
+        });
+        workspace.isLocked = false;
+        rerender();
+        await waitFor(() => expect(m.master).toHaveBeenCalledTimes(3));
+        expect(m.master.mock.calls[2][0].rosters[0].students[0].name).toBe('After unlock');
+        act(() => result.current.handleToggleMasterlistOption('borders'));
+        unmount();
+    } finally {
+        workspace.isLocked = false;
+        m.manager = false;
+        create.mockRestore();
+        revoke.mockRestore();
+    }
+});
+
+it('rebuilds a failed masterlist on a new request', async () => {
+    m.manager = true;
+    m.master.mockClear().mockRejectedValueOnce(new Error('Render failed'));
+    try {
+        const { result } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.instructorNames).toEqual(['Other', 'Pat']));
+        await expect(result.current.loadPreview()).rejects.toThrow('Render failed');
+        await expect(result.current.loadPreview()).resolves.toHaveLength(3);
+        expect(m.master).toHaveBeenCalledTimes(2);
+    } finally { m.manager = false; }
 });
 
 it('blocks incomplete session previews and jobs before opening windows, but keeps loaded classes available', async () => {

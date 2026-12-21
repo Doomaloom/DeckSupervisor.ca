@@ -125,6 +125,23 @@ export function usePrintLogic() {
         return privatePrintStudents(privateRoster.students, privateLayout.classes, names, authorizedMasterlist);
     }, [useNewSchema, authorizedSheets, authorizedMasterlist, workspace.isLocked, scope, privateRoster, privateLayout]);
     const printStudents = useMemo(() => sessionStudents?.filter(s => s.day === selectedDay), [sessionStudents, selectedDay]);
+    // Only the private workflow builds the entire roster from this immutable
+    // student snapshot. Legacy and guest jobs read mutable browser storage.
+    // Keep one body PDF in the current Print visit. Covers and popup checks
+    // still belong to the exact job that asks for it.
+    const masterlistBodyPdf = useMemo(() => {
+        let last: { key: string; pdf: Promise<Blob> } | undefined;
+        return (body: NonNullable<ReturnType<typeof buildMasterlistRequestBody>>, generate = fetchMasterlistPdf) => {
+            if (!useNewSchema || !authorizedMasterlist || !printStudents) return generate(body);
+            const { rosters: _rosters, ...settings } = body;
+            const key = JSON.stringify(settings);
+            if (last?.key === key) return last.pdf;
+            const pdf = generate(body);
+            last = { key, pdf };
+            void pdf.catch(() => { if (last?.pdf === pdf) last = undefined; });
+            return pdf;
+        };
+    }, [scope, workspace.workspace, useNewSchema, authorizedMasterlist, printStudents]);
     const missingClasses = useMemo(() => {
         if (!useNewSchema || privateLayout?.scope !== scope || privateRoster?.scope !== scope) return [];
         // A class with students from a different day cannot be rendered as empty.
@@ -370,7 +387,7 @@ export function usePrintLogic() {
             setIsMasterlistPreviewLoading(true);
             setMasterlistPreviewError(null);
 
-            buildMasterlistPdf(() => fetchMasterlistPreviewPdf(body), masterlistExtras.schematicCoverPage)
+            buildMasterlistPdf(() => masterlistBodyPdf(body, fetchMasterlistPreviewPdf), masterlistExtras.schematicCoverPage)
                 .then((blob) => {
                     objectUrl = URL.createObjectURL(blob);
                     if (!active) {
@@ -409,7 +426,7 @@ export function usePrintLogic() {
         previewScope,
         currentSession,
         currentTerm,
-        masterlistFormatOptions, masterlistExtras, coverOrientation, schematicScalePercent, schematicReady, rosterIssue,
+        masterlistBodyPdf, masterlistFormatOptions, masterlistExtras, coverOrientation, schematicScalePercent, schematicReady, rosterIssue,
         selectedDay,
         authorizedMasterlist, useNewSchema, workspace.isLocked, printStudents,
     ]);
@@ -1137,7 +1154,7 @@ export function usePrintLogic() {
             if (!masterlistBody) {
                 throw new Error("No roster data found for the selected day.");
             }
-            const pdfBlob = await buildMasterlistPdf(() => fetchMasterlistPdf(masterlistBody), masterlistExtras.schematicCoverPage);
+            const pdfBlob = await buildMasterlistPdf(() => masterlistBodyPdf(masterlistBody), masterlistExtras.schematicCoverPage);
             if (!jobCurrent()) return printWindow?.close();
             if (!printWindow || !openPdfPrintDialog(pdfBlob, printWindow, { title: "Masterlist", filename: "masterlist.pdf" })) {
                 setBlockedPrintJob({
@@ -1186,7 +1203,7 @@ export function usePrintLogic() {
             throw new Error("No roster data found for the selected day.");
         }
 
-        return buildMasterlistPdf(() => fetchMasterlistPdf(body), day1Options.schematicCoverPage, "day1-masterlist", matchingSchematic);
+        return buildMasterlistPdf(() => masterlistBodyPdf(body), day1Options.schematicCoverPage, "day1-masterlist", matchingSchematic);
     };
 
     const buildSheets = async (pack: boolean) => {
