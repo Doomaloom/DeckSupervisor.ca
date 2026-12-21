@@ -220,9 +220,17 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=record;
   await submit({...old,operationId:crypto.randomUUID(),baseRevision:revision,action,payload});
  }
- async function attendance(course:api.ResultCourse,enrollmentId:string,date:string,status:'present'|'absent'|'unmarked'){
+ async function attendance(view:ClassView,enrollmentId:string,date:string,status:AttendanceStatus){
+  const {course}=view;
+  if(newMode){
+   // Use the same protected queue as the popup. It reports errors on the page
+   // and already reconciles this class on conflict, review or refusal.
+   const epoch=privateEpoch.current;
+   const result=await markAttendanceDay(view,enrollmentId,date,status).catch(()=>undefined);
+   if(result==='saved'&&mounted.current&&epoch===privateEpoch.current&&guard.admits(course.classId))setNotice('Saved as a new revision.');
+   return;
+  }
   if(!registry)throw new Error('Choose a class and lesson date.');
-  if(newMode&&!localFor(enrollmentId))throw new Error('Resolve the swimmer’s name before marking attendance.');
   const recordId=`attendance:${enrollmentId}:${date}`,existing=recordById.get(recordId);
   if(existing)return correction(existing,{status});
   await submit({operationId:crypto.randomUUID(),sessionId:session.id,datasetId:registry.datasetId,classId:course.classId,enrollmentId,recordId,kind:'attendance',action:'upsert',baseRevision:0,lessonDate:date,curriculumVersion:V,payload:{status}});
@@ -504,7 +512,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
     {visible.length===0&&<p>No classes match these filters.</p>}
     {visible.map(c=><ResultsClassCard key={c.course.classId} classId={c.course.classId} code={c.code} title={c.title} instructor={c.instructor} lessonDates={c.course.lessonDates} swimmers={swimmersFor(c)} busy={busy||!data}
      hideInstructorOnPhone={!supervisor} onPrint={()=>{if(behindPopup)return;setError('');setNotice('');setPrintFor({kind:'class',classId:c.course.classId})}} onPrintStudent={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setPrintFor({kind:'student',classId:c.course.classId,enrollmentId})}} onOpen={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setOpen({classId:c.course.classId,enrollmentId})}} onMark={enrollmentId=>{if(behindPopup)return;setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId})}} onMarkClass={()=>{const first=swimmersFor(c).find(x=>x.active&&!x.unresolved);if(behindPopup||!first)return;setError('');setNotice('');setMarking({classId:c.course.classId,enrollmentId:first.enrollmentId})}}
-     onAttendance={(enrollmentId,date,status)=>void run(()=>attendance(c.course,enrollmentId,date,status))}/>)}
+     onAttendance={(enrollmentId,date,status)=>void run(()=>attendance(c,enrollmentId,date,status),!newMode)}/>)}
    </div>
    {supervisor&&<>
     {!newMode&&<><h3 className="text-xl font-semibold">Identity reconciliation</h3><p>Load this session’s roster or original class packages to resolve names. Confirm spelling or contact changes. A transfer creates a new enrollment in its destination class. Earlier results stay in the original class.</p>

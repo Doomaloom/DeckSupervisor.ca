@@ -70,6 +70,56 @@ it.each([
 });
 
 const student={class_id:'class-one',enrolment_id:'enrollment',name:'Ada',level:'Splash1',code:'123',time:'09:00',service_name:'Splash 1'};
+it('applies accepted inline attendance receipts without re-reading the registry, records or roster',async()=>{
+    const user=userEvent.setup();
+    mocks.roster.mockResolvedValue({students:[student]});
+    mocks.put.mockImplementation(async({editId})=>({...handle,id:editId}));
+    const original=fetch;
+    const writes:typeof operation[]=[];
+    const request=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+        if(!String(input).endsWith('/results')||init?.method!=='POST')return original(input,init);
+        const op=JSON.parse(String(init.body)).operations[0];
+        writes.push(op);
+        return Response.json({receipts:[{operationId:op.operationId,status:'accepted',revision:7+writes.length}]});
+    });
+    vi.stubGlobal('fetch',request);
+    render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    await user.selectOptions(await screen.findByLabelText('Lesson date for 123'),'2026-09-04');
+    const select=screen.getByLabelText('Attendance for Ada');
+    request.mockClear();
+    await user.selectOptions(select,'present');
+    await waitFor(()=>expect(select).toHaveValue('present'));
+    await user.selectOptions(select,'absent');
+    await waitFor(()=>expect(select).toHaveValue('absent'));
+    expect(writes.map(op=>op.baseRevision)).toEqual([0,8]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(mocks.put).toHaveBeenCalledTimes(2);
+    expect(mocks.discard).toHaveBeenCalledTimes(2);
+    expect(mocks.roster).toHaveBeenCalledOnce();
+});
+
+it.each(['pending_review','conflict'])('reconciles only the affected class on inline attendance %s',async outcome=>{
+    const user=userEvent.setup();
+    mocks.roster.mockResolvedValue({students:[student]});
+    mocks.put.mockResolvedValue(handle);
+    const original=fetch;
+    const request=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+        if(!String(input).endsWith('/results')||init?.method!=='POST')return original(input,init);
+        if(outcome==='conflict')return new Response('Conflict',{status:409});
+        const op=JSON.parse(String(init.body)).operations[0];
+        return Response.json({receipts:[{operationId:op.operationId,status:'pending_review',revision:0}]});
+    });
+    vi.stubGlobal('fetch',request);
+    render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    await user.selectOptions(await screen.findByLabelText('Lesson date for 123'),'2026-09-04');
+    request.mockClear();
+    await user.selectOptions(screen.getByLabelText('Attendance for Ada'),'present');
+    await screen.findByText(outcome==='conflict'?/was not saved/:/needs supervisor review/);
+    expect(screen.getByLabelText('Attendance for Ada')).toHaveValue('unmarked');
+    expect(request.mock.calls.map(([input])=>String(input).split('/').pop())).toEqual(['results','results?classId=class-one']);
+    expect(mocks.roster).toHaveBeenCalledOnce();
+});
+
 it.each([false,true])('serializes protected taps across dates with revocation=%s',async revoked=>{
     const user=userEvent.setup();
     mocks.roster.mockResolvedValue({students:[student]});
