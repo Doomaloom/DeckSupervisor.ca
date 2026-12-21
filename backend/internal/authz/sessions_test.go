@@ -51,42 +51,40 @@ const (
 	sessTestReq1    = "00000000-0000-4000-8000-000000000071"
 )
 
-func TestSessionsMineAccessAndCentres(t *testing.T) {
-	ctx := context.Background()
-	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+func snapshotMock(t *testing.T, data sessionSnapshot) *sessMock {
+	t.Helper()
+	return &sessMock{rpcFn: func(name string, args map[string]any) (string, error) {
+		if name != "my_session_snapshot" {
+			t.Fatalf("unexpected rpc %q", name)
+		}
+		response := data
+		response.AccountID = sessTestAcc
+		if response.Centres == nil {
+			response.Centres = []TeamCentre{}
+		}
+		if session := args["p_session"].(*string); session != nil {
+			response.Sessions = []snapshotRow{}
+			for _, row := range data.Sessions {
+				if row.ID == *session {
+					response.Sessions = append(response.Sessions, row)
+				}
+			}
+		}
+		b, err := json.Marshal(response)
+		return string(b), err
+	}}
+}
 
-	// Programmer with family scope sees oversight + cross-centre linked session with centre_name,
-	// while Centres remains restricted to Cedar.
-	progMock := &sessMock{
-		rpcFn: func(name string, _ map[string]any) (string, error) {
-			if name == "my_capabilities" {
-				return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"programmer","programId":"` + swimmingProgram + `","scopes":[{"familyId":"` + sessTestFamily + `"}]}],"designations":[]}`, nil
-			}
-			if name == "my_session_coverage_windows" {
-				return `[]`, nil
-			}
-			t.Fatalf("unexpected rpc %s", name)
-			return "", nil
+func TestSessionsMineAccessAndCentres(t *testing.T) {
+	ctx := t.Context()
+	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	progMock := snapshotMock(t, sessionSnapshot{
+		Centres: []TeamCentre{{ID: sessTestCentre1, Name: "Cedar"}},
+		Sessions: []snapshotRow{
+			{Session: Session{ID: id2, CentreName: "Maple"}, SessionAccessSources: SessionAccessSources{Linked: true}},
+			{Session: Session{ID: id1, CentreName: "Cedar"}, Oversees: true, FinalLessonEnd: "2026-02-14T16:00:00Z"},
 		},
-		getFn: func(path string, _ url.Values) (string, error) {
-			switch path {
-			case "/rest/v1/family_centres":
-				return `[{"family_id":"` + sessTestFamily + `","centre_id":"` + sessTestCentre1 + `"}]`, nil
-			case "/rest/v1/sessions":
-				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1}]`, nil
-			case "/rest/v1/session_public_fields":
-				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1,"final_lesson_end":"2026-02-14T16:00:00Z"},{"id":"` + id2 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre2 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","revision":1}]`, nil
-			case "/rest/v1/centres":
-				return `[{"id":"` + sessTestCentre1 + `","name":"Cedar"},{"id":"` + sessTestCentre2 + `","name":"Maple"}]`, nil
-			case "/rest/v1/session_instructors":
-				return `[{"id":"` + sessTestInst1 + `"}]`, nil
-			case "/rest/v1/classes":
-				return `[{"session_id":"` + id2 + `"}]`, nil
-			}
-			t.Fatalf("unexpected get %s", path)
-			return "", nil
-		},
-	}
+	})
 	res, err := SessionsMine(ctx, progMock, sessTestAcc)
 	if err != nil {
 		t.Fatal(err)
@@ -99,28 +97,9 @@ func TestSessionsMineAccessAndCentres(t *testing.T) {
 	}
 
 	// Instructor with active coverage sees covering, centre_name populated, and empty Centres.
-	covMock := &sessMock{
-		rpcFn: func(name string, _ map[string]any) (string, error) {
-			if name == "my_session_coverage_windows" {
-				return `[{"session_id":"` + id3 + `","instructorWindowEnd":"` + future + `"}]`, nil
-			}
-			return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"instructor","scopes":[]}],"designations":[]}`, nil
-		},
-		getFn: func(path string, _ url.Values) (string, error) {
-			switch path {
-			case "/rest/v1/sessions":
-				return `[]`, nil
-			case "/rest/v1/session_public_fields":
-				return `[{"id":"` + id3 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"11:00:00","revision":1}]`, nil
-			case "/rest/v1/centres":
-				return `[{"id":"` + sessTestCentre1 + `","name":"Cedar"}]`, nil
-			case "/rest/v1/session_instructors":
-				return `[]`, nil
-			}
-			t.Fatalf("unexpected get %s", path)
-			return "", nil
-		},
-	}
+	covMock := snapshotMock(t, sessionSnapshot{Sessions: []snapshotRow{
+		{Session: Session{ID: id3, CentreName: "Cedar"}, SessionAccessSources: SessionAccessSources{InstructorWindowEnd: &future}},
+	}})
 	covRes, err := SessionsMine(ctx, covMock, sessTestAcc)
 	if err != nil {
 		t.Fatal(err)
@@ -131,142 +110,31 @@ func TestSessionsMineAccessAndCentres(t *testing.T) {
 }
 
 func TestCurrentSessionValidationAndMasking(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	if _, err := CurrentSession(ctx, &sessMock{}, sessTestAcc, "bad"); err != ErrInvalid {
 		t.Fatalf("bad id: %v", err)
 	}
-
-	emptyMock := &sessMock{
-		getFn: func(path string, _ url.Values) (string, error) { return `[]`, nil },
-	}
-	if _, err := CurrentSession(ctx, emptyMock, sessTestAcc, id1); err != ErrNotFound {
+	empty := snapshotMock(t, sessionSnapshot{})
+	if _, err := CurrentSession(ctx, empty, sessTestAcc, id1); err != ErrNotFound {
 		t.Fatalf("no access: %v", err)
 	}
-
-	linkedMock := &sessMock{
-		rpcFn: func(name string, _ map[string]any) (string, error) {
-			if name == "my_session_coverage_windows" {
-				return `[]`, nil
-			}
-			return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"instructor","scopes":[]}],"designations":[]}`, nil
-		},
-		getFn: func(path string, _ url.Values) (string, error) {
-			switch path {
-			case "/rest/v1/sessions":
-				return `[]`, nil
-			case "/rest/v1/session_public_fields":
-				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":2}]`, nil
-			case "/rest/v1/session_instructors":
-				return `[{"id":"` + sessTestInst1 + `","display_name":"Jo","position":0,"active":true,"account_id":"` + sessTestAcc + `"}]`, nil
-			case "/rest/v1/classes":
-				return `[{"id":"` + id2 + `","session_id":"` + id1 + `","code":"A","level":"L1","session_instructor_id":"` + sessTestInst1 + `","start_time":"09:00:00","end_time":"09:30:00","active":true}]`, nil
-			case "/rest/v1/centre_pools":
-				return `[{"id":"` + sessTestPool1 + `","centre_id":"` + sessTestCentre1 + `","name":"Main","active":true}]`, nil
-			}
-			t.Fatalf("unexpected get %s", path)
-			return "", nil
-		},
-	}
-	detail, err := CurrentSession(ctx, linkedMock, sessTestAcc, id1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if detail.Access.Mode != "linked" || detail.Instructors[0].AccountID != nil || detail.Session.SupervisorDesignationID != nil {
-		t.Fatalf("linked masking failed: %+v", detail)
-	}
-
-	// Responsible supervisor keeps account_id on instructors.
-	supvMock := &sessMock{
-		rpcFn: func(name string, _ map[string]any) (string, error) {
-			if name == "my_capabilities" {
-				return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"supervisor","programId":"` + swimmingProgram + `","scopes":[]}],"designations":[{"programId":"` + swimmingProgram + `"}]}`, nil
-			}
-			if name == "my_staff_record" {
-				return `[{"id":"` + sessTestStaff + `"}]`, nil
-			}
-			t.Fatalf("unexpected rpc %s", name)
-			return "", nil
-		},
-		getFn: func(path string, _ url.Values) (string, error) {
-			switch path {
-			case "/rest/v1/staff_roles":
-				return `[{"id":"` + sessTestDes + `","program_id":"` + swimmingProgram + `"}]`, nil
-			case "/rest/v1/sessions":
-				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","supervisor_designation_id":"` + sessTestDes + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":2}]`, nil
-			case "/rest/v1/session_instructors":
-				return `[{"id":"` + sessTestInst1 + `","display_name":"Jo","position":0,"active":true,"account_id":"` + id3 + `"}]`, nil
-			case "/rest/v1/classes":
-				return `[]`, nil
-			case "/rest/v1/centre_pools":
-				return `[]`, nil
-			}
-			t.Fatalf("unexpected get %s", path)
-			return "", nil
-		},
-	}
-	supvDetail, err := CurrentSession(ctx, supvMock, sessTestAcc, id1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if supvDetail.Access.Mode != "responsible" || supvDetail.Instructors[0].AccountID == nil || *supvDetail.Instructors[0].AccountID != id3 {
-		t.Fatalf("supv detail: %+v", supvDetail)
+	if _, err := CurrentSession(ctx, empty, id3, id1); err != ErrNotAllowed {
+		t.Fatalf("wrong account: %v", err)
 	}
 }
 
 func TestSupervisorResponsibleAndCoveringCrossSessionIsolation(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	future := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-
-	// Alice holds designation sessTestDes: she is responsible for S1 (sessTestDes)
-	// AND holds accepted in-window coverage on S2 (sessTestDes2).
-	aliceMock := &sessMock{
-		rpcFn: func(name string, _ map[string]any) (string, error) {
-			if name == "my_capabilities" {
-				return `{"accountId":"` + sessTestAcc + `","roles":[{"role":"supervisor","programId":"` + swimmingProgram + `","scopes":[]}],"designations":[{"programId":"` + swimmingProgram + `"}]}`, nil
-			}
-			if name == "my_session_coverage_windows" {
-				return `[{"session_id":"` + id2 + `","supervisorWindowEnd":"` + future + `"}]`, nil
-			}
-			if name == "my_staff_record" {
-				return `[{"id":"` + sessTestStaff + `"}]`, nil
-			}
-			t.Fatalf("unexpected rpc %s", name)
-			return "", nil
+	designation1, designation2, teacher := sessTestDes, sessTestDes2, id3
+	data := sessionSnapshot{
+		Sessions: []snapshotRow{
+			{Session: Session{ID: id2, SupervisorDesignationID: &designation2}, SessionAccessSources: SessionAccessSources{Linked: true, SupervisorWindowEnd: &future}},
+			{Session: Session{ID: id1, SupervisorDesignationID: &designation1}, Responsible: true},
 		},
-		getFn: func(path string, q url.Values) (string, error) {
-			switch path {
-			case "/rest/v1/staff_roles":
-				return `[{"id":"` + sessTestDes + `","program_id":"` + swimmingProgram + `"}]`, nil
-			case "/rest/v1/sessions":
-				if q.Get("id") == "eq."+id1 {
-					return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","supervisor_designation_id":"` + sessTestDes + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1}]`, nil
-				}
-				if q.Get("id") == "eq."+id2 {
-					return `[{"id":"` + id2 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre2 + `","supervisor_designation_id":"` + sessTestDes2 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"12:00:00","revision":1}]`, nil
-				}
-				return `[{"id":"` + id1 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre1 + `","supervisor_designation_id":"` + sessTestDes + `","start_date":"2026-01-01","end_date":"2026-03-01","weekday":6,"start_time":"09:00:00","end_time":"12:00:00","revision":1},{"id":"` + id2 + `","program_id":"` + swimmingProgram + `","centre_id":"` + sessTestCentre2 + `","supervisor_designation_id":"` + sessTestDes2 + `","start_date":"2026-02-01","end_date":"2026-04-01","weekday":7,"start_time":"10:00:00","end_time":"12:00:00","revision":1}]`, nil
-			case "/rest/v1/session_public_fields":
-				return `[]`, nil
-			case "/rest/v1/centres":
-				return `[{"id":"` + sessTestCentre1 + `","name":"Cedar"},{"id":"` + sessTestCentre2 + `","name":"Maple"}]`, nil
-			case "/rest/v1/session_instructors":
-				if q.Get("session_id") == "eq."+id1 {
-					return `[{"id":"` + sessTestInst1 + `","display_name":"Jo","position":0,"active":true,"account_id":"` + id3 + `"}]`, nil
-				}
-				return `[{"id":"` + sessTestInst1 + `","session_id":"` + id2 + `","account_id":"` + sessTestAcc + `"}]`, nil
-			case "/rest/v1/classes":
-				if q.Get("session_id") == "eq."+id1 {
-					return `[]`, nil
-				}
-				return `[{"id":"` + sessTestCls1 + `","session_id":"` + id2 + `","session_instructor_id":"` + sessTestInst1 + `"}]`, nil
-			case "/rest/v1/centre_pools":
-				return `[]`, nil
-			}
-			t.Fatalf("unexpected get %s (%v)", path, q)
-			return "", nil
-		},
+		Instructors: []SessionInstructor{{ID: sessTestInst1, AccountID: &teacher}},
 	}
-
+	aliceMock := snapshotMock(t, data)
 	mine, err := SessionsMine(ctx, aliceMock, sessTestAcc)
 	if err != nil {
 		t.Fatal(err)
@@ -287,23 +155,18 @@ func TestSupervisorResponsibleAndCoveringCrossSessionIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d2.Access.Mode != "covering" || d2.Access.WindowEnd == nil || *d2.Access.WindowEnd != future || d2.Session.SupervisorDesignationID != nil {
+	if d2.Access.Mode != "covering" || d2.Access.WindowEnd == nil || *d2.Access.WindowEnd != future || d2.Session.SupervisorDesignationID != nil || d2.Instructors[0].AccountID != nil {
 		t.Fatalf("S2 should be covering with windowEnd and masked supervisor: %+v", d2)
 	}
 
 	// An expired supervisor grant falls back to the separate instructor link.
-	aliceMockExpired := *aliceMock
-	aliceMockExpired.rpcFn = func(name string, args map[string]any) (string, error) {
-		if name == "my_session_coverage_windows" {
-			return `[]`, nil
-		}
-		return aliceMock.rpcFn(name, args)
-	}
-	d2Expired, err := CurrentSession(ctx, &aliceMockExpired, sessTestAcc, id2)
+	data.Sessions[0].SupervisorWindowEnd = nil
+	aliceMockExpired := snapshotMock(t, data)
+	d2Expired, err := CurrentSession(ctx, aliceMockExpired, sessTestAcc, id2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d2Expired.Access.Mode != "linked" || d2Expired.Access.WindowEnd != nil || d2Expired.Session.SupervisorDesignationID != nil {
+	if d2Expired.Access.Mode != "linked" || d2Expired.Access.WindowEnd != nil || d2Expired.Session.SupervisorDesignationID != nil || d2Expired.Instructors[0].AccountID != nil {
 		t.Fatalf("expired coverage did not fall back to linked access: %+v", d2Expired)
 	}
 }
@@ -318,7 +181,7 @@ func TestSessionMutationsAndErrorMapping(t *testing.T) {
 			return "", nil
 		},
 	}
-	if _, err := CreateSession(ctx, badMock, CreateSessionInput{ProgramID: "bad"}); err != ErrInvalid {
+	if _, err := CreateSession(ctx, badMock, sessTestAcc, CreateSessionInput{ProgramID: "bad"}); err != ErrInvalid {
 		t.Fatalf("bad create: %v", err)
 	}
 	if _, err := UpdateSession(ctx, badMock, id1, UpdateSessionInput{}); err != ErrInvalid {
@@ -419,14 +282,10 @@ func TestCSVSessionRPCs(t *testing.T) {
 		StartTime: "15:00", EndTime: "17:00",
 	}
 	mock := &sessMock{
-		getFn: func(path string, q url.Values) (string, error) {
-			if path != "/rest/v1/sessions" || q.Get("id") != "eq."+id1 {
-				t.Fatalf("unexpected lookup %s %v", path, q)
-			}
-			return `[{"id":"` + id1 + `","revision":2}]`, nil
-		},
 		rpcFn: func(name string, args map[string]any) (string, error) {
 			switch name {
+			case "my_session_snapshot":
+				return `{"account_id":"` + sessTestAcc + `","centres":[],"sessions":[{"id":"` + id1 + `","revision":2,"responsible":true,"centre_name":"Pool"}]}`, nil
 			case "create_session", "create_csv_session":
 				fields := args["p_fields"].(map[string]any)
 				if (name == "create_csv_session") != in.CSV || fields["csv"] != nil {
@@ -453,14 +312,14 @@ func TestCSVSessionRPCs(t *testing.T) {
 	}
 	for _, csv := range []bool{false, true} {
 		in.CSV = csv
-		session, err := CreateSession(ctx, mock, in)
-		if err != nil || session.Revision != 2 {
+		session, err := CreateSession(ctx, mock, sessTestAcc, in)
+		if err != nil || session.Session.Revision != 2 {
 			t.Fatalf("session=%v err=%v", session, err)
 		}
 	}
 	facility := "  " + strings.Repeat("é", 99) + " \t  " + strings.Repeat("é", 100) + "  "
 	in.CentreID, in.CSVFacility = "", &facility
-	if _, err := CreateSession(ctx, mock, in); err != nil {
+	if _, err := CreateSession(ctx, mock, sessTestAcc, in); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -473,7 +332,7 @@ func TestCSVSessionRPCs(t *testing.T) {
 		{true, "", strings.Repeat("é", 201)},
 	} {
 		in.CSV, in.CentreID, in.CSVFacility = tc.csv, tc.centre, &tc.facility
-		if _, err := CreateSession(ctx, mock, in); err != ErrInvalid {
+		if _, err := CreateSession(ctx, mock, sessTestAcc, in); err != ErrInvalid {
 			t.Fatalf("expected invalid facility for %+v, got %v", tc, err)
 		}
 	}
@@ -490,13 +349,22 @@ func TestCSVSessionOwnerAccess(t *testing.T) {
 	confirmed := true
 	account := sessTestAcc
 	mock := &sessMock{
-		rpcFn: func(name string, _ map[string]any) (string, error) {
+		rpcFn: func(name string, args map[string]any) (string, error) {
 			switch name {
 			case "my_capabilities":
 				b, err := json.Marshal(Capabilities{AccountID: account, EmailConfirmed: confirmed})
 				return string(b), err
-			case "my_session_coverage_windows":
-				return "[]", nil
+			case "my_session_snapshot":
+				rows := []snapshotRow{}
+				if account == sessTestAcc && confirmed {
+					rows = append(rows, snapshotRow{Session: Session{ID: id1, CentreName: "Cedar"}, Responsible: true})
+					if args["p_session"].(*string) == nil {
+						archived := "2020-02-01"
+						rows = append(rows, snapshotRow{Session: Session{ID: id2, CentreName: "Cedar", ArchivedAt: &archived}, Responsible: true})
+					}
+				}
+				b, err := json.Marshal(sessionSnapshot{AccountID: account, Sessions: rows, Centres: []TeamCentre{}})
+				return string(b), err
 			}
 			t.Fatalf("unexpected rpc %s", name)
 			return "", nil

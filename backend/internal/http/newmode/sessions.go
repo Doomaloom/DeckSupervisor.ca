@@ -12,6 +12,7 @@ import (
 )
 
 func (s *server) registerSessions(r *mux.Router) {
+	r.HandleFunc("/api/sessions/import-options", s.importOptions).Methods("POST")
 	r.HandleFunc("/api/sessions/{sessionId}/csv-lessons", s.csvLessons).Methods("POST")
 	r.HandleFunc("/api/sessions/{sessionId}/instructors", s.replaceInstructors).Methods("PUT")
 	r.HandleFunc("/api/sessions/{sessionId}/instructors/{instructorId}/link", s.linkInstructor).Methods("PUT")
@@ -20,6 +21,25 @@ func (s *server) registerSessions(r *mux.Router) {
 
 func (s *server) retiredRoute(w http.ResponseWriter, _ *http.Request) {
 	fail(w, authz.ErrNotFound)
+}
+
+func (s *server) importOptions(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		Blocks []authz.ImportBlock `json:"blocks"`
+	}
+	if !decodeLimit(w, r, &body, false, 32<<10) {
+		return
+	}
+	result, err := authz.ImportSessions(r.Context(), c, c.User.ID, body.Blocks)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, result)
 }
 
 func (s *server) sessionsMine(w http.ResponseWriter, r *http.Request) {
@@ -57,12 +77,16 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body, false) {
 		return
 	}
-	sess, err := authz.CreateSession(r.Context(), c, body)
+	sess, err := authz.CreateSession(r.Context(), c, c.User.ID, body)
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
-	ok(w, http.StatusOK, map[string]any{"session": sess})
+	if body.CSV {
+		ok(w, http.StatusOK, sess)
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"session": sess.Session})
 }
 
 func (s *server) sessionByID(w http.ResponseWriter, r *http.Request) {

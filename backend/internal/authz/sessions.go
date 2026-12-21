@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,6 +39,7 @@ func (o *Opt[T]) UnmarshalJSON(data []byte) error {
 }
 
 type Session struct {
+	CentreName              string  `json:"centre_name,omitempty"`
 	ID                      string  `json:"id"`
 	ProgramID               string  `json:"program_id"`
 	CentreID                string  `json:"centre_id"`
@@ -66,15 +66,16 @@ type sessionRow struct {
 type MineSession struct {
 	FinalLessonEnd string `json:"finalLessonEnd,omitempty"`
 	Session
-	CentreName string  `json:"centre_name,omitempty"`
-	Access     string  `json:"access"`
-	WindowEnd  *string `json:"windowEnd,omitempty"`
+	Classes   *[]ImportClass `json:"classes,omitempty"`
+	Access    string         `json:"access"`
+	WindowEnd *string        `json:"windowEnd,omitempty"`
 	SessionAccessSources
 }
 
 type MineSessionsResult struct {
-	Sessions []MineSession `json:"sessions"`
-	Centres  []TeamCentre  `json:"centres"`
+	KnownCentres []TeamCentre  `json:"known_centres,omitempty"`
+	Sessions     []MineSession `json:"sessions"`
+	Centres      []TeamCentre  `json:"centres"`
 }
 
 type SessionAccessSources struct {
@@ -295,21 +296,6 @@ func (a *callerAuthority) responsible(s sessionRow) bool {
 	return a.designationIDs[*s.SupervisorDesignationID]
 }
 
-func coverageWindowsBySession(ctx context.Context, c Caller) (map[string]SessionAccessSources, error) {
-	var rows []struct {
-		SessionID string `json:"session_id"`
-		SessionAccessSources
-	}
-	if err := c.RPC(ctx, "my_session_coverage_windows", map[string]any{}, &rows); err != nil {
-		return nil, Map(err)
-	}
-	out := make(map[string]SessionAccessSources, len(rows))
-	for _, row := range rows {
-		out[row.SessionID] = row.SessionAccessSources
-	}
-	return out, nil
-}
-
 func uniqueKeys[V any](m map[string]V) func(func(string) bool) {
 	return func(yield func(string) bool) {
 		for k := range m {
@@ -320,282 +306,154 @@ func uniqueKeys[V any](m map[string]V) func(func(string) bool) {
 	}
 }
 
-func resolveAccess(auth *callerAuthority, s sessionRow, sources SessionAccessSources) SessionAccess {
-	access := SessionAccess{SessionAccessSources: sources}
+type ImportBlock struct {
+	Weekday int    `json:"weekday,omitempty"`
+	Start   string `json:"start_date,omitempty"`
+	End     string `json:"end_date,omitempty"`
+}
+
+type ImportClass struct {
+	ID   string `json:"id"`
+	Code string `json:"code"`
+}
+
+type snapshotRow struct {
+	Session
+	SessionAccessSources
+	FinalLessonEnd string         `json:"finalLessonEnd"`
+	Responsible    bool           `json:"responsible"`
+	Oversees       bool           `json:"oversees"`
+	Classes        *[]ImportClass `json:"classes"`
+}
+
+type sessionSnapshot struct {
+	AccountID    string              `json:"account_id"`
+	Sessions     []snapshotRow       `json:"sessions"`
+	Centres      []TeamCentre        `json:"centres"`
+	KnownCentres []TeamCentre        `json:"known_centres"`
+	Instructors  []SessionInstructor `json:"instructors"`
+	Classes      []SessionClass      `json:"classes"`
+	Pools        []CentrePool        `json:"pools"`
+}
+
+// One invoker-rights RPC keeps the visibility checks, coverage windows and
+// schedule in the same database snapshot. No result survives this request.
+func readSnapshot(ctx context.Context, c Caller, account, session string, blocks []ImportBlock) (*sessionSnapshot, error) {
+	var id *string
+	if session != "" {
+		id = &session
+	}
+	var result sessionSnapshot
+	if err := c.RPC(ctx, "my_session_snapshot", map[string]any{"p_session": id, "p_blocks": blocks}, &result); err != nil {
+		return nil, Map(err)
+	}
+	if !validID(result.AccountID) || account != result.AccountID {
+		return nil, ErrNotAllowed
+	}
+	if result.Sessions == nil || result.Centres == nil {
+		return nil, ErrUpstream
+	}
+	return &result, nil
+}
+
+func (s snapshotRow) access() SessionAccess {
+	access := SessionAccess{SessionAccessSources: s.SessionAccessSources}
 	switch {
-	case auth.responsible(s):
+	case s.Responsible:
 		access.Mode = "responsible"
-	case auth.oversees(s.ProgramID, s.CentreID):
+	case s.Oversees:
 		access.Mode = "oversight"
-	case sources.SupervisorWindowEnd != nil:
+	case s.SupervisorWindowEnd != nil:
 		access.Mode = "covering"
-		access.WindowEnd = sources.SupervisorWindowEnd
-	case sources.Linked:
+		access.WindowEnd = s.SupervisorWindowEnd
+	case s.Linked && s.ArchivedAt == nil:
 		access.Mode = "linked"
-	case sources.InstructorWindowEnd != nil:
+	case s.InstructorWindowEnd != nil:
 		access.Mode = "covering"
-		access.WindowEnd = sources.InstructorWindowEnd
+		access.WindowEnd = s.InstructorWindowEnd
 	}
 	return access
 }
 
 func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsResult, error) {
-	auth, err := loadCallerAuthority(ctx, c)
-	if err != nil {
-		return nil, err
-	}
+	return listSessions(ctx, c, account, nil)
+}
 
-	var privRows []sessionRow
-	if err := c.Get(ctx, "/rest/v1/sessions", url.Values{
-		"select": {sessionAccessColumns},
-		"order":  {"start_date.desc,id"},
-	}, &privRows); err != nil {
-		return nil, Map(err)
+func ImportSessions(ctx context.Context, c Caller, account string, blocks []ImportBlock) (*MineSessionsResult, error) {
+	if len(blocks) < 1 || len(blocks) > 200 {
+		return nil, ErrInvalid
 	}
-
-	var pubRows []struct {
-		Session
-		FinalLessonEnd string `json:"final_lesson_end"`
-	}
-	if err := c.Get(ctx, "/rest/v1/session_public_fields", url.Values{
-		"select": {sessionPublicColumns + ",final_lesson_end"},
-		"order":  {"start_date.desc,id"},
-	}, &pubRows); err != nil {
-		return nil, Map(err)
-	}
-
-	seen := map[string]bool{}
-	merged := make([]sessionRow, 0, len(privRows)+len(pubRows))
-	for _, r := range privRows {
-		seen[r.ID] = true
-		merged = append(merged, r)
-	}
-	finalEnds := make(map[string]string, len(pubRows))
-	for _, r := range pubRows {
-		finalEnds[r.ID] = r.FinalLessonEnd
-		if !seen[r.ID] {
-			seen[r.ID] = true
-			merged = append(merged, sessionRow{Session: r.Session})
+	for _, b := range blocks {
+		if b.Weekday < 0 || b.Weekday > 7 {
+			return nil, ErrInvalid
 		}
-	}
-	slices.SortStableFunc(merged, func(a, b sessionRow) int {
-		if c := strings.Compare(b.StartDate, a.StartDate); c != 0 {
-			return c
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
-
-	centres := []TeamCentre{}
-	centreNames := map[string]string{}
-	if auth.designations[swimmingProgram] || len(auth.managed[swimmingProgram]) > 0 {
-		var allCentres []TeamCentre
-		if err := c.Get(ctx, "/rest/v1/centres", url.Values{
-			"select": {"id,name"},
-			"active": {"eq.true"},
-			"order":  {"name,id"},
-		}, &allCentres); err != nil {
-			return nil, Map(err)
-		}
-		for _, ct := range allCentres {
-			centreNames[ct.ID] = ct.Name
-			if auth.designations[swimmingProgram] || auth.managed[swimmingProgram][ct.ID] {
-				centres = append(centres, ct)
+		for _, value := range []string{b.Start, b.End} {
+			if value != "" {
+				if _, err := time.Parse(time.DateOnly, value); err != nil {
+					return nil, ErrInvalid
+				}
 			}
 		}
 	}
+	return listSessions(ctx, c, account, blocks)
+}
 
-	out := make([]MineSession, 0, len(merged))
-	if len(merged) == 0 {
-		return &MineSessionsResult{Sessions: out, Centres: centres}, nil
+func listSessions(ctx context.Context, c Caller, account string, blocks []ImportBlock) (*MineSessionsResult, error) {
+	data, err := readSnapshot(ctx, c, account, "", blocks)
+	if err != nil {
+		return nil, err
 	}
-
-	missingCentres := map[string]bool{}
-	for _, s := range merged {
-		if _, ok := centreNames[s.CentreID]; !ok {
-			missingCentres[s.CentreID] = true
-		}
+	out := &MineSessionsResult{Sessions: make([]MineSession, 0, len(data.Sessions)), Centres: data.Centres}
+	if blocks != nil {
+		out.KnownCentres = data.KnownCentres
 	}
-	if len(missingCentres) > 0 {
-		rows, err := scheduleRows[TeamCentre](ctx, c, "centres", "id", slices.Sorted(uniqueKeys(missingCentres)), url.Values{
-			"select": {"id,name"},
-			"order":  {"id"},
-		})
-		if err != nil {
-			return nil, Map(err)
-		}
-		for _, ct := range rows {
-			centreNames[ct.ID] = ct.Name
-		}
-	}
-
-	needExtra := false
-	for _, s := range merged {
-		if !auth.responsible(s) {
-			needExtra = true
-			break
-		}
-	}
-
-	linked := map[string]bool{}
-	var windowBySession map[string]SessionAccessSources
-	if needExtra {
-		var instRows []struct {
-			ID string `json:"id"`
-		}
-		if err := c.Get(ctx, "/rest/v1/session_instructors", url.Values{
-			"select":     {"id"},
-			"account_id": {"eq." + account},
-			"active":     {"eq.true"},
-			"order":      {"id"},
-		}, &instRows); err != nil {
-			return nil, Map(err)
-		}
-		entries := make([]string, 0, len(instRows))
-		for _, ir := range instRows {
-			entries = append(entries, ir.ID)
-		}
-		linkedClasses, err := scheduleRows[SessionClass](ctx, c, "classes", "session_instructor_id", entries, url.Values{
-			"select": {"id,session_id"},
-			"active": {"eq.true"},
-			"order":  {"id"},
-		})
-		if err != nil {
-			return nil, Map(err)
-		}
-		for _, class := range linkedClasses {
-			linked[class.SessionID] = true
-		}
-		windowBySession, err = coverageWindowsBySession(ctx, c)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	for _, s := range merged {
-		sources := windowBySession[s.ID]
-		sources.Linked = linked[s.ID] && s.ArchivedAt == nil
-		acc := resolveAccess(auth, s, sources)
-		if acc.Mode == "" {
+	for _, row := range data.Sessions {
+		access := row.access()
+		if access.Mode == "" {
 			continue
 		}
-		if acc.Mode != "oversight" && acc.Mode != "responsible" {
-			s.SupervisorDesignationID = nil
+		if !row.Oversees && !row.Responsible {
+			row.SupervisorDesignationID = nil
 		}
-		out = append(out, MineSession{
-			FinalLessonEnd:       finalEnds[s.ID],
-			Session:              s.Session,
-			CentreName:           centreNames[s.CentreID],
-			Access:               acc.Mode,
-			WindowEnd:            acc.WindowEnd,
-			SessionAccessSources: acc.SessionAccessSources,
+		if blocks != nil && (row.ProgramID != swimmingProgram || row.ArchivedAt != nil || row.Classes == nil) {
+			return nil, ErrUpstream
+		}
+		out.Sessions = append(out.Sessions, MineSession{
+			Session: row.Session, FinalLessonEnd: row.FinalLessonEnd, Classes: row.Classes,
+			Access: access.Mode, WindowEnd: access.WindowEnd, SessionAccessSources: access.SessionAccessSources,
 		})
 	}
-	return &MineSessionsResult{Sessions: out, Centres: centres}, nil
+	return out, nil
 }
 
 func CurrentSession(ctx context.Context, c Caller, account, sessionID string) (*SessionDetail, error) {
 	if !validID(sessionID) {
 		return nil, ErrInvalid
 	}
-
-	var rows []sessionRow
-	if err := c.Get(ctx, "/rest/v1/sessions", url.Values{
-		"id":     {"eq." + sessionID},
-		"select": {sessionAccessColumns},
-		"limit":  {"1"},
-	}, &rows); err != nil {
-		return nil, Map(err)
-	}
-	if len(rows) == 0 {
-		if err := c.Get(ctx, "/rest/v1/session_public_fields", url.Values{
-			"id":     {"eq." + sessionID},
-			"select": {sessionPublicColumns},
-			"limit":  {"1"},
-		}, &rows); err != nil {
-			return nil, Map(err)
-		}
-	}
-	if len(rows) == 0 {
-		return nil, ErrNotFound
-	}
-	sess := rows[0]
-
-	auth, err := loadCallerAuthority(ctx, c)
+	data, err := readSnapshot(ctx, c, account, sessionID, nil)
 	if err != nil {
 		return nil, err
 	}
-
-	instructors := []SessionInstructor{}
-	if err := c.Get(ctx, "/rest/v1/session_instructors", url.Values{
-		"session_id": {"eq." + sessionID},
-		"active":     {"eq.true"},
-		"select":     {"id,display_name,position,active,account_id"},
-		"order":      {"position,id"},
-	}, &instructors); err != nil {
-		return nil, Map(err)
+	if len(data.Sessions) != 1 || data.Sessions[0].ID != sessionID {
+		return nil, ErrNotFound
 	}
-
-	classes := []SessionClass{}
-	if err := c.Get(ctx, "/rest/v1/classes", url.Values{
-		"session_id": {"eq." + sessionID},
-		"active":     {"eq.true"},
-		"select":     {"id,session_id,code,level,pool_id,session_instructor_id,start_time,end_time,active"},
-		"order":      {"code,id"},
-	}, &classes); err != nil {
-		return nil, Map(err)
-	}
-
-	ownEntries := map[string]bool{}
-	for _, inst := range instructors {
-		if inst.AccountID != nil && *inst.AccountID == account {
-			ownEntries[inst.ID] = true
-		}
-	}
-	isLinked := sess.ArchivedAt == nil && slices.ContainsFunc(classes, func(class SessionClass) bool {
-		return ownEntries[class.SessionInstructorID]
-	})
-
-	var sources SessionAccessSources
-	if !auth.responsible(sess) {
-		windowBySession, err := coverageWindowsBySession(ctx, c)
-		if err != nil {
-			return nil, err
-		}
-		sources = windowBySession[sessionID]
-	}
-	sources.Linked = isLinked
-	access := resolveAccess(auth, sess, sources)
+	row := data.Sessions[0]
+	access := row.access()
 	if access.Mode == "" {
 		return nil, ErrNotFound
 	}
-	isManager := access.Mode == "responsible" || access.Mode == "oversight"
-	if !isManager {
-		sess.SupervisorDesignationID = nil
-		for i := range instructors {
-			instructors[i].AccountID = nil
+	if !row.Responsible && !row.Oversees {
+		row.SupervisorDesignationID = nil
+		for i := range data.Instructors {
+			data.Instructors[i].AccountID = nil
 		}
 	}
-
-	pools := []CentrePool{}
-	if err := c.Get(ctx, "/rest/v1/centre_pools", url.Values{
-		"centre_id": {"eq." + sess.CentreID},
-		"active":    {"eq.true"},
-		"select":    {"id,centre_id,name,active"},
-		"order":     {"name,id"},
-	}, &pools); err != nil {
-		return nil, Map(err)
-	}
-
 	return &SessionDetail{
-		Session:     sess.Session,
-		Access:      access,
-		Instructors: instructors,
-		Classes:     classes,
-		Pools:       pools,
+		Session: row.Session, Access: access, Instructors: data.Instructors, Classes: data.Classes, Pools: data.Pools,
 	}, nil
 }
 
-func CreateSession(ctx context.Context, c Caller, in CreateSessionInput) (*Session, error) {
+func CreateSession(ctx context.Context, c Caller, account string, in CreateSessionInput) (*SessionDetail, error) {
 	if !validID(in.ProgramID) ||
 		strings.TrimSpace(in.StartDate) == "" || strings.TrimSpace(in.EndDate) == "" ||
 		in.Weekday < 1 || in.Weekday > 7 ||
@@ -644,18 +502,16 @@ func CreateSession(ctx context.Context, c Caller, in CreateSessionInput) (*Sessi
 		return nil, Map(err)
 	}
 
-	var rows []Session
-	if err := c.Get(ctx, "/rest/v1/sessions", url.Values{
-		"id":     {"eq." + id},
-		"select": {sessionColumns},
-		"limit":  {"1"},
-	}, &rows); err != nil {
-		return nil, Map(err)
+	// Let CSV imports use the authorized read-back for their preflight,
+	// including the actual saved centre, instead of fetching it again.
+	detail, err := CurrentSession(ctx, c, account, id)
+	if err != nil {
+		return nil, err
 	}
-	if len(rows) == 0 {
-		return nil, ErrNotFound
+	if in.CSV && (detail.Access.Mode != "responsible" || detail.Session.CentreName == "") {
+		return nil, ErrNotAllowed
 	}
-	return &rows[0], nil
+	return detail, nil
 }
 
 func UpdateSession(ctx context.Context, c Caller, sessionID string, in UpdateSessionInput) (*Session, error) {

@@ -519,6 +519,16 @@ func TestCSVSessionOwnerWithoutDesignation(t *testing.T) {
 			}
 			created := owner.do("POST", "/api/sessions", fields)
 			id := idOf(t, created, "session")
+			if !strings.Contains(created.Body, `"centre_name":"CSV Owner Pool"`) {
+				t.Fatalf("saved centre missing on create: %s", created.Body)
+			}
+			options := map[string]any{"blocks": []map[string]any{{"weekday": 6, "start_date": "2020-01-04", "end_date": "2020-01-25"}}}
+			for _, b := range []*browser{owner, other} {
+				r := b.do("POST", "/api/sessions/import-options", options)
+				if r.Status != 200 || strings.Contains(r.Body, id) != (b == owner) || strings.Contains(r.Body, "csv_owner_account_id") {
+					t.Fatalf("session options: %d %s", r.Status, r.Body)
+				}
+			}
 			if strings.Contains(created.Body, "csv_owner_account_id") {
 				t.Fatalf("private owner field returned on create: %s", created.Body)
 			}
