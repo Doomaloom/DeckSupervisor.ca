@@ -64,17 +64,15 @@ for (const mode of ["existing", "changed", "known centre", "new centre"]) {
                     expect(body).toMatchObject({ new_slots: existing ? 0 : count, expected_revision: 1 });
                     expect(body.classes).toHaveLength(count);
                     return Response.json({ classes, slot_ids: existing ? [] : instructors.map(i => i.id), revision });
-                case "/api/sessions/s/csv-lessons":
-                    expect(body.expected_revision).toBe(1);
-                    return Response.json({ ok: true });
                 case "/api/sessions/s/enrolments":
-                    return Response.json({ classes: body.classes.map(({ class_id, match_keys }: {
+                    expect(body.expected_revision).toBe(revision);
+                    expect(body.commit.repair_lessons).toBe(mode === "existing");
+                    expect(body.commit.booked_indices).toEqual(classes.map(() => [0, 1, 2, 3, 4, 5, 6, 7]));
+                    expect(body.commit.baselines).toHaveLength(count);
+                    expect(body.commit.empty_hash).toMatch(/^[0-9a-f]{64}$/);
+                    return Response.json({ revisions: {}, classes: body.classes.map(({ class_id, match_keys }: {
                         class_id: string; match_keys: string[];
                     }) => ({ class_id, revision: 0, enrolment_ids: match_keys.map((_, i) => class_id + "-" + i) })) });
-                case "/api/sessions/s/result-rosters":
-                    expect(body.expected_revision).toBe(revision);
-                    expect(body.rosters).toHaveLength(count);
-                    return Response.json({ revisions: {} });
                 default: throw new Error(path);
             }
         });
@@ -97,8 +95,8 @@ for (const mode of ["existing", "changed", "known centre", "new centre"]) {
         expect(paths).toEqual([
             "/api/sessions/import-options",
             ...existing ? ["/api/sessions/current/s"] : ["/api/sessions/import-options", "/api/sessions"],
-            mode === "existing" ? "/api/sessions/s/csv-lessons" : "/api/sessions/s/csv-schedule",
-            "/api/sessions/s/enrolments", "/api/sessions/s/result-rosters",
+            ...mode === "existing" ? [] : ["/api/sessions/s/csv-schedule"],
+            "/api/sessions/s/enrolments",
         ]);
     });
 }

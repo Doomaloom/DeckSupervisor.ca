@@ -108,10 +108,9 @@ async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>
     const { rows, extra, changed } = plan;
     check();
     if (!changed) {
-        // A previous import may have saved its classes before scheduling lessons.
-        await sessionsApi.csvLessons(session.id, session.revision);
-        check();
-        return { classes: [...indexClasses(classes).values()], revision: session.revision };
+        // A previous import may have stopped after saving classes. The
+        // registration request repairs any missing lessons before saving.
+        return { classes: [...indexClasses(classes).values()], revision: session.revision, repairLessons: true };
     }
     const saved = await sessionsApi.saveCsvSchedule(session.id, rows, extra.length, session.revision);
     check();
@@ -127,7 +126,7 @@ async function syncClasses(detail: Current, plan: ReturnType<typeof planClasses>
         throw new Error("Some classes were not saved. Reload this session and try again.");
     }
     if (slots.length) onSlots?.(slots);
-    return { classes: [...result.values()], revision: saved.revision };
+    return { classes: [...result.values()], revision: saved.revision, repairLessons: false };
 }
 
 type Selection = {
@@ -212,5 +211,5 @@ export async function prepareSessionImport(
     // Private imports only match existing enrolments. Unassigned rows are
     // never sent, and unmatched or ambiguous names can stay on this device.
     validateMatchRows(own);
-    return { sessionId, supervisor, shared, check, rosters: own, apply: async () => ({ classes: allowed, revision: session.revision }) };
+    return { sessionId, supervisor, shared, check, rosters: own, apply: async () => ({ classes: allowed, revision: session.revision, repairLessons: false }) };
 }

@@ -82,11 +82,18 @@ export type EnrolmentReviewItem = {
 type SessionKeys = { class_id: string; match_keys: string[] };
 type SessionEnrolments = { class_id: string; revision: number | null; enrolment_ids: (string | null)[] };
 
+export type RosterImportCommit = {
+    booked_indices: number[][];
+    baselines: PrintBaselineClassV2[];
+    empty_hash: string;
+    repair_lessons: boolean;
+};
+
 export const enrolmentsApi = {
-    resolveBatch: (sessionId: string, classes: SessionKeys[], matchOnly: boolean, sessionRevision: number) =>
-        request<{ classes: SessionEnrolments[] }>(
+    resolveBatch: (sessionId: string, classes: SessionKeys[], matchOnly: boolean, sessionRevision: number, commit?: RosterImportCommit) =>
+        request<{ classes: SessionEnrolments[]; revisions?: Record<string, string> }>(
             `/api/sessions/${encodeURIComponent(sessionId)}/enrolments${matchOnly ? "/match" : ""}`,
-            { method: "POST", body: matchOnly ? { classes } : { classes, expected_revision: sessionRevision } },
+            { method: "POST", body: matchOnly ? { classes } : { classes, expected_revision: sessionRevision, commit } },
         ),
     /** Resolve existing identities without registering anyone or replacing a results roster. */
     match: (classId: string, matchKeys: string[]) =>

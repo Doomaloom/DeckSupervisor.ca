@@ -4,8 +4,7 @@ import { registerRostersInWorkspace } from "../Rosters/v2RosterSync";
 
 vi.mock("../../../lib/serverApi", async original => ({
     ...await original<typeof import("../../../lib/serverApi")>(),
-    enrolmentsApi: { resolveBatch: async () => ({ classes: [{ class_id: "a", revision: 1, enrolment_ids: [] }] }) },
-    resultRosterApi: { saveBatch: async () => ({ revisions: {} }) },
+    enrolmentsApi: { resolveBatch: async () => ({ revisions: {}, classes: [{ class_id: "a", revision: 1, enrolment_ids: [] }] }) },
 }));
 
 it("records only imported classes, even if their rosters are empty", async () => {

@@ -5,8 +5,7 @@ export { handoffClassesToStudents, loadRostersFromWorkspace } from '../../../sha
 export type { HandoffClassSnapshot, V2StoredRosterPayload } from '../../../shared/rosters/privateRoster';
 import {
     enrolmentsApi,
-    resultRosterApi,
-    type PrintBaselineClassV2,
+    type RosterImportCommit,
     sanitizePrintClassDetails,
 } from "../../../lib/serverApi";
 import { registerWorkspaceClass, type PrivateWorkspaceContextValue } from "../../../app/providers/PrivateWorkspaceContext";
@@ -85,11 +84,11 @@ export async function commitCsvImport(
     let step = shared ? "scheduling lessons" : "checking access to assigned classes";
     const marker = beginRosterImport(sessionId);
     try {
-        const { classes: serverClasses, revision: sessionRevision } = await prepared.apply();
+        const { classes: serverClasses, revision: sessionRevision, repairLessons } = await prepared.apply();
         prepared.check();
-        if (shared) step = "registering swimmers";
+        if (shared) step = "registering swimmers and saving print updates";
         const saved = await registerRostersInWorkspace({
-            sessionId, sessionRevision, rosters, serverClasses, instructorOnly: !shared,
+            sessionId, sessionRevision, rosters, serverClasses, repairLessons, instructorOnly: !shared,
             // The file picker may have been rendered before unlock. putRoster
             // checks the live workspace and our operation token guards relocks.
             workspace: { putRoster: workspace.putRoster, prepareRosterKeys: workspace.prepareRosterKeys, isLocked: false },
@@ -118,6 +117,7 @@ export async function registerRostersInWorkspace(params: {
     serverClasses: V2ServerClassMeta[];
     workspace: Pick<PrivateWorkspaceContextValue, "putRoster" | "prepareRosterKeys" | "isLocked">;
     sessionRevision: number;
+    repairLessons?: boolean;
     instructorOnly?: boolean;
     onStep?: (step: string) => void;
     shouldContinue?: () => boolean;
@@ -161,16 +161,40 @@ export async function registerRostersInWorkspace(params: {
         return { roster, cls, keys, counts, hash };
     });
 
+    // The server already knows the IDs and current revisions as soon as it
+    // resolves these keys. Send booked positions and print hashes up front so
+    // it can confirm the rosters without a second round trip carrying the IDs.
+    let commit: RosterImportCommit | undefined;
+    if (!instructorOnly) {
+        const booked = inputs.map(({ roster }) =>
+            roster.students.flatMap((student, i) => student.waitlist ? [] : [i]));
+        commit = {
+            booked_indices: booked,
+            repair_lessons: params.repairLessons ?? false,
+            empty_hash: await computeEmptyRosterHash(),
+            baselines: inputs.map(({ cls, hash, keys }, index) => {
+                if (!hash) throw new Error("Missing class roster hash.");
+                const registered = booked[index].length;
+                return {
+                    class_id: cls.id, hash_version: 1, roster_hash: hash,
+                    class_details: sanitizePrintClassDetails({
+                        code: cls.code, level: cls.level,
+                        start_time: normalizeTimeHHMM(cls.start_time),
+                        end_time: normalizeTimeHHMM(cls.end_time),
+                        registered, waitlist: keys.length - registered,
+                    }),
+                };
+            }),
+        };
+    }
     assertCurrent();
     const resolved = await enrolmentsApi.resolveBatch(sessionId,
-        inputs.map(({ cls, keys }) => ({ class_id: cls.id, match_keys: keys })), instructorOnly, params.sessionRevision);
+        inputs.map(({ cls, keys }) => ({ class_id: cls.id, match_keys: keys })), instructorOnly, params.sessionRevision, commit);
     assertCurrent();
     const byClass = new Map(resolved.classes.map(row => [row.class_id, row]));
     if (byClass.size !== inputs.length || resolved.classes.length !== inputs.length) throw new Error("Incomplete registration response.");
 
-    const confirmed: { class_id: string; expected_revision: number; enrolment_ids: string[] }[] = [];
-    const baselines: PrintBaselineClassV2[] = [];
-    const rows = inputs.map(({ roster, cls, keys, counts, hash }) => {
+    const rows = inputs.map(({ roster, cls, keys, counts }) => {
         const row = byClass.get(cls.id);
         if (!row || !Array.isArray(row.enrolment_ids) || row.enrolment_ids.length !== keys.length) {
             throw new Error("Incomplete registration response.");
@@ -214,32 +238,13 @@ export async function registerRostersInWorkspace(params: {
                 match_key: matchKey,
             };
         });
-        if (!instructorOnly) {
-            if (row.revision === null || !Number.isInteger(row.revision) || row.revision < 0 || !hash ||
-                new Set(booked).size !== booked.length) throw new Error("Invalid class registration.");
-            confirmed.push({ class_id: cls.id, expected_revision: row.revision, enrolment_ids: booked });
-            baselines.push({
-                class_id: cls.id, hash_version: 1, roster_hash: hash,
-                class_details: sanitizePrintClassDetails({
-                    code: cls.code, level: cls.level,
-                    start_time: normalizeTimeHHMM(cls.start_time),
-                    end_time: normalizeTimeHHMM(cls.end_time),
-                    registered: booked.length, waitlist: students.length - booked.length,
-                }),
-            });
-        }
+        if (!instructorOnly && (row.revision === null || !Number.isInteger(row.revision) || row.revision < 0 ||
+            new Set(booked).size !== booked.length)) throw new Error("Invalid class registration.");
         return { id: cls.id, students, reviewItems: [...review.values()] };
     });
 
-    let printRevisions: Record<string, string> | undefined;
-    if (!instructorOnly) {
-        const emptyHash = await computeEmptyRosterHash();
-        assertCurrent();
-        params.onStep?.("saving class registrations and print updates");
-        const saved = await resultRosterApi.saveBatch(sessionId, params.sessionRevision, confirmed, baselines, emptyHash);
-        if (!saved.revisions) throw new Error("Missing print revisions.");
-        printRevisions = saved.revisions;
-    }
+    const printRevisions = resolved.revisions;
+    if (!instructorOnly && !printRevisions) throw new Error("Missing print revisions.");
 
     assertCurrent();
     const students = rows.flatMap(row => row.students);

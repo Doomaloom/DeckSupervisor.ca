@@ -200,15 +200,12 @@ async function fixture(req, res) {
   }
   if (u.includes("/enrolments"))
     return json({
+      ...(data.commit ? { revisions: { [classes[0].id]: "rev1" } } : {}),
       classes: data.classes.map(({ class_id, match_keys }) => ({
         class_id, revision: u.endsWith("/match") ? null : 1,
         enrolment_ids: match_keys.map(() => id(++sequence)),
       })),
     });
-  if (u.endsWith("/result-rosters")) return json({ revisions: { [classes[0].id]: "rev1" } });
-  if (u.endsWith("/csv-lessons")) {
-    return json({ ok: true });
-  }
   if (u.endsWith("/setup") && searchParams.get("include") === "session") {
     setupReads++;
     return json({
@@ -316,7 +313,12 @@ try {
   assert.equal(await page.locator("input[type=password]").count(), 0);
   assert.deepEqual(requests.filter(path => path.startsWith("/api/account")), ["/api/account/bootstrap"], "Share the initial account verification");
   assert.equal(setupReads, 1, "A completed session should need one setup read");
-  assert.equal(requests.slice(beforeLoad).includes("/api/sessions/mine"), false, "CSV opens setup without a session list");
+  assert.deepEqual(http.slice(beforeLoad), [
+    "GET /api/sessions/current/" + session.id,
+    "POST /api/sessions/" + session.id + "/enrolments",
+    "POST /api/workspace-keys",
+    "GET /api/sessions/" + session.id + "/setup?include=session",
+  ], "After inspection, load with one fresh check, one registration, the local key and overview");
   if (latency) console.log("Load existing CSV to overview (ms)", Math.round(performance.now() - loadStart));
   await link("Home").click();
   setupRecord = null;

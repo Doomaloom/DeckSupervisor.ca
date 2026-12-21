@@ -207,13 +207,13 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
 
     it("registers match keys without sending names, surfaces duplicate_key review items, and syncs allow-listed print hashes", async () => {
         vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
+            revisions: { [CLASS_ID]: "revision-1" },
             classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: [ENR_1, null, null] }],
         });
 
         const { result } = renderHook(() => usePrivateWorkspace(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.isLocked).toBe(false));
 
-        vi.mocked(resultRosterApi.saveBatch).mockResolvedValueOnce({ revisions: { [CLASS_ID]: "revision-1" } });
         const res = await act(async () =>
             registerRostersInWorkspace({
                 sessionId: SESSION_ID, sessionRevision: 1,
@@ -245,7 +245,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(JSON.stringify(sentKeys)).not.toContain("Twin");
         expect(res.students[0].enrolment_id).toBe(ENR_1);
         expect(res.reviewItems).toHaveLength(1);
-        expect(vi.mocked(resultRosterApi.saveBatch).mock.calls[0][2][0].enrolment_ids).toEqual([ENR_1]);
+        expect(vi.mocked(enrolmentsApi.resolveBatch).mock.calls[0][4]?.booked_indices).toEqual([[0]]);
         expect(res.reviewItems[0]).toMatchObject({
             code: "101",
             reason: "duplicate_key",
@@ -253,7 +253,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         });
 
         // Print hash sync payload contains allow-listed class_details only (no participant names)
-        const syncPayload = vi.mocked(resultRosterApi.saveBatch).mock.calls[0];
+        const syncPayload = vi.mocked(enrolmentsApi.resolveBatch).mock.calls[0];
+        expect(syncPayload[4]?.baselines[0].class_details).toMatchObject({ registered: 1, waitlist: 2 });
         expect(JSON.stringify(syncPayload)).not.toContain("Alice");
         expect(JSON.stringify(syncPayload)).not.toContain("Twin");
         expect(storage.local.writes).toBe(0);
@@ -616,6 +617,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             ].join("\n")], "team.csv");
             vi.mocked(sessionMatchApi.options).mockResolvedValue({ sessions, centres: [] } as never);
             vi.mocked(enrolmentsApi.resolveBatch).mockImplementation(async (_, [cls]) => ({
+                revisions: {},
                 classes: [{ class_id: cls.class_id, revision: 0, enrolment_ids: [ENR_1] }],
             }));
             const { result, rerender } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
@@ -655,7 +657,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
                     expect(result.current.view === "fullTime" && result.current.fullTimeUploadError).toBe("");
                     expect(reads.map(read => read.id)).toEqual(sessions.map(s => s.id));
                     expect(memKeys.calls.create).toBe(sessions.length);
-                    expect(vi.mocked(sessionsApi.csvLessons).mock.calls.map(([id]) => id)).toEqual(sessions.map(s => s.id));
+                    expect(vi.mocked(enrolmentsApi.resolveBatch).mock.calls.map(([id,,,,commit]) =>
+                        [id, commit?.repair_lessons])).toEqual(sessions.map(s => [s.id, true]));
                 } else {
                     expect(reads).toHaveLength(4);
                     expect(reads.every(read => read.signal?.aborted)).toBe(true);
@@ -685,6 +688,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             }],
         });
         vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
+            revisions: {},
             classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: ["enr-0", null, null] }],
         });
 
@@ -710,8 +714,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             [{ weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14" }], expect.any(AbortSignal));
         expect(memKeys.calls.create).toBe(1);
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
-        expect(enrolmentsApi.resolveBatch).toHaveBeenCalledWith(SESSION_ID, expect.any(Array), false, 1);
-        expect(vi.mocked(resultRosterApi.saveBatch).mock.calls[0][2]).toEqual([{ class_id: CLASS_ID, expected_revision: 0, enrolment_ids: ["enr-0"] }]);
+        expect(enrolmentsApi.resolveBatch).toHaveBeenCalledWith(SESSION_ID, expect.any(Array), false, 1,
+            expect.objectContaining({ repair_lessons: true, booked_indices: [[0]] }));
         expect(result.current.workspace.localTeamRoster?.classes).toHaveLength(1);
         // A warm key must never let a later denied import write anything.
         memKeys.denyAccount(ACCOUNT_A);
@@ -719,9 +723,9 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);
         });
         expect(memKeys.calls.create).toBe(2);
-        expect(sessionsApi.csvLessons).toHaveBeenCalledTimes(1);
+        expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).toHaveBeenCalledTimes(1);
-        expect(resultRosterApi.saveBatch).toHaveBeenCalledTimes(1);
+        expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
         vi.mocked(window.confirm).mockReturnValue(false);
         await act(async () => {
             if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);
@@ -743,6 +747,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.view === "partTime" && result.current.localUploadReady).toBe(true));
         vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
+            revisions: {},
             classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: [ENR_1] }],
         });
         const csv = (code: string, centre = "Main Pool") => new File([
@@ -835,6 +840,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         authState.accountType = hasTeam ? "full_time" : null;
         authState.capabilities.roles = [{ role: "programmer", programId: SWIMMING, scopes: [{ centreId: "c1" }] }];
         vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
+            revisions: {},
             classes: [{ class_id: CLASS_ID, revision: 0, enrolment_ids: [ENR_1] }],
         });
         let workspace!: ReturnType<typeof usePrivateWorkspace>;
@@ -1086,6 +1092,7 @@ describe("CSV roster replacement", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(enrolmentsApi.resolveBatch).mockImplementation(async (_id, keys) => ({
+            revisions: {},
             classes: keys.map(row => ({ class_id: row.class_id, revision: 1, enrolment_ids: row.match_keys })),
         }));
     });
@@ -1106,7 +1113,7 @@ describe("CSV roster replacement", () => {
 
     it.each([",,", "Alice,Waiting,123"])("allows an explicit zero with %s", async attendee => {
         await upload(header + "101,Sa,09:00 - 09:30,0," + attendee);
-        expect(vi.mocked(resultRosterApi.saveBatch).mock.calls[0][2]).toEqual([{ class_id: CLASS_ID, expected_revision: 1, enrolment_ids: [] }]);
+        expect(vi.mocked(enrolmentsApi.resolveBatch).mock.calls[0][4]?.booked_indices).toEqual([[]]);
         expect(putRoster).toHaveBeenCalledTimes(1);
     });
 
@@ -1114,8 +1121,8 @@ describe("CSV roster replacement", () => {
         for (const name of ["李明", "王华"]) {
             await upload(header + `101,Sa,09:00 - 09:30,1,${name},Booked,${phone}`);
         }
-        const replacements = vi.mocked(resultRosterApi.saveBatch).mock.calls;
-        expect(replacements).toHaveLength(2);
-        expect(replacements[0][2]).not.toEqual(replacements[1][2]);
+        const registrations = vi.mocked(enrolmentsApi.resolveBatch).mock.calls;
+        expect(registrations).toHaveLength(2);
+        expect(registrations[0][1][0].match_keys).not.toEqual(registrations[1][1][0].match_keys);
     });
 });
