@@ -327,7 +327,15 @@ function Layout({ children }: LayoutProps) {
     useMobileDrawer(grouped && isMobileNavOpen, setIsMobileNavOpen, sidebarRef, mobileMenuButtonRef);
     const preparing = modern && startingSetup && startingSetup.accountId === user?.id ? startingSetup : undefined;
     const setup = modern && (!!preparing || path === "/setup");
-    const navigation = useNavigationSessionState(modern && isSessionPage(path));
+    const board = modern && (path === "/session" || path === "/setup");
+    const blocked = board && (privateWorkspace.isLocked || privateWorkspace.state !== "unlocked" ||
+        privateWorkspace.accountId !== user?.id);
+    const opening = board && (path === "/setup" || new URLSearchParams(location.search).get("open") === "1");
+    const navigation = useNavigationSessionState(modern && isSessionPage(path) && !blocked, undefined,
+        opening ? location.state?.setupFrom ?? location.key : undefined);
+    if (blocked && privateWorkspace.state !== "preparing") {
+        page = <p role="status">Session data is unavailable. <Link to="/" className="underline">Back to Home</Link></p>;
+    }
     const creatingSession = modern && path === "/manage-sessions" && new URLSearchParams(location.search).get("new") === "1";
     const session = creatingSession || preparing ? undefined : navigation.session;
     // Keep the subtree mounted between the overview and its setup redirect.

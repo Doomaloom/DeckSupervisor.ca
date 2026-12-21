@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRightIcon, ArrowUpTrayIcon, ClockIcon, PlayCircleIcon } from "@heroicons/react/24/outline";
 import { useDay } from "../../../app/providers/DayContext";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import { useCsvImportFlow } from "../../../app/csv-import/CsvImportFlowContext";
+import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import { hasIncompleteRosterImport, loadRostersFromWorkspace, onRosterImportChanged } from "../../../shared/rosters/privateRoster";
 import { TutorialLibrary } from "../../../shared/tutorials/TutorialLibrary.component";
@@ -28,6 +29,7 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
     const [query, setQuery] = useSearchParams();
     const past = query.get("past") === "1";
     const { requestCsvFile } = useCsvImportFlow();
+    const { rememberLabels } = useContext(NavigationSessionContext);
     const [feeds, setFeeds] = useState<{ library: Library; assignments: InstructorSession[]; nextExpiry: number }>();
     const [failure, setFailure] = useState("");
     const [retry, setRetry] = useState(0);
@@ -47,6 +49,7 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
                     instructor ? fetchInstructorSessions() : undefined,
                 ]);
                 if (!active) return;
+                rememberLabels?.(managed?.sessions ?? []);
                 const assignments = assigned?.sessions ?? [];
                 // A deadline can refer to just one covered class. Refresh to discover
                 // remaining linked classes, ignoring already stale deadlines on retry.
@@ -75,7 +78,7 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
             window.removeEventListener("focus", refresh);
             document.removeEventListener("visibilitychange", refresh);
         };
-    }, [userId, confirmed, instructor, retry]);
+    }, [userId, confirmed, instructor, retry, rememberLabels]);
 
     const { library, assignments, nextExpiry = Infinity } = feeds ?? {};
     const currentCards = () => homeSessions(confirmed ? library : undefined, instructor ? assignments : undefined, Date.now());

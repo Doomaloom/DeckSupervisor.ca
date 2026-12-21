@@ -1,8 +1,9 @@
 import type { NavigationSession } from "./GroupedNavigation";
-import { createContext, useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "../providers/AuthContext";
 import { onSessionDataWritten } from "../../lib/sessionDataEvents";
-import { sessionsApi, type SwimmingSession } from "../../lib/serverApi";
+import { sessionsApi, type AccountCapabilities, type SwimmingSession } from "../../lib/serverApi";
+import { getSessionSetup } from "../../lib/api/sessions/setup";
 import { getCurrentSessionId, onCurrentSessionChanged } from "../../lib/storage/sessionStorage";
 import { getSessionRole, useSessionAccessTime } from "../../shared/session/sessionAccess";
 import { formatSessionTimeRange } from "../../shared/session/sessionLabels";
@@ -20,13 +21,46 @@ export function useNavigationSession(enabled: boolean): NavigationSession | unde
     return useNavigationSessionState(enabled).session;
 }
 
-type NavigationState = { session?: NavigationSession; loading: boolean; retry?: () => void };
+type SetupSnapshot = Awaited<ReturnType<typeof getSessionSetup>>;
+type Loaded = {
+    capabilities: AccountCapabilities;
+    revision: number;
+    sessions: SwimmingSession[];
+    failed?: boolean;
+    // The setup endpoint verifies a single session, not the whole library.
+    only?: string;
+    duplicateLabel?: boolean;
+    opening?: { visit: string; snapshot: SetupSnapshot };
+};
+type NavigationState = {
+    session?: NavigationSession;
+    loading: boolean;
+    retry?: () => void;
+    rememberLabels?: (rows: SwimmingSession[]) => void;
+    openingSetup?: SetupSnapshot;
+    releaseSetup?: () => void;
+};
 export const NavigationSessionContext = createContext<NavigationState>({ loading: false });
 
-export function useNavigationSessionState(enabled: boolean, selectedId?: string): NavigationState {
+export function useNavigationSessionState(enabled: boolean, selectedId?: string, setupVisit?: string): NavigationState {
     const { user, capabilities, loading, workflowCapabilities, registerBeforeSignOut } = useAuth();
-    const [loaded, setLoaded] = useState<{ userId: string; sessions: SwimmingSession[]; failed?: boolean } | null>(null);
+    const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [revision, setRevision] = useState(0);
+    // Keep only the IDs that need disambiguation. Home rows never grant
+    // access to a new page, even when the same session was just selected.
+    const ambiguous = useRef(new Set<string>());
+    useEffect(() => { ambiguous.current.clear(); }, [capabilities]);
+    const rememberLabels = useCallback((rows: SwimmingSession[]) => {
+        const first = new Map<string, string>();
+        const ids = new Set<string>();
+        for (const row of rows) {
+            const label = sessionLabel(row);
+            const other = first.get(label);
+            if (other && other !== row.id) ids.add(other).add(row.id);
+            else first.set(label, row.id);
+        }
+        ambiguous.current = ids;
+    }, []);
     useEffect(() => {
         if (!enabled) return;
         return onSessionDataWritten((kind) => {
@@ -35,24 +69,50 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string)
     }, [enabled]);
     const current = useSyncExternalStore(enabled && selectedId === undefined ? onCurrentSessionChanged : noSubscription, getCurrentSessionId);
     const selected = selectedId ?? current;
+    const ready = enabled && !!user && capabilities?.accountId === user.id && !loading;
+    const active = ready && loaded && loaded.capabilities === capabilities && (!loaded.only || loaded.only === selected)
+        ? loaded : null;
+    // Entering from Home or CSV needs one fresh access decision. The setup
+    // snapshot already contains it. Manual visits within a verified session
+    // leave the normal reload to the page, including Exit setup.
+    const openingId = !active && setupVisit ? selected : undefined;
+    const openingVisit = openingId ? setupVisit : undefined;
+    const refresh = active?.revision !== revision;
     useEffect(() => {
-        if (!enabled || !user || capabilities?.accountId !== user.id || loading) { setLoaded(null); return; }
+        if (loaded && !active) setLoaded(null);
+        else if (loaded?.opening && loaded.opening.visit !== setupVisit) setLoaded({ ...loaded, opening: undefined });
+    }, [active, loaded, setupVisit]);
+    useEffect(() => {
+        if (!ready || !capabilities || !refresh) return;
         const controller = new AbortController();
         const cancel = () => controller.abort();
         const unregister = registerBeforeSignOut?.(cancel);
-        // Keep the current editor mounted while refreshing after a write.
-        void sessionsApi.mine(controller.signal).then((data) => {
-            if (!controller.signal.aborted) setLoaded({ userId: user.id, sessions: data.sessions ?? [] });
-        }).catch(() => { if (!controller.signal.aborted) setLoaded({ userId: user.id, sessions: [], failed: true }); });
+        const scope = { capabilities, revision, only: openingId };
+        async function load(): Promise<Loaded> {
+            if (openingId && openingVisit) {
+                const snapshot = await getSessionSetup(openingId, controller.signal);
+                const { session, access } = snapshot.detail;
+                if (session.id !== openingId) throw new Error("Session changed");
+                const row = { ...session, ...access, access: access.mode };
+                const opening = getSessionRole(row) === "Supervisor" ? { visit: openingVisit, snapshot } : undefined;
+                return { ...scope, sessions: [row], duplicateLabel: ambiguous.current.has(openingId), opening };
+            }
+            // Keep the current editor mounted while refreshing after a write.
+            const data = await sessionsApi.mine(controller.signal);
+            return { ...scope, sessions: data.sessions ?? [] };
+        }
+        void load().then(data => {
+            if (!controller.signal.aborted) setLoaded(data);
+        }).catch(() => { if (!controller.signal.aborted) setLoaded({ ...scope, sessions: [], failed: true }); });
         return () => {
             unregister?.();
             cancel();
         };
-    }, [enabled, user?.id, capabilities, loading, revision, registerBeforeSignOut]);
-    const rows = loaded && loaded.userId === user?.id ? loaded.sessions : [];
+    }, [ready, capabilities, revision, refresh, openingId, openingVisit, registerBeforeSignOut]);
+    const rows = active?.sessions ?? [];
     const now = useSessionAccessTime(rows);
-    if (!enabled || !user || capabilities?.accountId !== user.id || loading || loaded?.userId !== user.id) return { loading: true };
-    if (loaded.failed) return { loading: false, retry: () => {
+    if (!active || !capabilities) return { loading: true, rememberLabels };
+    if (active.failed) return { loading: false, retry: () => {
         setLoaded(null);
         setRevision(value => value + 1);
     } };
@@ -66,6 +126,14 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string)
         return { loading: false };
     }
     const label = sessionLabel(row);
-    const duplicate = rows.some(item => item.id !== selected && sessionLabel(item) === label);
-    return { loading: false, session: { role, id: selected, archived: !!row.archived_at, label: duplicate ? label + " · " + row.id : label } };
+    const duplicate = active.duplicateLabel || rows.some(item => item.id !== selected && sessionLabel(item) === label);
+    const result: NavigationState = {
+        loading: false,
+        session: { role, id: selected, archived: !!row.archived_at, label: duplicate ? label + " · " + row.id : label },
+    };
+    if (!refresh && role === "Supervisor" && active.opening && active.opening.visit === setupVisit) {
+        result.openingSetup = active.opening.snapshot;
+        result.releaseSetup = () => setLoaded(value => value === active ? { ...value, opening: undefined } : value);
+    }
+    return result;
 }

@@ -72,12 +72,19 @@ function RosterCheck({ account, id, role, archived, teaching, children }: {
     account: string; id: string; role: PrivateRole; archived: boolean; teaching: boolean; children: ReactNode;
 }) {
     const { isLocked, accountId, state, loadRoster, listRosterHandles, workspace } = usePrivateWorkspace();
+    const { releaseSetup } = useContext(NavigationSessionContext);
     const { requestCsvFile } = useCsvImportFlow();
     const [status, setStatus] = useState<"checking" | "missing" | "loaded" | "failed">("checking");
     const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map());
     const [revision, setRevision] = useState(0);
     const locked = isLocked || account !== accountId;
     const loadedClasses = useRef(new Set<string>());
+
+    // The first successful render hands the snapshot to LoadSetup. A missing
+    // or failed roster must also drop it before a later import or handoff.
+    useEffect(() => {
+        if (status !== "checking" || revision > 0) releaseSetup?.();
+    }, [releaseSetup, status, revision]);
 
     // A class handoff can expire independently of a session-wide CSV. Only
     // recheck the active roster, leaving other open editors and drafts alone.

@@ -1,8 +1,9 @@
-import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRightStartOnRectangleIcon, UsersIcon, HomeIcon } from "@heroicons/react/24/outline";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../app/providers/AuthContext";
+import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import { getSessionSetup, getSetupProgress, updateSetupProgress, type SetupProgress } from "../../../lib/api/sessions/setup";
 import { sessionsApi } from "../../../lib/serverApi";
 import EditGuard, { canLeave } from "../Schematic/EditGuard";
@@ -44,6 +45,8 @@ export function SessionPage({ guided }: { guided: boolean }) {
 }
 
 function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload: () => void }) {
+    const { openingSetup } = useContext(NavigationSessionContext);
+    const [initial] = useState(openingSetup?.detail.session.id === id ? openingSetup : undefined);
     const [state, setState] = useState<SetupState>();
     const [failed, setFailed] = useState(false);
     const [manual, setManual] = useState(false);
@@ -53,7 +56,7 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
         const controller = new AbortController();
         const { signal } = controller;
         async function load() {
-            const { detail, record, progress } = await getSessionSetup(id, signal);
+            const { detail, record, progress } = initial ?? await getSessionSetup(id, signal);
             if (signal.aborted) return;
             if (detail.session.id !== id) throw new Error("Session changed");
             if (!canEditSchematicV2(detail.access) || detail.session.archived_at) {
@@ -65,7 +68,7 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
         }
         void load().catch(() => { if (!signal.aborted) setFailed(true); });
         return () => controller.abort();
-    }, [id]);
+    }, [id, initial]);
 
     // Carry only the router key through this automatic redirect. The loaded
     // state lives in this component and disappears with its roster check.
