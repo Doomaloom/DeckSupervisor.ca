@@ -1,9 +1,14 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { StrictMode } from "react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
+import type { SwimmingSessionDetail } from "../../../lib/serverApi";
 import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
 import { gate, installFakeBackend, jsonResponse, textResponse } from "../../../test/fakeBackend";
 import { useRostersLogic } from "./Rosters.logic";
+import RostersPage from "./Rosters.component";
+import { useRosterData } from "./hooks/useRosterData";
+import type { V2RosterStudent } from "./types";
 
 const mocks = vi.hoisted(() => ({
     day: "Sa",
@@ -13,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     },
     workspace: {
         accountId: "a", isLocked: false, state: "ready", onClear: () => () => {}, setLocalTeamRoster: vi.fn(),
+        pendingEditsSummary: { count: 0 },
         listRosterHandles: async (sessionId: string) => [{ workId: sessionId }],
         loadRoster: vi.fn(),
     },
@@ -48,11 +54,17 @@ const group = (label: string, revision: number) => ({
 const snapshot = { ...detail, edits: levels("Swimmer 3"), groups: [group("Opening", 1)] };
 let backend: ReturnType<typeof installFakeBackend>;
 const requests = () => backend.calls.map(c => c.method + " " + c.path);
-const show = () => renderHook(() => {
+const supervisor = ({ children }: { children: ReactNode }) => <StrictMode>
+    <NavigationSessionContext.Provider value={{ loading: false, session: { id: "s", role: "Supervisor", label: "Saturday" } }}>
+        {children}
+    </NavigationSessionContext.Provider>
+</StrictMode>;
+const show = (seen?: string[]) => renderHook(() => {
     const view = useRostersLogic();
     if (view.view !== "partTime") throw new Error("Expected session rosters");
+    if (seen) seen.push(...view.rosters.flatMap(r => r.students.map(s => s.level)));
     return view;
-}, { wrapper: StrictMode });
+}, { wrapper: supervisor });
 
 beforeEach(() => {
     window.sessionStorage.clear();
@@ -67,9 +79,13 @@ afterEach(() => vi.unstubAllGlobals());
 it("waits for the verified session and applies both projections from one request", async () => {
     const pending = gate<Response>();
     backend.route(opening, () => pending.promise);
-    const { result } = show();
+    const seen: string[] = [];
+    const { result } = show(seen);
     await waitFor(() => expect(mocks.workspace.loadRoster).toHaveBeenCalled());
     expect(result.current.rosters).toEqual([]);
+    expect(result.current.opening).toBe("loading");
+    expect(result.current.canEditRosters).toBe(false);
+    expect(result.current.localUploadReady).toBe(false);
     expect(requests()).toEqual([opening]);
     await act(async () => pending.release(jsonResponse(snapshot)));
     await waitFor(() => expect(result.current.rosters[0]?.students[0]).toMatchObject({
@@ -78,7 +94,106 @@ it("waits for the verified session and applies both projections from one request
     expect(result.current.customRosters).toMatchObject([{
         serviceName: "Opening", instructor: "Coach", sourceCodes: ["101"], studentIds: ["local"], revision: 1,
     }]);
+    expect(new Set(seen)).toEqual(new Set(["Swimmer 3"]));
+    expect(result.current.opening).toBeUndefined();
+    expect(result.current.canEditRosters).toBe(true);
     expect(requests()).toEqual([opening]);
+});
+
+it("shows a loading status instead of an empty or interactive roster and masks a later role downgrade", async () => {
+    const pending = gate<Response>();
+    const recheck = gate<Response>();
+    backend.route(opening, () => pending.promise, () => recheck.promise);
+    render(<RostersPage />, { wrapper: supervisor });
+    expect(screen.getByText("Loading rosters…")).toBeVisible();
+    expect(screen.queryByText(/No rosters loaded/)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    await act(async () => pending.release(jsonResponse(snapshot)));
+    expect(await screen.findByRole("button", { name: "Roster Handoff" })).toBeEnabled();
+    expect(screen.getAllByText(student.name).length).toBeGreaterThan(0);
+    await act(async () => setCurrentSessionId("s"));
+    expect(screen.queryByText(student.name)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    await act(async () => recheck.release(jsonResponse({ ...detail, access: { mode: "linked" } })));
+    expect(await screen.findByText(/Couldn’t verify roster access/)).toBeVisible();
+    expect(screen.queryByText(student.name)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(requests()).toEqual([opening, opening]);
+});
+
+it("keeps the raw roster and actions hidden if a fallback edit read is slow or denied", async () => {
+    const pending = gate<Response>();
+    backend.route(opening, () => jsonResponse({ ...detail, groups: [] }));
+    backend.route(edits, () => pending.promise);
+    const { result } = show();
+    await waitFor(() => expect(requests()).toEqual([opening, edits]));
+    expect(result.current.rosters).toEqual([]);
+    expect(result.current.localUploadReady).toBe(false);
+    expect(result.current.canEditRosters).toBe(false);
+    await act(async () => pending.release(textResponse("Forbidden", 403)));
+    expect(result.current.opening).toBe("unavailable");
+    expect(result.current.rosters).toEqual([]);
+    expect(result.current.canViewContacts).toBe(false);
+});
+
+it("limits mixed coverage to supervised classes, including handoff and duplicate review details", async () => {
+    const linked = { ...student, id: "other", name: "Instructor only", class_id: "linked", code: "102" };
+    const removed = { ...student, id: "retired", name: "Retired", class_id: "retired" };
+    mocks.workspace.loadRoster.mockResolvedValue({
+        sessionId: "s", students: [student, linked, removed],
+        reviewItems: ["class", "linked", "retired"].map(classId => ({ classId, candidateNames: [classId] })),
+    });
+    backend.route(opening, () => jsonResponse({
+        ...snapshot,
+        access: { mode: "covering", linked: true, supervisorWindowEnd: new Date(Date.now() + 60000).toISOString() },
+        classes: [
+            { ...detail.classes[0], supervisor_covered: true, assigned: false },
+            { id: "linked", code: "102", supervisor_covered: false, assigned: true },
+        ],
+    }));
+    const seen: string[] = [];
+    const { result } = show(seen);
+    await waitFor(() => expect(result.current.opening).toBeUndefined());
+    expect(result.current.rosters.flatMap(r => r.students.map(s => s.name))).toEqual([student.name]);
+    expect(result.current.handoffClasses.map(c => c.class_id)).toEqual(["class"]);
+    expect(result.current.enrolmentReviewItems.map(i => i.classId)).toEqual(["class"]);
+    expect(new Set(seen)).toEqual(new Set(["Swimmer 3"]));
+    expect(requests()).toEqual([opening]);
+});
+
+it("masks the roster as soon as a covering supervisor's window ends, even with a teaching assignment", async () => {
+    const deadline = Date.now() + 60000;
+    backend.route(opening, () => jsonResponse({
+        ...snapshot,
+        access: { mode: "covering", linked: true, supervisorWindowEnd: new Date(deadline).toISOString() },
+        classes: [{ ...detail.classes[0], supervisor_covered: true, assigned: true }],
+    }));
+    const { result, rerender } = show();
+    await waitFor(() => expect(result.current.rosters).toHaveLength(1));
+    const clock = vi.spyOn(Date, "now").mockReturnValue(deadline);
+    try {
+        rerender();
+        expect(result.current.opening).toBe("unavailable");
+        expect(result.current.canEditRosters).toBe(false);
+        expect(result.current.rosters).toEqual([]);
+        expect(result.current.handoffClasses).toEqual([]);
+    } finally {
+        clock.mockRestore();
+    }
+    expect(requests()).toEqual([opening]);
+});
+
+it("drops retired class IDs on opening but accepts new classes from a later verified CSV replacement", async () => {
+    const retired = { ...student, id: "retired", class_id: "removed", name: "Old class" };
+    mocks.workspace.loadRoster.mockResolvedValue({ sessionId: "s", students: [retired, student] });
+    backend.route(edits, () => jsonResponse({ classes: [], enrolments: [] }));
+    const { result } = renderHook(() => useRosterData("Sa", "s", false, snapshot as unknown as SwimmingSessionDetail));
+    await waitFor(() => expect(result.current.verified).toBe(true));
+    expect(result.current.students.map(s => s.id)).toEqual([student.id]);
+    const replacement: V2RosterStudent = { ...student, id: "new", class_id: "new-class", code: "205" };
+    await act(async () => result.current.setStudents([replacement]));
+    expect(result.current.students.map(s => s.id)).toEqual(["new"]);
+    expect(requests()).toEqual([edits]);
 });
 
 it.each([
@@ -102,6 +217,8 @@ it("resolves the same response locally when the workspace arrives last", async (
     const { result } = show();
     await waitFor(() => expect(result.current.customRosters[0]?.serviceName).toBe("Opening"));
     expect(result.current.rosters).toEqual([]);
+    expect(result.current.opening).toBe("loading");
+    expect(result.current.canEditRosters).toBe(false);
     await act(async () => pending.release({ sessionId: "s", students: [student] }));
     await waitFor(() => expect(result.current.rosters[0]?.students[0]?.level).toBe("Swimmer 3"));
     expect(result.current.customRosters[0]).toMatchObject({ sourceCodes: ["101"], studentIds: ["local"] });

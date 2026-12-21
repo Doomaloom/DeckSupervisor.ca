@@ -119,6 +119,17 @@ function RosterContent() {
     const mobile = useMobileRosters();
     const [toolsOpen, setToolsOpen] = useState(false);
     const localCsvInputRef = useRef<HTMLInputElement | null>(null);
+    if (viewModel.view === "partTime" && viewModel.opening) {
+        return (
+            <div id="rosters-page" data-component="rosters-page" className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+                <h2 className="text-2xl font-semibold text-secondary">Rosters</h2>
+                <p role="status" className="text-secondary">
+                    {viewModel.opening === "loading" ? "Loading rosters…" :
+                        <>Couldn’t verify roster access. <a className="underline" href="/">Back to Home</a></>}
+                </p>
+            </div>
+        );
+    }
     if (viewModel.view === "fullTime") {
         const {
             useNewSchema,

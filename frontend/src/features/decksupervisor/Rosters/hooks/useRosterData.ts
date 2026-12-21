@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../../../app/providers/AuthContext";
 import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { applyPersistedLevelEdits, hashStudentNames } from "../../../../lib/api/rosters/rosterEdits";
-import { rosterEditsV2Api, sessionsApi, type RosterEditsV2, type SwimmingSessionAccess, type SwimmingSessionDetail } from "../../../../lib/serverApi";
+import { rosterEditsV2Api, sessionsApi, type RosterEditsV2, type SwimmingSessionDetail } from "../../../../lib/serverApi";
 import { loadRosterEdits } from "../../../../state/api/rosters/rosterEdits";
 import { isSupersededRead } from "../../../../state/api/sessions/sessionsLoader";
 import { loadSchematic as readSchematic } from "../../../../state/api/planning/schematicsLoader";
@@ -89,14 +89,11 @@ export function useRosterData(
     const workspace = usePrivateWorkspace();
     const scopeOf = useSessionLoaderScope();
     const generation = useSessionGeneration();
-    const [students, setStudents] = useState<Student[]>([]);
+    const [storedStudents, setStudents] = useState<Student[]>([]);
     const [reviewItems, setReviewItems] = useState<EnrolmentReviewBannerItem[]>([]);
-    const [serverClasses, setServerClasses] = useState<V2ServerClassMeta[]>([]);
-    const [metadataSessionId, setMetadataSessionId] = useState<string | null>(null);
-    const [v2Instructors, setV2Instructors] = useState<
-        Array<{ id: string; display_name: string }>
-    >([]);
-    const [v2Access, setV2Access] = useState<SwimmingSessionAccess | null>(null);
+    const [standalone, setStandalone] = useState<SwimmingSessionDetail | null>(null);
+    const [loadedSession, setLoadedSession] = useState<string | null>();
+    const [prepared, setPrepared] = useState<{ detail: SwimmingSessionDetail; failed?: boolean }>();
     const [remoteSchematic, setRemoteSchematic] = useState<
         RemoteSchematicData | null
     >(null);
@@ -106,8 +103,15 @@ export function useRosterData(
     // Wait for the verified detail and the class IDs used by enrolment edits.
     // Standalone readers and bare details retain the dedicated list request.
     const locked = useNewSchema && workspace.isLocked;
+    const detail = selectedDetail === undefined ? standalone : selectedDetail;
+    const verifiedDetail = useNewSchema && !isGuest && sessionId && detail?.session.id === sessionId ? detail : null;
+    const metadataSessionId = verifiedDetail?.session.id ?? null;
+    const v2Access = verifiedDetail?.access ?? null;
+    const opening = !!selectedDetail && selectedDetail !== prepared?.detail;
+    const openingFailed = !!selectedDetail && (loadedSession === null || (!opening && !!prepared?.failed));
+    const coveringSupervisor = selectedDetail?.access.mode === "covering" && !!selectedDetail.access.supervisorWindowEnd;
     const waitingForDetail = useNewSchema && selectedDetail !== undefined &&
-        (!selectedDetail || selectedDetail.session.id !== sessionId || metadataSessionId !== sessionId);
+        (!verifiedDetail || loadedSession !== sessionId);
     const openingEdits = useNewSchema ? selectedDetail?.edits : undefined;
 
     // Legacy localStorage loading (only when capabilities === undefined)
@@ -135,6 +139,8 @@ export function useRosterData(
             return;
         }
         openedWithStudents.current = false;
+        setLoadedSession(undefined);
+        setPrepared(undefined);
         if (workspace.isLocked || !sessionId) {
             setStudents([]);
             setReviewItems([]);
@@ -151,11 +157,13 @@ export function useRosterData(
                 openedWithStudents.current = !!payload?.students.length;
                 setStudents(payload?.students ?? []);
                 setReviewItems(payload?.reviewItems ?? []);
+                setLoadedSession(sessionId);
             })
             .catch(() => {
                 if (active) {
                     setStudents([]);
                     setReviewItems([]);
+                    setLoadedSession(null);
                 }
             });
         return () => {
@@ -163,75 +171,70 @@ export function useRosterData(
         };
     }, [sessionId, useNewSchema, workspace.isLocked, workspace.state, workspace.listRosterHandles, workspace.loadRoster]);
 
-    // New-schema session classes & instructors metadata
+    // The page already has the verified detail. Only standalone consumers
+    // need their own request. Derive the page metadata in the same render.
     useEffect(() => {
-        setMetadataSessionId(null);
-        setServerClasses([]);
-        setV2Instructors([]);
-        setV2Access(null);
-        if (!useNewSchema || !sessionId || isGuest || selectedDetail === null) return;
+        setStandalone(null);
+        if (!useNewSchema || !sessionId || isGuest || selectedDetail !== undefined) return;
         let active = true;
-        // A standalone reader can fetch its own metadata. On Rosters, null
-        // means the parent is still verifying the selection or access failed.
-        void (selectedDetail ? Promise.resolve(selectedDetail) : sessionsApi.current(sessionId))
-            .then((detail) => {
-                if (!active || detail.session.id !== sessionId) return;
-                const instructors = (detail.instructors ?? []).map((inst) => ({
-                    id: inst.id,
-                    display_name: inst.display_name,
-                }));
-                const classes: V2ServerClassMeta[] = (detail.classes ?? [])
-                    .filter((cls) => cls.active !== false && Boolean(cls.id))
-                    .map((cls) => ({
-                        id: cls.id!,
-                        code: cls.code,
-                        level: cls.level,
-                        start_time: cls.start_time,
-                        end_time: cls.end_time,
-                        pool_id: cls.pool_id,
-                        session_instructor_id: cls.session_instructor_id,
-                    }));
-                setServerClasses(classes);
-                setMetadataSessionId(sessionId);
-                setV2Instructors(instructors);
-                setV2Access(detail.access ?? null);
-            })
-            .catch(() => {
-                if (active) {
-                    setServerClasses([]);
-                    setV2Instructors([]);
-                    setV2Access(null);
-                }
-            });
+        void sessionsApi.current(sessionId).then(data => {
+            if (active && data.session.id === sessionId) setStandalone(data);
+        }, () => {});
         return () => {
             active = false;
         };
     }, [generation, isGuest, sessionId, useNewSchema, selectedDetail]);
 
-    // Metadata and the private roster load independently. Reconcile after either
-    // arrives, including later CSV replacements and handoffs in the same session.
-    useEffect(() => {
-        if (!useNewSchema || isGuest || !sessionId || metadataSessionId !== sessionId ||
-            !students.length || !serverClasses.length) return;
-
-        const names = new Map(v2Instructors.map((i) => [i.id, i.display_name.trim()]));
-        const byId = new Map(serverClasses.map((cls) => [cls.id, cls]));
-        const byCode = new Map(serverClasses.map((cls) => [normalizeEventId(cls.code), cls]));
+    const metadata = useMemo(() => {
+        const instructors = (verifiedDetail?.instructors ?? []).map(({ id, display_name }) => ({ id, display_name }));
+        const classes: V2ServerClassMeta[] = (verifiedDetail?.classes ?? [])
+            .filter(cls => cls.active !== false && !!cls.id && (!cls.session_id || cls.session_id === sessionId) &&
+                (!coveringSupervisor || cls.supervisor_covered === true))
+            .map(cls => ({ ...cls, id: cls.id! }));
+        return {
+            instructors, classes,
+            names: new Map(instructors.map(i => [i.id, i.display_name.trim()])),
+            byId: new Map(classes.map(cls => [cls.id, cls])),
+            byCode: new Map(classes.map(cls => [normalizeEventId(cls.code), cls])),
+        };
+    }, [verifiedDetail, sessionId, coveringSupervisor]);
+    const { instructors: v2Instructors, classes: serverClasses } = metadata;
+    // Resolve assignments before applying enrolment edits. A local record can
+    // outlive a class. A subsequent authorized CSV can also add new classes.
+    const restrictClasses = opening || coveringSupervisor;
+    const students = useMemo(() => {
+        if (!verifiedDetail || !storedStudents.length) return storedStudents;
+        const { byId, byCode, names } = metadata;
         let changed = false;
-        const resolved = students.map((student: V2RosterStudent) => {
+        const resolved: V2RosterStudent[] = [];
+        for (const student of storedStudents as V2RosterStudent[]) {
             const cls = student.class_id
                 ? byId.get(student.class_id)
                 : byCode.get(normalizeEventId(student.code));
-            if (!cls) return student;
+            if (!cls) {
+                if (restrictClasses) changed = true;
+                else resolved.push(student);
+                continue;
+            }
             const assigned = cls.session_instructor_id && names.get(cls.session_instructor_id);
             const instructor = assigned || student.instructor;
-            if (student.class_id === cls.id && student.instructor === instructor) return student;
-            changed = true;
-            return { ...student, class_id: cls.id, instructor };
-        });
+            if (student.class_id === cls.id && student.instructor === instructor) resolved.push(student);
+            else {
+                changed = true;
+                resolved.push({ ...student, class_id: cls.id, instructor });
+            }
+        }
+        return changed ? resolved : storedStudents;
+    }, [metadata, verifiedDetail, restrictClasses, storedStudents]);
+    useEffect(() => {
         // A more recent edit or scope change will trigger its own reconciliation.
-        if (changed) setStudents((current) => current === students ? resolved : current);
-    }, [isGuest, metadataSessionId, serverClasses, sessionId, students, useNewSchema, v2Instructors]);
+        if (students !== storedStudents) setStudents(current => current === storedStudents ? students : current);
+    }, [students, storedStudents]);
+    useEffect(() => {
+        if (restrictClasses && !waitingForDetail) {
+            setReviewItems(items => items.length ? items.filter(item => metadata.byId.has(item.classId)) : items);
+        }
+    }, [restrictClasses, waitingForDetail, metadata]);
 
     // Legacy schematic loading
     useEffect(() => {
@@ -311,6 +314,7 @@ export function useRosterData(
         if (!sessionId || isGuest || rosterKey === "" || waitingForDetail || locked) {
             if (locked && openingEdits) usedEdits.current.add(openingEdits);
             if (useNewSchema) appliedEditsKey.current = "";
+            if (selectedDetail && !waitingForDetail && !locked && !rosterKey) setPrepared({ detail: selectedDetail });
             return;
         }
         let active = true;
@@ -349,6 +353,7 @@ export function useRosterData(
                         classEdits,
                         enrolmentEdits,
                     });
+                    if (selectedDetail) setPrepared({ detail: selectedDetail });
                     if (editsKey === appliedEditsKey.current) return;
                     appliedEditsKey.current = editsKey;
                     setStudents((current) =>
@@ -362,7 +367,10 @@ export function useRosterData(
                         )
                     );
                 } catch {
-                    // Fail silently on transient load error; edits remain on screen.
+                    // A later refresh may leave verified edits on screen. Never
+                    // publish the raw CSV if the initial edits read failed.
+                    if (active && selectedDetail) setPrepared(last =>
+                        last?.detail === selectedDetail ? last : { detail: selectedDetail, failed: true });
                 }
             };
             void applyV2Edits();
@@ -439,11 +447,11 @@ export function useRosterData(
         return () => {
             active = false;
         };
-    }, [generation, isGuest, locked, openingEdits, rosterKey, scopeOf, selectedDay, sessionId, useNewSchema, waitingForDetail]);
+    }, [generation, isGuest, locked, openingEdits, rosterKey, scopeOf, selectedDay, selectedDetail, sessionId, useNewSchema, waitingForDetail]);
 
     // The local read may complete first. Keep names and review details hidden
     // until the parent has verified access to this specific session.
-    const verified = !waitingForDetail && !locked;
+    const verified = !waitingForDetail && !opening && !locked && !openingFailed;
     const rosters = useMemo(() => verified ? buildRosterGroups(students) : [], [students, verified]);
     const instructorOptions = useMemo(() => {
         if (useNewSchema) {
@@ -464,6 +472,8 @@ export function useRosterData(
     }, [remoteSchematic, selectedDay, useNewSchema, v2Instructors]);
 
     return {
+        verified,
+        openingFailed,
         students: verified ? students : [],
         setStudents,
         rosters,

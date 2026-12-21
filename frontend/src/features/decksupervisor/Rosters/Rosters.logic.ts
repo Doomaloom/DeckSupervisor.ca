@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { formatSessionDisplayName } from "../../../shared/session/sessionLabels";
+import { getSessionRole, useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import { NavigationSessionContext } from "../../../app/layout/useNavigationSession";
 import { useDay } from "../../../app/providers/DayContext";
 
@@ -129,12 +130,18 @@ export function useRostersLogic() {
     const user = auth?.user ?? null;
     const useNewSchema = auth?.capabilities !== undefined;
     const workspace = usePrivateWorkspace();
-    const { access, sessionId, session, detail } = useCurrentSession({ include: "rosters" });
+    const { access, sessionId, session, detail: current, loading } = useCurrentSession({ include: "rosters" });
     const navigation = useContext(NavigationSessionContext);
     // The verified session route uses its private classes even for staff who
     // also manage teams. Outside that route, keep the team planning workflow.
     const supervisingSession = useNewSchema && !isGuest && !navigation.loading &&
         navigation.session?.role === "Supervisor" && !!sessionId && navigation.session.id === sessionId;
+    // A former supervisor can still receive a successful detail as an
+    // instructor. That does not authorize the supervisor's roster view.
+    const now = useSessionAccessTime(current ? [current.access] : undefined);
+    const detail = supervisingSession && current &&
+        getSessionRole({ ...current.session, ...current.access, access: current.access.mode }, now) !== "Supervisor"
+        ? null : current;
     const isFullTimeView = !supervisingSession && (
         accountType === "full_time" ||
         (useNewSchema && managesSwimming(auth?.capabilities))
@@ -145,18 +152,19 @@ export function useRostersLogic() {
     const identity = user?.id ?? auth?.capabilities?.accountId;
     const legacyTerm = useNewSchema ? null : fullTimeTermKey;
     const importTerm = isFullTimeView ? fullTimeTermKey : null;
-    const scope = { teamId: currentTeamId, sessionId, locked: workspace.isLocked, identity, importTerm, isFullTimeView };
+    const locked = workspace.isLocked || (supervisingSession && detail === null);
+    const scope = { teamId: currentTeamId, sessionId, locked, identity, importTerm, isFullTimeView };
     const scopeRef = useRef({ ...scope, epoch: 0 });
     const previous = scopeRef.current;
     if (previous.teamId !== currentTeamId || previous.sessionId !== sessionId ||
-        previous.locked !== workspace.isLocked || previous.identity !== identity ||
+        previous.locked !== locked || previous.identity !== identity ||
         previous.importTerm !== importTerm || previous.isFullTimeView !== isFullTimeView) {
         scopeRef.current = { ...scope, epoch: previous.epoch + 1 };
     }
     const scopeIsCurrent = (epoch: number) => scopeRef.current.epoch === epoch && !scopeRef.current.locked;
     const activeUpload = useRef<AbortController | null>(null);
     useEffect(() => () => activeUpload.current?.abort(),
-        [currentTeamId, sessionId, workspace.isLocked, identity, importTerm, isFullTimeView]);
+        [currentTeamId, sessionId, locked, identity, importTerm, isFullTimeView]);
 
     const [activeTab, setActiveTab] = useState<"default" | "custom">("default");
     const [showHandoffPanel, setShowHandoffPanel] = useState(false);
@@ -193,6 +201,8 @@ export function useRostersLogic() {
     const [fullTimeReviewItems, setFullTimeReviewItems] = useState<EnrolmentReviewBannerItem[]>([]);
     const fullTimeUploadInputRef = useRef<HTMLInputElement | null>(null);
     const {
+        verified,
+        openingFailed,
         students,
         setStudents,
         rosters,
@@ -283,7 +293,7 @@ export function useRostersLogic() {
         ? (v2Access?.mode ?? (access.mode as string))
         : access.mode;
     const canEditRosters = useNewSchema
-        ? Boolean(
+        ? verified && Boolean(
             isGuest ||
                 effectiveAccessMode === "responsible" ||
                 effectiveAccessMode === "oversight" ||
@@ -735,7 +745,7 @@ export function useRostersLogic() {
     };
 
     const handleLocalRosterUpload = async (file: File | null) => {
-        if (!file || !sessionId || !useNewSchema || metadataSessionId !== sessionId || workspace.isLocked) {
+        if (!file || !sessionId || !useNewSchema || !verified || metadataSessionId !== sessionId || locked) {
             return;
         }
         setLocalUploadBusy(true);
@@ -1300,9 +1310,12 @@ export function useRostersLogic() {
 
     return {
         view: "partTime" as const,
+        opening: useNewSchema && !isGuest && sessionId && !verified
+            ? openingFailed || (!loading && detail === null) ? "unavailable" : "loading"
+            : undefined,
         sortedRosterItems,
-        canViewContacts: isGuest || ["owner", "responsible", "oversight"].includes(effectiveAccessMode) ||
-            (effectiveAccessMode === "covering" && canEditRosters && Boolean(auth?.workflowCapabilities?.supervisor)),
+        canViewContacts: verified && (isGuest || ["owner", "responsible", "oversight"].includes(effectiveAccessMode) ||
+            (effectiveAccessMode === "covering" && canEditRosters && Boolean(auth?.workflowCapabilities?.supervisor))),
         sessionLabel: [session?.location, formatSessionDisplayName({
             sessionDay: selectedDay || session?.session_day,
             sessionSeason: session?.session_season,
@@ -1322,7 +1335,7 @@ export function useRostersLogic() {
         handleHandoffClaimed,
         handleLocalRosterUpload,
         localUploadBusy,
-        localUploadReady: !workspace.isLocked && metadataSessionId === sessionId && Boolean(sessionId),
+        localUploadReady: verified && !workspace.isLocked && metadataSessionId === sessionId && Boolean(sessionId),
         activeTab,
         setActiveTab,
         blockedPrintJob,
