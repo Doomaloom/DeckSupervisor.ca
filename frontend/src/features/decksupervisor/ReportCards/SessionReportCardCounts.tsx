@@ -56,15 +56,14 @@ export function SessionReportCardCounts() {
         setBusy(true);
         void (async () => {
             try {
-                const [saved, schematic, roster, handles] = await Promise.all([
+                const [saved, schematic, roster] = await Promise.all([
                     resultRequest<Snapshot>(path), schematicsV2Api.get(id),
-                    loadRostersFromWorkspace({ sessionId: id, workspace }),
-                    workspace.isLocked ? Promise.resolve([]) : workspace.listRosterHandles(),
+                    loadRostersFromWorkspace({ sessionId: id, workspace, requireSessionRecord: true }),
                 ]);
                 if (!active) return;
                 setNames(Object.fromEntries(detail.instructors.map(i => [i.id, i.display_name])));
                 setSnapshot(saved);
-                if (!roster || !handles.some(h => h.workId === id)) {
+                if (!roster) {
                     throw new Error(workspace.isLocked ? 'Counts are unavailable until the roster is ready.' : 'Load this session’s roster to calculate counts.');
                 }
                 const counts = deriveCounts(roster.students, schematic.data.assignments);
@@ -97,7 +96,7 @@ export function SessionReportCardCounts() {
         setError('');
         try {
             const [currentSchematic, currentRoster] = await Promise.all([
-                schematicsV2Api.get(id), loadRostersFromWorkspace({ sessionId: id, workspace }),
+                schematicsV2Api.get(id), loadRostersFromWorkspace({ sessionId: id, workspace, requireSessionRecord: true }),
             ]);
             if (!currentRoster || currentSchematic.revision !== sourceRevision.schematic || currentRoster.updatedAt !== sourceRevision.roster) {
                 throw new Error('Roster or Schematic changed. Reload and review the preview.');

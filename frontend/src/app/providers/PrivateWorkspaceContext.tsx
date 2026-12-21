@@ -219,7 +219,7 @@ export type PrivateWorkspaceContextValue = {
     updateRecord: (handle: RecordHandle, value: unknown) => Promise<RecordHandle>;
     loadRoster: <T = unknown>(handle: RecordHandle) => Promise<T>;
     peekRoster: <T = unknown>(handle: RecordHandle) => T;
-    listRosterHandles: () => Promise<RecordHandle[]>;
+    listRosterHandles: (sessionId?: string) => Promise<RecordHandle[]>;
     putPendingEdit: (input: {
         workId: string;
         editId: string;
@@ -634,10 +634,10 @@ export function PrivateWorkspaceProvider({
         return ws.peek<T>(handle);
     }, []);
 
-    const listRosterHandles = useCallback(async () => {
+    const listRosterHandles = useCallback(async (sessionId?: string) => {
         const ws = workspaceRef.current;
         if (!ws) throw new WorkspaceError("not-ready");
-        return ws.listHandles("roster");
+        return ws.listHandles("roster", sessionId);
     }, []);
 
     const putPendingEdit = useCallback(

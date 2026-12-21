@@ -51,6 +51,8 @@ interface HandleEntry {
     readonly workId: string;
     readonly recordId: string;
     revision: number;
+    // This hint stays in the unlocked handle map. Never trust a session ID from storage metadata.
+    rosterHint?: { sessionId: string; iv: string };
 }
 
 interface Tracked {
@@ -75,6 +77,12 @@ const OPAQUE_ID =
 // RFC version/variant bits. Work and edit IDs still use the strict token check.
 const ACCOUNT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GUEST_ACCOUNT = "guest";
+
+function rosterSession(value: unknown): string | undefined {
+    if (!value || typeof value !== "object" || !("sessionId" in value)) return;
+    const id = value.sessionId;
+    return typeof id === "string" && OPAQUE_ID.test(id) ? id : undefined;
+}
 
 function fail(code: ErrorCode): never {
     throw new WorkspaceError(code);
@@ -595,6 +603,10 @@ export class PrivateWorkspace {
             this.sameGeneration(generation);
             this.assertAlive(entry.key);
             entry.revision = stored.revision;
+            if (entry.purpose === "roster") {
+                const sessionId = rosterSession(value);
+                entry.rosterHint = sessionId ? { sessionId, iv: toBase64(stored.iv) } : undefined;
+            }
             if (tracked) tracked.authenticated = true;
             this.plain.set(handle.id, value);
             return value as T;
@@ -607,10 +619,16 @@ export class PrivateWorkspace {
     }
 
     /** Roster or handoff handles for this account (records that survived a reload, after unlock). */
-    async listHandles(purpose: "roster" | "handoff"): Promise<RecordHandle[]> {
-        this.requireUnlocked();
+    async listHandles(purpose: "roster" | "handoff", sessionId?: string): Promise<RecordHandle[]> {
+        const generation = this.requireUnlocked();
         const records = await this.ownRecords(purpose);
-        return records.map((item) => this.adoptHandle(item.key, item.record));
+        this.sameGeneration(generation);
+        return records.flatMap(item => {
+            const handle = this.adoptHandle(item.key, item.record);
+            const known = this.handles.get(handle.id)?.rosterHint?.sessionId;
+            // Always inspect unknown records and changes discovered in another tab.
+            return sessionId && known && known !== sessionId ? [] : [handle];
+        });
     }
 
     remainingMs(handle: RecordHandle): number {
@@ -968,6 +986,7 @@ export class PrivateWorkspace {
             createdAtWall,
             expiresAtWall,
         };
+        const sessionId = purpose === "roster" ? rosterSession(value) : undefined;
         const sealed = await this.sealer!.seal(key.key, slot, value);
         this.sameGeneration(generation);
         const record: StoredRecord = { format: FORMAT_VERSION, ...slot, iv: sealed.iv, ciphertext: sealed.ciphertext };
@@ -987,6 +1006,7 @@ export class PrivateWorkspace {
         this.track(storageKey, record, true);
         this.scheduleExpiry();
         const handle = this.adoptHandle(storageKey, record, reuseHandleId);
+        if (sessionId) this.resolve(handle).rosterHint = { sessionId, iv: toBase64(record.iv) };
         this.plain.set(handle.id, value);
         void this.persistHighWater();
         return handle;
@@ -1071,6 +1091,9 @@ export class PrivateWorkspace {
     private adoptHandle(key: string, record: StoredRecord, reuseId?: string): RecordHandle {
         const id = reuseId ?? this.handleByKey.get(key) ?? this.randomId();
         const entry: HandleEntry = { key, purpose: record.purpose, workId: record.workId, recordId: record.recordId, revision: record.revision };
+        const previous = this.handles.get(id);
+        if (previous?.rosterHint && previous.key === key && previous.revision === record.revision &&
+            previous.rosterHint.iv === toBase64(record.iv)) entry.rosterHint = previous.rosterHint;
         this.handles.set(id, entry);
         this.handleByKey.set(key, id);
         return Object.freeze({ id, purpose: record.purpose, workId: record.workId, revision: record.revision });

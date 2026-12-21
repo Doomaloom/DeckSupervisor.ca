@@ -7,7 +7,7 @@ export type PrivateStudent = Student & { class_id?: string; enrolment_id?: strin
 type PrivateReviewItem = { classId: string; code: string; matchKey: string; reason: string; candidateNames: string[] };
 type WorkspaceReader = {
     isLocked: boolean;
-    listRosterHandles: () => Promise<RecordHandle[]>;
+    listRosterHandles: (sessionId?: string) => Promise<RecordHandle[]>;
     loadRoster: <T = unknown>(handle: RecordHandle) => Promise<T>;
 };
 
@@ -105,6 +105,7 @@ export function beginRosterImport(sessionId: string) {
 
 export async function loadRostersFromWorkspace(params: {
     sessionId: string;
+    requireSessionRecord?: boolean;
     workspace: Pick<
         WorkspaceReader,
         "isLocked" | "listRosterHandles" | "loadRoster"
@@ -114,7 +115,7 @@ export async function loadRostersFromWorkspace(params: {
     if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) {
         return null;
     }
-    const handles = await workspace.listRosterHandles();
+    const handles = await workspace.listRosterHandles(sessionId);
     let latest: V2StoredRosterPayload | null = null;
     const byClass = new Map<string, V2StoredRosterPayload>();
     for (const handle of handles) {
@@ -139,7 +140,7 @@ export async function loadRostersFromWorkspace(params: {
         }
     }
     if (hasIncompleteRosterImport(sessionId)) return null;
-    if (!latest && byClass.size === 0) return null;
+    if (!latest && (params.requireSessionRecord || byClass.size === 0)) return null;
     const classes = [...byClass.entries()]
         .filter(([, payload]) => !latest || (payload.updatedAt ?? 0) > (latest.updatedAt ?? 0));
     const overridden = new Set(classes.map(([id]) => id));
