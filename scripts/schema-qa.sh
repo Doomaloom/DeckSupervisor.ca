@@ -168,22 +168,41 @@ const require = createRequire(process.env.QA_FRONTEND_PKG);
 const { defineConfig } = require("vite");
 const react = require("@vitejs/plugin-react");
 
+const server = {
+    host: "127.0.0.1",
+    port: Number(new URL(process.env.QA_VITE_URL).port),
+    strictPort: true,
+    proxy: {
+        "/api": { target: process.env.QA_API_URL, changeOrigin: true },
+    },
+};
+const delay = Number(process.env.SCHEMA_QA_API_DELAY_MS || 0);
+if (!Number.isFinite(delay) || delay < 0 || delay > 5000) throw new Error("Invalid API delay");
 export default defineConfig({
     envDir: false,
+    build: { outDir: process.env.SCHEMA_QA_DIST || "dist" },
     define: { "import.meta.env.VITE_SYNTHETIC_AUTH": JSON.stringify("true") },
-    plugins: [react()],
-    server: {
-        host: "127.0.0.1",
-        port: Number(new URL(process.env.QA_VITE_URL).port),
-        strictPort: true,
-        proxy: {
-            "/api": { target: process.env.QA_API_URL, changeOrigin: true },
+    plugins: [react(), {
+        name: "disposable-api-delay",
+        configurePreviewServer({ middlewares }) {
+            if (delay) middlewares.use((req, _res, next) => {
+                // Delay each browser call independently. Parallel requests still overlap.
+                if (req.url?.startsWith("/api/") && req.headers["sec-fetch-site"]) setTimeout(next, delay);
+                else next();
+            });
         },
-    },
+    }],
+    server,
+    preview: server,
 });
 EOF
 
-(cd "$qa_repo/frontend" && QA_FRONTEND_PKG="$qa_repo/frontend/package.json" exec node node_modules/vite/bin/vite.js --config "$qa_root/vite.schema-qa.config.mjs") >"$qa_root/vite.log" 2>&1 &
+vite_args=()
+if [[ ${SCHEMA_QA_PREVIEW:-0} == 1 ]]; then
+  [[ -f "${SCHEMA_QA_DIST:-$qa_repo/frontend/dist}/index.html" ]] || { echo 'Run npm run build in frontend first.' >&2; exit 1; }
+  vite_args=(preview)
+fi
+(cd "$qa_repo/frontend" && QA_FRONTEND_PKG="$qa_repo/frontend/package.json" exec node node_modules/vite/bin/vite.js "${vite_args[@]}" --config "$qa_root/vite.schema-qa.config.mjs") >"$qa_root/vite.log" 2>&1 &
 qa_children+=("$!")
 
 wait_for_qa "$QA_VITE_URL/sign-in" 300
