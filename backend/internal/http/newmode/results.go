@@ -10,10 +10,30 @@ import (
 )
 
 func (s *server) registerResults(r *mux.Router) {
+	r.HandleFunc("/api/sessions/{sessionId}/results/read", s.currentResults).Methods(http.MethodPost)
 	r.HandleFunc("/api/sessions/{sessionId}/report-card-counts", s.reportCardCounts).Methods("GET", "PUT")
 	r.HandleFunc("/api/classes/{classId}/result-roster", s.resultRoster).Methods("GET", "PUT")
 	r.HandleFunc("/api/report-card-forms/{programId}", s.reportCardForms).Methods("GET")
 }
+
+func (s *server) currentResults(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var req authz.CurrentResultsRequest
+	if !decodeLimit(w, r, &req, false, 4<<10) {
+		return
+	}
+	page, err := authz.ReadCurrentResults(r.Context(), c, routeparams.Param(r, "sessionId"), req)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, page)
+}
+
 func (s *server) reportCardCounts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
