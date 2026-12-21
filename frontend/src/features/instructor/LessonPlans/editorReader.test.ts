@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { gate, installFakeBackend, jsonResponse, textResponse } from "../../../test/fakeBackend";
 import { setStorageScope } from "../../../lib/storage/storageScope";
-import { saveLessonPlan, type InstructorSession } from "../../../lib/api/staffing/instructor";
+import { saveLessonPlan, type InstructorSession } from "../../../lib/serverApi";
 import { createEditorReader } from "./editorReader";
 
 const endpoint = "POST /api/instructor/sessions/s/plans/read";

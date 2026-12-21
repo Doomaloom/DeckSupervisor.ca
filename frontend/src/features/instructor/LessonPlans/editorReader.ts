@@ -1,5 +1,5 @@
 import { fetchFreshLessonPlans } from "../../../lib/api/staffing/lessonPlanBatch";
-import type { InstructorSession, LessonPlan } from "../../../lib/api/staffing/instructor";
+import type { InstructorSession, LessonPlan } from "../../../lib/serverApi";
 import { lessonPlanGeneration, readLessonPlan } from "../../../lib/cache/lessonPlanCache";
 
 const maxCourses = 16;
