@@ -157,6 +157,15 @@ async function writeSession(path: string, init: RequestInit) {
 
 type InitialPage = "account" | "home";
 
+function applyBrowserSession(data: AuthResponse, withAccount: boolean) {
+    const next = data.session ?? null;
+    const id = next?.user.id;
+    const account = withAccount && id && data.account?.profile?.id === id && data.account.capabilities?.accountId === id
+        ? data.account : undefined;
+    setSession(next, account);
+    return next;
+}
+
 async function refreshFromCookie(background: boolean, page?: InitialPage): Promise<BrowserSession | null> {
     const version = remoteSignOutVersion;
     try {
@@ -174,12 +183,7 @@ async function refreshFromCookie(background: boolean, page?: InitialPage): Promi
         }
         data ??= await writeSession("/api/auth/session", { method: "GET" });
         if (logout || version !== remoteSignOutVersion) return null;
-        const next = data.session ?? null;
-        const id = next?.user.id;
-        const account = id && data.account?.profile?.id === id && data.account.capabilities?.accountId === id
-            ? data.account : undefined;
-        setSession(next, account);
-        return next;
+        return applyBrowserSession(data, !!page);
     } catch (error) {
         if (logout || version !== remoteSignOutVersion) return null;
         if (error instanceof AuthError && error.status === 401) {
@@ -222,16 +226,14 @@ async function checkSession(background: boolean, page?: InitialPage): Promise<Br
     return refreshInFlight;
 }
 
-export async function signInWithPassword(email: string, password: string) {
+export async function signInWithPassword(email: string, password: string, includeHome = false) {
     const version = remoteSignOutVersion;
     const data = await writeSession("/api/auth/sign-in", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, include: includeHome ? "home" : undefined }),
     });
     if (logout || version !== remoteSignOutVersion) return null;
-    const next = data.session ?? null;
-    setSession(next);
-    return next;
+    return applyBrowserSession(data, includeHome);
 }
 
 export async function signUpWithPassword(email: string, password: string) {

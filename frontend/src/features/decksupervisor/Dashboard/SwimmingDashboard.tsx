@@ -19,6 +19,7 @@ type Props = {
     capabilities: AccountCapabilities;
     workflowCapabilities: WorkflowCapabilities;
     initialHome?: { visit: string; library: SwimmingSessionLibrary };
+    takeSignInHome?: (id: string) => SwimmingSessionLibrary | undefined;
 };
 
 const action = "inline-flex min-h-11 items-center justify-center gap-2 rounded border px-4 py-2 text-sm font-semibold";
@@ -43,7 +44,7 @@ function nextDeadline(library: SwimmingSessionLibrary, after = -Infinity) {
     return next;
 }
 
-export default function SwimmingDashboard({ userId, capabilities, workflowCapabilities, initialHome }: Props) {
+export default function SwimmingDashboard({ userId, capabilities, workflowCapabilities, initialHome, takeSignInHome }: Props) {
     const confirmed = capabilities.accountId === userId && canCreateCsvSession(capabilities);
     const instructor = confirmed && workflowCapabilities.instructor;
     const [query, setQuery] = useSearchParams();
@@ -82,7 +83,8 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
         let fetching = false;
         const refresh = async () => {
             if (signal.aborted || fetching) return;
-            const initial = opening.current;
+            const login = takeSignInHome?.(userId);
+            const initial = opening.current ?? (!locked.current && retry === 0 ? login : undefined);
             opening.current = undefined;
             if (document.visibilityState === "hidden") return;
             fetching = true;
@@ -131,7 +133,7 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
             window.removeEventListener("focus", refresh);
             document.removeEventListener("visibilitychange", refresh);
         };
-    }, [userId, capabilities, confirmed, instructor, retry, rememberLabels, mismatch]);
+    }, [userId, capabilities, confirmed, instructor, retry, rememberLabels, mismatch, takeSignInHome]);
 
     const { library, assignments, nextExpiry = Infinity } = feeds ?? {};
     const currentCards = () => homeSessions(confirmed ? library : undefined, instructor ? assignments : undefined, Date.now());

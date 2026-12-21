@@ -58,6 +58,7 @@ type AuthContextValue = {
     ) => Promise<boolean>;
     signOut: () => Promise<void>;
     registerBeforeSignOut?: (hook: () => Promise<void> | void) => () => void;
+    takeSignInHome?: (id: string) => SwimmingSessionLibrary | undefined;
     takeInitialAccountCheck?: (id: string) => (() => Promise<boolean>) | undefined;
 };
 
@@ -90,6 +91,28 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             window.removeEventListener("popstate", discard);
         };
     }, [includeHome, loading]);
+    // The password form always redirects to Home. That visit has no router
+    // key yet, so let the first mounted Home take the snapshot once. Never
+    // put it in browser history, including when the redirect is interrupted.
+    const signInHome = useRef<{ id: string; library: SwimmingSessionLibrary; at: number }>();
+    const takeSignInHome = useCallback((id: string) => {
+        const current = signInHome.current;
+        signInHome.current = undefined;
+        if (current?.id === id && Date.now() - current.at < 5000) return current.library;
+    }, []);
+    useEffect(() => {
+        const discard = () => { signInHome.current = undefined; };
+        const unsubscribe = onSessionDataWritten(discard);
+        window.addEventListener("popstate", discard);
+        window.addEventListener("blur", discard);
+        document.addEventListener("visibilitychange", discard);
+        return () => {
+            unsubscribe();
+            window.removeEventListener("popstate", discard);
+            window.removeEventListener("blur", discard);
+            document.removeEventListener("visibilitychange", discard);
+        };
+    }, []);
     // Pair this sign-in's online account read with the initial workspace
     // unlock, even if IndexedDB preparation outlasts the network request.
     const initialCheck = useRef<{ id: string; check: () => Promise<boolean> } | null>(null);
@@ -112,11 +135,12 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
 
     const loadProfile = useCallback(async (
         activeUser: AuthUser | null,
-        options?: { fresh?: boolean; includeHome?: boolean; afterProfileSave?: boolean },
+        options?: { fresh?: boolean; includeHome?: boolean; signIn?: boolean; afterProfileSave?: boolean },
         initialAccount?: AccountDataResponse,
     ) => {
         const generation = ++profileGeneration.current;
         initialCheck.current = null;
+        signInHome.current = undefined;
         setInitialHome(undefined);
         // A successful name or location edit does not change the signed-in
         // identity. Keep the same form mounted while rechecking the account.
@@ -142,9 +166,13 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
                     id: activeUser.id,
                     location: data.profile?.preferred_location ?? data.profile?.location,
                 };
-                if (options?.includeHome && homeVisit.current && data.home && data.profile?.id === activeUser.id &&
+                if (data.home && data.profile?.id === activeUser.id &&
                     data.capabilities?.accountId === activeUser.id && data.capabilities.emailConfirmed) {
-                    setInitialHome({ visit: homeVisit.current, library: data.home });
+                    if (options?.includeHome && homeVisit.current) {
+                        setInitialHome({ visit: homeVisit.current, library: data.home });
+                    } else if (options?.signIn && data.profile.first_name && data.profile.last_name) {
+                        signInHome.current = { id: activeUser.id, library: data.home, at: Date.now() };
+                    }
                 }
                 setAccount({ profile: data.profile, capabilities: data.capabilities });
                 setProfileStatus("ready");
@@ -171,8 +199,9 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             setStorageScope(nextUser?.id ?? "guest");
             const landing = first && homeVisit.current && window.location.pathname === "/" &&
                 homeVisit.current === (window.history.state?.key ?? "default");
+            const login = !first && !!initialAccount?.home;
             first = false;
-            await loadProfile(nextUser, landing ? { includeHome: true } : undefined, initialAccount);
+            await loadProfile(nextUser, landing ? { includeHome: true } : login ? { signIn: true } : undefined, initialAccount);
             if (mounted) {
                 setLoading(false);
             }
@@ -205,11 +234,11 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
     }, [loadProfile, initialPage]);
 
     const signIn = useCallback(async (email: string, password: string) => {
-        const nextSession = await signInWithPassword(email, password);
+        const nextSession = await signInWithPassword(email, password, !!initialPage);
         if (!nextSession) {
             throw new Error("Failed to establish session");
         }
-    }, []);
+    }, [initialPage]);
 
     const signUp = useCallback(async (email: string, password: string) => {
         const result = await signUpWithPassword(email, password);
@@ -260,6 +289,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
     const signOut = useCallback(async () => {
         profileGeneration.current += 1;
         initialCheck.current = null;
+        signInHome.current = undefined;
         setInitialHome(undefined);
         const cleanup = Promise.allSettled(Array.from(beforeSignOutHooks.current, async hook => hook()));
         try {
@@ -309,6 +339,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             signOut,
             registerBeforeSignOut,
             takeInitialAccountCheck,
+            takeSignInHome,
         }),
         [
             account,
@@ -320,6 +351,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             refreshProfile,
             registerBeforeSignOut,
             takeInitialAccountCheck,
+            takeSignInHome,
             session,
             signIn,
             signOut,

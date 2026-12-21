@@ -3,6 +3,7 @@ import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import DashboardPage from "../../features/decksupervisor/Dashboard/Dashboard.component";
 import { handleRemoteSignOut, refreshSession } from "../../lib/auth/authClient";
+import SignInPage from "../../shared/pages/SignIn/SignIn.component";
 import { notifySessionDataWritten } from "../../lib/sessionDataEvents";
 import { gate, installFakeBackend, jsonResponse, textResponse } from "../../test/fakeBackend";
 import { act, cleanup, customRender, fireEvent, screen, waitFor } from "../../test/render";
@@ -39,6 +40,7 @@ function Shell() {
         <Link to="/elsewhere">Leave</Link>
         <Routes>
             <Route path="/" element={<DashboardPage />} />
+            <Route path="/sign-in" element={<SignInPage />} />
             <Route path="/elsewhere" element={<p>Other page</p>} />
         </Routes>
     </>;
@@ -112,6 +114,36 @@ it("uses the two-step check on servers without a bootstrap route", async () => {
     customRender(app());
     await screen.findByText("Home Pool");
     expect(fake.paths()).toEqual([startup, "/api/auth/session", fallback]);
+});
+
+it.each(["included", "legacy", "wrong account"] as const)("hands off Home only on the first verified login (%s)", async mode => {
+    const fake = backend();
+    const signIn = "/api/auth/sign-in";
+    fake.route("GET /api/account/bootstrap", () => jsonResponse({ session: null }));
+    const included = {
+        ...account, home: library,
+        capabilities: { ...account.capabilities, accountId: mode === "wrong account" ? "two" : user.id },
+    };
+    fake.route("POST " + signIn, () => jsonResponse({
+        session: { user }, account: mode === "legacy" ? undefined : included,
+    }));
+    const { store } = customRender(app("/sign-in"));
+    await waitFor(() => expect(fake.paths()).toEqual(["/api/account/bootstrap"]));
+    fireEvent.change(screen.getByPlaceholderText("Email"), { target: { value: user.email } });
+    fireEvent.change(screen.getByPlaceholderText("Password"), { target: { value: "synthetic" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByText(mode === "included" ? "Home Pool" : "Fresh Pool");
+    const calls = ["/api/account/bootstrap", signIn, ...(mode === "included" ? [] : ["/api/account", combined])];
+    expect(fake.paths()).toEqual(calls);
+    expect(fake.callsTo("POST " + signIn)[0].body).toMatchObject({ include: "home" });
+    expect(JSON.stringify(store.getState())).not.toContain("Teaching Pool");
+    expect(JSON.stringify(window.history.state)).not.toContain("Teaching Pool");
+    fireEvent.click(screen.getByText("Leave"));
+    await screen.findByText("Other page");
+    fireEvent.click(screen.getByText("Home link"));
+    await screen.findByText("Fresh Pool");
+    expect(fake.paths()).toEqual([...calls, combined]);
+    expect(screen.queryByText("Home Pool")).toBeNull();
 });
 
 it("keeps deep links and later auth checks account-only", async () => {
