@@ -218,60 +218,93 @@ try {
     await instUi.context.close();
 
     const supvUi = await signInViaUi(browser, supervisor.email);
+    const { page } = supvUi;
     const rosterName = "Synthetic PRIVMARKERB1";
     const rosterPhone = "555-0198";
     const rosterFilename = "PRIVATE-B1-roster.csv";
     const requests = [];
-    supvUi.page.on("request", (req) => {
-        if (new URL(req.url()).pathname.startsWith("/api/")) {
-            requests.push({ url: req.url(), method: req.method(), body: req.postData() ?? "" });
+    supvUi.context.on("request", (req) => {
+        const url = new URL(req.url());
+        if (url.protocol === "http:" || url.protocol === "https:") {
+            requests.push({ url: req.url(), path: url.pathname, method: req.method(), body: req.postData() ?? "" });
         }
     });
-    await supvUi.page.goto(`${VITE_URL}/rosters`);
-    const picker = supvUi.page.getByRole("combobox", { name: "Current session" });
-    await picker.locator(`option[value="${session.id}"]`).waitFor({ state: "attached" });
-    await picker.selectOption(session.id);
-    const upload = supvUi.page.getByRole("button", { name: "Import Roster CSV", exact: true });
-    await upload.waitFor();
+    const upload = page.getByRole("button", { name: "Upload CSV", exact: true });
     const csv = [
         "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName,AttendeePhone",
         `SW101,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2040-01-01 to 2040-03-31,Cedar Pool,"${rosterName}",${rosterPhone}`,
     ].join("\n");
     const [fileChooser] = await Promise.all([
-        supvUi.page.waitForEvent("filechooser"),
+        page.waitForEvent("filechooser"),
         upload.click(),
     ]);
     await fileChooser.setFiles({ name: rosterFilename, mimeType: "text/csv", buffer: Buffer.from(csv) });
-    await supvUi.page.getByText(rosterName, { exact: true }).waitFor();
-    await supvUi.page.getByRole("link", { name: "Print", exact: true }).click();
-    await supvUi.page.getByRole("button", { name: "Print Masterlist", exact: true }).click();
-    const preview = supvUi.page.locator('iframe[src^="blob:"]');
-    await preview.waitFor();
+    const enrolmentsPath = `/api/sessions/${session.id}/enrolments`;
+    const registered = await browserWrite(page, "POST", enrolmentsPath,
+        () => page.getByRole("button", { name: /Load existing session/i }).click());
+    assert.equal(registered.classes.length, 1);
+    assert.equal(registered.classes[0].class_id, classId);
+    assert.equal(registered.classes[0].enrolment_ids.length, 1);
+    assert.ok(registered.classes[0].enrolment_ids[0], "the booked swimmer needs an enrolment ID");
+    assert.ok(registered.revisions[classId], "the changed roster must have a print revision");
+    await page.getByRole("link", { name: "Go to Rosters", exact: true }).click();
+    await page.getByText(rosterName, { exact: true }).waitFor();
+    await page.getByRole("link", { name: "Print", exact: true }).click();
+    await page.getByRole("button", { name: "Masterlist", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Masterlist Options", exact: true });
+    await dialog.getByLabel("Page preview").locator("img").waitFor();
+    const [popup] = await Promise.all([
+        page.waitForEvent("popup"),
+        dialog.getByRole("button", { name: "Print", exact: true }).click(),
+    ]);
+    const preview = popup.locator('iframe#pdf-viewer-frame[src^="blob:"]');
+    await preview.waitFor({ state: "attached" });
     const pdfBytes = await preview.evaluate(async (element) =>
         Array.from(new Uint8Array(await (await fetch(element.src)).arrayBuffer())),
     );
+    await popup.close();
     const pdfText = execFileSync("pdftotext", ["-", "-"], { input: Buffer.from(pdfBytes), encoding: "utf8" });
     assert.ok(pdfText.includes(rosterName), "masterlist preview must contain the imported participant");
     assert.ok(pdfText.includes(rosterPhone), "masterlist preview must contain the imported contact");
-    await supvUi.page.getByRole("button", { name: "Close", exact: true }).click();
-    await supvUi.page.getByRole("link", { name: "Rosters", exact: true }).click();
-    await supvUi.page.getByText(rosterName, { exact: true }).waitFor();
-    assert.ok(requests.some((req) => new URL(req.url).pathname === `/api/classes/${classId}/enrolments` && req.method === "POST"), "upload must register enrolment hashes");
-    assert.equal(requests.filter((req) => new URL(req.url).pathname === "/api/analyzeCSV").length, 0);
-    assert.equal(requests.filter((req) => new URL(req.url).pathname === `/api/schematics/${session.id}`).length, 0, "ordinary masterlist must not request the legacy schematic");
-    for (const req of requests) {
-        for (const secret of [rosterName, rosterPhone, rosterFilename]) {
-            assert.ok(!`${req.url} ${req.body}`.includes(secret), `private roster data sent to ${new URL(req.url).pathname}`);
-        }
-    }
-    assert.equal(await supvUi.page.getByRole("button", { name: /lock workspace/i, includeHidden: true }).count(), 0);
-    const [revokeRes] = await Promise.all([
-        supvUi.page.waitForResponse((res) => new URL(res.url()).pathname === "/api/workspace-keys/revoke"),
-        supvUi.page.getByRole("button", { name: "Logout" }).click(),
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("link", { name: "Rosters", exact: true }).click();
+    await page.getByText(rosterName, { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /lock workspace/i, includeHidden: true }).count(), 0);
+    const [revokeRes, signOutRes] = await Promise.all([
+        page.waitForResponse((res) => new URL(res.url()).pathname === "/api/workspace-keys/revoke"),
+        page.waitForResponse((res) => new URL(res.url()).pathname === "/api/auth/sign-out"),
+        page.getByRole("button", { name: "Logout" }).click(),
     ]);
     assert.equal(revokeRes.status(), 200);
-    await supvUi.page.waitForURL(`${VITE_URL}/sign-in`);
-    assert.equal(await supvUi.page.getByText(rosterName, { exact: true }).count(), 0);
+    assert.ok(signOutRes.ok(), "sign-out must succeed");
+    await page.waitForURL(`${VITE_URL}/sign-in`);
+    assert.equal(await page.getByText(rosterName, { exact: true }).count(), 0);
+
+    for (const req of requests) {
+        const sent = `${req.url} ${req.body}`.toLowerCase();
+        for (const secret of [rosterName, "PRIVMARKERB1", rosterPhone, "5550198", rosterFilename]) {
+            assert.ok(!sent.includes(secret.toLowerCase()) && !sent.includes(encodeURIComponent(secret).toLowerCase()),
+                "a browser request included private roster data");
+        }
+    }
+    assert.equal(requests.filter((req) => req.path === "/api/analyzeCSV").length, 0);
+    assert.equal(requests.filter((req) => req.path === `/api/schematics/${session.id}`).length, 0, "ordinary masterlist must not request the legacy schematic");
+    const registrations = requests.filter((req) => /^\/api\/.*\/enrolments(?:\/|$)/.test(req.path));
+    assert.equal(registrations.length, 1, "one session-wide registration, without per-class requests");
+    assert.equal(registrations[0].path, enrolmentsPath);
+    assert.equal(registrations[0].method, "POST");
+    const payload = JSON.parse(registrations[0].body);
+    const key = sha256("synthetic privmarkerb1|5550198");
+    const row = JSON.stringify([rosterName.toLowerCase(), rosterPhone, "", "swimmer 1", "false"]);
+    assert.deepEqual(payload.classes, [{ class_id: classId, match_keys: [key] }]);
+    assert.ok(Number.isInteger(payload.expected_revision));
+    assert.deepEqual(payload.commit.booked_indices, [[0]]);
+    assert.equal(payload.commit.empty_hash, sha256("[]"));
+    assert.equal(payload.commit.baselines.length, 1);
+    assert.equal(payload.commit.baselines[0].class_id, classId);
+    assert.equal(payload.commit.baselines[0].roster_hash, sha256(JSON.stringify([row])));
+    assert.equal(requests.filter((req) => /\/(?:result-rosters|roster-hashes)$/.test(req.path)).length, 0,
+        "committed imports must save results and print hashes in the registration");
     supvUi.assertClean();
     await supvUi.context.close();
 } finally {
