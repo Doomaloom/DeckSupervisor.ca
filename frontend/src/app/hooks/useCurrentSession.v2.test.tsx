@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { setCurrentSessionId } from "../../lib/storage/sessionStorage";
@@ -25,6 +26,7 @@ it("maps v2 session data and hides the prior session while a new one loads", asy
     expect(result.current.session).toBeNull();
     expect(result.current.access.mode).toBe("none");
     expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(mocks.current).toHaveBeenCalledTimes(2));
     await act(async () => { resolveNext({ session: { id: "s2", team_id: null, weekday: 6, season: null, year: null, start_date: "", end_date: "", start_time: "", end_time: "" }, access: { mode: "linked" }, instructors: [] }); });
     expect(result.current.session?.id).toBe("s2");
     expect(result.current.session?.session_day).toBe("Sa");
@@ -52,4 +54,19 @@ it("never reuses class data after switching accounts, disabling reads or receivi
     } finally {
         mocks.auth = auth;
     }
+});
+
+it("makes one page request under StrictMode and cancels it on reselection", async () => {
+    setCurrentSessionId("s1");
+    mocks.current.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValueOnce({
+        session: { id: "s2" }, access: { mode: "responsible" }, groups: [{ id: "mine" }],
+    });
+    const { result } = renderHook(() => useCurrentSession({ include: "rosters" }), { wrapper: StrictMode });
+    await waitFor(() => expect(mocks.current).toHaveBeenCalledTimes(1));
+    expect(mocks.current).toHaveBeenCalledWith("s1", expect.any(AbortSignal), "rosters");
+    const signal = mocks.current.mock.calls[0][1];
+    act(() => setCurrentSessionId("s2"));
+    expect(signal.aborted).toBe(true);
+    await waitFor(() => expect(result.current.detail?.groups).toEqual([{ id: "mine" }]));
+    expect(mocks.current).toHaveBeenCalledTimes(2);
 });

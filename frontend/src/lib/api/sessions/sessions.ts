@@ -2,6 +2,9 @@ import { request } from "../../http/request";
 import { notifySessionDataWritten } from "../../sessionDataEvents";
 import type { AccountProfile } from "../staffing/teams";
 import type { InstructorSession } from "../staffing/instructor";
+import type { CustomRosterGroupV2, RosterEditsV2 } from "../rosters/rosters";
+import type { SchematicRecordV2 } from "../planning/schematicsV2";
+import type { SetupProgress } from "./setup";
 
 export function fetchCurrentSession(sessionId: string) {
     return request<{
@@ -216,12 +219,23 @@ const notifySessionWrite = <T>(promise: Promise<T>): Promise<T> =>
         return response;
     });
 
+export type SessionPage = "rosters" | "print";
+
 export type SwimmingSessionDetail = {
     session: SwimmingSession;
     access: SwimmingSessionAccess;
     instructors: SwimmingSessionInstructor[];
     classes: SwimmingClass[];
     pools: SwimmingPool[];
+    // Page-specific reads may return a bare detail for legacy servers and
+    // accounts outside the scope of the additional data.
+    edits?: RosterEditsV2;
+    groups?: CustomRosterGroupV2[];
+    print?: {
+        progress: SetupProgress;
+        record: SchematicRecordV2 | null;
+        pending_updates: number;
+    };
 };
 
 export type SwimmingSessionLibrary = {
@@ -236,8 +250,11 @@ export const sessionsApi = {
             include === "instructor" ? "/api/sessions/mine?include=instructor" : "/api/sessions/mine",
             signal ? { signal } : undefined,
         ),
-    current: (sessionId: string, signal?: AbortSignal) =>
-        request<SwimmingSessionDetail>(`/api/sessions/current/${encodeURIComponent(sessionId)}`, signal ? { signal } : undefined),
+    current: (sessionId: string, signal?: AbortSignal, include?: SessionPage) =>
+        request<SwimmingSessionDetail>(
+            `/api/sessions/current/${encodeURIComponent(sessionId)}${include ? "?include=" + include : ""}`,
+            signal ? { signal } : undefined,
+        ),
     create: (body: SwimmingSessionCreateInput) =>
         notifySessionWrite(
             request<SwimmingSessionDetail | { session: SwimmingSession }>("/api/sessions", {

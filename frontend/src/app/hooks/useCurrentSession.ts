@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../providers/AuthContext";
-import { sessionsApi, type SwimmingSessionDetail } from "../../lib/serverApi";
+import { sessionsApi, type SessionPage, type SwimmingSessionDetail } from "../../lib/serverApi";
 import { isSupersededRead, loadCurrentSession } from "../../state/api/sessions/sessionsLoader";
 import { useSessionStoreView } from "../../state/api/sessions/sessionsScope";
 import {
@@ -34,7 +34,8 @@ export type SessionAccess = {
 
 const identityOf = (generation: number, userId: string) => `${generation}:${userId.toLowerCase()}`;
 
-export function useCurrentSession(options?: { enabled?: boolean; reload?: number }) {
+export function useCurrentSession(options?: { enabled?: boolean; reload?: number; include?: SessionPage }) {
+    const include = options?.include;
     const enabled = options?.enabled ?? true;
     const { isGuest, user, capabilities, loading: authLoading } = useAuth();
     const [detail, setDetail] = useState<SwimmingSessionDetail | null>(null);
@@ -78,6 +79,7 @@ export function useCurrentSession(options?: { enabled?: boolean; reload?: number
 
     useEffect(() => {
         let active = true;
+        const controller = new AbortController();
         const load = async () => {
             setDetail(null);
             if (!enabled) {
@@ -152,7 +154,11 @@ export function useCurrentSession(options?: { enabled?: boolean; reload?: number
             const identity = identityOf(scope.generation, scope.userId);
             try {
                 if (capabilities !== undefined) {
-                    const data = await sessionsApi.current(sessionId);
+                    // Skip a superseded mount (including StrictMode's first effect)
+                    // before dispatching a potentially large page read.
+                    await Promise.resolve();
+                    if (!active || generationRef.current !== scope.generation) return;
+                    const data = await sessionsApi.current(sessionId, controller.signal, include);
                     if (!active || generationRef.current !== scope.generation) return;
                     const row = data.session;
                     if (row.id !== sessionId) throw new Error("Session changed.");
@@ -198,8 +204,9 @@ export function useCurrentSession(options?: { enabled?: boolean; reload?: number
         void load();
         return () => {
             active = false;
+            controller.abort();
         };
-    }, [enabled, isGuest, refreshKey, sessionId, user, capabilities, authLoading, detailGeneration, options?.reload]);
+    }, [enabled, isGuest, refreshKey, sessionId, user, capabilities, authLoading, detailGeneration, options?.reload, include]);
 
     // A record read under another identity is never shown for this one, not even for the render between the identity
     // change and the effect that starts the new read.

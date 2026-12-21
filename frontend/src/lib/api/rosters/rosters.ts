@@ -134,12 +134,14 @@ export type RosterEnrolmentLevelEditV2 = {
     level: string;
 };
 
+export type RosterEditsV2 = {
+    classes: RosterClassLevelEditV2[];
+    enrolments: RosterEnrolmentLevelEditV2[];
+};
+
 export const rosterEditsV2Api = {
     list: (sessionId: string) =>
-        request<{
-            classes: RosterClassLevelEditV2[];
-            enrolments: RosterEnrolmentLevelEditV2[];
-        }>(`/api/roster-edits?sessionId=${encodeURIComponent(sessionId)}`),
+        request<RosterEditsV2>(`/api/roster-edits?sessionId=${encodeURIComponent(sessionId)}`),
 
     setClassLevel: (class_id: string, level: string) =>
         request<void>("/api/roster-edits/level", {
