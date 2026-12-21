@@ -33,6 +33,15 @@ export const putResultRegistry=(r:ResultRegistry)=>resultRequest<ResultRegistry>
 export const fetchResultClasses=(id:string)=>resultRequest<{classes:{id:string;code:string;instructorId:string}[]}>(`${base(id)}/result-classes`);
 export const reconcileResultIdentity=(id:string,body:{courseId:string;swimmerId:string;enrollmentId:string;matchKey:string})=>resultRequest(`${base(id)}/result-identities/reconcile`,'POST',body);
 export const fetchResults=(id:string,classId?:string)=>resultRequest<Results>(`${base(id)}/results${classId?`?classId=${encodeURIComponent(classId)}`:''}`);
+export async function fetchCurrentResults(id:string,datasetId:string,classIds:string[],after?:string){
+ try{return await resultRequest<Results & {next?:string|null}>(`${base(id)}/results/read`,'POST',{datasetId,classIds,after});}
+ catch(error){
+  // The rebuilt route returns fixed JSON codes. Keep the sign-in and denial
+  // messages from resultFailure and show a readable outage message otherwise.
+  if(error instanceof ResultRequestError&&error.status>=500)throw new ResultRequestError(RESULTS_UNAVAILABLE,error.status);
+  throw error;
+ }
+}
 export type ResultReceipt={operationId:string;status:string;revision:number;reason?:string};
 export const submitResult=(id:string,operation:ResultOperation)=>resultRequest<{receipts:ResultReceipt[]}>(`${base(id)}/results`,'POST',{schemaVersion:1,operations:[operation]});
 /** Several operations in one request (the server takes 1 to 200 and answers each with its own receipt, so one refusal does not stop the others). */

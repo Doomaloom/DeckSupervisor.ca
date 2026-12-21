@@ -1,6 +1,7 @@
 import {acceptedProgress} from './assessment/progress';
 import {errorMessage,OutcomeRefused} from './resultsErrors';
 import {resultsByClass} from './assessment/resultsByClass';
+import {currentResults} from './assessment/currentResults';
 import {UncertainResultWrite,summarizeReceipts} from './assessment/uncertainWrite';
 import {usePhone} from './components/usePhone';
 import type {PrintFor,ClassView} from './resultsTypes';
@@ -141,19 +142,26 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  }
  async function refresh(ticket=guard.begin()){
   const epoch=privateEpoch.current;
+  const live=()=>mounted.current&&epoch===privateEpoch.current&&guard.live(ticket);
+  // Skip the discarded StrictMode mount before preparing a private registry.
+  if(newMode){await Promise.resolve();if(!live()||!guard.isLatest(ticket))return;}
   const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor&&!newMode?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
+  if(newMode&&(!live()||!guard.isLatest(ticket)))return;
+  if(newMode&&all&&all.sessionId!==session.id)throw new Error('The session changed. Refresh and try again.');
   const r=all&&ownClassIds?{...all,courses:all.courses.filter(c=>ownClassIds.includes(c.classId))}:all;
   // A class revoked while this load was on its way is not shown (see state/api/results/resultsReads.ts).
   const shown=(x:api.ResultRegistry|null)=>{const drop=guard.revoked(ticket);return x&&drop.size?{...x,courses:withoutClasses(x.courses,drop)}:x;};
-  if(mounted.current&&epoch===privateEpoch.current&&guard.live(ticket)){setRegistry(shown(r));setGrants(g.grants);}
-  // Results only exist for registered classes, so load them class by class (see resultsByClass).
-  const d=r?await resultsByClass(session.id,[...new Set(r.courses.map(c=>c.classId))]):{schemaVersion:1 as const,records:[],conflicts:[],history:[]};
-  if(!mounted.current||epoch!==privateEpoch.current||!guard.live(ticket))return;
+  if(live()){setRegistry(shown(r));setGrants(g.grants);}
+  const classIds=[...new Set((r?.courses??[]).map(c=>c.classId))];
+  const canRead=(id:string)=>live()&&guard.isLatest(ticket)&&guard.admits(id);
+  const [d,roster]=await Promise.all([
+   r&&newMode?currentResults(session.id,r.datasetId,classIds,canRead):resultsByClass(session.id,classIds),
+   r&&newMode&&classIds.some(canRead)?loadRostersFromWorkspace({sessionId:session.id,workspace}):null,
+  ]);
+  if(!live()||newMode&&!guard.isLatest(ticket))return;
   let resolved:LocalIdentity[]=[],warning='';
   let visibleRegistry=r;
   if(r&&newMode){
-   const roster=await loadRostersFromWorkspace({sessionId:session.id,workspace});
-   if(!mounted.current||epoch!==privateEpoch.current||!guard.live(ticket))return;
    const projection=projectPrivateRoster(roster?.students??[],shown(r)!,workspace.isLocked);
    visibleRegistry=projection.registry;resolved=projection.identities;warning=projection.warning;
   }
@@ -219,6 +227,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  async function correction(record:api.ResultRecord,payload:api.ResultPayload,action:'upsert'|'delete'='upsert'){
   const {revision,deleted:_deleted,success:_success,updatedAt:_updatedAt,...old}=record;
   await submit({...old,operationId:crypto.randomUUID(),baseRevision:revision,action,payload});
+  if(newMode)await refreshClass(record.classId);
  }
  async function attendance(view:ClassView,enrollmentId:string,date:string,status:AttendanceStatus){
   const {course}=view;
@@ -257,6 +266,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
  },[assignedKey]);
  /** Replaces one class's slice of the page data with a fresh fetch of just that class (the rest stays as it is). */
  async function refreshClass(classId:string,afterFix=false){
+  if(newMode&&(!mounted.current||!guard.admits(classId)||!registryRef.current?.courses.some(c=>c.classId===classId)))return;
   const ticket=guard.beginClass(classId,registryRef.current?.datasetId);
   let part:api.Results;
   try{part=await api.fetchResults(session.id,classId)}catch(e){if(mounted.current&&denied(e)&&guard.admitsClassRead(ticket,registryRef.current&&{datasetId:registryRef.current.datasetId,classIds:registryRef.current.courses.map(c=>c.classId)}))clearPrivateView();throw e;}
@@ -293,7 +303,10 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   }
   return 'saved';
  }
- const needsHistory=!!open&&records.some(r=>r.enrollmentId===open.enrollmentId&&r.kind==='attendance'&&r.updatedAt==='');
+ // The initial private read intentionally omits history. A class detail
+ // response includes every revision, so later swimmers share the same read.
+ const needsHistory=!!open&&records.some(r=>r.enrollmentId===open.enrollmentId&&(
+  r.kind==='attendance'&&r.updatedAt===''||newMode&&!historyByRecord.get(r.recordId)?.some(h=>h.revision===r.revision)));
  useEffect(()=>{
   if(!open||!needsHistory)return;
   void run(()=>refreshClass(open.classId),false);
@@ -526,7 +539,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   </div>
   {openClass&&openSwimmer&&open&&<StudentProgressModal name={nameFor(open.enrollmentId)} details={`${openClass.title} · ${openClass.code} · Instructor: ${openClass.instructor}`} active={openSwimmer.active!==false} lessonDates={openClass.course.lessonDates}
    progress={progress.get(open.enrollmentId)} records={records.filter(r=>r.enrollmentId===open.enrollmentId)} history={historyByRecord} busy={busy} error={error} notice={notice}
-   onClose={()=>setOpen(null)} onPrintReportCard={()=>{setError('');setNotice('');setPrintFor({kind:'student',classId:open.classId,enrollmentId:open.enrollmentId});setOpen(null)}} onCorrect={(r,payload)=>void run(()=>correction(r,payload))} onDelete={r=>void run(()=>correction(r,{},'delete'))}/>}
+   onClose={()=>setOpen(null)} onPrintReportCard={()=>{setError('');setNotice('');setPrintFor({kind:'student',classId:open.classId,enrollmentId:open.enrollmentId});setOpen(null)}} onCorrect={(r,payload)=>void run(()=>correction(r,payload),!newMode)} onDelete={r=>void run(()=>correction(r,{},'delete'),!newMode)}/>}
   {WEB_MARKING_ENABLED&&marking&&!open&&!oddityOpen&&markClass&&markSwimmer&&markNav&&<MarkReportCardModal name={nameFor(marking.enrollmentId)} details={`${markLevel??markLocal?.level??'Level unknown'} · ${markClass.title} · ${markClass.code}`}
    levelId={markLevel} unavailable={markSwimmer.active===false?`${nameFor(marking.enrollmentId)} is no longer in this class, so their report card cannot be marked here.`:!markLocal?'This swimmer’s name is not resolved yet, so the level of their report card is unknown. Load the class package or reconcile the swimmer first.':!markLevel?`“${markLocal.level}” is not a supported curriculum level, so there is no report card to mark.`:undefined}
    classId={marking.classId} enrollmentId={marking.enrollmentId} records={records.filter(r=>r.enrollmentId===marking.enrollmentId)} context={markContext(markClass.course)} busy={busy||!data} error={error} notice={notice}

@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ResultsView } from '../Results.component';
@@ -57,7 +58,7 @@ it.each([
 ] as const)('handles %s reviewed receipts', async (kind,statuses,delivered) => {
     mocks.load.mockResolvedValue({kind:'results',operations:[operation,{...operation,operationId:'second',payload:{status:'absent'}}]});
     const original=fetch;
-    vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>init?.method==='POST'
+    vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>String(input).endsWith('/results')&&init?.method==='POST'
         ? Response.json({receipts:statuses.map((status,i)=>({operationId:i&&kind!=='duplicate'?'second':'op',status,revision:1}))})
         : original(input,init));
     render(<ResultsView session={session} newMode supervisor />);
@@ -70,6 +71,75 @@ it.each([
 });
 
 const student={class_id:'class-one',enrolment_id:'enrollment',name:'Ada',level:'Splash1',code:'123',time:'09:00',service_name:'Splash 1'};
+it('loads twelve classes and the roster concurrently, requesting revision history only on Progress',async()=>{
+    const user=userEvent.setup(),original=fetch;
+    const registry=await (await original('/result-identities')).json();
+    const otherCourses=Array.from({length:11},(_,i)=>({...registry.courses[0],classId:'other-'+i,sourceId:'source-'+i,swimmers:[]}));
+    registry.courses.push(...otherCourses);
+    mocks.roster.mockResolvedValue({students:[student]});
+    mocks.put.mockResolvedValue(handle);
+    const record={...operation,recordId:'attendance:enrollment:2026-09-04',revision:2,updatedAt:'2026-09-04T12:00:00Z',deleted:false,success:false};
+    let removed=false;
+    const page={schemaVersion:1,records:[record],conflicts:[],history:[]};
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve});
+    const request=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+        const url=String(input);
+        if(url.endsWith('/result-identities'))return Response.json(registry);
+        if(url.endsWith('/results/read')){
+            await gate;
+            return Response.json(page);
+        }
+        if(url.endsWith('/results?classId=class-one')){
+            const deleted={...record,revision:3,deleted:true,action:'delete',payload:{}};
+            const revisions=removed?[record,deleted]:[record];
+            return Response.json({...page,records:[removed?deleted:record],history:revisions.map(r=>({recordId:r.recordId,revision:r.revision,record:r}))});
+        }
+        if(url.endsWith('/results')&&init?.method==='POST'){
+            const op=JSON.parse(String(init.body)).operations[0];
+            expect(op).toMatchObject({action:'delete',baseRevision:2});
+            removed=true;
+            return Response.json({receipts:[{operationId:op.operationId,status:'accepted',revision:3}]});
+        }
+        return original(input,init);
+    });
+    vi.stubGlobal('fetch',request);
+    render(<StrictMode><ResultsView session={session} newMode supervisor /></StrictMode>);
+    await waitFor(()=>expect(request).toHaveBeenCalledTimes(2));
+    expect(mocks.roster).toHaveBeenCalledOnce();
+    expect(request.mock.calls[1][1]?.method).toBe('POST');
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+        datasetId:'dataset',classIds:['class-one',...otherCourses.map(c=>c.classId)],
+    });
+    await act(async()=>{release();await gate});
+    expect(await screen.findByText(/Present 1 · Absent 0/)).toBeVisible();
+    expect(request).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('button',{name:'Open skill progress for Ada'}));
+    expect(await screen.findByText('Revision 2 · 2026-09-04')).toBeInTheDocument();
+    expect(String(request.mock.calls[2][0])).toMatch(/\/results\?classId=class-one$/);
+    await user.click(screen.getByRole('button',{name:'Close skill progress'}));
+    await user.click(screen.getByRole('button',{name:'Open skill progress for Ada'}));
+    expect(request).toHaveBeenCalledTimes(3);
+    await user.click(screen.getByRole('button',{name:'Delete record with audit history'}));
+    expect(await screen.findByText('Revision 3 · 2026-09-04')).toBeInTheDocument();
+    expect(screen.getByText('Revision 2 · 2026-09-04')).toBeInTheDocument();
+    expect(request.mock.calls.slice(3).map(([input])=>String(input).split('/').pop())).toEqual(['results','results?classId=class-one']);
+    expect(mocks.roster).toHaveBeenCalledOnce();
+});
+
+it('drops a denied results batch and never publishes names from a late roster',async()=>{
+    const original=fetch;
+    let release!:(value:unknown)=>void;
+    mocks.roster.mockImplementationOnce(()=>new Promise(resolve=>{release=resolve}));
+    vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>String(input).endsWith('/results/read')
+        ?new Response('Forbidden',{status:403}):original(input,init));
+    render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    await screen.findByRole('alert');
+    await act(async()=>release({students:[student]}));
+    expect(screen.queryByText('Ada')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'Review pending edit'})).not.toBeInTheDocument();
+});
+
 it('applies accepted inline attendance receipts without re-reading the registry, records or roster',async()=>{
     const user=userEvent.setup();
     mocks.roster.mockResolvedValue({students:[student]});
@@ -133,8 +203,8 @@ it.each([false,true])('serializes protected taps across dates with revocation=%s
         records.push({...op,revision:1,updatedAt:'2026-09-11T12:00:00Z'});
         return Response.json({receipts:[{operationId:op.operationId,status:'accepted',revision:1}]});
     });
-    vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>init?.method==='POST'?post(init):
-        String(input).includes('/results?')?Response.json({schemaVersion:1,records,history:[],conflicts:[]}):original(input,init));
+    vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>String(input).endsWith('/results')&&init?.method==='POST'?post(init):
+        String(input).includes('/results')?Response.json({schemaVersion:1,records,history:[],conflicts:[]}):original(input,init));
     const view=<ResultsView session={session} newMode ownClassIds={['class-one']} />;
     const page=render(view);
     await user.click(await screen.findByRole('button',{name:'Mark Ada'}));
