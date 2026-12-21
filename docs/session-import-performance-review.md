@@ -1,5 +1,7 @@
 # Performance review of CSV session loading and creation
 
+See [browser workflow timings](workflow-performance.md) for measured results after implementation and instructions to repeat the comparison.
+
 Astra Max reviewed the signed-in **Load existing session** and **Create new session** workflows at `32f42441`. These seven recommendations are ordered by priority. No application changes were made.
 
 ## What the test showed
