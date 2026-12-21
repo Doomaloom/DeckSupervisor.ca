@@ -2,6 +2,8 @@ package authz
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -24,6 +26,11 @@ func TestCommitRosterBatch(t *testing.T) {
 		{"already scheduled", nil, []string{read, resolve, save}},
 		{"omitted class", ErrInvalid, []string{read}},
 		{"unreadable class", ErrNotAllowed, []string{read}},
+		{"changed code", ErrInvalid, []string{read}},
+		{"changed level", ErrInvalid, []string{read}},
+		{"changed start", ErrInvalid, []string{read}},
+		{"changed end", ErrInvalid, []string{read}},
+		{"too many identities", ErrInvalid, nil},
 		{"no service", ErrUnavailable, []string{read}},
 		{"repair denied", ErrNotAllowed, []string{read, repair}},
 		{"registration denied", ErrNotAllowed, []string{read, repair, resolve}},
@@ -49,6 +56,25 @@ func TestCommitRosterBatch(t *testing.T) {
 					{ClassID: rostCls2, HashVersion: &version, RosterHash: c},
 				},
 			}
+			d := &commit.Baselines[0].ClassDetails
+			if err := json.Unmarshal([]byte(`{"code":"101","level":"Swimmer 1","start_time":"09:00","end_time":"09:30"}`), d); err != nil {
+				t.Fatal(err)
+			}
+			switch tc.name {
+			case "changed code":
+				*d.Val.Code.Val = "102"
+			case "changed level":
+				*d.Val.Level.Val = "Swimmer 2"
+			case "changed start":
+				*d.Val.StartTime.Val = "09:01"
+			case "changed end":
+				*d.Val.EndTime.Val = "09:31"
+			case "too many identities":
+				classes[1].MatchKeys = make([]string, 301)
+				for i := range classes[1].MatchKeys {
+					classes[1].MatchKeys[i] = fmt.Sprintf("%064x", i)
+				}
+			}
 			if tc.name == "omitted class" {
 				classes = classes[:1]
 				commit.Baselines = commit.Baselines[:1]
@@ -57,13 +83,15 @@ func TestCommitRosterBatch(t *testing.T) {
 			caller := &sessMock{
 				getFn: func(path string, q url.Values) (string, error) {
 					calls = append(calls, read)
-					if path != "/rest/v1/classes" || q.Get("session_id") != "eq."+rostSess1 || q.Get("active") != "eq.true" {
+					if path != "/rest/v1/classes" || q.Get("session_id") != "eq."+rostSess1 || q.Get("active") != "eq.true" ||
+						q.Get("select") != "id,code,level,start_time,end_time" {
 						t.Fatalf("class query %s %v", path, q)
 					}
 					if tc.name == "unreadable class" {
 						return `[{"id":"` + rostCls1 + `"}]`, nil
 					}
-					return `[{"id":"` + rostCls2 + `"},{"id":"` + rostCls1 + `"}]`, nil
+					return `[{"id":"` + rostCls2 + `"},{"id":"` + rostCls1 + `","code":"101","level":"Swimmer 1",
+						"start_time":"09:00:00","end_time":"09:30:00"}]`, nil
 				},
 				rpcFn: func(name string, args map[string]any) (string, error) {
 					calls = append(calls, name)
@@ -141,5 +169,38 @@ func TestCommitRosterBatch(t *testing.T) {
 				t.Fatalf("response %+v", got)
 			}
 		})
+	}
+}
+
+func TestStandaloneRosterReadsStayClassScoped(t *testing.T) {
+	classes := []RosterKeys{{ClassID: rostCls1, MatchKeys: []string{}}}
+	cfg := config.Config{CustomRosterPepper: "synthetic"}
+	caller := &sessMock{getFn: func(path string, q url.Values) (string, error) {
+		if path != "/rest/v1/classes" || q.Get("select") != "id" {
+			t.Fatalf("unexpected class lookup %s %v", path, q)
+		}
+		return `[{"id":"` + rostCls1 + `"},{"id":"` + rostCls2 + `"}]`, nil
+	}}
+	for _, match := range []bool{true, false} {
+		version := 3
+		expected := &version
+		if match {
+			expected = nil
+		}
+		service := func() (Caller, error) {
+			return &sessMock{rpcFn: func(name string, args map[string]any) (string, error) {
+				if name != "resolve_roster_batch" || args["p_match_only"] != match {
+					t.Fatalf("unexpected RPC %s %v", name, args)
+				}
+				revision := "0"
+				if match {
+					revision = "null"
+				}
+				return `[{"class_id":"` + rostCls1 + `","revision":` + revision + `,"enrolment_ids":[]}]`, nil
+			}}, nil
+		}
+		if _, err := ResolveRosterBatch(context.Background(), caller, service, rostAcc, rostSess1, classes, match, expected, cfg); err != nil {
+			t.Fatalf("match=%t: %v", match, err)
+		}
 	}
 }

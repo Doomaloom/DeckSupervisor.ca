@@ -265,10 +265,12 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 				"classes":           []map[string]any{{"class_id": classID, "match_keys": []string{h1, k, h1, newKey}}},
 				"expected_revision": 3,
 			}
+			details := map[string]any{"code": "SW-B1", "level": "Swimmer 1", "start_time": "09:00", "end_time": "09:30",
+				"registered": 1, "waitlist": 3}
 			commit := map[string]any{
 				"booked_indices": [][]int{{0}}, "repair_lessons": true, "empty_hash": emptyH,
 				"baselines": []map[string]any{{"class_id": classID, "hash_version": 1,
-					"roster_hash": sha256Hex("replacement"), "class_details": map[string]any{"registered": 1, "waitlist": 3}}},
+					"roster_hash": sha256Hex("replacement"), "class_details": details}},
 			}
 			next["commit"] = commit
 			call(supv, "POST", batchPath, next, 400) // ambiguous booking
@@ -279,6 +281,9 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			next["expected_revision"] = 2
 			call(supv, "POST", batchPath, next, 409)
 			next["expected_revision"] = 3
+			details["code"] = "OTHER"
+			call(supv, "POST", batchPath, next, 400)
+			details["code"] = "SW-B1"
 			meetings := "select count(*) from public.meetings where class_id='" + classID + "'"
 			if ownerQuery(t, meetings) != "0" {
 				t.Fatal("refused request scheduled lessons")

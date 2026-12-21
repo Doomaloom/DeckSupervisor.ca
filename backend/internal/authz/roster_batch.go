@@ -3,6 +3,7 @@ package authz
 import (
 	"context"
 	"net/url"
+	"strings"
 
 	"cob-aquatics/internal/config"
 )
@@ -62,6 +63,15 @@ func (in RosterCommitInput) validate(session string, classes []RosterKeys) error
 	return nil
 }
 
+// Mirror the CSV fields checked by sync_print_baselines. Postgres returns time
+// with seconds and compares its HH:MM portion to the validated print value.
+func matchesPrintDetails(row SessionClass, d *ClassDetailsInput) bool {
+	return d == nil || ((d.Code.Val == nil || *d.Code.Val == row.Code) &&
+		(d.Level.Val == nil || *d.Level.Val == row.Level) &&
+		(d.StartTime.Val == nil || strings.HasPrefix(row.StartTime, *d.StartTime.Val)) &&
+		(d.EndTime.Val == nil || strings.HasPrefix(row.EndTime, *d.EndTime.Val)))
+}
+
 // CommitRosterBatch runs the same revision-checked operations as the separate
 // endpoints. Repair and registration may already have committed if a later
 // operation fails. Roster replacement and print baselines stay atomic together.
@@ -113,13 +123,13 @@ func resolveRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Ca
 			return nil, err
 		}
 	}
-	seen := map[string]bool{}
+	seen := make(map[string]int, len(classes))
 	positions := make([][]int, len(classes))
 	for i, cl := range classes {
-		if !validID(cl.ClassID) || seen[cl.ClassID] || cl.MatchKeys == nil || len(cl.MatchKeys) > 500 {
+		if _, duplicate := seen[cl.ClassID]; !validID(cl.ClassID) || duplicate || cl.MatchKeys == nil || len(cl.MatchKeys) > 500 {
 			return nil, ErrInvalid
 		}
-		seen[cl.ClassID] = true
+		seen[cl.ClassID] = i
 		counts := make(map[string]int, len(cl.MatchKeys))
 		for _, k := range cl.MatchKeys {
 			if !sha256HexRe.MatchString(k) {
@@ -145,21 +155,27 @@ func resolveRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Ca
 			}
 		}
 	}
-	rows, err := allRows[struct {
-		ID string `json:"id"`
-	}](ctx, caller, "classes", url.Values{
-		"session_id": {"eq." + session}, "active": {"eq.true"}, "select": {"id"}, "order": {"id"},
+	fields := "id"
+	if commit != nil {
+		fields = "id,code,level,start_time,end_time"
+	}
+	rows, err := allRows[SessionClass](ctx, caller, "classes", url.Values{
+		"session_id": {"eq." + session}, "active": {"eq.true"}, "select": {fields}, "order": {"id"},
 	})
 	if err != nil {
 		return nil, err
 	}
+	mismatched := false
 	for _, row := range rows {
+		if i, requested := seen[row.ID]; commit != nil && requested && !matchesPrintDetails(row, commit.Baselines[i].ClassDetails.Val) {
+			mismatched = true
+		}
 		delete(seen, row.ID)
 	}
 	if len(seen) != 0 {
 		return nil, ErrNotAllowed
 	}
-	if commit != nil && len(rows) != len(classes) {
+	if commit != nil && (mismatched || len(rows) != len(classes)) {
 		return nil, ErrInvalid
 	}
 
