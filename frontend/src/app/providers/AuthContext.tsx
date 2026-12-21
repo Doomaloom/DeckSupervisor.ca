@@ -112,13 +112,16 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
 
     const loadProfile = useCallback(async (
         activeUser: AuthUser | null,
-        options?: { fresh?: boolean; includeHome?: boolean },
+        options?: { fresh?: boolean; includeHome?: boolean; afterProfileSave?: boolean },
         initialAccount?: AccountDataResponse,
     ) => {
         const generation = ++profileGeneration.current;
         initialCheck.current = null;
         setInitialHome(undefined);
-        setAccount(null);
+        // A successful name or location edit does not change the signed-in
+        // identity. Keep the same form mounted while rechecking the account.
+        setAccount(current => options?.afterProfileSave && activeUser && current?.profile?.id === activeUser.id
+            ? current : null);
         if (knownPreference.current?.id !== activeUser?.id) knownPreference.current = null;
         if (!activeUser) {
             setProfileStatus("ready");
@@ -148,6 +151,7 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             }
         } catch (error) {
             if (generation === profileGeneration.current) {
+                setAccount(null);
                 console.error("Failed to load profile", error);
                 setProfileStatus("failed");
             }
@@ -247,8 +251,8 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
                 return false;
             }
             if (generation !== profileGeneration.current) return false;
-            await loadProfile(user, { fresh: true });
-            return true;
+            await loadProfile(user, { fresh: true, afterProfileSave: true });
+            return generation + 1 === profileGeneration.current;
         },
         [loadProfile, user, profileStatus],
     );

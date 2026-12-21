@@ -90,6 +90,37 @@ describe("AuthContext", () => {
         });
     });
 
+    it("preserves the account form during a name save but clears permissions on a failed refresh", async () => {
+        const account = {
+            profile: { id: "user-1", email: "test@example.invalid", first_name: "Jane", last_name: "User" },
+            capabilities: { accountId: "user-1", emailConfirmed: true, roles: [], designations: [] },
+        };
+        const saved = createDeferred<typeof account>();
+        bootstrapAuthSession.mockResolvedValue({ user: account.profile });
+        fetchAccountData.mockResolvedValueOnce(account).mockReturnValueOnce(saved.promise);
+        updateProfile.mockResolvedValue(undefined);
+        const Form = () => {
+            const { completeProfile, capabilities, profile } = useAuth();
+            return capabilities && <button onClick={() => void completeProfile("First", "User")}>{profile?.first_name}</button>;
+        };
+        customRender(<AuthProvider><Form /><AuthStateProbe /></AuthProvider>);
+        const form = await screen.findByRole("button", { name: "Jane" });
+        fireEvent.click(form);
+        await waitFor(() => expect(fetchAccountData).toHaveBeenCalledTimes(2));
+        expect(form).toBeInTheDocument();
+        await act(async () => saved.resolve({ ...account, profile: { ...account.profile, first_name: "First" } }));
+        expect(screen.getByRole("button", { name: "First" })).toBe(form);
+        fetchAccountData.mockRejectedValueOnce(new Error("offline"));
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            fireEvent.click(form);
+            await screen.findByText("Profile unavailable");
+            expect(form).not.toBeInTheDocument();
+        } finally {
+            log.mockRestore();
+        }
+    });
+
     it("does not report needsProfile while a configured user profile is still loading on bootstrap", async () => {
         const profileDeferred = createDeferred<
             {
