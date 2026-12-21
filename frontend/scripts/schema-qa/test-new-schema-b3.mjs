@@ -1,7 +1,7 @@
 // Run via `bash scripts/schema-qa.sh node frontend/scripts/schema-qa/test-new-schema-b3.mjs`.
 import assert from "node:assert/strict";
 import {
-    CEDAR_CENTRE_ID, SWIMMING_PROGRAM_ID, VITE_URL, api, browserWrite, createSwimmingSession,
+    CEDAR_CENTRE_ID, SWIMMING_PROGRAM_ID, VITE_URL, api, browserWrite, chooseFixtureSession, createSwimmingSession,
     launchBrowser, linkSwimmingClasses, psql, queryAs, seedSwimmingStaff, signInViaUi,
 } from "./new-schema-qa.mjs";
 
@@ -16,9 +16,11 @@ psql(`
 await api(admin, "/api/admin/management-scopes", {
     method: "POST", body: { staff_role_id: programmerRoleId, family_id: CEDAR_FAMILY },
 });
-const session = await createSwimmingSession(supervisor);
-const otherSession = await createSwimmingSession(supervisor, { season: "Spring", start_date: "2040-04-01", end_date: "2040-06-30" });
-await linkSwimmingClasses(supervisor, session, instructor, [{ code: "NOTE101", start_time: "10:00", end_time: "10:30" }]);
+const times = { start_time: "10:00", end_time: "10:30" };
+const session = await createSwimmingSession(supervisor, times);
+const otherSession = await createSwimmingSession(supervisor, { ...times, season: "Spring", start_date: "2040-04-01", end_date: "2040-06-30" });
+await linkSwimmingClasses(supervisor, session, instructor, [{ code: "NOTE101", ...times }]);
+await linkSwimmingClasses(supervisor, otherSession, instructor, [{ code: "NOTE201", ...times }]);
 
 const NOTES = "/api/session-notes";
 const TEMPLATES = "/api/report-templates";
@@ -54,8 +56,8 @@ await api(supervisor, NOTES, { method: "POST", body: { session_id: otherSession.
 
 async function openNotes(browser, account) {
     const ui = await signInViaUi(browser, account.email);
-    await ui.page.goto(notesPage);
-    await ui.page.getByRole("heading", { name: "Notes & Reports", exact: true }).waitFor();
+    const role = account === programmer ? "Oversight" : account === supervisor ? "Supervisor" : "Instructor";
+    await selectSession(ui.page, session.id, role);
     return ui;
 }
 
@@ -63,8 +65,16 @@ function openReports(page) {
     return page.getByRole("button", { name: "Session Reports", exact: true }).click();
 }
 
-function selectSession(page, id) {
-    return page.getByLabel("Session", { exact: true }).selectOption(id);
+async function selectSession(page, id, role = "Supervisor") {
+    if (new URL(page.url()).pathname !== "/") await page.goto(VITE_URL);
+    const winter = id === session.id;
+    await chooseFixtureSession(page, winter ? session : otherSession, role, winter ? "NOTE101" : "NOTE201");
+    await page.goto(notesPage);
+    if (role === "Instructor") {
+        await page.getByRole("link", { name: "Choose a session on Home" }).waitFor();
+        return;
+    }
+    await page.getByRole("heading", { name: "Notes & Reports", exact: true }).waitFor();
 }
 
 async function addField(builder, label, type = "text", columns = "") {
@@ -91,7 +101,6 @@ const browser = await launchBrowser();
 try {
     const supervisorUi = await openNotes(browser, supervisor);
     const supervisorPage = supervisorUi.page;
-    await selectSession(supervisorPage, session.id);
     await supervisorPage.getByLabel("Note Type", { exact: true }).selectOption("todo");
     await supervisorPage.getByLabel("Note body", { exact: true }).fill(noteText);
     const { note } = await browserWrite(supervisorPage, "POST", NOTES, () => supervisorPage.getByRole("button", { name: "Add Note", exact: true }).click());
@@ -113,7 +122,6 @@ try {
 
     const programmerUi = await openNotes(browser, programmer);
     const programmerPage = programmerUi.page;
-    await selectSession(programmerPage, session.id);
     await programmerPage.getByText(noteText, { exact: true }).waitFor();
     assert.equal(await programmerPage.getByRole("button", { name: "Add Note", exact: true }).count(), 0);
     await openReports(programmerPage);
@@ -132,6 +140,7 @@ try {
     assert.ok(offered.every((row) => row.versions.length === 1 && row.versions[0].version_no === 1));
     assert.ok(!offered.some((row) => row.id === foreignTemplate.id || row.draft));
 
+    await supervisorPage.bringToFront();
     await openReports(supervisorPage);
     const templatePicker = supervisorPage.getByLabel("Report Template", { exact: true });
     await templatePicker.selectOption(template.id);
@@ -149,6 +158,7 @@ try {
     const reportList = supervisorPage.getByRole("button", { name: `${title} · V1 (Rev 1)`, exact: true });
     await reportList.waitFor();
 
+    await programmerPage.bringToFront();
     await addField(builder, v2Label);
     await publishInBrowser(programmerPage, builder, template.id, 2);
     await api(supervisor, SUBMISSIONS, { method: "POST", body: {
@@ -157,11 +167,14 @@ try {
     const exactVersion = await api(programmer, `${TEMPLATES}/${template.id}/versions/1`);
     assert.deepEqual(exactVersion.fields.map((field) => field.label), ["Equipment summary", "Inventory"]);
 
+    await supervisorPage.bringToFront();
     await selectSession(supervisorPage, otherSession.id);
+    await openReports(supervisorPage);
     await supervisorPage.getByText("No reports submitted for this session yet.", { exact: true }).waitFor();
     assert.equal(await reportList.count(), 0);
     assert.deepEqual((await api(supervisor, `${SUBMISSIONS}?sessionId=${otherSession.id}&id=${submission.id}`)).submissions, []);
     await selectSession(supervisorPage, session.id);
+    await openReports(supervisorPage);
     await reportList.waitFor();
     await templatePicker.selectOption(template.id);
     await newForm.getByLabel(v2Label, { exact: true }).waitFor();
@@ -229,8 +242,7 @@ try {
         assert.equal(queryAs(denied, `select count(*) from public.report_submissions where id = '${submission.id}'`), "0");
     }
     const instructorUi = await openNotes(browser, instructor);
-    await selectSession(instructorUi.page, session.id);
-    await instructorUi.page.getByText("No notes recorded for this view.", { exact: true }).waitFor();
+    assert.equal(await instructorUi.page.getByText(noteText, { exact: true }).count(), 0);
     assert.equal(await instructorUi.page.getByRole("button", { name: "Session Reports", exact: true }).count(), 0);
     assert.equal(await instructorUi.page.getByRole("button", { name: "Print Report", exact: true }).count(), 0);
     await assertStorageClean(supervisorPage, [noteText, title, savedText, amendedText, printText, unsavedText]);
