@@ -598,6 +598,80 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         vi.restoreAllMocks();
     });
 
+    it.each(["save", "account change", "read failure"])(
+        "bounds independent team reads and waits for all checks before writing in order (%s)", async outcome => {
+            authState.accountType = "full_time";
+            vi.spyOn(window, "confirm").mockReturnValue(true);
+            const date = (days: number) => new Date(Date.UTC(2026, 8, 5 + days)).toISOString().slice(0, 10);
+            const sessions = Array.from({ length: 6 }, (_, i) => ({
+                id: SESSION_ID.slice(0, -1) + (i + 2), program_id: SWIMMING, centre_id: "c1", centre_name: "Main Pool",
+                weekday: 6, access: "responsible", season: "Fall", year: 2026, revision: 1,
+                start_date: date(i * 14), end_date: date(i * 14 + 7), start_time: "09:00", end_time: "09:30",
+                classes: [{ id: CLASS_ID.slice(0, -1) + (i + 2), code: String(101 + i), level: "Swimmer 1",
+                    session_instructor_id: "i", start_time: "09:00", end_time: "09:30" }],
+            }));
+            const file = new File([[
+                "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility",
+                ...sessions.map(s => `${s.classes[0].code},Swimmer 1,Sa,09:00 - 09:30,${s.start_date} to ${s.end_date},1,First,Main Pool`),
+            ].join("\n")], "team.csv");
+            vi.mocked(sessionMatchApi.options).mockResolvedValue({ sessions, centres: [] } as never);
+            vi.mocked(enrolmentsApi.resolveBatch).mockImplementation(async (_, [cls]) => ({
+                classes: [{ class_id: cls.class_id, revision: 0, enrolment_ids: [ENR_1] }],
+            }));
+            const { result, rerender } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
+            await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
+            const reads: { id: string; signal?: AbortSignal; release: () => void }[] = [];
+            vi.mocked(sessionsApi.current).mockImplementation(async (id, signal) => {
+                const session = sessions.find(s => s.id === id)!;
+                if (reads.length < 4) {
+                    await new Promise<void>((release, reject) => {
+                        reads.push({ id, signal, release });
+                        signal?.addEventListener("abort", () => reject(new Error("stopped")));
+                    });
+                } else reads.push({ id, signal, release: () => {} });
+                if (outcome === "read failure" && session === sessions[1]) throw new Error("Schedule unavailable");
+                return { session, classes: session.classes, access: { mode: "responsible" }, instructors: [] } as never;
+            });
+            let pending!: Promise<void>;
+            try {
+                act(() => {
+                    if (result.current.view === "fullTime") pending = result.current.handleFullTimeRosterUpload(file);
+                });
+                await waitFor(() => expect(reads).toHaveLength(4));
+                if (outcome === "account change") {
+                    authState.user.id = "another-account";
+                    rerender();
+                } else {
+                    reads[1].release();
+                    if (outcome === "save") await waitFor(() => expect(reads).toHaveLength(6));
+                }
+                expect(memKeys.calls.create).toBe(0);
+                expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
+                await act(async () => {
+                    if (outcome === "save") reads.forEach(read => read.release());
+                    await pending;
+                });
+                if (outcome === "save") {
+                    expect(result.current.view === "fullTime" && result.current.fullTimeUploadError).toBe("");
+                    expect(reads.map(read => read.id)).toEqual(sessions.map(s => s.id));
+                    expect(memKeys.calls.create).toBe(sessions.length);
+                    expect(vi.mocked(sessionsApi.csvLessons).mock.calls.map(([id]) => id)).toEqual(sessions.map(s => s.id));
+                } else {
+                    expect(reads).toHaveLength(4);
+                    expect(reads.every(read => read.signal?.aborted)).toBe(true);
+                    expect(memKeys.calls.create).toBe(0);
+                    expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
+                    expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
+                    expect(result.current.view === "fullTime" && result.current.fullTimeUploadError)
+                        .toBe(outcome === "read failure" ? "Schedule unavailable" : "");
+                }
+            } finally {
+                authState.user.id = ACCOUNT_A;
+                vi.restoreAllMocks();
+            }
+        },
+    );
+
     it("full-time v2 upload parses locally without /api/analyzeCSV and avoids plaintext storage", async () => {
         authState.accountType = "full_time";
         vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -632,7 +706,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         });
 
         expect(fetchCsvAnalyze).not.toHaveBeenCalled();
-        expect(sessionMatchApi.options).toHaveBeenCalledWith([{ weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14" }]);
+        expect(sessionMatchApi.options).toHaveBeenCalledWith(
+            [{ weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14" }], expect.any(AbortSignal));
         expect(memKeys.calls.create).toBe(1);
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).toHaveBeenCalledWith(SESSION_ID, expect.any(Array), false, 1);
@@ -680,8 +755,24 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101", "Main Pool East")); });
         expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
-        await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("999")); });
+        // A newer file cancels an outstanding options read. Only the new
+        // selection may update the page, even if that selection is invalid.
+        vi.mocked(showAppNotice).mockClear();
+        let pending!: Promise<void>;
+        let read: AbortSignal | undefined;
+        vi.mocked(sessionMatchApi.options).mockImplementationOnce((_, signal) => new Promise((_, reject) => {
+            read = signal;
+            signal?.addEventListener("abort", () => reject(new Error("superseded")));
+        }));
+        act(() => { if (result.current.view === "partTime") pending = result.current.handleLocalRosterUpload(csv("101")); });
+        await waitFor(() => expect(read?.aborted).toBe(false));
+        await act(async () => {
+            if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("999"));
+            await pending;
+        });
+        expect(read?.aborted).toBe(true);
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
+        expect(showAppNotice).toHaveBeenCalledTimes(1);
         expect(showAppNotice).toHaveBeenCalledWith(expect.stringMatching(/no classes.*match/i), "error");
         const handles = await result.current.workspace.listRosterHandles();
         const roster = await result.current.workspace.loadRoster<{ students: Array<{ code: string }> }>(handles[0]);

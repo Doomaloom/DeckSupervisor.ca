@@ -74,7 +74,7 @@ import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
 import { importSchedules, matchImportBlocks } from "../../../shared/csv/importSelection";
 import { prepareSessionImport } from "../../../shared/csv/sessionImport";
-import { fetchCsvAnalyze, rosterEditsV2Api } from "../../../lib/serverApi";
+import { fetchCsvAnalyze, rosterEditsV2Api, sessionsApi, type SwimmingSessionDetail } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
@@ -106,6 +106,21 @@ function useOptionalAuth() {
     }
 }
 
+// Only the selected sessions need details. Overlap independent reads while
+// keeping validation, prompts, live key checks and writes in selection order.
+async function readSelectedSessions(selected: { id: string }[], signal: AbortSignal, isCurrent: () => boolean) {
+    const details: SwimmingSessionDetail[] = [];
+    let next = 0;
+    async function read() {
+        while (next < selected.length && isCurrent()) {
+            const index = next++;
+            details[index] = await sessionsApi.current(selected[index].id, signal);
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, selected.length) }, read));
+    return details;
+}
+
 export function useRostersLogic() {
     const { selectedDay } = useDay();
     const auth = useOptionalAuth();
@@ -129,15 +144,19 @@ export function useRostersLogic() {
     const fullTimeTermKey = currentTerm?.key ?? "no-term";
     const identity = user?.id ?? auth?.capabilities?.accountId;
     const legacyTerm = useNewSchema ? null : fullTimeTermKey;
-    const scope = { teamId: currentTeamId, sessionId, locked: workspace.isLocked, identity, legacyTerm, isFullTimeView };
+    const importTerm = isFullTimeView ? fullTimeTermKey : null;
+    const scope = { teamId: currentTeamId, sessionId, locked: workspace.isLocked, identity, importTerm, isFullTimeView };
     const scopeRef = useRef({ ...scope, epoch: 0 });
     const previous = scopeRef.current;
     if (previous.teamId !== currentTeamId || previous.sessionId !== sessionId ||
         previous.locked !== workspace.isLocked || previous.identity !== identity ||
-        previous.legacyTerm !== legacyTerm || previous.isFullTimeView !== isFullTimeView) {
+        previous.importTerm !== importTerm || previous.isFullTimeView !== isFullTimeView) {
         scopeRef.current = { ...scope, epoch: previous.epoch + 1 };
     }
     const scopeIsCurrent = (epoch: number) => scopeRef.current.epoch === epoch && !scopeRef.current.locked;
+    const activeUpload = useRef<AbortController | null>(null);
+    useEffect(() => () => activeUpload.current?.abort(),
+        [currentTeamId, sessionId, workspace.isLocked, identity, importTerm, isFullTimeView]);
 
     const [activeTab, setActiveTab] = useState<"default" | "custom">("default");
     const [showHandoffPanel, setShowHandoffPanel] = useState(false);
@@ -162,11 +181,12 @@ export function useRostersLogic() {
     >(emptyFullTimeRequestDraft);
     useEffect(() => {
         const unsubscribe = workspace.onClear(() => {
+            activeUpload.current?.abort();
             scopeRef.current.epoch += 1;
             setFullTimeRequestDraft(emptyFullTimeRequestDraft);
             setFullTimeRequestEntries([]);
         });
-        return () => { scopeRef.current.epoch += 1; unsubscribe(); };
+        return () => { activeUpload.current?.abort(); scopeRef.current.epoch += 1; unsubscribe(); };
     }, [workspace.onClear, workspace.workspace]);
     const [fullTimeUploadError, setFullTimeUploadError] = useState("");
     const [fullTimeUploading, setFullTimeUploading] = useState(false);
@@ -558,20 +578,40 @@ export function useRostersLogic() {
         });
     }, [fullTimeRequestEntries, fullTimeSchematicDay, selectedFullTimeCourse]);
 
+    // Cancel superseded reads. An in-flight write is allowed to settle, and
+    // the operation guard stops it from advancing to the next import step.
+    const startRosterUpload = () => {
+        activeUpload.current?.abort();
+        const controller = new AbortController();
+        activeUpload.current = controller;
+        const epoch = scopeRef.current.epoch;
+        return {
+            signal: controller.signal,
+            isCurrent: () => !controller.signal.aborted && scopeIsCurrent(epoch),
+            finish() {
+                controller.abort();
+                if (activeUpload.current !== controller) return;
+                activeUpload.current = null;
+                setFullTimeUploading(false);
+                setLocalUploadBusy(false);
+            },
+        };
+    };
+
     const handleFullTimeRosterUpload = async (file: File | null) => {
         if (!file || !currentTeamId) {
             return;
         }
         setFullTimeUploadError("");
         setFullTimeUploading(true);
-        const epoch = scopeRef.current.epoch;
+        const { signal, isCurrent, finish } = startRosterUpload();
         try {
-            if (!scopeIsCurrent(epoch)) throw new Error("The session or account changed. Start the import again.");
+            if (!isCurrent()) throw new Error("The session or account changed. Start the import again.");
             if (useNewSchema) {
                 const text = await file.text();
-                if (!scopeIsCurrent(epoch)) return;
+                if (!isCurrent()) return;
                 const parsed = parseRosterCsvLocal(text);
-                const { sessions, centres } = await importSchedules(parsed.candidates, () => scopeIsCurrent(epoch));
+                const { sessions, centres } = await importSchedules(parsed.candidates, isCurrent, signal);
                 const managed = sessions.filter(row => (row.access === "responsible" || row.access === "oversight") &&
                     (!currentTerm || (row.season?.trim().toLowerCase() === currentTerm.season.trim().toLowerCase() && row.year === currentTerm.year)));
                 const candidates = matchImportBlocks(parsed.candidates, managed, centres);
@@ -587,7 +627,7 @@ export function useRostersLogic() {
                 const reviews: EnrolmentReviewBannerItem[] = [];
                 const selected = [];
                 for (const [id, group] of bySession) {
-                    if (!scopeIsCurrent(epoch)) return;
+                    if (!isCurrent()) return;
                     if (!window.confirm(`Import the matched roster for ${group[0].matchedSession?.label ?? "this session"}?`)) continue;
                     const metadata = managed.find((item) => item.id === id);
                     const rosters = group.flatMap((candidate) => parsed.rostersByCandidateKey[candidate.sessionKey] ?? []);
@@ -595,11 +635,12 @@ export function useRostersLogic() {
                     validateRosterReplacement(rosters);
                     selected.push({ id, rosters, metadata, group });
                 }
+                const details = await readSelectedSessions(selected, signal, isCurrent);
                 const imports = [];
-                for (const { id, rosters, metadata, group } of selected) {
-                    if (!scopeIsCurrent(epoch)) return;
-                    const prepared = await prepareSessionImport(id, rosters, () => scopeIsCurrent(epoch), {
-                        blocks: group, centres, snapshot: metadata,
+                for (const [index, { id, rosters, metadata, group }] of selected.entries()) {
+                    if (!isCurrent()) return;
+                    const prepared = await prepareSessionImport(id, rosters, isCurrent, {
+                        blocks: group, centres, snapshot: metadata, verifiedDetail: details[index], signal,
                         canSupervise: auth?.workflowCapabilities?.supervisor,
                         canTeach: auth?.workflowCapabilities?.instructor,
                     });
@@ -614,15 +655,15 @@ export function useRostersLogic() {
                 }
                 const completed: string[] = [];
                 for (const { prepared, label } of imports) {
-                    if (!scopeIsCurrent(epoch)) return;
+                    if (!isCurrent()) return;
                     try {
                         const registration = await commitCsvImport(prepared, workspace);
-                        if (!scopeIsCurrent(epoch)) return;
+                        if (!isCurrent()) return;
                         accepted.push(...prepared.rosters);
                         reviews.push(...registration.reviewItems);
                         completed.push(label || prepared.sessionId);
                     } catch (error) {
-                        if (!scopeIsCurrent(epoch)) return;
+                        if (!isCurrent()) return;
                         workspace.setLocalTeamRoster(null);
                         setFullTimeRosterClasses([]);
                         setFullTimeReviewItems([]);
@@ -632,7 +673,7 @@ export function useRostersLogic() {
                         return;
                     }
                 }
-                if (!scopeIsCurrent(epoch)) return;
+                if (!isCurrent()) return;
                 if (!accepted.length) {
                     setFullTimeUploadError("No authorized matched sessions were selected.");
                     return;
@@ -661,7 +702,7 @@ export function useRostersLogic() {
                         teamId: currentTeamId,
                     },
             );
-            if (!scopeIsCurrent(epoch)) return;
+            if (!isCurrent()) return;
             const classes = (analyzed.rosters ?? []).map((roster) => ({
                 ...roster,
                 instructor: "",
@@ -674,7 +715,7 @@ export function useRostersLogic() {
                 analyzed.candidates ?? [],
                 analyzed.rostersByCandidateKey ?? {},
             );
-            if (!scopeIsCurrent(epoch)) return;
+            if (!isCurrent()) return;
             setFullTimeRosterClasses(classes);
             setFullTimeRosterFileName(file.name);
             saveStoredFullTimeRosters(currentTeamId, file.name, classes);
@@ -682,14 +723,14 @@ export function useRostersLogic() {
             setFullTimeLevelFilter("");
             setFullTimeSearchQuery("");
         } catch (error) {
-            if (!scopeIsCurrent(epoch)) return;
+            if (!isCurrent()) return;
             setFullTimeUploadError(
                 error instanceof Error
                     ? error.message
                     : "Failed to process roster CSV.",
             );
         } finally {
-            setFullTimeUploading(false);
+            finish();
         }
     };
 
@@ -698,18 +739,18 @@ export function useRostersLogic() {
             return;
         }
         setLocalUploadBusy(true);
-        const epoch = scopeRef.current.epoch;
+        const { signal, isCurrent, finish } = startRosterUpload();
         try {
-            if (!scopeIsCurrent(epoch)) return;
+            if (!isCurrent()) return;
             const text = await file.text();
-            if (!scopeIsCurrent(epoch)) return;
+            if (!isCurrent()) return;
             const parsed = parseRosterCsvLocal(text, {
                 fallbackDay: selectedDay ?? undefined,
             });
             const classCodes = new Set(serverClasses.map(cls => normalizeEventId(cls.code)));
             const candidates = parsed.candidates.filter(c => c.courseCodes.some(code => classCodes.has(normalizeEventId(code))));
             if (!candidates.length) throw new Error("No classes in this file match the current session.");
-            const { sessions: schedules, centres } = await importSchedules(candidates, () => scopeIsCurrent(epoch));
+            const { sessions: schedules, centres } = await importSchedules(candidates, isCurrent, signal);
             const snapshot = schedules.find(s => s.id === sessionId);
             if (!snapshot) throw new Error("Check your access to the selected session and try again.");
             const blocks = matchImportBlocks(candidates, schedules, centres)
@@ -720,12 +761,12 @@ export function useRostersLogic() {
                 return;
             }
             const prepared = await prepareSessionImport(
-                sessionId, parsed.rostersByCandidateKey[blocks[0].sessionKey], () => scopeIsCurrent(epoch),
+                sessionId, parsed.rostersByCandidateKey[blocks[0].sessionKey], isCurrent,
                 { canSupervise: auth?.workflowCapabilities?.supervisor, canTeach: auth?.workflowCapabilities?.instructor,
-                    blocks, centres, snapshot },
+                    blocks, centres, snapshot, signal },
             );
             const reg = await commitCsvImport(prepared, workspace);
-            if (!scopeIsCurrent(epoch)) return;
+            if (!isCurrent()) return;
             setStudents(reg.students);
             setReviewItems(reg.reviewItems);
             showAppNotice(
@@ -733,7 +774,7 @@ export function useRostersLogic() {
                 "success",
             );
         } catch (error) {
-            if (!scopeIsCurrent(epoch)) return;
+            if (!isCurrent()) return;
             showAppNotice(
                 error instanceof Error
                     ? error.message
@@ -741,7 +782,7 @@ export function useRostersLogic() {
                 "error",
             );
         } finally {
-            setLocalUploadBusy(false);
+            finish();
         }
     };
 
