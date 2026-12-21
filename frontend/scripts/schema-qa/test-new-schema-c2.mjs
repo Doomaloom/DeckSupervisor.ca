@@ -20,7 +20,7 @@ assert.equal(historical.version, 'templates-b50c7f987e101b7e');
 assert.deepEqual(rolls(historical), ['Splash1:7']);
 const path = `/api/instructor/sessions/${session.id}/classes/${classId}/plans/2040-01-07`;
 assert.equal((await outsider.client.request(path)).status, 403);
-const auth = await fetch('http://127.0.0.1:18086/auth/v1/token?grant_type=password', {method:'POST',headers:{'Content-Type':'application/json','apikey':process.env.QA_ANON_KEY},body:JSON.stringify({email:instructor.email,password:'Synthetic-test-only-42!'})}).then(r=>r.json());
+const auth = await fetch(process.env.QA_AUTH_URL+'/auth/v1/token?grant_type=password', {method:'POST',headers:{'Content-Type':'application/json','apikey':process.env.QA_ANON_KEY},body:JSON.stringify({email:instructor.email,password:'Synthetic-test-only-42!'})}).then(r=>r.json());
 const probe = await fetch(`${process.env.QA_GATEWAY_URL}/rest/v1/rpc/read_lesson_plan`, {method:'POST',headers:{'Content-Type':'application/json','apikey':process.env.QA_ANON_KEY,authorization:`Bearer ${auth.access_token}`},body:JSON.stringify({p_session:session.id,p_class:classId,p_week:'2040-01-07'})});
 if (!probe.ok) throw new Error(`gateway plan read ${probe.status}: ${await probe.text()}`);
 const browser = await launchBrowser();

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Disposable new-schema local QA stack; never consumes hosted Supabase credentials.
-# Ports: PG 55444, fake-auth 18086, schema-qa gateway 18083, candidate 18084, Vite 18085.
+# PG uses a private socket. SCHEMA_QA_PORT_BASE chooses four adjacent
+# loopback ports (gateway, candidate, Vite and fake-auth, default 18083–18086).
 set -euo pipefail
 unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGTARGETSESSIONATTRS PGLOADBALANCEHOSTS
 unset CANDIDATE_LEGACY
 export NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
 
 qa_repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-qa_root=$(mktemp -d /tmp/cob-schema-qa.XXXXXX)
+qa_root=$(mktemp -d "${TMPDIR:-/tmp}/cob-schema-qa.XXXXXX")
 sock="$qa_root"
 qa_children=()
 qa_created_nm_symlink=0
@@ -45,9 +46,21 @@ cleanup() {
 trap cleanup EXIT
 
 # Do not mistake an existing process for a healthy QA service.
-python3 - <<'PYTHON'
-import socket
-for port in (18083, 18084, 18085, 18086):
+gateway_port=${SCHEMA_QA_PORT_BASE:-18083}
+if ! [[ "$gateway_port" =~ ^[1-9][0-9]{3,4}$ ]] || (( gateway_port < 1024 || gateway_port > 65532 )); then
+  echo "SCHEMA_QA_PORT_BASE must be between 1024 and 65532" >&2
+  exit 2
+fi
+api_port=$((gateway_port + 1))
+vite_port=$((gateway_port + 2))
+auth_port=$((gateway_port + 3))
+export QA_GATEWAY_URL="http://127.0.0.1:$gateway_port"
+export QA_API_URL="http://127.0.0.1:$api_port"
+export QA_VITE_URL="http://127.0.0.1:$vite_port"
+export QA_AUTH_URL="http://127.0.0.1:$auth_port"
+python3 - "$gateway_port" "$api_port" "$vite_port" "$auth_port" <<'PYTHON'
+import socket, sys
+for port in map(int, sys.argv[1:]):
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind(("127.0.0.1", port))
@@ -64,57 +77,48 @@ service_key=$(python3 -c "import secrets; print('sb_secret_schemaqa_' + secrets.
 control_token=$(python3 -c "import secrets; print(secrets.token_hex(24))")
 session_envelope_key=$(python3 -c "import secrets, base64; print(base64.b64encode(secrets.token_bytes(32)).decode())")
 
+wait_for_qa() {
+  python3 - "$1" "$2" <<'PY'
+import sys, time, urllib.request
+for _ in range(int(sys.argv[2])):
+    try:
+        with urllib.request.urlopen(sys.argv[1], timeout=1) as resp:
+            if resp.status == 200:
+                break
+    except OSError:
+        pass
+    time.sleep(0.1)
+else:
+    raise SystemExit(f"{sys.argv[1]} did not become ready")
+PY
+  kill -0 "${qa_children[@]}"
+}
+
 FAKE_AUTH_ANON_KEY="$anon_key" \
 FAKE_AUTH_SERVICE_KEY="$service_key" \
 FAKE_AUTH_CONTROL_TOKEN="$control_token" \
   python3 "$qa_repo/backend/tests/fake-auth/provider.py" \
-    --port 18086 \
+    --port "$auth_port" \
     --mirror-host "$sock" \
     --mirror-port 55444 \
     --mirror-user postgres \
     --mirror-db swimtest_qa >"$qa_root/fake-auth.log" 2>&1 &
 qa_children+=("$!")
 
-python3 - <<'PY'
-import time, urllib.request
-for _ in range(100):
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:18086/auth/v1/health", timeout=1) as resp:
-            if resp.status == 200:
-                break
-    except OSError:
-        pass
-    time.sleep(0.1)
-else:
-    raise SystemExit("fake-auth on 18086 did not become ready")
-PY
-kill -0 "${qa_children[@]}"
+wait_for_qa "$QA_AUTH_URL/auth/v1/health" 100
 
 SUPABASE_ANON_KEY="$anon_key" \
 SUPABASE_SERVICE_ROLE_KEY="$service_key" \
   python3 "$qa_repo/backend/tests/schema-qa/gateway.py" \
-    --port 18083 \
-    --auth-url http://127.0.0.1:18086 \
+    --port "$gateway_port" \
+    --auth-url "$QA_AUTH_URL" \
     --pg-host "$sock" \
     --pg-port 55444 \
     --pg-user postgres \
     --pg-db swimtest_qa >"$qa_root/gateway.log" 2>&1 &
 qa_children+=("$!")
 
-python3 - <<'PY'
-import time, urllib.request
-for _ in range(100):
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:18083/auth/v1/health", timeout=1) as resp:
-            if resp.status == 200:
-                break
-    except OSError:
-        pass
-    time.sleep(0.1)
-else:
-    raise SystemExit("schema-qa gateway on 18083 did not become ready")
-PY
-kill -0 "${qa_children[@]}"
+wait_for_qa "$QA_GATEWAY_URL/auth/v1/health" 100
 
 # The production entry point listens on every interface. Bind this build to loopback only.
 python3 - "$qa_repo/backend/cmd/candidate/main.go" "$qa_root" <<'PYTHON'
@@ -130,30 +134,17 @@ local.write_text(code.replace(address, 'addr := "127.0.0.1:" + cfg.Load().Port')
 PYTHON
 (cd "$qa_repo/backend" && go build -overlay "$qa_root/overlay.json" -o "$qa_root/candidate" ./cmd/candidate) >"$qa_root/build.log" 2>&1
 
-PORT=18084 \
+PORT="$api_port" \
 DATA_VERSION=2 \
-ALLOWED_ORIGINS="http://127.0.0.1:18085,http://localhost:18085" \
+ALLOWED_ORIGINS="$QA_VITE_URL,http://localhost:$vite_port" \
 SESSION_ENVELOPE_KEY="$session_envelope_key" \
-SUPABASE_URL="http://127.0.0.1:18083" \
+SUPABASE_URL="$QA_GATEWAY_URL" \
 SUPABASE_ANON_KEY="$anon_key" \
 SUPABASE_SERVICE_ROLE_KEY="$service_key" \
   "$qa_root/candidate" >"$qa_root/candidate.log" 2>&1 &
 qa_children+=("$!")
 
-python3 - <<'PY'
-import time, urllib.request
-for _ in range(150):
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:18084/api/health", timeout=1) as resp:
-            if resp.status == 200:
-                break
-    except OSError:
-        pass
-    time.sleep(0.1)
-else:
-    raise SystemExit("cmd/candidate on 18084 did not become ready")
-PY
-kill -0 "${qa_children[@]}"
+wait_for_qa "$QA_API_URL/api/health" 150
 
 if [[ ! -e "$qa_repo/frontend/node_modules" ]]; then
   common_git_dir=$(git -C "$qa_repo" rev-parse --git-common-dir 2>/dev/null || true)
@@ -183,10 +174,10 @@ export default defineConfig({
     plugins: [react()],
     server: {
         host: "127.0.0.1",
-        port: 18085,
+        port: Number(new URL(process.env.QA_VITE_URL).port),
         strictPort: true,
         proxy: {
-            "/api": { target: "http://127.0.0.1:18084", changeOrigin: true },
+            "/api": { target: process.env.QA_API_URL, changeOrigin: true },
         },
     },
 });
@@ -195,31 +186,15 @@ EOF
 (cd "$qa_repo/frontend" && QA_FRONTEND_PKG="$qa_repo/frontend/package.json" exec node node_modules/vite/bin/vite.js --config "$qa_root/vite.schema-qa.config.mjs") >"$qa_root/vite.log" 2>&1 &
 qa_children+=("$!")
 
-python3 - <<'PY'
-import time, urllib.request
-for _ in range(300):
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:18085/sign-in", timeout=1) as resp:
-            if resp.status == 200:
-                break
-    except OSError:
-        pass
-    time.sleep(0.1)
-else:
-    raise SystemExit("Vite dev server on 18085 did not become ready")
-PY
-kill -0 "${qa_children[@]}"
+wait_for_qa "$QA_VITE_URL/sign-in" 300
 
-printf 'New-schema QA URL http://127.0.0.1:18085 (API 18084, gateway 18083, fake-auth 18086, PG 55444)\n'
+printf 'New-schema QA URL %s (API %s, gateway %s, fake-auth %s, PG 55444)\n' "$QA_VITE_URL" "$api_port" "$gateway_port" "$auth_port"
 
 export QA_ROOT="$qa_root"
 export QA_PG_HOST="$sock"
 export QA_PG_PORT=55444
 export QA_PG_USER=postgres
 export QA_PG_DB=swimtest_qa
-export QA_GATEWAY_URL="http://127.0.0.1:18083"
-export QA_API_URL="http://127.0.0.1:18084"
-export QA_VITE_URL="http://127.0.0.1:18085"
 export QA_ANON_KEY="$anon_key"
 export QA_SERVICE_KEY="$service_key"
 export QA_CONTROL_TOKEN="$control_token"

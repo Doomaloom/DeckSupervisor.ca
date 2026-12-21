@@ -22,7 +22,9 @@ const PG_PORT = process.env.QA_PG_PORT || "55444";
 const PG_USER = process.env.QA_PG_USER || "postgres";
 const PG_DB = process.env.QA_PG_DB || "swimtest_qa";
 
-assert.ok(PG_HOST?.startsWith("/tmp/cob-schema-qa.") && process.env.QA_ROOT === PG_HOST,
+assert.ok(PG_HOST && process.env.QA_ROOT === PG_HOST &&
+    path.dirname(PG_HOST) === path.resolve(process.env.TMPDIR || "/tmp") &&
+    /^cob-schema-qa\.[a-zA-Z0-9]{6}$/.test(path.basename(PG_HOST)),
     "Run this journey using the disposable scripts/schema-qa.sh stack");
 
 const PASSWORD = "Synthetic-test-only-42!";
