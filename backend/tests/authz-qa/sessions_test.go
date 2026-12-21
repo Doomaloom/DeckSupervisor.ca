@@ -490,6 +490,14 @@ end $$;
 				strings.Contains(foreground.Body, "access_token") || strings.Contains(foreground.Body, "refresh_token") {
 				t.Fatalf("combined startup should only include browser session and authorized account, got %d", foreground.Status)
 			}
+			login := newBrowser(t, srv.URL).do("POST", "/api/auth/sign-in", map[string]any{
+				"email": email(pt2Persona), "password": password, "include": "home",
+			})
+			if login.Status != 200 || !strings.Contains(login.Header.Get("Cache-Control"), "no-store") ||
+				!reflect.DeepEqual(decodeJSON(t, login.Body)["account"], account) ||
+				strings.Contains(login.Body, "access_token") || strings.Contains(login.Body, "refresh_token") {
+				t.Fatalf("new sign-in should include the same authorized Home without provider credentials, got %d", login.Status)
+			}
 			session := decodeJSON(t, pt2.do("GET", "/api/auth/session", nil).Body)
 			delete(initial, "account")
 			// The provider's remaining lifetime can change between calls.

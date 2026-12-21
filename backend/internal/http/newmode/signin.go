@@ -16,6 +16,7 @@ type credentials struct {
 	Email             string `json:"email"`
 	Password          string `json:"password"`
 	ExpectedAccountID string `json:"expected_account_id,omitempty"`
+	Include           string `json:"include,omitempty"`
 }
 
 type browserSession struct {
@@ -83,6 +84,12 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	svc.SetSessionCookies(w, r, session, refresh)
+	// Only a new foreground login goes to Home. A workspace unlock must
+	// retain its existing session checks and never load a schedule.
+	if req.ExpectedAccountID == "" && req.Include == "home" {
+		s.writeAccountSession(w, r, session, true)
+		return
+	}
 	ok2(w, map[string]any{"session": toBrowserSession(session), "user": session.User})
 }
 

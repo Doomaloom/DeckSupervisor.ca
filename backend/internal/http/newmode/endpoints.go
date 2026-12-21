@@ -169,7 +169,7 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 	if !good {
 		return
 	}
-	data, err := readAccount(r, c)
+	data, err := readAccount(r, c, r.URL.Query().Get("include") == "home")
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
@@ -186,19 +186,23 @@ func (s *server) bootstrap(w http.ResponseWriter, r *http.Request) {
 	if session == nil {
 		return
 	}
+	s.writeAccountSession(w, r, session, r.URL.Query().Get("include") == "home")
+}
+
+func (s *server) writeAccountSession(w http.ResponseWriter, r *http.Request, session *authsvc.Session, withHome bool) {
+	w.Header().Set("Cache-Control", "no-store")
 	response := map[string]any{"session": toBrowserSession(session), "user": session.User}
 	// A failed account read must not sign out a valid browser session.
 	// Omit the snapshot and let the normal account loader handle that case.
 	if c, err := s.api.Clients().ForSession(session); err == nil {
-		if data, err := readAccount(r, c); err == nil {
+		if data, err := readAccount(r, c, withHome); err == nil {
 			response["account"] = data
 		}
 	}
 	ok(w, http.StatusOK, response)
 }
 
-func readAccount(r *http.Request, c *supabase.Client) (*authz.AccountData, error) {
-	withHome := r.URL.Query().Get("include") == "home"
+func readAccount(r *http.Request, c *supabase.Client, withHome bool) (*authz.AccountData, error) {
 	data, err := authz.ReadAccount(r.Context(), c, c.User.ID, withHome)
 	if err == authz.ErrUpstream && withHome && r.Context().Err() == nil {
 		// An unavailable schedule must not prevent access to the account.
