@@ -91,6 +91,7 @@ func (s *server) register(r *mux.Router) {
 	s.registerPlanner(r)
 	s.registerResults(r)
 	add("/api/staff/link", "GET", s.staffLink)
+	add("/api/account/bootstrap", "GET", s.bootstrap)
 	add("/api/accounts/lookup", "GET", s.lookup)
 	add("/api/admin/appointments/programmers", "POST", s.appointProgrammer)
 	add("/api/admin/appointments/programmers/{id}/end", "POST", s.endProgrammer)
@@ -168,18 +169,43 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 	if !good {
 		return
 	}
-	withHome := r.URL.Query().Get("include") == "home"
-	data, err := authz.ReadAccount(r.Context(), c, c.User.ID, withHome)
-	if err == authz.ErrUpstream && withHome && r.Context().Err() == nil {
-		// An unavailable schedule must not prevent access to the account.
-		// The dashboard can still request the two feeds together on its own.
-		data, err = authz.ReadAccount(r.Context(), c, c.User.ID, false)
-	}
+	data, err := readAccount(r, c)
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
 	ok(w, http.StatusOK, data)
+}
+
+// bootstrap is a foreground account read. The ordinary background session
+// check stays separate and never counts as user activity. Reuse the verified
+// provider session here so both the browser and the server save a round trip.
+func (s *server) bootstrap(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	session := s.api.RefreshBrowserSession(w, r)
+	if session == nil {
+		return
+	}
+	response := map[string]any{"session": toBrowserSession(session), "user": session.User}
+	// A failed account read must not sign out a valid browser session.
+	// Omit the snapshot and let the normal account loader handle that case.
+	if c, err := s.api.Clients().ForSession(session); err == nil {
+		if data, err := readAccount(r, c); err == nil {
+			response["account"] = data
+		}
+	}
+	ok(w, http.StatusOK, response)
+}
+
+func readAccount(r *http.Request, c *supabase.Client) (*authz.AccountData, error) {
+	withHome := r.URL.Query().Get("include") == "home"
+	data, err := authz.ReadAccount(r.Context(), c, c.User.ID, withHome)
+	if err == authz.ErrUpstream && withHome && r.Context().Err() == nil {
+		// An unavailable schedule must not prevent access to the account.
+		// The dashboard can still request the two feeds together on its own.
+		return authz.ReadAccount(r.Context(), c, c.User.ID, false)
+	}
+	return data, err
 }
 
 func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {

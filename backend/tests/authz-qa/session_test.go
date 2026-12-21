@@ -75,6 +75,31 @@ func TestForegroundActivityExtendsIdle(t *testing.T) {
 	expectExpired(t, b, "after the last activity", b.do("GET", "/api/staff/link", nil))
 }
 
+func TestAccountBootstrapIsForegroundActivity(t *testing.T) {
+	for _, st := range stacks {
+		t.Run(st, func(t *testing.T) {
+			clk := newClock()
+			srv := startApp(t, st, serverOpts{clock: clk})
+			const path = "/api/account/bootstrap"
+			if r := newBrowser(t, srv.URL).do("GET", path, nil); r.Status != 401 {
+				t.Fatalf("unauthenticated bootstrap: %d", r.Status)
+			}
+			b := signedIn(t, srv.URL, "plain")
+			clk.Advance(9 * time.Minute)
+			r := b.do("GET", path, nil)
+			if r.Status != 200 || !strings.Contains(r.Body, `"account":`) || strings.Contains(r.Body, `"home":`) {
+				t.Fatalf("deep link bootstrap: %d", r.Status)
+			}
+			clk.Advance(2 * time.Minute)
+			if r := b.do("GET", "/api/auth/session", nil); r.Status != 200 {
+				t.Fatalf("foreground account read did not refresh activity: %d", r.Status)
+			}
+			clk.Advance(8 * time.Minute)
+			expectExpired(t, b, "bootstrap at the idle limit", b.do("GET", path+"?include=home", nil))
+		})
+	}
+}
+
 func TestBackgroundRefreshIsNotActivity(t *testing.T) {
 	for _, st := range stacks {
 		t.Run(st, func(t *testing.T) {

@@ -38,6 +38,7 @@ var Routes = map[string]RouteInfo{
 	"/api/staff/search":                            {Added, true},
 	"/api/staff/{staffId}/regular-lists":           {Added, true},
 	"/api/appointments":                            {Added, true},
+	"/api/account/bootstrap":                       {Added, true},
 	"/api/account":                                 {Replaced, true}, "/api/profile": {Replaced, true},
 	"/api/staff/link": {Added, true}, "/api/accounts/lookup": {Added, true},
 	"/api/admin/appointments/programmers":                       {Added, true},

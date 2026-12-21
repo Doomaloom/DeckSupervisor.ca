@@ -82,26 +82,35 @@ func (h *API) SignUp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *API) Session(w http.ResponseWriter, r *http.Request) {
+	if session := h.RefreshBrowserSession(w, r); session != nil {
+		writeJSON(w, map[string]any{"session": toBrowserSession(session), "user": session.User})
+	}
+}
+
+// RefreshBrowserSession verifies the cookies and stores any rotation for
+// both background checks and foreground account bootstrap. Keep the returned
+// provider session on the server. A nil result has already been answered.
+func (h *API) RefreshBrowserSession(w http.ResponseWriter, r *http.Request) *authsvc.Session {
 	service, err := h.clients.AuthService()
 	if err != nil {
 		http.Error(w, "Server configuration error", http.StatusInternalServerError)
-		return
+		return nil
 	}
 
 	session, refreshToken, err := service.SessionFromRequest(r)
 	if errors.Is(err, authsvc.ErrAuthUnavailable) {
 		// An outage is not a refusal: keep the cookies so the sign-in survives it.
 		http.Error(w, authsvc.ErrAuthUnavailable.Error(), http.StatusServiceUnavailable)
-		return
+		return nil
 	}
 	if err != nil {
 		authsvc.ClearSessionCookies(w, r)
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
+		return nil
 	}
 
 	service.SetSessionCookies(w, r, session, refreshToken)
-	writeJSON(w, map[string]any{"session": toBrowserSession(session), "user": session.User})
+	return session
 }
 
 func (h *API) SignOut(w http.ResponseWriter, r *http.Request) {

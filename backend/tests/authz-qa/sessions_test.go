@@ -484,6 +484,22 @@ end $$;
 				!reflect.DeepEqual(account["home"], expectedHome) {
 				t.Fatalf("initial library must use the same access and masking, got %d", bootstrap.Status)
 			}
+			foreground := pt2.do("GET", "/api/account/bootstrap?include=home", nil)
+			initial := decodeJSON(t, foreground.Body)
+			if foreground.Status != 200 || !reflect.DeepEqual(initial["account"], account) ||
+				strings.Contains(foreground.Body, "access_token") || strings.Contains(foreground.Body, "refresh_token") {
+				t.Fatalf("combined startup should only include browser session and authorized account, got %d", foreground.Status)
+			}
+			session := decodeJSON(t, pt2.do("GET", "/api/auth/session", nil).Body)
+			delete(initial, "account")
+			// The provider's remaining lifetime can change between calls.
+			for _, data := range []map[string]any{initial, session} {
+				delete(data["session"].(map[string]any), "expires_in")
+				delete(data["session"].(map[string]any), "expires_at")
+			}
+			if !reflect.DeepEqual(initial, session) {
+				t.Fatal("startup and background session must expose the same browser identity")
+			}
 			delete(account, "home")
 			if !reflect.DeepEqual(account, ordinary) {
 				t.Fatal("initial account fields do not match standard account response")

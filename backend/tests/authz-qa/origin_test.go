@@ -173,7 +173,7 @@ func TestSessionResponsesAreNoStoreAndSecureBehindProxy(t *testing.T) {
 						t.Fatalf("missing cookie %s", n)
 					}
 				}
-				for _, p := range []string{"/api/auth/session", "/api/account", "/api/staff/link"} {
+				for _, p := range []string{"/api/auth/session", "/api/account", "/api/account/bootstrap", "/api/staff/link"} {
 					if cc := b.do("GET", p, nil).Header.Get("Cache-Control"); cc != "no-store" {
 						t.Fatalf("%s Cache-Control %q", p, cc)
 					}
