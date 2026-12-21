@@ -10,12 +10,14 @@ export type SetupProgress = {
 
 const path = (sessionId: string) => `/api/sessions/${encodeURIComponent(sessionId)}/setup`;
 
+export type SetupSnapshot = {
+    detail: SwimmingSessionDetail;
+    record: SchematicRecordV2 | null;
+    progress: SetupProgress | null;
+};
+
 export function getSessionSetup(sessionId: string, signal: AbortSignal) {
-    return request<{
-        detail: SwimmingSessionDetail;
-        record: SchematicRecordV2 | null;
-        progress: SetupProgress | null;
-    }>(path(sessionId) + "?include=session", { signal });
+    return request<SetupSnapshot>(path(sessionId) + "?include=session", { signal });
 }
 
 export function getSetupProgress(sessionId: string, signal?: AbortSignal) {

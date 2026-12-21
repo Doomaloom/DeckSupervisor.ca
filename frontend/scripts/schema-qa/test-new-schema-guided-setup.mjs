@@ -16,7 +16,7 @@ try {
     // Pause both network phases, independent of the speed of the test machine.
     const create = Promise.withResolvers();
     const setup = Promise.withResolvers();
-    const snapshot = /\/api\/sessions\/[^/]+\/setup\?include=session$/;
+    const snapshot = /\/api\/sessions\/[^/]+\/enrolments\?include=setup$/;
     await page.route('**/api/sessions', async route => {
         await create.promise;
         await route.continue();

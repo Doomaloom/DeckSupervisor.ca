@@ -276,7 +276,7 @@ function SessionGallery({ userId, cards, currentCards }: {
                                 ? "The last import was interrupted. Upload this session’s CSV again to continue."
                                 : "This session’s roster is missing on this device. Upload its CSV or claim a shared roster to continue."}</p>
                             <button type="button" className={primary} onClick={() => requestCsvFile({
-                                sessionId: card.id, expectedRole: privateRole,
+                                sessionId: card.id, expectedRole: privateRole, opensSession: true,
                                 label: [card.pool, card.title, card.hours].filter(Boolean).join(" · "),
                                 onImported: () => { if (token === request.current) open(card); },
                             })}>Upload session CSV</button>

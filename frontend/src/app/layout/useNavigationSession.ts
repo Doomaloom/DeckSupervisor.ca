@@ -47,7 +47,11 @@ type NavigationState = {
 };
 export const NavigationSessionContext = createContext<NavigationState>({ loading: false });
 
-type Visit = { setup?: string; library?: string };
+type Visit = {
+    setup?: string;
+    library?: string;
+    takeImportedSetup?: (sessionId: string, account: AccountCapabilities) => SetupSnapshot | undefined;
+};
 
 export function useNavigationSessionState(enabled: boolean, selectedId?: string, visit?: Visit): NavigationState {
     const { user, capabilities, loading, workflowCapabilities, registerBeforeSignOut } = useAuth();
@@ -77,6 +81,7 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string,
     const current = useSyncExternalStore(enabled && selectedId === undefined ? onCurrentSessionChanged : noSubscription, getCurrentSessionId);
     const selected = selectedId ?? current;
     const setupVisit = visit?.setup;
+    const takeImportedSetup = visit?.takeImportedSetup;
     // Manage Sessions and Staff Notes both require the full library. Give
     // each visit and selection its own read, even on browser Back.
     const libraryVisit = useMemo(() => visit?.library ? { key: visit.library, selectedId } : undefined,
@@ -103,7 +108,12 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string,
         const scope = { capabilities, revision, only: openingId, libraryVisit };
         async function load(): Promise<Loaded> {
             if (openingId && openingVisit) {
-                const snapshot = await getSessionSetup(openingId, controller.signal);
+                // The import has already checked this account and revision
+                // after the last write. Hand it off only to this live visit.
+                await Promise.resolve();
+                if (controller.signal.aborted) throw new Error("Navigation cancelled");
+                const snapshot = takeImportedSetup?.(openingId, scope.capabilities) ??
+                    await getSessionSetup(openingId, controller.signal);
                 const { session, access } = snapshot.detail;
                 if (session.id !== openingId) throw new Error("Session changed");
                 const row = { ...session, ...access, access: access.mode };
@@ -126,7 +136,7 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string,
             unregister?.();
             cancel();
         };
-    }, [ready, capabilities, revision, refresh, openingId, openingVisit, libraryVisit, registerBeforeSignOut]);
+    }, [ready, capabilities, revision, refresh, openingId, openingVisit, libraryVisit, takeImportedSetup, registerBeforeSignOut]);
     const rows = active?.sessions ?? [];
     const now = useSessionAccessTime(rows);
     if (!active || !capabilities) return { loading: true, rememberLabels };

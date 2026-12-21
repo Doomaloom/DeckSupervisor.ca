@@ -201,6 +201,11 @@ async function fixture(req, res) {
   if (u.includes("/enrolments"))
     return json({
       ...(data.commit ? { revisions: { [classes[0].id]: "rev1" } } : {}),
+      ...(searchParams.get("include") === "setup" ? { setup: {
+        detail: { session, access: { mode: session.access }, classes, instructors, pools: [] },
+        record: setupRecord,
+        progress,
+      } } : {}),
       classes: data.classes.map(({ class_id, match_keys }) => ({
         class_id, revision: u.endsWith("/match") ? null : 1,
         enrolment_ids: match_keys.map(() => id(++sequence)),
@@ -312,13 +317,12 @@ try {
   await link("Open print centre").waitFor();
   assert.equal(await page.locator("input[type=password]").count(), 0);
   assert.deepEqual(requests.filter(path => path.startsWith("/api/account")), ["/api/account/bootstrap"], "Share the initial account verification");
-  assert.equal(setupReads, 1, "A completed session should need one setup read");
+  assert.equal(setupReads, 0, "Use the setup snapshot from successful registration");
   assert.deepEqual(http.slice(beforeLoad), [
     "GET /api/sessions/current/" + session.id,
-    "POST /api/sessions/" + session.id + "/enrolments",
+    "POST /api/sessions/" + session.id + "/enrolments?include=setup",
     "POST /api/workspace-keys",
-    "GET /api/sessions/" + session.id + "/setup?include=session",
-  ], "After inspection, load with one fresh check, one registration, the local key and overview");
+  ], "After inspection, load with one fresh check, registration with overview and the local key");
   if (latency) console.log("Load existing CSV to overview (ms)", Math.round(performance.now() - loadStart));
   await link("Home").click();
   setupRecord = null;
@@ -331,12 +335,12 @@ try {
   await lakeside.click();
   await page.getByRole("heading", { name: "Build the schematic" }).waitFor();
   assert.deepEqual(requests.slice(beforeResume), ["/api/sessions/" + session.id + "/setup"]);
-  assert.equal(setupReads, 2, "Opening incomplete setup should reuse the initial load");
+  assert.equal(setupReads, 1, "Opening incomplete setup should reuse the initial load");
   if (latency) console.log("Open unfinished session to setup (ms)", Math.round(performance.now() - resumeStart));
   setupRecord = layout;
   await link("Exit setup").click();
   await page.getByText("Setup complete", { exact: true }).waitFor();
-  assert.equal(setupReads, 3, "Manual exit should reflect the latest saved layout");
+  assert.equal(setupReads, 2, "Manual exit should reflect the latest saved layout");
   const beforePrint = requests.length;
   await link("Open print centre").click();
   const counter = page.getByText(/^Page \d+ of \d+$/);

@@ -1,3 +1,4 @@
+import type { SetupSnapshot } from "../../../lib/api/sessions/setup";
 import type { prepareSessionImport } from "../../../shared/csv/sessionImport";
 import { isTransportFailure } from "../../../lib/http/request";
 import { beginRosterImport, type V2StoredRosterPayload } from '../../../shared/rosters/privateRoster';
@@ -78,6 +79,7 @@ function normalizeTimeHHMM(value: string | undefined): string | undefined {
 export async function commitCsvImport(
     prepared: Awaited<ReturnType<typeof prepareSessionImport>>,
     workspace: PrivateWorkspaceContextValue,
+    includeSetup = false,
 ) {
     prepared.check();
     const { sessionId, rosters, shared } = prepared;
@@ -88,7 +90,7 @@ export async function commitCsvImport(
         prepared.check();
         if (shared) step = "registering swimmers and saving print updates";
         const saved = await registerRostersInWorkspace({
-            sessionId, sessionRevision, rosters, serverClasses, repairLessons, instructorOnly: !shared,
+            sessionId, sessionRevision, rosters, serverClasses, repairLessons, instructorOnly: !shared, includeSetup,
             // The file picker may have been rendered before unlock. putRoster
             // checks the live workspace and our operation token guards relocks.
             workspace: { putRoster: workspace.putRoster, prepareRosterKeys: workspace.prepareRosterKeys, isLocked: false },
@@ -119,12 +121,14 @@ export async function registerRostersInWorkspace(params: {
     sessionRevision: number;
     repairLessons?: boolean;
     instructorOnly?: boolean;
+    includeSetup?: boolean;
     onStep?: (step: string) => void;
     shouldContinue?: () => boolean;
 }): Promise<{
     students: V2RosterStudent[];
     reviewItems: EnrolmentReviewBannerItem[];
     handle: RecordHandle | null;
+    setup?: SetupSnapshot;
 }> {
     const {
         sessionId,
@@ -189,7 +193,7 @@ export async function registerRostersInWorkspace(params: {
     }
     assertCurrent();
     const resolved = await enrolmentsApi.resolveBatch(sessionId,
-        inputs.map(({ cls, keys }) => ({ class_id: cls.id, match_keys: keys })), instructorOnly, params.sessionRevision, commit);
+        inputs.map(({ cls, keys }) => ({ class_id: cls.id, match_keys: keys })), instructorOnly, params.sessionRevision, commit, params.includeSetup);
     assertCurrent();
     const byClass = new Map(resolved.classes.map(row => [row.class_id, row]));
     if (byClass.size !== inputs.length || resolved.classes.length !== inputs.length) throw new Error("Incomplete registration response.");
@@ -274,7 +278,10 @@ export async function registerRostersInWorkspace(params: {
         } satisfies V2StoredRosterPayload);
     }
 
-    return { students, reviewItems, handle };
+    const setup = params.includeSetup && !instructorOnly && handle ? resolved.setup : undefined;
+    return { students, reviewItems, handle, setup: setup?.detail?.session?.id === sessionId &&
+        setup.detail.session.revision === params.sessionRevision && setup.detail.access?.mode === "responsible" &&
+        !setup.detail.session.archived_at && setup.progress ? setup : undefined };
 }
 
 export function applyV2LevelEditsToStudents(

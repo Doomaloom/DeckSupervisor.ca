@@ -94,7 +94,7 @@ function Layout({ children }: LayoutProps) {
         return !summary?.pendingEditsRetained || window.confirm('Signing out clears locally stored names. Pending edits remain encrypted for up to 24 hours and must be reviewed before saving. Continue?');
     };
     const scopeOf = useSessionLoaderScope(user?.id);
-    const { requestCsvFile, startingSetup } = useCsvImportFlow();
+    const { requestCsvFile, startingSetup, takeImportedSetup } = useCsvImportFlow();
     const { loading: currentSessionLoading, session: currentSession, sessionId: selectedSessionId } =
         useCurrentSession({ enabled: !capabilities && !privateUnavailable });
     const { currentTeam, loading: teamLoading } = useCurrentTeam(!capabilities && accountType != null);
@@ -339,6 +339,7 @@ function Layout({ children }: LayoutProps) {
     const createOnly = creatingSession && workflowCapabilities.supervisor;
     const navigation = useNavigationSessionState(modern && isSessionPage(path) && !blocked && !createOnly, undefined, {
         setup: opening ? boardVisit : undefined,
+        takeImportedSetup,
         library: path === "/manage-sessions" || path === "/staff-notes" ? location.key : undefined,
     });
     if (blocked && privateWorkspace.state !== "preparing") {

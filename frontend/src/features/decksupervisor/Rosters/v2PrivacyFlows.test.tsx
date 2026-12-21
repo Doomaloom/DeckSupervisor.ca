@@ -715,7 +715,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(memKeys.calls.create).toBe(1);
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).toHaveBeenCalledWith(SESSION_ID, expect.any(Array), false, 1,
-            expect.objectContaining({ repair_lessons: true, booked_indices: [[0]] }));
+            expect.objectContaining({ repair_lessons: true, booked_indices: [[0]] }), false);
         expect(result.current.workspace.localTeamRoster?.classes).toHaveLength(1);
         // A warm key must never let a later denied import write anything.
         memKeys.denyAccount(ACCOUNT_A);

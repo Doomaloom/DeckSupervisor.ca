@@ -1,7 +1,10 @@
 import { clearParticipantStorage } from "../../lib/storage/participantStorage";
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ReactReduxContext } from "react-redux";
 import { useNavigate } from "react-router-dom";
+import type { SetupSnapshot } from "../../lib/api/sessions/setup";
+import type { AccountCapabilities } from "../../lib/serverApi";
+import { usePageHandoff } from "../hooks/usePageHandoff";
 import { useAuth } from "../providers/AuthContext";
 import { useDay } from "../providers/DayContext";
 import { usePrivateWorkspace } from "../providers/PrivateWorkspaceContext";
@@ -77,10 +80,12 @@ export type CsvImportTarget = {
     sessionId: string;
     label?: string;
     expectedRole?: "Instructor" | "Supervisor";
+    opensSession?: boolean;
     onImported?: () => void;
 };
 
 type CsvImportFlowContextValue = {
+    takeImportedSetup?: (sessionId: string, account: AccountCapabilities) => SetupSnapshot | undefined;
     startingSetup?: StartingDraft;
     requestCsvFile: (target?: CsvImportTarget) => void;
 };
@@ -187,6 +192,11 @@ export function CsvImportFlowProvider(
     const inputRef = useRef<HTMLInputElement | null>(null);
     const [state, setState] = useState<ModalState>(emptyState);
     const handoff = useRef<StartingDraft | null>(null);
+    const imported = usePageHandoff<{ account: AccountCapabilities; setup: SetupSnapshot }>();
+    const takeImportedSetup = useCallback((sessionId: string, account: AccountCapabilities) => {
+        const pending = imported.take();
+        if (pending?.account === account && pending.setup.detail.session.id === sessionId) return pending.setup;
+    }, [imported]);
     const targetRef = useRef<CsvImportTarget | null>(null);
     const opSeqRef = useRef(0);
     const analyzeAbortRef = useRef<AbortController | null>(null);
@@ -196,6 +206,7 @@ export function CsvImportFlowProvider(
 
     const resetOnIdentityChange = () => {
         handoff.current = null;
+        imported.clear();
         opSeqRef.current += 1;
         analyzeAbortRef.current?.abort();
         analyzeAbortRef.current = null;
@@ -240,6 +251,7 @@ export function CsvImportFlowProvider(
     };
 
     const requestCsvFile = (target?: CsvImportTarget) => {
+        imported.clear();
         // Buttons may hand over their click event; only a real target counts.
         targetRef.current = typeof target?.sessionId === "string" && target.sessionId
             ? target
@@ -610,8 +622,10 @@ export function CsvImportFlowProvider(
                     canSupervise: canCreate,
                     canTeach: workflowCapabilities?.instructor,
                 });
-                await commitCsvImport(prepared, privateWorkspace);
+                const visit = prepared.shared && (!target || !!target.opensSession);
+                const saved = await commitCsvImport(prepared, privateWorkspace, visit);
                 prepared.check();
+                if (visit && saved?.setup) imported.offer({ account: capabilities, setup: saved.setup });
                 setCurrentSessionId(session.id);
                 setSelectedDay(candidate.dayOfWeek);
                 closeModal();
@@ -735,7 +749,7 @@ export function CsvImportFlowProvider(
     };
 
     return (
-        <CsvImportFlowContext.Provider value={{ requestCsvFile, startingSetup: state.startingSetup }}>
+        <CsvImportFlowContext.Provider value={{ requestCsvFile, takeImportedSetup, startingSetup: state.startingSetup }}>
             <StartingDraftContext.Provider value={handoff}>{children}</StartingDraftContext.Provider>
             <input
                 ref={inputRef}

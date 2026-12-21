@@ -1,4 +1,5 @@
 import type { SwimmingCentre, SwimmingSession, SwimmingSessionAccessSources } from "../sessions/sessions";
+import type { SetupSnapshot } from "../sessions/setup";
 import { request } from "../../http/request";
 import { notifyNotesDataWritten } from "../../notesDataEvents";
 
@@ -90,9 +91,9 @@ export type RosterImportCommit = {
 };
 
 export const enrolmentsApi = {
-    resolveBatch: (sessionId: string, classes: SessionKeys[], matchOnly: boolean, sessionRevision: number, commit?: RosterImportCommit) =>
-        request<{ classes: SessionEnrolments[]; revisions?: Record<string, string> }>(
-            `/api/sessions/${encodeURIComponent(sessionId)}/enrolments${matchOnly ? "/match" : ""}`,
+    resolveBatch: (sessionId: string, classes: SessionKeys[], matchOnly: boolean, sessionRevision: number, commit?: RosterImportCommit, includeSetup = false) =>
+        request<{ classes: SessionEnrolments[]; revisions?: Record<string, string>; setup?: SetupSnapshot }>(
+            `/api/sessions/${encodeURIComponent(sessionId)}/enrolments${matchOnly ? "/match" : includeSetup ? "?include=setup" : ""}`,
             { method: "POST", body: matchOnly ? { classes } : { classes, expected_revision: sessionRevision, commit } },
         ),
     /** Resolve existing identities without registering anyone or replacing a results roster. */
