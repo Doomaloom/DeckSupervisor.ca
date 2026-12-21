@@ -150,11 +150,13 @@ async function fixture(req, res) {
   if (u === "/api/account") return json({ profile, capabilities, invites: [], memberships: [] });
   if (u === "/api/sessions/mine")
     return json({ sessions: rows, centres: rows.map((r) => ({ id: r.centre_id, name: r.centre_name })) });
-  if (u === "/api/instructor/sessions") return json({ sessions });
+  if (u === "/api/instructor/sessions")
+    return json(searchParams.get("classesFor") === teaching.id ? { sessions, classes: assigned } : { sessions });
   if (u.startsWith("/api/instructor/sessions/") && u.endsWith("/classes"))
     return json({
       classes: assigned,
     });
+  if (u.endsWith("/plans/read")) return json({ plans: [], rosters: [] });
   if (u.includes("/plans/")) return json({ plan: null });
   if (u === "/api/sessions/import-options")
     return json({
@@ -432,7 +434,7 @@ try {
     ["/api/sessions/" + teaching.id + "/enrolments/match"],
   );
   assert.deepEqual(
-    calls.filter((p) => /\/(setup|csv-lessons|result-rosters?|roster-hashes|classes|instructors)$/.test(p)),
+    calls.filter((p) => /\/(setup|csv-lessons|csv-schedule|result-rosters?|roster-hashes|classes|instructors)$/.test(p)),
     [],
   );
   assert.deepEqual(errors, []);
