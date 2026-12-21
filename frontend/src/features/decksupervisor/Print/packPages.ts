@@ -1,15 +1,31 @@
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { getDocument, GlobalWorkerOptions, PDFWorker, type PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { printPreparedAttendanceDocument } from "../../../workflows/swimming/print/attendance/printAttendanceHtml";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
-export async function openPdf(blob: Blob, signal: AbortSignal) {
-    const data = await blob.arrayBuffer();
+// One worker serves the PDFs belonging to this preview or print job only.
+// PDF.js leaves externally supplied workers alive when a document is closed.
+export async function createPdfReader(signal: AbortSignal) {
     signal.throwIfAborted();
-    const task = getDocument({ data });
-    signal.addEventListener("abort", () => { void task.destroy(); }, { once: true });
-    return task.promise;
+    const worker = new PDFWorker();
+    const tasks: ReturnType<typeof getDocument>[] = [];
+    signal.addEventListener("abort", () => {
+        void Promise.allSettled(tasks.map(task => task.destroy())).then(() => worker.destroy());
+    }, { once: true });
+    await worker.promise;
+    signal.throwIfAborted();
+    return {
+        async openPdf(blob: Blob) {
+            signal.throwIfAborted();
+            const data = await blob.arrayBuffer();
+            signal.throwIfAborted();
+            const task = getDocument({ data, worker });
+            tasks.push(task);
+            return task.promise;
+        },
+        raster,
+    };
 }
 
 // Render one page at a time so long packs don't keep multiple print-resolution canvases alive.
@@ -42,8 +58,9 @@ export async function printPack(blobs: Blob[], attendance: Document, popup: Wind
     attendance.head.append(style);
     const first = attendance.body.firstChild;
     try {
+        const reader = await createPdfReader(controller.signal);
         for (const blob of blobs) {
-            const pdf = await openPdf(blob, controller.signal);
+            const pdf = await reader.openPdf(blob);
             for (let number = 1; number <= pdf.numPages; number++) {
                 if (!current() || popup.closed) return popup.close();
                 const { src, landscape } = await raster(pdf, number, 2160);

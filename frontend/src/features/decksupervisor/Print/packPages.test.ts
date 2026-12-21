@@ -1,10 +1,17 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { printPack } from "./packPages";
+import { createPdfReader, printPack } from "./packPages";
 
+const { cleanup, terminate, open } = vi.hoisted(() => ({
+    cleanup: vi.fn(), terminate: vi.fn(), open: vi.fn(),
+}));
 vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({
     GlobalWorkerOptions: {},
-    getDocument: () => ({
-        destroy: vi.fn(),
+    PDFWorker: class {
+        promise = Promise.resolve();
+        destroy = terminate;
+    },
+    getDocument: (options: unknown) => open(options) ?? ({
+        destroy: cleanup,
         promise: Promise.resolve({
             numPages: 2,
             getPage: async (number: number) => ({
@@ -22,6 +29,27 @@ vi.mock("../../../workflows/swimming/print/attendance/printAttendanceHtml", () =
 }));
 
 afterEach(() => vi.restoreAllMocks());
+
+it("shares a worker only within one job and closes its documents before termination", async () => {
+    const a = new AbortController();
+    const b = new AbortController();
+    const first = await createPdfReader(a.signal);
+    const second = await createPdfReader(b.signal);
+    const doc = new Blob(["sample"]);
+    await Promise.all([first.openPdf(doc), first.openPdf(doc), second.openPdf(doc)]);
+    const workers = open.mock.calls.map(([options]) => options.worker);
+    expect(workers[1]).toBe(workers[0]);
+    expect(workers[2]).not.toBe(workers[0]);
+    a.abort();
+    await expect(first.openPdf(doc)).rejects.toThrow();
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(cleanup.mock.invocationCallOrder[1]).toBeLessThan(terminate.mock.invocationCallOrder[0]);
+    await second.openPdf(doc);
+    b.abort();
+    await vi.waitFor(() => expect(terminate).toHaveBeenCalledTimes(2));
+    expect(cleanup).toHaveBeenCalledTimes(4);
+});
 
 it("bounds both PDF orientations to a single letter sheet and preserves attendance backs", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AA==");

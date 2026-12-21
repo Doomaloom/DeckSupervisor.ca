@@ -8,8 +8,13 @@ export type PrintModel = ReturnType<typeof usePrintLogic>;
 type Section = { image: (index: number, thumbnail: boolean) => Promise<{ src: string }>; count: number }
     | { html: Document; count: number };
 
-async function preparePdf(doc: Blob, signal: AbortSignal, { openPdf, raster }: typeof import("./packPages")): Promise<Section> {
-    const pdf = await openPdf(doc, signal);
+async function loadPdfReader(signal: AbortSignal) {
+    const { createPdfReader } = await import("./packPages");
+    return createPdfReader(signal);
+}
+
+async function preparePdf(doc: Blob, { openPdf, raster }: Awaited<ReturnType<typeof loadPdfReader>>): Promise<Section> {
+    const pdf = await openPdf(doc);
     // Both library cards use the same first page. Keep only its small
     // thumbnail, for as long as this particular preview is current.
     let thumbnail: ReturnType<typeof raster> | undefined;
@@ -39,12 +44,16 @@ export function usePreview(model: PrintModel) {
         const timer = window.setTimeout(async () => {
             started.current = previewScope;
             try {
-                const docs = await loader.current();
+                // Day 1 always contains both PDFs. Overlap PDF.js startup with
+                // generating them, while HTML-only sheets never load PDF.js.
+                const [docs, packReader] = await Promise.all([
+                    loader.current(), previewMode === "day1" ? loadPdfReader(signal) : undefined,
+                ]);
                 signal.throwIfAborted();
-                const renderer = docs.some(doc => doc instanceof Blob) ? await import("./packPages") : null;
+                const renderer = packReader ?? (docs.some(doc => doc instanceof Blob) ? await loadPdfReader(signal) : null);
                 signal.throwIfAborted();
                 const pages = await Promise.all(docs.map(doc => doc instanceof Blob
-                    ? preparePdf(doc, signal, renderer!)
+                    ? preparePdf(doc, renderer!)
                     : { html: doc, count: doc.body.children.length }));
                 if (!signal.aborted) setResult({ scope: previewScope, key: previewKey, pages });
             } catch (cause) {

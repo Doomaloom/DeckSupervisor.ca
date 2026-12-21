@@ -27,10 +27,13 @@ vi.mock('../../../lib/browser/browserPrint',()=>({openPrintWindow:m.open,openPdf
 vi.mock('../../../shared/pdf',()=>({mergePdfs:vi.fn().mockResolvedValue(new Blob(['merged']))}));
 vi.mock('../../../workflows/swimming/print/attendance/openAttendancePrintWindow',()=>({openAttendancePrintWindow:m.open}));
 vi.mock('../../../workflows/swimming/print/attendance/printAttendanceHtml',()=>({printAttendanceHtml:m.attendance}));
-const pages = vi.hoisted(() => ({
-    openPdf: vi.fn().mockResolvedValue({ numPages: 1 }),
-    raster: vi.fn().mockResolvedValue({ src: 'data:image/png;base64,AA==' }),
-}));
+const pages = vi.hoisted(() => {
+    const reader = {
+        openPdf: vi.fn().mockResolvedValue({ numPages: 1 }),
+        raster: vi.fn().mockResolvedValue({ src: 'data:image/png;base64,AA==' }),
+    };
+    return { ...reader, createPdfReader: vi.fn(async (_signal: AbortSignal) => reader) };
+});
 vi.mock('./packPages', () => pages);
 it('prints only assigned class sheets without contacts', async()=>{
  const {result}=renderHook(()=>usePrintLogic());
@@ -242,6 +245,7 @@ it('shares pending and complete Day 1 previews, then drops them on edits and wor
     let finish!: (pdf: Blob) => void;
     m.pdf.mockClear().mockImplementationOnce(() => new Promise<Blob>(resolve => { finish = resolve; }));
     m.master.mockClear();
+    pages.createPdfReader.mockClear();
     pages.openPdf.mockClear();
     pages.raster.mockClear();
     try {
@@ -250,13 +254,17 @@ it('shares pending and complete Day 1 previews, then drops them on edits and wor
             return { model, preview: usePreview(model) };
         });
         await waitFor(() => expect(m.master).toHaveBeenCalledOnce());
+        await waitFor(() => expect(pages.createPdfReader).toHaveBeenCalledOnce());
+        expect(pages.openPdf).not.toHaveBeenCalled();
         const initialJob = result.current.model.jobScope;
         act(() => result.current.model.setActiveModal('day1'));
         expect(result.current.model.jobScope).not.toBe(initialJob);
         await act(async () => finish(new Blob(['schematic'])));
         await waitFor(() => expect(result.current.preview.pages, result.current.preview.error).toHaveLength(3));
         const [first] = result.current.preview.pages;
-        const signal = pages.openPdf.mock.calls[0][1] as AbortSignal;
+        expect(pages.createPdfReader).toHaveBeenCalledOnce();
+        expect(pages.openPdf).toHaveBeenCalledTimes(2);
+        const signal = pages.createPdfReader.mock.calls[0][0];
         act(() => result.current.model.setActiveModal(null));
         expect(result.current.preview.pages[0]).toBe(first);
         const cards = render(<><Paper thumbnail section={first} /><Paper thumbnail section={first} /></>);
@@ -276,7 +284,7 @@ it('shares pending and complete Day 1 previews, then drops them on edits and wor
         workspace.isLocked = true;
         rerender();
         expect(result.current.preview.total).toBe(0);
-        expect(pages.openPdf.mock.calls.every(([, signal]) => signal.aborted)).toBe(true);
+        expect(pages.createPdfReader.mock.calls.every(([signal]) => signal.aborted)).toBe(true);
     } finally {
         workspace.isLocked = false;
         m.manager = false;
