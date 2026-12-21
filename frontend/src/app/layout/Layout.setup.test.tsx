@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import SwimmingDashboard from "../../features/decksupervisor/Dashboard/SwimmingDashboard";
@@ -141,6 +141,19 @@ it("keeps a draft through a session refresh and closes it on loss of access", as
     expect(calls.map(call => call.path)).toEqual([setup, mine, mine]);
 });
 
+it("skips a superseded setup before sending any request for it", async () => {
+    const { calls } = installFetch({
+        "/api/sessions/new/setup": {
+            ...snapshot, detail: { ...snapshot.detail, session: { ...session, id: "new" }, access: { mode: "linked" } },
+        },
+    });
+    open("/setup");
+    act(() => setCurrentSessionId("new"));
+    await screen.findByText("Choose a session on Home");
+    expect(calls.map(call => call.path)).toEqual(["/api/sessions/new/setup?include=session"]);
+    expect(workspace.listRosterHandles).not.toHaveBeenCalled();
+});
+
 it("ignores a previous setup after switching the selected session", async () => {
     let finish!: (value: unknown) => void;
     const { calls, impl } = installFetch({
@@ -150,6 +163,7 @@ it("ignores a previous setup after switching the selected session", async () => 
         },
     });
     open("/setup");
+    await waitFor(() => expect(calls.map(call => call.path)).toEqual([setup]));
     act(() => setCurrentSessionId("new"));
     await screen.findByText("Choose a session on Home");
     expect(impl.mock.calls[0][1]?.signal?.aborted).toBe(true);
@@ -187,6 +201,7 @@ it.each(["/setup", "/schematic"])("aborts %s on lock and waits for this account'
         .mockResolvedValue(snapshot);
     const { calls, impl } = installFetch({ [setup]: data });
     const view = open(path);
+    await waitFor(() => expect(calls.map(call => call.path)).toEqual([setup]));
     const signal = impl.mock.calls[0][1]?.signal;
     workspace.isLocked = true;
     workspace.state = "locked";
