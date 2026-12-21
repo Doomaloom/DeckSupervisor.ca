@@ -114,7 +114,7 @@ export function useRostersLogic() {
     const user = auth?.user ?? null;
     const useNewSchema = auth?.capabilities !== undefined;
     const workspace = usePrivateWorkspace();
-    const { access, sessionId, session, detail } = useCurrentSession();
+    const { access, sessionId, session, detail } = useCurrentSession({ include: "rosters" });
     const navigation = useContext(NavigationSessionContext);
     // The verified session route uses its private classes even for staff who
     // also manage teams. Outside that route, keep the team planning workflow.
@@ -195,7 +195,13 @@ export function useRostersLogic() {
             students,
             sessionId ?? undefined,
             undefined,
-            useNewSchema ? { instructors: v2Instructors } : undefined,
+            useNewSchema ? {
+                instructors: v2Instructors,
+                // null waits for session verification, undefined is a bare
+                // detail from a server without the additional projection.
+                groups: workspace.isLocked || detail === null || (detail && detail.session.id !== sessionId)
+                    ? null : detail?.groups,
+            } : undefined,
         );
     const customRosterGroups = useMemo(() => {
         const rosterByCode = new Map(

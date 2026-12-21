@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../../../app/providers/AuthContext";
 import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { applyPersistedLevelEdits, hashStudentNames } from "../../../../lib/api/rosters/rosterEdits";
-import { rosterEditsV2Api, sessionsApi, type SwimmingSessionAccess, type SwimmingSessionDetail } from "../../../../lib/serverApi";
+import { rosterEditsV2Api, sessionsApi, type RosterEditsV2, type SwimmingSessionAccess, type SwimmingSessionDetail } from "../../../../lib/serverApi";
 import { loadRosterEdits } from "../../../../state/api/rosters/rosterEdits";
 import { isSupersededRead } from "../../../../state/api/sessions/sessionsLoader";
 import { loadSchematic as readSchematic } from "../../../../state/api/planning/schematicsLoader";
@@ -101,6 +101,14 @@ export function useRosterData(
         RemoteSchematicData | null
     >(null);
     const appliedEditsKey = useRef("");
+    const usedEdits = useRef(new WeakSet<RosterEditsV2>());
+    const openedWithStudents = useRef(false);
+    // Wait for the verified detail and the class IDs used by enrolment edits.
+    // Standalone readers and bare details retain the dedicated list request.
+    const locked = useNewSchema && workspace.isLocked;
+    const waitingForDetail = useNewSchema && selectedDetail !== undefined &&
+        (!selectedDetail || selectedDetail.session.id !== sessionId || metadataSessionId !== sessionId);
+    const openingEdits = useNewSchema ? selectedDetail?.edits : undefined;
 
     // Legacy localStorage loading (only when capabilities === undefined)
     useEffect(() => {
@@ -126,6 +134,7 @@ export function useRosterData(
         if (!useNewSchema) {
             return;
         }
+        openedWithStudents.current = false;
         if (workspace.isLocked || !sessionId) {
             setStudents([]);
             setReviewItems([]);
@@ -137,6 +146,9 @@ export function useRosterData(
         void loadRostersFromWorkspace({ sessionId, workspace })
             .then((payload) => {
                 if (!active) return;
+                // An initially empty workspace can receive a newer CSV or
+                // handoff later. Its levels must not come from the old page.
+                openedWithStudents.current = !!payload?.students.length;
                 setStudents(payload?.students ?? []);
                 setReviewItems(payload?.reviewItems ?? []);
             })
@@ -296,7 +308,9 @@ export function useRosterData(
 
     // Apply persisted level edits (enrolment-ID in v2 mode, SHA-256 name hash in legacy mode)
     useEffect(() => {
-        if (!sessionId || isGuest || rosterKey === "") {
+        if (!sessionId || isGuest || rosterKey === "" || waitingForDetail || locked) {
+            if (locked && openingEdits) usedEdits.current.add(openingEdits);
+            if (useNewSchema) appliedEditsKey.current = "";
             return;
         }
         let active = true;
@@ -321,8 +335,10 @@ export function useRosterData(
         if (useNewSchema) {
             const applyV2Edits = async () => {
                 try {
-                    const loaded = await rosterEditsV2Api.list(sessionId);
+                    const loaded = openingEdits && openedWithStudents.current && !usedEdits.current.has(openingEdits)
+                        ? openingEdits : await rosterEditsV2Api.list(sessionId);
                     if (!active) return;
+                    if (openingEdits) usedEdits.current.add(openingEdits);
                     const classEdits = loaded.classes ?? [];
                     const enrolmentEdits = loaded.enrolments ?? [];
                     const editsKey = JSON.stringify({
@@ -423,9 +439,12 @@ export function useRosterData(
         return () => {
             active = false;
         };
-    }, [generation, isGuest, rosterKey, scopeOf, selectedDay, sessionId, useNewSchema]);
+    }, [generation, isGuest, locked, openingEdits, rosterKey, scopeOf, selectedDay, sessionId, useNewSchema, waitingForDetail]);
 
-    const rosters = useMemo(() => buildRosterGroups(students), [students]);
+    // The local read may complete first. Keep names and review details hidden
+    // until the parent has verified access to this specific session.
+    const verified = !waitingForDetail && !locked;
+    const rosters = useMemo(() => verified ? buildRosterGroups(students) : [], [students, verified]);
     const instructorOptions = useMemo(() => {
         if (useNewSchema) {
             return Array.from(
@@ -445,11 +464,11 @@ export function useRosterData(
     }, [remoteSchematic, selectedDay, useNewSchema, v2Instructors]);
 
     return {
-        students,
+        students: verified ? students : [],
         setStudents,
         rosters,
         instructorOptions,
-        reviewItems,
+        reviewItems: verified ? reviewItems : [],
         setReviewItems,
         serverClasses: metadataSessionId === sessionId ? serverClasses : [],
         metadataSessionId,

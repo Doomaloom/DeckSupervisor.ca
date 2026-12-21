@@ -98,6 +98,7 @@ export function useCustomRosters(
     onInstructorPdfDirty?: (instructors: string[]) => void,
     v2Meta?: {
         instructors?: Array<{ id: string; display_name: string }>;
+        groups?: CustomRosterGroupV2[] | null;
     },
 ) {
     const auth = useOptionalAuth();
@@ -131,6 +132,8 @@ export function useCustomRosters(
     // A v2 group contains only IDs. Its local display names and course
     // codes can arrive after the response, without invalidating the read.
     const loadedGroups = useRef<CustomRosterGroupV2[] | null>(null);
+    const openingGroups = v2Meta?.groups;
+    const usedGroups = useRef(new WeakSet<CustomRosterGroupV2[]>());
     const referenceKey = useMemo(() => useNewSchema ? JSON.stringify([
         (students as V2RosterStudent[]).map(s => [s.id, s.class_id, s.code, s.enrolment_id]),
         v2Meta?.instructors?.map(i => [i.id, i.display_name]),
@@ -142,7 +145,7 @@ export function useCustomRosters(
         ? `${gate?.generation ?? 0}:${userId}`
         : `${userId}`;
     const scopeKey = useNewSchema
-        ? JSON.stringify([identityKey, gateSnapshot, sessionId, selectedDay])
+        ? JSON.stringify([identityKey, gateSnapshot, sessionId, selectedDay, openingGroups === null])
         : identityKey;
     const activeScopeRef = useRef<string | null>(scopeKey);
     useLayoutEffect(() => {
@@ -198,7 +201,7 @@ export function useCustomRosters(
         const startedSaveEpoch = saveEpochRef.current;
 
         if (useNewSchema) {
-            if (isGuestMode || !sessionId) {
+            if (isGuestMode || !sessionId || openingGroups === null) {
                 // New-schema guests never persist custom rosters to localStorage.
                 return;
             }
@@ -207,11 +210,16 @@ export function useCustomRosters(
                 identityEpoch === currentCustomRosterIdentityEpoch();
             const loadV2 = async () => {
                 try {
-                    const response = await customRostersV2Api.list(sessionId);
+                    // Consume each session response once. A day change or a
+                    // conflict must not restore the original group revisions.
+                    const groups = openingGroups && !usedGroups.current.has(openingGroups)
+                        ? await Promise.resolve(openingGroups)
+                        : (await customRostersV2Api.list(sessionId)).groups;
                     if (!current()) {
                         return;
                     }
-                    loadedGroups.current = response.groups ?? [];
+                    if (openingGroups) usedGroups.current.add(openingGroups);
+                    loadedGroups.current = groups ?? [];
                     const mapped = mapVisibleGroups(loadedGroups.current);
                     setCustomRosters(mapped);
                     customRostersRef.current = mapped;
@@ -286,6 +294,7 @@ export function useCustomRosters(
         gate?.session.kind === "selected" ? gate.session.id : "",
         hasStore,
         mapVisibleGroups,
+        openingGroups,
         selectedDay,
         sessionId,
         studentsKey,
