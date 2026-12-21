@@ -1,6 +1,6 @@
 import {getParticipantItem,setParticipantItem} from '../../../lib/storage/participantStorage';
 import curriculum from '../../../workflows/swimming/curriculum/results/curriculum.json';
-import {CRITERION_TICK_THRESHOLD,reportCardMarks} from '../../../workflows/swimming/report-cards/reportCards';
+import {CRITERION_TICK_THRESHOLD,reportCardMarks,skillCriteria} from '../../../workflows/swimming/report-cards/reportCards';
 import type {ResultOperation,ResultPayload,ResultRecord} from '../../../lib/api/results/results';
 import previous from '../../../workflows/swimming/curriculum/results/curriculum-previous.json';
 import {PREVIOUS_CURRICULUM_VERSION,TIMED_SKILLS,curriculumMigration,isTranslated,skillNameFor,toCurrentRecords,type CurrentRecord} from '../../../workflows/swimming/curriculum/results/translate';
@@ -28,7 +28,6 @@ const criterionList=Object.entries(criteriaText);
 const EXCLUDED_CRITERIA=[/^participation in a water activity/,/minimum distance/,/^distance (completed|requirement)/,/minimum time met/,/^time (requirement met|met or bettered)/,/^repetitions completed/,/^completion of skills in a continuous sequence/,/^continuous propulsion$/,/^\d+ m\b/,/^\d+ metres? distance/,/^\d+ seconds? time/,/must sees/,/as fast as possible/];
 export const normalizeCriterion=(text:string)=>text.toLowerCase().trim().replace(/[;,:.]/g,' ').replace(/\s+/g,' ').trim();
 const skillOf=(criterionId:string)=>criterionId.split(':').slice(0,2).join(':'),levelOf=(id:string)=>id.split(':')[0];
-const skillCriteria=(skillId:string)=>criterionList.map(([id])=>id).filter(id=>skillOf(id)===skillId);
 
 const groupCache=new Map<string,EquivalentGroup[]>();
 /** Groups of same-worded criteria spread over at least two skills of the level, in curriculum order. */

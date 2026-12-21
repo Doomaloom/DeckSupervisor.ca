@@ -1,5 +1,5 @@
 import curriculum from '../../../workflows/swimming/curriculum/results/curriculum.json';
-import {levelSkills,reportCardMarks} from '../../../workflows/swimming/report-cards/reportCards';
+import {levelSkills,reportCardMarks,skillCriteria as skillCriterionIds} from '../../../workflows/swimming/report-cards/reportCards';
 import type {ResultOperation,ResultRecord} from '../../../lib/api/results/results';
 import {TIMED_SKILLS,attemptSucceeds,distanceCriterion,planCriteriaChanges,timeMetCriterion,type FixContext} from './oddities';
 import type {ResultPayload} from '../../../lib/api/results/results';
@@ -11,7 +11,6 @@ import type {ResultPayload} from '../../../lib/api/results/results';
 export const WEB_MARKING_ENABLED=true;
 
 const criteriaText=curriculum.criteria as Record<string,string>,skillNames=curriculum.skills as Record<string,string>;
-const skillCriterionIds=(skillId:string)=>Object.keys(criteriaText).filter(id=>id.startsWith(`${skillId}:`));
 const skillOf=(criterionId:string)=>criterionId.split(':').slice(0,2).join(':');
 
 /** The level's skills in card order, each with its criterion ids in card order. */

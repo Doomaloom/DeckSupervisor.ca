@@ -22,9 +22,22 @@ export const reportCardMap=(levelId:string)=>byLevel.get(levelId.toLowerCase());
 
 /** Successful marks needed on one criterion before its box is ticked, matching the 3 successful attempts that complete a skill. */
 export const CRITERION_TICK_THRESHOLD=3;
-const criterionIds=Object.keys(curriculum.criteria as Record<string,string>),skillIds=Object.keys(curriculum.skills as Record<string,string>);
-export const levelSkills=(levelId:string)=>skillIds.filter(id=>id.startsWith(`${levelId}:`));
-const skillCriteria=(skillId:string)=>criterionIds.filter(id=>id.startsWith(`${skillId}:`));
+
+// Build the two ordered indexes once from the shipped curriculum. Never cache
+// participant data or return a mutable reference to a shared list.
+function indexChildren(ids:string[]){
+ const index=new Map<string,string[]>();
+ for(const id of ids){
+  const parent=id.slice(0,id.lastIndexOf(':'));
+  const children=index.get(parent);
+  if(children)children.push(id);else index.set(parent,[id]);
+ }
+ return index;
+}
+const skillsByLevel=indexChildren(Object.keys(curriculum.skills));
+const criteriaBySkill=indexChildren(Object.keys(curriculum.criteria));
+export const levelSkills=(levelId:string)=>skillsByLevel.get(levelId)?.slice()??[];
+export const skillCriteria=(skillId:string)=>criteriaBySkill.get(skillId)?.slice()??[];
 
 type ReportCardMarks={ticked:Set<string>;completeSkills:Set<string>;levelComplete:boolean};
 /**
@@ -39,10 +52,10 @@ export function reportCardMarks(records:ResultRecord[],levelId:string,curriculum
   if(r.success)skillSuccess.set(r.payload.skillId,(skillSuccess.get(r.payload.skillId)??0)+1);
   for(const c of r.payload.results??[])if(c.status==='successful')criterionSuccess.set(c.subskillId,(criterionSuccess.get(c.subskillId)??0)+1);
  }
- const completeSkills=new Set(levelSkills(levelId).filter(s=>(skillSuccess.get(s)??0)>=CRITERION_TICK_THRESHOLD));
+ const skills=skillsByLevel.get(levelId)??[];
+ const completeSkills=new Set(skills.filter(s=>(skillSuccess.get(s)??0)>=CRITERION_TICK_THRESHOLD));
  const ticked=new Set<string>();
- for(const s of levelSkills(levelId))for(const c of skillCriteria(s))if(completeSkills.has(s)||(criterionSuccess.get(c)??0)>=CRITERION_TICK_THRESHOLD)ticked.add(c);
- const skills=levelSkills(levelId);
+ for(const s of skills)for(const c of criteriaBySkill.get(s)??[])if(completeSkills.has(s)||(criterionSuccess.get(c)??0)>=CRITERION_TICK_THRESHOLD)ticked.add(c);
  return {ticked,completeSkills,levelComplete:skills.length>0&&skills.every(s=>completeSkills.has(s))};
 }
 /** A swimmer who completed every skill is recommended the next level printed on the card; otherwise the same level again. */

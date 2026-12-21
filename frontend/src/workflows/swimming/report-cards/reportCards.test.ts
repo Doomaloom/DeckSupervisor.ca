@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest';
-import {buildReportCardHtml,levelSkills,recommendedNextLevel,reportCardMarks,type ReportCardMap} from './reportCards';
+import {buildReportCardHtml,levelSkills,recommendedNextLevel,reportCardMarks,skillCriteria,type ReportCardMap} from './reportCards';
+import curriculum from '../curriculum/results/curriculum.json';
 import type {ResultRecord} from '../../../lib/api/results/results';
 
 import {CURRENT_CURRICULUM_VERSION as V} from '../curriculum/results/translate';
@@ -9,6 +10,28 @@ const map:ReportCardMap={level:'Splash1',images:{outside:'splash-1-outside.jpg',
  fields:{participant:{page:'outside',x:76,y:72},instructor:{page:'outside',x:76,y:77},date:{page:'outside',x:74,y:82},session:{page:'outside',x:87,y:82}},
  nextLevel:[{level:'Splash1',page:'outside',x:36.7,y:20.3},{level:'Splash2A',page:'outside',x:36.7,y:24.3}],
  criteria:{'Splash1:1:1':{page:'inside',x:4.1,y:13.5},'Splash1:1:2':{page:'inside',x:4.2,y:16.8},'Splash1:2:1':{page:'inside',x:4.2,y:20}}};
+
+describe('curriculum indexes',()=>{
+ it('preserves every level and skill in card order, including similarly numbered skills',()=>{
+  const skills=Object.keys(curriculum.skills),criteria=Object.keys(curriculum.criteria);
+  for(const level of new Set(skills.map(id=>id.split(':')[0]))){
+   expect(levelSkills(level)).toEqual(skills.filter(id=>id.startsWith(level+':')));
+  }
+  for(const skill of skills){
+   expect(skillCriteria(skill)).toEqual(criteria.filter(id=>id.startsWith(skill+':')));
+  }
+  expect(levelSkills('Unknown')).toEqual([]);
+  expect(skillCriteria('Splash1:999')).toEqual([]);
+ });
+ it('keeps caller mutations out of later marks and print jobs',()=>{
+  const skills=levelSkills('Splash1'),criteria=skillCriteria('Splash1:1');
+  skills.length=0;
+  criteria.length=0;
+  expect(levelSkills('Splash1')).toContain('Splash1:1');
+  expect(skillCriteria('Splash1:1')).toContain('Splash1:1:1');
+  expect(reportCardMarks([1,2,3].map(()=>attempt('Splash1:1',[],true)),'Splash1',V).ticked.has('Splash1:1:1')).toBe(true);
+ });
+});
 
 describe('reportCardMarks',()=>{
  it('ticks a criterion after three successful marks and every criterion of a skill with three successful attempts',()=>{
