@@ -18,11 +18,11 @@ import (
 )
 
 const (
-	slSess1    = "00000000-0000-4000-8000-000000000201"
-	slCls1     = "00000000-0000-4000-8000-000000000202"
-	slKeyRef   = "00000000-0000-4000-8000-000000000203"
-	slHandoff  = "00000000-0000-4000-8000-000000000204"
-	slRecip    = "00000000-0000-4000-8000-000000000205"
+	slSess1   = "00000000-0000-4000-8000-000000000201"
+	slCls1    = "00000000-0000-4000-8000-000000000202"
+	slKeyRef  = "00000000-0000-4000-8000-000000000203"
+	slHandoff = "00000000-0000-4000-8000-000000000204"
+	slRecip   = "00000000-0000-4000-8000-000000000205"
 )
 
 func TestByteaHexBase64RoundTrip(t *testing.T) {
@@ -209,5 +209,22 @@ func TestPurgeShortLivedCallsServiceRPC(t *testing.T) {
 	res, err := PurgeShortLived(ctx, svc)
 	if err != nil || res.Keys != 3 || res.Handoffs != 1 || res.Ciphertexts != 2 || gotAuth != "sb_secret_test" {
 		t.Fatalf("PurgeShortLived = %+v, err=%v, key=%q", res, err, gotAuth)
+	}
+}
+
+func TestRosterWorkspaceKeysRequiresExplicitCompleteResults(t *testing.T) {
+	request := RosterKeyBatchInput{AccountID: slRecip, WorkIDs: []string{slCls1}}
+	for _, response := range []string{
+		`[]`,
+		`[{"work_id":"` + slCls1 + `"}]`,
+		`[{"work_id":"` + slCls1 + `","denied":false}]`,
+		`[{"work_id":"` + slCls1 + `","denied":true,"material":"unexpected"}]`,
+		`[{"work_id":"` + slSess1 + `","denied":true}]`,
+		`[{"work_id":"` + slCls1 + `","denied":false,"material":"\\x01","key_ref":"` + slKeyRef + `","expires_at":"2040-11-15T00:00:00Z"}]`,
+	} {
+		mock := &sessMock{rpcFn: func(name string, args map[string]any) (string, error) { return response, nil }}
+		if result, err := RosterWorkspaceKeys(context.Background(), mock, slRecip, request); err != ErrUpstream || result != nil {
+			t.Fatalf("malformed upstream result must fail without per-record denials: %v", err)
+		}
 	}
 }

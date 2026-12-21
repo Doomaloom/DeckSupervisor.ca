@@ -50,7 +50,9 @@ select t_support.eq((
     -- M5-3: programmer scope checked inside; the dates are a reporting window
     'public.list_vacancies',
     -- M5-6: p_original_at is the browser's import time; it must not lie in the future nor be older than 24 h (checked against clock()) and only ever shortens a key's life
-    'public.issue_workspace_key'
+    'public.issue_workspace_key',
+    -- Expected account for device restore. Mismatches are refused. Authority is always auth.uid().
+    'public.roster_workspace_keys'
   ]) x), 't01_helpers_not_executable no function executable by authenticated takes an account or timestamp parameter beyond the reviewed allow-list');
 
 -- ---- SF4 unconfirmed admin (t01_unconfirmed_admin) --------------------------------------------------------

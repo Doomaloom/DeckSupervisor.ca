@@ -11,6 +11,7 @@ import (
 
 func (s *server) registerShortLived(r *mux.Router) {
 	r.HandleFunc("/api/workspace-keys", s.issueWorkspaceKey).Methods("POST")
+	r.HandleFunc("/api/workspace-keys/rosters", s.rosterWorkspaceKeys).Methods("POST")
 	r.HandleFunc("/api/workspace-keys/revoke", s.revokeWorkspaceKeys).Methods("POST")
 	r.HandleFunc("/api/workspace-keys/{id}/release", s.releaseWorkspaceKey).Methods("POST")
 
@@ -20,6 +21,24 @@ func (s *server) registerShortLived(r *mux.Router) {
 	r.HandleFunc("/api/handoffs/{id}/content", s.readHandoffContent).Methods("GET")
 	r.HandleFunc("/api/handoffs/{id}/cancel", s.cancelHandoff).Methods("POST")
 	r.HandleFunc("/api/handoffs/{id}", s.getHandoff).Methods("GET")
+}
+
+func (s *server) rosterWorkspaceKeys(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body authz.RosterKeyBatchInput
+	if !decodeLimit(w, r, &body, false, 8<<10) {
+		return
+	}
+	keys, err := authz.RosterWorkspaceKeys(r.Context(), c, c.User.ID, body)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"keys": keys})
 }
 
 func (s *server) issueWorkspaceKey(w http.ResponseWriter, r *http.Request) {

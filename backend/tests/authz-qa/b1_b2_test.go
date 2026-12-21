@@ -256,8 +256,38 @@ func TestB1RostersEnrolmentsRequestsAndHandoffs(t *testing.T) {
 			if !strings.Contains(relBody, wk.Key) {
 				t.Fatalf("released key mismatch: %s vs %s", relBody, wk.Key)
 			}
+			keyPath := "workspace-keys/rosters"
+			issue := map[string]any{"account_id": W.accounts[supvPersona], "work_ids": []string{classID}, "session_id": sessID}
+			call(pt1, "POST", keyPath, issue, 403)
+			classKeys := supv.do("POST", "/api/"+keyPath, issue)
+			if classKeys.Status != 200 || classKeys.Header.Get("Cache-Control") != "no-store" {
+				t.Fatalf("batch key response status %d or caching policy", classKeys.Status)
+			}
+			var keyResponse struct {
+				Keys []struct {
+					WorkID string `json:"work_id"`
+					Key    *struct {
+						Key string `json:"key"`
+					} `json:"key"`
+				} `json:"keys"`
+			}
+			if json.Unmarshal([]byte(classKeys.Body), &keyResponse) != nil || len(keyResponse.Keys) != 1 || keyResponse.Keys[0].Key == nil ||
+				keyResponse.Keys[0].WorkID != classID || len(keyResponse.Keys[0].Key.Key) != 44 {
+				t.Fatal("invalid class key response")
+			}
+			classKey := keyResponse.Keys[0].Key.Key
+			restore := map[string]any{"account_id": W.accounts[supvPersona], "work_ids": []string{classID, sessID, W.accounts["plain"]}}
+			released := call(supv, "POST", keyPath, restore, 200)
+			if json.Unmarshal([]byte(released), &keyResponse) != nil || len(keyResponse.Keys) != 3 ||
+				keyResponse.Keys[0].Key == nil || keyResponse.Keys[0].Key.Key != classKey ||
+				keyResponse.Keys[1].Key == nil || keyResponse.Keys[1].Key.Key != wk.Key || keyResponse.Keys[2].Key != nil {
+				t.Fatal("batch release must preserve input order and deny missing work")
+			}
 			call(supv, "POST", "workspace-keys/revoke", map[string]any{"reason": "sign_out", "kind": "roster"}, 200)
 			call(supv, "POST", "workspace-keys/"+sessID+"/release", map[string]any{"kind": "roster"}, 403)
+			if strings.Count(call(supv, "POST", keyPath, restore, 200), `"key":null`) != 3 {
+				t.Fatal("revoked work returned batch key")
+			}
 
 			// Handoff supv -> linked instructor pt1 (same class).
 			call(plain, "POST", "handoffs", map[string]any{

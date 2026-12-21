@@ -103,6 +103,7 @@ var Routes = map[string]RouteInfo{
 	"/api/sessions/{sessionId}/setup":                           {Added, true},
 	"/api/sessions/{sessionId}/custom-rosters":                  {Added, true},
 	"/api/workspace-keys":                                       {Added, true},
+	"/api/workspace-keys/rosters":                               {Added, true},
 	"/api/workspace-keys/revoke":                                {Added, true},
 	"/api/workspace-keys/{id}/release":                          {Added, true},
 	"/api/handoffs":                                             {Added, true},

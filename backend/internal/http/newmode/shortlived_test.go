@@ -77,6 +77,7 @@ func TestShortLivedAuthAndStrictDecode(t *testing.T) {
 
 	for _, tc := range []struct{ method, path string }{
 		{"POST", "/api/workspace-keys"},
+		{"POST", "/api/workspace-keys/rosters"},
 		{"POST", "/api/workspace-keys/" + slHTTPSess + "/release"},
 		{"POST", "/api/workspace-keys/revoke"},
 		{"POST", "/api/handoffs"},
@@ -96,6 +97,9 @@ func TestShortLivedAuthAndStrictDecode(t *testing.T) {
 	tooLargeB64 := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 1048577))
 	badRequests := []struct{ method, path, body string }{
 		{"POST", "/api/workspace-keys", "null"},
+		{"POST", "/api/workspace-keys/rosters", "null"},
+		{"POST", "/api/workspace-keys/rosters", `{"account_id":"` + slHTTPAcc + `","work_ids":["` + slHTTPCls + `","` + slHTTPCls + `"]}`},
+		{"POST", "/api/workspace-keys/rosters", `{"account_id":"` + slHTTPAcc + `","work_ids":["` + slHTTPCls + `"],"kind":"pending_edits"}`},
 		{"POST", "/api/workspace-keys", `{"kind":"roster","session_id":"` + slHTTPSess + `","extra":1}`},
 		{"POST", "/api/workspace-keys", `{"kind":"other","session_id":"` + slHTTPSess + `"}`},
 		{"POST", "/api/workspace-keys/" + slHTTPSess + "/release", "null"},
