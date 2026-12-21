@@ -258,3 +258,22 @@ it('ignores a superseded waitlist read against a shared registry',async()=>{
     expect(screen.getByRole('button',{name:'Mark Ada'})).toBeVisible();
     expect(registry.courses[0].swimmers).toHaveLength(1);
 });
+
+it('takes one supervisor snapshot after the StrictMode remount, then refreshes both feeds on demand', async () => {
+    const user = userEvent.setup();
+    const registry = await (await fetch('/result-identities')).json();
+    const takeResults = vi.fn().mockReturnValueOnce({
+        registry,
+        current: { schemaVersion: 1, records: [{ ...operation, revision: 1, recordId: 'attendance:enrollment:2026-09-04' }], conflicts: [], history: [] },
+    });
+    vi.mocked(fetch).mockClear();
+    mocks.roster.mockResolvedValue({ students: [student] });
+    render(<StrictMode><ResultsView session={session} supervisor newMode takeResults={takeResults} /></StrictMode>);
+    expect(await screen.findByText(/Present 1 · Absent 0/)).toBeVisible();
+    expect(takeResults).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Refresh submissions' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url).split('/').pop())).toEqual(['result-identities','read']);
+    await waitFor(() => expect(screen.queryByText(/Present 1 · Absent 0/)).toBeNull());
+});

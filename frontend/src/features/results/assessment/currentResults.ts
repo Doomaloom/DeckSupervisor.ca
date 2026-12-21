@@ -1,4 +1,4 @@
-import { fetchCurrentResults, type ResultOperation, type Results } from '../../../lib/api/results/results';
+import { fetchCurrentResults, type CurrentResultsPage, type ResultOperation, type Results } from '../../../lib/api/results/results';
 
 const invalid = () => new Error('Could not verify the submitted results. Refresh and try again.');
 
@@ -9,6 +9,7 @@ export async function currentResults(
     datasetId: string,
     classIds: string[],
     canRead: (id: string) => boolean,
+    initial?: CurrentResultsPage | null,
 ): Promise<Results> {
     const result: Results = { schemaVersion: 1, records: [], conflicts: [], history: [] };
     const records = new Set<string>(), conflicts = new Set<string>();
@@ -18,7 +19,10 @@ export async function currentResults(
         do {
             const requested = group.filter(canRead);
             if (!requested.length) break;
-            const page = await fetchCurrentResults(sessionId, datasetId, requested, after);
+            // The initial page corresponds to the first ordered group only.
+            // A narrowed assignment requires a fresh, scoped read.
+            const page = initial && start === 0 && !after && requested.length === group.length
+                ? initial : await fetchCurrentResults(sessionId, datasetId, requested, after);
             const inScope = (op: ResultOperation) => op?.sessionId === sessionId && op.datasetId === datasetId &&
                 requested.includes(op.classId) && !!op.recordId;
             if (page?.schemaVersion !== 1 || !Array.isArray(page.records) || !Array.isArray(page.conflicts) ||

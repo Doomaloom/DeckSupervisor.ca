@@ -4,6 +4,7 @@ import type { AccountProfile } from "../staffing/teams";
 import type { InstructorSession } from "../staffing/instructor";
 import type { CustomRosterGroupV2, RosterEditsV2 } from "../rosters/rosters";
 import type { SchematicRecordV2 } from "../planning/schematicsV2";
+import type { ResultsOpening } from "../results/results";
 import type { SetupProgress } from "./setup";
 
 export function fetchCurrentSession(sessionId: string) {
@@ -219,7 +220,7 @@ const notifySessionWrite = <T>(promise: Promise<T>): Promise<T> =>
         return response;
     });
 
-export type SessionPage = "rosters" | "print" | "report-cards";
+export type SessionPage = "rosters" | "print" | "report-cards" | "results";
 
 export type ReportCardSnapshot = {
     revision: number;
@@ -234,6 +235,7 @@ export type SwimmingSessionDetail = {
     pools: SwimmingPool[];
     // Page-specific reads may return a bare detail for legacy servers and
     // accounts outside the scope of the additional data.
+    results?: ResultsOpening;
     edits?: RosterEditsV2;
     groups?: CustomRosterGroupV2[];
     print?: {

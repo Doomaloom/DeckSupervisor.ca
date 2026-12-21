@@ -34,11 +34,25 @@ export type SessionAccess = {
 
 const identityOf = (generation: number, userId: string) => `${generation}:${userId.toLowerCase()}`;
 
+type ResultsOpening = SwimmingSessionDetail["results"];
+type Detail = Omit<SwimmingSessionDetail, "results"> & { takeResults?: () => ResultsOpening };
+
+// Keep the private results out of the reusable session fields. Only the
+// first live Results reader may take them, even when StrictMode remounts.
+function sessionFields({ results, ...detail }: SwimmingSessionDetail): Detail {
+    if (!results || detail.access.mode !== "responsible" || detail.session.archived_at) return detail;
+    return { ...detail, takeResults: () => {
+        const opening = results;
+        results = undefined;
+        return opening;
+    } };
+}
+
 export function useCurrentSession(options?: { enabled?: boolean; reload?: number; include?: SessionPage }) {
     const include = options?.include;
     const enabled = options?.enabled ?? true;
     const { isGuest, user, capabilities, loading: authLoading } = useAuth();
-    const [detail, setDetail] = useState<SwimmingSessionDetail | null>(null);
+    const [detail, setDetail] = useState<Detail | null>(null);
     const [session, setSession] = useState<SessionRecord | null>(null);
     const [access, setAccess] = useState<SessionAccess>({
         mode: "guest",
@@ -162,7 +176,7 @@ export function useCurrentSession(options?: { enabled?: boolean; reload?: number
                     if (!active || generationRef.current !== scope.generation) return;
                     const row = data.session;
                     if (row.id !== sessionId) throw new Error("Session changed.");
-                    setDetail(data);
+                    setDetail(include === "results" ? sessionFields(data) : data);
                     const mode = ["responsible", "oversight", "linked", "covering"].includes(data.access.mode)
                         ? data.access.mode as SessionAccess["mode"] : "none";
                     setRecordIdentity(identity);

@@ -41,17 +41,17 @@ import {ResultsReadGuard,assignmentKey,snapshotWithout,withoutClasses} from '../
 /** New marks, attendance and fixes save in the current curriculum version; older results are translated when read (see translate.ts). */
 const V=CURRENT_CURRICULUM_VERSION;
 export function SupervisorResults(){
- const {session,loading}=useCurrentSession();const {isGuest,user,capabilities}=useAuth();
- return <PageShell>{isGuest?<Notice>Guest packages are import-only. Sign in to review submitted results.</Notice>:loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${session.id}`} session={session} supervisor newMode={!!capabilities}/>:<p>Select a session to view results.</p>}</PageShell>;
+ const {session,loading,detail}=useCurrentSession({include:'results'});const {isGuest,user,capabilities}=useAuth();
+ return <PageShell>{isGuest?<Notice>Guest packages are import-only. Sign in to review submitted results.</Notice>:loading?<p>Loading session…</p>:session?<ResultsView key={`${user?.id}:${session.id}`} session={session} supervisor newMode={!!capabilities} takeResults={detail?.takeResults}/>:<p>Select a session to view results.</p>}</PageShell>;
 }
 /** `ownClassIds` narrows the page to those classes: the Instructor view passes the classes linked to the signed-in account, so a supervisor in Instructor view sees only their own. */
-type ResultsViewProps = {session:SessionRecord;supervisor?:boolean;ownClassIds?:string[];newMode?:boolean;onUploadCsv?:(done:()=>void)=>void};
+type ResultsViewProps = {session:SessionRecord;takeResults?:()=>api.ResultsOpening|undefined;supervisor?:boolean;ownClassIds?:string[];newMode?:boolean;onUploadCsv?:(done:()=>void)=>void};
 export function ResultsView(props:ResultsViewProps){
  const workspace=usePrivateWorkspace();
  if(workspace.isLocked)return <Notice>{workspace.state==="preparing"?"Loading attendance and results…":"Attendance and results are currently unavailable."}</Notice>;
  return <ResultsContent key={getScopedKey(`results:${props.session.id}:${!!props.newMode}`)} {...props}/>;
 }
-function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMode=false}:ResultsViewProps){
+function ResultsContent({session,takeResults,supervisor=false,ownClassIds,onUploadCsv,newMode=false}:ResultsViewProps){
  const workspace=usePrivateWorkspace();
  const [registry,setRegistry]=useState<api.ResultRegistry|null>(null),[data,setData]=useState<api.Results|null>(null);
  const [identities,setIdentities]=useState<LocalIdentity[]>([]),[grants,setGrants]=useState<api.ResultGrant[]>([]);
@@ -145,7 +145,8 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   const live=()=>mounted.current&&epoch===privateEpoch.current&&guard.live(ticket);
   // Skip the discarded StrictMode mount before preparing a private registry.
   if(newMode){await Promise.resolve();if(!live()||!guard.isLatest(ticket))return;}
-  const [all,g]=await Promise.all([api.fetchResultRegistry(session.id),supervisor&&!newMode?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
+  const opening=newMode&&supervisor&&!ownClassIds?takeResults?.():undefined;
+  const [all,g]=await Promise.all([opening?.registry??api.fetchResultRegistry(session.id),supervisor&&!newMode?api.fetchResultGrants(session.id):Promise.resolve({grants:[]})]);
   if(newMode&&(!live()||!guard.isLatest(ticket)))return;
   if(newMode&&all&&all.sessionId!==session.id)throw new Error('The session changed. Refresh and try again.');
   const r=all&&ownClassIds?{...all,courses:all.courses.filter(c=>ownClassIds.includes(c.classId))}:all;
@@ -155,7 +156,7 @@ function ResultsContent({session,supervisor=false,ownClassIds,onUploadCsv,newMod
   const classIds=[...new Set((r?.courses??[]).map(c=>c.classId))];
   const canRead=(id:string)=>live()&&guard.isLatest(ticket)&&guard.admits(id);
   const [d,roster]=await Promise.all([
-   r&&newMode?currentResults(session.id,r.datasetId,classIds,canRead):resultsByClass(session.id,classIds),
+   r&&newMode?currentResults(session.id,r.datasetId,classIds,canRead,opening?.current):resultsByClass(session.id,classIds),
    r&&newMode&&classIds.some(canRead)?loadRostersFromWorkspace({sessionId:session.id,workspace}):null,
   ]);
   if(!live()||newMode&&!guard.isLatest(ticket))return;

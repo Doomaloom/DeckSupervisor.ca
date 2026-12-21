@@ -7,6 +7,8 @@ export type ResultOperation = {operationId:string;sessionId:string;datasetId:str
 export type ResultRecord = ResultOperation & {revision:number;deleted:boolean;success:boolean;updatedAt:string};
 export type ResultConflict = {id:string;operation:ResultOperation;current:ResultRecord|null;resolved:boolean};
 export type Results = {schemaVersion:1;records:ResultRecord[];conflicts:ResultConflict[];history:{recordId:string;revision:number;record:ResultRecord}[]};
+export type CurrentResultsPage = Results & { next?: string | null };
+export type ResultsOpening = { registry: ResultRegistry; current: CurrentResultsPage | null };
 export type ResultGrant={id:string;instructorId:string;expiresAt:string;revoked:boolean};
 export class ResultRequestError extends Error{constructor(message:string,readonly status:number){super(message);this.name='ResultRequestError';}}
 export const RESULTS_UNAVAILABLE='Results could not be reached right now. Try again in a moment.';
@@ -34,7 +36,7 @@ export const fetchResultClasses=(id:string)=>resultRequest<{classes:{id:string;c
 export const reconcileResultIdentity=(id:string,body:{courseId:string;swimmerId:string;enrollmentId:string;matchKey:string})=>resultRequest(`${base(id)}/result-identities/reconcile`,'POST',body);
 export const fetchResults=(id:string,classId?:string)=>resultRequest<Results>(`${base(id)}/results${classId?`?classId=${encodeURIComponent(classId)}`:''}`);
 export async function fetchCurrentResults(id:string,datasetId:string,classIds:string[],after?:string){
- try{return await resultRequest<Results & {next?:string|null}>(`${base(id)}/results/read`,'POST',{datasetId,classIds,after});}
+ try{return await resultRequest<CurrentResultsPage>(`${base(id)}/results/read`,'POST',{datasetId,classIds,after});}
  catch(error){
   // The rebuilt route returns fixed JSON codes. Keep the sign-in and denial
   // messages from resultFailure and show a readable outage message otherwise.

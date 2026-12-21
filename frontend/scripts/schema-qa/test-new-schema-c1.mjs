@@ -49,7 +49,7 @@ try{
  await page.getByRole('link',{name:'Attendance and Results',exact:true}).click();
  await page.getByRole('heading',{name:'Attendance and results'}).waitFor();
  await page.getByText('Synthetic C1 Swimmer',{exact:true}).waitFor();
- assert.deepEqual(callsSince(beforeResults),['GET '+current,'GET '+base+'/result-identities','POST '+base+'/results/read']);
+ assert.deepEqual(callsSince(beforeResults),['GET '+current+'?include=results']);
 
  const beforeAttendance=requests.length;
  const card=page.locator(`[data-component="results-class-card"][data-class-id="${cls.id}"]`);

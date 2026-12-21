@@ -64,3 +64,34 @@ it.each([
     await expect(read()).rejects.toThrow('Could not verify');
     expect(fetch).toHaveBeenCalledOnce();
 });
+
+it('continues the initial page and then requests the remaining classes without refetching the first page', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ...page, conflicts: [conflict] }))
+        .mockResolvedValueOnce(Response.json(page));
+    vi.stubGlobal('fetch', fetch);
+    const ids = ['A', ...Array.from({ length: 32 }, (_, i) => 'other' + i)];
+    const first = await Response.json({ ...page, records: [record], next: '0r' }).json();
+    const results = await currentResults('session', 'dataset', ids, () => true, first);
+    expect(results).toEqual({ ...page, records: [record], conflicts: [conflict] });
+    expect(fetch.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([
+        { datasetId: 'dataset', classIds: ids.slice(0, 32), after: '0r' },
+        { datasetId: 'dataset', classIds: ids.slice(32) },
+    ]);
+});
+
+it('drops a superseded first page and rechecks only the remaining assignment', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(page));
+    vi.stubGlobal('fetch', fetch);
+    const first = await Response.json({ ...page, records: [record] }).json();
+    expect(await currentResults('session', 'dataset', ['A','B'], id => id === 'B', first)).toEqual(page);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(fetch.mock.calls[0][1].body).classIds).toEqual(['B']);
+});
+
+it('applies the same validation to embedded results as to a separate read', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const wrong = await Response.json({ ...page, records: [{ ...record, datasetId: 'other' }] }).json();
+    await expect(currentResults('session', 'dataset', ['A'], () => true, wrong)).rejects.toThrow('Could not verify');
+    expect(fetch).not.toHaveBeenCalled();
+});

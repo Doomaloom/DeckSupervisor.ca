@@ -70,3 +70,15 @@ it("makes one page request under StrictMode and cancels it on reselection", asyn
     await waitFor(() => expect(result.current.detail?.groups).toEqual([{ id: "mine" }]));
     expect(mocks.current).toHaveBeenCalledTimes(2);
 });
+
+it.each(["responsible", "linked", "covering", "oversight"])("offers the initial results once only to the responsible user (%s)", async mode => {
+    setCurrentSessionId("s1");
+    const results = { registry: { sessionId: "s1", courses: [] }, current: null };
+    mocks.current.mockResolvedValue({ session: { id: "s1" }, access: { mode }, results });
+    const { result } = renderHook(() => useCurrentSession({ include: "results" }), { wrapper: StrictMode });
+    await waitFor(() => expect(result.current.session?.id).toBe("s1"));
+    expect(mocks.current).toHaveBeenCalledExactlyOnceWith("s1", expect.any(AbortSignal), "results");
+    expect(result.current.detail).not.toHaveProperty("results");
+    expect(result.current.detail?.takeResults?.()).toBe(mode === "responsible" ? results : undefined);
+    expect(result.current.detail?.takeResults?.()).toBeUndefined();
+});
