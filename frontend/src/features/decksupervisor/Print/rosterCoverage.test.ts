@@ -25,6 +25,8 @@ it("merges only fresh handoffs, infers older records and invalidates only replac
         session: { updatedAt: 2, students: [{ class_id: "a" }, { class_id: "b" }], classes: [{ class_id: "c" }],
             printRevisions: { a: "old", b: "current" } },
         a: { updatedAt: 3, students: [] },
+        // An equally recent handoff must keep the full import and print revision.
+        b: { updatedAt: 2, students: [] },
         d: { updatedAt: 3, students: [] },
         stale: { updatedAt: 1, students: [] },
     };

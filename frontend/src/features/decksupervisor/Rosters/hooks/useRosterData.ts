@@ -78,6 +78,22 @@ function applyInstructorAssignments(
     return changed ? next : students;
 }
 
+// A user may edit a level while the saved levels are loading. Compare
+// with the values at request time before applying the response to each row.
+function protectLocalLevelEdits(students: Student[]) {
+    const levelKey = (student: Student) =>
+        `${student.level}\u0000${student.class_level ?? ""}`;
+    const atStart = new Map(students.map(student => [student.id, levelKey(student)]));
+    return (current: Student[], withSavedLevels: Student[]) =>
+        withSavedLevels.map((student, index) => {
+            const local = current[index];
+            if (!local) return student;
+            const original = atStart.get(local.id);
+            const edited = original !== undefined && original !== levelKey(local);
+            return edited ? local : student;
+        });
+}
+
 export function useRosterData(
     selectedDay: string,
     sessionId?: string,
@@ -133,7 +149,7 @@ export function useRosterData(
         });
     }, [selectedDay, sessionId, useNewSchema]);
 
-    // New-schema PrivateWorkspace loading & lock clearing
+    // Clear the previous names immediately on session changes and workspace locks.
     useEffect(() => {
         if (!useNewSchema) {
             return;
@@ -141,13 +157,9 @@ export function useRosterData(
         openedWithStudents.current = false;
         setLoadedSession(undefined);
         setPrepared(undefined);
-        if (workspace.isLocked || !sessionId) {
-            setStudents([]);
-            setReviewItems([]);
-            return;
-        }
         setStudents([]);
         setReviewItems([]);
+        if (workspace.isLocked || !sessionId) return;
         let active = true;
         void loadRostersFromWorkspace({ sessionId, workspace })
             .then((payload) => {
@@ -318,29 +330,16 @@ export function useRosterData(
             return;
         }
         let active = true;
-        const levelKey = (student: Student) =>
-            `${student.level}\u0000${student.class_level ?? ""}`;
-        const atStart = new Map(
-            studentsRef.current.map((student) => [
-                student.id,
-                levelKey(student),
-            ]),
-        );
-        const keepNewerChanges = (before: Student[], after: Student[]) =>
-            after.map((student, index) => {
-                const original = before[index];
-                if (!original) return student;
-                const started = atStart.get(original.id);
-                return started !== undefined && started !== levelKey(original)
-                    ? original
-                    : student;
-            });
+        const keepNewerChanges = protectLocalLevelEdits(studentsRef.current);
 
         if (useNewSchema) {
-            const applyV2Edits = async () => {
+            const applyEnrolmentEdits = async () => {
                 try {
-                    const loaded = openingEdits && openedWithStudents.current && !usedEdits.current.has(openingEdits)
-                        ? openingEdits : await rosterEditsV2Api.list(sessionId);
+                    // The opening response describes only the roster present
+                    // at entry. A later import or unlock needs fresh edits.
+                    const useOpeningEdits = openingEdits && openedWithStudents.current &&
+                        !usedEdits.current.has(openingEdits);
+                    const loaded = useOpeningEdits ? openingEdits : await rosterEditsV2Api.list(sessionId);
                     if (!active) return;
                     if (openingEdits) usedEdits.current.add(openingEdits);
                     const classEdits = loaded.classes ?? [];
@@ -356,16 +355,10 @@ export function useRosterData(
                     if (selectedDetail) setPrepared({ detail: selectedDetail });
                     if (editsKey === appliedEditsKey.current) return;
                     appliedEditsKey.current = editsKey;
-                    setStudents((current) =>
-                        keepNewerChanges(
-                            current,
-                            applyV2LevelEditsToStudents(
-                                current as V2RosterStudent[],
-                                classEdits,
-                                enrolmentEdits,
-                            ),
-                        )
-                    );
+                    setStudents(current => {
+                        const updated = applyV2LevelEditsToStudents(current, classEdits, enrolmentEdits);
+                        return keepNewerChanges(current, updated);
+                    });
                 } catch {
                     // A later refresh may leave verified edits on screen. Never
                     // publish the raw CSV if the initial edits read failed.
@@ -373,13 +366,13 @@ export function useRosterData(
                         last?.detail === selectedDetail ? last : { detail: selectedDetail, failed: true });
                 }
             };
-            void applyV2Edits();
+            void applyEnrolmentEdits();
             return () => {
                 active = false;
             };
         }
 
-        const applyEdits = async () => {
+        const applyLegacyEdits = async () => {
             let rosterEdits: Awaited<ReturnType<typeof loadRosterEdits>>["rosterEdits"];
             let studentEdits: Awaited<ReturnType<typeof loadRosterEdits>>["studentEdits"];
             try {
@@ -443,7 +436,7 @@ export function useRosterData(
                 { silent: true },
             );
         };
-        void applyEdits();
+        void applyLegacyEdits();
         return () => {
             active = false;
         };

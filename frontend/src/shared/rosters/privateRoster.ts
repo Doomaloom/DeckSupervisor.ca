@@ -103,72 +103,84 @@ export function beginRosterImport(sessionId: string) {
     };
 }
 
+const ROSTERS_PER_READ = 4;
+
+async function readRoster(workspace: WorkspaceReader, sessionId: string, handle: RecordHandle) {
+    try {
+        const payload = await workspace.loadRoster<V2StoredRosterPayload>(handle);
+        if (!payload || payload.sessionId !== sessionId) return null;
+        if (Array.isArray(payload.students)) return { ...payload };
+        if (Array.isArray(payload.classes)) {
+            return { ...payload, students: handoffClassesToStudents(payload.classes) };
+        }
+        return null;
+    } catch (error) {
+        // A single revoked record can be skipped. A lock invalidates the entire read.
+        return isWorkspaceError(error, "locked") ? "locked" as const : null;
+    }
+}
+
 export async function loadRostersFromWorkspace(params: {
     sessionId: string;
     requireSessionRecord?: boolean;
-    workspace: Pick<
-        WorkspaceReader,
-        "isLocked" | "listRosterHandles" | "loadRoster"
-    >;
+    workspace: WorkspaceReader;
 }): Promise<V2StoredRosterPayload | null> {
-    const { sessionId, workspace } = params;
-    if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) {
-        return null;
-    }
+    const { sessionId, workspace, requireSessionRecord } = params;
+    if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) return null;
+
     const handles = await workspace.listRosterHandles(sessionId);
-    let latest: V2StoredRosterPayload | null = null;
-    const byClass = new Map<string, V2StoredRosterPayload>();
-    const open = async (handle: RecordHandle) => {
-        try {
-            const payload = await workspace.loadRoster<V2StoredRosterPayload>(handle);
-            if (!payload || payload.sessionId !== sessionId) return null;
-            const resolvedStudents = Array.isArray(payload.students)
-                ? payload.students
-                : Array.isArray(payload.classes)
-                ? handoffClassesToStudents(payload.classes)
-                : null;
-            return resolvedStudents ? { ...payload, students: resolvedStudents } : null;
-        } catch (error) {
-            // Skip an unreadable record, but never publish a partial result after a lock.
-            return isWorkspaceError(error, "locked") ? "locked" as const : null;
-        }
-    };
-    // Verify every candidate, including earlier imports and newer handoffs.
-    // Apply them in handle order so tied timestamps keep the same winner.
-    for (let i = 0; i < handles.length; i += 4) {
-        const batch = handles.slice(i, i + 4);
-        const payloads = await Promise.all(batch.map(open));
+    const latestById = new Map<string, V2StoredRosterPayload>();
+    for (let start = 0; start < handles.length; start += ROSTERS_PER_READ) {
+        const batch = handles.slice(start, start + ROSTERS_PER_READ);
+        const payloads = await Promise.all(batch.map(handle => readRoster(workspace, sessionId, handle)));
         if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) return null;
+
+        // For versions of the same record, a timestamp tie goes to the last
+        // handle listed, regardless of which read finished first.
         for (const [index, payload] of payloads.entries()) {
             if (payload === "locked") return null;
             if (!payload) continue;
             const { workId } = batch[index];
-            if (workId === sessionId) {
-                if (!latest || (payload.updatedAt ?? 0) >= (latest.updatedAt ?? 0)) latest = payload;
-            } else {
-                const previous = byClass.get(workId);
-                if (!previous || (payload.updatedAt ?? 0) >= (previous.updatedAt ?? 0)) byClass.set(workId, payload);
+            const previous = latestById.get(workId);
+            if (!previous || (payload.updatedAt ?? 0) >= (previous.updatedAt ?? 0)) {
+                latestById.set(workId, payload);
             }
         }
     }
-    if (!latest && (params.requireSessionRecord || byClass.size === 0)) return null;
-    const classes = [...byClass.entries()]
-        .filter(([, payload]) => !latest || (payload.updatedAt ?? 0) > (latest.updatedAt ?? 0));
-    const overridden = new Set(classes.map(([id]) => id));
-    const loaded = rosterClassIds(latest);
+
+    // A supervisor import is keyed by session. Individual handoffs and
+    // instructor imports are keyed by class and cannot prove a full import.
+    const session = latestById.get(sessionId) ?? null;
+    if (!session && (requireSessionRecord || !latestById.size)) return null;
+    latestById.delete(sessionId);
+    return mergeClassRosters(sessionId, session, latestById);
+}
+
+function mergeClassRosters(
+    sessionId: string,
+    session: V2StoredRosterPayload | null,
+    byClass: Map<string, V2StoredRosterPayload>,
+): V2StoredRosterPayload {
+    // A class can replace part of a full import only if it is strictly newer.
+    // An empty class still replaces its old students and invalidates its print revision.
+    const newer = [...byClass].filter(([, roster]) =>
+        !session || (roster.updatedAt ?? 0) > (session.updatedAt ?? 0));
+    const overridden = new Set(newer.map(([id]) => id));
+    const loaded = rosterClassIds(session);
     for (const id of overridden) loaded.add(id);
+
+    const printRevisions = Object.entries(session?.printRevisions ?? {})
+        .filter(([id]) => !overridden.has(id));
+    const students = (session?.students ?? []).filter(student =>
+        !student.class_id || !overridden.has(student.class_id));
+    const classes = (session?.classes ?? []).filter(row => !overridden.has(row.class_id));
     return {
-        ...latest,
+        ...session,
         loadedClassIds: [...loaded],
-        // Class handoffs replace the students without certifying a print revision.
-        printRevisions: Object.fromEntries(Object.entries(latest?.printRevisions ?? {})
-            .filter(([id]) => !overridden.has(id))),
+        printRevisions: Object.fromEntries(printRevisions),
         sessionId,
-        updatedAt: Math.max(latest?.updatedAt ?? 0, ...classes.map(([, p]) => p.updatedAt ?? 0)),
-        students: [
-            ...(latest?.students ?? []).filter((student) => !student.class_id || !overridden.has(student.class_id)),
-            ...classes.flatMap(([, p]) => p.students),
-        ],
-        classes: [...(latest?.classes ?? []).filter((cls) => !overridden.has(cls.class_id)), ...classes.flatMap(([, p]) => p.classes ?? [])],
+        updatedAt: Math.max(session?.updatedAt ?? 0, ...newer.map(([, roster]) => roster.updatedAt ?? 0)),
+        students: [...students, ...newer.flatMap(([, roster]) => roster.students)],
+        classes: [...classes, ...newer.flatMap(([, roster]) => roster.classes ?? [])],
     };
 }
