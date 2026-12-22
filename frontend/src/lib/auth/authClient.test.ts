@@ -30,12 +30,24 @@ describe("authClient background refresh", () => {
         vi.unstubAllGlobals();
     });
 
-    it.each([401, 503])("does not retry a refused or unavailable account bootstrap (%i)", async status => {
+    it.each([404, 405, 501])("checks the session once when the bootstrap route is missing (%i)", async status => {
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce(new Response(null, { status }))
+            .mockResolvedValueOnce(sessionResponse(1));
+        vi.stubGlobal("fetch", fetchMock);
+
+        await expect(bootstrapAuthSession("home")).resolves.toMatchObject({ user });
+        expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+            "/api/account/bootstrap?include=home", "/api/auth/session",
+        ]);
+    });
+
+    it.each([401, 403, 429, 503])("does not retry a refused or unavailable account bootstrap (%i)", async status => {
         const fetchMock = vi.fn().mockResolvedValue(new Response("Unavailable", { status }));
         vi.stubGlobal("fetch", fetchMock);
         const start = bootstrapAuthSession("home");
         if (status === 401) await expect(start).resolves.toBeNull();
-        else await expect(start).rejects.toMatchObject({ status: 503 });
+        else await expect(start).rejects.toMatchObject({ status });
         expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/account/bootstrap?include=home", expect.any(Object));
         expect(getCurrentSession()).toBeNull();
     });

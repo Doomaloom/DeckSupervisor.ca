@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useReducer, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRightIcon, ArrowUpTrayIcon, ClockIcon, PlayCircleIcon } from "@heroicons/react/24/outline";
 import { useDay } from "../../../app/providers/DayContext";
@@ -20,6 +20,13 @@ type Props = {
     workflowCapabilities: WorkflowCapabilities;
     initialHome?: { visit: string; library: SwimmingSessionLibrary };
     takeSignInHome?: (id: string) => SwimmingSessionLibrary | undefined;
+};
+
+type HomeFeeds = {
+    capabilities: AccountCapabilities;
+    library: Library;
+    assignments: InstructorSession[];
+    nextExpiry: number;
 };
 
 const action = "inline-flex min-h-11 items-center justify-center gap-2 rounded border px-4 py-2 text-sm font-semibold";
@@ -44,68 +51,78 @@ function nextDeadline(library: SwimmingSessionLibrary, after = -Infinity) {
     return next;
 }
 
-export default function SwimmingDashboard({ userId, capabilities, workflowCapabilities, initialHome, takeSignInHome }: Props) {
+function useHomeFeeds({ userId, capabilities, workflowCapabilities, initialHome, takeSignInHome }: Props) {
     const confirmed = capabilities.accountId === userId && canCreateCsvSession(capabilities);
     const instructor = confirmed && workflowCapabilities.instructor;
-    const [query, setQuery] = useSearchParams();
-    const past = query.get("past") === "1";
-    const { requestCsvFile } = useCsvImportFlow();
     const { rememberLabels } = useContext(NavigationSessionContext);
     const { key } = useLocation();
-    const opening = useRef(initialHome?.visit === key ? initialHome.library : undefined);
+    const bootstrapHome = useRef(initialHome?.visit === key ? initialHome.library : undefined);
     const { accountId, isLocked, state } = usePrivateWorkspace();
     const mismatch = !!accountId && accountId !== userId;
-    const locked = useRef(false);
-    const [loaded, setFeeds] = useState<{ capabilities: AccountCapabilities; library: Library; assignments: InstructorSession[]; nextExpiry: number }>();
+    const needsUnlockRefresh = useRef(false);
+    const [loaded, setFeeds] = useState<HomeFeeds>();
+    // Hide old results immediately, even before the previous effect is cancelled.
     const feeds = !mismatch && loaded?.capabilities === capabilities ? loaded : undefined;
     const [failure, setFailure] = useState("");
-    const [retry, setRetry] = useState(0);
+    const [attempt, retry] = useReducer((count: number) => count + 1, 0);
 
     useEffect(() => {
         if (isLocked && state !== "preparing") {
-            opening.current = undefined;
-            locked.current = true;
-        } else if (!isLocked && locked.current && !mismatch) {
-            locked.current = false;
+            bootstrapHome.current = undefined;
+            needsUnlockRefresh.current = true;
+        } else if (!isLocked && needsUnlockRefresh.current && !mismatch) {
+            needsUnlockRefresh.current = false;
             setFeeds(undefined);
-            setRetry(n => n + 1);
+            retry();
         }
     }, [isLocked, state, mismatch]);
 
     useEffect(() => {
         if (!confirmed || mismatch) {
-            opening.current = undefined;
+            bootstrapHome.current = undefined;
             setFeeds(undefined);
             return;
         }
         const controller = new AbortController();
         const { signal } = controller;
         let fetching = false;
+
+        function takeOpeningLibrary() {
+            // Consume both possible handoffs, even if the tab just became hidden.
+            // A later focus, retry or unlock must use a fresh access check.
+            const signInHome = takeSignInHome?.(userId);
+            const initial = bootstrapHome.current;
+            bootstrapHome.current = undefined;
+            if (initial) return initial;
+            if (!needsUnlockRefresh.current && attempt === 0) return signInHome;
+        }
+
         const refresh = async () => {
             if (signal.aborted || fetching) return;
-            const login = takeSignInHome?.(userId);
-            const initial = opening.current ?? (!locked.current && retry === 0 ? login : undefined);
-            opening.current = undefined;
+            const initial = takeOpeningLibrary();
             if (document.visibilityState === "hidden") return;
             fetching = true;
             setFailure("");
             const started = Date.now();
             try {
-                // Never present a partial result as proof of the role on a dual-capability account.
-                const managed = initial && nextDeadline(initial) > started
-                    ? initial : await sessionsApi.mine(signal, instructor ? "instructor" : undefined);
+                const response = initial && nextDeadline(initial) > started
+                    ? initial
+                    : await sessionsApi.mine(signal, instructor ? "instructor" : undefined);
                 if (signal.aborted) return;
-                if (!Array.isArray(managed.sessions)) throw new Error("Missing sessions");
-                // Older servers ignore the include parameter. Wait for the
-                // separate assignment check before exposing either role.
-                const assignments = instructor
-                    ? managed.assignments ?? (await fetchInstructorSessions()).sessions : [];
+                if (!Array.isArray(response.sessions)) throw new Error("Missing sessions");
+
+                // An empty list is authoritative. Only older servers omit the
+                // assignment list, and both roles must be checked before display.
+                let assignments: InstructorSession[] = [];
+                if (instructor) assignments = response.assignments ?? (await fetchInstructorSessions()).sessions;
                 if (signal.aborted) return;
                 if (!Array.isArray(assignments)) throw new Error("Missing assignments");
-                rememberLabels?.(managed.sessions);
+                rememberLabels?.(response.sessions);
                 setFeeds({
-                    capabilities, library: { sessions: managed.sessions, centres: managed.centres ?? [] },
-                    assignments, nextExpiry: nextDeadline({ ...managed, assignments }, started),
+                    capabilities,
+                    library: { sessions: response.sessions, centres: response.centres ?? [] },
+                    assignments,
+                    nextExpiry: nextDeadline({ ...response, assignments }, started),
                 });
             } catch {
                 if (!signal.aborted) {
@@ -119,10 +136,10 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
         // A StrictMode remount must leave this one-use snapshot to the live reader.
         void Promise.resolve().then(refresh);
         const unsubscribe = onSessionDataWritten(() => {
-            opening.current = undefined;
+            bootstrapHome.current = undefined;
             if (fetching) {
                 controller.abort();
-                setRetry(n => n + 1);
+                retry();
             }
         });
         window.addEventListener("focus", refresh);
@@ -133,8 +150,17 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
             window.removeEventListener("focus", refresh);
             document.removeEventListener("visibilitychange", refresh);
         };
-    }, [userId, capabilities, confirmed, instructor, retry, rememberLabels, mismatch, takeSignInHome]);
+    }, [userId, capabilities, confirmed, instructor, attempt, rememberLabels, mismatch, takeSignInHome]);
 
+    return { feeds, confirmed, instructor, failure, retry };
+}
+
+export default function SwimmingDashboard(props: Props) {
+    const { userId } = props;
+    const { feeds, confirmed, instructor, failure, retry } = useHomeFeeds(props);
+    const [query, setQuery] = useSearchParams();
+    const past = query.get("past") === "1";
+    const { requestCsvFile } = useCsvImportFlow();
     const { library, assignments, nextExpiry = Infinity } = feeds ?? {};
     const currentCards = () => homeSessions(confirmed ? library : undefined, instructor ? assignments : undefined, Date.now());
     const cards = currentCards();
@@ -144,8 +170,8 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
     ]);
     const expired = nextExpiry <= now;
     useEffect(() => {
-        if (expired) setRetry(n => n + 1);
-    }, [nextExpiry, expired]);
+        if (expired) retry();
+    }, [nextExpiry, expired, retry]);
     const visible = cards.filter(card => (card.archived || card.end <= now) === past);
     if (past) visible.sort((a, b) => b.end - a.end);
     const loading = !failure && confirmed && !feeds;
@@ -169,7 +195,7 @@ export default function SwimmingDashboard({ userId, capabilities, workflowCapabi
         {confirmed && <section aria-labelledby="sessions-heading">
             <h2 id="sessions-heading" className="text-xl font-semibold">{past ? "Past sessions" : "Active sessions"}</h2>
             <p className="mt-1 mb-4 text-muted">{past ? "These sessions have ended or been archived. Your existing access still applies." : "Choose a session to open your tools."}</p>
-            {failure && <p role="alert" className="mb-4">{failure} <button type="button" className={secondary} onClick={() => setRetry(n => n + 1)}>Retry</button></p>}
+            {failure && <p role="alert" className="mb-4">{failure} <button type="button" className={secondary} onClick={retry}>Retry</button></p>}
             {failure ? null : loading ? <p role="status">Loading sessions…</p> :
                 <SessionGallery key={String(past)} userId={userId} cards={visible} currentCards={currentCards} />}
             {!loading && !failure && !visible.length && <p className="rounded-card border border-line bg-accent p-5">
@@ -192,7 +218,9 @@ function SessionGallery({ userId, cards, currentCards }: {
     const rosterUnavailable = isLocked || accountId !== userId;
     const [selection, setSelection] = useState<HomeSession>();
     const [status, setStatus] = useState<"checking" | "missing" | "incomplete" | "error">("checking");
-    const request = useRef(0);
+    // The roster read and any CSV recovery share a selection. A newer
+    // selection, a lock or cancellation makes either late result unusable.
+    const selectionVersion = useRef(0);
     const selected = cards.find(card => card.id === selection?.id && card.role === selection.role);
 
     const open = (card: HomeSession, claim = false) => {
@@ -216,7 +244,7 @@ function SessionGallery({ userId, cards, currentCards }: {
         if (id === selectedId) setStatus("incomplete");
     }), [selectedId]);
     useEffect(() => {
-        const token = ++request.current;
+        const version = ++selectionVersion.current;
         if (!selectedId) {
             setSelection(undefined);
             return;
@@ -226,18 +254,18 @@ function SessionGallery({ userId, cards, currentCards }: {
         void loadRostersFromWorkspace({
             sessionId: selectedId, workspace: { isLocked: false, loadRoster, listRosterHandles },
         }).then(roster => {
-            if (token !== request.current) return;
+            if (version !== selectionVersion.current) return;
             if (roster?.sessionId === selectedId) open(selection);
             else setStatus(hasIncompleteRosterImport(selectedId) ? "incomplete" : "missing");
-        }).catch(() => { if (token === request.current) setStatus("error"); });
-        return () => { request.current++; };
+        }).catch(() => { if (version === selectionVersion.current) setStatus("error"); });
+        return () => { selectionVersion.current++; };
     }, [selection, selectedId, rosterUnavailable, loadRoster, listRosterHandles]);
 
     return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,305px),1fr))] gap-4">
         {cards.map(card => {
             const active = selected === card;
             const privateRole = card.role === "Oversight" ? undefined : card.role;
-            const token = request.current;
+            const version = selectionVersion.current;
             const choose = () => {
                 if (card.role === "Oversight") {
                     open(card);
@@ -278,7 +306,7 @@ function SessionGallery({ userId, cards, currentCards }: {
                             <button type="button" className={primary} onClick={() => requestCsvFile({
                                 sessionId: card.id, expectedRole: privateRole, opensSession: true,
                                 label: [card.pool, card.title, card.hours].filter(Boolean).join(" · "),
-                                onImported: () => { if (token === request.current) open(card); },
+                                onImported: () => { if (version === selectionVersion.current) open(card); },
                             })}>Upload session CSV</button>
                             {status !== "incomplete" && <button type="button" className={secondary} onClick={() => open(card, true)}>Claim a shared roster</button>}
                         </>}

@@ -129,6 +129,12 @@ const pendingWrites = new Set<Promise<AuthResponse>>();
 let logout: Promise<void> | null = null;
 let remoteSignOutVersion = 0;
 
+function invalidatedBySignOut(startVersion: number) {
+    // This tab waits for pending cookie writes. Another tab can finish
+    // signing out while this tab still has a response in flight.
+    return logout !== null || startVersion !== remoteSignOutVersion;
+}
+
 // The initiating tab owns the server request and the shared roster purge.
 // Ignore late cookie checks here, including a check started during bootstrap.
 export function handleRemoteSignOut() {
@@ -157,17 +163,25 @@ async function writeSession(path: string, init: RequestInit) {
 
 type InitialPage = "account" | "home";
 
-function applyBrowserSession(data: AuthResponse, withAccount: boolean) {
-    const next = data.session ?? null;
-    const id = next?.user.id;
-    const account = withAccount && id && data.account?.profile?.id === id && data.account.capabilities?.accountId === id
-        ? data.account : undefined;
-    setSession(next, account);
-    return next;
+function matchingAccount({ session, account }: AuthResponse) {
+    const id = session?.user.id;
+    if (!id || account?.profile?.id !== id || account.capabilities?.accountId !== id) return undefined;
+    return account;
+}
+
+function applyBrowserSession(data: AuthResponse, includeAccount: boolean) {
+    const session = data.session ?? null;
+    // A missing or mismatched snapshot leaves the normal account check to the provider.
+    setSession(session, includeAccount ? matchingAccount(data) : undefined);
+    return session;
+}
+
+function bootstrapRouteMissing(error: unknown) {
+    return error instanceof AuthError && [404, 405, 501].includes(error.status);
 }
 
 async function refreshFromCookie(background: boolean, page?: InitialPage): Promise<BrowserSession | null> {
-    const version = remoteSignOutVersion;
+    const startVersion = remoteSignOutVersion;
     try {
         let data: AuthResponse | undefined;
         if (page) {
@@ -175,17 +189,17 @@ async function refreshFromCookie(background: boolean, page?: InitialPage): Promi
             try {
                 data = await writeSession(path, { method: "GET" });
             } catch (error) {
-                // A legacy server has no bootstrap route. Never retry a refused
-                // or expired session, or start another check after sign-out.
-                if (!(error instanceof AuthError) || ![404, 405, 501].includes(error.status)) throw error;
-                if (logout || version !== remoteSignOutVersion) return null;
+                // Only a missing bootstrap route permits a second request.
+                // Refusals and service failures go to the common error handler.
+                if (!bootstrapRouteMissing(error)) throw error;
+                if (invalidatedBySignOut(startVersion)) return null;
             }
         }
         data ??= await writeSession("/api/auth/session", { method: "GET" });
-        if (logout || version !== remoteSignOutVersion) return null;
+        if (invalidatedBySignOut(startVersion)) return null;
         return applyBrowserSession(data, !!page);
     } catch (error) {
-        if (logout || version !== remoteSignOutVersion) return null;
+        if (invalidatedBySignOut(startVersion)) return null;
         if (error instanceof AuthError && error.status === 401) {
             setSession(null);
             return null;
@@ -218,6 +232,7 @@ export function refreshSession(background = false) {
 
 async function checkSession(background: boolean, page?: InitialPage): Promise<BrowserSession | null> {
     if (logout) return null;
+    // Share only the pending cookie check. Later checks must see fresh access.
     if (!refreshInFlight) {
         refreshInFlight = refreshFromCookie(background, page).finally(() => {
             refreshInFlight = null;
@@ -227,23 +242,23 @@ async function checkSession(background: boolean, page?: InitialPage): Promise<Br
 }
 
 export async function signInWithPassword(email: string, password: string, includeHome = false) {
-    const version = remoteSignOutVersion;
+    const startVersion = remoteSignOutVersion;
     const data = await writeSession("/api/auth/sign-in", {
         method: "POST",
         body: JSON.stringify({ email, password, include: includeHome ? "home" : undefined }),
     });
-    if (logout || version !== remoteSignOutVersion) return null;
+    if (invalidatedBySignOut(startVersion)) return null;
     return applyBrowserSession(data, includeHome);
 }
 
 export async function signUpWithPassword(email: string, password: string) {
-    const version = remoteSignOutVersion;
+    const startVersion = remoteSignOutVersion;
     const data = await writeSession("/api/auth/sign-up", {
         method: "POST",
         body: JSON.stringify({ email, password }),
     });
     const next = data.session ?? null;
-    if (logout || version !== remoteSignOutVersion) throw new Error("Sign-out in progress");
+    if (invalidatedBySignOut(startVersion)) throw new Error("Sign-out in progress");
     if (next) {
         setSession(next);
     }
