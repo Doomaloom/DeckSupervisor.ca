@@ -81,7 +81,18 @@ export type EnrolmentReviewItem = {
 };
 
 type SessionKeys = { class_id: string; match_keys: string[] };
-type SessionEnrolments = { class_id: string; revision: number | null; enrolment_ids: (string | null)[] };
+export type SessionEnrolments = {
+    class_id: string;
+    revision: number | null;
+    // Positions correspond to the submitted match keys, including unresolved swimmers.
+    enrolment_ids: (string | null)[];
+};
+
+type RosterBatchResponse = {
+    classes: SessionEnrolments[];
+    revisions?: Record<string, string>;
+    setup?: SetupSnapshot;
+};
 
 export type RosterImportCommit = {
     booked_indices: number[][];
@@ -91,11 +102,25 @@ export type RosterImportCommit = {
 };
 
 export const enrolmentsApi = {
-    resolveBatch: (sessionId: string, classes: SessionKeys[], matchOnly: boolean, sessionRevision: number, commit?: RosterImportCommit, includeSetup = false) =>
-        request<{ classes: SessionEnrolments[]; revisions?: Record<string, string>; setup?: SetupSnapshot }>(
-            `/api/sessions/${encodeURIComponent(sessionId)}/enrolments${matchOnly ? "/match" : includeSetup ? "?include=setup" : ""}`,
-            { method: "POST", body: matchOnly ? { classes } : { classes, expected_revision: sessionRevision, commit } },
-        ),
+    resolveBatch: (
+        sessionId: string,
+        classes: SessionKeys[],
+        matchOnly: boolean,
+        sessionRevision: number,
+        commit?: RosterImportCommit,
+        includeSetup = false,
+    ) => {
+        const path = `/api/sessions/${encodeURIComponent(sessionId)}/enrolments`;
+        if (matchOnly) {
+            return request<RosterBatchResponse>(
+                path + "/match", { method: "POST", body: { classes } },
+            );
+        }
+        return request<RosterBatchResponse>(
+            includeSetup ? path + "?include=setup" : path,
+            { method: "POST", body: { classes, expected_revision: sessionRevision, commit } },
+        );
+    },
     /** Resolve existing identities without registering anyone or replacing a results roster. */
     match: (classId: string, matchKeys: string[]) =>
         request<{

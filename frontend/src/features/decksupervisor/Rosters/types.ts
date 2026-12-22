@@ -25,6 +25,16 @@ export type RosterListItem = {
     isCustom?: boolean;
 };
 
+export type V2ServerClassMeta = {
+    id: string;
+    code: string;
+    level?: string;
+    start_time?: string;
+    end_time?: string;
+    pool_id?: string | null;
+    session_instructor_id?: string;
+};
+
 export type V2RosterStudent = Student & {
     class_id?: string;
     enrolment_id?: string;
