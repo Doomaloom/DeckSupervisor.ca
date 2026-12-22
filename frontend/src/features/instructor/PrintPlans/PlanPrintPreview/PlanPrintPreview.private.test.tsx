@@ -2,16 +2,24 @@ import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { gate, installFakeBackend, jsonResponse, textResponse } from "../../../../test/fakeBackend";
+import { notifySessionDataWritten } from "../../../../lib/sessionDataEvents";
+import type { PrintMode } from "../PrintPlans.logic";
 import { usePlanPrintPreviewLogic } from "./PlanPrintPreview.logic";
 
 const m = vi.hoisted(() => ({
-    clear: () => {}, roster: vi.fn(), marking: vi.fn(), combined: vi.fn(), print: vi.fn(), close: vi.fn(),
+    clear: () => {}, roster: vi.fn(), marking: vi.fn(), combined: vi.fn(), print: vi.fn(), close: vi.fn(), printPdf: vi.fn(),
     workspace: { isLocked: false, accountId: "account", workspace: {}, onClear: (fn: () => void) => { m.clear = fn; return () => {}; } },
 }));
 vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ capabilities: {}, loading: false }) }));
 vi.mock("../../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => m.workspace }));
 vi.mock("../../../../shared/rosters/privateRoster", () => ({ loadRostersFromWorkspace: m.roster }));
-vi.mock("../../../../lib/browser/browserPrint", () => ({ openPrintWindow: () => ({ close: m.close }) }));
+vi.mock("../../../../lib/browser/browserPrint", () => ({
+    openPrintWindow: () => ({ close: m.close }), openPdfPrintDialog: m.printPdf,
+}));
+vi.mock("../../../../workflows/swimming/print/lesson-plan/generateLessonPlanPdf", () => ({
+    generateLessonPlanPdf: vi.fn(),
+    generateCombinedLessonPlanPdf: async () => ({ title: "Plans", blob: new Blob(["pdf"]) }),
+}));
 vi.mock("../../../../workflows/swimming/print/attendance/buildSkillMarkingDocument", () => ({ buildCombinedSkillMarkingDocument: m.marking }));
 vi.mock("../../../../workflows/swimming/print/attendance/buildLessonPlanMarkingDocument", () => ({ buildLessonPlanMarkingDocument: m.combined }));
 vi.mock("../../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printPreparedAttendanceDocument: m.print }));
@@ -28,10 +36,15 @@ const doc = () => new DOMParser().parseFromString("<html><body>Private Name</bod
 const render = (marking = true) => renderHook(({ chosen }) => usePlanPrintPreviewLogic({
     session, courses: chosen, week, combined: true, marking, interleaved: !marking,
 }), { initialProps: { chosen: courses }, wrapper: StrictMode });
+const preview = (initialProps: PrintMode = "combined") => renderHook((mode: PrintMode) => usePlanPrintPreviewLogic({
+    session, courses, week, combined: true, marking: mode === "marking", interleaved: mode === "combined",
+}), { initialProps, wrapper: StrictMode });
 let backend: ReturnType<typeof installFakeBackend>;
 const student = { class_id: "a", enrolment_id: "e", name: "Private Name", phone: "secret", waitlist: false };
 beforeEach(() => {
     backend = installFakeBackend();
+    m.workspace.accountId = "account";
+    m.printPdf.mockReset().mockReturnValue(true);
     m.roster.mockReset().mockResolvedValue({ students: [
         student,
         { ...student, class_id: "c", name: "Other" },
@@ -43,7 +56,98 @@ beforeEach(() => {
     m.close.mockReset();
     m.print.mockReset();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+it("shares an in-flight read across formats and builds only the selected document", async () => {
+    const hold = gate<Response>();
+    backend.route(endpoint, () => hold.promise);
+    const { result, rerender } = preview();
+    await waitFor(() => expect(backend.calls).toHaveLength(1));
+    rerender("marking");
+    expect(m.roster).not.toHaveBeenCalled();
+    await act(async () => hold.release(jsonResponse(batch)));
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    expect(backend.calls).toHaveLength(1);
+    expect(m.marking).toHaveBeenCalledTimes(1);
+    expect(m.combined).not.toHaveBeenCalled();
+});
+
+it("shares the authorized week but reads names locally and always checks access before printing", async () => {
+    backend.route(endpoint, () => jsonResponse(batch), () => textResponse("denied", 403));
+    const { result, rerender } = preview();
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    m.roster.mockResolvedValue({ students: [{ ...student, name: "Updated" }] });
+    rerender("marking");
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    expect(m.marking.mock.calls[0][1][0].students).toEqual([{ name: "Updated" }]);
+    expect(backend.calls).toHaveLength(1);
+    await act(() => result.current.printPdf());
+    expect(result.current.canPrint).toBe(false);
+    expect(m.print).not.toHaveBeenCalled();
+    expect(backend.calls).toHaveLength(2);
+    rerender("combined");
+    await waitFor(() => expect(result.current.error).toMatch(/access changed/));
+    expect(backend.calls).toHaveLength(3);
+});
+
+it("checks only plan revisions for a PDF that omits the marking sheets", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf");
+    backend.route(endpoint, () => jsonResponse(batch), () => jsonResponse({ ...batch, rosters: [] }));
+    const { result, rerender } = preview();
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    rerender("together");
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    expect(backend.calls).toHaveLength(1);
+    await act(() => result.current.printPdf());
+    expect(backend.calls[1].body).toMatchObject({ include_rosters: false });
+    expect(m.printPdf).toHaveBeenCalledTimes(1);
+});
+
+it("requires a new roster check before adding names to a plan-only preview", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf");
+    backend.route(endpoint, () => jsonResponse({ ...batch, rosters: [] }), () => textResponse("denied", 403));
+    const { result, rerender } = preview("together");
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    rerender("combined");
+    await waitFor(() => expect(result.current.error).toMatch(/access changed/));
+    expect(backend.calls[1].body).toMatchObject({ include_rosters: true });
+    expect(m.roster).not.toHaveBeenCalled();
+});
+
+it.each(["blur", "write", "account", "lock", "timeout"])("requires fresh access after %s", async reason => {
+    backend.route(endpoint, () => jsonResponse(batch), () => textResponse("denied", 403));
+    const { result, rerender } = preview();
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    if (reason === "blur") window.dispatchEvent(new Event("blur"));
+    if (reason === "write") notifySessionDataWritten("session");
+    if (reason === "account") m.workspace.accountId = "another";
+    if (reason === "lock") act(() => m.clear());
+    if (reason === "timeout") vi.spyOn(Date, "now").mockReturnValue(Date.now() + 5001);
+    rerender("marking");
+    await waitFor(() => expect(result.current.error).toMatch(/access changed/));
+    expect(result.current.canPrint).toBe(false);
+    expect(m.roster).toHaveBeenCalledTimes(1);
+});
+
+it("stops at a coverage deadline even during an immediate format switch", async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const covering = { id: "s", session_day: "Mo", weeks: [week], windowEnd: new Date(now + 1000).toISOString() } as never;
+    backend.route(endpoint, () => jsonResponse(batch));
+    const { result, rerender } = renderHook((marking: boolean) => usePlanPrintPreviewLogic({
+        session: covering, courses, week, combined: true, marking, interleaved: !marking,
+    }), { initialProps: false });
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    clock.mockReturnValue(now + 1000);
+    rerender(true);
+    await waitFor(() => expect(result.current.error).toMatch(/access changed/));
+    expect(result.current.canPrint).toBe(false);
+    expect(m.roster).toHaveBeenCalledTimes(1);
+    expect(backend.calls).toHaveLength(1);
+});
 
 for (const mode of ["marking", "combined"] as const) it(`${mode} uses one fresh read for plans, assignment and confirmed IDs, clearing on lock`, async () => {
     backend.route(endpoint, () => jsonResponse(batch));
