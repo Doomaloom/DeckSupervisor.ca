@@ -513,6 +513,36 @@ describe("CoveragePage", () => {
         expect(link()).not.toBeInTheDocument();
     });
 
+    it("shows one session for both roles and rechecks access at the earlier deadline", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-06-15T08:30:00Z"));
+        mocks.useAuth.mockReturnValue(makeAuth("user-sup", "supervisor"));
+        mocks.sessionsMine.mockResolvedValue({
+            sessions: [{
+                id: "shared", centre_name: "Cedar Centre", access: "responsible",
+                start_time: "09:00", end_time: "11:00", windowEnd: "2026-06-15T09:30:00Z",
+            }],
+        });
+        mocks.instructorSessions.mockResolvedValueOnce({
+            sessions: [{ id: "shared", windowEnd: "2026-06-15T08:31:00Z" }],
+        });
+        renderCoverage();
+        await act(async () => {});
+
+        const select = screen.getByRole("combobox", { name: "Session" });
+        // Only the placeholder and the merged option should appear.
+        expect(select.querySelectorAll("option")).toHaveLength(2);
+        expect(select).toHaveValue("shared");
+        expect(screen.getByRole("button", { name: "Materialise shifts" })).toBeInTheDocument();
+        expect(mocks.sessionShifts).toHaveBeenCalledTimes(1);
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(mocks.sessionsMine).toHaveBeenCalledTimes(2);
+        expect(mocks.instructorSessions).toHaveBeenCalledTimes(2);
+        expect(select).toHaveValue("shared");
+        expect(screen.getByRole("button", { name: "Materialise shifts" })).toBeInTheDocument();
+    });
+
     it("clears covered shifts at the access deadline and ignores a late detail response", async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date("2026-06-15T08:30:00Z"));

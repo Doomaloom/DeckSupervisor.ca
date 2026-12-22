@@ -8,6 +8,8 @@ node_modules/
 dist/
 build/
 coverage/
+# This is the shift coverage feature, not a test report.
+!/frontend/src/features/coverage/
 tmp/
 temp/
 
