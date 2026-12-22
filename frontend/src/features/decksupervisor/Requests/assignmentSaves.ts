@@ -44,6 +44,7 @@ export async function saveMissingAssignments(
     candidates: Candidate[],
     centres: CentreIndex | undefined,
     active: () => boolean,
+    batchAvailable: boolean,
 ) {
     const created: RequestAssignment[] = [];
     const failures: Candidate[] = [];
@@ -82,9 +83,12 @@ export async function saveMissingAssignments(
         });
     }
 
-    for (let start = 0; start < scoped.length; start += BATCH_SIZE) {
+    // Servers without the centre projection may also predate batch writes.
+    // Pick the write path before sending anything, never after a failed POST.
+    const size = batchAvailable ? BATCH_SIZE : 1;
+    for (let start = 0; start < scoped.length; start += size) {
         if (!active()) return;
-        const batch = scoped.slice(start, start + BATCH_SIZE);
+        const batch = scoped.slice(start, start + size);
         try {
             const rows = await saveScopedBatch(batch);
             if (!active()) return;

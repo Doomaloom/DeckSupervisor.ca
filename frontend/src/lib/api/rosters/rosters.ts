@@ -395,15 +395,17 @@ export type CreateRequestAssignmentV2 = Pick<
 >;
 
 export const requestAssignmentsV2Api = {
-    list: (filters?: { programId?: string; centreId?: string; term?: string }) => {
+    list: (filters?: { programId?: string; centreId?: string; term?: string; includeCentres?: boolean }) => {
         const params = new URLSearchParams();
         if (filters?.programId) params.set("programId", filters.programId);
         if (filters?.centreId) params.set("centreId", filters.centreId);
         if (filters?.term) params.set("term", filters.term);
+        if (filters?.includeCentres) params.set("include", "centres");
         const query = params.toString();
-        return request<{ assignments: RequestAssignmentV2[] }>(
-            `/api/request-assignments${query ? `?${query}` : ""}`,
-        );
+        return request<{
+            assignments: RequestAssignmentV2[];
+            centres?: Array<Pick<MatchedSessionSummary, "centre_id" | "centre_name">>;
+        }>(`/api/request-assignments${query ? `?${query}` : ""}`);
     },
 
     create: (body: CreateRequestAssignmentV2) =>

@@ -101,6 +101,7 @@ describe("Requests v2 local matching & scoped assignments", () => {
             expect(requestAssignmentsV2Api.list).toHaveBeenCalledWith({
                 programId: SWIMMING,
                 centreId: CENTRE_ID,
+                includeCentres: true,
             })
         );
 
@@ -169,43 +170,61 @@ describe("Requests v2 local matching & scoped assignments", () => {
         vi.restoreAllMocks();
     });
 
-    it("keeps family centres visible alongside a direct grant on load and upload", async () => {
+    it("respects an empty centre projection without retrying a larger schedule read", async () => {
+        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({ assignments: [assignment], centres: [] });
+        const user = userEvent.setup();
+        render(<Requests />);
+        await user.click(screen.getByRole("button", { name: "Assignments" }));
+        expect(await screen.findByText(CENTRE_ID)).toBeVisible();
+        expect(sessionMatchApi.match).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])("keeps direct and family centres visible with centre projection %s", async projected => {
         authState.capabilities.roles[0].scopes.push({ familyId: "family" });
-        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [
+        const sessions = [
             session, { ...session, id: "second", centre_id: "other", centre_name: "Maple" },
-        ] });
-        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({ assignments: [
-            assignment, { ...assignment, id: "assign-2", centre_id: "other", event_id: "102" },
-        ] });
+        ];
+        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions });
+        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({
+            assignments: [assignment, { ...assignment, id: "assign-2", centre_id: "other", event_id: "102" }],
+            centres: projected ? sessions.map(({ centre_id, centre_name }) => ({ centre_id, centre_name })) : undefined,
+        });
         const user = userEvent.setup();
         render(<Requests />);
         await user.click(screen.getByRole("button", { name: "Assignments" }));
         expect(await screen.findByText("Cedar")).toBeVisible();
         expect(screen.getByText("Maple")).toBeVisible();
-        expect(requestAssignmentsV2Api.list).toHaveBeenCalledWith({ programId: SWIMMING, centreId: undefined });
+        expect(requestAssignmentsV2Api.list).toHaveBeenCalledWith({
+            programId: SWIMMING,
+            centreId: undefined,
+            includeCentres: true,
+        });
+        expect(sessionMatchApi.match).toHaveBeenCalledTimes(projected ? 0 : 1);
         const csv = [
             "EventID,ServiceName,DayOfTheWeek,EventTime,EventSchedule,Facility,AttendeeName",
             '102,Swimmer 1,Saturday,9:00 AM - 9:30 AM,From 2026-09-12 to 2026-11-14,Maple,"Jones, Bob"',
         ].join("\n");
         await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1], new File([csv], "roster.csv", { type: "text/csv" }));
         expect(await screen.findByText(/Loaded 1 classes locally/)).toBeVisible();
-        expect(vi.mocked(sessionMatchApi.match).mock.calls).toEqual([
-            [{ programId: SWIMMING, centreId: undefined }],
-            [{ programId: SWIMMING, centreId: undefined }],
-        ]);
+        expect(sessionMatchApi.match).toHaveBeenCalledTimes(projected ? 1 : 2);
+        expect(sessionMatchApi.match).toHaveBeenLastCalledWith({ programId: SWIMMING, centreId: undefined });
         expect(screen.getByText("Cedar")).toBeVisible();
         expect(screen.getByText("Maple")).toBeVisible();
     });
 
-    it("keeps the original location on edit and requires a unique centre for new assignments", async () => {
+    it.each([true, false])("preserves edits and rejects ambiguous aliases with centre projection %s", async projected => {
         const user = userEvent.setup();
         authState.capabilities.roles[0].scopes.push({ familyId: "family" });
-        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions: [
+        const sessions = [
             session,
             { ...session, id: "second", centre_id: "other", centre_name: "Maple" },
             { ...session, id: "third", centre_id: "third", centre_name: " MAPLE " },
-        ] });
-        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({ assignments: [assignment] });
+        ];
+        vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions });
+        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({
+            assignments: [assignment],
+            centres: projected ? sessions.map(({ centre_id, centre_name }) => ({ centre_id, centre_name })) : undefined,
+        });
         vi.mocked(requestAssignmentsV2Api.update).mockResolvedValue({ assignment });
         vi.mocked(requestAssignmentsV2Api.create).mockResolvedValue({ assignment: { ...assignment, event_id: "102", id: "new" } });
         render(<Requests />);

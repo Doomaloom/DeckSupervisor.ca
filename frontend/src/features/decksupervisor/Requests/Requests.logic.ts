@@ -57,7 +57,9 @@ function useOptionalAuth() {
     }
 }
 
-function indexCentres(sessions: MatchedSessionSummary[]) {
+type CentreSource = Pick<MatchedSessionSummary, "centre_id" | "centre_name" | "archived_at">;
+
+function indexCentres(sessions: CentreSource[]) {
     const names = new Map<string, string>();
     const ids = new Map<string, string | null>();
     for (const session of sessions) {
@@ -79,6 +81,7 @@ export function useRequestsLogic() {
     const workspace = usePrivateWorkspace();
     const privateGeneration = useRef(0);
     const pendingAutoSave = useRef<object | null>(null);
+    const batchAvailable = useRef(false);
     const privateIdentity = useRef(auth?.user?.id);
     const canEditAssignments = useNewSchema
         ? managesSwimming(capabilities)
@@ -144,6 +147,7 @@ export function useRequestsLogic() {
 
     useEffect(() => {
         let active = true;
+        batchAvailable.current = false;
         setAssignments([]);
         setCentres(indexCentres([]));
         setError("");
@@ -152,17 +156,17 @@ export function useRequestsLogic() {
             setAssignmentsLoading(true);
             try {
                 if (useNewSchema) {
-                    const [assignRes, matchRes] = await Promise.all([
-                        requestAssignmentsV2Api.list({
-                            programId: SWIMMING,
-                            centreId: centreFilter,
-                        }),
-                        sessionMatchApi
-                            .match({ programId: SWIMMING, centreId: centreFilter })
-                            .catch(() => ({ sessions: [] })),
-                    ]);
+                    const filters = { programId: SWIMMING, centreId: centreFilter };
+                    const assignRes = await requestAssignmentsV2Api.list({ ...filters, includeCentres: true });
                     if (!active) return;
-                    const available = indexCentres(matchRes.sessions ?? []);
+                    // An empty list is authoritative. Only older servers or an
+                    // unavailable projection need the separate schedule read.
+                    batchAvailable.current = Array.isArray(assignRes.centres);
+                    const places = assignRes.centres ?? await sessionMatchApi.match(filters)
+                        .then(result => result.sessions)
+                        .catch(() => []);
+                    if (!active) return;
+                    const available = indexCentres(places);
                     setCentres(available);
                     setAssignments(
                         sortAssignments(
@@ -673,6 +677,7 @@ export function useRequestsLogic() {
                 autoAssignmentCandidates,
                 useNewSchema ? centres : undefined,
                 active,
+                batchAvailable.current,
             );
             if (!active() || !result) return;
             const { created, failures, skipped } = result;
