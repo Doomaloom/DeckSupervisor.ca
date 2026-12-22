@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <link rel="icon" href="data:," />
+        <title>Readability review · DeckSupervisor</title>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: #f1f5f6;
+                color: #173343;
+                font:
+                    15px/1.48 system-ui,
+                    sans-serif;
+            }
+            main {
+                width: min(100% - 36px, 950px);
+                margin: 34px auto;
+            }
+            header,
+            .row,
+            footer,
+            .summary {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+            }
+            header {
+                font-weight: 700;
+                letter-spacing: -0.3px;
+                margin-bottom: 24px;
+            }
+            svg {
+                vertical-align: middle;
+                margin-right: 8px;
+            }
+            #state {
+                color: #086558;
+                font-size: 13px;
+                font-weight: 600;
+            }
+            h1,
+            h2,
+            p {
+                margin: 0;
+            }
+            h1 {
+                font-size: clamp(28px, 4vw, 39px);
+                line-height: 1.15;
+                letter-spacing: -1.4px;
+            }
+            h2 {
+                font-size: 16px;
+                letter-spacing: -0.2px;
+            }
+            p,
+            footer,
+            small {
+                color: #536873;
+            }
+            small {
+                display: block;
+                font-size: 13px;
+                line-height: 1.5;
+            }
+            .summary {
+                border-radius: 18px;
+                padding: 26px;
+                background: #102f40;
+                color: white;
+            }
+            .summary p {
+                color: #d2e3ea;
+                margin-top: 10px;
+                max-width: 55ch;
+            }
+            .total {
+                flex: 0 0 auto;
+                text-align: right;
+                font-size: 14px;
+                color: #c5eae2;
+            }
+            .total strong {
+                display: block;
+                font-size: 28px;
+                color: #fff;
+                letter-spacing: -1px;
+            }
+            progress {
+                display: block;
+                width: 100%;
+                height: 7px;
+                border: none;
+                border-radius: 6px;
+                background: #385665;
+                overflow: hidden;
+                margin-top: 16px;
+                accent-color: #54dbc1;
+            }
+            progress::-webkit-progress-bar {
+                background: #385665;
+            }
+            progress::-webkit-progress-value {
+                background: #54dbc1;
+            }
+            progress::-moz-progress-bar {
+                background: #54dbc1;
+            }
+            .columns {
+                margin-top: 16px;
+                display: grid;
+                grid-template-columns: 1.55fr 1fr;
+                gap: 16px;
+                align-items: start;
+            }
+            section {
+                background: white;
+                border-radius: 15px;
+                border: 1px solid #dce5e9;
+                padding: 18px 22px;
+            }
+            section + section {
+                margin-top: 15px;
+            }
+            section h2 {
+                padding-bottom: 9px;
+            }
+            .row {
+                padding: 12px 0;
+                border-top: 1px solid #e7edef;
+            }
+            .row:last-child {
+                padding-bottom: 2px;
+            }
+            b {
+                font-size: 14px;
+                font-weight: 620;
+            }
+            .tag {
+                display: inline-block;
+                background: #e0f5ee;
+                color: #14604d;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 650;
+                padding: 4px 9px;
+                white-space: nowrap;
+            }
+            code {
+                font:
+                    13px ui-monospace,
+                    monospace;
+                color: #126456;
+            }
+            li {
+                padding: 4px 0 4px 2px;
+                font-size: 14px;
+            }
+            ul {
+                margin: 0;
+                padding-left: 16px;
+            }
+            li::marker {
+                color: #138873;
+            }
+            section h2 + small {
+                margin-bottom: 10px;
+            }
+            summary.row {
+                cursor: pointer;
+            }
+            summary.row:before {
+                content: '›';
+                font-size: 19px;
+                color: #086558;
+            }
+            details[open] > summary.row:before {
+                transform: rotate(90deg);
+            }
+            summary.row > span:first-child {
+                flex: 1;
+            }
+            .source {
+                overflow-wrap: anywhere;
+                margin-bottom: 12px;
+                font-size: 14px;
+                padding: 12px 14px;
+                background: #f2f8f7;
+                border-radius: 8px;
+            }
+            .source li {
+                padding: 3px 0;
+            }
+            .source code {
+                user-select: all;
+            }
+            .source p {
+                margin-bottom: 9px;
+                color: #234652;
+            }
+            .columns > * {
+                min-width: 0;
+            }
+            footer {
+                font-size: 12px;
+                margin: 14px 2px;
+            }
+            @media (max-width: 720px) {
+                .columns {
+                    grid-template-columns: 1fr;
+                }
+                main {
+                    margin: 18px auto;
+                    width: calc(100% - 24px);
+                }
+                section,
+                .summary {
+                    padding: 16px;
+                }
+                header {
+                    margin: 0 3px 15px;
+                }
+                .summary {
+                    display: block;
+                }
+                .total {
+                    text-align: left;
+                    margin-top: 12px;
+                }
+                .total strong {
+                    font-size: 17px;
+                    display: inline;
+                    margin-right: 6px;
+                }
+                progress {
+                    margin-top: 10px;
+                }
+                .row {
+                    gap: 8px;
+                }
+                footer {
+                    flex-wrap: wrap;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main data-revision="9" data-complete="true">
+            <header>
+                <span>
+                    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+                        <rect width="26" height="26" rx="8" fill="#087368" />
+                        <path
+                            d="M4 11q3 3 6 0t6 0t6 0M4 16q3 3 6 0t6 0t6 0"
+                            fill="none"
+                            stroke="white"
+                            stroke-width="1.8"
+                        />
+                    </svg>
+                    DeckSupervisor
+                </span>
+                <span id="state" role="status">✓ Complete</span>
+            </header>
+            <div class="summary">
+                <div>
+                    <h1>Code readability review</h1>
+                    <p>
+                        The review covered 10 areas. Each workflow below includes a short explanation and the
+                        files to open in your editor.
+                    </p>
+                </div>
+                <div class="total">
+                    <strong>10 of 10</strong>
+                    areas complete
+                    <progress aria-label="Areas complete" max="10" value="10"></progress>
+                </div>
+            </div>
+            <div class="columns">
+                <section>
+                    <h2>Workflow progress</h2>
+                    <small>Select any row to see the code and line numbers.</small>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>Home and sign-in</b>
+                                <small>Reusing the first session list safely</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                Home can reuse the account response once. The selected session still needs a
+                                current access check.
+                            </p>
+                            <ul>
+                                <li><code>frontend/src/lib/auth/authClient.ts:188</code></li>
+                                <li><code>frontend/src/app/layout/useNavigationSession.ts:64</code></li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>CSV import and setup</b>
+                                <small>Separating schedule checks from writes</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                The app checks the schedule before saving. The setup page uses the verified
+                                response when it is available.
+                            </p>
+                            <ul>
+                                <li><code>frontend/src/app/csv-import/CsvImportFlowContext.tsx:545</code></li>
+                                <li><code>frontend/src/app/csv-import/swimmingCsv.ts:66</code></li>
+                                <li><code>frontend/src/shared/csv/sessionImport.ts:236</code></li>
+                                <li><code>frontend/src/shared/csv/sessionImport.ts:158</code></li>
+                                <li>
+                                    <code>frontend/src/features/decksupervisor/Setup/SessionSetup.tsx:59</code>
+                                </li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>Roster sync</b>
+                                <small>Keeping waitlist positions and swimmer IDs aligned</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                For two bookings separated by a waitlisted swimmer, keep all three positions.
+                                Only positions 0 and 2 go on the Results roster.
+                            </p>
+                            <ul>
+                                <li>
+                                    <code>frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts:25</code>
+                                </li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/Rosters/rosterRegistration.ts:24
+                                    </code>
+                                </li>
+                                <li>
+                                    <code>frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts:92</code>
+                                </li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts:112
+                                    </code>
+                                </li>
+                                <li><code>backend/internal/authz/roster_batch.go:287</code></li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/Rosters/rosterRegistration.ts:87
+                                    </code>
+                                </li>
+                                <li><code>backend/internal/authz/roster_batch.go:254</code></li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/Rosters/v2RosterSync.concurrency.test.ts:81
+                                    </code>
+                                </li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/Rosters/v2RosterSync.concurrency.test.ts:102
+                                    </code>
+                                </li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>Roster edits</b>
+                                <small>Preserving local changes while saved levels load</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                An individual edit wins over a class edit. Removing both brings back the level
+                                from the CSV.
+                            </p>
+                            <ul>
+                                <li><code>frontend/src/shared/rosters/privateRoster.ts:159</code></li>
+                                <li>
+                                    <code>frontend/src/features/decksupervisor/Rosters/rosterLevels.ts:12</code>
+                                </li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/Rosters/hooks/useRosterData.ts:83
+                                    </code>
+                                </li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/Rosters/hooks/useRosterData.ts:190
+                                    </code>
+                                </li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>Print centre</b>
+                                <small>Building packets and managing PDF previews</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                The Day 1 packet starts several documents in parallel. A finished preview must
+                                still match the current selection.
+                            </p>
+                            <ul>
+                                <li>
+                                    <code>frontend/src/features/decksupervisor/Print/Print.logic.ts:1181</code>
+                                </li>
+                                <li><code>frontend/src/features/decksupervisor/Print/Preview.tsx:56</code></li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>Attendance and Results</b>
+                                <small>Saving rapid taps in order and applying receipts</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                Each swimmer and date has a queue. One existing limitation remains. A delayed
+                                class refresh can hide a saved mark for another date on screen. The server
+                                retains the mark.
+                            </p>
+                            <ul>
+                                <li><code>frontend/src/features/results/Results.component.tsx:368</code></li>
+                                <li>
+                                    <code>frontend/src/features/results/assessment/currentResults.ts:84</code>
+                                </li>
+                                <li><code>frontend/src/features/results/assessment/attendance.ts:52</code></li>
+                                <li><code>frontend/src/features/results/Results.component.tsx:837</code></li>
+                                <li><code>frontend/src/features/results/Results.component.tsx:809</code></li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/results/__tests__/Results.sync.characterization.test.tsx:540
+                                    </code>
+                                </li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>Report cards</b>
+                                <small>Planning corrections and saving before navigation</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                Preview the effect on every box before saving. A correction to a record from a
+                                previous curriculum can affect several boxes.
+                            </p>
+                            <ul>
+                                <li>
+                                    <code>frontend/src/features/results/assessment/cardMarking.ts:126</code>
+                                </li>
+                                <li><code>frontend/src/features/results/assessment/oddities.ts:317</code></li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/results/modals/MarkReportCardModal.tsx:508
+                                    </code>
+                                </li>
+                                <li>
+                                    <code>frontend/src/workflows/swimming/report-cards/reportCards.ts:228</code>
+                                </li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>Session planner and schematic</b>
+                                <small>Restoring call notes and preserving assignments</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                Match a reimport before restoring call notes. Track original columns so a hidden
+                                one cannot shift an instructor to the wrong class.
+                            </p>
+                            <ul>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/SessionPlanning/planner/saveState.ts:31
+                                    </code>
+                                </li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/Schematic/hooks/useSchematicBoard.ts:83
+                                    </code>
+                                </li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>Tablet handoff</b>
+                                <small>Matching names and selecting workout fields</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                Every booking needs a unique identity in Results. The preview shows the same
+                                package sent to the tablet.
+                            </p>
+                            <ul>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/DeviceExport/services/buildPrivatePackage.ts:46
+                                    </code>
+                                </li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/DeviceExport/services/loadPrivatePlans.ts:13
+                                    </code>
+                                </li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/DeviceExport/PrivateExport.tsx:111
+                                    </code>
+                                </li>
+                                <li>
+                                    <code>
+                                        frontend/src/features/decksupervisor/DeviceExport/TabletHandoff.tsx:47
+                                    </code>
+                                </li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details>
+                        <summary class="row">
+                            <span>
+                                <b>Code guide and final checks</b>
+                                <small>Finding the code and reproducing the checks</small>
+                            </span>
+                            <span class="tag">Done</span>
+                        </summary>
+                        <div class="source">
+                            <p>
+                                The guide follows the current source. The performance report preserves the
+                                original measurements and code excerpts.
+                            </p>
+                            <ul>
+                                <li><code>docs/workflow-code-guide.md</code></li>
+                                <li><code>docs/workflow-performance.md</code></li>
+                                <li><code>frontend/scripts/schema-qa/measure-workflows.mjs</code></li>
+                            </ul>
+                        </div>
+                    </details>
+                </section>
+                <aside>
+                    <section>
+                        <h2>Verification</h2>
+                        <div class="row">
+                            <b>Frontend tests</b>
+                            <span class="tag">3,638 passed</span>
+                        </div>
+                        <div class="row">
+                            <b>Go tests and vet</b>
+                            <span class="tag">Passed</span>
+                        </div>
+                        <div class="row">
+                            <b>Types and build</b>
+                            <span class="tag">Passed</span>
+                        </div>
+                        <div class="row">
+                            <b>Network trials</b>
+                            <span class="tag">6 passed</span>
+                        </div>
+                        <small>
+                            The frontend run covered 340 test files. Setup, mobile filters, printing, Results
+                            and tablet handoff also passed in Chromium.
+                        </small>
+                    </section>
+                    <section>
+                        <h2>API calls stayed the same</h2>
+                        <ul>
+                            <li>One to open Print, Rosters or Results</li>
+                            <li>Three to confirm an existing session import</li>
+                            <li>Five to create a session from CSV</li>
+                        </ul>
+                        <small>20 classes and 160 swimmers, with 120 ms added per call.</small>
+                    </section>
+                    <section>
+                        <h2>Source guide</h2>
+                        <p>
+                            <code>06fa507</code>
+                            The line numbers refer to the code at this commit. The benchmark report retains its
+                            original snapshots.
+                        </p>
+                    </section>
+                </aside>
+            </div>
+            <footer>
+                <span>
+                    Branch
+                    <code>optimize</code>
+                    · 20 commits
+                </span>
+                <span id="updated">Reviewed Dec 21, 2026</span>
+            </footer>
+        </main>
+    </body>
+</html>

@@ -1,8 +1,9 @@
 # Following a workflow through the code
 
 Start with the action on screen. The links below open the functions that decide
-what to load, what to save and what to show. For measurements and the original
-before-and-after code, see [browser workflow timings](workflow-performance.md).
+what to load, what to save and what to show. The [readability dashboard](readability-progress.html)
+lists the reviewed files and test results in a single offline page. For measurements
+and the original before-and-after code, see [browser workflow timings](workflow-performance.md).
 
 ## Import a CSV and sync a roster
 
