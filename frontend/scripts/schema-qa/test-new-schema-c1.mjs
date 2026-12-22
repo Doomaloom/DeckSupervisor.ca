@@ -45,6 +45,19 @@ try{
    assert.deepEqual(callsSince(before),['GET '+current+'?include=rosters']);
  }
  await openRoster();
+ const desktop=page.viewportSize();
+ const phone={width:390,height:844};
+ const beforeResize=requests.length;
+ await page.setViewportSize(phone);
+ const phoneRosters=page.getByRole('region',{name:'Mobile rosters'});
+ await phoneRosters.getByRole('searchbox',{name:'Search rosters'}).waitFor();
+ await page.getByRole('button',{name:'Open menu'}).click();
+ await page.locator('main[inert]').waitFor({state:'attached'});
+ await page.setViewportSize(desktop);
+ await phoneRosters.waitFor({state:'detached'});
+ await page.locator('main[inert]').waitFor({state:'detached'});
+ await page.getByText('Synthetic C1 Swimmer',{exact:true}).waitFor();
+ assert.deepEqual(requests.slice(beforeResize),[],'switching roster views must reuse the open workspace');
  const beforeResults=requests.length;
  await page.getByRole('link',{name:'Attendance and Results',exact:true}).click();
  await page.getByRole('heading',{name:'Attendance and results'}).waitFor();
@@ -62,6 +75,16 @@ try{
  await modal.getByRole('tab',{name:'Skills'}).click();
  await modal.getByLabel('Pass this level even though some skills are not complete').check();
  await modal.getByText(/1 pending change$/).waitFor();
+ // Keep an unsaved change in the open dialog while the swimmer row switches layouts.
+ const beforeRotation=requests.length;
+ const lessonDate=card.getByLabel('Lesson date for C101');
+ await page.setViewportSize(phone);
+ await lessonDate.waitFor({state:'detached'});
+ await modal.getByText(/1 pending change$/).waitFor();
+ await page.setViewportSize(desktop);
+ assert.equal(await lessonDate.inputValue(),'2040-01-07');
+ assert.ok(await modal.getByLabel('Pass this level even though some skills are not complete').isChecked());
+ assert.deepEqual(requests.slice(beforeRotation),[],'resizing must not reload or save the mark');
  await modal.getByRole('button',{name:'Mark all skills complete'}).click();
  await modal.getByText('Level complete from the skills.').waitFor();
  const beforeMarks=requests.length;

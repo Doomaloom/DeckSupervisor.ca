@@ -180,7 +180,12 @@ try {
         await classesForm.getByLabel("Class 1 instructor").selectOption({ label: "Jordan" });
         await classesForm.getByLabel("Class 1 start").fill("10:00");
         await classesForm.getByLabel("Class 1 end").fill("10:30");
+        const desktop = page.viewportSize();
+        await page.setViewportSize({ width: 390, height: 844 });
+        assert.equal(await classesForm.getByLabel("Class 1 code").inputValue(), "SW101");
         await classesForm.getByLabel("Class 2 code").fill("SW102");
+        await page.setViewportSize(desktop);
+        assert.equal(await classesForm.getByLabel("Class 2 code").inputValue(), "SW102");
         await classesForm.getByLabel("Class 2 level").fill("Swimmer 2");
         await classesForm.getByLabel("Class 2 instructor").selectOption({ label: "Other" });
         await classesForm.getByLabel("Class 2 start").fill("10:00");

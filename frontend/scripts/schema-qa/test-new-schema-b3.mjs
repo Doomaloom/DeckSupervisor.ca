@@ -102,7 +102,12 @@ try {
     const supervisorUi = await openNotes(browser, supervisor);
     const supervisorPage = supervisorUi.page;
     await supervisorPage.getByLabel("Note Type", { exact: true }).selectOption("todo");
-    await supervisorPage.getByLabel("Note body", { exact: true }).fill(noteText);
+    const desktop = supervisorPage.viewportSize();
+    const noteBody = supervisorPage.getByLabel("Note body", { exact: true });
+    await supervisorPage.setViewportSize({ width: 390, height: 844 });
+    await noteBody.fill(noteText);
+    await supervisorPage.setViewportSize(desktop);
+    assert.equal(await noteBody.inputValue(), noteText);
     const { note } = await browserWrite(supervisorPage, "POST", NOTES, () => supervisorPage.getByRole("button", { name: "Add Note", exact: true }).click());
     await supervisorPage.getByText(noteText, { exact: true }).waitFor();
     const todo = supervisorPage.getByRole("checkbox", { name: /Mark todo done/ });
