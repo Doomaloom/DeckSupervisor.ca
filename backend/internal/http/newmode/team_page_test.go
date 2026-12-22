@@ -16,7 +16,7 @@ import (
 
 const teamPageURL = "/api/teams/current?include=management"
 
-func mountTeamPage(t *testing.T, handle http.HandlerFunc) *mux.Router {
+func mountAccountRoutes(t *testing.T, handle http.HandlerFunc) *mux.Router {
 	t.Helper()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -25,7 +25,7 @@ func mountTeamPage(t *testing.T, handle http.HandlerFunc) *mux.Router {
 			return
 		}
 		if r.Header.Get("Authorization") != "Bearer tok" {
-			t.Error("expected caller-scoped read")
+			t.Error("expected caller-scoped request")
 		}
 		handle(w, r)
 	}))
@@ -37,6 +37,7 @@ func mountTeamPage(t *testing.T, handle http.HandlerFunc) *mux.Router {
 	s := &server{api: api}
 	router := mux.NewRouter()
 	router.HandleFunc("/api/teams/current", s.teamList("current")).Methods("GET")
+	router.HandleFunc("/api/profile", s.updateProfile).Methods("PUT")
 	return router
 }
 
@@ -46,7 +47,7 @@ const memberTeamPage = `{"account_id":"` + rostHTTPAcc + `","can_manage":false,"
 
 func TestTeamPageSingleCallerRead(t *testing.T) {
 	var calls atomic.Int32
-	router := mountTeamPage(t, func(w http.ResponseWriter, r *http.Request) {
+	router := mountAccountRoutes(t, func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		if r.URL.Path == "/rest/v1/teams" && r.Method == "GET" {
 			_, _ = io.WriteString(w, `[]`)
@@ -95,7 +96,7 @@ func TestTeamPageRejectsMismatchedAccess(t *testing.T) {
 		{`"can_manage":false`, `"can_manage":true`, 403},
 		{`"members":[]`, `"members":null`, 502},
 	} {
-		router := mountTeamPage(t, func(w http.ResponseWriter, r *http.Request) {
+		router := mountAccountRoutes(t, func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, strings.Replace(memberTeamPage, tc.part, tc.replace, 1))
 		})
 		w := doRostersReq(router, "GET", teamPageURL, "", true)

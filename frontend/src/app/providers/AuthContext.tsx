@@ -19,7 +19,7 @@ import {
 import { type AccountCapabilities, type AccountDataResponse, type SwimmingSessionLibrary, updateProfile as updateProfileRequest } from "../../lib/serverApi";
 import { usePageHandoff } from "../hooks/usePageHandoff";
 import { onSessionDataWritten } from "../../lib/sessionDataEvents";
-import { readAccountData } from "../../state/api/accounts/account";
+import { invalidateAccountData, readAccountData } from "../../state/api/accounts/account";
 import {
     deriveWorkflowCapabilities,
     useCapabilitySync,
@@ -236,6 +236,8 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
         await loadProfile(user, { fresh: true });
     }, [loadProfile, user]);
 
+    const requestUpdatedAccount =
+        !!user && profile?.id === user.id && account?.capabilities?.accountId === user.id;
     const completeProfile = useCallback(
         async (firstName: string, lastName: string, location?: string | null) => {
             if (!user || profileStatus === "failed") {
@@ -260,17 +262,31 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             if (preference !== undefined) {
                 payload.location = preference;
             }
+            let updated: AccountDataResponse | undefined;
             try {
-                await updateProfileRequest(payload);
+                updated = await updateProfileRequest(
+                    requestUpdatedAccount ? { ...payload, include: "account" } : payload,
+                );
             } catch (error) {
                 console.error("Failed to save profile", error);
                 return false;
             }
             if (generation !== profileGeneration.current) return false;
-            await loadProfile(user, { fresh: true, afterProfileSave: true });
+            // Only reuse the post-write read for this same identity. Older
+            // servers return the profile alone and still need a fresh GET.
+            const snapshot =
+                requestUpdatedAccount &&
+                updated?.profile?.id === user.id &&
+                updated.capabilities?.accountId === user.id &&
+                Array.isArray(updated.capabilities.roles) &&
+                Array.isArray(updated.capabilities.designations)
+                    ? updated
+                    : undefined;
+            if (snapshot) invalidateAccountData(user.id);
+            await loadProfile(user, { fresh: true, afterProfileSave: true }, snapshot);
             return generation + 1 === profileGeneration.current;
         },
-        [loadProfile, user, profileStatus],
+        [loadProfile, user, profileStatus, requestUpdatedAccount],
     );
 
     const signOut = useCallback(async () => {

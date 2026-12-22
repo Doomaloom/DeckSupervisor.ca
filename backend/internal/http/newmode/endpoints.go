@@ -213,6 +213,7 @@ func readAccount(r *http.Request, c *supabase.Client, withHome bool) (*authz.Acc
 }
 
 func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
@@ -221,6 +222,7 @@ func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		FirstName string  `json:"first_name"`
 		LastName  string  `json:"last_name"`
 		Location  *string `json:"location"`
+		Include   string  `json:"include"`
 	}
 	if !decode(w, r, &body, true) {
 		return
@@ -233,6 +235,18 @@ func (s *server) updateProfile(w http.ResponseWriter, r *http.Request) {
 	if err := c.RPC(r.Context(), "update_my_profile", map[string]any{"p_first_name": body.FirstName, "p_last_name": body.LastName, "p_preferred_location": loc}, &row); err != nil {
 		fail(w, authz.Map(err))
 		return
+	}
+	if body.Include == "account" {
+		if row.ID != c.User.ID {
+			fail(w, authz.ErrNotAllowed)
+			return
+		}
+		// The write has committed. If the fresh account read fails, return the
+		// saved profile alone so the browser can retry only the read.
+		if data, err := readAccount(r, c, false); err == nil && data.Profile != nil {
+			ok(w, http.StatusOK, map[string]any{"profile": data.Profile, "capabilities": data.Capabilities})
+			return
+		}
 	}
 	ok(w, http.StatusOK, map[string]any{"profile": row})
 }

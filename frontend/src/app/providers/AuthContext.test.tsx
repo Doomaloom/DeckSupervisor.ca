@@ -1,6 +1,8 @@
 import { act, fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customRender, screen, waitFor } from "../../test/render";
+import { readAccountData } from "../../state/api/accounts/account";
+import { SWIMMING } from "../../state/api/accounts/accountCapabilities";
 import { AuthProvider, useAuth } from "./AuthContext";
 
 const mocks = vi.hoisted(() => ({
@@ -88,6 +90,83 @@ describe("AuthContext", () => {
                 authListener = null;
             };
         });
+    });
+
+    const account = {
+        profile: { id: "user-1", email: "test@example.invalid", first_name: "Jane", last_name: "User" },
+        capabilities: {
+            accountId: "user-1",
+            emailConfirmed: true,
+            roles: [],
+            designations: [{ programId: SWIMMING }],
+            staffLinked: true,
+        },
+    };
+
+    function ProfileName() {
+        const { profile } = useAuth();
+        return <span>{profile?.first_name}</span>;
+    }
+
+    it("uses the post-save permissions once and detaches pre-save account reads", async () => {
+        const pending = createDeferred<typeof account>();
+        bootstrapAuthSession.mockResolvedValue({ user: account.profile });
+        fetchAccountData.mockResolvedValueOnce(account).mockReturnValueOnce(pending.promise);
+        updateProfile.mockResolvedValue({
+            profile: { ...account.profile, first_name: "First" },
+            capabilities: { ...account.capabilities, designations: [] },
+        });
+        customRender(<AuthProvider><ProfileName /><AuthStateProbe /></AuthProvider>);
+        await screen.findByText("Supervisor");
+        const previousRead = readAccountData(account.profile.id);
+        fireEvent.click(screen.getByText("Complete"));
+        await screen.findByText("First");
+        expect(screen.queryByText("Supervisor")).toBeNull();
+        expect(updateProfile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ include: "account" }));
+        expect(fetchAccountData).toHaveBeenCalledTimes(2);
+        fetchAccountData.mockResolvedValueOnce(account);
+        const nextRead = readAccountData(account.profile.id);
+        expect(nextRead).not.toBe(previousRead);
+        pending.resolve(account);
+        await Promise.all([previousRead, nextRead]);
+    });
+
+    it("refreshes without repeating a save if the response belongs to another account", async () => {
+        bootstrapAuthSession.mockResolvedValue({ user: account.profile });
+        fetchAccountData.mockResolvedValueOnce(account).mockResolvedValueOnce({
+            ...account,
+            profile: { ...account.profile, first_name: "Confirmed" },
+        });
+        updateProfile.mockResolvedValue({
+            profile: { ...account.profile, first_name: "Unverified" },
+            capabilities: { ...account.capabilities, accountId: "user-2" },
+        });
+        customRender(<AuthProvider><ProfileName /><AuthStateProbe /></AuthProvider>);
+        await screen.findByText("Jane");
+        fireEvent.click(screen.getByText("Complete"));
+        await screen.findByText("Confirmed");
+        expect(screen.queryByText("Unverified")).toBeNull();
+        expect(updateProfile).toHaveBeenCalledTimes(1);
+        expect(fetchAccountData).toHaveBeenCalledTimes(2);
+    });
+
+    it("drops a late post-save account after switching identities", async () => {
+        const pending = createDeferred<typeof account>();
+        bootstrapAuthSession.mockResolvedValue({ user: account.profile });
+        fetchAccountData.mockResolvedValueOnce(account).mockResolvedValueOnce({
+            profile: { ...account.profile, id: "user-2", first_name: "Other" },
+            capabilities: { ...account.capabilities, accountId: "user-2", designations: [] },
+        });
+        updateProfile.mockReturnValueOnce(pending.promise);
+        customRender(<AuthProvider><ProfileName /><AuthStateProbe /></AuthProvider>);
+        await screen.findByText("Jane");
+        fireEvent.click(screen.getByText("Complete"));
+        await act(async () => authListener?.({ user: { id: "user-2" } }));
+        await screen.findByText("Other");
+        await act(async () => pending.resolve(account));
+        expect(screen.getByText("Other")).toBeInTheDocument();
+        expect(screen.queryByText("Supervisor")).toBeNull();
+        expect(fetchAccountData).toHaveBeenCalledTimes(2);
     });
 
     it("preserves the account form during a name save but clears permissions on a failed refresh", async () => {

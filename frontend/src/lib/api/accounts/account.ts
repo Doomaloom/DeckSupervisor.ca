@@ -38,9 +38,9 @@ export function fetchAccountData(include?: "home") {
     return request<AccountDataResponse>(include === "home" ? "/api/account?include=home" : "/api/account");
 }
 export function updateProfile(
-    body: { first_name: string; last_name: string; location?: string | null },
+    body: { first_name: string; last_name: string; location?: string | null; include?: "account" },
 ) {
-    return request<{ profile: AccountDataResponse["profile"] }>(
+    return request<Pick<AccountDataResponse, "profile" | "capabilities">>(
         "/api/profile",
         {
             method: "PUT",
