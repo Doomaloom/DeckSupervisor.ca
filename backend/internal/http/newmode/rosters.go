@@ -84,6 +84,7 @@ func (s *server) registerRosters(r *mux.Router) {
 		{"/api/sessions/{sessionId}/enrolments", "POST", s.resolveRosterBatch(false)},
 		{"/api/sessions/{sessionId}/enrolments/match", "POST", s.resolveRosterBatch(true)},
 		{"/api/sessions/{sessionId}/result-rosters", "PUT", s.saveRosterBatch},
+		{"/api/request-assignments/batch", "POST", s.createRequestAssignments},
 		{"/api/classes/{classId}/enrolments", "POST", s.resolveEnrolments(false)},
 		{"/api/classes/{classId}/enrolments/match", "POST", s.resolveEnrolments(true)},
 		{"/api/roster-edits/class", "DELETE", s.clearClassLevel},
@@ -483,6 +484,26 @@ func (s *server) requestAssignments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, http.StatusOK, map[string]any{"assignments": rows})
+}
+
+func (s *server) createRequestAssignments(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		Assignments []authz.CreateRequestAssignmentInput `json:"assignments"`
+	}
+	if !decodeLimit(w, r, &body, false, 512<<10) {
+		return
+	}
+	result, err := authz.CreateRequestAssignments(r.Context(), c, c.User.ID, body.Assignments)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, result)
 }
 
 func (s *server) createRequestAssignment(w http.ResponseWriter, r *http.Request) {

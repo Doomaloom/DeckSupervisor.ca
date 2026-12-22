@@ -14,6 +14,17 @@ func (s *server) teamList(view string) http.HandlerFunc {
 		if !good {
 			return
 		}
+		query := r.URL.Query()
+		if view == "current" && query.Get("include") == "management" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			page, err := authz.ReadSwimmingTeams(r.Context(), c, c.User.ID, query.Get("selected"), query.Get("manage") == "1")
+			if err != nil {
+				fail(w, authz.Map(err))
+				return
+			}
+			ok(w, http.StatusOK, map[string]any{"management": page})
+			return
+		}
 		teams, err := authz.Teams(r.Context(), c, c.User.ID, view, "")
 		if err != nil {
 			fail(w, authz.Map(err))

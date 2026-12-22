@@ -1130,10 +1130,14 @@ func RequestAssignments(ctx context.Context, c Caller, programID, centreID, term
 	return rows, nil
 }
 
+func (in CreateRequestAssignmentInput) valid() bool {
+	return validID(in.ProgramID) && validID(in.CentreID) && validAssignmentLabel(in.EventID) &&
+		validAssignmentLabel(in.Term) && validAssignmentLabel(in.InstructorLabel)
+}
+
 // CreateRequestAssignment inserts a request assignment under caller RLS.
 func CreateRequestAssignment(ctx context.Context, c RestCaller, accountID string, in CreateRequestAssignmentInput) (*RequestAssignment, error) {
-	if !validID(accountID) || !validID(in.ProgramID) || !validID(in.CentreID) ||
-		!validAssignmentLabel(in.EventID) || !validAssignmentLabel(in.Term) || !validAssignmentLabel(in.InstructorLabel) {
+	if !validID(accountID) || !in.valid() {
 		return nil, ErrInvalid
 	}
 	var rows []RequestAssignment

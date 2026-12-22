@@ -159,6 +159,7 @@ var Routes = map[string]RouteInfo{
 	"/api/report-cards/sync":                        {Stub, false},
 	"/api/report-cards/totals":                      {Replaced, true},
 	"/api/request-assignments":                      {Replaced, true},
+	"/api/request-assignments/batch":                {Added, true},
 	"/api/request-assignments/{id}":                 {Replaced, true},
 	"/api/roster-edits":                             {Replaced, true},
 	"/api/roster-edits/class":                       {Replaced, true},
