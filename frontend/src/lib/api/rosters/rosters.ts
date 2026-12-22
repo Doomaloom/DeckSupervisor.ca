@@ -58,6 +58,7 @@ export const sessionMatchApi = {
             sessions: (SwimmingSession & { classes: { id: string; code: string }[] })[];
             centres: SwimmingCentre[];
             known_centres?: SwimmingCentre[];
+            initial_schedule?: boolean;
         }>("/api/sessions/import-options", { method: "POST", body: { blocks }, signal }),
     match: (params: SessionMatchQuery) => {
         const search = new URLSearchParams({ programId: params.programId });
@@ -388,6 +389,11 @@ export type RequestAssignmentV2 = {
     updated_at?: string;
 };
 
+export type CreateRequestAssignmentV2 = Pick<
+    RequestAssignmentV2,
+    "program_id" | "centre_id" | "event_id" | "term" | "instructor_label"
+>;
+
 export const requestAssignmentsV2Api = {
     list: (filters?: { programId?: string; centreId?: string; term?: string }) => {
         const params = new URLSearchParams();
@@ -400,13 +406,7 @@ export const requestAssignmentsV2Api = {
         );
     },
 
-    create: (body: {
-        program_id: string;
-        centre_id: string;
-        event_id: string;
-        term: string;
-        instructor_label: string;
-    }) =>
+    create: (body: CreateRequestAssignmentV2) =>
         request<{ assignment: RequestAssignmentV2 }>("/api/request-assignments", {
             method: "POST",
             body,
@@ -414,6 +414,15 @@ export const requestAssignmentsV2Api = {
             notifyNotesDataWritten("assignments");
             return res;
         }),
+
+    createBatch: async (assignments: CreateRequestAssignmentV2[]) => {
+        const result = await request<{ assignments: Array<RequestAssignmentV2 | null> }>(
+            "/api/request-assignments/batch",
+            { method: "POST", body: { assignments } },
+        );
+        if (result.assignments.some(Boolean)) notifyNotesDataWritten("assignments");
+        return result;
+    },
 
     update: (
         id: string,

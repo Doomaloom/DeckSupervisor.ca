@@ -12,6 +12,24 @@ export function fetchCurrentTeams() {
 export type SwimmingTeam = { id: string; name: string; program_id: string; centres: string[] };
 export type TeamCentre = { id: string; name: string };
 export type TeamLookup = { id: string; display_name: string };
+export type SwimmingTeamPage = {
+    can_manage: boolean;
+    teams: Array<{ id: string; name: string; owner: boolean }>;
+    centres: TeamCentre[];
+    panel: {
+        team_id: string;
+        members: Array<{ account_id: string; first_name: string | null; last_name: string | null }>;
+        invites: Array<{ id: string; invitee_account_id: string }>;
+    } | null;
+};
+
+export function fetchSwimmingTeamPage(canManage: boolean, selected: string) {
+    const query = new URLSearchParams({ include: "management" });
+    if (canManage) query.set("manage", "1");
+    if (selected) query.set("selected", selected);
+    return request<{ management: SwimmingTeamPage } | { teams: unknown[] }>(`/api/teams/current?${query}`);
+}
+
 export function lookupTeamAccount(teamId: string, email: string) {
     const params = new URLSearchParams({ purpose: "team_invite", context: teamId, email });
     return request<{ account: TeamLookup }>(`/api/accounts/lookup?${params}`);

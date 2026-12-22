@@ -10,7 +10,6 @@ import {
     fetchCsvAnalyze,
     requestAssignmentsV2Api,
     type MatchedSessionSummary,
-    type RequestAssignmentV2,
     sessionMatchApi,
     updateRequestAssignment,
 } from "../../../lib/serverApi";
@@ -27,6 +26,7 @@ import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/
 
 import type { RequestAssignment } from "../../../types/app";
 
+import { assignmentIssues, mapAssignmentV2, saveMissingAssignments } from "./assignmentSaves";
 import { analyzeInstructorRequests, parseRequestsCsv } from "./requestsAnalysis";
 
 import type { RequestsAnalysisResult } from "./requestsAnalysisTypes";
@@ -57,21 +57,6 @@ function useOptionalAuth() {
     }
 }
 
-function mapAssignmentV2(
-    row: RequestAssignmentV2,
-    centreNameById: Map<string, string>,
-): RequestAssignment {
-    return {
-        id: row.id,
-        eventId: row.event_id,
-        term: row.term,
-        location: centreNameById.get(row.centre_id) ?? row.centre_id,
-        instructor: row.instructor_label,
-        createdAt: row.created_at ?? "",
-        updatedAt: row.updated_at ?? "",
-    };
-}
-
 function indexCentres(sessions: MatchedSessionSummary[]) {
     const names = new Map<string, string>();
     const ids = new Map<string, string | null>();
@@ -93,6 +78,7 @@ export function useRequestsLogic() {
     const useNewSchema = capabilities !== undefined || Boolean(auth?.user && auth.profile?.id !== auth.user.id);
     const workspace = usePrivateWorkspace();
     const privateGeneration = useRef(0);
+    const pendingAutoSave = useRef<object | null>(null);
     const privateIdentity = useRef(auth?.user?.id);
     const canEditAssignments = useNewSchema
         ? managesSwimming(capabilities)
@@ -135,28 +121,26 @@ export function useRequestsLogic() {
     const [assignmentsLoading, setAssignmentsLoading] = useState(false);
     const [assignmentSaving, setAssignmentSaving] = useState(false);
 
-    // Clear in-memory participant files when PrivateWorkspace locks in new-schema mode
-    useEffect(() => {
-        const identityChanged = privateIdentity.current !== auth?.user?.id;
-        privateIdentity.current = auth?.user?.id;
-        if (identityChanged || (useNewSchema && workspace.isLocked)) {
-            privateGeneration.current += 1;
-            setRequestsFile(null);
-            setRosterFile(null);
-            setAnalysis(null);
-            setStatus("");
-            setError("");
-        }
-    }, [useNewSchema, workspace.isLocked, auth?.user?.id]);
-
-    useEffect(() => workspace.onClear(() => {
+    function clearPrivateFiles() {
         privateGeneration.current += 1;
+        if (pendingAutoSave.current) {
+            pendingAutoSave.current = null;
+            setAssignmentSaving(false);
+        }
         setRequestsFile(null);
         setRosterFile(null);
         setAnalysis(null);
         setStatus("");
         setError("");
-    }), [workspace.onClear, workspace.workspace]);
+    }
+
+    useEffect(() => {
+        const identityChanged = privateIdentity.current !== auth?.user?.id;
+        privateIdentity.current = auth?.user?.id;
+        if (identityChanged || (useNewSchema && workspace.isLocked)) clearPrivateFiles();
+    }, [useNewSchema, workspace.isLocked, auth?.user?.id]);
+
+    useEffect(() => workspace.onClear(clearPrivateFiles), [workspace.onClear, workspace.workspace]);
 
     useEffect(() => {
         let active = true;
@@ -222,6 +206,8 @@ export function useRequestsLogic() {
         void loadAssignments();
         return () => {
             active = false;
+            // Stop further chunks after leaving Requests or changing access.
+            pendingAutoSave.current = null;
         };
     }, [generation, scopeOf, centreFilter, capabilities, useNewSchema]);
 
@@ -672,74 +658,36 @@ export function useRequestsLogic() {
             setError("");
             return;
         }
+        if (assignmentSaving || pendingAutoSave.current || (useNewSchema && workspace.isLocked)) return;
+
+        const operation = {};
+        const startedGeneration = generationRef.current;
+        pendingAutoSave.current = operation;
+        const active = () =>
+            pendingAutoSave.current === operation && generationRef.current === startedGeneration;
 
         setError("");
         setAssignmentSaving(true);
-        const startedGeneration = generationRef.current;
-
-        const created: RequestAssignment[] = [];
-        const failures: string[] = [];
-        const skipped: string[] = [];
-
-        for (const candidate of autoAssignmentCandidates) {
-            if (startedGeneration !== generationRef.current) {
-                setAssignmentSaving(false);
-                return;
-            }
-            try {
-                if (useNewSchema) {
-                    const centreId = resolveCentreId(candidate.location);
-                    if (!centreId) {
-                        skipped.push(`${candidate.eventId} (${candidate.location})`);
-                        continue;
-                    }
-                    const response = await requestAssignmentsV2Api.create({
-                        program_id: SWIMMING,
-                        centre_id: centreId,
-                        event_id: candidate.eventId,
-                        term: candidate.term,
-                        instructor_label: candidate.instructor,
-                    });
-                    created.push(
-                        mapAssignmentV2(response.assignment, centreNameById),
-                    );
-                } else {
-                    const response = await createRequestAssignment(candidate);
-                    invalidateAssignments();
-                    created.push(response.assignment);
-                }
-            } catch (saveError) {
-                console.error(saveError);
-                failures.push(
-                    `${candidate.eventId} (${candidate.term} • ${candidate.location})`,
-                );
-            }
-        }
-
-        if (startedGeneration !== generationRef.current) {
-            setAssignmentSaving(false);
-            return;
-        }
-
-        if (created.length > 0) {
-            setAssignments((current) =>
-                sortAssignments([...current, ...created])
+        try {
+            const result = await saveMissingAssignments(
+                autoAssignmentCandidates,
+                useNewSchema ? centres : undefined,
+                active,
             );
+            if (!active() || !result) return;
+            const { created, failures, skipped } = result;
+            if (created.length) {
+                setAssignments(current => sortAssignments([...current, ...created]));
+            }
+            setError(assignmentIssues(skipped, failures));
+            const count = `${created.length} missing assignment${created.length === 1 ? "" : "s"}`;
+            setStatus(`Saved ${count}${failures.length ? "" : " automatically"}.`);
+        } finally {
+            if (active()) {
+                pendingAutoSave.current = null;
+                setAssignmentSaving(false);
+            }
         }
-
-        const issues = [];
-        if (skipped.length) issues.push(`Skipped assignments without a unique centre match — ${skipped.join(", ")}.`);
-        if (failures.length) issues.push(`Failed to save ${failures.length} assignment${failures.length === 1 ? "" : "s"}: ${failures.join(", ")}`);
-        setError(issues.join(" "));
-
-        setStatus(
-            failures.length > 0
-                ? `Saved ${created.length} missing assignment${created.length === 1 ? "" : "s"
-                }.`
-                : `Saved ${created.length} missing assignment${created.length === 1 ? "" : "s"
-                } automatically.`,
-        );
-        setAssignmentSaving(false);
     };
 
     return {

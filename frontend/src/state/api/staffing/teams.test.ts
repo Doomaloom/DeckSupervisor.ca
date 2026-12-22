@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
     fetchCurrentTeams: vi.fn(),
+    fetchSwimmingTeamPage: vi.fn(),
     fetchOwnedTeams: vi.fn(),
     fetchMemberTeams: vi.fn(),
     fetchTeamDetails: vi.fn(),
@@ -12,7 +13,16 @@ vi.mock("../../../lib/serverApi", () => api);
 
 import { resetSharedReads } from "../accounts/accountLoader";
 import { readAccountData } from "../accounts/account";
-import { invalidateTeams, onCurrentTeamsInvalidated, readCurrentTeams, readMemberTeams, readOwnedTeams, readTeamDetails, readTeamMembers } from "./teams";
+import {
+    invalidateTeams,
+    onCurrentTeamsInvalidated,
+    readCurrentTeams,
+    readMemberTeams,
+    readOwnedTeams,
+    readSwimmingTeamPage,
+    readTeamDetails,
+    readTeamMembers,
+} from "./teams";
 
 const never = () => new Promise<never>(() => {});
 beforeEach(() => {
@@ -21,6 +31,20 @@ beforeEach(() => {
 });
 
 describe("team and account reads: what scopes a read", () => {
+    it("joins management reads only for the same account, role and team until invalidation", () => {
+        void readCurrentTeams("a");
+        void readSwimmingTeamPage("a", true, "first");
+        void readSwimmingTeamPage("a", true, "first");
+        void readSwimmingTeamPage("a", false, "first");
+        void readSwimmingTeamPage("b", true, "first");
+        void readSwimmingTeamPage("a", true, "second");
+        expect(api.fetchSwimmingTeamPage).toHaveBeenCalledTimes(4);
+        invalidateTeams("a", "teams/current");
+        void readSwimmingTeamPage("a", true, "first");
+        void readSwimmingTeamPage("b", true, "first");
+        expect(api.fetchSwimmingTeamPage).toHaveBeenCalledTimes(5);
+    });
+
     it("the same read of the same account joins; another account, another resource or another team does not", () => {
         void readCurrentTeams("a");
         void readCurrentTeams("a");

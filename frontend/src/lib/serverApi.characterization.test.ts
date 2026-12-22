@@ -47,6 +47,7 @@ const EXPORTED_FUNCTIONS = [
     "fetchSessionPlannerAnalyze",
     "fetchSessionReports",
     "fetchSharedSessionsToday",
+    "fetchSwimmingTeamPage",
     "fetchTeamDetails",
     "fetchTeamMembers",
     "fetchTeamSessions",

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,7 @@ const mockApi = vi.hoisted(() => ({
     removeTeamMember: vi.fn(),
     revokeTeamInvite: vi.fn(),
     updateTeam: vi.fn(),
+    readSwimmingTeamPage: vi.fn(),
     readOwnedTeams: vi.fn(),
     readMemberTeams: vi.fn(),
     readTeamDetails: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock("../../../lib/serverApi", async () => {
 });
 
 vi.mock("../../../state/api/staffing/teams", () => ({
+    readSwimmingTeamPage: mockApi.readSwimmingTeamPage,
     readOwnedTeams: mockApi.readOwnedTeams,
     readMemberTeams: mockApi.readMemberTeams,
     readTeamDetails: mockApi.readTeamDetails,
@@ -57,6 +59,8 @@ function renderTeams(userId: string, canManage: boolean) {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    // Exercise the compatibility path when an older server ignores include=management.
+    mockApi.readSwimmingTeamPage.mockReset().mockResolvedValue({ teams: [] });
     mockApi.createTeam.mockResolvedValue({ team: { id: "team-new" } });
     mockApi.createTeamInvite.mockResolvedValue({ invite: { id: "inv-new" } });
     mockApi.lookupTeamAccount.mockResolvedValue({ account: { id: "acct-2", display_name: "Sam Swimmer" } });
@@ -83,6 +87,86 @@ beforeEach(() => {
 });
 
 describe("SwimmingTeams", () => {
+    const management = {
+        can_manage: true,
+        teams: [
+            { id: "team-1", name: "Cedar", owner: true },
+            { id: "team-2", name: "North", owner: false },
+        ],
+        centres: [{ id: "c1", name: "Cedar Pool" }],
+        panel: {
+            team_id: "team-1",
+            members: [{ account_id: "inst-1", first_name: "Jordan", last_name: "Swim" }],
+            invites: [{ id: "invite-1", invitee_account_id: "acct-9" }],
+        },
+    };
+
+    it("uses one fresh read when opening a team and one after each change", async () => {
+        const user = userEvent.setup();
+        mockApi.readSwimmingTeamPage
+            .mockResolvedValueOnce({ management })
+            .mockResolvedValueOnce({
+                management: { ...management, panel: { ...management.panel, invites: [] } },
+            });
+        renderTeams("prog-1", true);
+        await user.click(await screen.findByRole("button", { name: "Revoke invitation" }));
+        await screen.findByText("Pending invitations (0)");
+        expect(mockApi.revokeTeamInvite).toHaveBeenCalledExactlyOnceWith("invite-1");
+        expect(mockApi.readSwimmingTeamPage.mock.calls).toEqual([
+            ["prog-1", true, ""],
+            ["prog-1", true, ""],
+        ]);
+        expect(mockApi.readOwnedTeams).not.toHaveBeenCalled();
+        expect(mockApi.readMemberTeams).not.toHaveBeenCalled();
+        expect(mockApi.readTeamMembers).not.toHaveBeenCalled();
+        expect(mockApi.readTeamDetails).not.toHaveBeenCalled();
+    });
+
+    it("hides the previous panel during a selection change and discards a late owner read on role loss", async () => {
+        const user = userEvent.setup();
+        let finish!: (result: unknown) => void;
+        const pending = new Promise(resolve => { finish = resolve; });
+        mockApi.readSwimmingTeamPage
+            .mockResolvedValueOnce({ management })
+            .mockReturnValueOnce(pending)
+            .mockResolvedValueOnce({
+                management: { can_manage: false, teams: [], centres: [], panel: null },
+            });
+        const view = renderTeams("prog-1", true);
+        await screen.findByText("Jordan Swim");
+        await user.selectOptions(screen.getByRole("combobox"), "team-2");
+        expect(mockApi.readSwimmingTeamPage).toHaveBeenLastCalledWith("prog-1", true, "team-2");
+        expect(screen.queryByText("Jordan Swim")).toBeNull();
+        expect(screen.queryByText("Revoke invitation")).toBeNull();
+        view.rerender(
+            <MemoryRouter>
+                <SwimmingTeams key="prog-1" userId="prog-1" canManage={false} />
+            </MemoryRouter>,
+        );
+        await screen.findByText("You have no Swimming teams yet.");
+        await act(async () => finish({ management: {
+            ...management,
+            teams: [management.teams[0]],
+        } }));
+        expect(mockApi.readSwimmingTeamPage).toHaveBeenLastCalledWith("prog-1", false, "");
+        expect(screen.queryByText("Jordan Swim")).toBeNull();
+        expect(screen.queryByText("Create team")).toBeNull();
+    });
+
+    it("shows a load error on denied or mismatched responses without retrying independent reads", async () => {
+        const user = userEvent.setup();
+        mockApi.readSwimmingTeamPage
+            .mockRejectedValueOnce(Object.assign(new Error(), { status: 403 }))
+            .mockResolvedValueOnce({ management });
+        renderTeams("inst-1", false);
+        await user.click(await screen.findByRole("button", { name: "Reload teams" }));
+        await screen.findByRole("alert");
+        expect(mockApi.readSwimmingTeamPage).toHaveBeenCalledTimes(2);
+        expect(mockApi.readMemberTeams).not.toHaveBeenCalled();
+        expect(mockApi.readOwnedTeams).not.toHaveBeenCalled();
+        expect(screen.queryByText("Jordan Swim")).toBeNull();
+    });
+
     it("filters non-Swimming teams, creates/renames a team, looks up and invites, revokes, and removes a member", async () => {
         const user = userEvent.setup();
         renderTeams("prog-1", true);

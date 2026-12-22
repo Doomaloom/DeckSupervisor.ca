@@ -2,6 +2,7 @@ import {
     fetchCurrentTeams,
     fetchMemberTeams,
     fetchOwnedTeams,
+    fetchSwimmingTeamPage,
     fetchTeamDetails,
     fetchTeamMembers,
 } from "../../../lib/serverApi";
@@ -32,6 +33,11 @@ export type TeamsResource = (typeof TEAMS_RESOURCES)[keyof typeof TEAMS_RESOURCE
 
 export const readCurrentTeams = (userId: string, options?: SharedReadOptions) =>
     sharedRead(sharedKey(userId, TEAMS_RESOURCES.current), () => fetchCurrentTeams(), options);
+export const readSwimmingTeamPage = (userId: string, canManage: boolean, selected: string) =>
+    sharedRead(
+        sharedKey(userId, TEAMS_RESOURCES.current, JSON.stringify([canManage, selected])),
+        () => fetchSwimmingTeamPage(canManage, selected),
+    );
 export const readOwnedTeams = (userId: string, options?: SharedReadOptions) =>
     sharedRead(sharedKey(userId, TEAMS_RESOURCES.owned), () => fetchOwnedTeams(), options);
 export const readMemberTeams = (userId: string, options?: SharedReadOptions) =>
