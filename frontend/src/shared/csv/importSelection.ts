@@ -78,6 +78,7 @@ export async function importSchedules(candidates: CsvSessionCandidate[], isCurre
         sessions: result.sessions,
         centres: knownCentres([...directory.values()], result.sessions),
         managedCentres: result.centres,
+        supportsInitialSchedule: result.initial_schedule === true,
     };
 }
 

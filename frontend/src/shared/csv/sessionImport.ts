@@ -121,7 +121,7 @@ export function planClasses(rosters: ClassRoster[], classes: SwimmingClass[], in
     return { rows, extra, changed, missing };
 }
 
-type ClassPlan = ReturnType<typeof planClasses>;
+export type ClassPlan = ReturnType<typeof planClasses>;
 
 function verifySavedSchedule(
     { rows, extra }: ClassPlan,
@@ -147,6 +147,26 @@ function verifySavedSchedule(
     return [...byCode.values()];
 }
 
+// A combined creation has already saved the lessons. Verify its provisional
+// assignments before passing on draft names or registering any swimmers.
+function initialSchedule(detail: Current, plan: ClassPlan, slots: string[]) {
+    const { instructors, session } = detail;
+    const revision = session.revision;
+    const blank = new Set(instructors.filter(i => i.active && !i.account_id && !i.display_name).map(i => i.id));
+    if (instructors.length !== slots.length || slots.some(id => !blank.has(id))) {
+        throw new Error("The new instructor slots changed. Reload this session before continuing.");
+    }
+    const classes = verifySavedSchedule(plan, [], { classes: detail.classes, slot_ids: slots, revision });
+    const expected = new Map(plan.rows.map(row => [normalizeEventId(row.code), row]));
+    for (const cls of classes) {
+        const row = expected.get(normalizeEventId(cls.code));
+        if (!row || row.level !== cls.level || row.start_time !== cls.start_time.slice(0, 5) || row.end_time !== cls.end_time.slice(0, 5)) {
+            throw new Error("The saved class schedule differs from this CSV. Check the session on Home.");
+        }
+    }
+    return { classes, revision, repairLessons: false };
+}
+
 async function syncClasses(detail: Current, plan: ClassPlan, check: () => void, onSlots?: (ids: string[]) => void) {
     const { session } = detail;
     check();
@@ -167,6 +187,7 @@ type Selection = {
     snapshot: CsvSchedule | SwimmingSession;
     // Fresh current-session or creation response from this import operation.
     verifiedDetail?: Current;
+    initialPlan?: ClassPlan;
     signal?: AbortSignal;
     centres: SwimmingCentre[];
     expectedRole?: "Instructor" | "Supervisor";
@@ -245,6 +266,16 @@ export async function prepareSessionImport(
 
     if (shared) {
         validateCalendar(session.start_date, session.end_date, session.weekday);
+        const slots = detail.initial_slots;
+        if (options.initialPlan && slots) {
+            const schedule = initialSchedule(detail, options.initialPlan, slots);
+            const apply = async () => {
+                check();
+                options.onSlots?.(slots);
+                return schedule;
+            };
+            return { sessionId, supervisor, shared, check, rosters, apply };
+        }
         const plan = planClasses(rosters, classes, detail.instructors.filter(i => i.active !== false));
         if (plan.missing.length && !window.confirm(
             "This CSV omits " + plan.missing.length + " active class(es): " + plan.missing.map(c => c.code).join(", ") +

@@ -170,6 +170,7 @@ export type SwimmingSessionCreateInput = (
     | { csv?: boolean; centre_id: string; csv_facility?: never }
     | { csv: true; csv_facility: string; centre_id?: never }
 ) & {
+    initial_schedule?: { classes: SwimmingClassInput[]; new_slots: number; centre_name: string };
     program_id: string;
     team_id?: string | null;
     season?: string | null;
@@ -229,6 +230,9 @@ export type ReportCardSnapshot = {
 
 export type SwimmingSessionDetail = {
     session: SwimmingSession;
+    // Creation only. IDs follow the CSV's new-N numbering, even if the
+    // server returns the classes in a different order.
+    initial_slots?: string[];
     access: SwimmingSessionAccess;
     instructors: SwimmingSessionInstructor[];
     classes: SwimmingClass[];

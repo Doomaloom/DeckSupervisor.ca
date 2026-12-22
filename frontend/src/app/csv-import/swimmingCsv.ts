@@ -3,6 +3,7 @@ import { sessionsApi, type CsvSchedule, type SwimmingCentre } from "../../lib/se
 import { getSessionRole } from "../../shared/session/sessionAccess";
 import { normalizeEventId } from "../../shared/csv/csvUtils";
 import { canonicalName, importSchedules, matchImportBlocks, resolveCentre, validateCalendar, weekday } from "../../shared/csv/importSelection";
+import type { ClassPlan } from "../../shared/csv/sessionImport";
 import type { CsvSessionCandidate } from "../../types/app";
 import { isTransportFailure } from "../../lib/http/request";
 
@@ -65,7 +66,7 @@ function conflictsWithSchedule(
 
 export async function openSwimmingSession(
     candidate: CsvSessionCandidate, centres: SwimmingCentre[],
-    isCurrent: () => boolean, signal?: AbortSignal,
+    isCurrent: () => boolean, signal?: AbortSignal, initialPlan?: ClassPlan,
 ) {
     const facility = candidate.location.trim();
     if (!facility) throw new Error("Export the roster with a Facility or Location value for this session.");
@@ -92,8 +93,14 @@ export async function openSwimmingSession(
         throw new Error("This schedule overlaps another session. Check its dates, times and class codes before importing.");
     }
     if (!isCurrent()) throw new Error("Import cancelled.");
+    // Decide before the write. Retrying with a different body after a lost
+    // response could create a second session.
+    const initialSchedule = latest.supportsInitialSchedule && initialPlan
+        ? { classes: initialPlan.rows, new_slots: initialPlan.extra.length, centre_name: facility }
+        : undefined;
     const result = await sessionsApi.create({
         csv: true,
+        ...(initialSchedule && { initial_schedule: initialSchedule }),
         program_id: SWIMMING,
         ...(managedCentreId ? { centre_id: managedCentreId } : { csv_facility: facility }),
         season: candidate.sessionSeason || null, year: candidate.sessionYear || null,
@@ -102,6 +109,10 @@ export async function openSwimmingSession(
     });
     const { session } = result;
     if (!isCurrent()) throw new Error("Import cancelled.");
+    if (initialSchedule && (!("access" in result) || result.access?.mode !== "responsible" ||
+        !Array.isArray(result.initial_slots) || !Array.isArray(result.classes) || !Array.isArray(result.instructors))) {
+        throw new Error("The new schedule could not be verified. Check the session on Home before importing again.");
+    }
     const name = session.centre_name;
     if (!session.centre_id || !name) throw new Error("The session centre could not be verified. Reload the schedule.");
     if ((knownCentreId && session.centre_id !== knownCentreId) || canonicalName(name) !== canonicalName(facility)) {

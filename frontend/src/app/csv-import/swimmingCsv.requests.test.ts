@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { commitCsvImport } from "../../features/decksupervisor/Rosters/v2RosterSync";
 import { parseRosterCsvLocal } from "../../shared/csv/csvUtils";
 import { matchImportBlocks } from "../../shared/csv/importSelection";
-import { prepareSessionImport } from "../../shared/csv/sessionImport";
+import { planClasses, prepareSessionImport } from "../../shared/csv/sessionImport";
 import { inspectSwimmingSessions, openSwimmingSession } from "./swimmingCsv";
 
 const current = () => true;
@@ -30,9 +30,11 @@ function parse(count: number) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-for (const mode of ["existing", "changed", "known centre", "new centre"]) {
+for (const mode of ["existing", "changed", "known centre", "new centre", "combined known centre", "combined new centre"]) {
     it.each([1, 20, 80])("bounds requests through " + mode + " import with %i classes", async count => {
         const existing = mode === "existing" || mode === "changed";
+        const combined = mode.startsWith("combined");
+        const newCentre = mode.endsWith("new centre");
         const revision = mode === "existing" ? 1 : mode === "changed" ? 2 : 3;
         const onSlots = vi.fn();
         const { candidates, classes, rosters } = parse(count);
@@ -50,14 +52,29 @@ for (const mode of ["existing", "changed", "known centre", "new centre"]) {
                     expect(body).toEqual({ blocks: [windowFilter] });
                     return Response.json({
                         sessions: existing ? [{ ...schedule, classes: classes.map(({ code, id }) => ({ code, id })) }] : [],
-                        centres: mode === "new centre" ? [] : [pool],
+                        centres: newCentre ? [] : [pool],
+                        initial_schedule: combined,
                     });
                 case "/api/sessions/current/s": return Response.json({
                     ...detail, instructors,
                     classes: mode === "changed" ? classes.map(c => ({ ...c, level: "Previous level" })) : classes,
                 });
                 case "/api/sessions":
-                    expect(body).toMatchObject(mode === "new centre" ? { csv_facility: pool.name } : { centre_id: pool.id });
+                    expect(body).toMatchObject(newCentre ? { csv_facility: pool.name } : { centre_id: pool.id });
+                    if (combined) {
+                        expect(body.initial_schedule).toEqual({
+                            new_slots: count, centre_name: pool.name,
+                            classes: classes.map(({ code, start_time, end_time, level }, index) => ({
+                                code, start_time, end_time, level, session_instructor_id: "new-" + index, pool_id: null,
+                            })),
+                        });
+                        return Response.json({
+                            ...detail, session: { ...schedule, revision }, classes: [...classes].reverse(),
+                            instructors: instructors.map(i => ({ ...i, display_name: "" })),
+                            initial_slots: instructors.map(i => i.id),
+                        });
+                    }
+                    expect(body).not.toHaveProperty("initial_schedule");
                     return Response.json({ ...detail, instructors: [], classes: [] });
                 case "/api/sessions/s/csv-schedule":
                     expect(init.method).toBe("PUT");
@@ -80,11 +97,12 @@ for (const mode of ["existing", "changed", "known centre", "new centre"]) {
         const { sessions, centres } = await inspectSwimmingSessions(candidates, current);
         const [block] = matchImportBlocks(candidates, sessions, centres);
         expect(Boolean(block.matchedSession)).toBe(existing);
+        const initialPlan = existing ? undefined : planClasses(rosters, [], []);
         const { session, createdDetail } = block.matchedSession
             ? { session: sessions[0], createdDetail: undefined }
-            : await openSwimmingSession(block, centres, current);
+            : await openSwimmingSession(block, centres, current, undefined, initialPlan);
         const prepared = await prepareSessionImport(session.id, rosters, current, {
-            snapshot: session, verifiedDetail: createdDetail, blocks: [block], centres, expectedRole: "Supervisor", onSlots,
+            snapshot: session, verifiedDetail: createdDetail, initialPlan, blocks: [block], centres, expectedRole: "Supervisor", onSlots,
         });
         const putRoster = vi.fn();
         const result = await commitCsvImport(prepared, { putRoster } as never);
@@ -95,11 +113,44 @@ for (const mode of ["existing", "changed", "known centre", "new centre"]) {
         expect(paths).toEqual([
             "/api/sessions/import-options",
             ...existing ? ["/api/sessions/current/s"] : ["/api/sessions/import-options", "/api/sessions"],
-            ...mode === "existing" ? [] : ["/api/sessions/s/csv-schedule"],
+            ...mode === "existing" || combined ? [] : ["/api/sessions/s/csv-schedule"],
             "/api/sessions/s/enrolments",
         ]);
     });
 }
+
+it.each(["lost response", "missing slots", "reversed slots", "linked instructor", "changed class time"])(
+    "does not retry or register swimmers after a combined creation with %s", async failure => {
+        const { candidates, rosters, classes } = parse(2);
+        const initialPlan = planClasses(rosters, [], []);
+        const fetch = vi.fn().mockResolvedValueOnce(Response.json({ sessions: [], centres: [pool], initial_schedule: true }));
+        if (failure === "changed class time") classes[0].start_time = "09:15";
+        if (failure === "lost response") fetch.mockRejectedValueOnce(new TypeError("Load failed"));
+        else fetch.mockResolvedValueOnce(Response.json({
+            session: schedule, classes, access: { mode: "responsible" }, pools: [],
+            instructors: classes.map(({ session_instructor_id }, position) => ({
+                id: session_instructor_id, position, active: true, display_name: "",
+                account_id: failure === "linked instructor" ? "coach" : null,
+            })),
+            initial_slots: failure === "missing slots" ? undefined :
+                failure === "reversed slots" ? ["slot1", "slot0"] : ["slot0", "slot1"],
+        }));
+        vi.stubGlobal("fetch", fetch);
+        const onSlots = vi.fn();
+        const putRoster = vi.fn();
+        const save = async () => {
+            const { session, createdDetail } = await openSwimmingSession(candidates[0], [pool], current, undefined, initialPlan);
+            const prepared = await prepareSessionImport(session.id, rosters, current, {
+                snapshot: session, verifiedDetail: createdDetail, initialPlan, blocks: candidates, centres: [pool], onSlots,
+            });
+            return commitCsvImport(prepared, { putRoster } as never);
+        };
+        await expect(save()).rejects.toThrow();
+        expect(onSlots).not.toHaveBeenCalled();
+        expect(putRoster).not.toHaveBeenCalled();
+        expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/sessions/import-options", "/api/sessions"]);
+    },
+);
 
 it.each(["conflict", "connection loss", "misordered slots", "missing class"])(
     "stops after one schedule request on %s without sharing provisional slots or registering swimmers", async failure => {

@@ -125,6 +125,15 @@ type SessionDetail struct {
 	Instructors []SessionInstructor `json:"instructors"`
 	Classes     []SessionClass      `json:"classes"`
 	Pools       []CentrePool        `json:"pools"`
+
+	// Only the atomic CSV create response maps new-N references to saved IDs.
+	InitialSlots []string `json:"initial_slots,omitempty"`
+}
+
+type InitialScheduleInput struct {
+	Classes    []ClassInput `json:"classes"`
+	NewSlots   int          `json:"new_slots"`
+	CentreName string       `json:"centre_name"`
 }
 
 type CreateSessionInput struct {
@@ -140,6 +149,8 @@ type CreateSessionInput struct {
 	Weekday     int     `json:"weekday"`
 	StartTime   string  `json:"start_time"`
 	EndTime     string  `json:"end_time"`
+
+	InitialSchedule StrictOpt[InitialScheduleInput] `json:"initial_schedule,omitzero"`
 }
 
 type UpdateSessionInput struct {
@@ -507,6 +518,15 @@ func CreateSession(ctx context.Context, c Caller, account string, in CreateSessi
 		fields["year"] = *in.Year
 	}
 
+	// An explicit null is an invalid schedule. Only an omitted schedule may
+	// create a session on its own.
+	if in.InitialSchedule.Set {
+		if !in.CSV || in.InitialSchedule.Val == nil || in.ProgramID != swimmingProgram {
+			return nil, ErrInvalid
+		}
+		return createScheduledSession(ctx, c, account, in.CentreID, fields, *in.InitialSchedule.Val)
+	}
+
 	var id string
 	rpc := "create_session"
 	if in.CSV {
@@ -761,13 +781,16 @@ func LinkSessionInstructor(ctx context.Context, c Caller, sessionID, instructorI
 }
 
 func classEntries(sessionID string, classes []ClassInput) ([]map[string]any, error) {
-	return classEntriesWithSlots(sessionID, classes, 0)
+	if !validID(sessionID) {
+		return nil, ErrInvalid
+	}
+	return classEntriesWithSlots(classes, 0, false)
 }
 
 // Only the CSV transaction can resolve new-N references. Ordinary class
 // and schematic saves still require a persisted instructor ID for every row.
-func classEntriesWithSlots(sessionID string, classes []ClassInput, newSlots int) ([]map[string]any, error) {
-	if !validID(sessionID) || classes == nil || len(classes) > 200 || newSlots < 0 || newSlots > 100 {
+func classEntriesWithSlots(classes []ClassInput, newSlots int, initial bool) ([]map[string]any, error) {
+	if classes == nil || len(classes) > 200 || newSlots < 0 || newSlots > 100 {
 		return nil, ErrInvalid
 	}
 	used := make(map[string]bool, newSlots)
@@ -776,6 +799,9 @@ func classEntriesWithSlots(sessionID string, classes []ClassInput, newSlots int)
 	}
 	entries := make([]map[string]any, 0, len(classes))
 	for _, cl := range classes {
+		if initial && cl.PoolID != nil {
+			return nil, ErrInvalid
+		}
 		if cl.Active != nil && !*cl.Active {
 			continue
 		}
@@ -787,7 +813,7 @@ func classEntriesWithSlots(sessionID string, classes []ClassInput, newSlots int)
 		}
 		if _, ok := used[instID]; ok {
 			used[instID] = true
-		} else if !validID(instID) {
+		} else if initial || !validID(instID) {
 			return nil, ErrInvalid
 		}
 		if strings.TrimSpace(cl.Code) == "" || strings.TrimSpace(cl.Level) == "" ||
@@ -859,8 +885,11 @@ type CSVSchedule struct {
 }
 
 func SaveCSVSchedule(ctx context.Context, c Caller, sessionID string, classes []ClassInput, newSlots, expectedRevision int) (*CSVSchedule, error) {
-	entries, err := classEntriesWithSlots(sessionID, classes, newSlots)
-	if err != nil || len(entries) == 0 || len(entries) != len(classes) || expectedRevision < 1 {
+	if !validID(sessionID) || expectedRevision < 1 {
+		return nil, ErrInvalid
+	}
+	entries, err := classEntriesWithSlots(classes, newSlots, false)
+	if err != nil || len(entries) == 0 || len(entries) != len(classes) {
 		return nil, ErrInvalid
 	}
 	var result CSVSchedule

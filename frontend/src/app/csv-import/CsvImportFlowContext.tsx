@@ -578,20 +578,20 @@ export function CsvImportFlowProvider(
                 if (!matchedSession && (!canCreate || target)) throw new Error("This upload cannot create a session. Check your account and start a new upload from Home.");
                 // Reject impossible new rosters before unlocking or creating
                 // anything. Existing imports need the current assignment first.
-                const newSlots = matchedSession ? undefined : planClasses(analyzedRosters, [], []).extra.length;
+                const initialPlan = matchedSession ? undefined : planClasses(analyzedRosters, [], []);
                 if (privateWorkspace.isLocked) {
                     try { await privateWorkspace.unlock(); }
                     catch { throw new Error("Couldn’t verify your account. Check your connection and try again. No roster changes were made."); }
                     if (!isCurrent()) return;
                 }
                 let draft: StartingDraft | undefined;
-                if (newSlots !== undefined && user) {
-                    draft = { accountId: user.id, rows: Array.from({ length: newSlots }, (_, slot) => ({ slot, display_name: "" })) };
+                if (initialPlan && user) {
+                    draft = { accountId: user.id, rows: initialPlan.extra.map((_, slot) => ({ slot, display_name: "" })) };
                     setState(current => ({ ...current, startingSetup: draft }));
                 }
                 const { session, created, createdDetail } = matchedSession
                     ? { session: matchedV2SessionsRef.current.find(s => s.id === matchedSession.id), created: false }
-                    : await openSwimmingSession(candidate, state.centres ?? [], isCurrent, controller.signal);
+                    : await openSwimmingSession(candidate, state.centres ?? [], isCurrent, controller.signal, initialPlan);
                 if (!isCurrent()) return;
                 if (!session || (target && session.id !== target.sessionId)) {
                     throw new Error("The selected session changed. Reopen the CSV and try again.");
@@ -605,6 +605,7 @@ export function CsvImportFlowProvider(
                 }
                 const prepared = await prepareSessionImport(session.id, analyzedRosters, isCurrent, {
                     snapshot: session, verifiedDetail: createdDetail, signal: controller.signal,
+                    initialPlan: created ? initialPlan : undefined,
                     onSlots: ids => { if (created && draft) draft.slotIds = ids; },
                     centres: directoryRef.current,
                     blocks: [candidate],

@@ -40,7 +40,11 @@ func (s *server) importOptions(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.Map(err))
 		return
 	}
-	ok(w, http.StatusOK, result)
+	// Advertise atomic CSV creation only on the import chooser response.
+	ok(w, http.StatusOK, struct {
+		*authz.MineSessionsResult
+		InitialSchedule bool `json:"initial_schedule"`
+	}{result, true})
 }
 
 func (s *server) sessionsMine(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +90,7 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body authz.CreateSessionInput
-	if !decode(w, r, &body, false) {
+	if !decodeLimit(w, r, &body, false, 256<<10) {
 		return
 	}
 	sess, err := authz.CreateSession(r.Context(), c, c.User.ID, body)
