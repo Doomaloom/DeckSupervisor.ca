@@ -184,6 +184,35 @@ describe("X5: Shared Report Builder reuse & version immutability", () => {
         expect(save).toHaveBeenLastCalledWith("A", 2, [expect.objectContaining({ label: "New label" })]);
     });
 
+    it("keeps an unfinished field through preview and validates it before adding", async () => {
+        const { transport } = renderDrafts();
+        const save = vi.spyOn(transport, "saveDraft");
+        await screen.findByDisplayValue("A label");
+        const change = (label: string, value: string) =>
+            fireEvent.change(screen.getByLabelText(label), { target: { value } });
+        change("Field Label", "Headcount");
+        change("Field Type", "number");
+        change("Min", "5");
+        change("Max", "3");
+
+        fireEvent.click(screen.getByText("Preview Draft"));
+        fireEvent.click(screen.getByText("Edit Draft"));
+        expect(screen.getByLabelText("Field Label")).toHaveValue("Headcount");
+        expect(screen.getByLabelText("Min")).toHaveValue(5);
+        fireEvent.click(screen.getByRole("button", { name: "Add Field" }));
+        expect(screen.getByText("Minimum value cannot exceed maximum value.")).toBeInTheDocument();
+        expect(save).not.toHaveBeenCalled();
+
+        change("Min", "0");
+        fireEvent.click(screen.getByRole("button", { name: "Add Field" }));
+        fireEvent.click(screen.getByText("Save Draft"));
+        await screen.findByText(/Draft saved/);
+        expect(save).toHaveBeenCalledWith("A", 1, [
+            expect.objectContaining({ label: "A label" }),
+            expect.objectContaining({ label: "Headcount", type: "number", min: 0, max: 3 }),
+        ]);
+    });
+
     it("preserves typed separators and normalizes choice labels on save and reopen", async () => {
         const user = userEvent.setup();
         const { server, builder } = renderDrafts();

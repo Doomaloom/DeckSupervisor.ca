@@ -9,14 +9,14 @@ import {
     TextInput,
 } from "../../general-components";
 import { reportsApi } from "../../lib/serverApi";
+import { AddReportField } from "./AddReportField";
+import { DraftFieldList } from "./DraftFieldList";
+import { buildReportField, initialFieldDraft } from "./reportFieldDraft";
 import { ReportFieldInputs } from "./ReportFieldInputs";
 import type {
     ReportAnswers,
     ReportBuilderPlaceOption,
     ReportField,
-    ReportFieldChoice,
-    ReportFieldType,
-    ReportTableColumn,
     ReportTemplate,
     ReportTemplateTransport,
     ReportTemplateVersion,
@@ -27,8 +27,6 @@ import {
     getTemplateFamilyId,
     getTemplateLatestVersionNo,
     isReportConflictError,
-    makeUniqueFieldId,
-    normalizeChoices,
     normalizeFieldType,
     toPersistedField,
 } from "./utils";
@@ -45,17 +43,6 @@ export type ReportTemplateBuilderProps = {
 type ScopeKind = "centre" | "family";
 type BuilderMode = "edit" | "preview";
 
-const BUILDER_FIELD_TYPES: Array<{ value: ReportFieldType; label: string }> = [
-    { value: "text", label: "Short text" },
-    { value: "long_text", label: "Long text (textarea)" },
-    { value: "number", label: "Number" },
-    { value: "yes_no", label: "Yes / No (checkbox)" },
-    { value: "choice", label: "Single choice (select)" },
-    { value: "multi_choice", label: "Multi-choice" },
-    { value: "date", label: "Date" },
-    { value: "table", label: "Table" },
-];
-
 const defaultTransport: ReportTemplateTransport = {
     listTemplates: (programId) => reportsApi.templates(programId),
     createTemplate: (body) => reportsApi.createTemplate(body),
@@ -65,49 +52,12 @@ const defaultTransport: ReportTemplateTransport = {
     getVersion: (id, version) => reportsApi.getVersion(id, version),
 };
 
-function parseChoicesText(raw: string): ReportFieldChoice[] {
-    const lines = raw
-        .split(/\r?\n|,/)
-        .map((line) => line.trim())
-        .filter(Boolean);
-    const usedIds = new Set<string>();
-    return lines.map((label, index) => {
-        const id = makeUniqueFieldId(label, usedIds, `opt_${index + 1}`);
-        usedIds.add(id);
-        return { id, label };
-    });
-}
-
-function formatChoicesText(field: ReportField): string {
-    return normalizeChoices(field)
-        .map((choice) => choice.label)
-        .join(", ");
-}
-
 /**
  * Program-agnostic report template builder (Modules 14, X5).
  * Manages (programId, centreId xor familyId) templates, draft revisions, live previews, and immutable versions.
  */
 export function ReportTemplateBuilder(props: ReportTemplateBuilderProps) {
     return <ProgramTemplateBuilder key={props.programId} {...props} />;
-}
-
-function ChoiceEditor({ field, onChange }: {
-    field: ReportField;
-    onChange: (choices: ReportFieldChoice[]) => void;
-}) {
-    // Keep separators and unfinished labels while typing. The draft always has parsed choices.
-    const [raw, setRaw] = useState<string>();
-    return (
-        <TextInput
-            value={raw ?? formatChoicesText(field)}
-            onChange={(event) => {
-                setRaw(event.target.value);
-                onChange(parseChoicesText(event.target.value));
-            }}
-            onBlur={() => setRaw(undefined)}
-        />
-    );
 }
 
 function ProgramTemplateBuilder({
@@ -151,17 +101,8 @@ function ProgramTemplateBuilder({
         centres[0]?.id ?? families[0]?.id ?? "",
     );
 
-    // Add-field form state
-    const [newFieldLabel, setNewFieldLabel] = useState("");
-    const [newFieldType, setNewFieldType] = useState<ReportFieldType>("text");
-    const [newFieldHelp, setNewFieldHelp] = useState("");
-    const [newFieldRequired, setNewFieldRequired] = useState(false);
-    const [newFieldMaxLength, setNewFieldMaxLength] = useState("200");
-    const [newFieldMin, setNewFieldMin] = useState("");
-    const [newFieldMax, setNewFieldMax] = useState("");
-    const [newFieldChoicesText, setNewFieldChoicesText] = useState("Good, Needs attention");
-    const [newTableColumnsText, setNewTableColumnsText] = useState("Role, Count");
-    const [newTableMaxRows, setNewTableMaxRows] = useState("5");
+    // Keep unfinished fields when preview temporarily replaces the edit form.
+    const [fieldDraft, setFieldDraft] = useState(initialFieldDraft);
 
     const centreNameMap = useMemo(
         () => new Map(centres.map((c) => [c.id, c.name])),
@@ -340,79 +281,18 @@ function ProgramTemplateBuilder({
     const handleAddField = (event: FormEvent) => {
         event.preventDefault();
         setStatusError("");
-        const label = newFieldLabel.trim();
-        if (!label) {
-            setStatusError("Enter a field label.");
+        const result = buildReportField(fieldDraft, draftFields);
+        if ("error" in result) {
+            setStatusError(result.error);
             return;
         }
-        const existingIds = new Set(draftFields.map((f) => f.id));
-        const id = makeUniqueFieldId(label, existingIds);
-        const canonical = normalizeFieldType(newFieldType);
 
-        const nextField: ReportField = {
-            id,
-            type: canonical,
-            label,
-            ...(newFieldHelp.trim() ? { help: newFieldHelp.trim() } : {}),
-            ...(newFieldRequired ? { required: true } : {}),
-        };
-
-        if (canonical === "text" || canonical === "long_text") {
-            const parsedMax = Number(newFieldMaxLength);
-            const cap = canonical === "long_text" ? 2000 : 500;
-            if (Number.isFinite(parsedMax) && parsedMax >= 1) {
-                nextField.max_length = Math.min(Math.trunc(parsedMax), cap);
-            }
-        } else if (canonical === "number") {
-            if (newFieldMin.trim() !== "" && Number.isFinite(Number(newFieldMin))) {
-                nextField.min = Number(newFieldMin);
-            }
-            if (newFieldMax.trim() !== "" && Number.isFinite(Number(newFieldMax))) {
-                nextField.max = Number(newFieldMax);
-            }
-            if (
-                nextField.min !== undefined &&
-                nextField.max !== undefined &&
-                nextField.min > nextField.max
-            ) {
-                setStatusError("Minimum value cannot exceed maximum value.");
-                return;
-            }
-        } else if (canonical === "choice" || canonical === "multi_choice") {
-            const choices = parseChoicesText(newFieldChoicesText);
-            if (choices.length < 2) {
-                setStatusError("Choice fields require at least two options.");
-                return;
-            }
-            nextField.choices = choices;
-        } else if (canonical === "table") {
-            const rawCols = newTableColumnsText
-                .split(/\r?\n|,/)
-                .map((c) => c.trim())
-                .filter(Boolean);
-            if (rawCols.length === 0 || rawCols.length > 10) {
-                setStatusError("Tables require 1 to 10 columns.");
-                return;
-            }
-            const colIds = new Set<string>();
-            const columns: ReportTableColumn[] = rawCols.map((colLabel, idx) => {
-                const colId = makeUniqueFieldId(colLabel, colIds, `col_${idx + 1}`);
-                colIds.add(colId);
-                return { id: colId, type: "text", label: colLabel };
-            });
-            nextField.columns = columns;
-            const maxRows = Number(newTableMaxRows);
-            nextField.max_rows =
-                Number.isFinite(maxRows) && maxRows >= 1 ? Math.min(Math.trunc(maxRows), 50) : 5;
-        }
-
-        const updated = [...draftFields, nextField];
+        const updated = [...draftFields, result.field];
         setDraftFields(updated);
         markEdited();
         setPreviewAnswers(buildInitialAnswers(updated, previewAnswers));
-        setNewFieldLabel("");
-        setNewFieldHelp("");
-        setNewFieldRequired(false);
+        // Reuse the previous field's type and constraints for the next entry.
+        setFieldDraft({ ...fieldDraft, label: "", help: "", required: false });
     };
 
     const updateFieldAt = (index: number, patch: Partial<ReportField>) => {
@@ -455,6 +335,8 @@ function ProgramTemplateBuilder({
                 sanitized,
             );
             if (generation !== draftGeneration.current) return;
+            // The server accepted this revision. If more typing arrived during
+            // the save, keep those newer edits dirty for the next revision.
             setDraftRevision(res.revision);
             if (edit !== editGeneration.current) return;
             setDraftFields(sanitized);
@@ -749,258 +631,17 @@ function ProgramTemplateBuilder({
                                 </div>
                             ) : (
                                 <div className="flex flex-col gap-4">
-                                    {draftFields.length === 0 ? (
-                                        <EmptyState>
-                                            No fields in this draft yet. Add at least one field below before publishing.
-                                        </EmptyState>
-                                    ) : (
-                                        <div className="flex flex-col gap-3">
-                                            {draftFields.map((field, index) => {
-                                                const canonical = normalizeFieldType(field.type);
-                                                return (
-                                                    <div
-                                                        key={field.id}
-                                                        className="flex flex-col gap-2 rounded-2xl border border-secondary/20 bg-accent p-3"
-                                                    >
-                                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                                            <span className="text-xs font-semibold uppercase tracking-wide text-secondary/70">
-                                                                #{index + 1} · {field.id} · {canonical}
-                                                            </span>
-                                                            <div className="flex flex-wrap gap-1.5">
-                                                                <ActionButton
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    aria-label={`Move field ${field.label} up`}
-                                                                    disabled={index === 0}
-                                                                    onClick={() => moveField(index, -1)}
-                                                                >
-                                                                    Up
-                                                                </ActionButton>
-                                                                <ActionButton
-                                                                    size="sm"
-                                                                    variant="outline"
-                                                                    aria-label={`Move field ${field.label} down`}
-                                                                    disabled={index === draftFields.length - 1}
-                                                                    onClick={() => moveField(index, 1)}
-                                                                >
-                                                                    Down
-                                                                </ActionButton>
-                                                                <ActionButton
-                                                                    size="sm"
-                                                                    variant="danger"
-                                                                    aria-label={`Remove field ${field.label}`}
-                                                                    onClick={() => removeField(index)}
-                                                                >
-                                                                    Remove
-                                                                </ActionButton>
-                                                            </div>
-                                                        </div>
-                                                        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                                                            <label className="flex flex-col gap-1 text-xs font-semibold text-secondary">
-                                                                Label
-                                                                <TextInput
-                                                                    value={field.label}
-                                                                    maxLength={200}
-                                                                    onChange={(e) =>
-                                                                        updateFieldAt(index, {
-                                                                            label: e.target.value,
-                                                                        })
-                                                                    }
-                                                                />
-                                                            </label>
-                                                            <label className="flex flex-col gap-1 text-xs font-semibold text-secondary">
-                                                                Help text
-                                                                <TextInput
-                                                                    value={field.help ?? ""}
-                                                                    maxLength={500}
-                                                                    onChange={(e) =>
-                                                                        updateFieldAt(index, {
-                                                                            help: e.target.value,
-                                                                        })
-                                                                    }
-                                                                />
-                                                            </label>
-                                                        </div>
-                                                        <div className="flex flex-wrap items-center gap-4">
-                                                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-secondary">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={Boolean(field.required)}
-                                                                    onChange={(e) =>
-                                                                        updateFieldAt(index, {
-                                                                            required: e.target.checked,
-                                                                        })
-                                                                    }
-                                                                />
-                                                                Required
-                                                            </label>
-                                                            {(canonical === "choice" ||
-                                                                canonical === "multi_choice") && (
-                                                                <label className="flex flex-1 flex-col gap-1 text-xs font-semibold text-secondary">
-                                                                    Choices (comma-separated)
-                                                                    <ChoiceEditor
-                                                                        field={field}
-                                                                        onChange={(choices) => updateFieldAt(index, { choices })}
-                                                                    />
-                                                                </label>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-
-                                    <form
+                                    <DraftFieldList
+                                        draftFields={draftFields}
+                                        updateFieldAt={updateFieldAt}
+                                        moveField={moveField}
+                                        removeField={removeField}
+                                    />
+                                    <AddReportField
+                                        draft={fieldDraft}
+                                        onChange={setFieldDraft}
                                         onSubmit={handleAddField}
-                                        className="flex flex-col gap-3 rounded-2xl border border-dashed border-secondary/30 p-3"
-                                    >
-                                        <p className="text-xs font-semibold uppercase tracking-wide text-secondary">
-                                            Add Field
-                                        </p>
-                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                                            <label className="flex flex-col gap-1 text-xs font-semibold text-secondary">
-                                                Field Label
-                                                <TextInput
-                                                    value={newFieldLabel}
-                                                    maxLength={200}
-                                                    placeholder="e.g. Session highlights"
-                                                    onChange={(e) => setNewFieldLabel(e.target.value)}
-                                                />
-                                            </label>
-                                            <label className="flex flex-col gap-1 text-xs font-semibold text-secondary">
-                                                Field Type
-                                                <Select
-                                                    value={newFieldType}
-                                                    onChange={(e) => {
-                                                        const nextType = e.target.value as ReportFieldType;
-                                                        setNewFieldType(nextType);
-                                                        setNewFieldMaxLength(
-                                                            normalizeFieldType(nextType) === "long_text"
-                                                                ? "2000"
-                                                                : "200",
-                                                        );
-                                                    }}
-                                                >
-                                                    {BUILDER_FIELD_TYPES.map((opt) => (
-                                                        <option key={opt.value} value={opt.value}>
-                                                            {opt.label}
-                                                        </option>
-                                                    ))}
-                                                </Select>
-                                            </label>
-                                            <label className="flex flex-col gap-1 text-xs font-semibold text-secondary">
-                                                Help Text (optional)
-                                                <TextInput
-                                                    value={newFieldHelp}
-                                                    maxLength={500}
-                                                    onChange={(e) => setNewFieldHelp(e.target.value)}
-                                                />
-                                            </label>
-                                        </div>
-
-                                        <div className="flex flex-wrap items-end gap-3">
-                                            {(normalizeFieldType(newFieldType) === "text" ||
-                                                normalizeFieldType(newFieldType) === "long_text") && (
-                                                <label className="flex flex-col gap-1 text-xs font-semibold text-secondary">
-                                                    Max Length
-                                                    <TextInput
-                                                        type="number"
-                                                        min={1}
-                                                        max={
-                                                            normalizeFieldType(newFieldType) ===
-                                                            "long_text"
-                                                                ? 2000
-                                                                : 500
-                                                        }
-                                                        value={newFieldMaxLength}
-                                                        onChange={(e) =>
-                                                            setNewFieldMaxLength(e.target.value)
-                                                        }
-                                                    />
-                                                </label>
-                                            )}
-
-                                            {normalizeFieldType(newFieldType) === "number" && (
-                                                <>
-                                                    <label className="flex flex-col gap-1 text-xs font-semibold text-secondary">
-                                                        Min
-                                                        <TextInput
-                                                            type="number"
-                                                            value={newFieldMin}
-                                                            onChange={(e) =>
-                                                                setNewFieldMin(e.target.value)
-                                                            }
-                                                        />
-                                                    </label>
-                                                    <label className="flex flex-col gap-1 text-xs font-semibold text-secondary">
-                                                        Max
-                                                        <TextInput
-                                                            type="number"
-                                                            value={newFieldMax}
-                                                            onChange={(e) =>
-                                                                setNewFieldMax(e.target.value)
-                                                            }
-                                                        />
-                                                    </label>
-                                                </>
-                                            )}
-
-                                            {(normalizeFieldType(newFieldType) === "choice" ||
-                                                normalizeFieldType(newFieldType) === "multi_choice") && (
-                                                <label className="flex flex-1 flex-col gap-1 text-xs font-semibold text-secondary">
-                                                    Choices (comma-separated, min 2)
-                                                    <TextInput
-                                                        value={newFieldChoicesText}
-                                                        onChange={(e) =>
-                                                            setNewFieldChoicesText(e.target.value)
-                                                        }
-                                                    />
-                                                </label>
-                                            )}
-
-                                            {normalizeFieldType(newFieldType) === "table" && (
-                                                <>
-                                                    <label className="flex flex-1 flex-col gap-1 text-xs font-semibold text-secondary">
-                                                        Columns (comma-separated)
-                                                        <TextInput
-                                                            value={newTableColumnsText}
-                                                            onChange={(e) =>
-                                                                setNewTableColumnsText(e.target.value)
-                                                            }
-                                                        />
-                                                    </label>
-                                                    <label className="flex flex-col gap-1 text-xs font-semibold text-secondary">
-                                                        Max Rows
-                                                        <TextInput
-                                                            type="number"
-                                                            min={1}
-                                                            max={50}
-                                                            value={newTableMaxRows}
-                                                            onChange={(e) =>
-                                                                setNewTableMaxRows(e.target.value)
-                                                            }
-                                                        />
-                                                    </label>
-                                                </>
-                                            )}
-
-                                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-secondary">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={newFieldRequired}
-                                                    onChange={(e) =>
-                                                        setNewFieldRequired(e.target.checked)
-                                                    }
-                                                />
-                                                Required
-                                            </label>
-
-                                            <ActionButton type="submit" size="sm" variant="secondary">
-                                                Add Field
-                                            </ActionButton>
-                                        </div>
-                                    </form>
+                                    />
                                 </div>
                             )}
 
