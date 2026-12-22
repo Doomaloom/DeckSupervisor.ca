@@ -128,9 +128,12 @@ async function run(trial) {
                 name: "timing.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
             }), "a", "Open print centre");
             const sent = requests.slice(offset);
-            for (const path of ["POST /api/sessions/import-options", "GET /api/sessions/current/" + session.id, "POST " + base + "/enrolments"]) {
+            for (const path of ["POST /api/sessions/import-options", "POST " + base + "/enrolments"]) {
                 assert.equal(sent.filter(request => request === path).length, 1, path);
             }
+            // Older builds fetch the selected session separately.
+            const current = sent.filter(path => path.startsWith("GET /api/sessions/current/"));
+            if (current.length) assert.deepEqual(current, ["GET /api/sessions/current/" + session.id]);
             assert.ok(!sent.some(request => request === "POST /api/sessions" || request.endsWith("/csv-schedule")));
         } else if (scenario === "create") {
             // Use a previously unseen facility and distinct course codes on each trial.

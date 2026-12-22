@@ -9,19 +9,19 @@ import { isTransportFailure } from "../../lib/http/request";
 
 // A phone may briefly lose its connection while the file picker is open.
 // Only retry read-only checks, including the final check before creation.
-export async function inspectSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal) {
+export async function inspectSwimmingSessions(
+    candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal, targetId?: string,
+) {
+    const read = () => importSchedules(candidates, isCurrent, signal, targetId);
+    let result;
     try {
-        return await readSwimmingSessions(candidates, isCurrent, signal);
+        result = await read();
     } catch (error) {
         if (!isTransportFailure(error) || signal?.aborted || !isCurrent()) throw error;
         await new Promise(resolve => setTimeout(resolve, 350));
         if (signal?.aborted || !isCurrent()) throw error;
-        return readSwimmingSessions(candidates, isCurrent, signal);
+        result = await read();
     }
-}
-
-async function readSwimmingSessions(candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal) {
-    const result = await importSchedules(candidates, isCurrent, signal);
     const teaching = new Set(result.sessions.filter(row => getSessionRole(row) === "Instructor").map(row => row.id));
     return { ...result, teaching };
 }

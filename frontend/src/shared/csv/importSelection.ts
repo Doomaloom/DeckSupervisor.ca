@@ -61,20 +61,35 @@ function scheduleQuery(candidates: CsvSessionCandidate[]): ImportBlock[] {
     return [...weekdays].map(weekday => ({ weekday }));
 }
 
-// Only date ranges and weekdays leave the browser. Resolve facility aliases
-// and competing class codes locally against the complete visible result.
-export async function importSchedules(candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal) {
+// Only date ranges and weekdays from the CSV leave the browser. An upload
+// for a selected session can also request that session's detail by ID.
+// Facility aliases and competing class codes are always resolved locally.
+export async function importSchedules(
+    candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal, targetId?: string,
+) {
     if (!isCurrent()) throw new Error("Import cancelled.");
     if (!candidates.length) throw new Error("No session candidates were found in this CSV.");
     const query = scheduleQuery(candidates);
-    const result = await (signal ? sessionMatchApi.options(query, signal) : sessionMatchApi.options(query));
+    const result = targetId
+        ? await sessionMatchApi.options(query, signal, targetId)
+        : await sessionMatchApi.options(query, signal);
     if (!isCurrent()) throw new Error("Import cancelled.");
     if (result.sessions.some(row => !Array.isArray(row.classes))) {
         throw new Error("Session information is incomplete. Reopen the CSV and try again.");
     }
+    // Ignore unsolicited detail on general uploads. Older servers omit it,
+    // in which case prepareSessionImport will read the selected session.
+    const target = targetId ? result.target : undefined;
+    if (target !== undefined && (target?.session?.id !== targetId || !target.access?.mode ||
+        !Array.isArray(target.classes) || !Array.isArray(target.instructors) ||
+        target.classes.some(row => row.session_id && row.session_id !== targetId) ||
+        target.instructors.some(row => row.session_id && row.session_id !== targetId))) {
+        throw new Error("The selected session changed. Reopen the CSV and try again.");
+    }
     const directory = new Map((result.known_centres ?? []).map(c => [c.id, c]));
     for (const centre of result.centres) directory.set(centre.id, centre);
     return {
+        ...(target && { target }),
         sessions: result.sessions,
         centres: knownCentres([...directory.values()], result.sessions),
         managedCentres: result.centres,

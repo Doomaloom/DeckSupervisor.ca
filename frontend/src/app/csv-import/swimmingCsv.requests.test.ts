@@ -30,6 +30,29 @@ function parse(count: number) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("sends only the selected session ID alongside the date filter and keeps other uploads separate", async () => {
+    const { candidates, classes } = parse(2);
+    const target = { session: schedule, access: { mode: "responsible" }, classes, instructors: [], pools: [] };
+    const sessions = [{ ...schedule, classes: classes.map(({ id, code }) => ({ id, code })) }];
+    const fetch = vi.fn(async (_path: string, _init: RequestInit) => Response.json({ sessions, centres: [pool], target }));
+    vi.stubGlobal("fetch", fetch);
+    const { signal } = new AbortController();
+    const selected = await inspectSwimmingSessions(candidates, current, signal, schedule.id);
+    expect(selected.target).toEqual(target);
+    expect(selected.sessions).toEqual(sessions);
+    // A general chooser must never accept detail from an unsolicited response.
+    const general = await inspectSwimmingSessions(candidates, current, signal);
+    expect(general).not.toHaveProperty("target");
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+        "/api/sessions/import-options?target=s", "/api/sessions/import-options",
+    ]);
+    for (const [, init] of fetch.mock.calls) {
+        expect(init.method).toBe("POST");
+        expect(init.signal).toBe(signal);
+        expect(JSON.parse(String(init.body))).toEqual({ blocks: [windowFilter] });
+    }
+});
+
 for (const mode of ["existing", "changed", "known centre", "new centre", "combined known centre", "combined new centre"]) {
     it.each([1, 20, 80])("bounds requests through " + mode + " import with %i classes", async count => {
         const existing = mode === "existing" || mode === "changed";

@@ -1,4 +1,4 @@
-import type { SwimmingCentre, SwimmingSession, SwimmingSessionAccessSources } from "../sessions/sessions";
+import type { SwimmingCentre, SwimmingSession, SwimmingSessionAccessSources, SwimmingSessionDetail } from "../sessions/sessions";
 import type { SetupSnapshot } from "../sessions/setup";
 import { request } from "../../http/request";
 import { notifyNotesDataWritten } from "../../notesDataEvents";
@@ -53,13 +53,18 @@ export type CsvSchedule = Omit<MatchedSessionSummary, "classes"> & SwimmingSessi
 export type ImportBlock = { weekday?: number; start_date?: string; end_date?: string };
 
 export const sessionMatchApi = {
-    options: (blocks: ImportBlock[], signal?: AbortSignal) =>
-        request<{
+    options: (blocks: ImportBlock[], signal?: AbortSignal, targetId?: string) => {
+        const path = "/api/sessions/import-options";
+        return request<{
             sessions: (SwimmingSession & { classes: { id: string; code: string }[] })[];
             centres: SwimmingCentre[];
             known_centres?: SwimmingCentre[];
             initial_schedule?: boolean;
-        }>("/api/sessions/import-options", { method: "POST", body: { blocks }, signal }),
+            target?: SwimmingSessionDetail;
+        }>(targetId ? path + "?target=" + encodeURIComponent(targetId) : path, {
+            method: "POST", body: { blocks }, signal,
+        });
+    },
     match: (params: SessionMatchQuery) => {
         const search = new URLSearchParams({ programId: params.programId });
         if (params.centreId) search.set("centreId", params.centreId);

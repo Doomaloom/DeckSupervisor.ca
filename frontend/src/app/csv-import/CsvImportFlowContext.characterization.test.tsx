@@ -14,6 +14,7 @@ import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext"
 const mocks = vi.hoisted(() => ({
     workspace: { isLocked: true, accountId: "user-a", workspace: {}, unlock: vi.fn(), putRoster: vi.fn() },
     pageKey: "home",
+    retry: undefined as (() => void) | undefined,
     match: vi.fn(),
     current: vi.fn(),
     matchKeys: vi.fn(),
@@ -76,12 +77,15 @@ vi.mock("./CsvSessionImportModal", () => ({
         candidates: import("./CsvSessionImportModal").ImportChoice[];
         error: string;
         onClose: () => void;
+        onRetry?: () => void;
         onSelectCandidate: (candidate: CsvSessionCandidate) => void;
-    }) => (
-        props.open
+    }) => {
+        mocks.retry = props.onRetry;
+        return props.open
             ? (
                 <div>
                     <button onClick={props.onClose}>Close</button>
+                    {props.onRetry && <button onClick={props.onRetry}>Try again</button>}
                     {props.loading ? <p>loading</p> : null}
                     {props.candidates.map((c) => (
                         <div key={c.sessionKey}>
@@ -92,8 +96,8 @@ vi.mock("./CsvSessionImportModal", () => ({
                     <p role="status">{props.error}</p>
                 </div>
             )
-            : null
-    ),
+            : null;
+    },
 }));
 
 const candidate: CsvSessionCandidate = {
@@ -367,40 +371,39 @@ describe("private CSV imports", () => {
             }
         }
 
-        it("starts both reads together, then checks the unique match before registering once", async () => {
-            let release!: () => void;
-            mocks.match.mockImplementationOnce(() => new Promise(resolve => {
-                release = () => resolve({ sessions, centres: [] });
-            }));
+        const target = { session: sessions[1], access: { mode: "responsible" }, instructors: [], classes: sessions[1].classes };
+
+        it("uses the selected session's detail only after matching its block", async () => {
+            mocks.match.mockResolvedValueOnce({ sessions, centres: [], target });
             start();
-            await waitFor(() => expect(mocks.match).toHaveBeenCalledOnce());
-            expect(mocks.current).toHaveBeenCalledExactlyOnceWith("102", mocks.match.mock.calls[0][1]);
-            expectNoImport();
-            await act(async () => release());
             await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
-            expect(mocks.current).toHaveBeenCalledOnce();
+            expect(mocks.match).toHaveBeenCalledExactlyOnceWith(expect.any(Array), expect.any(AbortSignal), "102");
+            expect(mocks.current).not.toHaveBeenCalled();
             expect(mocks.register).toHaveBeenCalledOnce();
+            expect(mocks.register.mock.calls[0][1][0].class_id).toBe("class-102");
             expect(mocks.workspace.unlock).not.toHaveBeenCalled();
         });
 
-        it("lets a linked instructor check in parallel and match only their own class", async () => {
+        it("falls back to exactly one detail read when an older service omits target", async () => {
+            start();
+            await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+            expect(mocks.match).toHaveBeenCalledExactlyOnceWith(expect.any(Array), expect.any(AbortSignal), "102");
+            expect(mocks.current).toHaveBeenCalledExactlyOnceWith("102", mocks.match.mock.calls[0][1]);
+            expect(mocks.register).toHaveBeenCalledOnce();
+        });
+
+        it("lets a linked instructor match only their own class from the same snapshot", async () => {
             expectedRole = "Instructor";
-            let release!: () => void;
             const session = { ...sessions[1], access: "linked" };
-            mocks.match.mockImplementationOnce(() => new Promise(resolve => {
-                release = () => resolve({ sessions: [session], centres: [] });
-            }));
-            mocks.current.mockResolvedValueOnce({
+            mocks.match.mockResolvedValueOnce({ sessions: [session], centres: [], target: {
                 session, access: { mode: "linked" }, instructors: [],
                 classes: [{ ...session.classes[0], assigned: true }],
-            });
+            } });
             mocks.matchKeys.mockResolvedValueOnce({ classes: [{ class_id: "class-102", revision: null, enrolment_ids: ["known"] }] });
             start();
-            await waitFor(() => expect(mocks.match).toHaveBeenCalledOnce());
-            expect(mocks.current).toHaveBeenCalledExactlyOnceWith("102", mocks.match.mock.calls[0][1]);
-            expectNoImport();
-            await act(async () => release());
             await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+            expect(mocks.match).toHaveBeenCalledExactlyOnceWith(expect.any(Array), expect.any(AbortSignal), "102");
+            expect(mocks.current).not.toHaveBeenCalled();
             expect(mocks.matchKeys).toHaveBeenCalledExactlyOnceWith("102", [{ class_id: "class-102", match_keys: ["key"] }]);
             expect(mocks.register).not.toHaveBeenCalled();
             expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
@@ -408,13 +411,12 @@ describe("private CSV imports", () => {
 
         it.each(["screen", "lock", "workspace", "account", "close"])("drops a late target response on %s change", async change => {
             let release!: () => void;
-            mocks.current.mockImplementationOnce(() => new Promise(resolve => {
-                release = () => resolve({ session: sessions[1], access: { mode: "responsible" },
-                    classes: sessions[1].classes, instructors: [] });
+            mocks.match.mockImplementationOnce(() => new Promise(resolve => {
+                release = () => resolve({ sessions, centres: [], target });
             }));
             const view = start();
-            await waitFor(() => expect(mocks.current).toHaveBeenCalledOnce());
-            const signal = mocks.current.mock.calls[0][1];
+            await waitFor(() => expect(mocks.match).toHaveBeenCalledOnce());
+            const signal = mocks.match.mock.calls[0][1];
             expect(signal.aborted).toBe(false);
             if (change === "screen") mocks.pageKey = "rosters";
             if (change === "lock") mocks.workspace.isLocked = true;
@@ -426,21 +428,55 @@ describe("private CSV imports", () => {
             await act(async () => release());
             expect(screen.queryByText("loading")).toBeNull();
             expect(getCurrentSessionId()).toBeFalsy();
+            expect(mocks.current).not.toHaveBeenCalled();
             expectNoImport();
         });
 
-        it.each(["tie", "missing"])("prioritizes a %s match over a rejected session read", async reason => {
+        it.each(["screen", "lock", "workspace", "account"])("invalidates a pending inspection retry on %s change", async change => {
+            vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Load failed"));
+            const offline = () => request("/test");
+            mocks.match.mockImplementationOnce(offline).mockImplementationOnce(offline);
+            const view = start();
+            expect(await screen.findByText("Try again")).toBeInTheDocument();
+            const retry = mocks.retry!;
+            expect(mocks.match.mock.calls.map(call => call[2])).toEqual(["102", "102"]);
+            if (change === "screen") mocks.pageKey = "rosters";
+            if (change === "lock") mocks.workspace.isLocked = true;
+            if (change === "workspace") mocks.workspace.workspace = {};
+            if (change === "account") mocks.auth.user = { id: "user-b" };
+            view.rerender(tree());
+            expect(screen.queryByText("Try again")).toBeNull();
+            await act(async () => retry());
+            expect(mocks.match).toHaveBeenCalledTimes(2);
+            expect(mocks.current).not.toHaveBeenCalled();
+            expectNoImport();
+        });
+
+        it.each(["tie", "missing"])("requires an unambiguous CSV match even with a target on a %s", async reason => {
             const rows = reason === "tie" ? [...sessions, { ...sessions[1], id: "other" }] : [sessions[0]];
-            mocks.match.mockResolvedValueOnce({ sessions: rows, centres: [] });
-            mocks.current.mockRejectedValueOnce(new Error("Permission denied"));
+            mocks.match.mockResolvedValueOnce({ sessions: rows, centres: [], target });
             start();
             expect(await screen.findByText(reason === "tie" ? /multiple sessions/i : /no roster for/i)).toBeInTheDocument();
-            expect(mocks.current.mock.calls[0][1].aborted).toBe(true);
+            expect(mocks.current).not.toHaveBeenCalled();
             expectNoImport();
         });
 
-        it("rejects inconsistent access between the two reads", async () => {
-            mocks.match.mockResolvedValueOnce({ sessions: [{ ...sessions[1], access: "linked" }], centres: [] });
+        it.each([
+            { ...target, session: sessions[0] },
+            { ...target, session: { ...sessions[1], revision: 2 } },
+            { ...target, classes: [{ ...sessions[1].classes[0], session_id: "101" }] },
+            { ...target, instructors: [{ session_id: "101" }] },
+            { ...target, classes: undefined },
+        ])("rejects a stale or mismatched target without a fallback read", async detail => {
+            mocks.match.mockResolvedValueOnce({ sessions, centres: [], target: detail });
+            start();
+            expect(await screen.findByText(/session changed/i)).toBeInTheDocument();
+            expect(mocks.current).not.toHaveBeenCalled();
+            expectNoImport();
+        });
+
+        it("rejects inconsistent access between the session list and its target", async () => {
+            mocks.match.mockResolvedValueOnce({ sessions: [{ ...sessions[1], access: "linked" }], centres: [], target });
             start();
             expect(await screen.findByText(/role changed/i)).toBeInTheDocument();
             expectNoImport();
@@ -455,6 +491,7 @@ describe("private CSV imports", () => {
         });
 
         it("checks CSV totals before applying a matching schedule", async () => {
+            mocks.match.mockResolvedValueOnce({ sessions, centres: [], target });
             start(csv.replace("1,Second", "2,Second"));
             expect(await screen.findByText(/booked total/i)).toBeInTheDocument();
             expectNoImport();
@@ -465,6 +502,7 @@ describe("private CSV imports", () => {
             mocks.workspace.unlock.mockRejectedValueOnce(new Error("locked"));
             start();
             expect(await screen.findByText(/verify your account/i)).toBeInTheDocument();
+            expect(mocks.match).toHaveBeenCalledExactlyOnceWith(expect.any(Array), expect.any(AbortSignal));
             expect(mocks.current).not.toHaveBeenCalled();
             expectNoImport();
         });

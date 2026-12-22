@@ -28,7 +28,6 @@ import {
 } from "../../lib/api/results/reportCardSync";
 import {
     createSession,
-    sessionsApi,
     type CsvSchedule,
     type SwimmingCentre,
     type SwimmingSessionDetail,
@@ -129,18 +128,6 @@ const emptyState: ModalState = {
     rostersByCandidate: {},
 };
 
-// The session read can settle before the CSV match. Keep its outcome local
-// and let a missing or ambiguous match take precedence over a read error.
-async function readTargetSession(id: string, signal: AbortSignal) {
-    try {
-        const detail = await sessionsApi.current(id, signal);
-        if (detail?.session?.id !== id) throw new Error("The selected session changed. Reopen the CSV and try again.");
-        return { detail };
-    } catch (error) {
-        return { error };
-    }
-}
-
 // Error messages and payloads can carry roster rows or the file name, so only
 // the error class name is ever written to the console.
 function safeErrorName(error: unknown) {
@@ -216,7 +203,7 @@ export function CsvImportFlowProvider(
     const targetRef = useRef<CsvImportTarget | null>(null);
     const opSeqRef = useRef(0);
     const analyzeAbortRef = useRef<AbortController | null>(null);
-    const pendingTarget = useRef<AbortController | null>(null);
+    const targetSequence = useRef<number | null>(null);
     const mountedRef = useRef(true);
     const directoryRef = useRef<SwimmingCentre[]>([]);
     const matchedV2SessionsRef = useRef<CsvSchedule[]>([]);
@@ -283,10 +270,10 @@ export function CsvImportFlowProvider(
         setState(emptyState);
     }, []);
 
-    // This provider survives navigation. A read started for a previously
-    // selected screen or unlocked workspace must never start a write there.
+    // A failed read can leave a retry button after its controller is gone.
+    // End the entire operation when leaving that page or workspace.
     useLayoutEffect(() => {
-        if (pendingTarget.current && pendingTarget.current === analyzeAbortRef.current) closeModal();
+        if (targetSequence.current === opSeqRef.current) closeModal();
     }, [pageKey, identityMarker, privateWorkspace.workspace, privateWorkspace.accountId, privateWorkspace.isLocked,
         loading, capabilities?.accountId, canCreate, workflowCapabilities?.instructor, closeModal]);
 
@@ -320,7 +307,8 @@ export function CsvImportFlowProvider(
         const canReadTarget = activeAccount && (target?.expectedRole === "Instructor"
             ? workflowCapabilities?.instructor
             : target?.expectedRole === "Supervisor" && canCreate);
-        if (canReadTarget) pendingTarget.current = controller;
+        const targetId = canReadTarget ? target?.sessionId : undefined;
+        if (targetId) targetSequence.current = opSeqRef.current;
 
         setState({
             heading,
@@ -336,7 +324,7 @@ export function CsvImportFlowProvider(
 
         try {
             let candidates: CsvSessionCandidate[] = [];
-            let targetRead: ReturnType<typeof readTargetSession> | undefined;
+            let targetDetail: SwimmingSessionDetail | undefined;
             let centres: SwimmingCentre[] | undefined;
             let classesBySession: Record<string, ExtractedClass[]> = {};
             let rostersByCandidate: Record<string, ClassRoster[]> = {};
@@ -352,13 +340,13 @@ export function CsvImportFlowProvider(
                 if (isGuest) {
                     candidates = parsed.candidates;
                 } else {
-                    if (canReadTarget && target) targetRead = readTargetSession(target.sessionId, controller.signal);
-                    const schedules = await inspectSwimmingSessions(parsed.candidates, isCurrent, controller.signal);
+                    const schedules = await inspectSwimmingSessions(parsed.candidates, isCurrent, controller.signal, targetId);
                     if (!isCurrent()) {
                         return;
                     }
                     directoryRef.current = schedules.centres;
                     matchedV2SessionsRef.current = schedules.sessions;
+                    targetDetail = schedules.target;
                     centres = canCreate ? schedules.centres : [];
                     candidates = swimmingSessionChoices(parsed.candidates, schedules, { canCreate, targeted: !!target });
                 }
@@ -411,16 +399,14 @@ export function CsvImportFlowProvider(
                     }));
                     return;
                 }
-                const selected = targetRead && await targetRead;
-                if (!isCurrent()) return;
-                if (selected && "error" in selected) throw selected.error;
                 setState((current) => ({
                     ...current,
                     ...analyzed,
                     candidates: [],
                     loading: false,
                 }));
-                await importCandidate(own, analyzed, target, { ...operation, targetDetail: selected?.detail });
+                // Only this one unambiguous block may use the returned detail.
+                await importCandidate(own, analyzed, target, { ...operation, targetDetail });
                 return;
             }
 
@@ -441,6 +427,7 @@ export function CsvImportFlowProvider(
             if (isSupersededCsvOperation(error) || !isCurrent()) {
                 return;
             }
+            if (target && isTransportFailure(error)) targetSequence.current = opSeqRef.current;
             setState((current) => ({
                 ...current,
                 loading: false,
@@ -454,10 +441,6 @@ export function CsvImportFlowProvider(
                     : "Failed to inspect the CSV file.",
             }));
         } finally {
-            if (pendingTarget.current === controller) {
-                pendingTarget.current = null;
-                controller.abort(); // A failed or ambiguous match may have left the detail read in flight.
-            }
             if (analyzeAbortRef.current === controller) {
                 analyzeAbortRef.current = null;
             }
