@@ -281,6 +281,34 @@ describe("mobile menu", () => {
         expect(within(sidebar()).getByRole("link", { name: "Instructor View" })).toHaveAttribute("href", "/instructor");
         expect(screen.getAllByRole("complementary")).toHaveLength(1);
     });
+
+    it("releases the page on rotation to desktop without remounting the grouped menu or the page", async () => {
+        const desktop = Object.assign(new EventTarget(), { matches: false });
+        vi.stubGlobal("matchMedia", (query: string) => query === "(min-width: 48rem)" ? desktop : new EventTarget());
+        renderShell("/", auth.guest(), { children: <input aria-label="Draft" /> });
+        const draft = screen.getByLabelText("Draft");
+        const navigation = screen.getByRole("navigation");
+        const button = openButton();
+        await user().type(draft, "In progress");
+        await user().click(button);
+        expect(screen.getByRole("main")).toHaveAttribute("inert");
+        expect(sidebar()).not.toHaveClass("max-md:hidden");
+
+        desktop.matches = true;
+        act(() => { desktop.dispatchEvent(new Event("change")); });
+        expect(screen.getByRole("main")).not.toHaveAttribute("inert");
+        expect(button).toHaveAttribute("aria-expanded", "false");
+        expect(screen.getByRole("navigation")).toBe(navigation);
+        expect(screen.getByLabelText("Draft")).toBe(draft);
+        expect(draft).toHaveValue("In progress");
+
+        desktop.matches = false;
+        act(() => { desktop.dispatchEvent(new Event("change")); });
+        expect(sidebar()).toHaveClass("max-md:hidden");
+        await user().click(button);
+        expect(sidebar()).toContainElement(navigation);
+        expect(button).toHaveAttribute("aria-expanded", "true");
+    });
 });
 
 describe("popout shell (/session-planning?popout=1)", () => {
@@ -322,6 +350,17 @@ describe("popout shell (/session-planning?popout=1)", () => {
         expect(screen.getByRole("button", { name: "Save Profile" })).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Instructor View" })).toHaveAttribute("href", "/instructor");
         expect(screen.getByRole("button", { name: "Sign Out" })).toBeInTheDocument();
+    });
+
+    it("preserves an unsaved profile name when switching to the planner popout", async () => {
+        renderShell("/session-planning", auth.needsProfile(), { children: <Link to="?popout=1">Open planner</Link> });
+        const name = screen.getByPlaceholderText("First name");
+        await user().clear(name);
+        await user().type(name, "Dana");
+        await user().click(screen.getByRole("link", { name: "Open planner" }));
+        expect(screen.getByRole("main")).toHaveAttribute("id", "layout-popout-main");
+        expect(screen.getByPlaceholderText("First name")).toHaveValue("Dana");
+        expect(screen.getByPlaceholderText("First name")).not.toHaveClass("max-md:min-h-11");
     });
 
     it("the full shell returns as soon as the query leaves popout mode (same Layout, new search)", () => {

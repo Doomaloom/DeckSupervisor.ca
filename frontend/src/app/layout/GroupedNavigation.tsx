@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect } from "react";
+import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
     AdjustmentsHorizontalIcon, ArrowDownTrayIcon, ArrowRightEndOnRectangleIcon, PlusCircleIcon, ArrowsRightLeftIcon, BookOpenIcon,
@@ -137,39 +137,4 @@ export function SessionHeader({ session }: { session: NavigationSession }) {
         <strong aria-label="Current session" className="min-w-0 flex-1 basis-52 text-sm font-medium [overflow-wrap:anywhere] max-md:hidden">{session.label}</strong>
         <Link to="/" className="inline-flex min-h-11 items-center font-medium text-primary underline">Change session</Link>
     </div>;
-}
-
-// Keep the page behind the open drawer out of the keyboard tab order. Reset
-// on rotation to the desktop layout, where the rail is always visible.
-export function useMobileDrawer(
-    open: boolean,
-    setOpen: (open: boolean) => void,
-    panel: RefObject<HTMLElement>,
-    trigger: RefObject<HTMLButtonElement>,
-) {
-    useEffect(() => {
-        if (!open || !panel.current) return;
-        const rail = panel.current;
-        const main = rail.parentElement?.querySelector("main");
-        const wide = window.matchMedia?.("(min-width: 48rem)");
-        const close = () => setOpen(false);
-        const onSelect = (event: MouseEvent) => {
-            // Setup controls render through a portal into the drawer.
-            if (event.target instanceof Element && event.target.closest("#setup-sidebar button:enabled")) {
-                close();
-                trigger.current?.focus();
-            }
-        };
-        const first = Array.from(rail.querySelectorAll<HTMLElement>("a[href], button:enabled"))
-            .find(element => element.getClientRects().length);
-        first?.focus();
-        main?.setAttribute("inert", "");
-        rail.addEventListener("click", onSelect);
-        wide?.addEventListener("change", close);
-        return () => {
-            main?.removeAttribute("inert");
-            rail.removeEventListener("click", onSelect);
-            wide?.removeEventListener("change", close);
-        };
-    }, [open, panel, trigger, setOpen]);
 }

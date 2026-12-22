@@ -103,6 +103,27 @@ it.each(["assignments", "role"])("starts both checks together and stays masked w
     expect(requests()).toEqual([assignments, mine]);
 });
 
+it("keeps one verified teaching page when the phone drawer becomes a desktop sidebar", async () => {
+    const desktop = new EventTarget();
+    vi.stubGlobal("matchMedia", (query: string) => query === "(min-width: 48rem)" ? desktop : new EventTarget());
+    backend.route(assignments, () => jsonResponse(schedule));
+    backend.route(mine, () => jsonResponse(roles()));
+    openLink();
+    const page = await screen.findByLabelText("Private page");
+    const navigation = screen.getByRole("navigation", { name: "Instructor navigation" });
+    const button = screen.getByRole("button", { name: "Open menu" });
+    expect(screen.getByRole("banner")).toHaveTextContent("Instructor • My Classes • Cedar");
+    fireEvent.click(button);
+    expect(screen.getByRole("main")).toHaveAttribute("inert");
+    act(() => { desktop.dispatchEvent(new Event("change")); });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("main")).not.toHaveAttribute("inert");
+    expect(screen.getByRole("navigation")).toBe(navigation);
+    expect(screen.getByLabelText("Private page")).toBe(page);
+    expect(screen.getByLabelText("Current session")).toHaveTextContent("Cedar");
+    expect(requests()).toEqual([assignments, mine]);
+});
+
 it("clears a verified role when coverage reloads and rechecks the new assignment", async () => {
     const nextSchedule = gate<Response>(), nextRole = gate<Response>();
     backend.route(assignments, () => jsonResponse(schedule), () => nextSchedule.promise);
