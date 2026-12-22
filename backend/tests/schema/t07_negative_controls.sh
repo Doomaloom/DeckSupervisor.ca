@@ -149,7 +149,11 @@ count=$((count + 1))
 mig_dir="$tmp/mig_rollback"
 mkdir -p "$mig_dir"
 cp "$repo_root"/backend/migrations/[0-9][0-9][0-9][0-9]_*.sql "$mig_dir"/
-cat >"$mig_dir/0950_interrupted_test.sql" <<'SQL'
+# Choose the next unused version so a real migration never masks the
+# injected failure with a duplicate-version error.
+interrupted_version=$(psql_db swimtest_nc7_template -At -c \
+  "select to_char(max(version::integer) + 1, 'FM0000') from app_private.schema_migrations")
+cat >"$mig_dir/${interrupted_version}_interrupted_test.sql" <<'SQL'
 create table public.interrupted_should_rollback (id int primary key);
 create policy forgotten_permissive_policy on public.sessions for all to authenticated using (true) with check (true);
 grant select on public.result_grants to anon;
@@ -168,14 +172,14 @@ else
   rb_state=$(psql_db swimtest_nc7_rollback -At -c "
     select (to_regclass('public.interrupted_should_rollback') is null)
        and not exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'forgotten_permissive_policy')
-       and not exists (select 1 from app_private.schema_migrations where version = '0950')
+       and not exists (select 1 from app_private.schema_migrations where version = '$interrupted_version')
        and (select count(*) from app_private.policy_audit()) = 0
        and (select count(*) from app_private.grants_audit()) = 0
        and (select count(*) from app_private.definer_exposure_audit()) = 0
        and (select count(*) from app_private.migration_order_check()) = 0
   ")
   if [ "$rb_state" = "t" ]; then
-    printf 'PASS control interrupted migration rollback: failed 0950 left no table, no policy, no grant, and no ledger row\n'
+    printf 'PASS control interrupted migration rollback: failed %s left no table, no policy, no grant, and no ledger row\n' "$interrupted_version"
   else
     printf 'FAIL control interrupted migration rollback: partial state remained (%s)\n' "$rb_state"
     failed=$((failed + 1))
