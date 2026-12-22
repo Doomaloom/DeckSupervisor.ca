@@ -3,7 +3,7 @@ import { errorMessage, OutcomeRefused } from './resultsErrors';
 import { resultsByClass } from './assessment/resultsByClass';
 import { currentResults } from './assessment/currentResults';
 import { UncertainResultWrite, summarizeReceipts } from './assessment/uncertainWrite';
-import { usePhone } from './components/usePhone';
+import { useMediaQuery } from '../../shared/components/useMediaQuery';
 import {
     batchPrintTarget,
     buildClassViews,
@@ -579,7 +579,7 @@ function ResultsContent({
         [identities, session.id, newMode, registry],
     );
     const classes = buildClassViews(registry, infoBySource, session.instructors);
-    const phone = usePhone();
+    const phone = useMediaQuery('(max-width: 767.98px)');
     // Instructor phones show and print every assigned class. Keep desktop selections for a resize.
     const activeFilters = phone && !supervisor ? undefined : filters;
     const visible = activeFilters ? matchingClasses(classes, activeFilters, nameFor) : classes;

@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import PrintPopupBlockedNotice from "../../../shared/components/PrintPopupBlockedNotice";
+import { useMediaQuery } from "../../../shared/components/useMediaQuery";
 import CustomRostersPanel from "./CustomRostersPanel/CustomRostersPanel.component";
 import DesktopRosters from "./DesktopRosters";
 import FullTimeRosters from "./FullTimeRosters";
 import HandoffPanel from "./HandoffPanel";
-import MobileRosters, { useMobileRosters } from "./MobileRosters";
+import MobileRosters from "./MobileRosters";
 import { PrivateWorkspaceStatusBanner, RosterBanners } from "./RosterBanners";
 import RostersTabs from "./RostersTabs/RostersTabs.component";
 import { useRostersLogic } from "./Rosters.logic";
@@ -29,7 +30,7 @@ function RostersPage() {
 
 function RosterContent() {
     const viewModel = useRostersLogic();
-    const mobile = useMobileRosters();
+    const mobile = useMediaQuery("(max-width: 1023px)");
     const [toolsOpen, setToolsOpen] = useState(false);
     const localCsvInputRef = useRef<HTMLInputElement | null>(null);
     if (viewModel.view === "partTime" && viewModel.opening) {

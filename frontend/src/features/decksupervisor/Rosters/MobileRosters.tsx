@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatLevelName } from "../../../shared/levels/formatLevelName";
 import type { useRostersLogic } from "./Rosters.logic";
 import MobileRosterCard, { type MobileRosterCardModel, mobileRosterButtonClass } from "./MobileRosterCard";
@@ -12,17 +12,6 @@ type Model = MobileRosterCardModel &
 
 const field = "block w-full min-w-0 rounded border border-control bg-accent p-2 text-base text-text min-h-11";
 const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)));
-
-export function useMobileRosters() {
-    const media = useMemo(() => window.matchMedia?.("(max-width: 1023px)"), []);
-    return useSyncExternalStore(
-        (notify) => {
-            media?.addEventListener?.("change", notify);
-            return () => media?.removeEventListener?.("change", notify);
-        },
-        () => Boolean(media?.matches),
-    );
-}
 
 export default function MobileRosters({ model }: { model: Model }) {
     const { sortedRosterItems: items, canViewContacts, sessionLabel } = model;

@@ -44,7 +44,7 @@ afterEach(() => {
 
 async function show({ supervisor = false, phone = false, save = Promise.resolve() } = {}) {
     const media = Object.assign(new EventTarget(), { matches: phone });
-    vi.stubGlobal('matchMedia', () => media);
+    vi.stubGlobal('matchMedia', vi.fn(() => media));
     roster.mockResolvedValue({ students });
     const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const path = String(input);
@@ -85,6 +85,7 @@ async function show({ supervisor = false, phone = false, save = Promise.resolve(
 
 it('shows and prints all assigned classes on an instructor phone, restoring the desktop search and date', async () => {
     const { user, request, resize } = await show();
+    expect(window.matchMedia).toHaveBeenCalledWith('(max-width: 767.98px)');
     await user.type(screen.getByRole('searchbox'), 'Ada');
     await user.selectOptions(screen.getByLabelText('Lesson date for 100'), date);
     expect(screen.getByText('Showing 1 of 2 classes')).toBeVisible();

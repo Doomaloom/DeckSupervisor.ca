@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useMediaQuery } from "../../../../shared/components/useMediaQuery";
 import { prepareSkillMarkingLayout } from "../../../../workflows/swimming/print/attendance/prepareSkillMarkingLayout";
 
 type DocumentProps = {
@@ -12,25 +12,7 @@ export default function PreviewDocument({ previewHtml, previewUrl, title }: Docu
     // below the document loader so it cannot re-fetch or recreate the PDF.
     const checkWidth =
         !previewHtml && typeof navigator !== "undefined" && navigator.pdfViewerEnabled === false;
-    const media = useMemo(
-        () =>
-            checkWidth && typeof window !== "undefined" && typeof window.matchMedia === "function"
-                ? window.matchMedia("(max-width: 1023.98px)")
-                : undefined,
-        [checkWidth],
-    );
-    const subscribe = useCallback(
-        (notify: () => void) => {
-            media?.addEventListener?.("change", notify);
-            return () => media?.removeEventListener?.("change", notify);
-        },
-        [media],
-    );
-    const openExternally = useSyncExternalStore(
-        subscribe,
-        () => !!media?.matches,
-        () => false,
-    );
+    const openExternally = useMediaQuery(checkWidth ? "(max-width: 1023.98px)" : null);
 
     if (openExternally && previewUrl) {
         return (
