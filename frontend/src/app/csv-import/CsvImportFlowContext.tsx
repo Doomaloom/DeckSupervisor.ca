@@ -37,11 +37,10 @@ import {
 } from "../../shared/csv/csvUtils";
 import { StartingDraftContext, type StartingDraft } from "../../features/decksupervisor/Setup/StartingDraft";
 import { planClasses, prepareSessionImport } from "../../shared/csv/sessionImport";
-import { matchImportBlocks } from "../../shared/csv/importSelection";
 import { canCreateCsvSession } from "../../state/api/accounts/accountCapabilities";
 import { commitCsvImport } from "../../features/decksupervisor/Rosters/v2RosterSync";
 import { isTransportFailure } from "../../lib/http/request";
-import { inspectSwimmingSessions, openSwimmingSession } from "./swimmingCsv";
+import { inspectSwimmingSessions, openSwimmingSession, swimmingSessionChoices } from "./swimmingCsv";
 import { baseApi } from "../../state/api/baseApi";
 import {
     analyzeCsvForScope,
@@ -204,6 +203,21 @@ export function CsvImportFlowProvider(
     const directoryRef = useRef<SwimmingCentre[]>([]);
     const matchedV2SessionsRef = useRef<CsvSchedule[]>([]);
 
+    // Cancel superseded reads. Writes finish on the server, so their results
+    // also need the identity and operation checks before updating this page.
+    function startCsvOperation() {
+        analyzeAbortRef.current?.abort();
+        const controller = new AbortController();
+        analyzeAbortRef.current = controller;
+        const sequence = ++opSeqRef.current;
+        const identity = currentCsvIdentityEpoch();
+        const isCurrent = () =>
+            mountedRef.current &&
+            sequence === opSeqRef.current &&
+            identity === currentCsvIdentityEpoch();
+        return { controller, isCurrent };
+    }
+
     const resetOnIdentityChange = () => {
         handoff.current = null;
         imported.clear();
@@ -270,15 +284,8 @@ export function CsvImportFlowProvider(
         const heading = target
             ? `Loading the roster for ${target.label || "this session"}`
             : undefined;
-        analyzeAbortRef.current?.abort();
-        const controller = new AbortController();
-        analyzeAbortRef.current = controller;
-        const opSeq = ++opSeqRef.current;
-        const opEpoch = currentCsvIdentityEpoch();
-        const isCurrent = () =>
-            mountedRef.current &&
-            opSeq === opSeqRef.current &&
-            opEpoch === currentCsvIdentityEpoch();
+        const operation = startCsvOperation();
+        const { controller, isCurrent } = operation;
 
         setState({
             heading,
@@ -309,26 +316,14 @@ export function CsvImportFlowProvider(
                 if (isGuest) {
                     candidates = parsed.candidates;
                 } else {
-                    const matchedResp = await inspectSwimmingSessions(parsed.candidates, isCurrent, controller.signal);
+                    const schedules = await inspectSwimmingSessions(parsed.candidates, isCurrent, controller.signal);
                     if (!isCurrent()) {
                         return;
                     }
-                    directoryRef.current = matchedResp.centres;
-                    centres = canCreate ? matchedResp.centres : [];
-                    matchedV2SessionsRef.current = matchedResp.sessions;
-                    const teaching = matchedResp.sessions.filter(row => matchedResp.teaching.has(row.id));
-                    candidates = matchImportBlocks(
-                        parsed.candidates, matchedResp.sessions, matchedResp.centres,
-                        // A new facility can reuse codes from another centre.
-                        { allowAliases: !!target || !canCreate },
-                    ).map(block => {
-                        // A linked class may use a facility alias, or the same codes
-                        // may belong to a different pool. Let the uploader decide.
-                        if (target || !canCreate || block.matchedSession || !teaching.length ||
-                            !centres || !block.location.trim()) return block;
-                        const [alias] = matchImportBlocks([block], teaching, centres);
-                        return alias.matchedSession ? { ...alias, offerNewFacility: true } : block;
-                    }).filter(c => c.matchedSession || canCreate);
+                    directoryRef.current = schedules.centres;
+                    matchedV2SessionsRef.current = schedules.sessions;
+                    centres = canCreate ? schedules.centres : [];
+                    candidates = swimmingSessionChoices(parsed.candidates, schedules, { canCreate, targeted: !!target });
                 }
                 classesBySession = parsed.classesBySession;
                 rostersByCandidate = parsed.rostersByCandidateKey;
@@ -385,7 +380,7 @@ export function CsvImportFlowProvider(
                     candidates: [],
                     loading: false,
                 }));
-                await importCandidate(own, analyzed, target, { opSeq, opEpoch, controller });
+                await importCandidate(own, analyzed, target, operation);
                 return;
             }
 
@@ -551,22 +546,14 @@ export function CsvImportFlowProvider(
         candidate: CsvSessionCandidate,
         state: AnalyzedCsv,
         target: CsvImportTarget | null,
-        inheritedOp?: { opSeq: number; opEpoch: number; controller: AbortController },
+        inspection?: ReturnType<typeof startCsvOperation>,
     ) => {
         if (!state.file) {
             return;
         }
 
-        // Stop obsolete lookups, but never abort or retry a write in flight.
-        if (!inheritedOp) analyzeAbortRef.current?.abort();
-        const controller = inheritedOp?.controller ?? new AbortController();
-        analyzeAbortRef.current = controller;
-        const opSeq = inheritedOp?.opSeq ?? ++opSeqRef.current;
-        const opEpoch = inheritedOp?.opEpoch ?? currentCsvIdentityEpoch();
-        const isCurrent = () =>
-            mountedRef.current &&
-            opSeq === opSeqRef.current &&
-            opEpoch === currentCsvIdentityEpoch();
+        // Targeted uploads continue directly from inspection without opening a chooser.
+        const { controller, isCurrent } = inspection ?? startCsvOperation();
 
         setState((current) => ({ ...current, processing: true, error: "" }));
         try {

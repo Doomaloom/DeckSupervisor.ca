@@ -144,6 +144,42 @@ it("sends one range for repeated blocks and catches a new conflicting code outsi
     expect(fetch).toHaveBeenCalledTimes(2);
 });
 
+it("widens a search beyond 200 unique date ranges without dropping a weekday", async () => {
+    const [candidate] = parse(1).candidates;
+    const saturdays = Array.from({ length: 200 }, (_, week) => {
+        const date = new Date(Date.UTC(2026, 0, 3 + week * 7)).toISOString().slice(0, 10);
+        return { ...candidate, startDate: date, endDate: date };
+    });
+    const monday = { ...candidate, dayOfWeek: "Mo", startDate: "2026-01-05", endDate: "2026-01-05" };
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ centres: [pool], sessions: [] }));
+    vi.stubGlobal("fetch", fetch);
+    await inspectSwimmingSessions([...saturdays, monday], current);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ blocks: [{ weekday: 6 }, { weekday: 1 }] });
+});
+
+it("checks supervisor coverage again after the import has been prepared", async () => {
+    const { candidates, classes, rosters } = parse(1);
+    const session = { ...schedule, program_id: "swimming", team_id: null, access: "covering" };
+    const expires = Date.parse("2026-09-12T13:30:00Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(expires - 1);
+    try {
+        const prepared = await prepareSessionImport(session.id, rosters, current, {
+            snapshot: session, blocks: candidates, centres: [pool], expectedRole: "Supervisor",
+            verifiedDetail: {
+                session, pools: [], instructors: [],
+                access: { mode: "covering", supervisorWindowEnd: new Date(expires).toISOString() },
+                classes: [{ ...classes[0], supervisor_covered: true }],
+            },
+        });
+        expect(prepared.shared).toBe(false);
+        clock.mockReturnValue(expires);
+        expect(prepared.check).toThrow(/check your access/i);
+    } finally {
+        clock.mockRestore();
+    }
+});
+
 it("rejects a cancelled selection even if the lookup succeeds", async () => {
     let pending = true;
     const fetch = vi.fn(async () => {

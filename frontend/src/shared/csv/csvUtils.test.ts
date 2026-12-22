@@ -26,6 +26,25 @@ describe("csvUtils", () => {
         expect(rows.map(row => row.session_instructor_id)).toEqual([extra[1], extra[0], extra[1], extra[1]]);
     });
 
+    it("reserves a later assignment before allocating slots to an earlier new class", () => {
+        const rosters = ["09:00-10:00", "09:30-10:00", "10:00-10:30"].map((time, index) => ({
+            code: String(index + 1), time, serviceName: "Splash", day: "Mo", location: "Pool",
+            schedule: "Fall", instructor: "", students: [],
+        }));
+        const existing = {
+            id: "class", code: "002", level: "Splash", session_instructor_id: "reserved",
+            start_time: "09:30:00", end_time: "10:00:00",
+        };
+        const { rows, extra } = planClasses(rosters, [existing], [
+            { id: "linked", display_name: "", account_id: "account", position: 0, active: true },
+            { id: "reserved", display_name: "", account_id: null, position: 1, active: true },
+        ]);
+        expect(extra).toEqual(["new-0"]);
+        expect(rows.map(row => [row.code, row.session_instructor_id])).toEqual([
+            ["1", "new-0"], ["002", "reserved"], ["3", "reserved"],
+        ]);
+    });
+
     it("parses CSV rows including quoted commas and escaped quotes", () => {
         const rows = parseCsvText('Name,Note\n"Alice, A.","He said ""Hi"""');
 

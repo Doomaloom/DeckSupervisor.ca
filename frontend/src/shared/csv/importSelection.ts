@@ -12,6 +12,7 @@ export function resolveCentre(candidate: CsvSessionCandidate, centres: SwimmingC
 }
 
 const days = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const MAX_IMPORT_BLOCKS = 200;
 
 export function weekday(day: string) {
     const index = days.indexOf(day);
@@ -41,11 +42,7 @@ export function knownCentres(centres: SwimmingCentre[], sessions: CsvSchedule[])
     return [...directory.values()];
 }
 
-// Only date ranges and weekdays leave the browser. Resolve facility aliases
-// and competing class codes locally against the complete visible result.
-export async function importSchedules(candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal) {
-    if (!isCurrent()) throw new Error("Import cancelled.");
-    if (!candidates.length) throw new Error("No session candidates were found in this CSV.");
+function scheduleQuery(candidates: CsvSessionCandidate[]): ImportBlock[] {
     const ranges = new Map<string, ImportBlock>();
     for (const candidate of candidates) {
         const block = {
@@ -58,9 +55,18 @@ export async function importSchedules(candidates: CsvSessionCandidate[], isCurre
         ranges.set(JSON.stringify(block), block);
     }
     const blocks = [...ranges.values()];
-    // Keep even a very large export within the endpoint's 200-window limit.
-    const query = blocks.length <= 200 ? blocks :
-        [...new Set(blocks.map(b => b.weekday))].map(weekday => ({ weekday }));
+    if (blocks.length <= MAX_IMPORT_BLOCKS) return blocks;
+    // Widen the search for a large file so the server limit never drops a possible match.
+    const weekdays = new Set(blocks.map(block => block.weekday));
+    return [...weekdays].map(weekday => ({ weekday }));
+}
+
+// Only date ranges and weekdays leave the browser. Resolve facility aliases
+// and competing class codes locally against the complete visible result.
+export async function importSchedules(candidates: CsvSessionCandidate[], isCurrent: () => boolean, signal?: AbortSignal) {
+    if (!isCurrent()) throw new Error("Import cancelled.");
+    if (!candidates.length) throw new Error("No session candidates were found in this CSV.");
+    const query = scheduleQuery(candidates);
     const result = await (signal ? sessionMatchApi.options(query, signal) : sessionMatchApi.options(query));
     if (!isCurrent()) throw new Error("Import cancelled.");
     if (result.sessions.some(row => !Array.isArray(row.classes))) {
@@ -75,20 +81,32 @@ export async function importSchedules(candidates: CsvSessionCandidate[], isCurre
     };
 }
 
-// Match the centre by ID before comparing the schedule. A facility alias
-// needs both exact dates and a continuing class, then human confirmation.
+function sessionsAtFacility(
+    candidate: CsvSessionCandidate, sessions: CsvSchedule[], directory: SwimmingCentre[], allowAliases: boolean,
+) {
+    const centreId = resolveCentre(candidate, directory);
+    if (centreId) return sessions.filter(session => session.centre_id === centreId);
+    if (candidate.location.trim() && !allowAliases) return [];
+
+    // A missing name or facility alias needs both exact dates and a continuing
+    // class. The uploader must still confirm the centre before importing.
+    const { startDate, endDate } = candidate;
+    if (!startDate || !endDate) return [];
+    const codes = new Set(candidate.courseCodes.map(normalizeEventId));
+    return sessions.filter(session =>
+        session.start_date === startDate && session.end_date === endDate &&
+        session.classes?.some(cls => cls.active !== false && codes.has(normalizeEventId(cls.code))),
+    );
+}
+
 export function matchImportBlocks(
     candidates: CsvSessionCandidate[], sessions: CsvSchedule[], centres: SwimmingCentre[],
     { allowAliases = true } = {},
 ) {
     const directory = knownCentres(centres, sessions);
     return candidates.map(candidate => {
-        const centreId = resolveCentre(candidate, directory);
-        const codes = new Set(candidate.courseCodes.map(normalizeEventId));
-        const eligible = sessions.filter(row => centreId ? row.centre_id === centreId :
-            (allowAliases || !candidate.location.trim()) && candidate.startDate && candidate.endDate && candidate.startDate === row.start_date &&
-            candidate.endDate === row.end_date && row.classes?.some(cls =>
-                cls.active !== false && codes.has(normalizeEventId(cls.code))));
+        const eligible = sessionsAtFacility(candidate, sessions, directory, allowAliases);
+        // Facility identity is settled. Comparing raw names again would reject aliases.
         const [match] = matchLocalCsvToSessions([{ ...candidate, location: "" }], eligible);
         return { ...candidate, matchedSession: match.matchedSession };
     });
@@ -107,15 +125,15 @@ export function validateSelection(
     }
     const name = centres.find(c => c.id === session.centre_id)?.name || session.centre_name;
     if (!name || !session.centre_id) throw new Error("The session centre could not be verified. Reload the schedule.");
+    const sameFacility = canonicalName(candidate.location) === canonicalName(name);
     // A newly created schedule or an interrupted first import has no class
     // codes yet. Require the exact canonical centre and complete time range.
-    if (!session.classes?.length &&
-        canonicalName(candidate.location) === canonicalName(name) &&
+    if (!session.classes?.length && sameFacility &&
         candidate.sessionStartTime24 === session.start_time.slice(0, 5) &&
         candidate.sessionEndTime24 === session.end_time.slice(0, 5)) return;
     const matched = matchImportBlocks([candidate], [session], centres)[0];
     if (matched.matchedSession?.id !== session.id) throw new Error("This CSV does not match the selected session’s centre or classes.");
-    if (canonicalName(candidate.location) !== canonicalName(name) && !window.confirm(
+    if (!sameFacility && !window.confirm(
         `The CSV lists ${candidate.location || "no facility"}. The dates and class codes match ${name}. Import this block into ${name}?`,
     )) throw new Error("Centre not confirmed. Check the export and try again.");
 }
