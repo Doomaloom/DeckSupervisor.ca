@@ -5,7 +5,7 @@ import { courseSourceId, type ExportCourse } from './adapters/deviceExport';
 import { WEB_MARKING_ENABLED, currentCardTicks } from './assessment/cardMarking';
 import { hasOutcome, outcomeOf } from './assessment/outcomes';
 import type { LocalIdentity } from './identity/identity';
-import type { ClassView } from './resultsTypes';
+import type { ClassView, PrintFor } from './resultsTypes';
 
 export function hasEnrollment(registry: api.ResultRegistry | null, operation: api.ResultOperation) {
     return !!registry?.courses.some(
@@ -61,6 +61,42 @@ export function buildClassViews(
                 (a.info?.startTime ?? '').localeCompare(b.info?.startTime ?? '') ||
                 a.code.localeCompare(b.code),
         );
+}
+
+export type ClassFilters = { instructor: string; service: string; search: string };
+export const emptyClassFilters: ClassFilters = { instructor: '', service: '', search: '' };
+
+export function matchingClasses(
+    classes: ClassView[],
+    filters: ClassFilters,
+    nameFor: (enrollmentId: string) => string,
+) {
+    const query = filters.search.trim().toLowerCase();
+    return classes.filter(view => {
+        if (filters.instructor && view.instructor !== filters.instructor) return false;
+        if (filters.service && view.serviceName !== filters.service) return false;
+        if (!query || view.code.toLowerCase().includes(query)) return true;
+        return view.course.swimmers.some(swimmer =>
+            nameFor(swimmer.enrollmentId).toLowerCase().includes(query),
+        );
+    });
+}
+
+export function batchPrintTarget(classes: ClassView[], visible: ClassView[], instructor?: string): PrintFor {
+    // A search or service filter may narrow the selected instructor's classes.
+    const allForInstructor =
+        instructor &&
+        visible.every(view => view.instructor === instructor) &&
+        visible.length === classes.filter(view => view.instructor === instructor).length;
+    return {
+        kind: 'batch',
+        classIds: visible.map(view => view.course.classId),
+        label: allForInstructor
+            ? instructor
+            : visible.length === classes.length
+              ? 'all instructors'
+              : 'filtered classes',
+    };
 }
 
 export function markedSwimmerKeys(

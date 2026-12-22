@@ -4,7 +4,15 @@ import { resultsByClass } from './assessment/resultsByClass';
 import { currentResults } from './assessment/currentResults';
 import { UncertainResultWrite, summarizeReceipts } from './assessment/uncertainWrite';
 import { usePhone } from './components/usePhone';
-import { hasEnrollment, indexCourseInfo, buildClassViews, markedSwimmerKeys } from './classViews';
+import {
+    batchPrintTarget,
+    buildClassViews,
+    emptyClassFilters,
+    hasEnrollment,
+    indexCourseInfo,
+    markedSwimmerKeys,
+    matchingClasses,
+} from './classViews';
 import type { PrintFor, ClassView } from './resultsTypes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, PageShell, ActionButton, Notice, Select } from '../../general-components';
@@ -40,7 +48,6 @@ import type {
     CompletedPrintOptions,
 } from '../../workflows/swimming/print/attendance/types';
 import { compareStudentNames } from '../../shared/students/compareStudentNames';
-import { inputClass, selectClass } from '../../shared/components/formStyles';
 import {
     buildBatch,
     buildCompletedBatch,
@@ -55,6 +62,8 @@ import {
     reportCardMap,
 } from '../../workflows/swimming/report-cards/reportCards';
 import { RecordValue, StudentProgressModal } from './modals/StudentProgressModal';
+import { ResultsSubmissionActions } from './components/ResultsSubmissionActions';
+import { ResultsFilters, ResultsPrintBar, ResultsPrintReport } from './components/ResultsToolbar';
 import { ResultsClassCard, type ClassCardSwimmer } from './components/ResultsClassCard';
 import {
     findOddities,
@@ -172,9 +181,7 @@ function ResultsContent({
     const [identities, setIdentities] = useState<LocalIdentity[]>([]);
     const [grants, setGrants] = useState<api.ResultGrant[]>([]);
 
-    const [instructorFilter, setInstructorFilter] = useState('');
-    const [serviceFilter, setServiceFilter] = useState('');
-    const [search, setSearch] = useState('');
+    const [filters, setFilters] = useState(emptyClassFilters);
     const [open, setOpen] = useState<SwimmerSelection | null>(null);
     const [marking, setMarking] = useState<SwimmerSelection | null>(null);
     const [printReport, setPrintReport] = useState<PrintBatch<unknown> | null>(null);
@@ -511,9 +518,7 @@ function ResultsContent({
         setRosterWarning('');
         setNotice('');
         setChoices({});
-        setSearch('');
-        setInstructorFilter('');
-        setServiceFilter('');
+        setFilters(emptyClassFilters);
         setBusy(false);
     }
 
@@ -573,25 +578,10 @@ function ResultsContent({
         [identities, session.id, newMode, registry],
     );
     const classes = buildClassViews(registry, infoBySource, session.instructors);
-    const instructorOptions = [...new Set(classes.map(c => c.instructor))].sort((a, b) => a.localeCompare(b));
-    const serviceOptions = [...new Set(classes.map(c => c.serviceName).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b),
-    );
-
-    // The instructor view hides filters on phones. Ignore any wider-screen selections.
     const phone = usePhone();
-    const noFilters = phone && !supervisor;
-    const instructorChoice = noFilters ? '' : instructorFilter;
-    const serviceChoice = noFilters ? '' : serviceFilter;
-    const query = noFilters ? '' : search.trim().toLowerCase();
-    const visible = classes.filter(view => {
-        if (instructorChoice && view.instructor !== instructorChoice) return false;
-        if (serviceChoice && view.serviceName !== serviceChoice) return false;
-        if (!query || view.code.toLowerCase().includes(query)) return true;
-        return view.course.swimmers.some(swimmer =>
-            nameFor(swimmer.enrollmentId).toLowerCase().includes(query),
-        );
-    });
+    // Instructor phones show and print every assigned class. Keep desktop selections for a resize.
+    const activeFilters = phone && !supervisor ? undefined : filters;
+    const visible = activeFilters ? matchingClasses(classes, activeFilters, nameFor) : classes;
 
     const records = data?.records ?? [];
     const recordById = useMemo(() => new Map(records.map(r => [r.recordId, r])), [records]);
@@ -1405,6 +1395,53 @@ function ResultsContent({
     const showPageMessages = !open && !oddityOpen && !behindPopup;
     const unresolvedConflicts = (data?.conflicts ?? []).filter(c => !c.resolved);
     const codeFor = (classId: string) => classes.find(c => c.course.classId === classId)?.code ?? classId;
+
+    function showPrintOptions(target: PrintFor) {
+        if (behindPopup) return;
+        setError('');
+        setNotice('');
+        setPrintFor(target);
+    }
+
+    function renderClassCard(view: ClassView) {
+        const { classId, lessonDates } = view.course;
+        const swimmers = swimmersFor(view);
+
+        function selectSwimmer(action: 'progress' | 'mark', enrollmentId: string) {
+            if (behindPopup) return;
+            setError('');
+            setNotice('');
+            if (action === 'progress') setOpen({ classId, enrollmentId });
+            else setMarking({ classId, enrollmentId });
+        }
+
+        return (
+            <ResultsClassCard
+                key={classId}
+                classId={classId}
+                code={view.code}
+                title={view.title}
+                instructor={view.instructor}
+                lessonDates={lessonDates}
+                swimmers={swimmers}
+                busy={busy || !data}
+                phone={phone}
+                hideInstructorOnPhone={!supervisor}
+                onPrint={() => showPrintOptions({ kind: 'class', classId })}
+                onPrintStudent={enrollmentId => showPrintOptions({ kind: 'student', classId, enrollmentId })}
+                onOpen={enrollmentId => selectSwimmer('progress', enrollmentId)}
+                onMark={enrollmentId => selectSwimmer('mark', enrollmentId)}
+                onMarkClass={() => {
+                    const first = swimmers.find(swimmer => swimmer.active && !swimmer.unresolved);
+                    if (first) selectSwimmer('mark', first.enrollmentId);
+                }}
+                onAttendance={(enrollmentId, date, status) =>
+                    void run(() => attendance(view, enrollmentId, date, status), !newMode)
+                }
+            />
+        );
+    }
+
     return (
         <Card variant="plain" className="flex min-w-0 flex-col gap-6 [overflow-wrap:anywhere]">
             {/* Both popups render beside this wrapper so the background can be made inert. */}
@@ -1455,80 +1492,18 @@ function ResultsContent({
                 )}
                 {showPageMessages && notice && <Notice role="status">{notice}</Notice>}
                 {rosterWarning && <Notice>{rosterWarning}</Notice>}
-                <div className="flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch">
-                    <ActionButton
-                        className="max-lg:min-h-11 max-md:order-2"
-                        disabled={busy}
-                        onClick={() => void run(async () => {})}
-                    >
-                        Refresh submissions
-                    </ActionButton>
-                    {onUploadCsv && (
-                        <ActionButton
-                            className="max-lg:min-h-11 max-md:order-1 max-md:min-h-12 max-md:text-base"
-                            variant="primary"
-                            disabled={busy}
-                            onClick={() =>
-                                onUploadCsv(() => {
-                                    void run(async () => {});
-                                })
-                            }
-                        >
-                            Upload CSV
-                        </ActionButton>
-                    )}
-                    {!newMode && cleanupCopy && (
-                        <Notice>
-                            All saved class packages for this session match files you loaded.{' '}
-                            <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void run(async () => removeReviewedCopy(), false)}
-                            >
-                                Remove matching browser copies
-                            </button>
-                        </Notice>
-                    )}
-                    {/* On phones the supervisor package picker sits over a full-width button. */}
-                    {!newMode &&
-                        (onUploadCsv ? (
-                            <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:hidden">
-                                <span>Load local class package to resolve names (this view only)</span>
-                                <input
-                                    type="file"
-                                    accept=".json,application/json"
-                                    aria-label="Load local class package to resolve names (this view only)"
-                                    disabled={busy || !registry}
-                                    onChange={e => {
-                                        const file = e.target.files?.[0];
-                                        if (file) void run(() => importNames(file));
-                                    }}
-                                />
-                            </label>
-                        ) : (
-                            <label
-                                className={`flex min-w-0 flex-col gap-1 text-sm font-semibold max-md:relative max-md:order-1 max-md:min-h-12 max-md:items-center max-md:justify-center max-md:rounded-2xl max-md:bg-primary max-md:text-base max-md:text-white ${busy || !registry ? 'max-md:opacity-60' : ''}`}
-                            >
-                                <span className="max-md:hidden">
-                                    Load local class package to resolve names (this view only)
-                                </span>
-                                <span aria-hidden="true" className="md:hidden">
-                                    Upload CSV
-                                </span>
-                                <input
-                                    type="file"
-                                    accept=".json,application/json"
-                                    aria-label="Load local class package to resolve names (this view only)"
-                                    className="max-md:absolute max-md:inset-0 max-md:h-full max-md:w-full max-md:cursor-pointer max-md:opacity-0"
-                                    disabled={busy || !registry}
-                                    onChange={e => {
-                                        const file = e.target.files?.[0];
-                                        if (file) void run(() => importNames(file));
-                                    }}
-                                />
-                            </label>
-                        ))}
-                </div>
+                <ResultsSubmissionActions
+                    busy={busy}
+                    hasRegistry={!!registry}
+                    onRefresh={() => void run(async () => {})}
+                    onUploadCsv={onUploadCsv}
+                    onImportPackage={newMode ? undefined : file => void run(() => importNames(file))}
+                    onRemoveCopies={
+                        !newMode && cleanupCopy
+                            ? () => void run(async () => removeReviewedCopy(), false)
+                            : undefined
+                    }
+                />
                 {!registry ? (
                     <p>
                         {busy
@@ -1539,153 +1514,25 @@ function ResultsContent({
                     </p>
                 ) : (
                     <>
-                        <div
-                            data-component="results-filters-bar"
-                            className={`grid min-w-0 gap-4 rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md md:grid-cols-3 md:p-6${supervisor ? '' : ' max-md:hidden'}`}
-                        >
-                            <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold">
-                                Instructor
-                                <select
-                                    className={`${selectClass} max-lg:text-base`}
-                                    value={instructorFilter}
-                                    onChange={e => setInstructorFilter(e.target.value)}
-                                >
-                                    <option value="">All instructors</option>
-                                    {instructorOptions.map(i => (
-                                        <option key={i} value={i}>
-                                            {i}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold">
-                                Service name
-                                <select
-                                    className={`${selectClass} max-lg:text-base`}
-                                    value={serviceFilter}
-                                    onChange={e => setServiceFilter(e.target.value)}
-                                >
-                                    <option value="">All services</option>
-                                    {serviceOptions.map(s => (
-                                        <option key={s} value={s}>
-                                            {s}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold">
-                                Search
-                                <input
-                                    className={`${inputClass} max-lg:text-base`}
-                                    type="search"
-                                    placeholder="Student or course code"
-                                    value={search}
-                                    onChange={e => setSearch(e.target.value)}
-                                />
-                            </label>
-                        </div>
-                        <div
-                            data-component="results-print-bar"
-                            className="grid grid-cols-2 gap-3 md:flex md:flex-wrap md:items-center"
-                        >
-                            <ActionButton
-                                className="max-lg:min-h-11 max-md:order-2 max-md:min-h-12 max-md:text-base"
-                                variant="primary"
-                                disabled={busy || !data || !visible.length}
-                                onClick={() => {
-                                    if (behindPopup) return;
-                                    setError('');
-                                    setNotice('');
-                                    const label =
-                                        instructorChoice &&
-                                        visible.every(c => c.instructor === instructorChoice) &&
-                                        visible.length ===
-                                            classes.filter(c => c.instructor === instructorChoice).length
-                                            ? instructorChoice
-                                            : visible.length === classes.length
-                                              ? 'all instructors'
-                                              : 'filtered classes';
-                                    setPrintFor({
-                                        kind: 'batch',
-                                        classIds: visible.map(c => c.course.classId),
-                                        label,
-                                    });
-                                }}
-                            >
-                                Print
-                            </ActionButton>
-                            <ActionButton
-                                className="max-lg:min-h-11 max-md:order-1 max-md:min-h-12 max-md:text-base"
-                                variant="outline"
-                                aria-label={`Review report card oddities (${oddityCount})`}
-                                disabled={busy || !data}
-                                onClick={() => {
-                                    if (behindPopup) return;
-                                    setError('');
-                                    setNotice('');
-                                    setOddityOpen(true);
-                                }}
-                            >
-                                <span className="max-md:hidden">
-                                    Review report card oddities ({oddityCount})
-                                </span>
-                                <span aria-hidden="true" className="md:hidden">
-                                    Oddities
-                                    {oddityCount > 0 && (
-                                        <span className="ml-2 inline-block min-w-6 rounded-full bg-primary px-2 text-sm text-white">
-                                            {oddityCount}
-                                        </span>
-                                    )}
-                                </span>
-                            </ActionButton>
-                            <span
-                                className={`text-sm text-secondary/80 max-md:col-span-2${supervisor ? '' : ' max-md:hidden'}`}
-                            >
-                                Showing {visible.length} of {classes.length} classes
-                            </span>
-                        </div>
-                        {printReport && (
-                            <Notice
-                                tone={
-                                    printReport.skipped.length
-                                        ? 'danger'
-                                        : printReport.swimmers?.length
-                                          ? 'warning'
-                                          : undefined
-                                }
-                            >
-                                <p className="font-semibold">
-                                    Printed {printReport.printed.length} of{' '}
-                                    {printReport.printed.length + printReport.skipped.length} classes.
-                                </p>
-                                {printReport.skipped.length > 0 && (
-                                    <>
-                                        <p>Not printed:</p>
-                                        <ul className="list-disc pl-5">
-                                            {printReport.skipped.map(s => (
-                                                <li key={s.label}>
-                                                    {s.label}: {s.reason}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </>
-                                )}
-                                {!!printReport.swimmers?.length && (
-                                    <>
-                                        <p>Swimmers not printed:</p>
-                                        <ul className="list-disc pl-5">
-                                            {printReport.swimmers.flatMap(g =>
-                                                g.skipped.map(s => (
-                                                    <li key={`${g.label}:${s.name}`}>
-                                                        {g.label}: {s.name} ({s.reason})
-                                                    </li>
-                                                )),
-                                            )}
-                                        </ul>
-                                    </>
-                                )}
-                            </Notice>
+                        {activeFilters && (
+                            <ResultsFilters classes={classes} filters={activeFilters} onChange={setFilters} />
                         )}
+                        <ResultsPrintBar
+                            busy={busy || !data}
+                            visibleCount={visible.length}
+                            totalCount={activeFilters ? classes.length : undefined}
+                            oddityCount={oddityCount}
+                            onPrint={() =>
+                                showPrintOptions(batchPrintTarget(classes, visible, activeFilters?.instructor))
+                            }
+                            onReviewOddities={() => {
+                                if (behindPopup) return;
+                                setError('');
+                                setNotice('');
+                                setOddityOpen(true);
+                            }}
+                        />
+                        {printReport && <ResultsPrintReport report={printReport} />}
                         {!supervisor && unresolvedConflicts.length > 0 && (
                             <Notice>
                                 Some submissions need supervisor review. Accepted results remain displayed
@@ -1694,60 +1541,7 @@ function ResultsContent({
                         )}
                         <div data-component="results-class-list" className="flex flex-col gap-6">
                             {visible.length === 0 && <p>No classes match these filters.</p>}
-                            {visible.map(c => (
-                                <ResultsClassCard
-                                    key={c.course.classId}
-                                    classId={c.course.classId}
-                                    code={c.code}
-                                    title={c.title}
-                                    instructor={c.instructor}
-                                    lessonDates={c.course.lessonDates}
-                                    swimmers={swimmersFor(c)}
-                                    busy={busy || !data}
-                                    hideInstructorOnPhone={!supervisor}
-                                    onPrint={() => {
-                                        if (behindPopup) return;
-                                        setError('');
-                                        setNotice('');
-                                        setPrintFor({ kind: 'class', classId: c.course.classId });
-                                    }}
-                                    onPrintStudent={enrollmentId => {
-                                        if (behindPopup) return;
-                                        setError('');
-                                        setNotice('');
-                                        setPrintFor({
-                                            kind: 'student',
-                                            classId: c.course.classId,
-                                            enrollmentId,
-                                        });
-                                    }}
-                                    onOpen={enrollmentId => {
-                                        if (behindPopup) return;
-                                        setError('');
-                                        setNotice('');
-                                        setOpen({ classId: c.course.classId, enrollmentId });
-                                    }}
-                                    onMark={enrollmentId => {
-                                        if (behindPopup) return;
-                                        setError('');
-                                        setNotice('');
-                                        setMarking({ classId: c.course.classId, enrollmentId });
-                                    }}
-                                    onMarkClass={() => {
-                                        const first = swimmersFor(c).find(x => x.active && !x.unresolved);
-                                        if (behindPopup || !first) return;
-                                        setError('');
-                                        setNotice('');
-                                        setMarking({
-                                            classId: c.course.classId,
-                                            enrollmentId: first.enrollmentId,
-                                        });
-                                    }}
-                                    onAttendance={(enrollmentId, date, status) =>
-                                        void run(() => attendance(c, enrollmentId, date, status), !newMode)
-                                    }
-                                />
-                            ))}
+                            {visible.map(renderClassCard)}
                         </div>
                         {supervisor && (
                             <>
