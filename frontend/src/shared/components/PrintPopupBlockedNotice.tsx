@@ -1,4 +1,4 @@
-import { downloadBlob, openPdfPreview } from "../lib/browser/browserPrint";
+import { downloadBlob, openPdfPreview } from "../../lib/browser/browserPrint";
 
 type PrintPopupBlockedNoticeProps = {
     jobLabel: string;

@@ -21,7 +21,7 @@ The supervisor and instructor workspaces share one React application. A useful w
 | [shared](src/shared/) | Helpers used across screens, including rosters, CSV, schedules, tutorials and PDF rendering |
 | [workflows/swimming](src/workflows/swimming/) | Swimming-specific curriculum, attendance templates, lesson printing, approved report-card maps and form verification |
 | [general-components](src/general-components/) | Portable controls without session or roster knowledge |
-| [components](src/components/) | The popup-blocked notice used by Rosters and Print. App-specific shared controls also live in shared/components. |
+| [shared/components](src/shared/components/) | Controls used across this app, including the print popup notice, colour toggle and time rail |
 | [styles](src/styles/), [types](src/types/), [test](src/test/) | Global styling, TypeScript definitions and shared test setup. Most tests sit next to the code they cover. |
 
 ## Finding related files
@@ -30,6 +30,19 @@ The supervisor and instructor workspaces share one React application. A useful w
 - [Results](src/features/results/) keeps the screen and its public entry point together. Use [assessment](src/features/results/assessment/) for marks and progress, [identity](src/features/results/identity/) for matching, [printing](src/features/results/printing/) for output, and [modals](src/features/results/modals/) or [components](src/features/results/components/) for UI. Screen-level tests live in [__tests__](src/features/results/__tests__/).
 - The [HTTP services](src/lib/api/) and [state loaders](src/state/api/) share domain names. For example, [the Results client](src/lib/api/results/results.ts) sends requests and [the Results read guard](src/state/api/results/resultsReads.ts) checks whether a response is still current.
 - Keep unit tests beside the code they exercise. Use a feature's test directory for scenarios that span multiple modules.
+
+## Phone and desktop views
+
+Start at the page that loads the data. It owns the selection, permissions, drafts and saves across screen sizes. Look beside it for the views that use those values.
+
+| Change | Files to open |
+| --- | --- |
+| Navigation | [Supervisor layout](src/app/layout/Layout.tsx) and [instructor workspace](src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component.tsx) each compose a phone header and a desktop sidebar. The sidebar becomes the phone drawer. [useNavigationDrawer](src/app/layout/useNavigationDrawer.ts) handles focus and restores the page when the drawer closes. |
+| Roster list or cards | [Rosters](src/features/decksupervisor/Rosters/Rosters.component.tsx) chooses [DesktopRosters](src/features/decksupervisor/Rosters/DesktopRosters.tsx) or [MobileRosters](src/features/decksupervisor/Rosters/MobileRosters.tsx). Both receive the same roster model. |
+| Swimmer actions | [ResultsSwimmerRows](src/features/results/components/ResultsSwimmerRows.tsx) has separate phone and desktop rows. Both reuse the same marking and print controls. [Layout tests](src/features/results/__tests__/Results.layout.test.tsx) cover switching width mid-edit. |
+| Shared forms | [Manage Sessions](src/features/decksupervisor/ManageSessions/) groups the schedule, class and instructor editors. [Staff Notes](src/features/decksupervisor/StaffNotes/) separates notes from reports. [Coverage](src/features/coverage/) groups offers, shifts, duties and history. |
+
+Use one responsive component when only spacing or the number of columns changes. When actions or navigation differ, keep the views in the feature and put shared logic above the split. Resize the page with an edit in progress and check that it survives without an extra API request.
 
 ## Example of how the pieces interact
 

@@ -1,4 +1,4 @@
-import PrintPopupBlockedNotice from "../../../components/PrintPopupBlockedNotice";
+import PrintPopupBlockedNotice from "../../../shared/components/PrintPopupBlockedNotice";
 
 import { PageShell } from "../../../general-components";
 

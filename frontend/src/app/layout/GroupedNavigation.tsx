@@ -5,7 +5,7 @@ import {
     CalendarDaysIcon, ClipboardDocumentListIcon, ClockIcon, DocumentTextIcon, HomeIcon,
     PlayCircleIcon, PrinterIcon, Squares2X2Icon, UserCircleIcon, UserGroupIcon, UsersIcon,
 } from "@heroicons/react/24/outline";
-import { ColourModeToggle } from "../../shared/ColourModeToggle";
+import { ColourModeToggle } from "../../shared/components/ColourModeToggle";
 import { canManageStaff, managesSwimming } from "../../state/api/accounts/accountCapabilities";
 import { useAuth } from "../providers/AuthContext";
 

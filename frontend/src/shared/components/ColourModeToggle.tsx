@@ -5,7 +5,7 @@ function isNight() {
     return document.documentElement.dataset.scheme === "night";
 }
 
-// Desktop and phone navigation can both be mounted during a resize.
+// Keep every visible toggle in sync with the scheme applied to the document.
 function subscribe(onChange: () => void) {
     const observer = new MutationObserver(onChange);
     observer.observe(document.documentElement, { attributeFilter: ["data-scheme"] });

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
-import PrintPopupBlockedNotice from "../../../components/PrintPopupBlockedNotice";
+import PrintPopupBlockedNotice from "../../../shared/components/PrintPopupBlockedNotice";
 import CustomRostersPanel from "./CustomRostersPanel/CustomRostersPanel.component";
 import DesktopRosters from "./DesktopRosters";
 import FullTimeRosters from "./FullTimeRosters";

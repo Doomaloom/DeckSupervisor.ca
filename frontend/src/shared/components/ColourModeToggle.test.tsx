@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "../test/render";
+import { cleanup, render, screen } from "../../test/render";
 import { ColourModeToggle } from "./ColourModeToggle";
 
 afterEach(() => {

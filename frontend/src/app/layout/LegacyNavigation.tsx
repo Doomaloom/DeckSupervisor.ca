@@ -4,7 +4,7 @@ import {
     UserCircleIcon, UserGroupIcon, UserPlusIcon, UsersIcon,
 } from "@heroicons/react/24/outline";
 import { Link } from "react-router-dom";
-import { ColourModeToggle } from "../../shared/ColourModeToggle";
+import { ColourModeToggle } from "../../shared/components/ColourModeToggle";
 
 type Item = [path: string, label: string, icon: typeof HomeIcon];
 const common: Item[] = [
