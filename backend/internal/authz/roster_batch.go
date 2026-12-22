@@ -8,6 +8,11 @@ import (
 	"cob-aquatics/internal/config"
 )
 
+const (
+	maxRosterEntries      = 500
+	maxClassRegistrations = 300 // register_enrolments caps distinct identities per class.
+)
+
 type RosterKeys struct {
 	ClassID   string   `json:"class_id"`
 	MatchKeys []string `json:"match_keys"`
@@ -47,6 +52,8 @@ func (in RosterCommitInput) validate(session string, classes []RosterKeys) error
 		if in.Baselines[i].ClassID != cl.ClassID || booked == nil || len(booked) > len(cl.MatchKeys) {
 			return ErrInvalid
 		}
+		// A strict increase checks order and uniqueness in one pass. The
+		// first position can be zero, and gaps represent waitlisted rows.
 		last := -1
 		for _, pos := range booked {
 			if pos == nil || *pos <= last || *pos >= len(cl.MatchKeys) {
@@ -82,28 +89,45 @@ func CommitRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Cal
 	if err != nil {
 		return nil, err
 	}
-	rosters := make([]RosterReplacement, len(resolved))
-	for i, cl := range resolved {
-		booked := commit.BookedIndices[i]
-		ids := make([]string, len(booked))
-		seen := make(map[string]bool, len(booked))
-		for j, pos := range booked {
-			id := cl.EnrolmentIDs[*pos]
-			if id == nil || seen[*id] {
-				return nil, ErrConflict
-			}
-			ids[j] = *id
-			seen[*id] = true
-		}
-		rosters[i] = RosterReplacement{ClassID: cl.ClassID, ExpectedRevision: cl.Revision, EnrolmentIDs: ids}
+	rosters, err := bookedRosters(resolved, commit.BookedIndices)
+	if err != nil {
+		return nil, err
 	}
 	revisions, err := SaveRosterBatch(ctx, caller, session, SaveRosterBatchInput{
-		ExpectedRevision: *expectedRevision, Rosters: rosters, Baselines: commit.Baselines, EmptyHash: commit.EmptyHash,
+		ExpectedRevision: *expectedRevision,
+		Rosters:          rosters,
+		Baselines:        commit.Baselines,
+		EmptyHash:        commit.EmptyHash,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &CommittedRosterBatch{Classes: resolved, Revisions: revisions}, nil
+}
+
+// The validated positions refer to the full CSV, including the waitlist.
+// Only confirmed swimmers can appear on a results roster.
+func bookedRosters(classes []ResolvedRoster, bookedIndices [][]*int) ([]RosterReplacement, error) {
+	rosters := make([]RosterReplacement, len(classes))
+	for classIndex, class := range classes {
+		booked := bookedIndices[classIndex]
+		ids := make([]string, len(booked))
+		seen := make(map[string]bool, len(booked))
+		for index, position := range booked {
+			id := class.EnrolmentIDs[*position]
+			if id == nil || seen[*id] {
+				return nil, ErrConflict
+			}
+			ids[index] = *id
+			seen[*id] = true
+		}
+		rosters[classIndex] = RosterReplacement{
+			ClassID:          class.ClassID,
+			ExpectedRevision: class.Revision,
+			EnrolmentIDs:     ids,
+		}
+	}
+	return rosters, nil
 }
 
 // ResolveRosterBatch checks the caller's visible classes before using the
@@ -115,8 +139,14 @@ func ResolveRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Ca
 
 func resolveRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Caller, error),
 	actor, session string, classes []RosterKeys, matchOnly bool, expectedRevision *int, cfg config.Config, commit *RosterCommitInput) ([]ResolvedRoster, error) {
-	if !validID(actor) || !validID(session) || len(classes) == 0 || len(classes) > maxPrintBatch ||
-		(!matchOnly && expectedRevision == nil) || (expectedRevision != nil && *expectedRevision < 1) || (matchOnly && commit != nil) {
+	if !validID(actor) || !validID(session) || len(classes) == 0 || len(classes) > maxPrintBatch {
+		return nil, ErrInvalid
+	}
+	if expectedRevision != nil && *expectedRevision < 1 {
+		return nil, ErrInvalid
+	}
+	// Registration requires a revision. A match-only request cannot carry writes.
+	if (!matchOnly && expectedRevision == nil) || (matchOnly && commit != nil) {
 		return nil, ErrInvalid
 	}
 	if commit != nil {
@@ -124,60 +154,9 @@ func resolveRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Ca
 			return nil, err
 		}
 	}
-	seen := make(map[string]int, len(classes))
-	positions := make([][]int, len(classes))
-	for i, cl := range classes {
-		if _, duplicate := seen[cl.ClassID]; !validID(cl.ClassID) || duplicate || cl.MatchKeys == nil || len(cl.MatchKeys) > 500 {
-			return nil, ErrInvalid
-		}
-		seen[cl.ClassID] = i
-		counts := make(map[string]int, len(cl.MatchKeys))
-		for _, k := range cl.MatchKeys {
-			if !sha256HexRe.MatchString(k) {
-				return nil, ErrInvalid
-			}
-			counts[k]++
-		}
-		// Withhold duplicates across all 200-key RPC chunks. Preserve the
-		// original null positions, and reject ambiguous bookings before repair.
-		for j, k := range cl.MatchKeys {
-			if counts[k] == 1 {
-				positions[i] = append(positions[i], j)
-			}
-		}
-		if commit != nil {
-			if len(positions[i]) > 300 { // register_enrolments caps each class.
-				return nil, ErrInvalid
-			}
-			for _, pos := range commit.BookedIndices[i] {
-				if counts[cl.MatchKeys[*pos]] != 1 {
-					return nil, ErrInvalid
-				}
-			}
-		}
-	}
-	fields := "id"
-	if commit != nil {
-		fields = "id,code,level,start_time,end_time"
-	}
-	rows, err := allRows[SessionClass](ctx, caller, "classes", url.Values{
-		"session_id": {"eq." + session}, "active": {"eq.true"}, "select": {fields}, "order": {"id"},
-	})
+	positions, err := checkedRosterPositions(ctx, caller, session, classes, commit)
 	if err != nil {
 		return nil, err
-	}
-	mismatched := false
-	for _, row := range rows {
-		if i, requested := seen[row.ID]; commit != nil && requested && !matchesPrintDetails(row, commit.Baselines[i].ClassDetails.Val) {
-			mismatched = true
-		}
-		delete(seen, row.ID)
-	}
-	if len(seen) != 0 {
-		return nil, ErrNotAllowed
-	}
-	if commit != nil && (mismatched || len(rows) != len(classes)) {
-		return nil, ErrInvalid
 	}
 
 	secret, err := DeriveEnrolmentAliasKey(cfg)
@@ -186,6 +165,8 @@ func resolveRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Ca
 	}
 	aliases := make([]RosterKeys, len(classes))
 	for i, cl := range classes {
+		// The service receives session- and class-specific aliases. Keep
+		// the positions here to put IDs back beside the original CSV rows.
 		aliases[i] = RosterKeys{ClassID: cl.ClassID, MatchKeys: make([]string, len(positions[i]))}
 		for j, pos := range positions[i] {
 			aliases[i].MatchKeys[j] = ComputeEnrolmentAlias(secret, session, cl.ClassID, cl.MatchKeys[pos])
@@ -202,25 +183,132 @@ func resolveRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Ca
 	}
 	var result []ResolvedRoster
 	if err := svc.RPC(ctx, "resolve_roster_batch", map[string]any{
-		"p_actor": actor, "p_session": session, "p_classes": aliases, "p_match_only": matchOnly,
+		"p_actor":             actor,
+		"p_session":           session,
+		"p_classes":           aliases,
+		"p_match_only":        matchOnly,
 		"p_expected_revision": expectedRevision,
 	}, &result); err != nil {
 		return nil, Map(err)
 	}
+	return restoreRosterPositions(classes, positions, result, matchOnly)
+}
+
+// Validate the entire batch before lesson repair or identity registration can
+// write anything. A read can cover a subset of classes. A commit replaces all.
+func checkedRosterPositions(ctx context.Context, caller Caller, session string, classes []RosterKeys, commit *RosterCommitInput) ([][]int, error) {
+	requested := make(map[string]int, len(classes))
+	positions := make([][]int, len(classes))
+	for i, class := range classes {
+		if _, duplicate := requested[class.ClassID]; duplicate || !validID(class.ClassID) {
+			return nil, ErrInvalid
+		}
+		requested[class.ClassID] = i
+		var booked []*int
+		if commit != nil {
+			booked = commit.BookedIndices[i]
+		}
+		unique, err := uniqueRosterPositions(class.MatchKeys, booked)
+		if err != nil {
+			return nil, err
+		}
+		positions[i] = unique
+	}
+
+	fields := "id"
+	if commit != nil {
+		fields = "id,code,level,start_time,end_time"
+	}
+	visible, err := allRows[SessionClass](ctx, caller, "classes", url.Values{
+		"session_id": {"eq." + session},
+		"active":     {"eq.true"},
+		"select":     {fields},
+		"order":      {"id"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	mismatched := false
+	for _, row := range visible {
+		index, found := requested[row.ID]
+		if !found {
+			continue
+		}
+		if commit != nil && !matchesPrintDetails(row, commit.Baselines[index].ClassDetails.Val) {
+			mismatched = true
+		}
+		delete(requested, row.ID)
+	}
+	// An inaccessible class takes precedence over stale print details.
+	if len(requested) != 0 {
+		return nil, ErrNotAllowed
+	}
+	if commit != nil && (mismatched || len(visible) != len(classes)) {
+		return nil, ErrInvalid
+	}
+	return positions, nil
+}
+
+// Count the entire class before the database splits it into 200-key chunks.
+// For [A, B, A, C] only positions [1, 3] are safe to resolve.
+func uniqueRosterPositions(keys []string, booked []*int) ([]int, error) {
+	if keys == nil || len(keys) > maxRosterEntries {
+		return nil, ErrInvalid
+	}
+	counts := make(map[string]int, len(keys))
+	for _, key := range keys {
+		if !sha256HexRe.MatchString(key) {
+			return nil, ErrInvalid
+		}
+		counts[key]++
+	}
+	var positions []int
+	for index, key := range keys {
+		if counts[key] == 1 {
+			positions = append(positions, index)
+		}
+	}
+
+	// A read has no bookings. An empty but present list commits an empty
+	// results roster, so the registration limit still applies to that class.
+	if booked != nil {
+		if len(positions) > maxClassRegistrations {
+			return nil, ErrInvalid
+		}
+		for _, pos := range booked {
+			if counts[keys[*pos]] != 1 {
+				return nil, ErrInvalid
+			}
+		}
+	}
+	return positions, nil
+}
+
+func restoreRosterPositions(classes []RosterKeys, positions [][]int, result []ResolvedRoster, matchOnly bool) ([]ResolvedRoster, error) {
 	if len(result) != len(classes) {
 		return nil, ErrUpstream
 	}
-	for i, r := range result {
-		if r.ClassID != classes[i].ClassID || r.EnrolmentIDs == nil || len(r.EnrolmentIDs) != len(positions[i]) ||
-			(!matchOnly && (r.Revision == nil || *r.Revision < 0)) || (matchOnly && r.Revision != nil) {
+	for i, row := range result {
+		if row.ClassID != classes[i].ClassID || row.EnrolmentIDs == nil || len(row.EnrolmentIDs) != len(positions[i]) {
 			return nil, ErrUpstream
 		}
+		if matchOnly {
+			if row.Revision != nil {
+				return nil, ErrUpstream
+			}
+		} else if row.Revision == nil || *row.Revision < 0 {
+			return nil, ErrUpstream
+		}
+
+		// Preserve nulls for duplicate and unmatched keys. Compacting this
+		// array would attach later swimmers' results to the wrong CSV rows.
 		ids := make([]*string, len(classes[i].MatchKeys))
-		for j, id := range r.EnrolmentIDs {
+		for j, id := range row.EnrolmentIDs {
 			if id != nil && !validID(*id) {
 				return nil, ErrUpstream
 			}
-			ids[positions[i][j]] = id
+			originalIndex := positions[i][j]
+			ids[originalIndex] = id
 		}
 		result[i].EnrolmentIDs = ids
 	}
@@ -249,7 +337,7 @@ func SaveRosterBatch(ctx context.Context, caller Caller, session string, in Save
 		return nil, err
 	}
 	for i, r := range in.Rosters {
-		if r.ClassID != in.Baselines[i].ClassID || r.ExpectedRevision == nil || *r.ExpectedRevision < 0 || r.EnrolmentIDs == nil || len(r.EnrolmentIDs) > 500 {
+		if r.ClassID != in.Baselines[i].ClassID || r.ExpectedRevision == nil || *r.ExpectedRevision < 0 || r.EnrolmentIDs == nil || len(r.EnrolmentIDs) > maxRosterEntries {
 			return nil, ErrInvalid
 		}
 		seen := map[string]bool{}

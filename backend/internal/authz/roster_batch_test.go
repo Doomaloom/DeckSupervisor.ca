@@ -12,6 +12,30 @@ import (
 	"cob-aquatics/internal/config"
 )
 
+func TestDuplicateKeysAcrossRosterChunks(t *testing.T) {
+	// The first and last swimmers have the same key but fall in different
+	// registration calls. Neither occurrence should receive a shared ID.
+	keys := make([]string, maxEnrolmentBatch+1)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("%064x", i)
+	}
+	keys[maxEnrolmentBatch] = keys[0]
+	positions, err := uniqueRosterPositions(keys, nil)
+	if err != nil || len(positions) != maxEnrolmentBatch-1 {
+		t.Fatalf("unique positions %v, error %v", positions, err)
+	}
+	for i, position := range positions {
+		if position != i+1 {
+			t.Fatalf("expected original position %d, got %d", i+1, position)
+		}
+	}
+	for _, booked := range []int{0, maxEnrolmentBatch} {
+		if _, err := uniqueRosterPositions(keys, []*int{&booked}); err != ErrInvalid {
+			t.Fatalf("booking duplicate position %d returned %v", booked, err)
+		}
+	}
+}
+
 func TestCommitRosterBatch(t *testing.T) {
 	const read = "classes"
 	const repair = "csv_lessons"
