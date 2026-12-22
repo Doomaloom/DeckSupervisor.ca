@@ -397,6 +397,8 @@ func (s *server) instructorSessions(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.Map(err))
 		return
 	}
+	// An empty classes array tells the browser the selected session has no
+	// assignments. Omit it when the caller only requested the session list.
 	if session != "" {
 		ok(w, http.StatusOK, rows)
 		return
