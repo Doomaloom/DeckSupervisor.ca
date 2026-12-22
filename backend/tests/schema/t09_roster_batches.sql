@@ -54,11 +54,28 @@ select t_support.check(public.resolve_roster_batch(t_res.acct('2'),t_res.sid(),:
 select t_res.act('7');
 select t_res.refused(format('select public.save_roster_batch(t_res.sid(),%s,%L,%L,repeat(''d'',64))',
   :rev, :'rosters', :'baselines'), 'instructor cannot replace rosters');
+select t_res.refused(format('select public.save_roster_with_setup(t_res.sid(),%s,%L,%L,repeat(''d'',64))',
+  :rev, :'rosters', :'baselines'), 'requesting setup never expands roster write access');
 select t_res.act('2');
-select public.save_roster_batch(t_res.sid(),:rev,
+select t_support.denies(format('select public.save_roster_with_setup(t_res.sid(),%s,%L,%L,repeat(''d'',64))',
+  :rev, :'rosters', :'baselines'), '40001', 'optional setup does not hide a stale roster','stale roster');
+select public.save_roster_with_setup(t_res.sid(),:rev,
   (select jsonb_agg(b || jsonb_build_object('expected_revision',1)) from jsonb_array_elements(:'rosters') b),
   jsonb_set(:'baselines','{0,roster_hash}',to_jsonb(repeat('e',64))),repeat('d',64)) as changed \gset
 select t_support.check(:'changed'::jsonb->'revisions' =
   (select jsonb_object_agg(class_id,revision) from public.print_updates where class_id=t_res.cls(1)),
   'only the changed class returns a pending print revision');
+select t_support.check(:'changed'::jsonb->'setup' = public.my_setup_snapshot(t_res.sid()),
+  'the attached setup matches a fresh authorized read');
+
+-- Simulate an unavailable optional page inside this rolled-back test.
+select t_res.act('postgres');
+revoke execute on function public.my_setup_snapshot(uuid) from authenticated;
+select t_res.act('2');
+select public.save_roster_with_setup(t_res.sid(),:rev,
+  (select jsonb_agg(b || jsonb_build_object('expected_revision',2)) from jsonb_array_elements(:'rosters') b),
+  :'baselines', repeat('d',64)) as without_page \gset
+select t_support.check(:'without_page'::jsonb ? 'revisions' and not (:'without_page'::jsonb ? 'setup')
+  and public.read_result_roster(t_res.cls(1))->>'revision'='3',
+  'missing optional page leaves the saved roster and receipt intact');
 rollback;
