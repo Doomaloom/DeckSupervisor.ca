@@ -467,23 +467,32 @@ func (s *server) deleteCustomRoster(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) requestAssignments(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
 	}
 	q := r.URL.Query()
-	rows, err := authz.RequestAssignments(
-		r.Context(),
-		c,
-		queryParam(q, "programId", "program_id"),
-		queryParam(q, "centreId", "centre_id"),
-		q.Get("term"),
-	)
+	program := queryParam(q, "programId", "program_id")
+	centre := queryParam(q, "centreId", "centre_id")
+	rows, err := authz.RequestAssignments(r.Context(), c, program, centre, q.Get("term"))
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
-	ok(w, http.StatusOK, map[string]any{"assignments": rows})
+	result := map[string]any{"assignments": rows}
+	if q.Get("include") == "centres" && program != "" {
+		places, err := authz.RequestAssignmentCentres(r.Context(), c, c.User.ID, program, centre)
+		switch {
+		case err == nil:
+			result["centres"] = places
+		case authz.Map(err) != authz.ErrUpstream:
+			// Preserve the independent list on refusal. Only an unavailable
+			// projection should trigger the older schedule read in the browser.
+			result["centres"] = []authz.AssignmentCentre{}
+		}
+	}
+	ok(w, http.StatusOK, result)
 }
 
 func (s *server) createRequestAssignments(w http.ResponseWriter, r *http.Request) {
