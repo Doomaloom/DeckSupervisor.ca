@@ -80,6 +80,9 @@ export function useSchematicBoard({
             : courses;
         const layout = createRequestAwareLayout(effectiveCourses, storedLayout);
         baseColumnCount.current = layout.columns.length;
+        // Keep the original indices so hiding an empty column cannot shift a later
+        // instructor or assignment ID onto another column. Show a removed column
+        // again if a rebuild places a class in it.
         const visibleBaseIndices = layout.columns.map((_, index) => index)
             .filter((index) =>
                 !removedBaseColumns.current.has(index) ||

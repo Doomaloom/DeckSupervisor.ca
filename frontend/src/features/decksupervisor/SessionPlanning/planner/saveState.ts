@@ -32,6 +32,9 @@ function matchParticipants(dataset: PlannerDataset, state: PlannerSaveState) {
     const ids = dataset.participants.map((p) => p.id);
     const matches = new Map(ids.map((id) => [id, id]));
     const roster = state.roster;
+    // Reimporting the same roster generates fresh IDs. Recompute the digest with
+    // the saved IDs and current rows before transferring call notes by position.
+    // If the rows changed order or a shared ID moved, trust only exact ID matches.
     if (state.version !== PLANNER_SAVE_STATE_VERSION || !roster?.digest || roster.ids.length !== ids.length ||
         new Set(roster.ids).size !== ids.length || matches.size !== ids.length ||
         roster.ids.some((id, index) => matches.has(id) && id !== ids[index]) ||
