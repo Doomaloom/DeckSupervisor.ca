@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { enrolmentsApi, resultRosterApi } from "../../../lib/serverApi";
+import type { ClassRoster } from "../../../types/app";
 import { registerRostersInWorkspace } from "./v2RosterSync";
 
 function fixture(count = 5) {
@@ -7,7 +8,7 @@ function fixture(count = 5) {
     return {
         sessionId: "session", sessionRevision: 4, serverClasses,
         workspace: { isLocked: false, putRoster: vi.fn() },
-        rosters: serverClasses.map(({ code }) => ({
+        rosters: serverClasses.map(({ code }): ClassRoster => ({
             code, serviceName: "Swimmer 1", day: "Sa", time: "09:00-09:30",
             location: "Pool", schedule: "Sa", instructor: "",
             students: Array.from({ length: 8 }, (_, i) => ({
@@ -75,6 +76,47 @@ it("rejects ambiguous bookings before sending any batch", async () => {
     await expect(registerRostersInWorkspace(input)).rejects.toThrow(/identity review/);
     expect(fetch).not.toHaveBeenCalled();
     expect(input.workspace.putRoster).not.toHaveBeenCalled();
+});
+
+it("keeps waitlist positions in the match request but confirms only booked swimmers", async () => {
+    const input = fixture(1);
+    const roster = input.rosters[0];
+    const [first, waiting, last] = roster.students;
+    roster.students = [first, { ...waiting, waitlist: true }, last];
+    const resolve = vi.spyOn(enrolmentsApi, "resolveBatch").mockResolvedValue({
+        classes: [{ class_id: "0", revision: 2, enrolment_ids: ["first", null, "last"] }],
+        revisions: { "0": "saved" },
+    });
+
+    const saved = await registerRostersInWorkspace(input);
+
+    const [, classes, matchOnly, , commit] = resolve.mock.calls[0];
+    expect(matchOnly).toBe(false);
+    expect(classes[0].match_keys).toHaveLength(3);
+    expect(commit?.booked_indices).toEqual([[0, 2]]);
+    expect(commit?.baselines[0].class_details).toMatchObject({ registered: 2, waitlist: 1 });
+    expect(saved.students.map(student => student.enrolment_id)).toEqual(["first", undefined, "last"]);
+    expect(saved.reviewItems).toMatchObject([{ reason: "unmatched", candidateNames: [waiting.name] }]);
+});
+
+it("keeps ambiguous instructor matches local without replacing the shared roster", async () => {
+    const input = fixture(1);
+    const roster = input.rosters[0];
+    const student = roster.students[0];
+    roster.students = [student, student];
+    const resolve = vi.spyOn(enrolmentsApi, "resolveBatch").mockResolvedValue({
+        classes: [{ class_id: "0", revision: null, enrolment_ids: [null, null] }],
+    });
+
+    const saved = await registerRostersInWorkspace({ ...input, instructorOnly: true });
+
+    const [, , matchOnly, , commit] = resolve.mock.calls[0];
+    expect(matchOnly).toBe(true);
+    expect(commit).toBeUndefined();
+    expect(saved.reviewItems).toMatchObject([{ reason: "duplicate_key", candidateNames: [student.name, student.name] }]);
+    expect(input.workspace.putRoster).toHaveBeenCalledExactlyOnceWith("0", expect.objectContaining({
+        students: saved.students, reviewItems: saved.reviewItems,
+    }));
 });
 
 it("primes all instructor keys once and stops before any record write on an account change", async () => {
