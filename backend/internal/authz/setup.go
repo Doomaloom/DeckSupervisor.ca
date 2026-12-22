@@ -11,6 +11,38 @@ type SetupProgress struct {
 	DayOneStatus     string  `json:"dayOneStatus"`
 }
 
+type SetupInstructors struct {
+	Instructors []SessionInstructor `json:"instructors"`
+	Revision    int                 `json:"revision"`
+	Progress    *SetupProgress      `json:"progress"`
+}
+
+// SaveSetupInstructors is for a known next step. If the next step depends
+// on a saved schematic, the wizard still reviews the returned roster first.
+func SaveSetupInstructors(ctx context.Context, c Caller, session string, roster []RosterInstructorInput, revision int, step string) (*SetupInstructors, error) {
+	if revision < 1 || (step != "instructors" && step != "schematic") {
+		return nil, ErrInvalid
+	}
+	entries, err := instructorEntries(session, roster)
+	if err != nil {
+		return nil, err
+	}
+	var saved SetupInstructors
+	if err := c.RPC(ctx, "save_setup_instructors", map[string]any{
+		"p_session": session, "p_roster": entries, "p_expected_revision": revision, "p_step": step,
+	}, &saved); err != nil {
+		return nil, Map(err)
+	}
+	if saved.Instructors == nil || len(saved.Instructors) != len(entries) ||
+		saved.Progress == nil || saved.Progress.Step == nil || *saved.Progress.Step != step ||
+		!validDayOneStatus(saved.Progress.DayOneStatus) {
+		return nil, ErrUpstream
+	}
+	// Only the roster increments the revision. Progress belongs to the caller.
+	saved.Revision = revision + 1
+	return &saved, nil
+}
+
 func validDayOneStatus(status string) bool {
 	return status == "pending" || status == "printed" || status == "skipped"
 }

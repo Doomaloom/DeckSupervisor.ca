@@ -3,19 +3,21 @@
 // `notifySessionDataWritten` after a successful write, `state/api/sessionsLoader` listens.
 export type SessionDataWrite = "session" | "share" | "schematic";
 
-const listeners = new Set<(kind: SessionDataWrite) => void>();
+type WriteDetail = { instructorSetupId: string };
+type WriteListener = (kind: SessionDataWrite, detail?: WriteDetail) => void;
+const listeners = new Set<WriteListener>();
 
-export function onSessionDataWritten(listener: (kind: SessionDataWrite) => void): () => void {
+export function onSessionDataWritten(listener: WriteListener): () => void {
     listeners.add(listener);
     return () => {
         listeners.delete(listener);
     };
 }
 
-export function notifySessionDataWritten(kind: SessionDataWrite): void {
+export function notifySessionDataWritten(kind: SessionDataWrite, detail?: WriteDetail): void {
     for (const listener of listeners) {
         try {
-            listener(kind);
+            listener(kind, detail);
         } catch {
             // contained: a failing listener must never fail the write that already succeeded
         }

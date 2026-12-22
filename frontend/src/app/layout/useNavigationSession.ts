@@ -80,12 +80,6 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string,
         }
         ambiguous.current = ids;
     }, []);
-    useEffect(() => {
-        if (!enabled) return;
-        return onSessionDataWritten((kind) => {
-            if (kind === "session" || kind === "share") setRevision(value => value + 1);
-        });
-    }, [enabled]);
     const current = useSyncExternalStore(enabled && selectedId === undefined ? onCurrentSessionChanged : noSubscription, getCurrentSessionId);
     const selected = selectedId ?? current;
     const setupVisit = visit?.setup;
@@ -97,6 +91,15 @@ export function useNavigationSessionState(enabled: boolean, selectedId?: string,
     const ready = enabled && !!user && capabilities?.accountId === user.id && !loading;
     const active = ready && loaded && matchesVisit(loaded, capabilities, selected, libraryVisit)
         ? loaded : null;
+    useEffect(() => {
+        if (!enabled) return;
+        return onSessionDataWritten((kind, detail) => {
+            // Saving instructor names just verified this editor's access and
+            // cannot change its session label. Other pages still need fresh lists.
+            if (setupVisit && !libraryVisit && selected && detail?.instructorSetupId === selected) return;
+            if (kind === "session" || kind === "share") setRevision(value => value + 1);
+        });
+    }, [enabled, setupVisit, libraryVisit, selected]);
     // Entering from Home or CSV needs one fresh access decision. The setup
     // snapshot already contains it. Manual visits within a verified session
     // leave the normal reload to the page, including Exit setup.

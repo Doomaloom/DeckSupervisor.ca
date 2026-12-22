@@ -191,7 +191,17 @@ func (s *server) replaceInstructors(w http.ResponseWriter, r *http.Request) {
 		fail(w, authz.ErrInvalid)
 		return
 	}
-	rows, rev, err := authz.ReplaceSessionInstructors(r.Context(), c, routeparams.Param(r, "sessionId"), body.Roster, *body.ExpectedRevision)
+	session := routeparams.Param(r, "sessionId")
+	if step := r.URL.Query().Get("setup"); step != "" {
+		saved, err := authz.SaveSetupInstructors(r.Context(), c, session, body.Roster, *body.ExpectedRevision, step)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, saved)
+		return
+	}
+	rows, rev, err := authz.ReplaceSessionInstructors(r.Context(), c, session, body.Roster, *body.ExpectedRevision)
 	if err != nil {
 		fail(w, authz.Map(err))
 		return

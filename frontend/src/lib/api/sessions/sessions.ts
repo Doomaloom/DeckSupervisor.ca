@@ -300,20 +300,24 @@ export const sessionsApi = {
                 { method: "PUT", body: { classes, new_slots: newSlots, expected_revision: expectedRevision } },
             ),
         ),
-    replaceInstructors: (
+    async replaceInstructors(
         sessionId: string,
         roster: SwimmingInstructorRosterEntry[],
         expectedRevision: number,
-    ) =>
-        notifySessionWrite(
-            request<{ instructors: SwimmingSessionInstructor[]; revision?: number }>(
-                `/api/sessions/${encodeURIComponent(sessionId)}/instructors`,
-                {
-                    method: "PUT",
-                    body: { roster, expected_revision: expectedRevision },
-                },
-            ),
-        ),
+        setupStep?: "instructors" | "schematic",
+    ) {
+        const path = `/api/sessions/${encodeURIComponent(sessionId)}/instructors`;
+        const saved = await request<{
+            instructors: SwimmingSessionInstructor[];
+            revision?: number;
+            progress?: SetupProgress;
+        }>(setupStep ? path + "?setup=" + setupStep : path, {
+            method: "PUT",
+            body: { roster, expected_revision: expectedRevision },
+        });
+        notifySessionDataWritten("session", saved.progress ? { instructorSetupId: sessionId } : undefined);
+        return saved;
+    },
     linkInstructor: (
         sessionId: string,
         instructorId: string,

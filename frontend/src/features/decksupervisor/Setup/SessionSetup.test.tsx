@@ -143,7 +143,7 @@ describe("session setup", () => {
         fireEvent.change(input, { target: { value: " Avery " } });
         fireEvent.click(screen.getByText("Save and continue"));
         await screen.findByText("001");
-        expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [{ id: first, display_name: "Avery", position: 0 }], 11);
+        expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [{ id: first, display_name: "Avery", position: 0 }], 11, "schematic");
         expect(api.patch).toHaveBeenCalledWith("selected", { step: "schematic" });
         fireEvent.click(screen.getByText("Save Schedule"));
         fireEvent.click(await screen.findByText("Print · pending"));
@@ -182,7 +182,7 @@ describe("session setup", () => {
         await screen.findByText("001");
         expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [
             { id: second, display_name: "Morgan", position: 0 },
-        ], 11);
+        ], 11, "schematic");
         expect(api.replaceClasses).not.toHaveBeenCalled();
         view.unmount();
         api.snapshot.mockResolvedValue({ detail: { ...session, instructors }, progress: { ...progress, step: "instructors" }, record: null });
@@ -193,7 +193,9 @@ describe("session setup", () => {
     it("saves partial names against existing slots and remembers the instructor step", async () => {
         const slots = teachers.map(row => ({ ...row, account_id: null, display_name: "" }));
         api.snapshot.mockResolvedValue({ detail: { ...session, instructors: slots }, progress, record: null });
-        api.replaceInstructors.mockResolvedValue({ instructors: [teachers[0], slots[1]], revision: 12 });
+        api.replaceInstructors.mockResolvedValue({
+            instructors: [teachers[0], slots[1]], revision: 12, progress: { ...progress, step: "instructors" },
+        });
         start("/setup");
         const inputs = await screen.findAllByRole("textbox");
         fireEvent.change(inputs[0], { target: { value: "Avery" } });
@@ -202,8 +204,8 @@ describe("session setup", () => {
         expect(api.replaceInstructors).toHaveBeenCalledWith("selected", [
             { id: first, display_name: "Avery", position: 0 },
             { id: second, display_name: "", position: 1 },
-        ], 11);
-        expect(api.patch).toHaveBeenCalledWith("selected", { step: "instructors" });
+        ], 11, "instructors");
+        expect(api.patch).not.toHaveBeenCalled();
     });
 
     it("keeps the saved instructor list if saving the next setup step fails", async () => {

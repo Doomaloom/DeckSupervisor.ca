@@ -675,16 +675,16 @@ func SessionInstructors(ctx context.Context, c Caller, sessionID string) ([]Sess
 	return rows, nil
 }
 
-func ReplaceSessionInstructors(ctx context.Context, c Caller, sessionID string, roster []RosterInstructorInput, expectedRevision int) ([]SessionInstructor, int, error) {
+func instructorEntries(sessionID string, roster []RosterInstructorInput) ([]map[string]any, error) {
 	if !validID(sessionID) || roster == nil || len(roster) > 100 {
-		return nil, 0, ErrInvalid
+		return nil, ErrInvalid
 	}
 	entries := make([]map[string]any, 0, len(roster))
 	for _, item := range roster {
 		entry := map[string]any{"display_name": item.DisplayName}
 		if item.ID != nil && *item.ID != "" {
 			if !validID(*item.ID) {
-				return nil, 0, ErrInvalid
+				return nil, ErrInvalid
 			}
 			entry["id"] = *item.ID
 		}
@@ -693,7 +693,14 @@ func ReplaceSessionInstructors(ctx context.Context, c Caller, sessionID string, 
 		}
 		entries = append(entries, entry)
 	}
+	return entries, nil
+}
 
+func ReplaceSessionInstructors(ctx context.Context, c Caller, sessionID string, roster []RosterInstructorInput, expectedRevision int) ([]SessionInstructor, int, error) {
+	entries, err := instructorEntries(sessionID, roster)
+	if err != nil {
+		return nil, 0, err
+	}
 	var rows []SessionInstructor
 	if err := c.RPC(ctx, "replace_session_instructors", map[string]any{
 		"p_session":           sessionID,

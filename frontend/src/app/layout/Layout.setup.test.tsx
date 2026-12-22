@@ -125,6 +125,32 @@ it("drops the opening snapshot if the roster could not be read", async () => {
     expect(calls.map(call => call.path)).toEqual([setup, setup]);
 });
 
+it("saves the names and opens the schematic with one request, without reloading Home", async () => {
+    const save = "/api/sessions/own/instructors?setup=schematic";
+    const { calls } = installFetch({
+        [setup]: {
+            ...board, record: null,
+            detail: { ...board.detail, instructors: [{ id: instructor, display_name: "", active: true }] },
+        },
+        [save]: {
+            instructors: board.detail.instructors, revision: 3,
+            progress: { ...snapshot.progress, step: "schematic" },
+        },
+        [mine]: { sessions: [{ ...session, access: "responsible" }] },
+    });
+    open("/setup");
+    const input = await screen.findByRole("textbox", { name: "Instructor 1" });
+    fireEvent.change(input, { target: { value: "Coach" } });
+    fireEvent.click(screen.getByText("Save and continue"));
+    await screen.findByText("Save Schedule");
+    expect(calls.map(call => call.path)).toEqual([setup, save]);
+    expect(calls[1].body).toEqual({
+        roster: [{ id: instructor, display_name: "Coach", position: 0 }], expected_revision: 2,
+    });
+    await act(async () => notifySessionDataWritten("session", { instructorSetupId: "another" }));
+    expect(calls.map(call => call.path)).toEqual([setup, save, mine]);
+});
+
 it("keeps a draft through a session refresh and closes it on loss of access", async () => {
     const refresh = vi.fn().mockResolvedValueOnce({ sessions: [{ ...session, access: "responsible" }] })
         .mockResolvedValue({ sessions: [] });

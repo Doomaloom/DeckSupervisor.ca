@@ -176,10 +176,11 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
         setSavedDraft(false);
         let instructorsSaved = false;
         try {
-            const result = await sessionsApi.replaceInstructors(id, roster, revision);
+            // A draft stays here. Before the first schematic exists the next
+            // step is certain, so the server can save both changes together.
+            const knownStep = draft ? "instructors" : record ? undefined : "schematic";
+            const result = await sessionsApi.replaceInstructors(id, roster, revision, knownStep);
             if (!alive.current) return;
-            // Instructor changes and the saved step are separate writes. Keep
-            // the new session revision even if saving the step fails.
             instructorsSaved = true;
             setDirty(false);
             const updated = {
@@ -191,8 +192,11 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
                 },
             };
             setState(updated);
-            const nextStep = checklist(updated).complete ? null : "schematic";
-            const progress = await updateSetupProgress(id, { step: draft ? "instructors" : nextStep });
+            // Existing schematics need a fresh assignment check. Older servers
+            // also return just the roster. Only save the missing step in either case.
+            const progress = result.progress ?? await updateSetupProgress(id, {
+                step: knownStep ?? (checklist(updated).complete ? null : "schematic"),
+            });
             if (!alive.current) return;
             const saved = { ...updated, progress };
             setState(saved);
