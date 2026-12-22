@@ -15,7 +15,7 @@ import {
 } from './classViews';
 import type { PrintFor, ClassView } from './resultsTypes';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Card, PageShell, ActionButton, Notice, Select } from '../../general-components';
+import { Card, PageShell, ActionButton, Notice } from '../../general-components';
 import { useCurrentSession, type SessionRecord } from '../../app/hooks/useCurrentSession';
 import { useAuth } from '../../app/providers/AuthContext';
 import { sessionsApi } from '../../lib/serverApi';
@@ -62,6 +62,7 @@ import {
     reportCardMap,
 } from '../../workflows/swimming/report-cards/reportCards';
 import { RecordValue, StudentProgressModal } from './modals/StudentProgressModal';
+import { ConflictReview, IdentityReconciliation, TabletAccessGrants } from './components/ResultsSupervisorTools';
 import { ResultsSubmissionActions } from './components/ResultsSubmissionActions';
 import { ResultsFilters, ResultsPrintBar, ResultsPrintReport } from './components/ResultsToolbar';
 import { ResultsClassCard, type ClassCardSwimmer } from './components/ResultsClassCard';
@@ -80,9 +81,9 @@ import {
     PrintOptionsModal,
     defaultPrintChoices,
     type PrintChoices,
-    type PrintTarget,
 } from './modals/PrintOptionsModal';
 import { loadCardAlign } from './printing/cardAlign';
+import { resolvePrintSelection, type PrintSelection } from './printing/printSelection';
 import { MarkReportCardModal, type MarkNav, type MarkSaveResult } from './modals/MarkReportCardModal';
 import {
     formatLessonDate,
@@ -910,14 +911,26 @@ function ResultsContent({
 
     const attendanceQueue = useRef(new AttendanceQueue());
 
+    function courseForIdentity(identity: LocalIdentity) {
+        const sourceId = courseSourceId(session.id, identity.course.code);
+        return registry?.courses.find(course => course.sourceId === sourceId);
+    }
+
+    function enrollmentOptions(identity: LocalIdentity) {
+        const swimmers = courseForIdentity(identity)?.swimmers ?? [];
+        return swimmers.map(({ enrollmentId, sourceId }) => ({
+            enrollmentId,
+            sourceId,
+            name: nameFor(enrollmentId),
+        }));
+    }
+
     async function reconcile(identity: LocalIdentity) {
         if (!registry || identity.ambiguous)
             throw new Error(
                 'Indistinguishable duplicate entries must be corrected in the source roster first.',
             );
-        const saved = registry.courses.find(
-            c => c.sourceId === courseSourceId(session.id, identity.course.code),
-        );
+        const saved = courseForIdentity(identity);
         if (!saved) throw new Error('Share this new class first to register its identity.');
         const checkOwner = registryOwnerGuard();
         const choice = choices[identity.matchKey];
@@ -961,6 +974,21 @@ function ResultsContent({
         };
         saveRegistry(bindLocalAlias(local, identity, sourceId));
     }
+
+    function resolveConflict(conflict: api.ResultConflict, choice: 'current' | 'incoming') {
+        // Both choices must refer to the accepted revision the supervisor reviewed.
+        const revision = conflict.current?.revision ?? 0;
+        void run(async () => {
+            await api.resolveResultConflict(session.id, conflict.id, choice, revision);
+        });
+    }
+
+    function revokeGrant(grantId: string) {
+        void run(async () => {
+            await api.revokeResultGrant(session.id, grantId);
+        });
+    }
+
     async function importNames(file: File) {
         if (!registry || newMode) return;
         if (file.size > 10 * 1024 * 1024) throw new Error('Package exceeds 10 MB.');
@@ -1015,12 +1043,10 @@ function ResultsContent({
     });
 
     /** Batch jobs print each ready class and explain which classes were skipped. */
-    async function printCompleted(
-        targets: ClassView[],
-        title: string,
-        batchJob = true,
-        options?: CompletedPrintOptions,
-    ) {
+    async function printCompleted(selection: PrintSelection, options: CompletedPrintOptions) {
+        const { classes: targets, request, printLabel } = selection;
+        const batchJob = request.kind === 'batch';
+        const title = `Completed sheet${batchJob ? 's' : ''} – ${printLabel}`;
         setPrintReport(null);
         if (!registry || !data) throw new Error('Choose a registered class.');
         let rosters: AttendancePrintItem[];
@@ -1048,19 +1074,14 @@ function ResultsContent({
     }
     const sessionLabel = [session.session_season, session.session_year].filter(Boolean).join(' ');
 
-    /** Unresolved conflicts block the whole class. The popup can request one swimmer with `only`. */
-    async function printCards(
-        targets: ClassView[],
-        title: string,
-        batchJob: boolean,
-        only?: string,
-        pre?: { popup: Window | null; data: api.Results },
-        content = printChoices.report,
-    ) {
+    /** Even an individual card needs the whole class's conflicts checked. */
+    async function printCards(selection: PrintSelection, content: PrintChoices['report']) {
+        const { classes: targets, request, printLabel } = selection;
+        const only = request.kind === 'student' ? request.enrollmentId : undefined;
+        const title = `Report card${request.kind === 'student' ? '' : 's'} – ${printLabel}`;
         setPrintReport(null);
-        const printData = pre?.data ?? data;
-        if (!registry || !printData) throw new Error('Choose a registered class.');
-        const popup = pre ? pre.popup : openAttendancePrintWindow(title);
+        if (!registry || !data) throw new Error('Choose a registered class.');
+        const popup = openAttendancePrintWindow(title);
         if (!popup) throw new Error('Allow popups to print report cards.');
         try {
             const printEpoch = privateEpoch.current;
@@ -1084,7 +1105,7 @@ function ResultsContent({
                     );
             }
             const input = (c: ClassView) => {
-                const base = completedInput(c, printData);
+                const base = completedInput(c, data);
                 return {
                     ...base,
                     session: sessionLabel,
@@ -1094,7 +1115,7 @@ function ResultsContent({
                 };
             };
             let cards;
-            if (!batchJob) {
+            if (request.kind !== 'batch') {
                 const one = input(targets[0]),
                     built = buildReportCards(one);
                 cards = built.items;
@@ -1129,34 +1150,18 @@ function ResultsContent({
             throw error;
         }
     }
-    const printTargets = (p: PrintFor) =>
-        p.kind === 'batch'
-            ? classes.filter(c => p.classIds.includes(c.course.classId))
-            : classes.filter(c => c.course.classId === p.classId);
+
+    const printSelection = resolvePrintSelection(printFor, classes, nameFor);
 
     /** Open the print window before the first await and keep the dialog open on failure. */
-    async function printJob(p: PrintFor, choices: PrintChoices) {
-        const targets = printTargets(p);
+    async function printJob(selection: PrintSelection, choices: PrintChoices) {
         let ok = false;
         await run(async () => {
-            const batch = p.kind === 'batch',
-                label = p.kind === 'batch' ? p.label : (targets[0]?.code ?? '');
-            if (choices.tab === 'attendance' && p.kind !== 'student')
-                await printCompleted(
-                    targets,
-                    `Completed sheet${batch ? 's' : ''} – ${label}`,
-                    batch,
-                    choices.attendance,
-                );
-            else
-                await printCards(
-                    targets,
-                    `Report card${p.kind === 'student' ? '' : 's'} – ${p.kind === 'student' ? nameFor(p.enrollmentId) : label}`,
-                    batch,
-                    p.kind === 'student' ? p.enrollmentId : undefined,
-                    undefined,
-                    choices.report,
-                );
+            if (choices.tab === 'attendance' && selection.request.kind !== 'student') {
+                await printCompleted(selection, choices.attendance);
+            } else {
+                await printCards(selection, choices.report);
+            }
             ok = true;
         }, false);
         if (ok && mounted.current) setPrintFor(null);
@@ -1543,161 +1548,32 @@ function ResultsContent({
                             {visible.length === 0 && <p>No classes match these filters.</p>}
                             {visible.map(renderClassCard)}
                         </div>
+                        {supervisor && !newMode && (
+                            <IdentityReconciliation
+                                identities={identities}
+                                choices={choices}
+                                optionsFor={enrollmentOptions}
+                                busy={busy}
+                                onChoose={(key, choice) => setChoices({ ...choices, [key]: choice })}
+                                onConfirm={identity => void run(() => reconcile(identity))}
+                            />
+                        )}
                         {supervisor && (
-                            <>
-                                {!newMode && (
-                                    <>
-                                        <h3 className="text-xl font-semibold">Identity reconciliation</h3>
-                                        <p>
-                                            Load this session’s roster or original class packages to resolve
-                                            names. Confirm spelling or contact changes. A transfer creates a
-                                            new enrollment in its destination class. Earlier results stay in
-                                            the original class.
-                                        </p>
-                                        {identities
-                                            .filter(i => !i.enrollmentId)
-                                            .map((i, index) => (
-                                                <div key={`${i.matchKey}:${index}`} className="border p-3">
-                                                    <p>
-                                                        {i.course.code}: {i.name} — unresolved
-                                                    </p>
-                                                    {i.ambiguous ? (
-                                                        <p>
-                                                            Indistinguishable duplicate. Correct the source
-                                                            roster before reconciling.
-                                                        </p>
-                                                    ) : (
-                                                        <>
-                                                            <Select
-                                                                className="max-lg:text-base"
-                                                                aria-label={`Identity for ${i.name}`}
-                                                                value={choices[i.matchKey] ?? ''}
-                                                                onChange={e =>
-                                                                    setChoices({
-                                                                        ...choices,
-                                                                        [i.matchKey]: e.target.value,
-                                                                    })
-                                                                }
-                                                            >
-                                                                <option value="">Choose identity</option>
-                                                                <option value="new">
-                                                                    New student or transfer: new enrollment
-                                                                </option>
-                                                                {registry.courses
-                                                                    .find(
-                                                                        c =>
-                                                                            c.sourceId ===
-                                                                            courseSourceId(
-                                                                                session.id,
-                                                                                i.course.code,
-                                                                            ),
-                                                                    )
-                                                                    ?.swimmers.map(s => (
-                                                                        <option
-                                                                            key={s.enrollmentId}
-                                                                            value={s.enrollmentId}
-                                                                        >
-                                                                            Same student:{' '}
-                                                                            {nameFor(s.enrollmentId)} [
-                                                                            {s.sourceId.slice(0, 8)}]
-                                                                        </option>
-                                                                    ))}
-                                                            </Select>
-                                                            <ActionButton
-                                                                className="max-lg:min-h-11"
-                                                                disabled={busy}
-                                                                onClick={() => void run(() => reconcile(i))}
-                                                            >
-                                                                Confirm reconciliation
-                                                            </ActionButton>
-                                                        </>
-                                                    )}
-                                                </div>
-                                            ))}
-                                    </>
-                                )}
-                                <h3 className="text-xl font-semibold">Conflicts requiring review</h3>
-                                {unresolvedConflicts.length === 0 && <p>No conflicts to review.</p>}
-                                {unresolvedConflicts.map(c => (
-                                    <article
-                                        key={c.id}
-                                        className="rounded-2xl border-2 border-secondary/20 p-3"
-                                    >
-                                        <p>
-                                            {codeFor(c.operation.classId)} ·{' '}
-                                            {nameFor(c.operation.enrollmentId)} · {c.operation.lessonDate}
-                                        </p>
-                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                            <div>
-                                                <h4>Current accepted</h4>
-                                                <RecordValue value={c.current} />
-                                                <ActionButton
-                                                    className="max-lg:min-h-11"
-                                                    disabled={busy}
-                                                    onClick={() =>
-                                                        void run(async () => {
-                                                            await api.resolveResultConflict(
-                                                                session.id,
-                                                                c.id,
-                                                                'current',
-                                                                c.current?.revision ?? 0,
-                                                            );
-                                                        })
-                                                    }
-                                                >
-                                                    Keep current
-                                                </ActionButton>
-                                            </div>
-                                            <div>
-                                                <h4>Incoming submission</h4>
-                                                <RecordValue value={c.operation} />
-                                                <ActionButton
-                                                    className="max-lg:min-h-11"
-                                                    disabled={busy}
-                                                    onClick={() =>
-                                                        void run(async () => {
-                                                            await api.resolveResultConflict(
-                                                                session.id,
-                                                                c.id,
-                                                                'incoming',
-                                                                c.current?.revision ?? 0,
-                                                            );
-                                                        })
-                                                    }
-                                                >
-                                                    Accept incoming
-                                                </ActionButton>
-                                            </div>
-                                        </div>
-                                    </article>
-                                ))}
-                                {!newMode && (
-                                    <>
-                                        <h3 className="text-xl font-semibold">Tablet access grants</h3>
-                                        {grants.map(g => (
-                                            <div key={g.id}>
-                                                <span>
-                                                    {session.instructors.find(i => i.id === g.instructorId)
-                                                        ?.name ?? g.instructorId}{' '}
-                                                    · expires {g.expiresAt} ·{' '}
-                                                    {g.revoked ? 'Revoked' : 'Active'}
-                                                </span>
-                                                <ActionButton
-                                                    className="max-lg:min-h-11"
-                                                    disabled={busy || g.revoked}
-                                                    onClick={() =>
-                                                        void run(async () => {
-                                                            await api.revokeResultGrant(session.id, g.id);
-                                                        })
-                                                    }
-                                                >
-                                                    Revoke access
-                                                </ActionButton>
-                                            </div>
-                                        ))}
-                                    </>
-                                )}
-                            </>
+                            <ConflictReview
+                                conflicts={unresolvedConflicts}
+                                busy={busy}
+                                codeFor={codeFor}
+                                nameFor={nameFor}
+                                onResolve={resolveConflict}
+                            />
+                        )}
+                        {supervisor && !newMode && (
+                            <TabletAccessGrants
+                                grants={grants}
+                                instructors={session.instructors}
+                                busy={busy}
+                                onRevoke={revokeGrant}
+                            />
                         )}
                     </>
                 )}
@@ -1770,42 +1646,20 @@ function ResultsContent({
                         }
                     />
                 )}
-            {printFor &&
-                (() => {
-                    const targets = printTargets(printFor),
-                        first = targets[0];
-                    if (!first) return null;
-                    const target: PrintTarget =
-                        printFor.kind === 'student'
-                            ? {
-                                  kind: 'student',
-                                  name: nameFor(printFor.enrollmentId),
-                                  details: `${first.title} · ${first.code}`,
-                              }
-                            : printFor.kind === 'class'
-                              ? { kind: 'class', name: first.title, details: first.code }
-                              : {
-                                    kind: 'batch',
-                                    name:
-                                        printFor.label === 'all instructors'
-                                            ? `All classes (${targets.length})`
-                                            : `${printFor.label === 'filtered classes' ? 'Filtered classes' : printFor.label} (${targets.length} ${targets.length === 1 ? 'class' : 'classes'})`,
-                                };
-                    return (
-                        <PrintOptionsModal
-                            target={target}
-                            initial={printChoices}
-                            busy={busy || !data}
-                            error={error}
-                            onChoices={setPrintChoices}
-                            onPrint={choices => void printJob(printFor, choices)}
-                            onClose={() => {
-                                setPrintFor(null);
-                                setError('');
-                            }}
-                        />
-                    );
-                })()}
+            {printSelection && (
+                <PrintOptionsModal
+                    target={printSelection.dialog}
+                    initial={printChoices}
+                    busy={busy || !data}
+                    error={error}
+                    onChoices={setPrintChoices}
+                    onPrint={choices => void printJob(printSelection, choices)}
+                    onClose={() => {
+                        setPrintFor(null);
+                        setError('');
+                    }}
+                />
+            )}
             {oddityOpen && !open && (
                 <ReportCardOdditiesModal
                     groups={oddityGroups}
