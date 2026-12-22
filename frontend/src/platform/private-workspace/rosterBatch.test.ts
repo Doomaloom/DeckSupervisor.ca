@@ -7,15 +7,14 @@ import { ACCOUNT_A, ACCOUNT_B, FakeBrowser, WORK_1, WORK_2, reachableMarkers, sa
 const session = "60000000-0000-4000-8000-000000000001";
 type Batch = NonNullable<KeyProvider["rosterKeys"]>;
 
-it.each([session, WORK_1])("reuses the live key for a single roster %s", async workId => {
+it("warms a supervisor session once and reuses the key for subsequent saves", async () => {
     const { browser, batch } = fixture();
     const { workspace } = await browser.openUnlocked();
-    const classes = workId === session ? undefined : [workId];
-    await workspace.prepareRosterKeys(session, classes);
+    await workspace.prepareRosterKeys(session);
     expect(browser.provider.calls.create).toBe(1);
     expect(await workspace.listHandles("roster")).toHaveLength(0);
-    await workspace.putRoster(workId, { sessionId: session });
-    await workspace.prepareRosterKeys(session, classes);
+    await workspace.putRoster(session, { sessionId: session });
+    await workspace.prepareRosterKeys(session);
     expect(browser.provider.calls.create).toBe(1);
     expect(batch).not.toHaveBeenCalled();
 });
@@ -93,7 +92,7 @@ function fixture() {
     return { browser, batch, keys };
 }
 
-it.each([2, 20, 80])("uses one batch for %i classes per import or unlock and reuses live keys", async count => {
+it.each([1, 2, 20, 80])("sends the session ID for %i assigned class keys and reuses live keys", async count => {
     const { browser, batch, keys } = fixture();
     const ids = Array.from({ length: count }, (_, i) => i.toString().padStart(32, "0"));
     const { workspace } = await browser.openUnlocked();
@@ -105,9 +104,12 @@ it.each([2, 20, 80])("uses one batch for %i classes per import or unlock and reu
     workspace.lock();
     const restored = await workspace.unlock();
     expect(restored).toHaveLength(count);
-    expect(batch).toHaveBeenCalledTimes(2);
-    expect(batch.mock.calls[1][0].sessionId).toBeUndefined();
-    expect(batch.mock.calls[1][0].workIds.sort()).toEqual(ids);
+    // Single-record unlocks still use individual release, without a session.
+    expect(batch).toHaveBeenCalledTimes(count === 1 ? 1 : 2);
+    if (count > 1) {
+        expect(batch.mock.calls[1][0].sessionId).toBeUndefined();
+        expect(batch.mock.calls[1][0].workIds.sort()).toEqual(ids);
+    }
     expect(browser.provider.calls.release).toBe(count);
     expect(keys.every(k => k.material.every(byte => byte === 0))).toBe(true);
 });

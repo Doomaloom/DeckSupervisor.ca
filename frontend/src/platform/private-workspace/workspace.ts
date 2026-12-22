@@ -961,20 +961,21 @@ export class PrivateWorkspace {
     async prepareRosterKeys(sessionId: string, classIds?: string[]): Promise<void> {
         const generation = this.requireUnlocked();
         assertOpaque(sessionId);
-        const workIds = classIds ?? [sessionId];
-        for (const id of workIds) assertOpaque(id);
-        if (workIds.length === 1) {
-            await this.ensureKey("roster", workIds[0], true);
+        if (!classIds) {
+            await this.ensureKey("roster", sessionId, true);
             this.sameGeneration(generation);
             return;
         }
-        await this.prepareRosterBatch(workIds, generation, sessionId);
+        // Even a single assignment needs the session ID. Until matching has
+        // finished, the class is not yet registered in this workspace.
+        for (const id of classIds) assertOpaque(id);
+        await this.prepareRosterBatch(classIds, generation, sessionId);
     }
 
     private async prepareRosterBatch(workIds: string[], generation: number, sessionId?: string): Promise<Set<string>> {
         const denied = new Set<string>();
         const provider = this.provider;
-        if (this.scope?.kind !== "account" || !provider?.rosterKeys || workIds.length < 2) return denied;
+        if (this.scope?.kind !== "account" || !provider?.rosterKeys || (!sessionId && workIds.length < 2)) return denied;
         const accountId = this.requireAccount();
         const keyring = this.keyring!;
         const pending = [...new Set(workIds)].filter(id => !keyring.get("roster", id));
