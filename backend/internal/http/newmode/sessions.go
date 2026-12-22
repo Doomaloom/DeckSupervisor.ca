@@ -25,6 +25,7 @@ func (s *server) retiredRoute(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) importOptions(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	c, good := s.caller(w, r)
 	if !good {
 		return
@@ -35,16 +36,12 @@ func (s *server) importOptions(w http.ResponseWriter, r *http.Request) {
 	if !decodeLimit(w, r, &body, false, 32<<10) {
 		return
 	}
-	result, err := authz.ImportSessions(r.Context(), c, c.User.ID, body.Blocks)
+	result, err := authz.ImportSessions(r.Context(), c, c.User.ID, body.Blocks, r.URL.Query().Get("target"))
 	if err != nil {
 		fail(w, authz.Map(err))
 		return
 	}
-	// Advertise atomic CSV creation only on the import chooser response.
-	ok(w, http.StatusOK, struct {
-		*authz.MineSessionsResult
-		InitialSchedule bool `json:"initial_schedule"`
-	}{result, true})
+	ok(w, http.StatusOK, result)
 }
 
 func (s *server) sessionsMine(w http.ResponseWriter, r *http.Request) {

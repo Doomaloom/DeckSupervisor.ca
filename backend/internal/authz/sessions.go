@@ -396,7 +396,13 @@ func SessionsMine(ctx context.Context, c Caller, account string) (*MineSessionsR
 	return listSessions(ctx, c, account, nil)
 }
 
-func ImportSessions(ctx context.Context, c Caller, account string, blocks []ImportBlock) (*MineSessionsResult, error) {
+type ImportOptions struct {
+	*MineSessionsResult
+	InitialSchedule bool           `json:"initial_schedule"`
+	Target          *SessionDetail `json:"target,omitempty"`
+}
+
+func ImportSessions(ctx context.Context, c Caller, account string, blocks []ImportBlock, target string) (*ImportOptions, error) {
 	if len(blocks) < 1 || len(blocks) > 200 {
 		return nil, ErrInvalid
 	}
@@ -412,7 +418,14 @@ func ImportSessions(ctx context.Context, c Caller, account string, blocks []Impo
 			}
 		}
 	}
-	return listSessions(ctx, c, account, blocks)
+	if target != "" {
+		return targetedImport(ctx, c, account, blocks, target)
+	}
+	list, err := listSessions(ctx, c, account, blocks)
+	if err != nil {
+		return nil, err
+	}
+	return &ImportOptions{MineSessionsResult: list, InitialSchedule: true}, nil
 }
 
 func listSessions(ctx context.Context, c Caller, account string, blocks []ImportBlock) (*MineSessionsResult, error) {
