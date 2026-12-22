@@ -956,12 +956,19 @@ export class PrivateWorkspace {
         await this.requestKey("roster", sessionId, true);
     }
 
-    /** Prime the same per-class keyring used by putRoster. No raw keys leave this layer. */
-    async prepareRosterKeys(sessionId: string, classIds: string[]): Promise<void> {
+    /** Warm only the keys putRoster will need. An instructor stores a record
+     * per class. The responsible supervisor stores one for the whole session. */
+    async prepareRosterKeys(sessionId: string, classIds?: string[]): Promise<void> {
         const generation = this.requireUnlocked();
         assertOpaque(sessionId);
-        for (const id of classIds) assertOpaque(id);
-        await this.prepareRosterBatch(classIds, generation, sessionId);
+        const workIds = classIds ?? [sessionId];
+        for (const id of workIds) assertOpaque(id);
+        if (workIds.length === 1) {
+            await this.ensureKey("roster", workIds[0], true);
+            this.sameGeneration(generation);
+            return;
+        }
+        await this.prepareRosterBatch(workIds, generation, sessionId);
     }
 
     private async prepareRosterBatch(workIds: string[], generation: number, sessionId?: string): Promise<Set<string>> {

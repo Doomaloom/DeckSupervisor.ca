@@ -20,6 +20,60 @@ function fixture(count = 5) {
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it.each([true, false])("checks roster keys during registration and saves only after both pass (assigned=%s)", async instructorOnly => {
+    const input = fixture(2);
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    const register = vi.spyOn(enrolmentsApi, "resolveBatch").mockImplementation(async () => {
+        await pending;
+        return {
+            classes: input.serverClasses.map(({ id }) => ({
+                class_id: id, revision: 1, enrolment_ids: Array.from({ length: 8 }, (_, i) => id + "-" + i),
+            })),
+            revisions: {},
+        };
+    });
+    const prepareRosterKeys = vi.fn(async () => {});
+    const saving = registerRostersInWorkspace({
+        ...input, instructorOnly, workspace: { ...input.workspace, prepareRosterKeys },
+    });
+    try {
+        await vi.waitFor(() => expect(prepareRosterKeys).toHaveBeenCalledOnce());
+        expect(prepareRosterKeys).toHaveBeenCalledWith("session", instructorOnly ? ["0", "1"] : undefined);
+        expect(register).toHaveBeenCalledOnce();
+        expect(input.workspace.putRoster).not.toHaveBeenCalled();
+    } finally {
+        finish();
+    }
+    await saving;
+    expect(input.workspace.putRoster).toHaveBeenCalledTimes(instructorOnly ? 2 : 1);
+});
+
+it("waits for the server to finish after key denial and never writes the private roster", async () => {
+    const input = fixture(1);
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    vi.spyOn(enrolmentsApi, "resolveBatch").mockImplementation(async () => {
+        await pending;
+        return {
+            classes: [{ class_id: "0", revision: 1, enrolment_ids: Array.from({ length: 8 }, (_, i) => String(i)) }],
+            revisions: {},
+        };
+    });
+    const prepareRosterKeys = vi.fn().mockRejectedValue(new Error("key denied"));
+    const saving = registerRostersInWorkspace({ ...input, workspace: { ...input.workspace, prepareRosterKeys } });
+    const settled = vi.fn();
+    void saving.then(settled, settled);
+    try {
+        await vi.waitFor(() => expect(prepareRosterKeys).toHaveBeenCalledOnce());
+        expect(settled).not.toHaveBeenCalled();
+    } finally {
+        finish();
+    }
+    await expect(saving).rejects.toThrow("key denied");
+    expect(input.workspace.putRoster).not.toHaveBeenCalled();
+});
+
 it.each([1, 20, 80])("uses one roster request and keeps CSV order for %i classes", async count => {
     const input = fixture(count);
     const fetch = vi.fn(async (path: string, init: RequestInit) => {

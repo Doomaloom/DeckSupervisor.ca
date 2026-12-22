@@ -109,10 +109,18 @@ export async function registerRostersInWorkspace(options: RegistrationOptions): 
     }));
 
     assertCurrent();
-    const response = await enrolmentsApi.resolveBatch(
-        sessionId, classes, matchOnly, sessionRevision, commit, includeSetup,
-    );
+    // Both requests check access independently. Wait for both, even on error,
+    // so a retry cannot race a registration that is still committing. No
+    // student data enters the workspace until we verify the matches below.
+    const [registration, keys] = await Promise.allSettled([
+        enrolmentsApi.resolveBatch(sessionId, classes, matchOnly, sessionRevision, commit, includeSetup),
+        workspace.isLocked ? undefined : workspace.prepareRosterKeys?.(
+            sessionId, matchOnly ? classes.map(row => row.class_id) : undefined,
+        ),
+    ]);
+    if (registration.status === "rejected") throw registration.reason;
     assertCurrent();
+    const response = registration.value;
     const rows = reconcileRegistrations(inputs, response.classes, matchOnly);
     if (!matchOnly && !response.revisions) throw new Error("Missing print revisions.");
 
@@ -120,6 +128,7 @@ export async function registerRostersInWorkspace(options: RegistrationOptions): 
     const students = rows.flatMap(row => row.students);
     const reviewItems = rows.flatMap(row => row.reviewItems);
     options.onStep?.("saving the private workspace");
+    if (keys.status === "rejected") throw keys.reason;
     let handle: RecordHandle | null = null;
     if (matchOnly) {
         handle = await saveAssignedClasses(sessionId, rows, workspace, assertCurrent);
@@ -160,17 +169,13 @@ function prepareClasses(options: RegistrationOptions, matchOnly: boolean, assert
 }
 
 // Individual assignments can end independently, so each class has its own
-// workspace record. Request their keys together before the first write.
+// workspace record.
 async function saveAssignedClasses(
     sessionId: string,
     rows: RegisteredClass[],
     workspace: RegistrationOptions["workspace"],
     assertCurrent: () => void,
 ) {
-    if (rows.length > 1 && workspace.prepareRosterKeys) {
-        await workspace.prepareRosterKeys(sessionId, rows.map(row => row.id));
-        assertCurrent();
-    }
     const handles = await mapClasses(rows, assertCurrent, async ({ id, students, reviewItems }) => {
         registerWorkspaceClass(sessionId, id);
         return workspace.putRoster(id, {

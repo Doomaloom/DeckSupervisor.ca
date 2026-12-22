@@ -7,6 +7,19 @@ import { ACCOUNT_A, ACCOUNT_B, FakeBrowser, WORK_1, WORK_2, reachableMarkers, sa
 const session = "60000000-0000-4000-8000-000000000001";
 type Batch = NonNullable<KeyProvider["rosterKeys"]>;
 
+it.each([session, WORK_1])("reuses the live key for a single roster %s", async workId => {
+    const { browser, batch } = fixture();
+    const { workspace } = await browser.openUnlocked();
+    const classes = workId === session ? undefined : [workId];
+    await workspace.prepareRosterKeys(session, classes);
+    expect(browser.provider.calls.create).toBe(1);
+    expect(await workspace.listHandles("roster")).toHaveLength(0);
+    await workspace.putRoster(workId, { sessionId: session });
+    await workspace.prepareRosterKeys(session, classes);
+    expect(browser.provider.calls.create).toBe(1);
+    expect(batch).not.toHaveBeenCalled();
+});
+
 it("checks each session import once and reuses the result for a cold or warm save", async () => {
     const browser = new FakeBrowser();
     const { workspace } = await browser.openUnlocked();

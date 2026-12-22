@@ -249,7 +249,7 @@ export type PrivateWorkspaceContextValue = {
     ) => Promise<WorkspaceState>;
     refreshPendingEdits: () => Promise<PendingEditsSummary>;
     prepareSessionRosterKey: (sessionId: string) => Promise<void>;
-    prepareRosterKeys?: (sessionId: string, classIds: string[]) => Promise<void>;
+    prepareRosterKeys?: (sessionId: string, classIds?: string[]) => Promise<void>;
     putRoster: (workId: string, value: unknown) => Promise<RecordHandle>;
     updateRecord: (handle: RecordHandle, value: unknown) => Promise<RecordHandle>;
     loadRoster: <T = unknown>(handle: RecordHandle) => Promise<T>;
@@ -685,7 +685,7 @@ export function PrivateWorkspaceProvider({
         await ws.prepareSessionRosterKey(sessionId);
     }, []);
 
-    const prepareRosterKeys = useCallback(async (sessionId: string, classIds: string[]) => {
+    const prepareRosterKeys = useCallback(async (sessionId: string, classIds?: string[]) => {
         const ws = workspaceRef.current;
         if (!ws) throw new WorkspaceError("not-ready");
         await ws.prepareRosterKeys(sessionId, classIds);
