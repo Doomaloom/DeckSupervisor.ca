@@ -46,34 +46,34 @@ export function SessionPage({ guided }: { guided: boolean }) {
 
 function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload: () => void }) {
     const { openingSetup } = useContext(NavigationSessionContext);
-    const [initial] = useState(openingSetup?.detail.session.id === id ? openingSetup : undefined);
-    const [state, setState] = useState<SetupState>();
-    const [failed, setFailed] = useState(false);
-    const [manual, setManual] = useState(false);
+    // Capture the handoff once for this account, session and load attempt.
+    // Navigation can clear it while the setup page is still mounted.
+    const [openingSnapshot] = useState(() => openingSetup?.detail.session.id === id ? openingSetup : undefined);
+    const [state, setState] = useState<"loading" | "failed" | "unavailable" | SetupState>("loading");
     const [params] = useSearchParams();
     const location = useLocation();
     useEffect(() => {
         const controller = new AbortController();
         const { signal } = controller;
         async function load() {
-            const { detail, record, progress } = initial ?? await getSessionSetup(id, signal);
+            const { detail, record, progress } = openingSnapshot ?? await getSessionSetup(id, signal);
             if (signal.aborted) return;
             if (detail.session.id !== id) throw new Error("Session changed");
             if (!canEditSchematicV2(detail.access) || detail.session.archived_at) {
-                setManual(true);
+                setState("unavailable");
                 return;
             }
             if (!progress || (record && record.session_id !== id)) throw new Error("Incomplete setup");
             setState({ detail, record, progress });
         }
-        void load().catch(() => { if (!signal.aborted) setFailed(true); });
+        void load().catch(() => { if (!signal.aborted) setState("failed"); });
         return () => controller.abort();
-    }, [id, initial]);
+    }, [id, openingSnapshot]);
 
     // Carry only the router key through this automatic redirect. The loaded
     // state lives in this component and disappears with its roster check.
     const redirect = (to: string) => <Navigate replace to={to} state={{ setupFrom: location.key }} />;
-    if (manual) return guided ? redirect("/session") : (
+    if (state === "unavailable") return guided ? redirect("/session") : (
         <div className="grid gap-4">
             <h1 className="text-2xl font-semibold">Session overview</h1>
             <p>Setup is unavailable with your current access.</p>
@@ -84,10 +84,10 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
             </div>
         </div>
     );
-    if (!state) return (
+    if (state === "loading" || state === "failed") return (
         <div className="grid gap-4">
             {guided && <ManualLinks />}
-            {failed ? <p role="alert">Could not load session setup. <button className={link} onClick={reload}>Retry</button></p> :
+            {state === "failed" ? <p role="alert">Could not load session setup. <button className={link} onClick={reload}>Retry</button></p> :
                 <SetupLoading>Loading session…</SetupLoading>}
             {!guided && <Link className={link} to="/">Home</Link>}
         </div>
@@ -127,7 +127,7 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
 
 function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }) {
     const { user, capabilities, workflowCapabilities } = useAuth();
-    const [printing, setPrinting] = useState(false);
+    const [goToPrint, setGoToPrint] = useState(false);
     const [state, setState] = useState(initial);
     const { detail, record } = state;
     const { id, revision } = detail.session;
@@ -144,7 +144,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
         return () => { alive.current = false; };
     }, []);
 
-    async function select(next: Step) {
+    async function selectStep(next: Step) {
         if (next === step || !canLeave({ dirty, saving: busy })) return;
         setBusy(true);
         setError("");
@@ -163,9 +163,10 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
 
     async function saveInstructors(rows: { id?: string; display_name: string }[], draft = false) {
         if (busy) return;
-        const roster = rows.filter(row => !draft || row.id || row.display_name.trim()).map((row, position) => ({
-            id: row.id, display_name: row.display_name.trim(), position,
-        }));
+        // Drafts retain blank imported slots so their class assignments survive.
+        const roster = rows
+            .filter(row => !draft || row.id || row.display_name.trim())
+            .map((row, position) => ({ id: row.id, display_name: row.display_name.trim(), position }));
         if (!draft && roster.some(row => !row.display_name)) {
             setError("Enter a name for every instructor.");
             return;
@@ -173,44 +174,55 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
         setBusy(true);
         setError("");
         setSavedDraft(false);
-        let saved = false;
+        let instructorsSaved = false;
         try {
             const result = await sessionsApi.replaceInstructors(id, roster, revision);
             if (!alive.current) return;
-            saved = true;
+            // Instructor changes and the saved step are separate writes. Keep
+            // the new session revision even if saving the step fails.
+            instructorsSaved = true;
             setDirty(false);
-            const next = { ...state, detail: {
-                ...detail, instructors: result.instructors,
-                session: { ...detail.session, revision: result.revision ?? revision + 1 },
-            } };
-            setState(next);
-            const complete = checklist(next).complete;
-            const progress = await updateSetupProgress(id, {
-                step: draft ? "instructors" : complete ? null : "schematic",
-            });
+            const updated = {
+                ...state,
+                detail: {
+                    ...detail,
+                    instructors: result.instructors,
+                    session: { ...detail.session, revision: result.revision ?? revision + 1 },
+                },
+            };
+            setState(updated);
+            const nextStep = checklist(updated).complete ? null : "schematic";
+            const progress = await updateSetupProgress(id, { step: draft ? "instructors" : nextStep });
             if (!alive.current) return;
-            setState({ ...next, progress });
+            const saved = { ...updated, progress };
+            setState(saved);
+            // Progress carries the accepted schematic revision. Check the
+            // server's answer before leaving setup for the print centre.
             if (draft) setSavedDraft(true);
-            else if (checklist({ ...next, progress }).complete) setPrinting(true);
+            else if (checklist(saved).complete) setGoToPrint(true);
             else setStep("schematic");
         } catch (err) {
-            setError(saved ? "Instructors saved. Could not save your place. Reload to continue." :
-                isConflictError(err) ? "The session changed elsewhere. Reload before editing." :
-                    "Could not save instructors. Check the names and try again.");
+            if (instructorsSaved) setError("Instructors saved. Could not save your place. Reload to continue.");
+            else if (isConflictError(err)) setError("The session changed elsewhere. Reload before editing.");
+            else setError("Could not save instructors. Check the names and try again.");
         } finally {
             setBusy(false);
         }
     }
 
-    async function accept() {
+    async function acceptAssignmentGaps() {
         if (busy || !record || dirty) return;
         setBusy(true);
         setError("");
         try {
             // The PATCH checks both revisions under the session lock.
-            const progress = await updateSetupProgress(id, { step: null, acceptedRevision: record.revision, expectedSessionRevision: revision });
+            const progress = await updateSetupProgress(id, {
+                step: null,
+                acceptedRevision: record.revision,
+                expectedSessionRevision: revision,
+            });
             if (progress.acceptedRevision !== record.revision) throw new Error("Layout changed");
-            if (alive.current) setPrinting(true);
+            if (alive.current) setGoToPrint(true);
         } catch {
             setError("Could not confirm these gaps. Reload and review the latest assignments.");
         } finally {
@@ -219,11 +231,11 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
     }
 
     if (!capabilities || !user) return null;
-    if (printing) return <Navigate to="/print" />;
+    if (goToPrint) return <Navigate to="/print" />;
     return (
         <>
             <EditGuard dirty={dirty} saving={busy} />
-            <TaskList step={step} staffed={status.staffed} complete={status.complete} busy={busy} select={select} />
+            <TaskList step={step} staffed={status.staffed} complete={status.complete} busy={busy} select={selectStep} />
             <div>
                 <p className="text-sm font-semibold">Task {step === "instructors" ? 1 : 2} of 2</p>
                 <h1 className="mt-1 text-3xl font-semibold">{titles[step]}</h1>
@@ -238,7 +250,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
                             <div className="grid gap-2 rounded-card border border-secondary/25 bg-accent p-4" role="status">
                                 <p>Saved schematic · {status.warning}. Fix these assignments and save again, or leave the existing teaching assignments in place.</p>
                                 {!status.confirmed && status.count > 0 && !status.differences.length && (
-                                    <button className={primary} disabled={busy || dirty} onClick={accept}>Mark complete anyway</button>
+                                    <button className={primary} disabled={busy || dirty} onClick={acceptAssignmentGaps}>Mark complete anyway</button>
                                 )}
                             </div>
                         )}
@@ -250,7 +262,7 @@ function Wizard({ initial, reload }: { initial: SetupState; reload: () => void }
                                 const next = { detail, record, progress: state.progress };
                                 setState(next);
                                 setError("");
-                                if (checklist(next).complete) setPrinting(true);
+                                if (checklist(next).complete) setGoToPrint(true);
                             }}
                         />
                     </>

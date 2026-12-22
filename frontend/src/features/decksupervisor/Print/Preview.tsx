@@ -7,13 +7,22 @@ export const sections = ["Schematic", "Masterlist", "Instructor sheets"];
 export type PrintModel = ReturnType<typeof usePrintLogic>;
 type Section = { image: (index: number, thumbnail: boolean) => Promise<{ src: string }>; count: number }
     | { html: Document; count: number };
+type PreviewResult = {
+    scope: object;
+    key: string;
+    pages: Section[];
+    pendingSheets?: Section;
+    error?: string;
+};
 
 async function loadPdfReader(signal: AbortSignal) {
     const { createPdfReader } = await import("./packPages");
     return createPdfReader(signal);
 }
 
-async function preparePdf(doc: Blob, { openPdf, raster }: Awaited<ReturnType<typeof loadPdfReader>>): Promise<Section> {
+type PdfReader = Awaited<ReturnType<typeof loadPdfReader>>;
+
+async function preparePdf(doc: Blob, { openPdf, raster }: PdfReader): Promise<Section> {
     const pdf = await openPdf(doc);
     // Both library cards use the same first page. Keep only its small
     // thumbnail, for as long as this particular preview is current.
@@ -27,50 +36,62 @@ async function preparePdf(doc: Blob, { openPdf, raster }: Awaited<ReturnType<typ
     };
 }
 
+function instructorSection(html: Document) {
+    return { html, count: html.body.children.length };
+}
+
+async function prepareSections(
+    documents: (Blob | Document)[], packReader: PdfReader | undefined, signal: AbortSignal,
+): Promise<Section[]> {
+    signal.throwIfAborted();
+    const isSheet = (doc: Blob | Document): doc is Document => !(doc instanceof Blob);
+    if (documents.every(isSheet)) return documents.map(instructorSection);
+
+    // Standalone PDFs start their reader once the preview URL has a matching blob.
+    const reader = packReader ?? await loadPdfReader(signal);
+    signal.throwIfAborted();
+    return Promise.all(documents.map(doc => isSheet(doc) ? instructorSection(doc) : preparePdf(doc, reader)));
+}
+
 export function usePreview(model: PrintModel) {
     const { loadPreview, previewScope, previewKey, previewMode, canPreview } = model;
     const issue = model.rosterIssue ?? model.schematicIssue ?? model.masterlistPreviewError ?? model.schematicPreviewError;
-    const [result, setResult] = useState<{
-        scope: object; key: string; pages: Section[]; pendingSheets?: Section; error?: string;
-    }>();
-    const started = useRef<object | null>(null);
+    const [result, setResult] = useState<PreviewResult>();
+    const lastStartedScope = useRef<object | null>(null);
+    // The library and Day 1 dialog share a preview. A delayed render still
+    // needs the latest dialog's permission check when it starts.
     const loader = useRef(loadPreview);
     useLayoutEffect(() => { loader.current = loadPreview; });
     useEffect(() => {
         if (issue || !canPreview || previewMode === "updates") return;
         const controller = new AbortController();
         const { signal } = controller;
+        const identity = { scope: previewScope, key: previewKey };
+
+        function showInstructorThumbnail(html: Document) {
+            // Keep page navigation and totals empty until both PDFs are ready.
+            if (!signal.aborted) setResult({ ...identity, pages: [], pendingSheets: instructorSection(html) });
+        }
+
         // Start a newly available pack immediately. Only debounce edits
         // within a preview. Individual PDFs already debounce their own edits.
-        const edit = started.current === previewScope && (previewMode === "day1" || previewMode === "instructors");
+        const edit = lastStartedScope.current === previewScope && (previewMode === "day1" || previewMode === "instructors");
         const timer = window.setTimeout(async () => {
-            started.current = previewScope;
+            lastStartedScope.current = previewScope;
             try {
-                // Day 1 always contains both PDFs. Overlap PDF.js startup with
-                // generating them, while HTML-only sheets never load PDF.js.
-                const [docs, packReader] = await Promise.all([
-                    loader.current(html => {
-                        // The instructor thumbnail is ready independently. Keep the
-                        // reader and page count empty until every section is ready.
-                        if (!signal.aborted) setResult({
-                            scope: previewScope, key: previewKey, pages: [],
-                            pendingSheets: { html, count: html.body.children.length },
-                        });
-                    }),
+                // Only Day 1 always needs a PDF reader. Start it alongside generation.
+                const [documents, packReader] = await Promise.all([
+                    loader.current(showInstructorThumbnail),
                     previewMode === "day1" ? loadPdfReader(signal) : undefined,
                 ]);
-                signal.throwIfAborted();
-                const renderer = packReader ?? (docs.some(doc => doc instanceof Blob) ? await loadPdfReader(signal) : null);
-                signal.throwIfAborted();
-                const pages = await Promise.all(docs.map(doc => doc instanceof Blob
-                    ? preparePdf(doc, renderer!)
-                    : { html: doc, count: doc.body.children.length }));
-                if (!signal.aborted) setResult({ scope: previewScope, key: previewKey, pages });
+                const pages = await prepareSections(documents, packReader, signal);
+                if (!signal.aborted) setResult({ ...identity, pages });
             } catch (cause) {
                 if (signal.aborted) return;
+                // A sibling render or the PDF worker may still be running.
                 controller.abort();
-                setResult({ scope: previewScope, key: previewKey, pages: [],
-                    error: cause instanceof Error ? cause.message : "Could not load the preview." });
+                const error = cause instanceof Error ? cause.message : "Could not load the preview.";
+                setResult({ ...identity, pages: [], error });
             }
         }, edit ? PREVIEW_EDIT_DELAY_MS : 0);
         return () => {

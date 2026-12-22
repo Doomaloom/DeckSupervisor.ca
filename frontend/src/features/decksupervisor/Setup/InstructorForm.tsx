@@ -19,6 +19,24 @@ function changed(rows: Row[], instructors: SwimmingSessionInstructor[]) {
         row.id !== initial[i].id || row.display_name !== initial[i].display_name);
 }
 
+function matchesImportedSlots(draft: StartingDraft, instructors: SwimmingSessionInstructor[]) {
+    const { slotIds } = draft;
+    if (!slotIds || slotIds.length !== instructors.length) return false;
+    // Names entered during import belong to the original blank slots in order.
+    // A linked account or a name saved elsewhere takes precedence over the draft.
+    return instructors.every((row, index) =>
+        row.id === slotIds[index] && !row.account_id && !row.display_name.trim());
+}
+
+function transferFocus(draft: StartingDraft, form: HTMLFormElement | null) {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLInputElement) || !draft.form?.contains(active)) return;
+    const index = Array.from(draft.form.querySelectorAll("input")).indexOf(active);
+    const input = form?.querySelectorAll("input")[index];
+    input?.focus();
+    input?.setSelectionRange(active.selectionStart, active.selectionEnd);
+}
+
 export default function InstructorForm(props: Props) {
     const { starting } = props;
     const instructors = starting ? [] : props.instructors;
@@ -29,8 +47,7 @@ export default function InstructorForm(props: Props) {
         const value = handoff?.current;
         if (!starting && value && props.sessionId === value.sessionId && props.accountId === value.accountId) return value;
     });
-    const [stale] = useState(() => !!draft && (instructors.length !== draft.slotIds?.length ||
-        instructors.some((row, i) => row.id !== draft.slotIds?.[i] || row.account_id || row.display_name.trim())));
+    const [stale] = useState(() => !!draft && !matchesImportedSlots(draft, instructors));
     const [rows, setRows] = useState<Row[]>(() => {
         if (starting) return starting.rows;
         if (draft && !stale) return draft.rows.map(({ slot, display_name }) =>
@@ -44,16 +61,11 @@ export default function InstructorForm(props: Props) {
     }, [starting]);
     useLayoutEffect(() => {
         if (starting || !handoff?.current) return;
+        // Consume the handoff once, while the provisional form is still mounted.
         handoff.current = null;
         if (!draft || stale) return;
         props.onEdit(changed(rows, instructors));
-        const active = document.activeElement;
-        if (active instanceof HTMLInputElement && draft.form?.contains(active)) {
-            const index = Array.from(draft.form.querySelectorAll("input")).indexOf(active);
-            const input = form.current?.querySelectorAll("input")[index];
-            input?.focus();
-            input?.setSelectionRange(active.selectionStart, active.selectionEnd);
-        }
+        transferFocus(draft, form.current);
     }, [draft, handoff, instructors, props, rows, stale, starting]);
     function edit(next: Row[]) {
         setRows(next);

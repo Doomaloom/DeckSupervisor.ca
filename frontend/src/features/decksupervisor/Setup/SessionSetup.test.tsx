@@ -206,6 +206,22 @@ describe("session setup", () => {
         expect(api.patch).toHaveBeenCalledWith("selected", { step: "instructors" });
     });
 
+    it("keeps the saved instructor list if saving the next setup step fails", async () => {
+        const blank = { ...teachers[0], account_id: null, display_name: "" };
+        api.snapshot.mockResolvedValue({ detail: { ...session, instructors: [blank] }, progress, record: null });
+        api.replaceInstructors.mockResolvedValue({ instructors: [teachers[0]], revision: 12 });
+        api.patch.mockRejectedValueOnce({ status: 503 });
+        start("/setup");
+        fireEvent.change(await screen.findByRole("textbox"), { target: { value: " Avery " } });
+        fireEvent.click(screen.getByText("Save and continue"));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Instructors saved. Could not save your place.");
+        expect(screen.getByRole("textbox")).toHaveValue("Avery");
+        expect(api.replaceInstructors).toHaveBeenCalledOnce();
+        expect(api.patch).toHaveBeenCalledWith("selected", { step: "schematic" });
+        expect(screen.queryByText("Save Schedule")).toBeNull();
+    });
+
     it("opens a configured session directly even with an old saved step", async () => {
         api.snapshot.mockResolvedValue({ detail: session, progress: { ...progress, step: "instructors" }, record: saved(first) });
         start();
