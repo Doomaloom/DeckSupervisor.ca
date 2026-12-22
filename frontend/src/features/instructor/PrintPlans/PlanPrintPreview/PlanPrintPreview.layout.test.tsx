@@ -49,6 +49,7 @@ function device(pdfViewerEnabled: boolean | undefined, narrow: boolean) {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     return {
+        added: vi.spyOn(media, "addEventListener"),
         removed: vi.spyOn(media, "removeEventListener"),
         resize(matches: boolean) {
             act(() => {
@@ -76,15 +77,17 @@ it("uses the latest width on load and switches a single PDF between the frame an
     expect(screen.getByText("Loading preview...")).toBeVisible();
     expect(screen.queryByRole("link", { name: "Open PDF" })).toBeNull();
 
-    pending.release(jsonResponse(saved));
+    await act(async () => { pending.release(jsonResponse(saved)); });
     expect(await screen.findByRole("link", { name: "Open PDF" })).toHaveAttribute("href", "blob:preview");
     expect(window.matchMedia).toHaveBeenCalledWith("(max-width: 1023.98px)");
     expect(screen.queryByTitle(title)).toBeNull();
+    // The first paint can precede React's subscription to media changes.
+    await waitFor(() => expect(viewport.added).toHaveBeenCalledWith("change", expect.any(Function)));
     viewport.resize(false);
-    expect(screen.getByTitle(title)).toHaveAttribute("src", "blob:preview");
+    expect(await screen.findByTitle(title)).toHaveAttribute("src", "blob:preview");
     expect(screen.queryByRole("link", { name: "Open PDF" })).toBeNull();
     viewport.resize(true);
-    expect(screen.getByRole("link", { name: "Open PDF" })).toHaveAttribute("href", "blob:preview");
+    expect(await screen.findByRole("link", { name: "Open PDF" })).toHaveAttribute("href", "blob:preview");
     expect(backend.calls).toHaveLength(1);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
