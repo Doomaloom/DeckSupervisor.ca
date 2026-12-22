@@ -48,19 +48,20 @@ Print can show individual previews before the full page count is known.
 
 ## Where the code changed
 
-These are starting points in the optimized build at `e8c59f6`. The HTML
-report pairs each one with the earlier implementation at `464a829`.
+These links follow the current source tree. The [workflow code guide](workflow-code-guide.md)
+traces what happens between files. The HTML report preserves the original
+code and line numbers from the two benchmark builds, `464a829` and `e8c59f6`.
 
 | Workflow | Entry point | What to look for |
 | --- | --- | --- |
-| Existing CSV | [v2RosterSync.ts:195](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts#L195) | `resolveBatch` sends the class IDs and match keys together. |
-| New session | [sessionImport.ts:115](../frontend/src/shared/csv/sessionImport.ts#L115) | `saveCsvSchedule` writes instructor slots, classes and lessons together. |
-| Print | [Print.logic.ts:1233](../frontend/src/features/decksupervisor/Print/Print.logic.ts#L1233) | `buildPack` starts the Day 1 documents in parallel. |
-| Results | [currentResults.ts:16](../frontend/src/features/results/assessment/currentResults.ts#L16) | The first page can cover up to 32 classes. |
-| Attendance | [Results.component.tsx:529](../frontend/src/features/results/Results.component.tsx#L529) | The table skips a full refresh when the save queue handles the edit. |
-| Rosters | [useRosterData.ts:178](../frontend/src/features/decksupervisor/Rosters/hooks/useRosterData.ts#L178) | A verified session from the page avoids a repeat read. |
+| Existing CSV | [v2RosterSync.ts:112](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts#L112) | `resolveBatch` sends the class IDs and match keys together. |
+| New session | [sessionImport.ts:158](../frontend/src/shared/csv/sessionImport.ts#L158) | `saveCsvSchedule` writes instructor slots, classes and lessons together. |
+| Print | [Print.logic.ts:1181](../frontend/src/features/decksupervisor/Print/Print.logic.ts#L1181) | `buildDayOnePack` starts the Day 1 documents in parallel. |
+| Results | [currentResults.ts:84](../frontend/src/features/results/assessment/currentResults.ts#L84) | The first page can cover up to 32 classes. |
+| Attendance | [Results.component.tsx:837](../frontend/src/features/results/Results.component.tsx#L837) | `sendAttendance` uses the server receipt to update the day without reloading the class. |
+| Rosters | [useRosterData.ts:190](../frontend/src/features/decksupervisor/Rosters/hooks/useRosterData.ts#L190) | A verified session from the page avoids a repeat read. |
 | Reopen | [SessionSetup.tsx:59](../frontend/src/features/decksupervisor/Setup/SessionSetup.tsx#L59) | The setup page consumes the response from navigation. |
-| Home | [authClient.ts:174](../frontend/src/lib/auth/authClient.ts#L174) | The first request can include both the account and the session lists. |
+| Home | [authClient.ts:188](../frontend/src/lib/auth/authClient.ts#L188) | The first request can include both the account and the session lists. |
 
 ## Reading the numbers
 

@@ -1,5 +1,7 @@
 # Feature ownership
 
+[Follow the key workflows through the code](../../../docs/workflow-code-guide.md) for the CSV import, roster sync, Results, print and tablet entry points.
+
 Supervisor pages live in `decksupervisor/`; instructor pages live in `instructor/`. Components and domains used by both workspaces live in `../shared/`. Shared modules must not import workspace features.
 
 Each page uses PascalCase names:
