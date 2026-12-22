@@ -1,30 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatLevelName } from "../../../shared/levels/formatLevelName";
 import type { useRostersLogic } from "./Rosters.logic";
-import LevelSelect from "./LevelSelect/LevelSelect.component";
-import SwitchBackDialog from "./SwitchBackDialog/SwitchBackDialog.component";
-import { useRosterCardLogic } from "./RosterCard/RosterCard.logic";
+import MobileRosterCard, { type MobileRosterCardModel, mobileRosterButtonClass } from "./MobileRosterCard";
 import { initialFilters, instructor, searchClasses, start } from "./mobileSearch";
 
-type Model = Pick<
-    Extract<ReturnType<typeof useRostersLogic>, { view: "partTime" }>,
-    | "sortedRosterItems"
-    | "canViewContacts"
-    | "sessionLabel"
-    | "emptyMessage"
-    | "canEditRosters"
-    | "saveStates"
-    | "handleClassLevelChange"
-    | "handleStudentLevelChange"
-    | "handleSetAllToLevel"
-    | "updateCustomRosterLevel"
-    | "handlePrintRoster"
-    | "retrySave"
->;
-type Match = ReturnType<typeof searchClasses>[number];
-const button = "min-h-11 rounded border border-control px-3 font-medium text-secondary";
-const field =
-    "block w-full min-w-0 rounded border border-control bg-accent p-2 text-base text-text min-h-11";
+type Model = MobileRosterCardModel &
+    Pick<
+        Extract<ReturnType<typeof useRostersLogic>, { view: "partTime" }>,
+        "sortedRosterItems" | "sessionLabel" | "emptyMessage"
+    >;
+
+const field = "block w-full min-w-0 rounded border border-control bg-accent p-2 text-base text-text min-h-11";
 const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)));
 
 export function useMobileRosters() {
@@ -52,8 +38,7 @@ export default function MobileRosters({ model }: { model: Model }) {
     const scrollParent = () => panel.current?.closest("main") ?? document.documentElement;
     const resetPosition = () => {
         const parent = scrollParent();
-        const offset =
-            (panel.current?.getBoundingClientRect().top ?? 0) - parent.getBoundingClientRect().top;
+        const offset = (panel.current?.getBoundingClientRect().top ?? 0) - parent.getBoundingClientRect().top;
         nextTop.current = parent.scrollTop + Math.min(0, offset);
         setExpanded("");
     };
@@ -62,8 +47,7 @@ export default function MobileRosters({ model }: { model: Model }) {
             scrollParent().scrollTop = nextTop.current;
             nextTop.current = null;
             if (restoreFocus.current !== null) {
-                const buttons =
-                    panel.current?.querySelectorAll<HTMLButtonElement>("button[data-open-class]");
+                const buttons = panel.current?.querySelectorAll<HTMLButtonElement>("button[data-open-class]");
                 const back = panel.current?.querySelector<HTMLButtonElement>("button[data-back]");
                 const target =
                     back ??
@@ -81,11 +65,7 @@ export default function MobileRosters({ model }: { model: Model }) {
     );
     const swimmers = results.reduce((total, row) => total + row.matches.length, 0);
     const options = [
-        [
-            "instructor",
-            "Instructor",
-            unique(items.map(({ roster }) => instructor(roster.instructor))).sort(),
-        ],
+        ["instructor", "Instructor", unique(items.map(({ roster }) => instructor(roster.instructor))).sort()],
         ["time", "Start time", unique(items.map(({ roster }) => start(roster.time)))],
         [
             "level",
@@ -126,7 +106,7 @@ export default function MobileRosters({ model }: { model: Model }) {
                     />
                     <button
                         type="button"
-                        className={button + " shrink-0 bg-accent"}
+                        className={mobileRosterButtonClass + " shrink-0 bg-accent"}
                         aria-haspopup="dialog"
                         onClick={() => {
                             dialog.current?.querySelector("form")?.reset();
@@ -183,10 +163,14 @@ export default function MobileRosters({ model }: { model: Model }) {
                         >
                             Apply
                         </button>
-                        <button type="submit" className={button} value="reset">
+                        <button type="submit" className={mobileRosterButtonClass} value="reset">
                             Reset
                         </button>
-                        <button type="button" className={button} onClick={() => dialog.current?.close()}>
+                        <button
+                            type="button"
+                            className={mobileRosterButtonClass}
+                            onClick={() => dialog.current?.close()}
+                        >
                             Cancel
                         </button>
                     </div>
@@ -197,7 +181,7 @@ export default function MobileRosters({ model }: { model: Model }) {
                     <button
                         data-back
                         type="button"
-                        className={button}
+                        className={mobileRosterButtonClass}
                         onClick={() => {
                             restoreFocus.current = full;
                             nextTop.current = previous.current.top;
@@ -237,7 +221,7 @@ export default function MobileRosters({ model }: { model: Model }) {
                 </p>
             )}
             {results.map((match) => (
-                <ClassCard
+                <MobileRosterCard
                     key={match.roster.code}
                     match={match}
                     model={model}
@@ -256,185 +240,5 @@ export default function MobileRosters({ model }: { model: Model }) {
                 />
             ))}
         </section>
-    );
-}
-
-function ClassCard({
-    model,
-    match,
-    expanded,
-    toggle,
-    open,
-}: {
-    model: Model;
-    match: Match;
-    expanded: string;
-    toggle: (id: string) => void;
-    open?: () => void;
-}) {
-    const { roster, isCustom, matches } = match;
-    const view = useRosterCardLogic({
-        roster,
-        isCustom,
-        canEdit: model.canEditRosters,
-        saveState: model.saveStates[roster.code],
-        onClassLevelChange: model.handleClassLevelChange,
-        onStudentLevelChange: model.handleStudentLevelChange,
-        onSetAllToLevel: model.handleSetAllToLevel,
-        onCustomRosterLevelChange: model.updateCustomRosterLevel,
-        onPrint: model.handlePrintRoster,
-        onRetrySave: model.retrySave,
-    });
-    return (
-        <article className="mb-4 rounded-card border border-line bg-accent shadow-sm">
-            <header className="flex items-start justify-between gap-2 p-3">
-                <div>
-                    <h2 className="text-base font-semibold text-secondary">
-                        {roster.serviceName} · {roster.time}
-                    </h2>
-                    <p>
-                        {instructor(roster.instructor)}
-                        {roster.location && " · " + roster.location}
-                    </p>
-                    <p className="mt-1 text-xs">
-                        #{roster.code} · {matches.length} of {roster.students.length} swimmers
-                    </p>
-                    {(isCustom || view.isChangedFromRegistered) && <p>Class level · {roster.level}</p>}
-                </div>
-                <button type="button" className={button} onClick={() => view.onPrint(roster)}>
-                    Print
-                </button>
-            </header>
-            {view.canEdit && (
-                <details className="border-t border-line px-3 pb-1">
-                    <summary className="min-h-11 cursor-pointer py-3 font-medium text-secondary">
-                        {isCustom ? "Roster level" : "Class level"} · {roster.level}
-                    </summary>
-                    {isCustom && (
-                        <p>This changes the printed sheet only. Swimmers keep their own class levels.</p>
-                    )}
-                    {view.hasOwnLevels ? (
-                        <button
-                            type="button"
-                            className={button}
-                            onClick={() => view.onModeChange("class")}
-                        >
-                            Use one level for the whole class
-                        </button>
-                    ) : (
-                        <LevelSelect
-                            ariaLabel="Class level"
-                            value={roster.level}
-                            onChange={view.onClassLevelSelect}
-                        />
-                    )}
-                    {!isCustom && !view.hasOwnLevels && view.isChangedFromRegistered && (
-                        <button type="button" className={button} onClick={view.onResetClassLevel}>
-                            Reset to {view.registeredLevel}
-                        </button>
-                    )}
-                </details>
-            )}
-            {view.switchBackOpen && (
-                <SwitchBackDialog
-                    classLevel={roster.level}
-                    swimmers={view.ownLevelStudents}
-                    sharedLevel={view.sharedLevel}
-                    onCancel={view.onCancelSwitchBack}
-                    onSetAll={view.onSetAll}
-                    onMakeClassLevel={view.onMakeClassLevel}
-                />
-            )}
-            {view.saveStatus && (
-                <p role="status" className="px-3">
-                    {view.saveStatus === "saving" ? "Saving…" : "Saved"}
-                </p>
-            )}
-            {view.failures.map((f) => (
-                <div role="alert" className="p-3" key={f.target}>
-                    {f.message}
-                    <button type="button" className={button} onClick={() => view.onRetry(f.target)}>
-                        Retry
-                    </button>
-                </div>
-            ))}
-            {matches.map((s) => {
-                const id = JSON.stringify([roster.code, s.id]);
-                const name = s.name.replace(/"/g, "");
-                const own = formatLevelName(s.level) !== roster.level && !isCustom && !s.waitlist;
-                return (
-                    <div key={s.id} className="border-t border-line">
-                        <button
-                            type="button"
-                            className="flex min-h-12 w-full items-center justify-between gap-2 px-3 py-2 text-left font-medium"
-                            aria-expanded={id === expanded}
-                            onClick={() => toggle(id)}
-                        >
-                            <span>
-                                {name}
-                                {s.waitlist && " · Waitlist"}
-                                {own && (
-                                    <small className="block text-secondary">
-                                        {formatLevelName(s.level)} · Own level
-                                    </small>
-                                )}
-                                {isCustom && (
-                                    <small className="block">
-                                        {s.service_name} · {s.time}
-                                    </small>
-                                )}
-                            </span>
-                            <span aria-hidden="true">{expanded === id ? "−" : "+"}</span>
-                        </button>
-                        {id === expanded && (
-                            <div className="grid gap-2 bg-bg p-3">
-                                <p>
-                                    Registered · {s.registered_level || s.service_name} · #{s.code}
-                                </p>
-                                {s.age && <p>Age · {s.age}</p>}
-                                {model.canViewContacts && s.phone && <p>Contact · {s.phone}</p>}
-                                {view.canEdit && !isCustom && !s.waitlist ? (
-                                    <>
-                                        <label>
-                                            Working level
-                                            <LevelSelect
-                                                ariaLabel={name + " level"}
-                                                value={s.level}
-                                                onChange={(level) =>
-                                                    view.onStudentLevelChange(s.id, level)
-                                                }
-                                            />
-                                        </label>
-                                        {own && (
-                                            <button
-                                                type="button"
-                                                className={button}
-                                                onClick={() =>
-                                                    view.onStudentLevelChange(s.id, roster.level)
-                                                }
-                                            >
-                                                Reset to {roster.level}
-                                            </button>
-                                        )}
-                                    </>
-                                ) : (
-                                    <p>Working level · {s.level}</p>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                );
-            })}
-            {open && (
-                <button
-                    data-open-class={roster.code}
-                    type="button"
-                    className="min-h-12 w-full border-t border-line font-medium text-secondary"
-                    onClick={open}
-                >
-                    View full class
-                </button>
-            )}
-        </article>
     );
 }
