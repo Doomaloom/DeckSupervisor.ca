@@ -1,7 +1,7 @@
 import { clearParticipantStorage } from "../../lib/storage/participantStorage";
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ReactReduxContext } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import type { SetupSnapshot } from "../../lib/api/sessions/setup";
 import type { AccountCapabilities } from "../../lib/serverApi";
 import { usePageHandoff } from "../hooks/usePageHandoff";
@@ -28,8 +28,10 @@ import {
 } from "../../lib/api/results/reportCardSync";
 import {
     createSession,
+    sessionsApi,
     type CsvSchedule,
     type SwimmingCentre,
+    type SwimmingSessionDetail,
 } from "../../lib/serverApi";
 import {
     parseRosterCsvLocal,
@@ -127,6 +129,18 @@ const emptyState: ModalState = {
     rostersByCandidate: {},
 };
 
+// The session read can settle before the CSV match. Keep its outcome local
+// and let a missing or ambiguous match take precedence over a read error.
+async function readTargetSession(id: string, signal: AbortSignal) {
+    try {
+        const detail = await sessionsApi.current(id, signal);
+        if (detail?.session?.id !== id) throw new Error("The selected session changed. Reopen the CSV and try again.");
+        return { detail };
+    } catch (error) {
+        return { error };
+    }
+}
+
 // Error messages and payloads can carry roster rows or the file name, so only
 // the error class name is ever written to the console.
 function safeErrorName(error: unknown) {
@@ -180,7 +194,8 @@ export function CsvImportFlowProvider(
     { children }: { children: React.ReactNode },
 ) {
     const navigate = useNavigate();
-    const { accountType, isGuest, user, capabilities, workflowCapabilities } = useAuth();
+    const pageKey = useLocation().key;
+    const { accountType, isGuest, user, capabilities, workflowCapabilities, loading } = useAuth();
     const privateWorkspace = usePrivateWorkspace();
     const canCreate = !!user && capabilities?.accountId === user.id && canCreateCsvSession(capabilities);
     const { setSelectedDay } = useDay();
@@ -201,6 +216,7 @@ export function CsvImportFlowProvider(
     const targetRef = useRef<CsvImportTarget | null>(null);
     const opSeqRef = useRef(0);
     const analyzeAbortRef = useRef<AbortController | null>(null);
+    const pendingTarget = useRef<AbortController | null>(null);
     const mountedRef = useRef(true);
     const directoryRef = useRef<SwimmingCentre[]>([]);
     const matchedV2SessionsRef = useRef<CsvSchedule[]>([]);
@@ -260,12 +276,19 @@ export function CsvImportFlowProvider(
         };
     }, []);
 
-    const closeModal = () => {
+    const closeModal = useCallback(() => {
         opSeqRef.current += 1;
         analyzeAbortRef.current?.abort();
         analyzeAbortRef.current = null;
         setState(emptyState);
-    };
+    }, []);
+
+    // This provider survives navigation. A read started for a previously
+    // selected screen or unlocked workspace must never start a write there.
+    useLayoutEffect(() => {
+        if (pendingTarget.current && pendingTarget.current === analyzeAbortRef.current) closeModal();
+    }, [pageKey, identityMarker, privateWorkspace.workspace, privateWorkspace.accountId, privateWorkspace.isLocked,
+        loading, capabilities?.accountId, canCreate, workflowCapabilities?.instructor, closeModal]);
 
     const requestCsvFile = (target?: CsvImportTarget) => {
         imported.clear();
@@ -290,6 +313,14 @@ export function CsvImportFlowProvider(
             : undefined;
         const operation = startCsvOperation();
         const { controller, isCurrent } = operation;
+        // A verified Home card or roster prompt already names the session.
+        // The general chooser and locked workspaces still select and unlock first.
+        const activeAccount = !loading && !isGuest && user && capabilities?.accountId === user.id &&
+            privateWorkspace.accountId === user.id && !privateWorkspace.isLocked;
+        const canReadTarget = activeAccount && (target?.expectedRole === "Instructor"
+            ? workflowCapabilities?.instructor
+            : target?.expectedRole === "Supervisor" && canCreate);
+        if (canReadTarget) pendingTarget.current = controller;
 
         setState({
             heading,
@@ -305,6 +336,7 @@ export function CsvImportFlowProvider(
 
         try {
             let candidates: CsvSessionCandidate[] = [];
+            let targetRead: ReturnType<typeof readTargetSession> | undefined;
             let centres: SwimmingCentre[] | undefined;
             let classesBySession: Record<string, ExtractedClass[]> = {};
             let rostersByCandidate: Record<string, ClassRoster[]> = {};
@@ -320,6 +352,7 @@ export function CsvImportFlowProvider(
                 if (isGuest) {
                     candidates = parsed.candidates;
                 } else {
+                    if (canReadTarget && target) targetRead = readTargetSession(target.sessionId, controller.signal);
                     const schedules = await inspectSwimmingSessions(parsed.candidates, isCurrent, controller.signal);
                     if (!isCurrent()) {
                         return;
@@ -378,13 +411,16 @@ export function CsvImportFlowProvider(
                     }));
                     return;
                 }
+                const selected = targetRead && await targetRead;
+                if (!isCurrent()) return;
+                if (selected && "error" in selected) throw selected.error;
                 setState((current) => ({
                     ...current,
                     ...analyzed,
                     candidates: [],
                     loading: false,
                 }));
-                await importCandidate(own, analyzed, target, operation);
+                await importCandidate(own, analyzed, target, { ...operation, targetDetail: selected?.detail });
                 return;
             }
 
@@ -418,6 +454,10 @@ export function CsvImportFlowProvider(
                     : "Failed to inspect the CSV file.",
             }));
         } finally {
+            if (pendingTarget.current === controller) {
+                pendingTarget.current = null;
+                controller.abort(); // A failed or ambiguous match may have left the detail read in flight.
+            }
             if (analyzeAbortRef.current === controller) {
                 analyzeAbortRef.current = null;
             }
@@ -550,7 +590,7 @@ export function CsvImportFlowProvider(
         candidate: CsvSessionCandidate,
         state: AnalyzedCsv,
         target: CsvImportTarget | null,
-        inspection?: ReturnType<typeof startCsvOperation>,
+        inspection?: ReturnType<typeof startCsvOperation> & { targetDetail?: SwimmingSessionDetail },
     ) => {
         if (!state.file) {
             return;
@@ -596,6 +636,10 @@ export function CsvImportFlowProvider(
                 if (!session || (target && session.id !== target.sessionId)) {
                     throw new Error("The selected session changed. Reopen the CSV and try again.");
                 }
+                const selected = inspection?.targetDetail;
+                if (selected && session.access && session.access !== selected.access?.mode) {
+                    throw new Error("Your role changed. Reopen this session from Home before importing.");
+                }
                 // A retry can resolve to an existing session. Never apply provisional names to it.
                 if (draft && !created) {
                     if (draft.rows.some(row => row.display_name.trim())) {
@@ -604,7 +648,7 @@ export function CsvImportFlowProvider(
                     setState(current => ({ ...current, startingSetup: undefined }));
                 }
                 const prepared = await prepareSessionImport(session.id, analyzedRosters, isCurrent, {
-                    snapshot: session, verifiedDetail: createdDetail, signal: controller.signal,
+                    snapshot: session, verifiedDetail: selected ?? createdDetail, signal: controller.signal,
                     initialPlan: created ? initialPlan : undefined,
                     onSlots: ids => { if (created && draft) draft.slotIds = ids; },
                     centres: directoryRef.current,

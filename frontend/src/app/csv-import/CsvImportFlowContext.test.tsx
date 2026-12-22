@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
     trackUploadedRosters: vi.fn(),
 }));
 
-vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
+vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate, useLocation: () => ({ key: "home" }) }));
 vi.mock("../providers/AuthContext", () => ({
     useAuth: () => ({
         accountType: mocks.isGuest ? null : "part_time",

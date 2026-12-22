@@ -7,7 +7,7 @@ assert.equal(process.env.SCHEMA_QA_PREVIEW, "1", "Benchmark the production build
 const trials = Number(process.env.SCHEMA_QA_TRIALS || 5);
 assert.ok(Number.isInteger(trials) && trials >= 1 && trials <= 10);
 const scenario = process.env.SCHEMA_QA_SCENARIO || "existing";
-assert.ok(["existing", "create"].includes(scenario));
+assert.ok(["existing", "create", "targeted"].includes(scenario));
 const { supervisor } = await seedSwimmingStaff("timing");
 const session = await createSwimmingSession(supervisor, { end_time: "11:00" });
 const base = "/api/sessions/" + session.id;
@@ -116,7 +116,23 @@ async function run(trial) {
         const inspect = (file, action) => measure("inspect", () => page.locator('input[type=file]').first().setInputFiles({
             name: "timing.csv", mimeType: "text/csv", buffer: Buffer.from(file),
         }), "button", action);
-        if (scenario === "create") {
+        if (scenario === "targeted") {
+            // A fresh browser has no private roster for this Home card. Start
+            // the clock on file selection, after the missing-roster prompt.
+            await page.getByRole("button", { name: /Cedar Pool.*Open session/i }).click();
+            const picker = page.waitForEvent("filechooser");
+            await page.getByRole("button", { name: "Upload session CSV", exact: true }).click();
+            const file = await picker;
+            const offset = requests.length;
+            await measure("targeted", () => file.setFiles({
+                name: "timing.csv", mimeType: "text/csv", buffer: Buffer.from(csv),
+            }), "a", "Open print centre");
+            const sent = requests.slice(offset);
+            for (const path of ["POST /api/sessions/import-options", "GET /api/sessions/current/" + session.id, "POST " + base + "/enrolments"]) {
+                assert.equal(sent.filter(request => request === path).length, 1, path);
+            }
+            assert.ok(!sent.some(request => request === "POST /api/sessions" || request.endsWith("/csv-schedule")));
+        } else if (scenario === "create") {
             // Use a previously unseen facility and distinct course codes on each trial.
             const file = csv.replaceAll("Cedar Pool", "Willow " + trial + " Pool")
                 .replace(/^\d+,/gm, code => (parseInt(code, 10) + trial * 100) + ",");

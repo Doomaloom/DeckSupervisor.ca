@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => ({
     auth: { accountType: null as string | null, isGuest: true, user: null as null | { id: string } },
 }));
 
-vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
+vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate, useLocation: () => ({ key: "home" }) }));
 vi.mock("../providers/AuthContext", () => ({ useAuth: () => mocks.auth }));
 vi.mock("../providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.fn() }) }));
 vi.mock("../hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: "" }) }));

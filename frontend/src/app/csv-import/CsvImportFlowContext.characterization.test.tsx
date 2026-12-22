@@ -12,7 +12,8 @@ import { deriveStudentMatchKey } from "../../shared/csv/localRosterCsv";
 import { CsvImportFlowProvider, useCsvImportFlow } from "./CsvImportFlowContext";
 
 const mocks = vi.hoisted(() => ({
-    workspace: { isLocked: true, unlock: vi.fn(), putRoster: vi.fn() },
+    workspace: { isLocked: true, accountId: "user-a", workspace: {}, unlock: vi.fn(), putRoster: vi.fn() },
+    pageKey: "home",
     match: vi.fn(),
     current: vi.fn(),
     matchKeys: vi.fn(),
@@ -37,7 +38,7 @@ const mocks = vi.hoisted(() => ({
     term: null as { season: string; year: number; key: string } | null,
 }));
 
-vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
+vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate, useLocation: () => ({ key: mocks.pageKey }) }));
 vi.mock("../providers/AuthContext", () => ({ useAuth: () => ({ ...mocks.auth, workflowCapabilities: { supervisor: false, instructor: true } }) }));
 vi.mock("../providers/DayContext", () => ({ useDay: () => ({ setSelectedDay: vi.fn() }) }));
 vi.mock("../hooks/useCurrentTeam", () => ({ useCurrentTeam: () => ({ currentTeamId: mocks.teamId }) }));
@@ -74,11 +75,13 @@ vi.mock("./CsvSessionImportModal", () => ({
         loading: boolean;
         candidates: import("./CsvSessionImportModal").ImportChoice[];
         error: string;
+        onClose: () => void;
         onSelectCandidate: (candidate: CsvSessionCandidate) => void;
     }) => (
         props.open
             ? (
                 <div>
+                    <button onClick={props.onClose}>Close</button>
                     {props.loading ? <p>loading</p> : null}
                     {props.candidates.map((c) => (
                         <div key={c.sessionKey}>
@@ -160,6 +163,9 @@ beforeEach(() => {
     setStorageScope("user-a");
     mocks.auth = { capabilities: undefined, accountType: "part_time", isGuest: false, user: { id: "user-a" } };
     mocks.teamId = "";
+    mocks.workspace.isLocked = true;
+    mocks.workspace.accountId = "user-a";
+    mocks.pageKey = "home";
     mocks.term = null;
     mocks.trackUploadedRosters.mockResolvedValue(undefined);
     mocks.fetchSchematic.mockResolvedValue({ schematic: null });
@@ -346,6 +352,122 @@ describe("private CSV imports", () => {
         expect(mocks.workspace.putRoster).toHaveBeenCalledWith("102", expect.objectContaining({
             students: [expect.objectContaining({ name: "Second" })], printRevisions: { "class-102": "2" },
         }));
+    });
+
+    describe("uploads from a selected, unlocked session", () => {
+        beforeEach(() => {
+            mocks.workspace.isLocked = false;
+            expectedRole = "Supervisor";
+        });
+
+        function expectNoImport() {
+            for (const write of [mocks.create, mocks.saveCsvSchedule, mocks.register, mocks.matchKeys,
+                mocks.workspace.putRoster, mocks.onImported, mocks.navigate]) {
+                expect(write).not.toHaveBeenCalled();
+            }
+        }
+
+        it("starts both reads together, then checks the unique match before registering once", async () => {
+            let release!: () => void;
+            mocks.match.mockImplementationOnce(() => new Promise(resolve => {
+                release = () => resolve({ sessions, centres: [] });
+            }));
+            start();
+            await waitFor(() => expect(mocks.match).toHaveBeenCalledOnce());
+            expect(mocks.current).toHaveBeenCalledExactlyOnceWith("102", mocks.match.mock.calls[0][1]);
+            expectNoImport();
+            await act(async () => release());
+            await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+            expect(mocks.current).toHaveBeenCalledOnce();
+            expect(mocks.register).toHaveBeenCalledOnce();
+            expect(mocks.workspace.unlock).not.toHaveBeenCalled();
+        });
+
+        it("lets a linked instructor check in parallel and match only their own class", async () => {
+            expectedRole = "Instructor";
+            let release!: () => void;
+            const session = { ...sessions[1], access: "linked" };
+            mocks.match.mockImplementationOnce(() => new Promise(resolve => {
+                release = () => resolve({ sessions: [session], centres: [] });
+            }));
+            mocks.current.mockResolvedValueOnce({
+                session, access: { mode: "linked" }, instructors: [],
+                classes: [{ ...session.classes[0], assigned: true }],
+            });
+            mocks.matchKeys.mockResolvedValueOnce({ classes: [{ class_id: "class-102", revision: null, enrolment_ids: ["known"] }] });
+            start();
+            await waitFor(() => expect(mocks.match).toHaveBeenCalledOnce());
+            expect(mocks.current).toHaveBeenCalledExactlyOnceWith("102", mocks.match.mock.calls[0][1]);
+            expectNoImport();
+            await act(async () => release());
+            await waitFor(() => expect(mocks.onImported).toHaveBeenCalledOnce());
+            expect(mocks.matchKeys).toHaveBeenCalledExactlyOnceWith("102", [{ class_id: "class-102", match_keys: ["key"] }]);
+            expect(mocks.register).not.toHaveBeenCalled();
+            expect(mocks.saveCsvSchedule).not.toHaveBeenCalled();
+        });
+
+        it.each(["screen", "lock", "workspace", "account", "close"])("drops a late target response on %s change", async change => {
+            let release!: () => void;
+            mocks.current.mockImplementationOnce(() => new Promise(resolve => {
+                release = () => resolve({ session: sessions[1], access: { mode: "responsible" },
+                    classes: sessions[1].classes, instructors: [] });
+            }));
+            const view = start();
+            await waitFor(() => expect(mocks.current).toHaveBeenCalledOnce());
+            const signal = mocks.current.mock.calls[0][1];
+            expect(signal.aborted).toBe(false);
+            if (change === "screen") mocks.pageKey = "rosters";
+            if (change === "lock") mocks.workspace.isLocked = true;
+            if (change === "workspace") mocks.workspace.workspace = {};
+            if (change === "account") mocks.auth.user = { id: "user-b" };
+            if (change === "close") fireEvent.click(screen.getByText("Close"));
+            view.rerender(tree());
+            expect(signal.aborted).toBe(true);
+            await act(async () => release());
+            expect(screen.queryByText("loading")).toBeNull();
+            expect(getCurrentSessionId()).toBeFalsy();
+            expectNoImport();
+        });
+
+        it.each(["tie", "missing"])("prioritizes a %s match over a rejected session read", async reason => {
+            const rows = reason === "tie" ? [...sessions, { ...sessions[1], id: "other" }] : [sessions[0]];
+            mocks.match.mockResolvedValueOnce({ sessions: rows, centres: [] });
+            mocks.current.mockRejectedValueOnce(new Error("Permission denied"));
+            start();
+            expect(await screen.findByText(reason === "tie" ? /multiple sessions/i : /no roster for/i)).toBeInTheDocument();
+            expect(mocks.current.mock.calls[0][1].aborted).toBe(true);
+            expectNoImport();
+        });
+
+        it("rejects inconsistent access between the two reads", async () => {
+            mocks.match.mockResolvedValueOnce({ sessions: [{ ...sessions[1], access: "linked" }], centres: [] });
+            start();
+            expect(await screen.findByText(/role changed/i)).toBeInTheDocument();
+            expectNoImport();
+        });
+
+        it("keeps the roster untouched when a valid match cannot be verified", async () => {
+            mocks.current.mockRejectedValueOnce(new Error("Permission denied"));
+            start();
+            expect(await screen.findByText(/permission denied/i)).toBeInTheDocument();
+            expect(mocks.current).toHaveBeenCalledOnce();
+            expectNoImport();
+        });
+
+        it("checks CSV totals before applying a matching schedule", async () => {
+            start(csv.replace("1,Second", "2,Second"));
+            expect(await screen.findByText(/booked total/i)).toBeInTheDocument();
+            expectNoImport();
+        });
+
+        it("keeps the selected-session read behind unlock when the workspace is locked", async () => {
+            mocks.workspace.isLocked = true;
+            mocks.workspace.unlock.mockRejectedValueOnce(new Error("locked"));
+            start();
+            expect(await screen.findByText(/verify your account/i)).toBeInTheDocument();
+            expect(mocks.current).not.toHaveBeenCalled();
+            expectNoImport();
+        });
     });
 
     it.each(["Pool", "Alias"])("uses class keys for a linked instructor with facility %s", async facility => {
