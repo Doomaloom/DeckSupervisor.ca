@@ -4,7 +4,24 @@ import { lessonPlanGeneration, readLessonPlan } from "../../../lib/cache/lessonP
 
 const maxCourses = 16;
 const maxWeeks = 16;
-const maxSelections = 64;
+const maxFullSeason = 128;
+const maxPartialBlock = 64;
+
+function selectionBlock(classIds: string[], weeks: string[], courseIndex: number, weekIndex: number) {
+    // Six classes over thirteen weeks need 78 selections. Avoid another request
+    // late in the season when a modest increase covers the entire schedule.
+    if (classIds.length <= maxCourses && weeks.length <= maxWeeks && classIds.length * weeks.length <= maxFullSeason) {
+        return { ids: classIds, dates: weeks };
+    }
+
+    // For larger schedules, keep the smaller fixed blocks. Align them to the
+    // same boundaries whichever class or week the instructor opens first.
+    const firstClass = Math.floor(courseIndex / maxCourses) * maxCourses;
+    const ids = classIds.slice(firstClass, firstClass + maxCourses);
+    const weekCount = Math.min(maxWeeks, Math.floor(maxPartialBlock / ids.length));
+    const firstWeek = Math.floor(weekIndex / weekCount) * weekCount;
+    return { ids, dates: weeks.slice(firstWeek, firstWeek + weekCount) };
+}
 
 // Keep a bounded block of the schedule ready for class/week switches. The
 // opaque reader token carries no names and changes on any assignment refresh.
@@ -23,33 +40,37 @@ export function createEditorReader(session: InstructorSession, classIds: string[
             }
         };
         check();
-        const start = Math.floor(courseIndex / maxCourses) * maxCourses;
-        const ids = classIds.slice(start, start + maxCourses);
-        const size = Math.min(maxWeeks, Math.floor(maxSelections / ids.length));
-        const first = Math.floor(weekIndex / size) * size;
-        const weeks = session.weeks.slice(first, first + size);
+        const { ids, dates } = selectionBlock(classIds, session.weeks, courseIndex, weekIndex);
+        async function fetchBlock() {
+            try {
+                const selection = ids.map(class_id => ({ class_id, weeks: dates }));
+                const { plans } = await fetchFreshLessonPlans(sessionId, selection);
+                return new Map(plans.map(plan => [`${plan.class_id}:${plan.week}`, plan]));
+            } catch (cause) {
+                // A denial also invalidates previously opened blocks.
+                const status = (cause as { status?: number } | null)?.status;
+                if (current === reader && (status === 401 || status === 403)) reader = Symbol();
+                throw cause;
+            }
+        }
+
         let pending: Promise<Map<string, LessonPlan>> | undefined;
-        const load = async (id: string, date: string) => {
+        const loadSlot = async (id: string, date: string) => {
             check();
-            pending ??= fetchFreshLessonPlans(sessionId, ids.map(class_id => ({ class_id, weeks })))
-                .then(({ plans }) => new Map(plans.map(p => [`${p.class_id}:${p.week}`, p])))
-                .catch(cause => {
-                    // A denial also invalidates previously opened blocks.
-                    if (current === reader && (cause?.status === 401 || cause?.status === 403)) reader = Symbol();
-                    throw cause;
-                });
+            pending ??= fetchBlock();
             const plans = await pending;
             check();
             const plan = plans.get(`${id}:${date}`) ?? null;
             return { plan, revision: plan?.revision ?? 0 };
         };
-        return readLessonPlan(sessionId, classId, week, () => load(classId, week), current, () => {
-            for (const id of ids) for (const date of weeks) {
+        function registerNeighbours() {
+            for (const id of ids) for (const date of dates) {
                 if (id === classId && date === week) continue;
                 // The selected entry surfaces a shared failure. Failed neighbours
                 // are evicted, and a concurrent save retains its own cache entry.
-                void readLessonPlan(sessionId, id, date, () => load(id, date), current).catch(() => {});
+                void readLessonPlan(sessionId, id, date, () => loadSlot(id, date), current).catch(() => {});
             }
-        });
+        }
+        return readLessonPlan(sessionId, classId, week, () => loadSlot(classId, week), current, registerNeighbours);
     };
 }

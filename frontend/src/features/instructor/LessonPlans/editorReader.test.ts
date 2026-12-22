@@ -37,6 +37,33 @@ it("loads the nine selections in one request and shares the in-flight request ac
     });
 });
 
+it.each([[6, 13], [8, 16]])("reads a full season of %i classes and %i weeks once", async (count, length) => {
+    const courses = Array.from({ length: count }, (_, i) => String(i));
+    const weeks = Array.from({ length }, (_, i) => new Date(Date.UTC(2040, 0, 7 + i * 7)).toISOString().slice(0, 10));
+    const last = { ...plan, class_id: courses[count - 1], week: weeks[length - 1] };
+    backend.route(endpoint, () => jsonResponse({ plans: [last], rosters: [] }));
+    const read = createEditorReader({ ...session, weeks }, courses);
+    expect(await read("s", courses[0], weeks[0])).toEqual({ plan: null, revision: 0 });
+    expect(await read("s", last.class_id, last.week)).toEqual({ plan: last, revision: last.revision });
+    expect(backend.calls).toHaveLength(1);
+    expect(backend.calls[0].body).toEqual({
+        classes: courses.map(class_id => ({ class_id, weeks })), include_rosters: false,
+    });
+});
+
+it("keeps smaller blocks when a full season would exceed 128 selections", async () => {
+    const courses = Array.from({ length: 9 }, (_, i) => String(i));
+    const weeks = Array.from({ length: 15 }, (_, i) => `w${i}`);
+    backend.route(endpoint, () => jsonResponse({ plans: [], rosters: [] }));
+    const read = createEditorReader({ ...session, weeks }, courses);
+    await read("s", courses[5], weeks[10]);
+    await read("s", courses[8], weeks[7]);
+    expect(backend.calls).toHaveLength(1);
+    expect(backend.calls[0].body).toEqual({
+        classes: courses.map(class_id => ({ class_id, weeks: weeks.slice(7, 14) })), include_rosters: false,
+    });
+});
+
 it("limits larger schedules to a block containing the selected course and week", async () => {
     const courses = Array.from({ length: 40 }, (_, i) => String(i));
     const weeks = Array.from({ length: 100 }, (_, i) => `w${i}`);
