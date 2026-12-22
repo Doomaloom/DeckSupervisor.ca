@@ -1,8 +1,13 @@
 # Browser workflow timings
 
-[Open the interactive report](workflow-performance.html) to replay the waits,
-follow the highlighted controls in the supervisor screens and download a
-synthetic 20-class CSV for a test workspace. The file works offline.
+[Open the interactive code review](workflow-performance.html) to compare 32
+changes across eight workflows. Press `/` to find a file, function or commit.
+Select a file path to copy its starting line for your editor, or copy the Git
+command to compare the full files. Each workflow includes a regression test.
+
+The excerpts and tests come from the revisions shown in the report. Timings
+and request counts cover the whole action. The offline file also includes
+timing replays, an app walkthrough and a synthetic 20-class CSV.
 
 These measurements compare `464a829` with the application at `e8c59f6` on the
 `optimize` branch. Each entry is the median of five local Chromium trials with
@@ -40,6 +45,22 @@ levels and groups. Waiting for those checks moved first visible names from
 40 to 114 ms locally and 42 to 235 ms with added delay. The table measures
 the point when initial API calls have finished plus two idle animation frames.
 Print can show individual previews before the full page count is known.
+
+## Where the code changed
+
+These are starting points in the optimized build at `e8c59f6`. The HTML
+report pairs each one with the earlier implementation at `464a829`.
+
+| Workflow | Entry point | What to look for |
+| --- | --- | --- |
+| Existing CSV | [v2RosterSync.ts:195](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts#L195) | `resolveBatch` sends the class IDs and match keys together. |
+| New session | [sessionImport.ts:115](../frontend/src/shared/csv/sessionImport.ts#L115) | `saveCsvSchedule` writes instructor slots, classes and lessons together. |
+| Print | [Print.logic.ts:1233](../frontend/src/features/decksupervisor/Print/Print.logic.ts#L1233) | `buildPack` starts the Day 1 documents in parallel. |
+| Results | [currentResults.ts:16](../frontend/src/features/results/assessment/currentResults.ts#L16) | The first page can cover up to 32 classes. |
+| Attendance | [Results.component.tsx:529](../frontend/src/features/results/Results.component.tsx#L529) | The table skips a full refresh when the save queue handles the edit. |
+| Rosters | [useRosterData.ts:178](../frontend/src/features/decksupervisor/Rosters/hooks/useRosterData.ts#L178) | A verified session from the page avoids a repeat read. |
+| Reopen | [SessionSetup.tsx:59](../frontend/src/features/decksupervisor/Setup/SessionSetup.tsx#L59) | The setup page consumes the response from navigation. |
+| Home | [authClient.ts:174](../frontend/src/lib/auth/authClient.ts#L174) | The first request can include both the account and the session lists. |
 
 ## Reading the numbers
 
