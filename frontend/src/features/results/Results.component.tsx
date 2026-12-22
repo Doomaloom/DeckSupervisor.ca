@@ -87,8 +87,10 @@ import { describeOutcome, hasCurriculumSkills, outcomeOf } from './assessment/ou
 import {
     applyAttendanceReceipt,
     attendanceRecordId,
+    attendanceRevisions,
     attendanceStatus,
     AttendanceQueue,
+    preserveAttendanceReceipts,
 } from './assessment/attendance';
 import {
     ResultsReadGuard,
@@ -199,6 +201,8 @@ function ResultsContent({
         guardRef.current = new ResultsReadGuard({ supervisor, sessionId: session.id }, ownClassIds);
     const guard = guardRef.current;
     guard.configure({ supervisor, sessionId: session.id }, ownClassIds);
+    const classReadSequence = useRef(0);
+    const appliedClassReads = useRef(new WeakMap<api.ResultCourse, number>());
 
     const privateEpoch = useRef(0);
     const uncertainWrite = useRef(new UncertainResultWrite());
@@ -807,11 +811,14 @@ function ResultsContent({
     }
 
     async function refreshClass(classId: string, afterFix = false) {
-        if (newMode && (!mounted.current || !classAvailable(classId))) return;
+        const course = registryRef.current?.courses.find(course => course.classId === classId);
+        if (!mounted.current || !course || !guard.admits(classId)) return;
         const ticket = guard.beginClass(classId, registryRef.current?.datasetId);
-        let part: api.Results;
+        const sequence = ++classReadSequence.current;
+        const atStart = attendanceRevisions(dataRef.current, classId);
+        let snapshot: api.Results;
         try {
-            part = await api.fetchResults(session.id, classId);
+            snapshot = await api.fetchResults(session.id, classId);
         } catch (error) {
             if (mounted.current && denied(error) && admitsClassRead(ticket)) clearPrivateView();
             throw error;
@@ -819,9 +826,12 @@ function ResultsContent({
         const current = dataRef.current;
         if (!mounted.current || !current || !admitsClassRead(ticket)) return;
 
-        // Replace only this class. The access check above cannot tell if a
-        // newer tap for the same class was saved while this read was in flight.
-        // Results.sync.characterization.test.tsx covers that ordering.
+        // A roster reload can hide a swimmer without changing the class or dataset ID.
+        if (!registryRef.current?.courses.includes(course)) return;
+        // A newer Progress read may already have replaced a receipt with its full history.
+        if ((appliedClassReads.current.get(course) ?? 0) > sequence) return;
+        const part = preserveAttendanceReceipts(snapshot, current, atStart, course);
+        appliedClassReads.current.set(course, sequence);
         publishResults({
             ...current,
             records: [...current.records.filter(record => record.classId !== classId), ...part.records],
@@ -880,7 +890,12 @@ function ResultsContent({
         }
 
         const current = dataRef.current;
-        if (current && mounted.current && admitsClassRead(ticket)) {
+        if (
+            current &&
+            mounted.current &&
+            admitsClassRead(ticket) &&
+            hasEnrollment(registryRef.current, operation)
+        ) {
             const next = applyAttendanceReceipt(current, operation, receipt, existing);
             if (next !== current) publishResults(next);
         }
@@ -1355,11 +1370,12 @@ function ResultsContent({
     ) {
         const epoch = privateEpoch.current;
         // The row handles its own messages while the popup is on this swimmer.
-        // If it moved on, report only in the original and still authorized view.
+        // If it moved on, the old roster's name is safe only while that class is still visible.
         const reportOnPage = () =>
             mounted.current &&
             epoch === privateEpoch.current &&
             guard.admits(course.classId) &&
+            registryRef.current?.courses.includes(course) &&
             markingRef.current?.enrollmentId !== enrollmentId;
         try {
             const result = await attendanceQueue.current.enqueue(

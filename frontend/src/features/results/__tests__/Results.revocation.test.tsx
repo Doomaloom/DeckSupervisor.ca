@@ -210,6 +210,60 @@ it.each(['pending_review','conflict'])('reconciles only the affected class on in
     expect(mocks.roster).toHaveBeenCalledOnce();
 });
 
+it.each(['assigned', 'revoked', 'waitlisted'])('settles a protected attendance read after a later save when %s', async state => {
+    const user = userEvent.setup();
+    mocks.roster.mockResolvedValue({ students: [student] });
+    mocks.put.mockImplementation(async ({ editId }) => ({ ...handle, id: editId }));
+    const original = fetch;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/results') && init?.method === 'POST') {
+            const { operationId, lessonDate } = JSON.parse(String(init.body)).operations[0];
+            const status = lessonDate === '2026-09-04' ? 'pending_review' : 'accepted';
+            return Response.json({ receipts: [{ operationId, status, revision: 1 }] });
+        }
+        if (url.endsWith('/results?classId=class-one')) {
+            await gate;
+            const conflict = { id: 'review', operation, current: null, resolved: false };
+            return Response.json({ schemaVersion: 1, records: [], conflicts: [conflict], history: [] });
+        }
+        return original(input, init);
+    });
+    vi.stubGlobal('fetch', request);
+    const page = render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    await user.click(await screen.findByRole('button', { name: 'Mark Ada' }));
+    const present = (n: number) => screen.getByRole('button', { name: new RegExp('Day ' + n + ', .*: present') });
+    request.mockClear();
+    await user.click(present(1));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    await user.click(present(2));
+    expect(await screen.findByText('Saved')).toBeVisible();
+    if (state === 'revoked') page.rerender(<ResultsView session={session} newMode ownClassIds={[]} />);
+    if (state === 'waitlisted') {
+        await user.click(screen.getByRole('button', { name: 'Close marking' }));
+        mocks.roster.mockResolvedValue({ students: [{ ...student, waitlist: true }] });
+        await user.click(screen.getByRole('button', { name: 'Refresh submissions' }));
+        await waitFor(() => expect(screen.queryByText(/Ada/)).not.toBeInTheDocument());
+    }
+    await act(async () => { release(); });
+
+    expect(request.mock.calls.map(([url]) => String(url).split('/').pop())).toEqual([
+        'results', 'results?classId=class-one', 'results',
+        ...(state === 'waitlisted' ? ['result-identities', 'read'] : []),
+    ]);
+    expect(mocks.discard).toHaveBeenCalledTimes(2);
+    if (state !== 'assigned') {
+        expect(screen.queryByText(/Some submissions need supervisor review/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Ada/)).not.toBeInTheDocument();
+    } else {
+        expect(screen.getByText(/Some submissions need supervisor review/)).toBeVisible();
+        expect(present(2)).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByText(/Present 1 · Absent 0 · Unmarked 1/)).toBeVisible();
+    }
+});
+
 it.each([false,true])('serializes protected taps across dates with revocation=%s',async revoked=>{
     const user=userEvent.setup();
     mocks.roster.mockResolvedValue({students:[student]});

@@ -1,4 +1,10 @@
-import type { ResultOperation, ResultReceipt, ResultRecord, Results } from '../../../lib/api/results/results';
+import type {
+    ResultCourse,
+    ResultOperation,
+    ResultReceipt,
+    ResultRecord,
+    Results,
+} from '../../../lib/api/results/results';
 import type { AttendanceStatus, AttendanceTapResult } from '../components/AttendanceDays';
 
 export function attendanceRecordId(enrollmentId: string, date: string) {
@@ -37,6 +43,57 @@ export function applyAttendanceReceipt(
         conflicts: results.conflicts.map(conflict =>
             conflict.operation.recordId === recordId ? { ...conflict, current: saved } : conflict,
         ),
+    };
+}
+
+export function attendanceRevisions(results: Results | null, classId: string) {
+    const revisions = new Map<string, number>();
+    for (const record of results?.records ?? []) {
+        if (record.classId === classId && record.kind === 'attendance') {
+            revisions.set(record.recordId, record.revision);
+        }
+    }
+    return revisions;
+}
+
+/** A review on one day can finish reading the class after another day was saved. */
+export function preserveAttendanceReceipts(
+    snapshot: Results,
+    current: Results,
+    atStart: ReadonlyMap<string, number>,
+    course: ResultCourse,
+): Results {
+    // applyAttendanceReceipt leaves updatedAt blank until a server read supplies it.
+    // Only taps accepted during this read may survive an omission from the snapshot.
+    const saved = new Map<string, ResultRecord>();
+    for (const record of current.records) {
+        if (
+            record.classId === course.classId &&
+            record.kind === 'attendance' &&
+            record.updatedAt === '' &&
+            !record.deleted &&
+            record.revision > (atStart.get(record.recordId) ?? 0) &&
+            course.swimmers.some(s => s.enrollmentId === record.enrollmentId && s.active !== false)
+        ) {
+            saved.set(record.recordId, record);
+        }
+    }
+    if (!saved.size) return snapshot;
+
+    // The server supplies the timestamp for an equal revision and may already have a later deletion.
+    for (const record of snapshot.records) {
+        const receipt = saved.get(record.recordId);
+        if (receipt && record.revision >= receipt.revision) saved.delete(record.recordId);
+    }
+    if (!saved.size) return snapshot;
+
+    return {
+        ...snapshot,
+        records: [...snapshot.records.filter(record => !saved.has(record.recordId)), ...saved.values()],
+        conflicts: snapshot.conflicts.map(conflict => {
+            const accepted = saved.get(conflict.operation.recordId);
+            return accepted ? { ...conflict, current: accepted } : conflict;
+        }),
     };
 }
 

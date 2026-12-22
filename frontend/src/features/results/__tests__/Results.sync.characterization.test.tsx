@@ -536,30 +536,61 @@ describe("attendance taps in the marking popup", () => {
         expect(ops[0].recordId).toBe(`attendance:enrollment-h:${DATE2}`);
     });
 
-    // characterization: current behaviour, see report
-    it("a class re-read that was requested before a later tap was stored overwrites that tap's record on the page (stale slice replaces the class)", async () => {
+    it.each([0, 4])("a slow day 1 review keeps the day 2 mark saved over revision %i and its next correction", async revision => {
         const user = userEvent.setup();
+        const recordId = `attendance:enrollment-h:${DATE2}`;
+        if (revision) {
+            server.results = results([record({
+                recordId, kind: "attendance", lessonDate: DATE2, payload: { status: "absent" }, revision,
+            })]);
+        }
         show(false);
         const dialog = await openMark(user);
-        // Day 1 tap: the server says pending_review, so the page re-reads the class; that re-read is held back.
-        server.submit = receipts([{ status: "pending_review", revision: 0 }]);
+
+        // The server takes the class snapshot before day 2 is saved, but delivers it afterwards.
         const reread = gate();
-        await user.click(dayBtn(dialog, 1, "Fri Sep 4", "present"));
-        await waitFor(() => expect(within(dialog).getByText(/Needs supervisor review/)).toBeVisible());
-        // Hold the NEXT class read (snapshot is taken when it arrives, before the day-2 tap is stored).
         gates.push({ match: (c) => c.method === "GET" && /classId=class-one/.test(c.url), open: reread.promise });
         server.submit = receipts([{ status: "pending_review", revision: 0 }]);
         await user.click(dayBtn(dialog, 1, "Fri Sep 4", "absent"));
-        await waitFor(() => expect(classGets().length).toBeGreaterThanOrEqual(3));
-        // Meanwhile a tap on another day is accepted and applied locally.
+        await waitFor(() => expect(classGets()).toHaveLength(2));
+
         server.submit = store;
         await user.click(dayBtn(dialog, 2, "Fri Sep 11", "present"));
-        await waitFor(() => expect(dayBtn(dialog, 2, "Fri Sep 11", "present")).toHaveAttribute("aria-pressed", "true"));
-        await waitFor(() => expect(within(dialog).getAllByText(/Saved|Needs supervisor review/).length).toBeGreaterThan(0));
+        expect(await within(dialog).findByText("Saved")).toBeVisible();
         await act(async () => { reread.open(); });
-        // The stale slice (which lacks the day-2 record) replaced the class data: the status is no longer shown.
-        await waitFor(() => expect(within(dialog).getByText(/Present 0 · Absent 0 · Unmarked 2/)).toBeVisible());
-        expect(server.results.records.some((r) => r.recordId === `attendance:enrollment-h:${DATE2}`)).toBe(true);
+        expect(await within(dialog).findByText(/Needs supervisor review/)).toBeVisible();
+        expect(dayBtn(dialog, 2, "Fri Sep 11", "present")).toHaveAttribute("aria-pressed", "true");
+        expect(within(dialog).getByText(/Present 1 · Absent 0 · Unmarked 1/)).toBeVisible();
+
+        await user.click(dayBtn(dialog, 2, "Fri Sep 11", "absent"));
+        expect(await within(dialog).findByText("Saved")).toBeVisible();
+        const writes = sent("POST", "/results");
+        expect(writes).toHaveLength(3);
+        expect(writes[2].body.operations[0]).toMatchObject({ recordId, baseRevision: revision + 1 });
+        expect(classGets()).toHaveLength(2);
+    });
+
+    it("keeps the newer attendance history if Progress finishes before the earlier review read", async () => {
+        const user = userEvent.setup();
+        show(false);
+        const dialog = await openMark(user);
+        const review = gate();
+        gates.push({ match: c => c.method === "GET" && classGets().length === 2, open: review.promise });
+        server.submit = receipts([{ status: "pending_review" }]);
+        await user.click(dayBtn(dialog, 1, "Fri Sep 4", "absent"));
+        await waitFor(() => expect(classGets()).toHaveLength(2));
+        server.submit = store;
+        await user.click(dayBtn(dialog, 2, "Fri Sep 11", "present"));
+        await within(dialog).findByText("Saved");
+        await user.click(within(dialog).getByRole("button", { name: "Close marking" }));
+
+        const saved = server.results.records[0];
+        server.results.history = [{ recordId: saved.recordId, revision: saved.revision, record: saved }];
+        await user.click(screen.getByRole("button", { name: "Open skill progress for Harrold" }));
+        expect(await screen.findByText("Revision 1 · 2026-09-11")).toBeInTheDocument();
+        await act(async () => { review.open(); });
+        expect(screen.getByText("Revision 1 · 2026-09-11")).toBeInTheDocument();
+        expect(classGets()).toHaveLength(3);
     });
 
     it("a refused tap on a page where the popup has moved on says so in the page error", async () => {
