@@ -1,9 +1,10 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePrintLogic } from './Print.logic';
 import Print from './Print.component';
 import { Paper, usePreview } from './Preview';
+import type { PdfRequest, PdfResponse } from './services/printPdf.worker';
 const [c1, c2, i1, i2] = vi.hoisted(() => [1, 2, 3, 4].map(n => '00000000-0000-4000-8000-00000000000' + n));
 const m = vi.hoisted(() => ({ manager: false, open: vi.fn(() => ({close:vi.fn()})), dialog: vi.fn().mockReturnValue(true), edits: vi.fn().mockResolvedValue({classes:[],enrolments:[]}), saved: vi.fn().mockResolvedValue({session_id:'session',revision:2,data:{version:1, spaces:[], assignments:[
     {order:2,lane:2,classIds:[c1],instructorId:i1},
@@ -397,4 +398,92 @@ it('accepts an explicitly empty second class and ignores inactive classes', asyn
         await act(async () => { await result.current.handlePrintDay1(false); });
         expect(m.attendance).toHaveBeenCalledTimes(1);
     } finally { m.manager = false; m.detail = session; }
+});
+
+describe('private PDF rendering', () => {
+    class Renderer {
+        requests: PdfRequest[] = [];
+        terminate = vi.fn();
+        onmessage?: (event: { data: PdfResponse }) => void;
+        onerror?: (event: { currentTarget: Renderer; preventDefault: () => void }) => void;
+
+        constructor() { workers.push(this); }
+        postMessage(request: PdfRequest) { this.requests.push(request); }
+        fail() { this.onerror?.({ currentTarget: this, preventDefault: () => {} }); }
+    }
+    const workers: Renderer[] = [];
+
+    beforeEach(() => {
+        m.manager = true;
+        m.pdf.mockClear();
+        m.master.mockClear();
+        workers.length = 0;
+        vi.stubGlobal('Worker', Renderer);
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        workspace.isLocked = false;
+        m.manager = false;
+    });
+
+    it('uses one renderer and preserves pack order when the two documents finish out of order', async () => {
+        const { result, unmount } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.rosterIssue).toBeNull());
+        const pack = result.current.loadPreview();
+        expect(workers).toHaveLength(1);
+        const [worker] = workers;
+        await waitFor(() => expect(worker.requests).toHaveLength(2));
+        const pdfs = { schematic: new Blob(['layout']), masterlist: new Blob(['roster']) };
+        for (const { id, kind } of [...worker.requests].reverse()) {
+            worker.onmessage?.({ data: { id, blob: pdfs[kind] } });
+        }
+        const [schematic, masterlist] = await pack;
+        expect(schematic).toBe(pdfs.schematic);
+        expect(masterlist).toBe(pdfs.masterlist);
+        expect(m.master).not.toHaveBeenCalled();
+        expect(m.pdf).not.toHaveBeenCalled();
+        unmount();
+        expect(worker.terminate).toHaveBeenCalledOnce();
+    });
+
+    it('terminates in-flight work on lock and ignores late messages and errors after unlock', async () => {
+        const { result, rerender } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.rosterIssue).toBeNull());
+        const cancelled = expect(result.current.loadPreview()).rejects.toMatchObject({ name: 'AbortError' });
+        const [first] = workers;
+        await waitFor(() => expect(first.requests).toHaveLength(2));
+        workspace.isLocked = true;
+        rerender();
+        await cancelled;
+        expect(first.terminate).toHaveBeenCalledOnce();
+        expect(workers).toHaveLength(1);
+        workspace.isLocked = false;
+        rerender();
+        await waitFor(() => expect(result.current.rosterIssue).toBeNull());
+        expect(workers).toHaveLength(2);
+        first.fail();
+        first.onmessage?.({ data: { id: first.requests[0].id, blob: new Blob(['stale']) } });
+        expect(m.master).not.toHaveBeenCalled();
+        expect(m.pdf).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the same document generators if the worker cannot load', async () => {
+        const { result } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.rosterIssue).toBeNull());
+        const pack = result.current.loadPreview();
+        const [worker] = workers;
+        await waitFor(() => expect(worker.requests).toHaveLength(2));
+        worker.fail();
+        await expect(pack).resolves.toHaveLength(3);
+        expect(m.master).toHaveBeenCalledOnce();
+        expect(m.pdf).toHaveBeenCalledOnce();
+        expect(worker.terminate).toHaveBeenCalledOnce();
+    });
+
+    it('never starts a renderer for class sheets alone', async () => {
+        m.manager = false;
+        const { result } = renderHook(() => usePrintLogic());
+        await waitFor(() => expect(result.current.instructorNames).toEqual(['Pat']));
+        expect(workers).toHaveLength(0);
+    });
 });

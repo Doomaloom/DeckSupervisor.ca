@@ -45,6 +45,7 @@ import { useSchematicSchedule } from "../Schematic/hooks/useSchematicSchedule";
 import { getCapacity } from "../Schematic/utils/capacity";
 
 import { fetchBlankPdf, fetchMasterlistPdf, fetchMasterlistPreviewPdf, fetchSchematicPdf, } from "./services/printApi";
+import { createPrintPdfRenderer } from "./services/printPdfRenderer";
 
 import { buildDateRangeLabel, buildMasterlistRequestBody, buildSessionTitle, buildWeeksLabel, } from "./utils/printPayloads";
 
@@ -69,11 +70,11 @@ type MasterlistPdfOptions = {
     generateBody?: typeof fetchMasterlistPdf;
 };
 
-function createMasterlistRenderer(canReuse: boolean) {
+function createMasterlistRenderer(renderer: ReturnType<typeof createPrintPdfRenderer> | null) {
     let cached: { settingsKey: string; pdf: Promise<Blob> } | undefined;
 
     return (body: MasterlistBody, generate = fetchMasterlistPdf) => {
-        if (!canReuse) return generate(body);
+        if (!renderer) return generate(body);
 
         // The renderer belongs to one immutable roster. Only the settings
         // need to be compared, so names and contacts stay out of the key.
@@ -81,7 +82,7 @@ function createMasterlistRenderer(canReuse: boolean) {
         const settingsKey = JSON.stringify(settings);
         if (cached?.settingsKey === settingsKey) return cached.pdf;
 
-        const pdf = generate(body);
+        const pdf = renderer.render({ kind: "masterlist", body }, () => generate(body));
         cached = { settingsKey, pdf };
         void pdf.catch(() => {
             // A failed render can finish after a newer request has replaced it.
@@ -97,7 +98,7 @@ export function usePrintLogic() {
     const { currentTerm } = useCurrentTerm();
     const workspace = usePrivateWorkspace();
     const useNewSchema = loading || capabilities !== undefined;
-    const { session, access, detail } = useCurrentSession({
+    const { session, sessionId: selectedSessionId, access, detail } = useCurrentSession({
         include: "print", enabled: !useNewSchema || !workspace.isLocked,
     });
     const currentSession = useNewSchema && !detail ? null : session;
@@ -105,6 +106,13 @@ export function usePrintLogic() {
     const authorizedSheets = !loading && canPrintMasterlist({ capabilities, workflowCapabilities, sessionAccessMode: access?.mode ?? null, sheetKind: "class_sheets", includeContactColumns: false });
     const scope = JSON.stringify([currentSession?.id, workspace.accountId, profile?.id, workspace.isLocked,
         workspace.state, access?.mode, authorizedMasterlist, authorizedSheets, useNewSchema, isGuest]);
+    const enableRenderer = useNewSchema && !isGuest && authorizedMasterlist && !workspace.isLocked;
+    const renderer = useMemo(() => enableRenderer ? createPrintPdfRenderer() : null,
+        [enableRenderer, selectedSessionId, workspace.workspace, workspace.accountId, workspace.state, profile?.id]);
+    useLayoutEffect(() => {
+        renderer?.start();
+        return () => renderer?.stop();
+    }, [renderer]);
     const [privateRoster, setPrivateRoster] = useState<{
         scope: string;
         students: PrivateStudent[];
@@ -159,8 +167,8 @@ export function usePrintLogic() {
     // Only an authorized private roster is stable for reuse during this visit.
     // Guest and legacy jobs read mutable browser storage on every request.
     const renderMasterlistBody = useMemo(
-        () => createMasterlistRenderer(useNewSchema && authorizedMasterlist && !!printStudents),
-        [scope, workspace.workspace, useNewSchema, authorizedMasterlist, printStudents],
+        () => createMasterlistRenderer(printStudents ? renderer : null),
+        [scope, renderer, printStudents],
     );
     const missingClasses = useMemo(() => {
         if (!useNewSchema || privateLayout?.scope !== scope || privateRoster?.scope !== scope) return [];
@@ -678,7 +686,11 @@ export function usePrintLogic() {
             sessionId,
             selectedDay,
             requestKey,
-            () => fetchSchematicPdf(payload),
+            () => {
+                const generate = () => fetchSchematicPdf(payload);
+                if (!renderer || payload.rotateCounterClockwise90) return generate();
+                return renderer.render({ kind: "schematic", body: payload }, generate);
+            },
         );
     };
 
