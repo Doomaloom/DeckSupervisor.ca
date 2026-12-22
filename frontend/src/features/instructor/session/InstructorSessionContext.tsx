@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useAuth } from "../../../app/providers/AuthContext";
 import { type InstructorClass, type InstructorSession, } from "../../../lib/serverApi";
 import { isIgnorableRead, useInstructorReads } from "./useInstructorReads";
+import { InstructorOpeningContext } from "./instructorOpening";
 
 function useSessionState() {
     const { user, capabilities } = useAuth();
@@ -26,6 +27,7 @@ function useSessionState() {
     );
     const initialSession = useRef(requestedSession);
     const reads = useInstructorReads();
+    const takeOpening = useContext(InstructorOpeningContext);
     // Consumed once when this response selects its session. A later change
     // of selection always checks assignments again, even when switching back.
     const snapshot = useRef<{ id: string; classes: InstructorClass[] } | null>(null);
@@ -49,8 +51,24 @@ function useSessionState() {
         const classesFor = supportsSnapshot
             ? sessionId || initialSession.current || sessionStorage.getItem(`instructor-session:${user!.id}`) || ""
             : "";
-        reads.sessions(accessRevision, classesFor).then(({ sessions: list, classes }) => {
-            if (!active || currentAccessRevision.current !== accessRevision) return;
+        async function loadSchedule() {
+            if (takeOpening && classesFor && !accessRevision && !retry) {
+                // StrictMode can discard the first mount before the next microtask.
+                // Only the surviving visit may consume the CSV handoff.
+                await Promise.resolve();
+                if (!active) return;
+                const opening = takeOpening();
+                if (opening?.imported && opening.account === capabilities &&
+                    opening.account.accountId === user!.id && String(opening.generation) === reads.key &&
+                    opening.sessionId === requestedSession && opening.sessionId === classesFor) {
+                    return opening.schedule;
+                }
+            }
+            return reads.sessions(accessRevision, classesFor);
+        }
+        loadSchedule().then(response => {
+            if (!response || !active || currentAccessRevision.current !== accessRevision) return;
+            const { sessions: list, classes } = response;
             const now = Date.now();
             const expired = Math.max(0, ...list.map((session) => Date.parse(session.windowEnd ?? ""))
                 .filter((deadline) => deadline <= now));

@@ -39,6 +39,7 @@ import { StartingDraftContext, type StartingDraft } from "../../features/decksup
 import { planClasses, prepareSessionImport } from "../../shared/csv/sessionImport";
 import { canCreateCsvSession } from "../../state/api/accounts/accountCapabilities";
 import { commitCsvImport } from "../../features/decksupervisor/Rosters/v2RosterSync";
+import { beginInstructorOpening, InstructorOpeningContext, type InstructorOpening } from "../../features/instructor/session/instructorOpening";
 import { isTransportFailure } from "../../lib/http/request";
 import { inspectSwimmingSessions, openSwimmingSession, swimmingSessionChoices } from "./swimmingCsv";
 import { baseApi } from "../../state/api/baseApi";
@@ -192,6 +193,7 @@ export function CsvImportFlowProvider(
     const [state, setState] = useState<ModalState>(emptyState);
     const handoff = useRef<StartingDraft | null>(null);
     const imported = usePageHandoff<{ account: AccountCapabilities; setup: SetupSnapshot }>();
+    const instructorOpening = usePageHandoff<InstructorOpening>();
     const takeImportedSetup = useCallback((sessionId: string, account: AccountCapabilities) => {
         const pending = imported.take();
         if (pending?.account === account && pending.setup.detail.session.id === sessionId) return pending.setup;
@@ -221,6 +223,7 @@ export function CsvImportFlowProvider(
     const resetOnIdentityChange = () => {
         handoff.current = null;
         imported.clear();
+        instructorOpening.clear();
         opSeqRef.current += 1;
         analyzeAbortRef.current?.abort();
         analyzeAbortRef.current = null;
@@ -266,6 +269,7 @@ export function CsvImportFlowProvider(
 
     const requestCsvFile = (target?: CsvImportTarget) => {
         imported.clear();
+        instructorOpening.clear();
         // Buttons may hand over their click event; only a real target counts.
         targetRef.current = typeof target?.sessionId === "string" && target.sessionId
             ? target
@@ -609,9 +613,14 @@ export function CsvImportFlowProvider(
                     canSupervise: canCreate,
                     canTeach: workflowCapabilities?.instructor,
                 });
-                const visit = prepared.shared && (!target || !!target.opensSession);
+                const opensSession = !target || !!target.opensSession;
+                const visit = prepared.shared && opensSession;
+                const finishOpening = opensSession && !prepared.supervisor && storeView.ready
+                    ? beginInstructorOpening(instructorOpening, capabilities, storeView.generation, session.id)
+                    : undefined;
                 const saved = await commitCsvImport(prepared, privateWorkspace, visit);
                 prepared.check();
+                finishOpening?.();
                 if (visit && saved?.setup) imported.offer({ account: capabilities, setup: saved.setup });
                 setCurrentSessionId(session.id);
                 setSelectedDay(candidate.dayOfWeek);
@@ -737,7 +746,9 @@ export function CsvImportFlowProvider(
 
     return (
         <CsvImportFlowContext.Provider value={{ requestCsvFile, takeImportedSetup, startingSetup: state.startingSetup }}>
-            <StartingDraftContext.Provider value={handoff}>{children}</StartingDraftContext.Provider>
+            <InstructorOpeningContext.Provider value={instructorOpening.take}>
+                <StartingDraftContext.Provider value={handoff}>{children}</StartingDraftContext.Provider>
+            </InstructorOpeningContext.Provider>
             <input
                 ref={inputRef}
                 className="hidden"

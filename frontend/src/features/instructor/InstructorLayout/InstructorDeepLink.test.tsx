@@ -2,10 +2,13 @@ import { StrictMode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SessionBoundary } from "../../../app/SessionBoundary";
+import { usePageHandoff } from "../../../app/hooks/usePageHandoff";
+import type { AccountCapabilities } from "../../../lib/serverApi";
 import { gate, installFakeBackend, jsonResponse } from "../../../test/fakeBackend";
 import { readyStore } from "../../../test/readyStore";
-import { act, customRender, fireEvent, screen, waitFor } from "../../../test/render";
+import { act, customRender, fireEvent, renderHook, screen, waitFor } from "../../../test/render";
 import { useInstructorSession } from "../session/InstructorSessionContext";
+import { beginInstructorOpening, InstructorOpeningContext, type InstructorOpening } from "../session/instructorOpening";
 import InstructorLayout from "./InstructorLayout.component";
 
 const mocks = vi.hoisted(() => ({
@@ -50,12 +53,16 @@ function TeachingPage() {
     </section>;
 }
 
-function openLink() {
+function openLink(takeOpening: (() => InstructorOpening | undefined) | null = null) {
     const router = createMemoryRouter([{
         path: "/instructor/my-classes",
         element: <InstructorLayout><SessionBoundary><TeachingPage /></SessionBoundary></InstructorLayout>,
     }], { initialEntries: [link(first)] });
-    customRender(<StrictMode><RouterProvider router={router} /></StrictMode>, { store: readyStore() });
+    customRender(<StrictMode>
+        <InstructorOpeningContext.Provider value={takeOpening}>
+            <RouterProvider router={router} />
+        </InstructorOpeningContext.Provider>
+    </StrictMode>, { store: readyStore() });
     return router;
 }
 
@@ -156,3 +163,43 @@ it("keeps the single read for instructor-only links", async () => {
     expect(await screen.findByText("Private coach")).toBeVisible();
     expect(requests()).toEqual([assignments]);
 });
+
+it("uses the CSV assignment read once after import and still verifies the teaching role", async () => {
+    const role = gate<Response>();
+    backend.route(assignments, () => jsonResponse(schedule));
+    backend.route(mine, () => role.promise);
+    const { result } = renderHook(() => usePageHandoff<InstructorOpening>());
+    const finish = beginInstructorOpening(result.current, mocks.auth.capabilities as AccountCapabilities, 0, first);
+    await waitFor(() => expect(requests()).toEqual([assignments]));
+    finish();
+    openLink(result.current.take);
+    await waitFor(() => expect(requests()).toEqual([assignments, mine]));
+    expectMasked();
+    expect(result.current.take()).toBeUndefined();
+    await act(async () => role.release(jsonResponse(roles())));
+    expect(await screen.findByText("Private coach")).toBeVisible();
+    expect(requests()).toEqual([assignments, mine]);
+});
+
+it.each(["blur", "unfinished", "identity", "session", "generation"])(
+    "ignores a pending CSV schedule after %s and makes a separate fresh read",
+    async reason => {
+        mocks.auth.workflowCapabilities.supervisor = false;
+        const stale = gate<Response>();
+        const session = reason === "session" ? second : first;
+        const url = "GET /api/instructor/sessions?classesFor=" + session;
+        const empty = () => jsonResponse({ sessions: [], classes: [] });
+        backend.route(url, () => stale.promise, empty);
+        if (url !== assignments) backend.route(assignments, empty);
+        const { result } = renderHook(() => usePageHandoff<InstructorOpening>());
+        const account = reason === "identity" ? { ...mocks.auth.capabilities } : mocks.auth.capabilities;
+        const finish = beginInstructorOpening(result.current, account as AccountCapabilities, reason === "generation" ? 1 : 0, session);
+        if (reason === "blur") fireEvent(window, new Event("blur"));
+        if (reason !== "unfinished") finish();
+        openLink(result.current.take);
+        expect(await screen.findByRole("link", { name: "Choose a session" })).toBeVisible();
+        await act(async () => stale.release(jsonResponse(schedule)));
+        expectMasked();
+        expect(requests()).toEqual([assignments, url].sort());
+    },
+);

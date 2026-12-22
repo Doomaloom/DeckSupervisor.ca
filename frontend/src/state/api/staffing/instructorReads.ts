@@ -26,7 +26,7 @@ export class StaleInstructorRead extends Error {
     }
 }
 
-const pending = new Map<string, Promise<unknown>>();
+const pending = new Map<string | symbol, Promise<unknown>>();
 let epoch = 0;
 
 registerIdentitySweeper(() => {
@@ -34,7 +34,7 @@ registerIdentitySweeper(() => {
     pending.clear();
 });
 
-function shared<T>(key: string, start: () => Promise<T>): Promise<T> {
+function shared<T>(key: string | symbol, start: () => Promise<T>): Promise<T> {
     let read = pending.get(key) as Promise<T> | undefined;
     if (!read) {
         const startedIn = epoch;
@@ -121,8 +121,10 @@ export function projectInstructorSessions(response: unknown): InstructorSession[
 
 /** Optionally include the remembered selection in the same caller snapshot.
  * The class rows live only in the mounted instructor view, outside Redux. */
-export function loadInstructorSessions(generation: number, accessRevision = 0, classesFor = ""): Promise<InstructorSchedule> {
-    return shared(`sessions:${generation}:${accessRevision}:${classesFor}`, async () => {
+export function loadInstructorSessions(generation: number, accessRevision = 0, classesFor = "", opening?: symbol): Promise<InstructorSchedule> {
+    // A cancelled CSV opening must never supply a later visit, even if its
+    // request is still in flight when the next page starts a normal read.
+    return shared(opening ?? `sessions:${generation}:${accessRevision}:${classesFor}`, async () => {
         const response = await (classesFor ? fetchInstructorSessions(classesFor) : fetchInstructorSessions());
         const sessions = projectInstructorSessions(response);
         if (!sessions) throw new Error("Unable to load sessions");
