@@ -1,0 +1,1198 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <link rel="icon" href="data:," />
+        <title>Workflow optimization · DeckSupervisor</title>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: #f1f5f6;
+                color: #173343;
+                font:
+                    15px/1.48 system-ui,
+                    sans-serif;
+            }
+            main {
+                width: min(100% - 36px, 950px);
+                margin: 34px auto;
+            }
+            header,
+            .row,
+            footer,
+            .summary {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+            }
+            header {
+                font-weight: 700;
+                letter-spacing: -0.3px;
+                margin-bottom: 24px;
+            }
+            svg {
+                vertical-align: middle;
+                margin-right: 8px;
+            }
+            #state {
+                color: #086558;
+                font-size: 13px;
+                font-weight: 600;
+            }
+            h1,
+            h2,
+            p {
+                margin: 0;
+            }
+            h1 {
+                font-size: clamp(28px, 4vw, 39px);
+                line-height: 1.15;
+                letter-spacing: -1.4px;
+            }
+            h2 {
+                font-size: 16px;
+                letter-spacing: -0.2px;
+            }
+            p,
+            footer,
+            small {
+                color: #536873;
+            }
+            small {
+                display: block;
+                font-size: 13px;
+                line-height: 1.5;
+            }
+            .summary {
+                border-radius: 18px;
+                padding: 26px;
+                background: #102f40;
+                color: white;
+            }
+            .summary p {
+                color: #d2e3ea;
+                margin-top: 10px;
+                max-width: 55ch;
+            }
+            .total {
+                flex: 0 0 auto;
+                text-align: right;
+                font-size: 14px;
+                color: #c5eae2;
+            }
+            .total strong {
+                display: block;
+                font-size: 28px;
+                color: #fff;
+                letter-spacing: -1px;
+            }
+            progress {
+                display: block;
+                width: 100%;
+                height: 7px;
+                border: none;
+                border-radius: 6px;
+                background: #385665;
+                overflow: hidden;
+                margin-top: 16px;
+                accent-color: #54dbc1;
+            }
+            progress::-webkit-progress-bar {
+                background: #385665;
+            }
+            progress::-webkit-progress-value {
+                background: #54dbc1;
+            }
+            progress::-moz-progress-bar {
+                background: #54dbc1;
+            }
+            .columns {
+                margin-top: 16px;
+                display: grid;
+                grid-template-columns: 1.55fr 1fr;
+                gap: 16px;
+                align-items: start;
+            }
+            section {
+                background: white;
+                border-radius: 15px;
+                border: 1px solid #dce5e9;
+                padding: 18px 22px;
+            }
+            section + section {
+                margin-top: 15px;
+            }
+            section h2 {
+                padding-bottom: 9px;
+            }
+            .row {
+                padding: 12px 0;
+                border-top: 1px solid #e7edef;
+            }
+            .row:last-child {
+                padding-bottom: 2px;
+            }
+            b {
+                font-size: 14px;
+                font-weight: 620;
+            }
+            .tag {
+                display: inline-block;
+                background: #e0f5ee;
+                color: #14604d;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 650;
+                padding: 4px 9px;
+                white-space: nowrap;
+            }
+            code {
+                font:
+                    13px ui-monospace,
+                    monospace;
+                color: #126456;
+            }
+            li {
+                padding: 4px 0 4px 2px;
+                font-size: 14px;
+            }
+            ul {
+                margin: 0;
+                padding-left: 16px;
+            }
+            li::marker {
+                color: #138873;
+            }
+            section h2 + small {
+                margin-bottom: 10px;
+            }
+            summary.row {
+                cursor: pointer;
+            }
+            summary.row:before {
+                content: '›';
+                font-size: 19px;
+                color: #086558;
+            }
+            details[open] > summary.row:before {
+                transform: rotate(90deg);
+            }
+            summary.row > span:first-child {
+                flex: 1;
+            }
+            .source {
+                overflow-wrap: anywhere;
+                margin-bottom: 12px;
+                font-size: 14px;
+                padding: 12px 14px;
+                background: #f2f8f7;
+                border-radius: 8px;
+            }
+            .source li {
+                padding: 3px 0;
+            }
+            .source code {
+                user-select: all;
+            }
+            .source p {
+                margin-bottom: 9px;
+                color: #234652;
+            }
+            .columns > * {
+                min-width: 0;
+            }
+            footer {
+                font-size: 12px;
+                margin: 14px 2px;
+            }
+            @media (max-width: 720px) {
+                .columns {
+                    grid-template-columns: 1fr;
+                }
+                main {
+                    margin: 18px auto;
+                    width: calc(100% - 24px);
+                }
+                section,
+                .summary {
+                    padding: 16px;
+                }
+                header {
+                    margin: 0 3px 15px;
+                }
+                .summary {
+                    display: block;
+                }
+                .total {
+                    text-align: left;
+                    margin-top: 12px;
+                }
+                .total strong {
+                    font-size: 17px;
+                    display: inline;
+                    margin-right: 6px;
+                }
+                progress {
+                    margin-top: 10px;
+                }
+                .row {
+                    gap: 8px;
+                }
+                footer {
+                    flex-wrap: wrap;
+                }
+            }
+
+            main {
+                width: min(100% - 32px, 1050px);
+                margin: 22px auto;
+            }
+            nav {
+                display: flex;
+                gap: 4px 24px;
+                flex-wrap: wrap;
+                margin: 14px 4px -3px;
+            }
+            nav a {
+                font-size: 13px;
+                font-weight: 650;
+                padding: 6px 0;
+                color: #11675d;
+                text-underline-offset: 3px;
+            }
+            section {
+                scroll-margin-top: 16px;
+            }
+            section:target {
+                border-color: #168b7e;
+            }
+            .columns {
+                grid-template-columns: 1.3fr 1fr;
+            }
+            .row {
+                padding: 16px 0;
+            }
+            .source code {
+                display: block;
+                font-size: 12px;
+                padding: 2px 0;
+            }
+            .source p {
+                font-size: 14px;
+            }
+            .row:hover b {
+                color: #086558;
+            }
+            .tag.work {
+                background: #e1efff;
+                color: #144e80;
+            }
+            .tag.doing {
+                background: #fff1cd;
+                color: #815007;
+            }
+            .tag.queued {
+                background: #eef1f5;
+                color: #526170;
+            }
+            table {
+                width: 100%;
+                font-size: 13px;
+                border-collapse: collapse;
+                margin: 0 0 10px;
+                font-variant-numeric: tabular-nums;
+            }
+            td,
+            th {
+                text-align: right;
+                padding: 7px 0;
+            }
+            td {
+                white-space: nowrap;
+            }
+            th:first-child {
+                text-align: left;
+            }
+            tr {
+                border-bottom: 1px solid #e6ecf0;
+            }
+            td:last-child {
+                color: #086558;
+                font-weight: 650;
+                padding-left: 8px;
+            }
+            section p,
+            li {
+                font-size: 13px;
+            }
+            .summary {
+                padding: 22px 26px;
+            }
+            h1 {
+                font-size: clamp(24px, 4vw, 36px);
+            }
+            @media (max-width: 790px) {
+                .columns {
+                    grid-template-columns: 1fr;
+                }
+                main {
+                    width: calc(100% - 24px);
+                    margin: 16px auto;
+                }
+                .summary {
+                    padding: 17px;
+                }
+                .row {
+                    padding: 12px 0;
+                }
+                #state {
+                    font-size: 11px;
+                }
+                header {
+                    flex-wrap: wrap;
+                }
+                .tag {
+                    padding: 4px 6px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main data-revision="1797911836520" data-done="1">
+            <header>
+                <span>
+                    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+                        <rect width="26" height="26" rx="8" fill="#087368" />
+                        <path
+                            d="M4 11q3 3 6 0t6 0t6 0M4 16q3 3 6 0t6 0t6 0"
+                            fill="none"
+                            stroke="white"
+                            stroke-width="1.8"
+                        />
+                    </svg>
+                    DeckSupervisor
+                </span>
+                <span id="state" role="status">✓ Complete</span>
+            </header>
+            <div class="summary">
+                <div>
+                    <h1>Workflow optimization</h1>
+                    <p>
+                        Saving 20 assignments took 197 ms in one request, down from 3,795 ms in 20. Resizing
+                        eight pages made no extra API calls.
+                    </p>
+                </div>
+                <div class="total">
+                    <strong>12 of 12</strong>
+                    areas verified
+                    <progress aria-label="Areas verified" max="12" value="12"></progress>
+                </div>
+            </div>
+            <nav aria-label="Jump to section">
+                <a href="#workflows">Workflow code</a>
+                <a href="#layouts">Phone and desktop</a>
+                <a href="#timings">Timings and calls</a>
+                <a href="#sizes">File sizes</a>
+            </nav>
+            <div class="columns">
+                <div>
+                    <section id="workflows">
+                        <h2>Workflow code</h2>
+                        <small>
+                            Expand a row to find the source files. Select a path, copy it and paste it into your
+                            editor’s file search to jump to that line.
+                        </small>
+                        <details id="area-1">
+                            <summary class="row">
+                                <span>
+                                    <b>Instructor schedules and lesson plans</b>
+                                    <small>
+                                        Loading six assigned classes took 499 ms. Moving to week 11 took 14 ms
+                                        and no request. Printing still checks the latest saved version.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    Open Lesson Plans, move to another week, then change the print format. Final
+                                    printing checks the saved version again.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Load the season in small groups
+                                        <code>
+                                            frontend/src/features/instructor/LessonPlans/editorReader.ts:10
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Build another format from the same data
+                                        <code>
+                                            frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PlanPrintPreview.logic.ts:117
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Confirm the latest plan before printing
+                                        <code>
+                                            frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PlanPrintPreview.logic.ts:250
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Switch between phone and desktop preview
+                                        <code>
+                                            frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PreviewDocument.tsx:10
+                                        </code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-2">
+                            <summary class="row">
+                                <span>
+                                    <b>Session creation and import</b>
+                                    <small>
+                                        One matching request includes the selected session. Creating a new
+                                        session saves the schedule too. Leaving the page cancels pending checks
+                                        and retries.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    Upload a CSV from Home. The creation request includes session details and
+                                    the schedule. Swimmer names and phone numbers stay on the device during
+                                    matching.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Check for an existing session before creating one
+                                        <code>frontend/src/app/csv-import/swimmingCsv.ts:67</code>
+                                    </li>
+                                    <li>
+                                        Check each class and its new instructor slot
+                                        <code>frontend/src/shared/csv/sessionImport.ts:152</code>
+                                    </li>
+                                    <li>
+                                        Load a selected session with matching schedules
+                                        <code>backend/internal/authz/targeted_import.go:7</code>
+                                    </li>
+                                    <li>
+                                        Start matching and workspace checks together
+                                        <code>
+                                            frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts:115
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Keep names private until both checks pass
+                                        <code>frontend/src/platform/private-workspace/workspace.ts:961</code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-3">
+                            <summary class="row">
+                                <span>
+                                    <b>Saving instructor names</b>
+                                    <small>
+                                        The next step and instructor names save together. Existing layouts still
+                                        get checked before the wizard moves on.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    Enter a name on the first setup screen and continue. The response includes
+                                    the next step when the wizard can determine it in advance.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Decide whether the next step is known
+                                        <code>
+                                            frontend/src/features/decksupervisor/Setup/SessionSetup.tsx:164
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Send names with the next step
+                                        <code>frontend/src/lib/api/sessions/sessions.ts:307</code>
+                                    </li>
+                                    <li>
+                                        Save both changes in one transaction
+                                        <code>backend/migrations/0949_setup_instructors.sql:4</code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-4">
+                            <summary class="row">
+                                <span>
+                                    <b>Day 1 printing</b>
+                                    <small>
+                                        The 45-page count was ready 231 ms sooner. A separate test measured the
+                                        median longest frame gap at 462 ms before and 42 ms after.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    Open Print for a session with a roster. The PDF renderer can work while the
+                                    screen responds to clicks. Browsers without worker support keep the original
+                                    renderer.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Start a renderer for this visit
+                                        <code>
+                                            frontend/src/features/decksupervisor/Print/services/printPdfRenderer.ts:11
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Build the PDFs in a worker
+                                        <code>
+                                            frontend/src/features/decksupervisor/Print/services/printPdf.worker.ts:13
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Prepare the full Day 1 packet
+                                        <code>
+                                            frontend/src/features/decksupervisor/Print/Print.logic.ts:1193
+                                        </code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-5">
+                            <summary class="row">
+                                <span>
+                                    <b>Staff, teams and administration</b>
+                                    <small>
+                                        Opening Teams or Requests now takes one call. Twenty new assignments
+                                        save in one batch. Staff and Admin were already fast and stayed stable.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    Open Teams, invite a member, save a profile or assign the unfilled classes
+                                    on Requests. Each assignment keeps its place in the response so individual
+                                    failures stay visible.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Load the selected team and its controls
+                                        <code>
+                                            frontend/src/features/decksupervisor/Team/swimmingTeamPage.ts:11
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Save up to 100 class assignments together
+                                        <code>
+                                            frontend/src/features/decksupervisor/Requests/assignmentSaves.ts:43
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Use the updated profile only for the current account
+                                        <code>frontend/src/app/providers/AuthContext.tsx:241</code>
+                                    </li>
+                                    <li>
+                                        Read centre names without schedules
+                                        <code>backend/migrations/0952_request_assignment_centres.sql:3</code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-6">
+                            <summary class="row">
+                                <span>
+                                    <b>Backend and data access</b>
+                                    <small>
+                                        All 6,563 database checks passed, including upgrades, rollback and
+                                        competing writes. All Go tests and vet passed.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    A new session rolls back if its schedule fails. A saved roster remains valid
+                                    if the optional overview fails to load. The browser can request that page
+                                    separately.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Create a session and schedule together
+                                        <code>backend/migrations/0950_create_scheduled_session.sql:4</code>
+                                    </li>
+                                    <li>
+                                        Verify the returned schedule
+                                        <code>backend/internal/authz/scheduled_session.go:17</code>
+                                    </li>
+                                    <li>
+                                        Read setup with the roster receipt
+                                        <code>backend/migrations/0951_save_roster_with_setup.sql:3</code>
+                                    </li>
+                                    <li>
+                                        Check the account, session and revision
+                                        <code>backend/internal/authz/roster_batch.go:344</code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-7">
+                            <summary class="row">
+                                <span>
+                                    <b>Attendance and regression tests</b>
+                                    <small>
+                                        A slow class refresh no longer hides a mark saved on another day. The
+                                        next correction uses the saved revision.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    These tests illustrate the failure paths. They cover partial responses, lost
+                                    connections, changing accounts and mismatched assignments.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Reject an incomplete schedule without retrying
+                                        <code>
+                                            frontend/src/app/csv-import/swimmingCsv.requests.test.ts:146
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Wait for registration even if workspace access fails
+                                        <code>
+                                            frontend/src/features/decksupervisor/Rosters/v2RosterSync.concurrency.test.ts:52
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Discard an old overview while keeping the receipt
+                                        <code>backend/internal/authz/roster_batch_test.go:218</code>
+                                    </li>
+                                    <li>
+                                        Keep a newer attendance mark during a class refresh
+                                        <code>frontend/src/features/results/assessment/attendance.ts:60</code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-8">
+                            <summary class="row">
+                                <span>
+                                    <b>Final browser comparison</b>
+                                    <small>
+                                        Eight pages fit six screen widths. Switching layouts made zero API calls
+                                        and kept the drafts we tested. Timings cover 40 final browser trials.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    The browser tests use synthetic records and disposable databases. They time
+                                    the user action through the visible result. Real network and device times
+                                    vary.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Sessions, imports, printing and attendance
+                                        <code>frontend/scripts/schema-qa/measure-workflows.mjs:42</code>
+                                    </li>
+                                    <li>
+                                        Instructor classes and lesson plans
+                                        <code>frontend/scripts/schema-qa/measure-instructor.mjs:60</code>
+                                    </li>
+                                    <li>
+                                        Teams, assignments and profiles
+                                        <code>frontend/scripts/schema-qa/measure-staff.mjs:107</code>
+                                    </li>
+                                    <li>
+                                        Switch roster views with the menu open
+                                        <code>frontend/scripts/schema-qa/test-new-schema-c1.mjs:50</code>
+                                    </li>
+                                    <li>
+                                        Keep an unsaved mark on rotation
+                                        <code>frontend/scripts/schema-qa/test-new-schema-c1.mjs:79</code>
+                                    </li>
+                                    <li>
+                                        Edit one class on each device width
+                                        <code>frontend/scripts/schema-qa/test-new-schema-a2a.mjs:183</code>
+                                    </li>
+                                    <li>
+                                        Keep the note typed on a phone
+                                        <code>frontend/scripts/schema-qa/test-new-schema-b3.mjs:105</code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                    </section>
+                    <section id="layouts">
+                        <h2>Phone and desktop</h2>
+                        <small>
+                            Both layouts use the same sessions, permissions and save logic. Each screen switches
+                            where its controls need the space.
+                        </small>
+                        <details id="area-9">
+                            <summary class="row">
+                                <span>
+                                    <b>Phone and desktop navigation</b>
+                                    <small>
+                                        Both workspaces share one menu per page. Focus and page access return
+                                        when the phone drawer closes or becomes the desktop sidebar.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    Open the supervisor or instructor workspace. Compare the phone drawer with
+                                    the desktop navigation. Each shares account data and the current page.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Supervisor navigation
+                                        <code>frontend/src/app/layout/Layout.tsx:28</code>
+                                    </li>
+                                    <li>
+                                        Phone header
+                                        <code>frontend/src/app/layout/LayoutPhoneHeader.tsx:13</code>
+                                    </li>
+                                    <li>
+                                        Desktop sidebar
+                                        <code>frontend/src/app/layout/LayoutDesktopSidebar.tsx:16</code>
+                                    </li>
+                                    <li>
+                                        Drawer and keyboard focus
+                                        <code>frontend/src/app/layout/useNavigationDrawer.ts:5</code>
+                                    </li>
+                                    <li>
+                                        Instructor navigation
+                                        <code>
+                                            frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component.tsx:15
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Instructor phone header
+                                        <code>
+                                            frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorPhoneHeader.component.tsx:14
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Instructor sidebar
+                                        <code>
+                                            frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorDesktopSidebar.component.tsx:31
+                                        </code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-10">
+                            <summary class="row">
+                                <span>
+                                    <b>Results on phones and desktops</b>
+                                    <small>
+                                        Results keeps the selected date, filters and marking dialog when
+                                        switching rows. The browser test checks both sides of 768 pixels.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    Open Results and select a class. Compare the actions beside each swimmer as
+                                    you resize the browser.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Shared class and attendance state
+                                        <code>frontend/src/features/results/Results.component.tsx:171</code>
+                                    </li>
+                                    <li>
+                                        Phone swimmer actions
+                                        <code>
+                                            frontend/src/features/results/components/ResultsSwimmerRows.tsx:42
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Desktop attendance and progress
+                                        <code>
+                                            frontend/src/features/results/components/ResultsSwimmerRows.tsx:50
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Match the existing breakpoint
+                                        <code>frontend/src/features/results/Results.component.tsx:582</code>
+                                    </li>
+                                    <li>
+                                        Listen for width changes in three views
+                                        <code>frontend/src/shared/components/useMediaQuery.ts:4</code>
+                                    </li>
+                                    <li>
+                                        Verify the print selection against the available classes
+                                        <code>frontend/src/features/results/printing/printSelection.ts:12</code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-11">
+                            <summary class="row">
+                                <span>
+                                    <b>Rosters, Requests and planning</b>
+                                    <small>
+                                        Rosters switches at 1,024 pixels without another request. Requests
+                                        shares one responsive form. All 48 planner examples rendered identical
+                                        HTML.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    Compare the roster cards, assignment controls and planner header on a phone
+                                    and a laptop. Both layouts use the same saved data.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Roster views
+                                        <code>
+                                            frontend/src/features/decksupervisor/Rosters/Rosters.component.tsx:14
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Desktop filters and class list
+                                        <code>
+                                            frontend/src/features/decksupervisor/Rosters/DesktopRosters.tsx:7
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Phone search and cards
+                                        <code>
+                                            frontend/src/features/decksupervisor/Rosters/MobileRosters.tsx:16
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Request assignments
+                                        <code>
+                                            frontend/src/features/decksupervisor/Requests/RequestsAssignments/RequestsAssignments.component.tsx:7
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Planning controls
+                                        <code>
+                                            frontend/src/features/decksupervisor/SessionPlanning/PlannerHeader/PlannerHeader.component.tsx:5
+                                        </code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                        <details id="area-12">
+                            <summary class="row">
+                                <span>
+                                    <b>Folder structure and shared forms</b>
+                                    <small>
+                                        Separate editors share the same session draft rules. Notes, report
+                                        fields and class edits survived the view changes. Shared controls live
+                                        in shared/components.
+                                    </small>
+                                </span>
+                                <span class="tag">Verified</span>
+                            </summary>
+                            <div class="source">
+                                <p>
+                                    The same form often works at both widths. Keep one copy of each form and
+                                    group each page with its related components.
+                                </p>
+                                <ul>
+                                    <li>
+                                        Coverage and shifts
+                                        <code>frontend/src/features/coverage/CoveragePage.tsx:503</code>
+                                    </li>
+                                    <li>
+                                        Combine teaching and supervising roles
+                                        <code>frontend/src/features/coverage/coverageSchedule.ts:61</code>
+                                    </li>
+                                    <li>
+                                        Edit coverage for a shift
+                                        <code>frontend/src/features/coverage/SessionShifts.tsx:7</code>
+                                    </li>
+                                    <li>
+                                        Session editing
+                                        <code>
+                                            frontend/src/features/decksupervisor/ManageSessions/SwimmingManageSessions.tsx:41
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Classes and instructor changes
+                                        <code>
+                                            frontend/src/features/decksupervisor/ManageSessions/SessionClassEditor.tsx:21
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Share the draft across create and edit
+                                        <code>
+                                            frontend/src/features/decksupervisor/ManageSessions/sessionDrafts.ts:70
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Staff notes and reports
+                                        <code>
+                                            frontend/src/features/decksupervisor/StaffNotes/SwimmingStaffNotes.tsx:68
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Notes and drafts
+                                        <code>
+                                            frontend/src/features/decksupervisor/StaffNotes/SessionNotes.tsx:46
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Reports and saved versions
+                                        <code>
+                                            frontend/src/features/decksupervisor/StaffNotes/SessionReports.tsx:34
+                                        </code>
+                                    </li>
+                                    <li>
+                                        Validate a new report field
+                                        <code>frontend/src/shared/report-builder/reportFieldDraft.ts:36</code>
+                                    </li>
+                                    <li>
+                                        Colour toggle shared by both menus
+                                        <code>frontend/src/shared/components/ColourModeToggle.tsx:15</code>
+                                    </li>
+                                    <li>
+                                        Popup notice shared by Rosters and Print
+                                        <code>
+                                            frontend/src/shared/components/PrintPopupBlockedNotice.tsx:11
+                                        </code>
+                                    </li>
+                                </ul>
+                            </div>
+                        </details>
+                    </section>
+                </div>
+                <aside>
+                    <section id="timings">
+                        <h2>Measurements</h2>
+                        <small>Median time · API calls per action</small>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Action</th>
+                                    <th>Start</th>
+                                    <th>Now</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th>Assign 20 classes</th>
+                                    <td>3,795 ms · 20</td>
+                                    <td>197 ms · 1</td>
+                                </tr>
+                                <tr>
+                                    <th>Team owner</th>
+                                    <td>564 ms · 4</td>
+                                    <td>198 ms · 1</td>
+                                </tr>
+                                <tr>
+                                    <th>Team member</th>
+                                    <td>382 ms · 2</td>
+                                    <td>198 ms · 1</td>
+                                </tr>
+                                <tr>
+                                    <th>Invite</th>
+                                    <td>764 ms · 7</td>
+                                    <td>382 ms · 2</td>
+                                </tr>
+                                <tr>
+                                    <th>Requests ready</th>
+                                    <td>448 ms · 2</td>
+                                    <td>265 ms · 1</td>
+                                </tr>
+                                <tr>
+                                    <th>Save profile</th>
+                                    <td>381 ms · 2</td>
+                                    <td>248 ms · 1</td>
+                                </tr>
+                                <tr>
+                                    <th>New session</th>
+                                    <td>1,413 ms · 5</td>
+                                    <td>881 ms · 4</td>
+                                </tr>
+                                <tr>
+                                    <th>Upload from session</th>
+                                    <td>1,212 ms · 4</td>
+                                    <td>694 ms · 3</td>
+                                </tr>
+                                <tr>
+                                    <th>Existing import</th>
+                                    <td>916 ms · 3</td>
+                                    <td>667 ms · 3</td>
+                                </tr>
+                                <tr>
+                                    <th>Save names</th>
+                                    <td>404 ms · 3</td>
+                                    <td>202 ms · 1</td>
+                                </tr>
+                                <tr>
+                                    <th>Day 1 print</th>
+                                    <td>1,064 ms · 1</td>
+                                    <td>833 ms · 1</td>
+                                </tr>
+                                <tr>
+                                    <th>Instructor CSV</th>
+                                    <td>1,082 ms · 5</td>
+                                    <td>499 ms · 4</td>
+                                </tr>
+                                <tr>
+                                    <th>Week 11</th>
+                                    <td>201 ms · 1</td>
+                                    <td>14 ms · 0</td>
+                                </tr>
+                                <tr>
+                                    <th>Marking preview</th>
+                                    <td>219 ms · 1</td>
+                                    <td>37 ms · 0</td>
+                                </tr>
+                                <tr>
+                                    <th>Together preview</th>
+                                    <td>560 ms · 1</td>
+                                    <td>386 ms · 0</td>
+                                </tr>
+                                <tr>
+                                    <th>Combined preview</th>
+                                    <td>219 ms · 1</td>
+                                    <td>36 ms · 0</td>
+                                </tr>
+                                <tr>
+                                    <th>Preview through print</th>
+                                    <td>1,508 ms · 5</td>
+                                    <td>1,006 ms · 2</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <small>
+                            Five trials per scenario in local Chromium, with 120 ms added to each API request.
+                            The comparison runs from 67de45c to 78b6b54. The delay does not limit bandwidth.
+                        </small>
+                    </section>
+                    <section id="sizes">
+                        <h2>Component sizes</h2>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>File</th>
+                                    <th>Start</th>
+                                    <th>Now</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th>Supervisor layout</th>
+                                    <td>1,009</td>
+                                    <td>306</td>
+                                </tr>
+                                <tr>
+                                    <th>Instructor layout</th>
+                                    <td>281</td>
+                                    <td>157</td>
+                                </tr>
+                                <tr>
+                                    <th>Rosters</th>
+                                    <td>497</td>
+                                    <td>190</td>
+                                </tr>
+                                <tr>
+                                    <th>Phone rosters</th>
+                                    <td>440</td>
+                                    <td>233</td>
+                                </tr>
+                                <tr>
+                                    <th>Results</th>
+                                    <td>2,037</td>
+                                    <td>1,685</td>
+                                </tr>
+                                <tr>
+                                    <th>Requests</th>
+                                    <td>212</td>
+                                    <td>71</td>
+                                </tr>
+                                <tr>
+                                    <th>Planner header</th>
+                                    <td>594</td>
+                                    <td>169</td>
+                                </tr>
+                                <tr>
+                                    <th>Staff Notes</th>
+                                    <td>929</td>
+                                    <td>274</td>
+                                </tr>
+                                <tr>
+                                    <th>Coverage</th>
+                                    <td>1,595</td>
+                                    <td>552</td>
+                                </tr>
+                                <tr>
+                                    <th>Manage Sessions</th>
+                                    <td>1,419</td>
+                                    <td>316</td>
+                                </tr>
+                                <tr>
+                                    <th>Report templates</th>
+                                    <td>1,061</td>
+                                    <td>702</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <small>
+                            Lines in each main file before and after the split. The extracted views live beside
+                            the page that uses them.
+                        </small>
+                    </section>
+                    <section>
+                        <h2>Verification</h2>
+                        <p>
+                            3,741 frontend tests, 6,563 database checks and 14 browser scenarios passed. Go
+                            tests, vet, TypeScript, dependency checks and the production build passed. Screen
+                            widths ranged from 390 to 1,280 pixels.
+                        </p>
+                    </section>
+                    <section>
+                        <h2>Recent commits</h2>
+                        <ul>
+                            <li>
+                                <code>78b6b54</code>
+                                Share one responsive hook and keep its media listener stable while editing
+                            </li>
+                            <li>
+                                <code>9c313d2</code>
+                                Guard roster request counts and unsaved edits while switching screen widths
+                            </li>
+                            <li>
+                                <code>3b23f4c</code>
+                                Wait for the preview subscription before testing media changes
+                            </li>
+                        </ul>
+                    </section>
+                </aside>
+            </div>
+            <footer>
+                <span>
+                    Branch
+                    <code>optimize</code>
+                    · 37 commits at capture
+                </span>
+                <span>Updated 10:57 PM ET · Dec 21</span>
+            </footer>
+        </main>
+    </body>
+</html>

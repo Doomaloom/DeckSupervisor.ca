@@ -270,8 +270,9 @@
                 <div>
                     <h1>Code readability review</h1>
                     <p>
-                        The review covered 10 areas. Each workflow below includes a short explanation and the
-                        files to open in your editor.
+                        This first review records the source locations at <code>06fa507</code>. The
+                        <a href="workflow-optimization.html">latest dashboard</a> covers the next round of
+                        performance changes and the phone and desktop components.
                     </p>
                 </div>
                 <div class="total">
@@ -439,9 +440,9 @@
                         </summary>
                         <div class="source">
                             <p>
-                                Each swimmer and date has a queue. One existing limitation remains. A delayed
-                                class refresh can hide a saved mark for another date on screen. The server
-                                retains the mark.
+                                Each swimmer and date has a queue. At the time of this review, a delayed
+                                class refresh could hide a saved mark for another date on screen. Commit
+                                <code>b3e1714</code> fixed this by preserving newer save receipts.
                             </p>
                             <ul>
                                 <li><code>frontend/src/features/results/Results.component.tsx:368</code></li>

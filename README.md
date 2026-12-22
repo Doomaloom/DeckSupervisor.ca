@@ -4,7 +4,7 @@ A full-stack operations platform for aquatics programs, built to turn raw roster
 
 [Swimming design guide and interactive ERD](docs/design/index.html) · Open the downloaded HTML file in a browser. [Markdown chapters and build instructions](docs/design/README.md)
 
-[Follow a workflow through the code](docs/workflow-code-guide.md) · [Browser timings and API request counts](docs/workflow-performance.md)
+[Workflow dashboard](docs/workflow-optimization.html) · [Follow a workflow through the code](docs/workflow-code-guide.md) · [Browser timings and API request counts](docs/workflow-performance.md)
 
 ## Project Overview
 

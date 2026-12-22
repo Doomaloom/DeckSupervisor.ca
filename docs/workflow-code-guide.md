@@ -1,9 +1,39 @@
 # Following a workflow through the code
 
 Start with the action on screen. The links below open the functions that decide
-what to load, what to save and what to show. The [readability dashboard](readability-progress.html)
-lists the reviewed files and test results in a single offline page. For measurements
-and the original before-and-after code, see [browser workflow timings](workflow-performance.md).
+what to load, what to save and what to show. Expand a row on the
+[optimization dashboard](workflow-optimization.html) for the relevant source files.
+The [browser timings](workflow-performance.md) include measurements and reproduction
+steps. The [readability dashboard](readability-progress.html) records the earlier review.
+
+## Find the phone and desktop views
+
+Start with the page when changing a save or a data request. Open the smaller view
+when changing what someone sees. The [frontend guide](../frontend/README.md#phone-and-desktop-views)
+explains the folder layout. [`useMediaQuery`](../frontend/src/shared/components/useMediaQuery.ts#L4)
+listens for a width change. Each screen sets its own threshold because roster
+cards need more space than a swimmer's action buttons.
+
+| Screen | Where the layout changes | What stays shared |
+| --- | --- | --- |
+| Supervisor menu | [Phone header](../frontend/src/app/layout/LayoutPhoneHeader.tsx#L13) and [desktop sidebar](../frontend/src/app/layout/LayoutDesktopSidebar.tsx#L16) | The sidebar becomes the drawer, so the setup wizard always has one place for its controls. |
+| Instructor menu | [Phone header](../frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorPhoneHeader.component.tsx#L14) and [desktop sidebar](../frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorDesktopSidebar.component.tsx#L31) | [Drawer behavior](../frontend/src/app/layout/useNavigationDrawer.ts#L5) handles Escape, focus and resizing in both workspaces. |
+| Rosters | [Phone cards](../frontend/src/features/decksupervisor/Rosters/MobileRosters.tsx#L27) and [desktop list](../frontend/src/features/decksupervisor/Rosters/DesktopRosters.tsx#L7) | [The page](../frontend/src/features/decksupervisor/Rosters/Rosters.component.tsx#L32) reads the roster once and passes the same data and actions to either view. |
+| Results | [Phone swimmer row](../frontend/src/features/results/components/ResultsSwimmerRows.tsx#L42) and [desktop swimmer row](../frontend/src/features/results/components/ResultsSwimmerRows.tsx#L50) | Mark and Print are shared. Desktop adds totals, attendance and progress. [Print selection](../frontend/src/features/results/printing/printSelection.ts#L12) checks which requested classes are still available. |
+| Lesson plan preview | [Document display](../frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PreviewDocument.tsx#L10) | A narrow browser without an inline PDF viewer gets a link. Switching widths reuses the same document. |
+
+For forms that use the same fields at both widths, the files follow the task.
+The [session workspace](../frontend/src/features/decksupervisor/ManageSessions/SessionWorkspace.tsx#L43)
+coordinates the [instructor editor](../frontend/src/features/decksupervisor/ManageSessions/SessionInstructorEditor.tsx#L149)
+and [class editor](../frontend/src/features/decksupervisor/ManageSessions/SessionClassEditor.tsx#L21).
+The [notes tab](../frontend/src/features/decksupervisor/StaffNotes/SessionNotes.tsx#L46) keeps
+the draft while the [reports tab](../frontend/src/features/decksupervisor/StaffNotes/SessionReports.tsx#L34)
+is open. [Field validation](../frontend/src/shared/report-builder/reportFieldDraft.ts#L36)
+runs before a new field joins the report template.
+
+In Coverage, [combine the user's roles](../frontend/src/features/coverage/coverageSchedule.ts#L61)
+before listing the sessions. [The next deadline](../frontend/src/features/coverage/coverageSchedule.ts#L97)
+determines when to check access again, even if the page stays open.
 
 ## Import a CSV and sync a roster
 
@@ -11,11 +41,14 @@ The private roster holds swimmers’ names and phone numbers. Results uses
 an enrolment ID. Roster sync connects the two so attendance and marks follow
 the right person, even if next week's CSV lists people in a different order.
 
-1. **Choose a session.** [`importCandidate`](../frontend/src/app/csv-import/CsvImportFlowContext.tsx#L545)
-   uses the selected session or [opens a new one](../frontend/src/app/csv-import/swimmingCsv.ts#L66).
-   [`prepareSessionImport`](../frontend/src/shared/csv/sessionImport.ts#L236) checks
-   current access and returns an `apply` function. This keeps planning separate
-   from saving schedule changes.
+1. **Choose a session.** [`inspectCsv`](../frontend/src/app/csv-import/CsvImportFlowContext.tsx#L297)
+   checks the dates and weekday. An upload from a selected, unlocked session can
+   [get the matching list and that session together](../backend/internal/authz/targeted_import.go#L7).
+   The list still matters because two sessions can match the same file.
+   [`importCandidate`](../frontend/src/app/csv-import/CsvImportFlowContext.tsx#L572)
+   uses the choice or [opens a new session](../frontend/src/app/csv-import/swimmingCsv.ts#L67).
+   [`prepareSessionImport`](../frontend/src/shared/csv/sessionImport.ts#L257)
+   checks current access before allowing an import.
 2. **Apply the plan.** [`commitCsvImport`](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts#L25)
    marks the import as unfinished until the private copy is saved. If the network
    drops after a schedule change, the old local roster cannot pass as current.
@@ -24,15 +57,22 @@ the right person, even if next week's CSV lists people in a different order.
    sends all classes in one registration request. Names and phone numbers stay
    out of that request. A responsible supervisor can update the shared roster
    and print baseline. Instructors and covering supervisors only look up matches.
-4. **Put IDs back beside names.** Go [restores CSV positions](../backend/internal/authz/roster_batch.go#L287).
+   The [workspace check](../frontend/src/platform/private-workspace/workspace.ts#L961)
+   can run at the same time. Both checks must succeed before a private record is written.
+4. **Put IDs back beside names.** Go [restores CSV positions](../backend/internal/authz/roster_batch.go#L293).
    The browser [checks each returned class and row count](../frontend/src/features/decksupervisor/Rosters/rosterRegistration.ts#L87)
    before saving the private copy. It matches classes by ID even if the response
    lists them in a different order.
+5. **Open the next screen.** For a supervisor, the [roster save](../backend/migrations/0951_save_roster_with_setup.sql#L3)
+   can include the overview. The API [checks the account and revision](../backend/internal/authz/roster_batch.go#L344)
+   before sending it. If the overview is unavailable, the app can read it again without
+   repeating a save. For an instructor, [`beginInstructorOpening`](../frontend/src/features/instructor/session/instructorOpening.ts#L18)
+   loads the assignment list during matching for one transition to My Classes.
 
 ### Why keep the waitlist in the request?
 
 Suppose the middle row is waitlisted and has no match. The
-[three-swimmer test](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.concurrency.test.ts#L81)
+[three-swimmer test](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.concurrency.test.ts#L135)
 shows the exact request and response.
 
 | CSV position | Booking | Returned ID | Included in Results |
@@ -43,9 +83,25 @@ shows the exact request and response.
 
 The request includes three keys and booked positions `[0, 2]`. Dropping the
 middle slot from the response would put `last` beside the waitlisted swimmer.
-[Duplicate keys](../backend/internal/authz/roster_batch.go#L254) also need care.
+[Duplicate keys](../backend/internal/authz/roster_batch.go#L260) also need care.
 If a booked swimmer has an ambiguous key, the supervisor import stops before
-replacing the roster. [An instructor can keep the names for review](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.concurrency.test.ts#L102).
+replacing the roster. [An instructor can keep the names for review](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.concurrency.test.ts#L156).
+
+## Create a schedule and name instructors
+
+- The browser can plan a new session before it has permanent instructor IDs.
+  Each placeholder such as `new-0` stands for one blank instructor slot. Two
+  classes at different times can share that slot. [The database creates the
+  session and schedule together](../backend/migrations/0950_create_scheduled_session.sql#L4).
+  If a schedule fails, there is no half-created session to block the next upload.
+- The response lists the permanent IDs in placeholder order. [`initialSchedule`](../frontend/src/shared/csv/sessionImport.ts#L152)
+  checks that each class still belongs to the intended slot before copying over
+  any names the user typed while waiting. An upload that finds an existing
+  session discards provisional names.
+- [`saveInstructors`](../frontend/src/features/decksupervisor/Setup/SessionSetup.tsx#L164)
+  sends the next step with the names if the next screen is already known. When
+  a schematic exists, the wizard checks the returned assignments before choosing
+  where to go.
 
 ## Open a session or change a level
 
@@ -61,17 +117,19 @@ replacing the roster. [An instructor can keep the names for review](../frontend/
 
 ## Mark attendance or a report card
 
-- [`refresh`](../frontend/src/features/results/Results.component.tsx#L368) checks which classes the user can
+- [`refresh`](../frontend/src/features/results/Results.component.tsx#L380) checks which classes the user can
   still see. [`currentResults`](../frontend/src/features/results/assessment/currentResults.ts#L84)
   reads up to 32 classes at a time and verifies each page.
-- [`AttendanceQueue`](../frontend/src/features/results/assessment/attendance.ts#L52) groups taps by swimmer
+- [`AttendanceQueue`](../frontend/src/features/results/assessment/attendance.ts#L109) groups taps by swimmer
   and day. If a save is pending, only the latest choice needs to go next.
-  [`sendAttendance`](../frontend/src/features/results/Results.component.tsx#L837) applies the server's
+  [`sendAttendance`](../frontend/src/features/results/Results.component.tsx#L838) applies the server's
   receipt so the next edit uses the saved revision.
-- **Known limit.** A [class refresh](../frontend/src/features/results/Results.component.tsx#L809)
-  requested for one day can hide a newer saved mark for another day in the same
-  class. [This test](../frontend/src/features/results/__tests__/Results.sync.characterization.test.tsx#L540)
-  demonstrates that the server still has the mark.
+- A [class refresh](../frontend/src/features/results/Results.component.tsx#L804)
+  for one day can finish after a mark was saved for another day. The browser
+  [preserves a newer receipt](../frontend/src/features/results/assessment/attendance.ts#L60)
+  only for an active swimmer on the same roster. Equal or newer server revisions
+  win, including deletions. [The regression test](../frontend/src/features/results/__tests__/Results.sync.characterization.test.tsx#L539)
+  also checks that the next correction uses the right revision.
 - [`planCardMarks`](../frontend/src/features/results/assessment/cardMarking.ts#L126) previews the attempts
   needed to change the ticks. [`editableAttempts`](../frontend/src/features/results/assessment/oddities.ts#L317)
   accounts for older records that can affect several current boxes.
@@ -80,12 +138,21 @@ replacing the roster. [An instructor can keep the names for review](../frontend/
 
 ## Plan, print or send to a tablet
 
+- [`selectionBlock`](../frontend/src/features/instructor/LessonPlans/editorReader.ts#L10)
+  loads a small season in one request. Larger schedules use blocks so one
+  selection never requests the entire library.
+- [`previewWeek`](../frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PlanPrintPreview.logic.ts#L117)
+  can reuse a checked lesson week for up to five seconds when switching formats.
+  A format that needs a missing roster requests it. [Print](../frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PlanPrintPreview.logic.ts#L250)
+  always checks the current versions before releasing the document.
 - [Planner reimports](../frontend/src/features/decksupervisor/SessionPlanning/planner/saveState.ts#L31)
   check that rows still match before restoring call notes by position.
   [The schematic](../frontend/src/features/decksupervisor/Schematic/hooks/useSchematicBoard.ts#L83)
   keeps original column numbers so hidden columns cannot shift assignments.
-- [`buildDayOnePack`](../frontend/src/features/decksupervisor/Print/Print.logic.ts#L1181) starts the print
-  jobs together. [`usePreview`](../frontend/src/features/decksupervisor/Print/Preview.tsx#L56)
+- [`buildDayOnePack`](../frontend/src/features/decksupervisor/Print/Print.logic.ts#L1193) starts the print
+  jobs together. A [worker for the current visit](../frontend/src/features/decksupervisor/Print/services/printPdfRenderer.ts#L11)
+  builds the private masterlist and unrotated schematic off the main thread.
+  [`usePreview`](../frontend/src/features/decksupervisor/Print/Preview.tsx#L56)
   checks that the finished preview still belongs to the selected packet.
   For individual cards, start at [`buildReportCardHtml`](../frontend/src/workflows/swimming/report-cards/reportCards.ts#L228).
 - [`buildPrivatePackage`](../frontend/src/features/decksupervisor/DeviceExport/services/buildPrivatePackage.ts#L46)
@@ -93,3 +160,16 @@ replacing the roster. [An instructor can keep the names for review](../frontend/
   [Lesson plans](../frontend/src/features/decksupervisor/DeviceExport/services/loadPrivatePlans.ts#L13)
   copy only the fields the tablet uses. The [preview](../frontend/src/features/decksupervisor/DeviceExport/PrivateExport.tsx#L111)
   is the same package supplied to [`TabletHandoff`](../frontend/src/features/decksupervisor/DeviceExport/TabletHandoff.tsx#L47).
+
+## Manage a team, requests or a profile
+
+- [`loadSwimmingTeamPage`](../frontend/src/features/decksupervisor/Team/swimmingTeamPage.ts#L11)
+  requests the selected team's members and controls together. The [API checks](../backend/internal/authz/team_page.go#L25)
+  that the panel belongs to the selected team and that only an owner can receive invitations.
+- Requests needs [centre names](../backend/migrations/0952_request_assignment_centres.sql#L3)
+  to show assignments. The full schedule check happens on upload. [`saveMissingAssignments`](../frontend/src/features/decksupervisor/Requests/assignmentSaves.ts#L43)
+  sends up to 100 assignments per batch. A missing result stays in the original
+  position, so a failed row never shifts the next event onto the wrong instructor.
+- [`completeProfile`](../frontend/src/app/providers/AuthContext.tsx#L241)
+  uses the updated account when the response matches the active user. A server
+  that only returns the saved profile still gets a separate account read.

@@ -1,5 +1,124 @@
 # Browser workflow timings
 
+[Open the workflow dashboard](workflow-optimization.html) for before-and-after
+numbers and source locations. The [code guide](workflow-code-guide.md) follows
+each action from the screen to the server.
+
+## Current results
+
+The largest saving was assigning 20 classes. With 120 ms of added delay per
+API call, saving the batch took **197 ms in one request**, down from **3,795 ms
+in 20 requests**. The instructor CSV opened 583 ms sooner. Switching formats on
+an already loaded print preview required no requests in this test. The final
+Print action still checked the current plan.
+
+The arrows below show before → after. The tables compare `67de45c` with
+`78b6b54`. Both builds already include the
+[earlier supervisor changes](#earlier-supervisor-work). Each figure is a
+median of five local Chromium trials with a production frontend build, Go API,
+disposable PostgreSQL, local gateway, synthetic accounts and synthetic classes.
+The rightmost column adds 120 ms to every browser API request. Parallel requests
+can overlap. The test does not simulate slow asset downloads or limited bandwidth.
+These are local measurements. No production traffic was sampled.
+
+### Supervisor
+
+The CSV contained 20 classes and 160 swimmers. The selected-session upload
+starts when the browser receives the file and includes matching. The two
+confirmation rows start at the user's choice after matching.
+
+| Action | API calls | Local ms | With 120 ms per call |
+| --- | ---: | ---: | ---: |
+| Sign in until Home lists the session | 1 → 1 | 101 → 98 | 217 → 217 |
+| Reload signed-in Home | 1 → 1 | 125 → 147 | 228 → 228 |
+| Upload a file from the selected session until the overview opens | 4 → 3 | 809 → 494 | 1,212 → 694 |
+| Confirm a matching session until the overview opens | 3 → 3 | 664 → 464 | 916 → 667 |
+| Confirm a new session until saving instructor names is enabled | 5 → 4 | 963 → 600 | 1,413 → 881 |
+| Save five names until the schedule editor opens | 3 → 1 | 209 → 83 | 404 → 202 |
+| Reopen a completed session | 1 → 1 | 116 → 116 | 232 → 233 |
+| Open Print until all 45 pages are counted | 1 → 1 | 948 → 765 | 1,064 → 833 |
+| Open Rosters until the initial reads settle | 1 → 1 | 147 → 147 | 262 → 264 |
+| Open Results until all 20 class cards appear | 1 → 1 | 238 → 240 | 353 → 364 |
+| Save the first attendance mark | 2 → 2 | 226 → 223 | 420 → 421 |
+| Save the next mark | 1 → 1 | 130 → 122 | 248 → 245 |
+
+- The name fields were editable in 10 ms on both builds. Saving waits for
+  background registration. A single transaction creates the new session and
+  its schedule. When the wizard already
+  knows the next step, it saves that step with the names.
+- A matching session still needs three calls after confirmation. The browser can
+  check workspace access while the server matches swimmers. A failed match
+  may leave an unused, time-limited workspace key, but no private roster is
+  saved until both requests succeed. An optional overview on the save receipt
+  avoids a later database read when the session and revision match.
+- A separate five-trial Day 1 test measured the median longest animation-frame
+  gap at **462 → 42 ms** after moving PDF generation to a worker. Five pages
+  from the sample PDFs produced matching text and rendered pixels at 144 dpi.
+  The browser still downloads the renderer when printing. Browsers that cannot
+  start the worker use the existing renderer.
+- Rosters, Results and attendance kept their request counts. Small timing
+  differences in these rows do not establish a speedup. The first saved
+  attendance mark requires a recovery key. Subsequent marks reuse it.
+  The [receipt check](../frontend/src/features/results/assessment/attendance.ts#L60)
+  also prevents a slow class refresh from hiding a newer mark.
+
+### Instructor
+
+Six classes with eight swimmers each ran over 13 weeks. The editor can read
+all 78 class-week combinations in one request. Larger schedules use bounded
+blocks. Changing preview formats can reuse a checked week for up to five
+seconds within the same visit, subject to access and roster availability.
+
+| Action | API calls | With 120 ms per call |
+| --- | ---: | ---: |
+| Upload the six-class instructor roster | 5 → 4 | 1,082 → 499 |
+| Open the first lesson plan | 1 → 1 | 226 → 227 |
+| Move from week 10 to week 11 | 1 → 0 | 201 → 14 |
+| Edit an activity until autosave completes | 1 → 1 | 288 → 288 |
+| Open the first combined preview | 1 → 1 | 261 → 261 |
+| Switch to Marking | 1 → 0 | 219 → 37 |
+| Switch to Together | 1 → 0 | 560 → 386 |
+| Switch back to Combined | 1 → 0 | 219 → 36 |
+| Press Print until the browser print dialog is requested | 1 → 1 | 248 → 264 |
+| Preview, switch formats three times and print | 5 → 2 | 1,508 → 1,006 |
+
+The three format changes alone fell from 999 to 460 ms in total.
+For totals, the script's individual step times are added within each trial
+before taking the median. The print measurement ends when the browser calls
+`window.print()`. It excludes the operating system dialog and printer.
+
+### Teams, staff and account
+
+| Action | API calls | With 120 ms per call |
+| --- | ---: | ---: |
+| Save 20 new instructor assignments | 20 → 1 | 3,795 → 197 |
+| Open Requests until assignments and centres settle | 2 → 1 | 448 → 265 |
+| Open Teams as an owner | 4 → 1 | 564 → 198 |
+| Open Teams as a member | 2 → 1 | 382 → 198 |
+| Send a team invitation | 7 → 2 | 764 → 382 |
+| Revoke an invitation | 7 → 2 | 714 → 332 |
+| Rename a team | 7 → 2 | 546 → 398 |
+| Save the account profile | 2 → 1 | 381 → 248 |
+| Open Staff | 1 → 1 | 198 → 199 |
+| Open Admin | 2 → 2 | 199 → 198 |
+
+The assignment batch keeps a result for each input row, including failures.
+A larger set needs one call per group of up to 100. The team changes include a
+refresh of the selected team. The Requests row waits for the data needed to
+use the screen. The other rows time the visible result. Staff and Admin already
+loaded in one network round with the two Admin requests running in parallel.
+
+### Layout verification
+
+Eight screens were checked at widths of 390, 767, 768, 1,023, 1,024 and 1,280
+pixels. Changing widths made no API calls. No page overflowed horizontally.
+The browser checks cover [an open roster and pending mark](../frontend/scripts/schema-qa/test-new-schema-c1.mjs#L48),
+[an unfinished class](../frontend/scripts/schema-qa/test-new-schema-a2a.mjs#L183)
+and [a note draft](../frontend/scripts/schema-qa/test-new-schema-b3.mjs#L105).
+The tests use Chromium viewports. They do not measure a physical phone.
+
+## Earlier supervisor work
+
 [Open the interactive code review](workflow-performance.html) to compare 32
 changes across eight workflows. Press `/` to find a file, function or commit.
 Select a file path to copy its starting line for your editor, or copy the Git
@@ -54,11 +173,11 @@ code and line numbers from the two benchmark builds, `464a829` and `e8c59f6`.
 
 | Workflow | Entry point | What to look for |
 | --- | --- | --- |
-| Existing CSV | [v2RosterSync.ts:112](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts#L112) | `resolveBatch` sends the class IDs and match keys together. |
-| New session | [sessionImport.ts:158](../frontend/src/shared/csv/sessionImport.ts#L158) | `saveCsvSchedule` writes instructor slots, classes and lessons together. |
-| Print | [Print.logic.ts:1181](../frontend/src/features/decksupervisor/Print/Print.logic.ts#L1181) | `buildDayOnePack` starts the Day 1 documents in parallel. |
+| Existing CSV | [v2RosterSync.ts:116](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts#L116) | `resolveBatch` sends the class IDs and match keys together. |
+| New session | [swimmingCsv.ts:67](../frontend/src/app/csv-import/swimmingCsv.ts#L67) | `openSwimmingSession` creates a new session with the schedule. [`syncClasses`](../frontend/src/shared/csv/sessionImport.ts#L170) handles changes to an existing schedule. |
+| Print | [Print.logic.ts:1193](../frontend/src/features/decksupervisor/Print/Print.logic.ts#L1193) | `buildDayOnePack` starts the Day 1 documents in parallel. |
 | Results | [currentResults.ts:84](../frontend/src/features/results/assessment/currentResults.ts#L84) | The first page can cover up to 32 classes. |
-| Attendance | [Results.component.tsx:837](../frontend/src/features/results/Results.component.tsx#L837) | `sendAttendance` uses the server receipt to update the day without reloading the class. |
+| Attendance | [Results.component.tsx:838](../frontend/src/features/results/Results.component.tsx#L838) | `sendAttendance` uses the server receipt to update the day without reloading the class. |
 | Rosters | [useRosterData.ts:190](../frontend/src/features/decksupervisor/Rosters/hooks/useRosterData.ts#L190) | A verified session from the page avoids a repeat read. |
 | Reopen | [SessionSetup.tsx:59](../frontend/src/features/decksupervisor/Setup/SessionSetup.tsx#L59) | The setup page consumes the response from navigation. |
 | Home | [authClient.ts:188](../frontend/src/lib/auth/authClient.ts#L188) | The first request can include both the account and the session lists. |
@@ -93,11 +212,15 @@ dependencies. Run from the repository root with four free loopback ports.
 ```sh
 (cd frontend && npm run build)
 export SCHEMA_QA_PORT_BASE=28563 SCHEMA_QA_PREVIEW=1 SCHEMA_QA_TRIALS=5
-for scenario in existing create; do
+for scenario in existing create targeted; do
   for delay in 0 120; do
     SCHEMA_QA_SCENARIO="$scenario" SCHEMA_QA_API_DELAY_MS="$delay" \
       bash scripts/schema-qa.sh node frontend/scripts/schema-qa/measure-workflows.mjs
   done
+done
+for workflow in instructor staff; do
+  SCHEMA_QA_API_DELAY_MS=120 \
+    bash scripts/schema-qa.sh node "frontend/scripts/schema-qa/measure-$workflow.mjs"
 done
 ```
 
@@ -106,7 +229,10 @@ inspect API start times and durations. For a baseline comparison, run the same
 benchmark and QA harness against the older checkout's build, API and database
 migrations. The harness only uses synthetic accounts and disposable data.
 
-For rollout, apply the final migrations `0933` through `0946` in order before
-the Go API and frontend. The measurements used disposable databases only.
+## Rollout
+
+The first round introduced migrations `0933` through `0946`. This round adds
+`0947` through `0953`. Apply the outstanding migrations in order before updating
+the Go API and then the frontend. These tests touched only disposable databases.
 If an environment ran intermediate versions of `0934` or `0935`, compare the
 applied definitions with the final migrations before rolling forward.
