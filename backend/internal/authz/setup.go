@@ -90,6 +90,14 @@ type SetupSnapshot struct {
 	Record   *Schematic     `json:"record"`
 }
 
+// The database returns all visible rows. Both setup reads and roster writes
+// pass them through the same account check and session field masking.
+type setupSnapshotData struct {
+	Detail   sessionSnapshot `json:"detail"`
+	Progress *SetupProgress  `json:"progress"`
+	Record   *Schematic      `json:"record"`
+}
+
 func (detail *SessionDetail) canReadSetup() bool {
 	return detail.Session.ArchivedAt == nil && (detail.Access.Mode == "responsible" || detail.Access.Mode == "oversight")
 }
@@ -100,14 +108,14 @@ func LoadSessionSetup(ctx context.Context, c Caller, account, sessionID string) 
 	if !validID(sessionID) {
 		return nil, ErrInvalid
 	}
-	var data struct {
-		Detail   sessionSnapshot `json:"detail"`
-		Progress *SetupProgress  `json:"progress"`
-		Record   *Schematic      `json:"record"`
-	}
+	var data setupSnapshotData
 	if err := c.RPC(ctx, "my_setup_snapshot", map[string]any{"p_session": sessionID}, &data); err != nil {
 		return nil, Map(err)
 	}
+	return data.snapshot(account, sessionID)
+}
+
+func (data *setupSnapshotData) snapshot(account, sessionID string) (*SetupSnapshot, error) {
 	if err := data.Detail.check(account); err != nil {
 		return nil, err
 	}

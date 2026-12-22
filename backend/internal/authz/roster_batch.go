@@ -2,6 +2,7 @@ package authz
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strings"
 
@@ -31,6 +32,7 @@ type RosterCommitInput struct {
 	Baselines     []RosterHashClassInput `json:"baselines"`
 	EmptyHash     string                 `json:"empty_hash"`
 	RepairLessons *bool                  `json:"repair_lessons"`
+	IncludeSetup  bool                   `json:"-"` // Set by the handler for ?include=setup.
 }
 
 type CommittedRosterBatch struct {
@@ -93,16 +95,20 @@ func CommitRosterBatch(ctx context.Context, caller Caller, serviceFn func() (Cal
 	if err != nil {
 		return nil, err
 	}
-	revisions, err := SaveRosterBatch(ctx, caller, session, SaveRosterBatchInput{
+	saved, err := saveRosterBatch(ctx, caller, session, SaveRosterBatchInput{
 		ExpectedRevision: *expectedRevision,
 		Rosters:          rosters,
 		Baselines:        commit.Baselines,
 		EmptyHash:        commit.EmptyHash,
-	})
+	}, commit.IncludeSetup)
 	if err != nil {
 		return nil, err
 	}
-	return &CommittedRosterBatch{Classes: resolved, Revisions: revisions}, nil
+	result := &CommittedRosterBatch{Classes: resolved, Revisions: saved.Revisions}
+	if commit.IncludeSetup {
+		result.Setup = saved.setupFor(actor, session, *expectedRevision)
+	}
+	return result, nil
 }
 
 // The validated positions refer to the full CSV, including the waitlist.
@@ -328,7 +334,36 @@ type SaveRosterBatchInput struct {
 	EmptyHash        string                 `json:"empty_hash"`
 }
 
+type rosterSaveResult struct {
+	Revisions map[string]string `json:"revisions"`
+	Setup     json.RawMessage   `json:"setup"`
+}
+
+// Decode the optional page separately. If it is incomplete or belongs to a
+// different revision, navigation can fetch it again without repeating the save.
+func (saved *rosterSaveResult) setupFor(account, session string, revision int) *SetupSnapshot {
+	var data setupSnapshotData
+	if len(saved.Setup) == 0 || json.Unmarshal(saved.Setup, &data) != nil {
+		return nil
+	}
+	page, err := data.snapshot(account, session)
+	if err != nil || page.Progress == nil || !validDayOneStatus(page.Progress.DayOneStatus) ||
+		page.Detail.Access.Mode != "responsible" || page.Detail.Session.Revision != revision ||
+		page.Detail.Classes == nil || page.Detail.Instructors == nil || page.Detail.Pools == nil {
+		return nil
+	}
+	return page
+}
+
 func SaveRosterBatch(ctx context.Context, caller Caller, session string, in SaveRosterBatchInput) (map[string]string, error) {
+	saved, err := saveRosterBatch(ctx, caller, session, in, false)
+	if err != nil {
+		return nil, err
+	}
+	return saved.Revisions, nil
+}
+
+func saveRosterBatch(ctx context.Context, caller Caller, session string, in SaveRosterBatchInput, includeSetup bool) (*rosterSaveResult, error) {
 	if in.ExpectedRevision < 1 || len(in.Rosters) == 0 || len(in.Rosters) != len(in.Baselines) || !sha256HexRe.MatchString(in.EmptyHash) {
 		return nil, ErrInvalid
 	}
@@ -348,10 +383,12 @@ func SaveRosterBatch(ctx context.Context, caller Caller, session string, in Save
 			seen[id] = true
 		}
 	}
-	var out struct {
-		Revisions map[string]string `json:"revisions"`
+	rpc := "save_roster_batch"
+	if includeSetup {
+		rpc = "save_roster_with_setup"
 	}
-	if err := caller.RPC(ctx, "save_roster_batch", map[string]any{
+	var out rosterSaveResult
+	if err := caller.RPC(ctx, rpc, map[string]any{
 		"p_session": session, "p_expected_revision": in.ExpectedRevision, "p_rosters": in.Rosters,
 		"p_baselines": args["p_classes"], "p_empty_hash": in.EmptyHash,
 	}, &out); err != nil {
@@ -360,5 +397,5 @@ func SaveRosterBatch(ctx context.Context, caller Caller, session string, in Save
 	if out.Revisions == nil {
 		return nil, ErrUpstream
 	}
-	return out.Revisions, nil
+	return &out, nil
 }

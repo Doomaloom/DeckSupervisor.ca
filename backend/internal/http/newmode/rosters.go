@@ -586,22 +586,12 @@ func (s *server) resolveRosterBatch(matchOnly bool) http.HandlerFunc {
 				fail(w, authz.ErrInvalid)
 				return
 			}
+			body.Commit.Val.IncludeSetup = r.URL.Query().Get("include") == "setup"
 			saved, err := authz.CommitRosterBatch(r.Context(), c, service, c.User.ID, session,
 				body.Classes, body.ExpectedRevision, *body.Commit.Val, cfg)
 			if err != nil {
 				fail(w, authz.Map(err))
 				return
-			}
-			// The write is complete. A missing optional page must never turn
-			// a successful import into a failed or retried write.
-			if r.URL.Query().Get("include") == "setup" && body.ExpectedRevision != nil {
-				page, err := authz.LoadSessionSetup(r.Context(), c, c.User.ID, session)
-				// The schedule can change between the commit and this read.
-				// Only attach setup data for the revision the import used.
-				if err == nil && page.Detail.Access.Mode == "responsible" && page.Progress != nil &&
-					page.Detail.Session.Revision == *body.ExpectedRevision {
-					saved.Setup = page
-				}
 			}
 			ok(w, http.StatusOK, saved)
 			return

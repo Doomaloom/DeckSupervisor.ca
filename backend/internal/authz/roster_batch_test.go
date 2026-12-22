@@ -41,6 +41,7 @@ func TestCommitRosterBatch(t *testing.T) {
 	const repair = "csv_lessons"
 	const resolve = "resolve_roster_batch"
 	const save = "save_roster_batch"
+	const saveWithPage = "save_roster_with_setup"
 	for _, tc := range []struct {
 		name  string
 		want  error
@@ -48,6 +49,9 @@ func TestCommitRosterBatch(t *testing.T) {
 	}{
 		{"repair", nil, []string{read, repair, resolve, save}},
 		{"already scheduled", nil, []string{read, resolve, save}},
+		{"open setup", nil, []string{read, repair, resolve, saveWithPage}},
+		{"bad optional page", nil, []string{read, repair, resolve, saveWithPage}},
+		{"setup save refused", ErrNotAllowed, []string{read, repair, resolve, saveWithPage}},
 		{"omitted class", ErrInvalid, []string{read}},
 		{"unreadable class", ErrNotAllowed, []string{read}},
 		{"changed code", ErrInvalid, []string{read}},
@@ -73,6 +77,7 @@ func TestCommitRosterBatch(t *testing.T) {
 			first, second, version, revision := 1, 3, 1, 11
 			repairLessons := tc.name != "already scheduled"
 			commit := RosterCommitInput{
+				IncludeSetup:  tc.name == "open setup" || tc.name == "bad optional page" || tc.name == "setup save refused",
 				RepairLessons: &repairLessons, EmptyHash: c,
 				BookedIndices: [][]*int{{&first, &second}, {}},
 				Baselines: []RosterHashClassInput{
@@ -128,7 +133,7 @@ func TestCommitRosterBatch(t *testing.T) {
 							return "", ErrNotAllowed
 						}
 						return "3", nil
-					case save:
+					case save, saveWithPage:
 						rosters := args["p_rosters"].([]RosterReplacement)
 						if len(rosters) != 2 || rosters[0].ClassID != rostCls1 || *rosters[0].ExpectedRevision != 7 ||
 							!slices.Equal(rosters[0].EnrolmentIDs, []string{rostEnr1, rostEnr2}) ||
@@ -138,6 +143,17 @@ func TestCommitRosterBatch(t *testing.T) {
 						}
 						if tc.name == "stale roster" {
 							return "", ErrStale
+						}
+						if tc.name == "setup save refused" {
+							return "", ErrNotAllowed
+						}
+						if tc.name == "bad optional page" {
+							return `{"revisions":{},"setup":{"progress":true}}`, nil
+						}
+						if tc.name == "open setup" {
+							return `{"revisions":{},"setup":{"progress":{"dayOneStatus":"pending"},
+								"detail":{"account_id":"` + rostAcc + `","centres":[],"classes":[],"instructors":[],"pools":[],
+								"sessions":[{"id":"` + rostSess1 + `","revision":11,"responsible":true}]}}}`, nil
 						}
 						return `{"revisions":{}}`, nil
 					default:
@@ -188,9 +204,48 @@ func TestCommitRosterBatch(t *testing.T) {
 				return
 			}
 			ids := got.Classes[0].EnrolmentIDs
+			if (got.Setup != nil) != (tc.name == "open setup") {
+				t.Fatalf("unexpected attached setup: %+v", got.Setup)
+			}
 			if got.Revisions == nil || len(got.Revisions) != 0 || len(ids) != 4 || ids[0] != nil ||
 				*ids[1] != rostEnr1 || ids[2] != nil || *ids[3] != rostEnr2 {
 				t.Fatalf("response %+v", got)
+			}
+		})
+	}
+}
+
+func TestCommittedRosterSetupMustMatchSavedScope(t *testing.T) {
+	for _, change := range []string{"account", "session", "revision", "missing progress", "different schematic", "oversight"} {
+		t.Run(change, func(t *testing.T) {
+			row := snapshotRow{Responsible: true, Session: Session{ID: rostSess1, Revision: 4}}
+			page := setupSnapshotData{
+				Progress: &SetupProgress{DayOneStatus: "pending"},
+				Detail: sessionSnapshot{AccountID: rostAcc, Centres: []TeamCentre{}, Sessions: []snapshotRow{row},
+					Instructors: []SessionInstructor{}, Classes: []SessionClass{}, Pools: []CentrePool{}},
+			}
+			switch change {
+			case "account":
+				page.Detail.AccountID = id2
+			case "session":
+				page.Detail.Sessions[0].ID = id2
+			case "revision":
+				page.Detail.Sessions[0].Revision++
+			case "missing progress":
+				page.Progress = nil
+			case "different schematic":
+				page.Record = &Schematic{SessionID: id2}
+			case "oversight":
+				page.Detail.Sessions[0].Responsible = false
+				page.Detail.Sessions[0].Oversees = true
+			}
+			raw, err := json.Marshal(page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			save := rosterSaveResult{Setup: raw}
+			if save.setupFor(rostAcc, rostSess1, 4) != nil {
+				t.Fatal("attached an unrelated or stale page")
 			}
 		})
 	}
