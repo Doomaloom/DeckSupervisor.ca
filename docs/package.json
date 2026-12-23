@@ -1,0 +1,20 @@
+{
+  "name": "decksupervisor-docs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node site/build.mjs",
+    "start": "npm run build && node site/server.mjs",
+    "dev": "node site/server.mjs --dev",
+    "preview": "node site/server.mjs",
+    "test": "npm run build && node site/library.test.mjs",
+    "phone": "rex -C iPhone open http://127.0.0.1:18943/"
+  },
+  "dependencies": {
+    "markdown-it": "^14.4.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

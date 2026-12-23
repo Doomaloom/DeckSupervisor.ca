@@ -1,0 +1,76 @@
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+:root {font:16px/1.6 system-ui,sans-serif;color:#102945;background:#f6f9fc;--line:#dae4ed;--muted:#50687e;--blue:#0066b5}
+body,h1,h2,p {margin:0}
+a {color:var(--blue);text-underline-offset:3px}
+:focus-visible {outline:3px solid #087dc9;outline-offset:3px}
+.wrap {width:min(1080px,92%);margin:auto}
+header {background:white;border-bottom:1px solid var(--line)}
+header .wrap,.brand,.tools,footer,.search {display:flex;align-items:center;gap:12px}
+header .wrap,footer {justify-content:space-between;min-height:68px}
+header a,.card,#entries a {text-decoration:none}
+header a {font-size:14px;font-weight:600}
+.brand {color:#102945;font-size:18px;font-weight:800;letter-spacing:-.6px;gap:7px}
+.brand span {font-weight:500;color:var(--muted)}
+main {padding-bottom:70px}
+.intro {padding:54px 0 30px}
+.label {color:var(--blue);font-weight:700;font-size:12px;letter-spacing:1.4px;text-transform:uppercase}
+h1,h2,h3,strong {line-height:1.2;letter-spacing:-.03em}
+.intro h1 {font-size:clamp(32px,6vw,54px);margin:6px 0 24px}
+.search,.card,select,#entries,article {background:white;border-radius:14px;border:1px solid var(--line)}
+.search {padding:9px 18px;max-width:700px;color:var(--muted);box-shadow:0 3px 7px #10294506}
+.search:focus-within {border-color:var(--blue)}
+.search span {font-size:26px;line-height:1}
+input,select {font:inherit;color:#102945}
+input {border:0;padding:5px 0;flex:1;min-width:0}
+input:focus-visible {outline:none}
+kbd {border:1px solid var(--line);border-radius:5px;padding:0 7px}
+#featured {display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.card {display:flex;flex-direction:column;gap:10px;padding:20px;color:var(--muted);font-size:14px;border-top:3px solid #0979c1}
+.card:nth-child(even) {border-top-color:#089684}
+.card:nth-child(even) .label {color:#047667}
+.card b {float:right}
+.card strong {font-size:20px;color:#102945}
+.card:hover,#entries a:hover {background:#edf7ff}
+.tools {padding:36px 0 14px;flex-wrap:wrap}
+.tools span,#entries span,small {font-size:14px;color:var(--muted)}
+select {margin-left:auto;padding:8px 12px;border-radius:9px}
+#entries {overflow:hidden}
+#entries a {display:grid;grid-template-columns:140px 1fr auto;gap:14px;align-items:center;padding:15px 22px;color:#142f4b;overflow-wrap:anywhere}
+#entries a+a {border-top:1px solid var(--line)}
+#entries strong {font-weight:600;line-height:1.45;letter-spacing:0}
+#empty {margin-top:15px}
+article {max-width:880px;margin:28px auto;padding:clamp(20px,5vw,58px);overflow-wrap:anywhere;line-height:1.75;color:#2d475d}
+article h1,article h2,article h3 {margin:1.5em 0 .7em;color:#102945}
+article h1 {margin-top:.3em;font-size:clamp(28px,5vw,42px)}
+article p {margin-bottom:1em}
+article img {max-width:100%}
+pre,table {display:block;overflow:auto;max-width:100%;font-size:.9em}
+pre {background:#102945;color:white;padding:18px;border-radius:10px}
+:not(pre)>code {background:#edf3fa;padding:2px 4px;border-radius:5px;font-size:.93em}
+table {border-collapse:collapse}
+td,th {text-align:left;padding:9px 12px;border:1px solid var(--line);min-width:120px;vertical-align:top}
+th {background:#edf3fa}
+blockquote {border-left:3px solid #089684;margin:16px 0;padding-left:16px}
+footer {border-top:1px solid var(--line);margin-top:36px;font-size:14px}
+@media(max-width:880px){#featured {grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){
+  .intro {padding:28px 0 20px}
+  .brand {font-size:15px}
+  header a {font-size:12px}
+  header .wrap {min-height:56px}
+  kbd {display:none}
+  .card {padding:14px;gap:6px}
+  .card strong {font-size:17px}
+  .card b {display:none}
+  .label {font-size:10px;letter-spacing:.8px}
+  #featured {gap:10px}
+  .tools {gap:8px;padding-top:24px}
+  .tools h2 {font-size:20px}
+  select {padding:8px;max-width:44%}
+  #entries a {grid-template-columns:1fr auto;gap:4px;padding:13px 15px}
+  #entries strong {grid-column:1/-1;grid-row:2}
+  #entries span,small {font-size:12px}
+  article {padding:16px;margin:14px auto}
+  article ul,article ol {padding-left:20px}
+}
