@@ -384,7 +384,7 @@
                     <h1>Workflow optimization</h1>
                     <p>
                         Saving 20 assignments took 197 ms in one request, down from 3,795 ms in 20. Resizing
-                        eight pages made no extra API calls.
+                        eight pages made no extra API calls. These benchmarks compare 67de45c with 78b6b54.
                     </p>
                 </div>
                 <div class="total">
@@ -404,7 +404,7 @@
                     <section id="workflows">
                         <h2>Workflow code</h2>
                         <small>
-                            Expand a row to find the source files. Select a path, copy it and paste it into your
+                            Source locations follow the current code. Expand a row and paste a path into your
                             editor’s file search to jump to that line.
                         </small>
                         <details id="area-1">
@@ -420,8 +420,8 @@
                             </summary>
                             <div class="source">
                                 <p>
-                                    Open Lesson Plans, move to another week, then change the print format. Final
-                                    printing checks the saved version again.
+                                    Open Lesson Plans, move to another week, then change the print format. Print
+                                    checks the latest plan and any required roster before releasing the document.
                                 </p>
                                 <ul>
                                     <li>
@@ -433,13 +433,13 @@
                                     <li>
                                         Build another format from the same data
                                         <code>
-                                            frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PlanPrintPreview.logic.ts:117
+                                            frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PlanPrintPreview.logic.ts:129
                                         </code>
                                     </li>
                                     <li>
                                         Confirm the latest plan before printing
                                         <code>
-                                            frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PlanPrintPreview.logic.ts:250
+                                            frontend/src/features/instructor/PrintPlans/PlanPrintPreview/PlanPrintPreview.logic.ts:246
                                         </code>
                                     </li>
                                     <li>
@@ -465,9 +465,9 @@
                             </summary>
                             <div class="source">
                                 <p>
-                                    Upload a CSV from Home. The creation request includes session details and
-                                    the schedule. Swimmer names and phone numbers stay on the device during
-                                    matching.
+                                    Sign in and upload a CSV from Home. The creation request includes session
+                                    details and the schedule. Swimmer names and phone numbers stay on the device
+                                    during matching. Guest imports stay on the device entirely.
                                 </p>
                                 <ul>
                                     <li>
@@ -485,7 +485,7 @@
                                     <li>
                                         Start matching and workspace checks together
                                         <code>
-                                            frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts:115
+                                            frontend/src/features/decksupervisor/Rosters/rosterSync.ts:115
                                         </code>
                                     </li>
                                     <li>
@@ -520,7 +520,7 @@
                                     </li>
                                     <li>
                                         Send names with the next step
-                                        <code>frontend/src/lib/api/sessions/sessions.ts:307</code>
+                                        <code>frontend/src/lib/api/sessions/sessions.ts:207</code>
                                     </li>
                                     <li>
                                         Save both changes in one transaction
@@ -562,7 +562,7 @@
                                     <li>
                                         Prepare the full Day 1 packet
                                         <code>
-                                            frontend/src/features/decksupervisor/Print/Print.logic.ts:1193
+                                            frontend/src/features/decksupervisor/Print/Print.logic.ts:1166
                                         </code>
                                     </li>
                                 </ul>
@@ -573,8 +573,8 @@
                                 <span>
                                     <b>Staff, teams and administration</b>
                                     <small>
-                                        Opening Teams or Requests now takes one call. Twenty new assignments
-                                        save in one batch. Staff and Admin were already fast and stayed stable.
+                                        Opening Teams or Requests took one call. Twenty new assignments
+                                        saved in one batch. Staff and Admin kept their request counts.
                                     </small>
                                 </span>
                                 <span class="tag">Verified</span>
@@ -595,12 +595,12 @@
                                     <li>
                                         Save up to 100 class assignments together
                                         <code>
-                                            frontend/src/features/decksupervisor/Requests/assignmentSaves.ts:43
+                                            frontend/src/features/decksupervisor/Requests/assignmentSaves.ts:41
                                         </code>
                                     </li>
                                     <li>
                                         Use the updated profile only for the current account
-                                        <code>frontend/src/app/providers/AuthContext.tsx:241</code>
+                                        <code>frontend/src/app/providers/AuthContext.tsx:238</code>
                                     </li>
                                     <li>
                                         Read centre names without schedules
@@ -672,7 +672,7 @@
                                     <li>
                                         Wait for registration even if workspace access fails
                                         <code>
-                                            frontend/src/features/decksupervisor/Rosters/v2RosterSync.concurrency.test.ts:52
+                                            frontend/src/features/decksupervisor/Rosters/rosterSync.concurrency.test.ts:52
                                         </code>
                                     </li>
                                     <li>
@@ -755,13 +755,13 @@
                             </summary>
                             <div class="source">
                                 <p>
-                                    Open the supervisor or instructor workspace. Compare the phone drawer with
-                                    the desktop navigation. Each shares account data and the current page.
+                                    Choose a session on Home and open the supervisor workspace or My Classes.
+                                    The phone drawer and desktop sidebar share account data and the current page.
                                 </p>
                                 <ul>
                                     <li>
                                         Supervisor navigation
-                                        <code>frontend/src/app/layout/Layout.tsx:28</code>
+                                        <code>frontend/src/app/layout/Layout.tsx:23</code>
                                     </li>
                                     <li>
                                         Phone header
@@ -769,7 +769,7 @@
                                     </li>
                                     <li>
                                         Desktop sidebar
-                                        <code>frontend/src/app/layout/LayoutDesktopSidebar.tsx:16</code>
+                                        <code>frontend/src/app/layout/LayoutDesktopSidebar.tsx:11</code>
                                     </li>
                                     <li>
                                         Drawer and keyboard focus
@@ -778,19 +778,19 @@
                                     <li>
                                         Instructor navigation
                                         <code>
-                                            frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component.tsx:15
+                                            frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component.tsx:13
                                         </code>
                                     </li>
                                     <li>
                                         Instructor phone header
                                         <code>
-                                            frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorPhoneHeader.component.tsx:14
+                                            frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorPhoneHeader.component.tsx:23
                                         </code>
                                     </li>
                                     <li>
                                         Instructor sidebar
                                         <code>
-                                            frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorDesktopSidebar.component.tsx:31
+                                            frontend/src/features/instructor/InstructorLayout/InstructorWorkspace/InstructorDesktopSidebar.component.tsx:10
                                         </code>
                                     </li>
                                 </ul>
@@ -815,7 +815,7 @@
                                 <ul>
                                     <li>
                                         Shared class and attendance state
-                                        <code>frontend/src/features/results/Results.component.tsx:171</code>
+                                        <code>frontend/src/features/results/Results.component.tsx:143</code>
                                     </li>
                                     <li>
                                         Phone swimmer actions
@@ -831,7 +831,7 @@
                                     </li>
                                     <li>
                                         Match the existing breakpoint
-                                        <code>frontend/src/features/results/Results.component.tsx:582</code>
+                                        <code>frontend/src/features/results/Results.component.tsx:478</code>
                                     </li>
                                     <li>
                                         Listen for width changes in three views
@@ -865,7 +865,7 @@
                                     <li>
                                         Roster views
                                         <code>
-                                            frontend/src/features/decksupervisor/Rosters/Rosters.component.tsx:14
+                                            frontend/src/features/decksupervisor/Rosters/Rosters.component.tsx:31
                                         </code>
                                     </li>
                                     <li>
@@ -928,7 +928,7 @@
                                     <li>
                                         Session editing
                                         <code>
-                                            frontend/src/features/decksupervisor/ManageSessions/SwimmingManageSessions.tsx:41
+                                            frontend/src/features/decksupervisor/ManageSessions/SwimmingManageSessions.tsx:38
                                         </code>
                                     </li>
                                     <li>
@@ -946,7 +946,7 @@
                                     <li>
                                         Staff notes and reports
                                         <code>
-                                            frontend/src/features/decksupervisor/StaffNotes/SwimmingStaffNotes.tsx:68
+                                            frontend/src/features/decksupervisor/StaffNotes/SwimmingStaffNotes.tsx:64
                                         </code>
                                     </li>
                                     <li>
@@ -988,8 +988,8 @@
                             <thead>
                                 <tr>
                                     <th>Action</th>
-                                    <th>Start</th>
-                                    <th>Now</th>
+                                    <th>Before</th>
+                                    <th>After</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1091,8 +1091,8 @@
                             <thead>
                                 <tr>
                                     <th>File</th>
-                                    <th>Start</th>
-                                    <th>Now</th>
+                                    <th>Before</th>
+                                    <th>After</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1154,12 +1154,12 @@
                             </tbody>
                         </table>
                         <small>
-                            Lines in each main file before and after the split. The extracted views live beside
+                            Line counts at the time of the layout split. The extracted views live beside
                             the page that uses them.
                         </small>
                     </section>
                     <section>
-                        <h2>Verification</h2>
+                        <h2>Verification at capture</h2>
                         <p>
                             3,741 frontend tests, 6,563 database checks and 14 browser scenarios passed. Go
                             tests, vet, TypeScript, dependency checks and the production build passed. Screen
@@ -1167,7 +1167,7 @@
                         </p>
                     </section>
                     <section>
-                        <h2>Recent commits</h2>
+                        <h2>Commits at capture</h2>
                         <ul>
                             <li>
                                 <code>78b6b54</code>
@@ -1191,7 +1191,7 @@
                     <code>optimize</code>
                     · 37 commits at capture
                 </span>
-                <span>Updated 10:57 PM ET · Dec 21</span>
+                <span>Captured 10:57 PM ET · Dec 21</span>
             </footer>
         </main>
     </body>

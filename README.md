@@ -6,6 +6,33 @@ A full-stack operations platform for aquatics programs, built to turn raw roster
 
 [Workflow dashboard](docs/workflow-optimization.html) · [Follow a workflow through the code](docs/workflow-code-guide.md) · [Browser timings and API request counts](docs/workflow-performance.md)
 
+## Run a local session
+
+With Go, Python 3, Node.js, the frontend dependencies and PostgreSQL tools
+(`initdb`, `pg_ctl`, `psql`) installed, run `bash scripts/schema-qa.sh` from
+the repository root. Open the URL it prints. The launcher creates a disposable
+database, local providers and temporary account settings. Press Enter in the
+terminal to stop it and remove its test data.
+
+## Configure the API
+
+The server uses the [current migrations](backend/migrations/README.md). Start
+with a dedicated database and follow that guide. The SQL under `archive/`
+belongs to an earlier schema and must stay out of this database.
+
+- Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`
+  for the intended environment.
+- Set `ALLOWED_ORIGINS` to the exact browser origins, separated by commas.
+  Include the scheme and port when applicable, such as `http://localhost:3000`.
+- Set `SESSION_ENVELOPE_KEY` to 32 random bytes encoded in standard base64.
+  Keep this server secret stable across restarts and replicas.
+- Leave `DATA_VERSION` unset. Existing deployments with `DATA_VERSION=2` are
+  accepted. Any other value stops startup.
+
+[Server configuration](backend/internal/config/session_settings.go) validates
+these settings before serving traffic. The [HTTP contract guide](backend/tests/contract/README.md)
+explains how to check the API with synthetic providers.
+
 ## Project Overview
 
 DeckSupervisor solves a real operational problem: program supervisors often juggle disconnected tools for lesson scheduling, attendance sheets, instructor coverage, and report card planning.
@@ -17,7 +44,7 @@ The app supports:
 - Schematic management for visual schedule organization
 - Roster workflows including level edits and custom group creation
 - Print center automation for instructor packets, masterlists, and schematic covers
-- Report card reporting by instructor (part-time) and by employee/team term (full-time)
+- Report cards by instructor, employee or team term
 - Team operations including invites and same-day session sharing for coverage
 
 ## Product Scope
@@ -26,7 +53,7 @@ The app supports:
 
 - Create/select sessions with day, season/year, date range, location, and instructors
 - Track current session context across the app
-- Separate workflows for guest users, part-time staff, and full-time supervisors
+- Show actions for the selected session and the current account’s permissions
 
 ### Schematic Workflow
 
@@ -49,8 +76,8 @@ The app supports:
 
 ### Team Workflow
 
-- Full-time users can create/manage teams and invite part-time staff
-- Part-time staff can share a session for a specific date when coverage is needed
+- Team managers can invite staff and manage memberships
+- Staff can arrange coverage for a session on a specific date
 - Shared users receive explicit permissions (including optional roster edit access)
 
 ## Architecture
@@ -65,19 +92,16 @@ The app supports:
 ### Backend
 
 - Go (`net/http` + `gorilla/mux`)
-- Endpoint-oriented API for CSV analysis, authentication, persistence, sharing, and spreadsheet exports
-- Lightweight stateless runtime; PDF rendering and assembly stay in the browser
+- API for authentication, enrolment matching, persistence, sharing and spreadsheet exports
+- The browser parses roster CSVs and renders and assembles PDFs
 
 ### Data and Identity
 
 - Supabase Auth + Postgres
 - Account profiles and role metadata
 - Team, session, schematic, sharing, and report-card records
-- Hybrid persistence model:
-  - Supabase for shared operational state
-  - Scoped local storage for guest and user-specific browser data
-
-For a complete, repeatable RLS update, use [`archive/backend/supabase_rls_reset.sql`](archive/backend/supabase_rls_reset.sql). See [database permissions and application instructions](docs/database-rls.md) before running it.
+- Shared operational records in the database
+- Private roster data in the browser workspace
 
 ### Deployment Topology
 
@@ -120,51 +144,34 @@ The development helper also accepts deployment arguments and `CONFIG_FILE` overr
 
 `auto_stop_machines = "suspend"`, `auto_start_machines = true`, and `min_machines_running = 0` let the API suspend fully when idle. The first API request after an idle period can take longer while Fly resumes the Machine; subsequent requests use the already-running process. Frontend PDF preview, generation, and packet assembly do not wake the API.
 
-## Key Design Choices
+## How a session works
 
-### 1) Role-Aware Product Design
+### Account and permissions
 
-The app is intentionally split by guest, part-time, full-time, and shared-session contexts.
-This keeps each workflow focused and prevents accidental overexposure of sensitive actions.
+Home requests the account and both session lists together. Protected views
+wait for permissions that match the active account. A person can supervise
+one session and teach another. The selected session determines which classes
+they can open and which changes they can save. The server checks access again
+for each protected operation.
 
-Tradeoff: more branching in UI and state logic, but clearer permission boundaries.
+### Rosters and results
 
-### 2) Scoped Client Storage Model
+The browser parses a CSV locally. Roster sync matches the local rows to
+enrolment IDs so attendance and results stay attached to the right swimmer
+after a reimport. Names and phone numbers stay out of the matching request.
+A guest can work locally. Signed-in users can reopen encrypted roster data
+after the workspace verifies the account and retrieves the permitted keys.
+The [roster walkthrough](docs/workflow-code-guide.md#import-a-csv-and-sync-a-roster)
+includes an example with two bookings and a waitlisted swimmer.
 
-Client-side state is namespaced by storage scope (`guest` or user id), preventing data leakage between identities in the same browser.
+### Printing
 
-Tradeoff: slightly more complexity in state utilities, but stronger local isolation guarantees.
-
-### 3) Privacy-First Custom Roster Persistence
-
-Custom roster records persist hashed student names (with normalization + pepper) rather than raw PII, then resolve to local student IDs at runtime.
-
-Tradeoff: deterministic hash resolution adds complexity, but meaningfully reduces sensitive data exposure risk.
-
-### 4) Browser-Rendered PDF Pipeline
-
-Attendance, schematic, masterlist, and session-report outputs are rendered as vector PDFs in the SPA with `@react-pdf/renderer`. Blank pages, rotation, metadata, and packet merging use `pdf-lib`.
-
-Tradeoff: the PDF engine is a sizeable lazy-loaded browser chunk, but document work no longer consumes Fly CPU or RAM.
-
-### 5) Operational Performance Controls
-
-Instructor packet generation supports concurrency limits and versioned incremental caching (IndexedDB + packet refresh strategy) to reduce repeated render costs.
-
-Tradeoff: added caching complexity, but faster repeat print workflows for supervisors.
-
-### 6) Term/Team/Day Data Modeling
-
-Full-time workflows are modeled around team + term filters, while part-time workflows remain session-centric.
-This aligns data access patterns with real staffing responsibilities.
-
-## Security and Data Handling
-
-- JWT-based user extraction for protected custom-roster endpoints
-- Access checks enforce session ownership or valid same-day share permissions
-- Explicit control over roster edit privileges in shared-session scenarios
-- Separation of shared database records vs local-only operational data
-- Custom roster persistence avoids storing raw student names in backend records
+Print loads the selected session, edits, saved layout and queue status
+together. The browser combines those records with the local students in the
+authorized classes. Contact details are available only for authorized output.
+The browser also renders the PDFs, rotates pages, inserts blanks and merges
+packets. The [frontend guide](frontend/README.md) links to the renderers and
+the phone and desktop views.
 
 ## Technical Highlights
 
@@ -174,6 +181,7 @@ This aligns data access patterns with real staffing responsibilities.
 - Document utility layer for merge, rotate, blank insertion, and filename sanitization
 - Team collaboration model with invitation and date-scoped coverage access
 - Deployment split with API rewrite strategy and containerized backend
+
 ### PDF visual parity tests
 
 Historical PDF comparisons require Chromium, Liberation fonts, Poppler (`pdfinfo` and

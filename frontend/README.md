@@ -46,13 +46,13 @@ Use one responsive component when only spacing or the number of columns changes.
 
 ## Example of how the pieces interact
 
-For supervisor printing, follow [Print.logic.ts](src/features/decksupervisor/Print/Print.logic.ts). In the rebuilt workflow it reads the selected session and day, loads the private roster through [v2RosterSync](src/features/decksupervisor/Rosters/v2RosterSync.ts), and combines it with class information in [privatePrintAdapter](src/features/decksupervisor/Print/utils/privatePrintAdapter.ts). The choice of output determines the renderer. Instructor sheets use [attendance templates](src/workflows/swimming/print/attendance/), while masterlists use [shared PDF code](src/shared/pdf/masterlist/). If the wrong class appears, start with selection and filtering. If the correct class prints with the wrong layout, start with the renderer.
+For supervisor printing, follow [Print.logic.ts](src/features/decksupervisor/Print/Print.logic.ts). It reads the selected session and day, loads the private roster through [roster sync](src/features/decksupervisor/Rosters/rosterSync.ts), and combines it with class information in [privatePrintAdapter](src/features/decksupervisor/Print/utils/privatePrintAdapter.ts). The choice of output determines the renderer. Instructor sheets use [attendance templates](src/workflows/swimming/print/attendance/), while masterlists use [shared PDF code](src/shared/pdf/masterlist/). If the wrong class appears, start with selection and filtering. If the correct class prints with the wrong layout, start with the renderer.
 
-The [RTK Query cache](src/state/api/baseApi.ts) lives in memory. A private roster has its own storage and lock lifecycle. Clearing a query cache alone cannot replace workspace locking. Legacy reads still support the previous schema and rollback tests.
+The [RTK Query cache](src/state/api/baseApi.ts) lives in memory. A private roster has its own storage and lock lifecycle. Clearing a query cache alone cannot replace workspace locking.
 
 ## Tablet export and recovery
 
-[Device Export](src/features/decksupervisor/DeviceExport/DeviceExport.logic.ts) checks the server version, account and session before choosing an export flow. The rebuilt workflow uses [PrivateExport](src/features/decksupervisor/DeviceExport/PrivateExport.tsx). Legacy export IDs stay in memory and use [encrypted ID backups](src/features/decksupervisor/DeviceExport/README.md) for portable recovery. [ExportRegistryLifecycle](src/app/providers/ExportRegistryLifecycle.tsx) handles cleanup and the recovery prompt for older browsers. The [storage inventory](../docs/swimming-rebuild/browser-storage.md) records which other data can survive a reload.
+[Device Export](src/features/decksupervisor/DeviceExport/DeviceExport.logic.ts) checks the active account, workspace and session. [PrivateExport](src/features/decksupervisor/DeviceExport/PrivateExport.tsx) matches enrolments and loads saved plans for signed-in tablet handoffs. Guests can [download instructor classes](src/features/decksupervisor/DeviceExport/README.md#guest-class-downloads) locally. [ExportRegistryLifecycle](src/app/providers/ExportRegistryLifecycle.tsx) handles cleanup and recovery of older export IDs. The [storage inventory](../docs/swimming-rebuild/browser-storage.md) describes which data can survive a reload.
 
 ## Outside src
 
@@ -61,6 +61,6 @@ The [RTK Query cache](src/state/api/baseApi.ts) lives in memory. A private roste
 - [package.json](package.json) defines commands. Vite builds the application, Vitest runs tests and Tailwind supplies styles. Run `npm run check:deps`, `npm run test:run` and `npm run build` here.
 - Local node_modules, dist and tmp directories hold dependencies, build output and scratch files. The [archive](../archive/) is outside the application.
 
-## Pruning review
+## Checking who appears on a printout
 
-The December 2026 review found no in-repository consumer of [the attendance re-export file](src/workflows/swimming/print/attendance/index.ts). [selectPrintStudents](src/features/decksupervisor/Print/utils/selectPrintStudents.ts) was referenced only by its own test. Preserve the identity and session isolation assertions against the active print path before retiring that test. The 23 historical attendance templates and the separate weekly marking template serve different purposes. All 38 report-card images were referenced by their maps.
+[privatePrintStudents](src/features/decksupervisor/Print/utils/privatePrintAdapter.ts#L10) copies only printable fields from students in the permitted classes. The [adapter tests](src/features/decksupervisor/Print/utils/privatePrintAdapter.test.ts) check the fields on sheets and masterlists. The [Print tests](src/features/decksupervisor/Print/Print.private.test.tsx) cover the full workspace and session selection.

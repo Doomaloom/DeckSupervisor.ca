@@ -4,7 +4,10 @@
 numbers and source locations. The [code guide](workflow-code-guide.md) follows
 each action from the screen to the server.
 
-## Current results
+## Workflow benchmarks
+
+These timings describe the builds listed below. The [source links](#where-the-code-changed)
+follow the current implementation, including the consolidated signed-in workflows.
 
 The largest saving was assigning 20 classes. With 120 ms of added delay per
 API call, saving the batch took **197 ms in one request**, down from **3,795 ms
@@ -112,7 +115,8 @@ loaded in one network round with the two Admin requests running in parallel.
 
 Eight screens were checked at widths of 390, 767, 768, 1,023, 1,024 and 1,280
 pixels. Changing widths made no API calls. No page overflowed horizontally.
-The browser checks cover [an open roster and pending mark](../frontend/scripts/schema-qa/test-new-schema-c1.mjs#L48),
+The browser checks cover [an open roster menu](../frontend/scripts/schema-qa/test-new-schema-c1.mjs#L50),
+[an unsaved mark](../frontend/scripts/schema-qa/test-new-schema-c1.mjs#L79),
 [an unfinished class](../frontend/scripts/schema-qa/test-new-schema-a2a.mjs#L183)
 and [a note draft](../frontend/scripts/schema-qa/test-new-schema-b3.mjs#L105).
 The tests use Chromium viewports. They do not measure a physical phone.
@@ -173,14 +177,14 @@ code and line numbers from the two benchmark builds, `464a829` and `e8c59f6`.
 
 | Workflow | Entry point | What to look for |
 | --- | --- | --- |
-| Existing CSV | [v2RosterSync.ts:116](../frontend/src/features/decksupervisor/Rosters/v2RosterSync.ts#L116) | `resolveBatch` sends the class IDs and match keys together. |
+| Existing CSV | [rosterSync.ts:116](../frontend/src/features/decksupervisor/Rosters/rosterSync.ts#L116) | `resolveBatch` sends the class IDs and match keys together. |
 | New session | [swimmingCsv.ts:67](../frontend/src/app/csv-import/swimmingCsv.ts#L67) | `openSwimmingSession` creates a new session with the schedule. [`syncClasses`](../frontend/src/shared/csv/sessionImport.ts#L170) handles changes to an existing schedule. |
-| Print | [Print.logic.ts:1193](../frontend/src/features/decksupervisor/Print/Print.logic.ts#L1193) | `buildDayOnePack` starts the Day 1 documents in parallel. |
+| Print | [Print.logic.ts:1166](../frontend/src/features/decksupervisor/Print/Print.logic.ts#L1166) | `buildDayOnePack` starts the Day 1 documents in parallel. |
 | Results | [currentResults.ts:84](../frontend/src/features/results/assessment/currentResults.ts#L84) | The first page can cover up to 32 classes. |
-| Attendance | [Results.component.tsx:838](../frontend/src/features/results/Results.component.tsx#L838) | `sendAttendance` uses the server receipt to update the day without reloading the class. |
-| Rosters | [useRosterData.ts:190](../frontend/src/features/decksupervisor/Rosters/hooks/useRosterData.ts#L190) | A verified session from the page avoids a repeat read. |
+| Attendance | [Results.component.tsx:709](../frontend/src/features/results/Results.component.tsx#L709) | `sendAttendance` uses the server receipt to update the day without reloading the class. |
+| Rosters | [useRosterData.ts:193](../frontend/src/features/decksupervisor/Rosters/hooks/useRosterData.ts#L193) | The roster present at opening can use the verified edits once. A later import or unlock needs fresh edits. |
 | Reopen | [SessionSetup.tsx:59](../frontend/src/features/decksupervisor/Setup/SessionSetup.tsx#L59) | The setup page consumes the response from navigation. |
-| Home | [authClient.ts:188](../frontend/src/lib/auth/authClient.ts#L188) | The first request can include both the account and the session lists. |
+| Home | [authClient.ts:180](../frontend/src/lib/auth/authClient.ts#L180) | The first request can include both the account and the session lists. |
 
 ## Reading the numbers
 
@@ -231,7 +235,7 @@ migrations. The harness only uses synthetic accounts and disposable data.
 
 ## Rollout
 
-The first round introduced migrations `0933` through `0946`. This round adds
+The first round introduced migrations `0933` through `0946`. The second added
 `0947` through `0953`. Apply the outstanding migrations in order before updating
 the Go API and then the frontend. These tests touched only disposable databases.
 If an environment ran intermediate versions of `0934` or `0935`, compare the

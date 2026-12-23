@@ -1,19 +1,70 @@
 # Attendance and submitted results
 
-`/instructor/attendance` uses the instructor session picker and cookie-authorized result scope. `/results` is the supervisor equivalent, linked in the supervisor navigation and Device Exports.
+Instructors open `/instructor/attendance` and choose a session. Supervisors open
+`/results`. Both use [ResultsView](Results.component.tsx) with the permissions
+of the selected session. Guests see an import-only notice. The [guest test](__tests__/Results.guest.test.tsx)
+checks that opening this page makes no result, identity or grant requests.
 
-Select class, lesson date and optionally student to mark attendance. Submitted assessments show all criteria and timed totals. Corrections create a new operation against the displayed revision; deletion retains audit history. Conflicting corrections stay pending for supervisor review. Supervisors can choose current/incoming values and revoke tablet access grants.
+## Finding the right swimmer
 
-Rebuilt Results resolves names through the private workspace. Legacy Results uses the scoped roster or an explicitly imported class package whose dataset, course and swimmer IDs match the registered session. File imports last only for the mounted view and never create server bindings. Re-import each original file to review and remove matching legacy browser copies. Unresolved students are labeled explicitly. Completed printing requires every student to resolve, no pending class conflicts and one known curriculum version. Private classes split into existing sheets by each swimmer's assessed level. Each class card prints that class and reports why it cannot; "Print completed sheets for <instructor>" and "Print all instructors" print every ready class in one job, ordered by instructor then start time, and list each skipped class with its reason. Printing never reloads results. Report cards print the same way (class card, a swimmer's progress popup, one instructor, or all instructors) on the scanned Lifesaving Society progress reports, either on blank paper with the scan or as ticks and names only for pre-printed cards; the tick rules and card maps are in `src/workflows/swimming/report-cards/README.md`. Only accepted, nondeleted server-successful attempts count toward printed checks.
+[Roster sync](../decksupervisor/Rosters/rosterSync.ts) connects local CSV rows
+to enrolment IDs. The browser sends match keys and booking positions together.
+Names and phone numbers stay out of the matching request.
 
-Authenticated class download and sharing register durable dataset, source and enrollment IDs before publication. After a roster is loaded, exact unchanged signatures can match registered IDs. Server payloads contain opaque SHA256 match keys, never names or contacts. Changed spelling/contact values and newly added entries in previously registered classes require explicit reconciliation under Results. A transfer or genuinely new student uses a new enrollment; existing histories remain attached to their original enrollment. Indistinguishable duplicates must first be corrected in the source roster. Guest packages stay import-only.
+[resolvePrivateIdentities](identity/identity.ts) looks up each local student
+in the server-authorized class. It needs exactly one matching enrolment in
+that class and a name in the unlocked roster. It skips waitlisted swimmers.
+If a name is missing, check both IDs and the active workspace before looking
+at the display code. A new enrolment keeps previously submitted marks with the
+original enrolment.
 
-`frontend/scripts/generators/generate-results-curriculum.mjs [catalog-path]` generates display-only criterion and skill labels from the tablet's actual catalog into `src/workflows/swimming/curriculum/results/` (`curriculum.json`, `curriculum-previous.json`, `curriculum-migration.json`, read through `translate.ts` there). IDs and version are preserved verbatim. This metadata never computes result success.
+## Marking and correcting results
 
-Synthetic tests cover exact recovery, alias spelling changes, contact changes, duplicates, transfers, wrong local package identities, registration privacy, authenticated share ordering, corrections/revisions, conflict review, grant revocation and completed-print blocking.
+Select the class and lesson date to mark attendance. Submitted assessments
+include criteria and timed totals. Each correction refers to the displayed
+revision. Deleting an entry preserves its audit history. Conflicting changes
+stay pending until a supervisor chooses which value to keep. Supervisors can
+also revoke tablet access. The [revocation tests](__tests__/Results.revocation.test.tsx)
+check what happens when access changes during a read or save.
 
-Report card oddities: "Review report card oddities" (next to "Print all instructors") lists, per instructor, class and swimmer, must-sees with the same wording in one level (for example "Rhythmic kick" under two kicking skills) that the report card ticks in one skill but not another. Generic outcome criteria (distances, times, repetitions, continuous sequences, Water Smart participation) are never compared; the rules are in `oddities.ts`. "Tick everywhere" or "Untick everywhere" previews and then submits ordinary corrections (adding supervisor attempts on the last lesson date when too few attempts exist), so every change keeps its revision history. "Ignore" lasts until the workspace clears or the page reloads.
+[Card marking](assessment/cardMarking.ts) converts edits in the
+[marking popup](modals/MarkReportCardModal.tsx) into criterion changes.
+For a partly marked skill, **Keep this skill's successful attempts as checks
+on the attendance sheet** preserves earlier checks. Clearing the option
+allows the save to remove previous checks for criteria the swimmer no longer
+meets.
 
-Completion overrides (`outcomes.ts`): in the marking popup's Skills tab, the Completion section lets an instructor or supervisor pass the level although some skills are not complete, and choose a Recommended next level other than Automatic. Both are one `outcome` record per enrollment (`outcome:<enrollmentId>`, payload `{pass?: true, nextLevel?: <level id>, hideResult?: true}`, cleared with a delete), saved in the same request as the swimmer's ticks. A third checkbox, `hideResult`, leaves C / I, Register in and the yellow highlights off that student's row of the completed attendance sheet only (skill strokes and P/A still print; report cards ignore it). A pass counts as complete for the report card's next level box and the completed sheet's C / Register in; it never ticks a skill box. The server accepts the kind only after `archive/backend/supabase_results_outcomes.sql` is applied; until then the popup saves everything else, says the choice was not saved and puts it back. Tablets never receive outcome records (their read-back aborts on an unknown kind) and cannot write them.
+[Completion overrides](assessment/outcomes.ts) let a teacher or supervisor
+record a pass, select a recommended next level or hide the printed outcome.
+These choices share one `outcome` record per enrolment and save with the
+swimmer's ticks. A pass can change the recommended level without ticking
+individual skills. Hiding the outcome suppresses C / I, Register in and the
+yellow highlights on the attendance sheet. Skill strokes, attendance marks
+and report cards remain visible. The [database migrations](../../../../backend/migrations/README.md)
+define the supported server schema.
 
-Web marking and checks (`cardMarking.ts`, `MarkReportCardModal.tsx`): a skill marked only partly on the website normally ends with no fully successful attempts, so the completed attendance sheet prints no checks for it (`clearSkills` -> `planCriteriaChanges` `clear`: every not-wanted box is set to not yet on every attempt where it is successful). In the Skills tab a partial skill that has successful attempts shows "Keep this skill's successful attempts as checks on the attendance sheet"; it defaults to checked while the skill's boxes are as saved and to unchecked once any of them differs.
+## Printing
+
+[Completed printing](printing/completedPrint.ts) uses the results already on
+screen. Unresolved class conflicts block printing for that class. A completed
+sheet needs a name for every row. A report card batch can skip an unresolved
+swimmer and list the reason while printing the other cards.
+
+Print a class, one instructor or all ready classes. Sheets group swimmers by
+assessed level. Cards can include the scanned background for blank paper or
+just the names and marks for preprinted forms. See the [report card maps](../../workflows/swimming/report-cards/README.md)
+and the [test for extra reads](__tests__/Results.print.noreads.test.tsx).
+
+[Report card oddities](assessment/oddities.ts) compares repeated wording
+across skills at one level. For example, two kicking skills can both list
+“Rhythmic kick” but have different marks. Generic criteria such as distance
+and time are excluded. **Tick everywhere** and **Untick everywhere** preview
+ordinary corrections and preserve revision history. **Ignore** lasts until
+the page reloads or the workspace clears.
+
+## Curriculum labels
+
+From `frontend/` run `node scripts/generators/generate-results-curriculum.mjs [catalog-path]`
+to regenerate the [display metadata](../../workflows/swimming/curriculum/results/)
+from the tablet catalog. The generator preserves IDs and curriculum versions.
+Labels describe criteria and skills. They have no effect on scoring.
