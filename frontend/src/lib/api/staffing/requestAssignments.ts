@@ -1,64 +1,76 @@
 import { request } from "../../http/request";
 import { notifyNotesDataWritten } from "../../notesDataEvents";
-import type { RequestAssignment } from "../../../types/app";
+import type { MatchedSessionSummary } from "../rosters/rosters";
 
-export function fetchRequestAssignments(
-    filters?: { term?: string; location?: string },
-) {
-    const params = new URLSearchParams();
-    if (filters?.term) {
-        params.set("term", filters.term);
-    }
-    if (filters?.location) {
-        params.set("location", filters.location);
-    }
-    const query = params.toString();
-    return request<{ assignments: RequestAssignment[] }>(
-        `/api/request-assignments${query ? `?${query}` : ""}`,
-    );
-}
-export function createRequestAssignment(body: {
-    eventId: string;
+export type RequestAssignmentRecord = {
+    id: string;
+    program_id: string;
+    centre_id: string;
+    event_id: string;
     term: string;
-    location: string;
-    instructor: string;
-}) {
-    return request<{ assignment: RequestAssignment }>(
-        "/api/request-assignments",
-        {
+    instructor_label: string;
+    created_by_account_id?: string;
+    created_at?: string;
+    updated_at?: string;
+};
+
+export type CreateRequestAssignment = Pick<
+    RequestAssignmentRecord,
+    "program_id" | "centre_id" | "event_id" | "term" | "instructor_label"
+>;
+
+export const requestAssignmentsApi = {
+    list: (filters?: { programId?: string; centreId?: string; term?: string; includeCentres?: boolean }) => {
+        const params = new URLSearchParams();
+        if (filters?.programId) params.set("programId", filters.programId);
+        if (filters?.centreId) params.set("centreId", filters.centreId);
+        if (filters?.term) params.set("term", filters.term);
+        if (filters?.includeCentres) params.set("include", "centres");
+        const query = params.toString();
+        return request<{
+            assignments: RequestAssignmentRecord[];
+            centres?: Array<Pick<MatchedSessionSummary, "centre_id" | "centre_name">>;
+        }>(`/api/request-assignments${query ? `?${query}` : ""}`);
+    },
+
+    create: (body: CreateRequestAssignment) =>
+        request<{ assignment: RequestAssignmentRecord }>("/api/request-assignments", {
             method: "POST",
             body,
-        },
-    ).then((response) => {
-        notifyNotesDataWritten("assignments");
-        return response;
-    });
-}
-export function updateRequestAssignment(
-    id: string,
-    body: {
-        eventId?: string;
-        term?: string;
-        location?: string;
-        instructor?: string;
+        }).then((res) => {
+            notifyNotesDataWritten("assignments");
+            return res;
+        }),
+
+    createBatch: async (assignments: CreateRequestAssignment[]) => {
+        const result = await request<{ assignments: Array<RequestAssignmentRecord | null> }>(
+            "/api/request-assignments/batch",
+            { method: "POST", body: { assignments } },
+        );
+        if (result.assignments.some(Boolean)) notifyNotesDataWritten("assignments");
+        return result;
     },
-) {
-    return request<{ assignment: RequestAssignment }>(
-        `/api/request-assignments/${encodeURIComponent(id)}`,
-        {
-            method: "PATCH",
-            body,
-        },
-    ).then((response) => {
-        notifyNotesDataWritten("assignments");
-        return response;
-    });
-}
-export function deleteRequestAssignment(id: string) {
-    return request<void>(`/api/request-assignments/${encodeURIComponent(id)}`, {
-        method: "DELETE",
-    }).then((response) => {
-        notifyNotesDataWritten("assignments");
-        return response;
-    });
-}
+
+    update: (
+        id: string,
+        body: { instructor_label?: string; term?: string; event_id?: string },
+    ) =>
+        request<{ assignment: RequestAssignmentRecord }>(
+            `/api/request-assignments/${encodeURIComponent(id)}`,
+            {
+                method: "PATCH",
+                body,
+            },
+        ).then((res) => {
+            notifyNotesDataWritten("assignments");
+            return res;
+        }),
+
+    remove: (id: string) =>
+        request<void>(`/api/request-assignments/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+        }).then((res) => {
+            notifyNotesDataWritten("assignments");
+            return res;
+        }),
+};

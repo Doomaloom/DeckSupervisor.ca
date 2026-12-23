@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type AccountCapabilities, fetchCsvAnalyze, requestAssignmentsV2Api, sessionMatchApi } from "../../../lib/serverApi";
+import { type AccountCapabilities, requestAssignmentsApi, sessionMatchApi } from "../../../lib/serverApi";
 import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 import Requests from "./Requests.component";
 
@@ -25,19 +25,15 @@ const authState = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../app/providers/AuthContext", () => ({
-    useAuth: () => authState,
+    useAuth: () => ({ ...authState, user: { id: authState.capabilities.accountId } }),
 }));
 
 vi.mock("../../../lib/serverApi", async (importOriginal) => {
     const actual = await importOriginal<typeof import("../../../lib/serverApi")>();
     return {
         ...actual,
-        fetchCsvAnalyze: vi.fn(),
-        createRequestAssignment: vi.fn(),
-        updateRequestAssignment: vi.fn(),
-        deleteRequestAssignment: vi.fn(),
         sessionMatchApi: { match: vi.fn() },
-        requestAssignmentsV2Api: {
+        requestAssignmentsApi: {
             list: vi.fn(),
             create: vi.fn(),
             update: vi.fn(),
@@ -46,7 +42,7 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
     };
 });
 
-describe("Requests v2 local matching & scoped assignments", () => {
+describe("Requests local matching & scoped assignments", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         authState.capabilities = {
@@ -62,7 +58,7 @@ describe("Requests v2 local matching & scoped assignments", () => {
             designations: [] as AccountCapabilities["designations"],
             staffLinked: true,
         };
-        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({ assignments: [] });
+        vi.mocked(requestAssignmentsApi.list).mockResolvedValue({ assignments: [] });
         vi.mocked(sessionMatchApi.match).mockResolvedValue({
             sessions: [
                 {
@@ -82,9 +78,9 @@ describe("Requests v2 local matching & scoped assignments", () => {
         });
     });
 
-    it("parses roster CSV locally without /api/analyzeCSV and creates scoped v2 request assignments", async () => {
+    it("parses roster CSV locally without /api/analyzeCSV and creates scoped request assignments", async () => {
         const user = userEvent.setup();
-        vi.mocked(requestAssignmentsV2Api.create).mockResolvedValue({
+        vi.mocked(requestAssignmentsApi.create).mockResolvedValue({
             assignment: {
                 id: "assign-1",
                 program_id: SWIMMING,
@@ -98,7 +94,7 @@ describe("Requests v2 local matching & scoped assignments", () => {
         render(<Requests />);
 
         await waitFor(() =>
-            expect(requestAssignmentsV2Api.list).toHaveBeenCalledWith({
+            expect(requestAssignmentsApi.list).toHaveBeenCalledWith({
                 programId: SWIMMING,
                 centreId: CENTRE_ID,
                 includeCentres: true,
@@ -127,14 +123,13 @@ describe("Requests v2 local matching & scoped assignments", () => {
         );
 
         await waitFor(() => expect(screen.getByRole("button", { name: "Build Summary" })).not.toBeDisabled());
-        expect(fetchCsvAnalyze).not.toHaveBeenCalled();
 
         await user.click(screen.getByRole("button", { name: "Build Summary" }));
         expect(await screen.findByText(/Matched 2 request entries/)).toBeVisible();
 
         await user.click(screen.getByRole("button", { name: "Auto Assign Missing" }));
         await waitFor(() =>
-            expect(requestAssignmentsV2Api.create).toHaveBeenCalledWith({
+            expect(requestAssignmentsApi.create).toHaveBeenCalledWith({
                 program_id: SWIMMING,
                 centre_id: CENTRE_ID,
                 event_id: "101",
@@ -142,7 +137,7 @@ describe("Requests v2 local matching & scoped assignments", () => {
                 instructor_label: "Coach Alex",
             })
         );
-        expect(requestAssignmentsV2Api.create).toHaveBeenCalledTimes(1);
+        expect(requestAssignmentsApi.create).toHaveBeenCalledTimes(1);
         expect(await screen.findByText(/Skipped.*102 .*Lake/)).toBeVisible();
     });
 
@@ -166,12 +161,12 @@ describe("Requests v2 local matching & scoped assignments", () => {
         ].join("\n");
         await user.upload(document.querySelectorAll<HTMLInputElement>('input[type="file"]')[1], new File([csv], "roster.csv", { type: "text/csv" }));
         expect(await screen.findByText(/Multiple sessions match this CSV/)).toBeVisible();
-        expect(requestAssignmentsV2Api.create).not.toHaveBeenCalled();
+        expect(requestAssignmentsApi.create).not.toHaveBeenCalled();
         vi.restoreAllMocks();
     });
 
     it("respects an empty centre projection without retrying a larger schedule read", async () => {
-        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({ assignments: [assignment], centres: [] });
+        vi.mocked(requestAssignmentsApi.list).mockResolvedValue({ assignments: [assignment], centres: [] });
         const user = userEvent.setup();
         render(<Requests />);
         await user.click(screen.getByRole("button", { name: "Assignments" }));
@@ -185,7 +180,7 @@ describe("Requests v2 local matching & scoped assignments", () => {
             session, { ...session, id: "second", centre_id: "other", centre_name: "Maple" },
         ];
         vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions });
-        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({
+        vi.mocked(requestAssignmentsApi.list).mockResolvedValue({
             assignments: [assignment, { ...assignment, id: "assign-2", centre_id: "other", event_id: "102" }],
             centres: projected ? sessions.map(({ centre_id, centre_name }) => ({ centre_id, centre_name })) : undefined,
         });
@@ -194,7 +189,7 @@ describe("Requests v2 local matching & scoped assignments", () => {
         await user.click(screen.getByRole("button", { name: "Assignments" }));
         expect(await screen.findByText("Cedar")).toBeVisible();
         expect(screen.getByText("Maple")).toBeVisible();
-        expect(requestAssignmentsV2Api.list).toHaveBeenCalledWith({
+        expect(requestAssignmentsApi.list).toHaveBeenCalledWith({
             programId: SWIMMING,
             centreId: undefined,
             includeCentres: true,
@@ -221,12 +216,12 @@ describe("Requests v2 local matching & scoped assignments", () => {
             { ...session, id: "third", centre_id: "third", centre_name: " MAPLE " },
         ];
         vi.mocked(sessionMatchApi.match).mockResolvedValue({ sessions });
-        vi.mocked(requestAssignmentsV2Api.list).mockResolvedValue({
+        vi.mocked(requestAssignmentsApi.list).mockResolvedValue({
             assignments: [assignment],
             centres: projected ? sessions.map(({ centre_id, centre_name }) => ({ centre_id, centre_name })) : undefined,
         });
-        vi.mocked(requestAssignmentsV2Api.update).mockResolvedValue({ assignment });
-        vi.mocked(requestAssignmentsV2Api.create).mockResolvedValue({ assignment: { ...assignment, event_id: "102", id: "new" } });
+        vi.mocked(requestAssignmentsApi.update).mockResolvedValue({ assignment });
+        vi.mocked(requestAssignmentsApi.create).mockResolvedValue({ assignment: { ...assignment, event_id: "102", id: "new" } });
         render(<Requests />);
         await user.click(screen.getByRole("button", { name: "Assignments" }));
         await user.click(await screen.findByRole("button", { name: "Edit" }));
@@ -235,7 +230,7 @@ describe("Requests v2 local matching & scoped assignments", () => {
         expect(location).toHaveValue("Cedar");
         expect(screen.getByText(/delete this assignment and recreate/i)).toBeVisible();
         await user.click(screen.getByRole("button", { name: "Update Assignment" }));
-        expect(requestAssignmentsV2Api.update).toHaveBeenCalledWith("assign-1", {
+        expect(requestAssignmentsApi.update).toHaveBeenCalledWith("assign-1", {
             event_id: "101", term: "Fall 2026", instructor_label: "Coach Alex",
         });
         expect(screen.getByText("Cedar")).toBeVisible();
@@ -247,12 +242,12 @@ describe("Requests v2 local matching & scoped assignments", () => {
             await user.type(location, value);
             await user.click(screen.getByRole("button", { name: "Save Assignment" }));
             expect(await screen.findByText(/Enter a unique centre/)).toBeVisible();
-            expect(requestAssignmentsV2Api.create).not.toHaveBeenCalled();
+            expect(requestAssignmentsApi.create).not.toHaveBeenCalled();
             await user.clear(location);
         }
         await user.type(location, "Cedar");
         await user.click(screen.getByRole("button", { name: "Save Assignment" }));
-        expect(requestAssignmentsV2Api.create).toHaveBeenCalledWith(expect.objectContaining({ centre_id: CENTRE_ID }));
+        expect(requestAssignmentsApi.create).toHaveBeenCalledWith(expect.objectContaining({ centre_id: CENTRE_ID }));
     });
 
     it("gates assignment mutations when caller lacks swimming programmer capability", async () => {
@@ -274,6 +269,6 @@ describe("Requests v2 local matching & scoped assignments", () => {
         await user.click(screen.getByRole("button", { name: /Save Assignment/i }));
 
         expect(await screen.findByText(/do not have permission/i)).toBeVisible();
-        expect(requestAssignmentsV2Api.create).not.toHaveBeenCalled();
+        expect(requestAssignmentsApi.create).not.toHaveBeenCalled();
     });
 });

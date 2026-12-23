@@ -1,11 +1,9 @@
 import {
-    createRequestAssignment,
-    requestAssignmentsV2Api,
-    type CreateRequestAssignmentV2,
-    type RequestAssignmentV2,
+    requestAssignmentsApi,
+    type CreateRequestAssignment,
+    type RequestAssignmentRecord,
 } from "../../../lib/serverApi";
 import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
-import { invalidateAssignments } from "../../../state/api/rosters/rosterEditsAssignments";
 import type { RequestAssignment } from "../../../types/app";
 import type { AssignmentDraft } from "./requestsTypes";
 
@@ -14,10 +12,10 @@ type CentreIndex = {
     ids: Map<string, string | null>;
     names: Map<string, string>;
 };
-type ScopedAssignment = { candidate: Candidate; input: CreateRequestAssignmentV2 };
+type ScopedAssignment = { candidate: Candidate; input: CreateRequestAssignment };
 const BATCH_SIZE = 100;
 
-export function mapAssignmentV2(row: RequestAssignmentV2, names: Map<string, string>): RequestAssignment {
+export function mapAssignment(row: RequestAssignmentRecord, names: Map<string, string>): RequestAssignment {
     return {
         id: row.id,
         eventId: row.event_id,
@@ -31,10 +29,10 @@ export function mapAssignmentV2(row: RequestAssignmentV2, names: Map<string, str
 
 async function saveScopedBatch(batch: ScopedAssignment[]) {
     if (batch.length === 1) {
-        const { assignment } = await requestAssignmentsV2Api.create(batch[0].input);
+        const { assignment } = await requestAssignmentsApi.create(batch[0].input);
         return [assignment];
     }
-    const { assignments } = await requestAssignmentsV2Api.createBatch(batch.map(row => row.input));
+    const { assignments } = await requestAssignmentsApi.createBatch(batch.map(row => row.input));
     // Every input keeps its slot. A refused or duplicate row has a null result.
     if (assignments.length !== batch.length) throw new Error("Incomplete assignment response");
     return assignments;
@@ -42,28 +40,12 @@ async function saveScopedBatch(batch: ScopedAssignment[]) {
 
 export async function saveMissingAssignments(
     candidates: Candidate[],
-    centres: CentreIndex | undefined,
+    centres: CentreIndex,
     active: () => boolean,
-    batchAvailable: boolean,
 ) {
     const created: RequestAssignment[] = [];
     const failures: Candidate[] = [];
     const skipped: Candidate[] = [];
-    if (!centres) {
-        // The original API accepts location names and writes one event at a time.
-        for (const candidate of candidates) {
-            if (!active()) return;
-            try {
-                const response = await createRequestAssignment(candidate);
-                invalidateAssignments();
-                created.push(response.assignment);
-            } catch {
-                failures.push(candidate);
-            }
-        }
-        return { created, failures, skipped };
-    }
-
     const scoped: ScopedAssignment[] = [];
     for (const candidate of candidates) {
         const centreId = centres.ids.get(candidate.location.trim().toLowerCase());
@@ -83,17 +65,14 @@ export async function saveMissingAssignments(
         });
     }
 
-    // Servers without the centre projection may also predate batch writes.
-    // Pick the write path before sending anything, never after a failed POST.
-    const size = batchAvailable ? BATCH_SIZE : 1;
-    for (let start = 0; start < scoped.length; start += size) {
+    for (let start = 0; start < scoped.length; start += BATCH_SIZE) {
         if (!active()) return;
-        const batch = scoped.slice(start, start + size);
+        const batch = scoped.slice(start, start + BATCH_SIZE);
         try {
             const rows = await saveScopedBatch(batch);
             if (!active()) return;
             rows.forEach((row, index) => {
-                if (row) created.push(mapAssignmentV2(row, centres.names));
+                if (row) created.push(mapAssignment(row, centres.names));
                 else failures.push(batch[index].candidate);
             });
         } catch {

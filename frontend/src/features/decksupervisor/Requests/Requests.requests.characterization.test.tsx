@@ -1,4 +1,3 @@
-// Characterization (written BEFORE the F5 assignments migration, runs unchanged after it): the real serverApi and fetch.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
@@ -6,14 +5,27 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { installFakeBackend, jsonResponse, textResponse } from "../../../test/fakeBackend";
 import Requests from "./Requests.component";
 
-const row = (id: string, over: Record<string, unknown> = {}) => ({ id, eventId: "1001", term: "Fall 2026", location: "Pool", instructor: "Alex", ...over });
+vi.mock("../../../app/providers/AuthContext", () => {
+    const auth = {
+        user: { id: "programmer" },
+        capabilities: {
+            accountId: "programmer", emailConfirmed: true,
+            roles: [{ role: "programmer", programId: "00000000-0000-0000-0000-000000005001", scopes: [{ centreId: "pool" }] }],
+        },
+    };
+    return { useAuth: () => auth };
+});
+const program = "00000000-0000-0000-0000-000000005001";
+const path = "/api/request-assignments?programId=" + program + "&centreId=pool&include=centres";
+const centres = [{ centre_id: "pool", centre_name: "Pool" }];
+const row = (id: string, over: Record<string, unknown> = {}) => ({ id, program_id: program, centre_id: "pool", event_id: "1001", term: "Fall 2026", instructor_label: "Alex", ...over });
 let backend: ReturnType<typeof installFakeBackend>;
-const gets = () => backend.calls.filter((c) => c.method === "GET" && c.path === "/api/request-assignments").length;
+const gets = () => backend.calls.filter((c) => c.method === "GET" && c.path === path).length;
 const writes = () => backend.calls.filter((c) => c.method !== "GET");
 
 beforeEach(() => {
     backend = installFakeBackend();
-    backend.route("GET /api/request-assignments", () => jsonResponse({ assignments: [row("a1")] }));
+    backend.route("GET " + path, () => jsonResponse({ centres, assignments: [row("a1")] }));
     vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -28,37 +40,37 @@ const open = async () => {
     return user;
 };
 
-it("reads the assignments once on mount: GET with credentials, no query, no body", async () => {
+it("reads the assignments and centre names in one scoped GET with credentials", async () => {
     await open();
     await waitFor(() => expect(gets()).toBe(1));
-    expect(backend.fetchMock.mock.calls[0][0]).toBe("/api/request-assignments");
+    expect(backend.fetchMock.mock.calls[0][0]).toBe(path);
     expect(backend.fetchMock.mock.calls[0][1]).toEqual({ credentials: "include", headers: { "Content-Type": "application/json" }, body: undefined });
     expect(await screen.findByText(/Alex/)).toBeVisible();
 });
 
-it("StrictMode: the mount reads twice", async () => {
+it("shares one in-flight read during a StrictMode remount", async () => {
     render(<StrictMode><Requests /></StrictMode>);
     await waitFor(() => expect(gets()).toBeGreaterThanOrEqual(1));
     await new Promise((r) => setTimeout(r, 30));
-    expect(gets()).toBe(1); // F5: was 2 (StrictMode deduplicated)
+    expect(gets()).toBe(1);
 });
 
 it("a null list is the empty state; a failed read shows the server text", async () => {
-    backend.route("GET /api/request-assignments", () => jsonResponse({ assignments: null }));
+    backend.route("GET " + path, () => jsonResponse({ centres, assignments: null }));
     const user = await open();
     expect(await screen.findByText(/No saved assignments/)).toBeVisible();
     expect(user).toBeDefined();
 });
 
 it("a failed read shows the server text", async () => {
-    backend.route("GET /api/request-assignments", () => textResponse("Offline", 503));
+    backend.route("GET " + path, () => textResponse("Offline", 503));
     render(<Requests />);
     expect(await screen.findByText("Offline")).toBeVisible();
 });
 
-it("create: POST {eventId, term, location, instructor}; the row is listed and nothing is read again", async () => {
-    backend.route("GET /api/request-assignments", () => jsonResponse({ assignments: [] }));
-    backend.route("POST /api/request-assignments", () => jsonResponse({ assignment: row("a2", { instructor: "Casey" }) }));
+it("posts a scoped assignment and lists it without another GET", async () => {
+    backend.route("GET " + path, () => jsonResponse({ centres, assignments: [] }));
+    backend.route("POST /api/request-assignments", () => jsonResponse({ assignment: row("a2", { instructor_label: "Casey" }) }));
     const user = await open();
     await screen.findByText(/No saved assignments/);
     await user.type(screen.getByLabelText("Event ID"), "1001");
@@ -67,12 +79,12 @@ it("create: POST {eventId, term, location, instructor}; the row is listed and no
     await user.type(screen.getByLabelText("Instructor"), "Casey");
     await user.click(screen.getByRole("button", { name: /Save Assignment/i }));
     expect(await screen.findByText("Assignment saved.")).toBeVisible();
-    expect(writes()).toEqual([{ method: "POST", path: "/api/request-assignments", body: { eventId: "1001", term: "Fall 2026", location: "Pool", instructor: "Casey" } }]);
+    expect(writes()).toEqual([{ method: "POST", path: "/api/request-assignments", body: { program_id: program, centre_id: "pool", event_id: "1001", term: "Fall 2026", instructor_label: "Casey" } }]);
     expect(gets()).toBe(1);
 });
 
 it("a refused create shows the server text and keeps the draft", async () => {
-    backend.route("GET /api/request-assignments", () => jsonResponse({ assignments: [] }));
+    backend.route("GET " + path, () => jsonResponse({ centres, assignments: [] }));
     backend.route("POST /api/request-assignments", () => textResponse("Duplicate assignment", 409));
     const user = await open();
     await screen.findByText(/No saved assignments/);

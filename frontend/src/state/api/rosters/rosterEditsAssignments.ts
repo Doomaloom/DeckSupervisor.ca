@@ -1,12 +1,8 @@
 import { onNotesDataWritten } from "../../../lib/notesDataEvents";
-import { fetchRequestAssignments } from "../../../lib/serverApi";
+import { requestAssignmentsApi } from "../../../lib/serverApi";
 import { type LoaderScope, sessionReadKey, sharedRead } from "../sessions/sessionsLoader";
 
-/**
- * Instructor request assignments (event, term, location, instructor name), read through the shared loader outside
- * Redux. Key: generation, user, filters (term, location), write epoch bumped by `invalidateAssignments()` after a
- * successful create, update or delete.
- */
+// A successful write must prevent a new read from joining an older in-flight request.
 let epoch = 0;
 export const invalidateAssignments = () => {
     epoch += 1;
@@ -19,8 +15,13 @@ onNotesDataWritten((kind) => {
     }
 });
 
-export const loadRequestAssignments = (scope: LoaderScope, filters?: { term?: string; location?: string }) =>
-    sharedRead(
-        sessionReadKey(scope, "assignments", filters?.term ?? "", filters?.location ?? "", epoch),
-        () => (filters === undefined ? fetchRequestAssignments() : fetchRequestAssignments(filters)),
+export function loadRequestAssignments(
+    scope: LoaderScope,
+    filters: Parameters<typeof requestAssignmentsApi.list>[0] = {},
+) {
+    const { programId, centreId, term, includeCentres } = filters;
+    return sharedRead(
+        sessionReadKey(scope, "assignments", programId ?? "", centreId ?? "", term ?? "", Number(!!includeCentres), epoch),
+        () => requestAssignmentsApi.list(filters),
     );
+}

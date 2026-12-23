@@ -5,20 +5,16 @@ import { useAuth } from "../../../app/providers/AuthContext";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 
 import {
-    createRequestAssignment,
-    deleteRequestAssignment,
-    fetchCsvAnalyze,
-    requestAssignmentsV2Api,
+    requestAssignmentsApi,
     type MatchedSessionSummary,
     sessionMatchApi,
-    updateRequestAssignment,
 } from "../../../lib/serverApi";
 
 import { parseRosterCsvLocal, matchLocalCsvToSessions } from "../../../shared/csv/csvUtils";
 
 import { managesSwimming, SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 
-import { invalidateAssignments, loadRequestAssignments } from "../../../state/api/rosters/rosterEditsAssignments";
+import { loadRequestAssignments } from "../../../state/api/rosters/rosterEditsAssignments";
 
 import { isSupersededRead } from "../../../state/api/sessions/sessionsLoader";
 
@@ -26,7 +22,7 @@ import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/
 
 import type { RequestAssignment } from "../../../types/app";
 
-import { assignmentIssues, mapAssignmentV2, saveMissingAssignments } from "./assignmentSaves";
+import { assignmentIssues, mapAssignment, saveMissingAssignments } from "./assignmentSaves";
 import { analyzeInstructorRequests, parseRequestsCsv } from "./requestsAnalysis";
 
 import type { RequestsAnalysisResult } from "./requestsAnalysisTypes";
@@ -49,14 +45,6 @@ export function tabButtonClass(active: boolean) {
     ].join(" ");
 }
 
-function useOptionalAuth() {
-    try {
-        return useAuth();
-    } catch {
-        return undefined;
-    }
-}
-
 type CentreSource = Pick<MatchedSessionSummary, "centre_id" | "centre_name" | "archived_at">;
 
 function indexCentres(sessions: CentreSource[]) {
@@ -75,17 +63,13 @@ function indexCentres(sessions: CentreSource[]) {
 }
 
 export function useRequestsLogic() {
-    const auth = useOptionalAuth();
-    const capabilities = auth?.capabilities;
-    const useNewSchema = capabilities !== undefined || Boolean(auth?.user && auth.profile?.id !== auth.user.id);
+    const { user, capabilities } = useAuth();
     const workspace = usePrivateWorkspace();
     const privateGeneration = useRef(0);
     const pendingAutoSave = useRef<object | null>(null);
-    const batchAvailable = useRef(false);
-    const privateIdentity = useRef(auth?.user?.id);
-    const canEditAssignments = useNewSchema
-        ? managesSwimming(capabilities)
-        : true;
+    const privateIdentity = useRef(user?.id);
+    const verified = Boolean(user && capabilities?.accountId === user.id);
+    const canEditAssignments = verified && managesSwimming(capabilities);
     const centreFilter = useMemo(() => {
         const ids = new Set<string>();
         for (const role of capabilities?.roles ?? []) {
@@ -98,7 +82,7 @@ export function useRequestsLogic() {
         return ids.size === 1 ? [...ids][0] : undefined;
     }, [capabilities]);
 
-    const scopeOf = useSessionLoaderScope();
+    const scopeOf = useSessionLoaderScope(user?.id);
     const generation = useSessionGeneration();
     const generationRef = useRef(generation);
     generationRef.current = generation;
@@ -138,51 +122,43 @@ export function useRequestsLogic() {
     }
 
     useEffect(() => {
-        const identityChanged = privateIdentity.current !== auth?.user?.id;
-        privateIdentity.current = auth?.user?.id;
-        if (identityChanged || (useNewSchema && workspace.isLocked)) clearPrivateFiles();
-    }, [useNewSchema, workspace.isLocked, auth?.user?.id]);
+        const identityChanged = privateIdentity.current !== user?.id;
+        privateIdentity.current = user?.id;
+        if (identityChanged || workspace.isLocked) clearPrivateFiles();
+    }, [workspace.isLocked, user?.id]);
 
     useEffect(() => workspace.onClear(clearPrivateFiles), [workspace.onClear, workspace.workspace]);
 
     useEffect(() => {
         let active = true;
-        batchAvailable.current = false;
         setAssignments([]);
         setCentres(indexCentres([]));
         setError("");
         setAssignmentSaving(false);
+        if (!verified) {
+            setAssignmentsLoading(false);
+            return;
+        }
         const loadAssignments = async () => {
             setAssignmentsLoading(true);
             try {
-                if (useNewSchema) {
-                    const filters = { programId: SWIMMING, centreId: centreFilter };
-                    const assignRes = await requestAssignmentsV2Api.list({ ...filters, includeCentres: true });
-                    if (!active) return;
-                    // An empty list is authoritative. Only older servers or an
-                    // unavailable projection need the separate schedule read.
-                    batchAvailable.current = Array.isArray(assignRes.centres);
-                    const places = assignRes.centres ?? await sessionMatchApi.match(filters)
-                        .then(result => result.sessions)
-                        .catch(() => []);
-                    if (!active) return;
-                    const available = indexCentres(places);
-                    setCentres(available);
-                    setAssignments(
-                        sortAssignments(
-                            (assignRes.assignments ?? []).map((row) =>
-                                mapAssignmentV2(row, available.names),
-                            ),
+                const filters = { programId: SWIMMING, centreId: centreFilter };
+                const assignRes = await loadRequestAssignments(scopeOf(), { ...filters, includeCentres: true });
+                if (!active) return;
+                // Missing centre data can mean the projection failed. An empty list is authoritative.
+                const places = assignRes.centres ?? await sessionMatchApi.match(filters)
+                    .then(result => result.sessions)
+                    .catch(() => []);
+                if (!active) return;
+                const available = indexCentres(places);
+                setCentres(available);
+                setAssignments(
+                    sortAssignments(
+                        (assignRes.assignments ?? []).map((row) =>
+                            mapAssignment(row, available.names),
                         ),
-                    );
-                    return;
-                }
-
-                const response = await loadRequestAssignments(scopeOf());
-                if (!active) {
-                    return;
-                }
-                setAssignments(sortAssignments(response.assignments ?? []));
+                    ),
+                );
             } catch (loadError) {
                 if (isSupersededRead(loadError)) {
                     if (active) {
@@ -213,7 +189,7 @@ export function useRequestsLogic() {
             // Stop further chunks after leaving Requests or changing access.
             pendingAutoSave.current = null;
         };
-    }, [generation, scopeOf, centreFilter, capabilities, useNewSchema]);
+    }, [generation, scopeOf, centreFilter, verified, user?.id]);
 
     const availableDays = useMemo(
         () => analysis?.days.map((entry) => entry.day) ?? [],
@@ -278,7 +254,7 @@ export function useRequestsLogic() {
         if (!file) {
             return;
         }
-        if (useNewSchema && workspace.isLocked) {
+        if (workspace.isLocked) {
             setError("Import is unavailable until participant data is ready.");
             return;
         }
@@ -311,7 +287,7 @@ export function useRequestsLogic() {
         if (!file) {
             return;
         }
-        if (useNewSchema && workspace.isLocked) {
+        if (workspace.isLocked) {
             setError("Import is unavailable until participant data is ready.");
             return;
         }
@@ -323,65 +299,24 @@ export function useRequestsLogic() {
         setIsLoading(true);
 
         try {
-            if (useNewSchema) {
-                const parsed = parseRosterCsvLocal(await file.text());
-                if (generation !== privateGeneration.current) return;
-                const matchRes = await sessionMatchApi
-                    .match({ programId: SWIMMING, centreId: centreFilter })
-                    .catch(() => ({ sessions: [] }));
-                if (generation !== privateGeneration.current) return;
-                // Validate schedule and class conflicts, but never use partial facility matches as write destinations.
-                matchLocalCsvToSessions(parsed.candidates, matchRes.sessions ?? []);
-                setCentres(indexCentres(matchRes.sessions ?? []));
-                setRosterFile({
-                    file,
-                    classes: parsed.rosters,
-                    defaultTerm: parsed.defaultTerm,
-                    classTerms: parsed.classTerms,
-                });
-                setStatus(
-                    `Loaded ${parsed.rosters.length} classes locally from ${file.name}.`,
-                );
-                return;
-            }
-
-            const analyzed = await fetchCsvAnalyze(file);
-            const classes = analyzed.rosters ?? [];
-            const extracted = analyzed.extracted;
-            const classTerms: Record<string, string> = {};
-            const termSet = new Set<string>();
-            (extracted.sessions ?? []).forEach((session) => {
-                const term = [
-                    session.sessionSeason.trim(),
-                    session.sessionYear > 0 ? String(session.sessionYear) : "",
-                ]
-                    .filter(Boolean)
-                    .join(" ");
-                if (term) {
-                    termSet.add(term);
-                }
-                (extracted.classesBySession?.[session.sessionKey] ?? [])
-                    .forEach(
-                        (classEntry) => {
-                            classTerms[
-                                buildRosterClassKey(
-                                    classEntry.dayOfWeek,
-                                    classEntry.courseCode,
-                                    classEntry.location,
-                                )
-                            ] = term;
-                        },
-                    );
-            });
-
+            const parsed = parseRosterCsvLocal(await file.text());
             if (generation !== privateGeneration.current) return;
+            const matchRes = await sessionMatchApi
+                .match({ programId: SWIMMING, centreId: centreFilter })
+                .catch(() => ({ sessions: [] }));
+            if (generation !== privateGeneration.current) return;
+            // Validate schedule and class conflicts, but never use partial facility matches as write destinations.
+            matchLocalCsvToSessions(parsed.candidates, matchRes.sessions ?? []);
+            setCentres(indexCentres(matchRes.sessions ?? []));
             setRosterFile({
                 file,
-                classes,
-                defaultTerm: Array.from(termSet)[0] ?? "",
-                classTerms,
+                classes: parsed.rosters,
+                defaultTerm: parsed.defaultTerm,
+                classTerms: parsed.classTerms,
             });
-            setStatus(`Loaded ${classes.length} classes from ${file.name}.`);
+            setStatus(
+                `Loaded ${parsed.rosters.length} classes locally from ${file.name}.`,
+            );
         } catch (uploadError) {
             if (generation !== privateGeneration.current) return;
             console.error(uploadError);
@@ -525,51 +460,29 @@ export function useRequestsLogic() {
         setAssignmentSaving(true);
         const startedGeneration = generationRef.current;
         try {
-            let nextAssignment: RequestAssignment;
-            if (useNewSchema) {
-                const fields = { event_id: eventId, term, instructor_label: instructor };
-                let response;
-                if (assignmentDraft.id) {
-                    response = await requestAssignmentsV2Api.update(assignmentDraft.id, fields);
-                } else {
-                    const centreId = resolveCentreId(location);
-                    if (!centreId) {
-                        setError("Enter a unique centre name from the available swimming sessions.");
-                        return;
-                    }
-                    response = await requestAssignmentsV2Api.create({
-                        program_id: SWIMMING,
-                        centre_id: centreId,
-                        ...fields,
-                    });
-                }
-                if (startedGeneration !== generationRef.current) {
-                    return;
-                }
-                nextAssignment = mapAssignmentV2(
-                    response.assignment,
-                    centreNameById,
-                );
+            const fields = { event_id: eventId, term, instructor_label: instructor };
+            let response;
+            if (assignmentDraft.id) {
+                response = await requestAssignmentsApi.update(assignmentDraft.id, fields);
             } else {
-                const response = assignmentDraft.id
-                    ? await updateRequestAssignment(assignmentDraft.id, {
-                        eventId,
-                        term,
-                        location,
-                        instructor,
-                    })
-                    : await createRequestAssignment({
-                        eventId,
-                        term,
-                        location,
-                        instructor,
-                    });
-                invalidateAssignments();
-                if (startedGeneration !== generationRef.current) {
+                const centreId = resolveCentreId(location);
+                if (!centreId) {
+                    setError("Enter a unique centre name from the available swimming sessions.");
                     return;
                 }
-                nextAssignment = response.assignment;
+                response = await requestAssignmentsApi.create({
+                    program_id: SWIMMING,
+                    centre_id: centreId,
+                    ...fields,
+                });
             }
+            if (startedGeneration !== generationRef.current) {
+                return;
+            }
+            const nextAssignment = mapAssignment(
+                response.assignment,
+                centreNameById,
+            );
 
             setAssignments((current) => {
                 const filtered = current.filter((assignment) =>
@@ -617,12 +530,7 @@ export function useRequestsLogic() {
         setAssignmentSaving(true);
         const startedGeneration = generationRef.current;
         try {
-            if (useNewSchema) {
-                await requestAssignmentsV2Api.remove(assignment.id);
-            } else {
-                await deleteRequestAssignment(assignment.id);
-                invalidateAssignments();
-            }
+            await requestAssignmentsApi.remove(assignment.id);
             if (startedGeneration !== generationRef.current) {
                 return;
             }
@@ -662,7 +570,7 @@ export function useRequestsLogic() {
             setError("");
             return;
         }
-        if (assignmentSaving || pendingAutoSave.current || (useNewSchema && workspace.isLocked)) return;
+        if (assignmentSaving || pendingAutoSave.current || workspace.isLocked) return;
 
         const operation = {};
         const startedGeneration = generationRef.current;
@@ -675,9 +583,8 @@ export function useRequestsLogic() {
         try {
             const result = await saveMissingAssignments(
                 autoAssignmentCandidates,
-                useNewSchema ? centres : undefined,
+                centres,
                 active,
-                batchAvailable.current,
             );
             if (!active() || !result) return;
             const { created, failures, skipped } = result;
@@ -697,7 +604,6 @@ export function useRequestsLogic() {
 
     return {
         view: "ready" as const,
-        useNewSchema,
         canEditAssignments,
         centreNames: [...centreNameById.values()].filter(name => resolveCentreId(name)),
         activeTab,
