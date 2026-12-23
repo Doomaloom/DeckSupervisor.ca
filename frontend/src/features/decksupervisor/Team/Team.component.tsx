@@ -1,31 +1,16 @@
-import TeamMemberView from "./TeamMemberView.component";
-
-import TeamOwnerView from "./TeamOwnerView.component";
-
-import TeamSignInPrompt from "./TeamSignInPrompt.component";
-import { useTeamLogic } from "./Team.logic";
 import { useAuth } from "../../../app/providers/AuthContext";
 import { managesSwimming } from "../../../state/api/accounts/accountCapabilities";
 import SwimmingTeams from "./SwimmingTeams";
+import TeamSignInPrompt from "./TeamSignInPrompt.component";
 
-function TeamPage() {
-    const { user, capabilities, loading, accountType } = useAuth();
-    if (loading || (user && accountType === null && !capabilities)) return <p role="status">Loading teams…</p>;
-    if (user && capabilities) {
-        return <SwimmingTeams key={user.id} userId={user.id} canManage={managesSwimming(capabilities)} />;
+export default function TeamPage() {
+    const { user, profile, capabilities, loading, profileLoadFailed } = useAuth();
+    if (loading || (user && !profile && !capabilities && !profileLoadFailed)) {
+        return <p role="status">Loading teams…</p>;
     }
-    return <LegacyTeamPage />;
+    if (!user) return <TeamSignInPrompt />;
+    if (capabilities?.accountId !== user.id) {
+        return <p role="status">Teams are unavailable for this account.</p>;
+    }
+    return <SwimmingTeams userId={user.id} canManage={managesSwimming(capabilities)} />;
 }
-
-function LegacyTeamPage() {
-    const viewModel = useTeamLogic();
-    if (viewModel.view === "hidden") {
-        return <TeamSignInPrompt />;
-    }
-    if (viewModel.view === "ready") {
-        return <TeamMemberView viewModel={viewModel} />;
-    }
-    return <TeamOwnerView viewModel={viewModel} />;
-}
-
-export default TeamPage;

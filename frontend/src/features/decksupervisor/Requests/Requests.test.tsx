@@ -12,7 +12,7 @@ vi.mock("../../../app/providers/AuthContext", () => {
     };
     return { useAuth: () => auth };
 });
-const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn() }));
+const api = vi.hoisted(() => ({ revision: () => 0, list: vi.fn(), create: vi.fn() }));
 vi.mock("../../../lib/serverApi", () => ({ requestAssignmentsApi: api }));
 beforeEach(() => {
     vi.resetAllMocks();

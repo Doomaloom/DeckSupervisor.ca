@@ -1,19 +1,15 @@
-// F5 resource 1 characterization: how many team and account requests the application makes today,
-// and what the screens do with late answers. Written BEFORE the migration; values that the migration
-// changes on purpose (plan F5: "measure duplicate team loads", deduplicate concurrent identical reads)
-// are flipped in the migration commit and listed in docs/swimming-rebuild/frontend/f5-teams.md.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signOut as clientSignOut } from "../../../lib/auth/authClient";
 import { setStorageScope } from "../../../lib/storage/storageScope";
 import { gate, jsonResponse } from "../../../test/fakeBackend";
 import { createAppStore } from "../../store";
-import { createTeamsBackend, mountTeamsApp, navigateTo, OTHER, OWNER, PASSWORD, settle } from "./teams.testHarness";
+import { MANAGEMENT, MEMBER_PAGE, lookupRequest, createTeamsBackend, mountTeamsApp, navigateTo, OTHER, OWNER, PASSWORD, settle } from "./teams.testHarness";
 
 let backend: ReturnType<typeof createTeamsBackend>;
 const count = (key: string) => backend.fake.callsTo(key).length;
 const countsOf = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, count(k)]));
-const READS = ["GET /api/account", "GET /api/teams/current", "GET /api/teams/owned", `GET /api/teams/${OWNER.teamId}/details`, "GET /api/teams/member"];
+const READS = ["GET /api/account", "GET /api/teams/current", MANAGEMENT, MEMBER_PAGE, "GET /api/teams/owned", `GET /api/teams/${OWNER.teamId}/details`, "GET /api/teams/member"];
 
 beforeEach(() => {
     window.sessionStorage.clear();
@@ -24,7 +20,7 @@ afterEach(async () => {
     vi.restoreAllMocks();
 });
 
-describe("request counts (original values in comments where the migration changed them)", () => {
+describe("Team request counts", () => {
     it("guest: no account, team or invite request on any page", async () => {
         backend = createTeamsBackend([OWNER, OTHER]);
         const app = mountTeamsApp();
@@ -36,17 +32,15 @@ describe("request counts (original values in comments where the migration change
         app.view.unmount();
     });
 
-    it("cold load of a signed-in full-time account on the dashboard, StrictMode", async () => {
+    it("shares the initial team list between consumers under StrictMode", async () => {
         backend = createTeamsBackend([OWNER, OTHER]);
         backend.setServerUser(OWNER);
         const app = mountTeamsApp();
         await app.ready();
         await settle();
         expect(countsOf("GET /api/account", "GET /api/teams/current")).toEqual({
-            // before the migration: account 2 and current teams 4 (the overlapping profile reads and the
-            // reads of two hook instances are now one request each)
             "GET /api/account": 1,
-            "GET /api/teams/current": 2,
+            "GET /api/teams/current": 1,
         });
         app.view.unmount();
     });
@@ -58,10 +52,8 @@ describe("request counts (original values in comments where the migration change
         await app.ready();
         await settle();
         expect(countsOf("GET /api/account", "GET /api/teams/current")).toEqual({
-            // before the migration: account 2 and current teams 4 (the overlapping profile reads and the
-            // reads of two hook instances are now one request each)
             "GET /api/account": 1,
-            "GET /api/teams/current": 2,
+            "GET /api/teams/current": 1,
         });
         app.view.unmount();
     });
@@ -82,13 +74,43 @@ describe("request counts (original values in comments where the migration change
             last = now;
         }
         expect(steps["/account"]).toMatchObject({ "GET /api/account": 1, "GET /api/teams/current": 0 });
-        expect(steps["/team"]["GET /api/teams/owned"]).toBe(2);
-        expect(steps["/team"][`GET /api/teams/${OWNER.teamId}/details`]).toBe(1);
+        expect(steps["/team"][MANAGEMENT]).toBe(1);
+        expect(Object.values(steps["/team"]).reduce((total, count) => total + count, 0)).toBe(1);
         expect(steps["/"]["GET /api/account"]).toBe(0);
         app.view.unmount();
     });
 
-    it("a failed teams read logs the error object and ends loading with no teams", async () => {
+    it("loads the member panel without asking for management access or owner data", async () => {
+        backend = createTeamsBackend([OWNER], "member");
+        backend.setServerUser(OWNER);
+        const app = mountTeamsApp(createAppStore(), { strict: false, at: "/team" });
+        await screen.findByRole("button", { name: "Leave team" });
+        expect(screen.queryByLabelText("Team name")).not.toBeInTheDocument();
+        expect(count(MEMBER_PAGE)).toBe(1);
+        expect(count(MANAGEMENT)).toBe(0);
+        expect(count("GET /api/teams/owned")).toBe(0);
+        app.view.unmount();
+    });
+
+    it("chooses the latest local team without another list read", async () => {
+        backend = createTeamsBackend([OWNER]);
+        backend.setServerUser(OWNER);
+        const held = gate<Response>();
+        backend.fake.route("GET /api/teams/current", () => held.promise);
+        const app = mountTeamsApp(createAppStore(), { strict: false });
+        await waitFor(() => expect(count("GET /api/teams/current")).toBe(1));
+        act(() => app.handles.team!.setCurrentTeamId(OTHER.teamId));
+        await act(async () => held.release(jsonResponse({
+            teams: [OWNER, OTHER].map(user => ({ id: user.teamId, name: user.teamName, available_locations: [] })),
+        })));
+        await waitFor(() => expect(app.handles.team?.currentTeam?.id).toBe(OTHER.teamId));
+        act(() => app.handles.team!.setCurrentTeamId(OWNER.teamId));
+        expect(app.handles.team?.currentTeam?.id).toBe(OWNER.teamId);
+        expect(count("GET /api/teams/current")).toBe(1);
+        app.view.unmount();
+    });
+
+    it("a failed teams read ends loading with no teams and omits server details from logs", async () => {
         backend = createTeamsBackend([OWNER]);
         backend.setServerUser(OWNER);
         backend.fake.route("GET /api/teams/current", async () => new Response("Queue unavailable", { status: 503 }));
@@ -97,14 +119,15 @@ describe("request counts (original values in comments where the migration change
         await app.ready();
         await waitFor(() => expect(app.handles.team?.loading).toBe(false));
         expect(app.handles.team?.teams).toEqual([]);
-        expect(spy.mock.calls.some((c) => c[0] === "Failed to load teams" && c[1] instanceof Error)).toBe(true);
+        expect(spy).toHaveBeenCalledWith("Failed to load teams");
+        expect(JSON.stringify(spy.mock.calls)).not.toContain("Queue unavailable");
         app.view.unmount();
     });
 });
 
-describe("late answers (original behaviour)", () => {
+describe("Late responses", () => {
     it("the account page does not show the invitations of the previous account when its answer arrives after the switch", async () => {
-        backend = createTeamsBackend([OWNER, OTHER], "part_time");
+        backend = createTeamsBackend([OWNER, OTHER], "member");
         backend.setServerUser(OWNER);
         const app = mountTeamsApp(createAppStore(), { strict: false });
         await app.ready();
@@ -121,7 +144,6 @@ describe("late answers (original behaviour)", () => {
             hold.release();
             await new Promise((r) => setTimeout(r, 30));
         });
-        // original behaviour: the late answer of the previous account overwrote the list (Team One shown). Now dropped.
         expect(screen.queryAllByText("Team One")).toHaveLength(0);
         expect(screen.getAllByText("Team Two").length).toBeGreaterThan(0);
         app.view.unmount();
@@ -133,9 +155,9 @@ describe("late answers (original behaviour)", () => {
         const app = mountTeamsApp(createAppStore(), { strict: false, at: "/" });
         await app.ready();
         await settle();
-        const hold = backend.hold("GET /api/teams/owned");
+        const hold = backend.hold(MANAGEMENT);
         await navigateTo(app.handles, "/team");
-        await waitFor(() => expect(count("GET /api/teams/owned")).toBe(1));
+        await waitFor(() => expect(count(MANAGEMENT)).toBe(1));
         await act(async () => app.handles.auth!.signIn(OTHER.email, PASSWORD));
         await settle(80);
         expect(screen.getAllByText("Team Two").length).toBeGreaterThan(0);
@@ -149,35 +171,34 @@ describe("late answers (original behaviour)", () => {
             await new Promise((r) => setTimeout(r, 40));
         });
         observer.disconnect();
-        // original behaviour: no guard, the previous account's list was displayed (briefly: the reload that followed replaced it). Now never.
         expect(shownPreviousAccount).toBe(false);
         app.view.unmount();
     });
 });
 
-describe("invitable-profile search (original behaviour)", () => {
-    const searchPath = (q: string) => `GET /api/teams/${OWNER.teamId}/invitable-profiles?q=${q}`;
-    const result = { results: [{ id: "p-1", first_name: "Sam", last_name: "Searcher", email: "sam.searcher@example.invalid" }] };
+describe("Exact account lookup", () => {
+    const searchPath = (email: string) => lookupRequest(OWNER.teamId, email);
+    const result = { account: { id: "p-1", display_name: "Sam Searcher" } };
 
-    it("one request per search; results clear when the text is edited; leaving the page during a search drops the answer", async () => {
+    it("looks up an exact email once, clears an edited match and discards a late response", async () => {
         backend = createTeamsBackend([OWNER]);
         backend.setServerUser(OWNER);
-        backend.fake.route(searchPath("sam"), async () => jsonResponse(result));
+        backend.fake.route(searchPath("sam@example.invalid"), async () => jsonResponse(result));
         const app = mountTeamsApp(createAppStore(), { strict: false, at: "/team" });
         await app.ready();
-        const input = await screen.findByLabelText("Search staff to invite");
-        fireEvent.change(input, { target: { value: "sam" } });
-        fireEvent.click(screen.getByRole("button", { name: "Search" }));
+        const input = await screen.findByLabelText("Exact account email");
+        fireEvent.change(input, { target: { value: "sam@example.invalid" } });
+        fireEvent.click(screen.getByRole("button", { name: "Find account" }));
         expect(await screen.findByText("Sam Searcher")).toBeInTheDocument();
-        expect(backend.fake.callsTo(searchPath("sam"))).toHaveLength(1);
+        expect(backend.fake.callsTo(searchPath("sam@example.invalid"))).toHaveLength(1);
         fireEvent.change(input, { target: { value: "sa" } });
         expect(screen.queryByText("Sam Searcher")).toBeNull();
 
         const slow = gate<Response>();
-        backend.fake.route(searchPath("slow"), () => slow.promise);
-        fireEvent.change(input, { target: { value: "slow" } });
-        fireEvent.click(screen.getByRole("button", { name: "Search" }));
-        await waitFor(() => expect(backend.fake.callsTo(searchPath("slow"))).toHaveLength(1));
+        backend.fake.route(searchPath("slow@example.invalid"), () => slow.promise);
+        fireEvent.change(input, { target: { value: "slow@example.invalid" } });
+        fireEvent.click(screen.getByRole("button", { name: "Find account" }));
+        await waitFor(() => expect(backend.fake.callsTo(searchPath("slow@example.invalid"))).toHaveLength(1));
         expect(input).toBeDisabled();
         await navigateTo(app.handles, "/");
         await act(async () => {

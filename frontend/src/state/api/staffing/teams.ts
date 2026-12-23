@@ -8,21 +8,9 @@ import {
 } from "../../../lib/serverApi";
 import { invalidateShared, onSharedInvalidated, sharedKey, sharedRead, type SharedReadOptions } from "../accounts/accountLoader";
 
-/**
- * Team reads: current teams (the working set of every page), owned teams, member teams, one team's
- * invitations and members, one team's member list for sharing.
- *
- * Classification (plan F3 "Allowed data", F5 row 1): NONE of these goes into Redux.
- * - Team metadata in the responses is `id`, `name`, `available_locations` (and, for details and members,
- *   `profiles` with first name, last name and email). The server sends no count, role flag or timestamp
- *   that is not already inside those rows, so there is no metadata-only projection worth caching.
- * - A team name and the location list are user-entered text and can hold a person's name (a team named
- *   after its owner is common). The plan lists "names, contacts, membership details" under private
- *   services and allows RTK Query only for reviewed ids, counts, timestamps and flags.
- * So the complete responses sit in the shared loader (accountLoader.ts): concurrent identical reads are one
- * request, nothing is kept once a read settles, a read of one account is never joined by another account.
- */
-export const TEAMS_RESOURCES = {
+// Names and membership stay out of Redux. Overlapping reads may share a
+// request only for the same account, projection, management rights and team.
+const TEAMS_RESOURCES = {
     current: "teams/current",
     owned: "teams/owned",
     member: "teams/member",
@@ -38,6 +26,8 @@ export const readSwimmingTeamPage = (userId: string, canManage: boolean, selecte
         sharedKey(userId, TEAMS_RESOURCES.current, JSON.stringify([canManage, selected])),
         () => fetchSwimmingTeamPage(canManage, selected),
     );
+
+// Servers without the management projection return separate lists and panels.
 export const readOwnedTeams = (userId: string, options?: SharedReadOptions) =>
     sharedRead(sharedKey(userId, TEAMS_RESOURCES.owned), () => fetchOwnedTeams(), options);
 export const readMemberTeams = (userId: string, options?: SharedReadOptions) =>

@@ -34,6 +34,7 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
         ...actual,
         sessionMatchApi: { match: vi.fn() },
         requestAssignmentsApi: {
+            revision: () => 0,
             list: vi.fn(),
             create: vi.fn(),
             update: vi.fn(),

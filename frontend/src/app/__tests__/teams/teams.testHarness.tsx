@@ -10,6 +10,8 @@ import { useCurrentTeam } from "../../hooks/useCurrentTeam";
 import AccountPage from "../../../shared/pages/Account/Account.component";
 import TeamPage from "../../../features/decksupervisor/Team/Team.component";
 import { gate, jsonResponse } from "../../../test/fakeBackend";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
+import type { SwimmingTeamPage } from "../../../lib/serverApi";
 import { type Account, createAccountBackend, PASSWORD } from "../../../test/accountHarness";
 
 export const OWNER: Account = {
@@ -22,8 +24,27 @@ export const OTHER: Account = {
 };
 export { PASSWORD };
 
-/** What the pages need from a full-time owner. Routed on top of the account backend, per signed-in user. */
-export function createTeamsBackend(accounts: Account[], accountType: "part_time" | "full_time" = "full_time") {
+export const MANAGEMENT = "GET /api/teams/current?include=management&manage=1";
+export const MEMBER_PAGE = "GET /api/teams/current?include=management";
+export const lookupRequest = (teamId: string, email: string) =>
+    `GET /api/accounts/lookup?purpose=team_invite&context=${teamId}&email=${encodeURIComponent(email)}`;
+
+export function teamPage(a: Account, owner = true): { management: SwimmingTeamPage } {
+    return {
+        management: {
+            can_manage: owner,
+            teams: [{ id: a.teamId, name: a.teamName, owner }],
+            centres: owner ? [{ id: "pool-1", name: "Pool 1" }] : [],
+            panel: {
+                team_id: a.teamId,
+                members: [{ account_id: a.id, first_name: a.first, last_name: a.last }],
+                invites: owner ? [{ id: `inv-${a.id}`, invitee_account_id: "x" }] : [],
+            },
+        },
+    };
+}
+
+export function createTeamsBackend(accounts: Account[], role: "owner" | "member" = "owner") {
     const backend = createAccountBackend(accounts);
     const byId = (id: string | null) => accounts.find((a) => a.id === id);
     const me = () => byId(backend.serverUser()?.id ?? null);
@@ -42,31 +63,34 @@ export function createTeamsBackend(accounts: Account[], accountType: "part_time"
             if (next) await next.promise;
             return response;
         });
-    const profile = (a: Account) => ({ id: a.id, email: a.email, first_name: a.first, last_name: a.last, location: a.location, account_type: accountType });
-    route("GET /api/account", (a) => ({
-        profile: profile(a),
-        workflow_capabilities: { instructor: true, supervisor: true },
+    const owner = role === "owner";
+    route("GET /api/account", a => ({
+        profile: { id: a.id, email: a.email, first_name: a.first, last_name: a.last, location: a.location },
+        capabilities: {
+            accountId: a.id, emailConfirmed: true, staffLinked: true,
+            roles: [
+                { role: "instructor", programId: null, scopes: [] },
+                ...(owner ? [{ role: "programmer", programId: SWIMMING, scopes: [{ centreId: "pool-1" }] }] : []),
+            ],
+            designations: [{ programId: SWIMMING }],
+        },
         invites: [{ id: `inv-${a.id}`, team_id: a.teamId, status: "pending", teams: { name: a.teamName } }],
         memberships: [{ team_id: a.teamId, role: "member", teams: { name: a.teamName } }],
     }));
-    route("GET /api/teams/current", (a) => ({ teams: [{ id: a.teamId, name: a.teamName, available_locations: [] }] }));
-    route("GET /api/teams/owned", (a) => ({ teams: [{ id: a.teamId, name: a.teamName, available_locations: ["Pool 1"] }] }));
-    route("GET /api/teams/member", (a) => ({ teams: [{ team_id: a.teamId, teams: { id: a.teamId, name: a.teamName, available_locations: [] } }] }));
-    for (const a of accounts) {
-        backend.fake.route(`GET /api/teams/${a.teamId}/details`, async () =>
-            jsonResponse({
-                invites: [{ id: `inv-${a.id}`, invitee_id: "x", status: "pending", profiles: { first_name: `Inv${a.first}`, last_name: "P", email: `inv.${a.id}@example.invalid` } }],
-                members: [{ user_id: a.id, role: "owner", profiles: { first_name: a.first, last_name: a.last, email: a.email } }],
-            }));
+    route("GET /api/teams/current", a => ({ teams: [{ id: a.teamId, name: a.teamName, available_locations: [] }] }));
+    route(owner ? MANAGEMENT : MEMBER_PAGE, a => teamPage(a, owner));
+    if (owner) {
+        for (const account of accounts) {
+            route(`${MANAGEMENT}&selected=${account.teamId}`, a => teamPage(a));
+        }
     }
     backend.hold = hold;
-    backend.fake.route("GET /api/sessions/mine", async () => jsonResponse({ sessions: [] }));
     return backend;
 }
 
 export type Handles = { auth?: ReturnType<typeof useAuth>; go?: (to: string) => void; team?: ReturnType<typeof useCurrentTeam> };
 
-/** The part of the layout that reads the current team on every page, plus the two pages that load team data. */
+// Keep two independent consumers mounted on the initial route to exercise shared reads.
 function Shell({ handles }: { handles: Handles }) {
     const auth = useAuth();
     handles.auth = auth;

@@ -1,8 +1,3 @@
-// F5 resource 1, review round: every refresh after a write is pinned so that removing it fails a test,
-// plus the guards around the account read (decline, accept while the account switches, sign-out and
-// sign-in of the same account with the old read released later, `fresh` after a profile save) and the
-// exact console output of failed reads. Real AuthProvider, store bridge, pages and hooks against the
-// synthetic backend.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshSession, signOut as clientSignOut } from "../../../lib/auth/authClient";
@@ -11,7 +6,7 @@ import { gate, jsonResponse, textResponse } from "../../../test/fakeBackend";
 import { type Account } from "../../../test/accountHarness";
 import { createStoreRecorder } from "../../../test/storeRecorder";
 import { createAppStore } from "../../store";
-import { createTeamsBackend, mountTeamsApp, navigateTo, PASSWORD, settle } from "./teams.testHarness";
+import { MANAGEMENT, teamPage, createTeamsBackend, mountTeamsApp, navigateTo, PASSWORD, settle } from "./teams.testHarness";
 
 const A: Account = {
     id: "user-a", email: "alice.a@example.invalid", first: "AliceA", last: "PrivateA",
@@ -29,8 +24,8 @@ const count = (key: string) => backend.fake.callsTo(key).length;
 const CURRENT = "GET /api/teams/current";
 const ACCOUNT = "GET /api/account";
 
-function setup(accountType: "part_time" | "full_time" = "full_time") {
-    backend = createTeamsBackend([A, B], accountType);
+function setup(role: "member" | "owner" = "owner") {
+    backend = createTeamsBackend([A, B], role);
     recorder = createStoreRecorder({ markers: [A.id, B.id, A.email, B.email, "PrivateA", "PrivateB", "TEAM-A-PRIVATE", "TEAM-B-PRIVATE"] });
     store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
     recorder.attach(store);
@@ -46,12 +41,12 @@ afterEach(async () => {
     vi.restoreAllMocks();
 });
 
-/** The Team page of a full-time owner, signed in, settled. `current` instances: the shell's `useCurrentTeam` only. */
+// Only the shell reads the current team list while the management page is open.
 async function openTeamPage() {
     backend.setServerUser(A);
     const app = mountTeamsApp(store, { strict: false, at: "/team" });
     await app.ready();
-    await screen.findByText("Pending invites");
+    await screen.findByText(/Pending invitations/);
     await settle(60);
     return app;
 }
@@ -62,44 +57,46 @@ describe("each refresh after a team write reloads the current teams exactly once
         backend.fake.route("POST /api/teams", async () => jsonResponse({ team: { id: A.teamId, name: "NEW-TEAM", available_locations: [] } }));
         const app = await openTeamPage();
         const before = count(CURRENT);
-        fireEvent.change(screen.getByPlaceholderText("Team name"), { target: { value: "NEW-TEAM" } });
-        fireEvent.click(screen.getByRole("button", { name: "Create" }));
-        await screen.findByText("Team created.");
-        await settle(80);
+        fireEvent.change(screen.getByLabelText("Team name"), { target: { value: "NEW-TEAM" } });
+        fireEvent.click(screen.getByRole("button", { name: "Create team" }));
+        const selected = `${MANAGEMENT}&selected=${A.teamId}`;
+        await waitFor(() => expect(count(selected)).toBe(1));
+        expect(screen.getByLabelText("Team name")).toHaveValue("");
         expect(count(CURRENT) - before).toBe(1);
         app.view.unmount();
     });
 
-    it("update locations", async () => {
+    it("renames the team and refreshes members without an extra lookup", async () => {
         setup();
-        backend.fake.route(`PATCH /api/teams/${A.teamId}`, async () => jsonResponse({ team: [] }));
+        const renamed = { ...A, teamName: "New name" };
+        backend.fake.route(MANAGEMENT, () => jsonResponse(teamPage(A)), () => jsonResponse(teamPage(renamed)));
+        const patch = `PATCH /api/teams/${A.teamId}`;
+        backend.fake.route(patch, () => jsonResponse({ team: { id: A.teamId, name: renamed.teamName } }));
         const app = await openTeamPage();
         const before = count(CURRENT);
-        fireEvent.click(screen.getByRole("button", { name: "Update Locations" }));
-        await screen.findByText("Locations updated.");
-        await settle(80);
-        expect(backend.fake.callsTo(`PATCH /api/teams/${A.teamId}`)).toHaveLength(1);
+        fireEvent.change(screen.getByLabelText("Edit team name"), { target: { value: "  New name  " } });
+        fireEvent.click(screen.getByRole("button", { name: "Rename team" }));
+        await screen.findByRole("option", { name: "New name" });
+        expect(backend.fake.callsTo(patch).map(request => request.body)).toEqual([{ name: "New name" }]);
+        expect(count(MANAGEMENT)).toBe(2);
         expect(count(CURRENT) - before).toBe(1);
         app.view.unmount();
     });
 
-    it("remove member", async () => {
+    it("removes a member and refreshes the management panel", async () => {
         setup();
-        backend.fake.route(`GET /api/teams/${A.teamId}/details`, async () =>
-            jsonResponse({
-                invites: [],
-                members: [
-                    { user_id: A.id, role: "owner", profiles: { first_name: "A", last_name: "A", email: "a@example.invalid" } },
-                    { user_id: "u-mem", role: "member", profiles: { first_name: "Mem", last_name: "Ber", email: "m@example.invalid" } },
-                ],
-            }));
-        backend.fake.route(`DELETE /api/teams/${A.teamId}/members/u-mem`, async () => new Response(null, { status: 204 }));
+        const initial = teamPage(A);
+        initial.management.panel!.members.push({ account_id: "u-mem", first_name: "Mem", last_name: "Ber" });
+        backend.fake.route(MANAGEMENT, () => jsonResponse(initial), () => jsonResponse(teamPage(A)));
+        const remove = `DELETE /api/teams/${A.teamId}/members/u-mem`;
+        backend.fake.route(remove, () => new Response(null, { status: 204 }));
         const app = await openTeamPage();
         const before = count(CURRENT);
-        fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
-        await waitFor(() => expect(screen.queryByText("Mem Ber")).toBeNull());
-        await settle(80);
-        expect(backend.fake.callsTo(`DELETE /api/teams/${A.teamId}/members/u-mem`)).toHaveLength(1);
+        fireEvent.click(screen.getByRole("button", { name: "Remove member" }));
+        await screen.findByText("Members (1)");
+        expect(screen.queryByText("Mem Ber")).toBeNull();
+        expect(count(remove)).toBe(1);
+        expect(count(MANAGEMENT)).toBe(2);
         expect(count(CURRENT) - before).toBe(1);
         app.view.unmount();
     });
@@ -107,7 +104,7 @@ describe("each refresh after a team write reloads the current teams exactly once
 
 describe("account read and its writes", () => {
     it("decline invalidates the account read: a read in flight is not joined by the next one", async () => {
-        setup("part_time");
+        setup("member");
         backend.setServerUser(A);
         backend.fake.route(`POST /api/team-invites/inv-${A.id}/decline`, async () => new Response(null, { status: 204 }));
         const app = mountTeamsApp(store, { strict: false, at: "/account" });
@@ -130,7 +127,7 @@ describe("account read and its writes", () => {
     });
 
     it("accept while the account switches: the refreshed lists of the first account are applied to nobody", async () => {
-        setup("part_time");
+        setup("member");
         backend.setServerUser(A);
         const accept = gate<Response>();
         backend.fake.route(`POST /api/team-invites/inv-${A.id}/accept`, () => accept.promise);
@@ -163,7 +160,7 @@ describe("account read and its writes", () => {
     });
 
     it("the account signs out and in again while its first read is held: the old read is not joined by the new sign-in", async () => {
-        setup("part_time");
+        setup("member");
         const app = mountTeamsApp(store, { strict: false });
         await app.ready();
         const oldRead = backend.hold(ACCOUNT);
@@ -187,7 +184,7 @@ describe("account read and its writes", () => {
     });
 
     it("saving the profile re-reads the account fresh even while another account read is in flight", async () => {
-        setup("part_time");
+        setup("member");
         backend.setServerUser(A);
         const app = mountTeamsApp(store, { strict: false });
         await app.ready();
@@ -224,13 +221,13 @@ describe("console output of failed reads is exactly the existing lines", () => {
         const lines = messages();
         expect(lines.length).toBeGreaterThan(0);
         expect(lines.every((l) => l === 'error: "Failed to load teams"')).toBe(true);
-        // one failure per hook instance of the page (the shell and the dashboard), the same error object
+        // Both consumers share one failed request and log only the generic label.
         expect(lines).toHaveLength(2);
         app.view.unmount();
     });
 
     it("a failed account read: exactly the existing provider line, once for the shared bootstrap and session notification", async () => {
-        setup("part_time");
+        setup("member");
         backend.setServerUser(A);
         backend.fake.route(ACCOUNT, async () => textResponse("Queue unavailable", 503));
         const app = mountTeamsApp(store, { strict: false });

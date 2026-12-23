@@ -1,71 +1,34 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import TeamPage from "./Team.component";
 
-const api = vi.hoisted(() => ({
-    user: { id: "owner" },
-    fetchOwnedTeams: vi.fn(),
-    fetchTeamDetails: vi.fn(),
-    searchInvitableProfiles: vi.fn(),
-    createTeamInvite: vi.fn(),
-}));
-vi.mock(
-    "../../../app/providers/AuthContext",
-    () => ({
-        useAuth: () => ({
-            accountType: "full_time",
-            isGuest: false,
-            user: api.user,
-        }),
-    }),
-);
-vi.mock("../../../lib/serverApi", async (importOriginal) => ({
-    ...await importOriginal<typeof import("../../../lib/serverApi")>(),
-    fetchOwnedTeams: api.fetchOwnedTeams,
-    fetchTeamDetails: api.fetchTeamDetails,
-    searchInvitableProfiles: api.searchInvitableProfiles,
-    createTeamInvite: api.createTeamInvite,
-}));
-const profile = {
-    id: "staff",
-    first_name: "Alex",
-    last_name: "Staff",
-    email: "alex@example.invalid",
-};
+const useAuth = vi.hoisted(() => vi.fn());
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth }));
+
 beforeEach(() => {
-    vi.clearAllMocks();
-    api.fetchOwnedTeams.mockResolvedValue({
-        teams: [{ id: "team-a", name: "Team A" }],
-    });
-    api.fetchTeamDetails.mockResolvedValue({ members: [], invites: [] });
-    api.searchInvitableProfiles.mockResolvedValue({ results: [profile] });
-    api.createTeamInvite.mockResolvedValue({
-        invite: {
-            id: "invite-a",
-            invitee_id: profile.id,
-            status: "pending",
-            profiles: profile,
-        },
-    });
+    vi.stubGlobal("fetch", vi.fn());
 });
 
-it("uses shared name/email search while retaining the team invitation action", async () => {
-    const user = userEvent.setup();
-    render(
-        <MemoryRouter>
-            <TeamPage />
-        </MemoryRouter>,
-    );
-    const input = await screen.findByLabelText("Search staff to invite");
-    await user.type(input, "Alex");
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    await user.click(await screen.findByRole("button", { name: "Invite" }));
-    expect(api.searchInvitableProfiles).toHaveBeenCalledWith("team-a", "Alex");
-    expect(api.createTeamInvite).toHaveBeenCalledWith("team-a", "staff");
-    await waitFor(() =>
-        expect(screen.getByRole("button", { name: "Invite sent" }))
-            .toBeDisabled()
-    );
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+it("keeps the team page sign-in prompt for guests without reading team data", () => {
+    useAuth.mockReturnValue({ user: null, isGuest: true });
+    const view = render(<MemoryRouter><TeamPage /></MemoryRouter>);
+    expect(view.container.querySelector("#team-page")).toHaveAttribute("data-component", "team-page");
+    expect(screen.getByText("Sign in to manage teams")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Go to Sign In" })).toHaveAttribute("href", "/sign-in");
+    expect(fetch).not.toHaveBeenCalled();
+});
+
+it("waits for authentication and rejects another account’s permissions before requesting teams", () => {
+    useAuth.mockReturnValue({ loading: true });
+    const view = render(<MemoryRouter><TeamPage /></MemoryRouter>);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading teams");
+    useAuth.mockReturnValue({ user: { id: "current" }, capabilities: { accountId: "previous" } });
+    view.rerender(<MemoryRouter><TeamPage /></MemoryRouter>);
+    expect(screen.getByRole("status")).toHaveTextContent("Teams are unavailable for this account.");
+    expect(fetch).not.toHaveBeenCalled();
 });

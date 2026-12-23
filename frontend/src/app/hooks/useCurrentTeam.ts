@@ -1,114 +1,70 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useAuth } from "../providers/AuthContext";
+import type { CurrentTeam } from "../../lib/serverApi";
 import { onCurrentTeamsInvalidated, readCurrentTeams } from "../../state/api/staffing/teams";
 import {
     clearCurrentTeamId,
     getCurrentTeamId,
     onCurrentTeamChanged,
-    setCurrentTeamId as setCurrentTeamIdStorage,
+    setCurrentTeamId as saveCurrentTeamId,
 } from "../../lib/storage/teamStorage";
-import { onStorageScopeChanged } from "../../lib/storage/storageScope";
+import { getStorageScope, onStorageScopeChanged } from "../../lib/storage/storageScope";
 
-export type TeamRecord = {
-    id: string;
-    name: string;
-    available_locations: string[];
-};
+function subscribeSelection(listener: () => void) {
+    const stopTeam = onCurrentTeamChanged(listener);
+    const stopScope = onStorageScopeChanged(listener);
+    return () => {
+        stopTeam();
+        stopScope();
+    };
+}
+
+function setCurrentTeamId(id: string) {
+    if (id) saveCurrentTeamId(id);
+    else clearCurrentTeamId();
+}
 
 export function useCurrentTeam(enabled = true) {
-    const { isGuest, user } = useAuth();
-    const [currentTeamId, setCurrentTeamIdState] = useState(() =>
-        getCurrentTeamId()
-    );
-    const [teams, setTeams] = useState<TeamRecord[]>([]);
-    const [loading, setLoading] = useState(true);
-    // Moves when a team write succeeded elsewhere (plan F5: refresh the lists after changes).
-    const [reloadTick, setReloadTick] = useState(0);
+    const { isGuest, user, capabilities } = useAuth();
+    const userId = enabled && !isGuest && user && capabilities?.accountId === user.id ? user.id : "";
+    const selectedId = useSyncExternalStore(subscribeSelection, getCurrentTeamId);
+    const [loaded, setLoaded] = useState<{ userId: string; teams: CurrentTeam[] }>();
+    const [reload, setReload] = useState(0);
 
-    useEffect(
-        () => onCurrentTeamsInvalidated(() => setReloadTick((tick) => tick + 1)),
-        [],
-    );
+    useEffect(() => onCurrentTeamsInvalidated(() => setReload(n => n + 1)), []);
 
     useEffect(() => {
-        const unsubscribe = onCurrentTeamChanged((id) =>
-            setCurrentTeamIdState(id)
-        );
-        const scopeUnsubscribe = onStorageScopeChanged(() =>
-            setCurrentTeamIdState(getCurrentTeamId())
-        );
-        return () => {
-            unsubscribe();
-            scopeUnsubscribe();
-        };
-    }, []);
-
-    useEffect(() => {
+        setLoaded(undefined);
+        if (!userId) return;
         let active = true;
-        const load = async () => {
-            if (!enabled || isGuest || !user) {
-                if (!active) {
-                    return;
-                }
-                setTeams([]);
-                setLoading(false);
-                return;
+        void readCurrentTeams(userId).then(data => {
+            if (!active || getStorageScope() !== userId) return;
+            const teams = data.teams ?? [];
+            setLoaded({ userId, teams });
+
+            // This endpoint returns every team. Reconcile the latest selection,
+            // including changes made during the read, without fetching it again.
+            const selected = getCurrentTeamId();
+            if (!teams.some(team => team.id === selected)) {
+                const fallback = teams[0]?.id ?? "";
+                if (selected !== fallback) setCurrentTeamId(fallback);
             }
+        }).catch(() => {
+            if (!active) return;
+            console.error("Failed to load teams");
+            setLoaded({ userId, teams: [] });
+        });
+        return () => { active = false; };
+    }, [userId, reload]);
 
-            setLoading(true);
-            try {
-                const data = await readCurrentTeams(user.id);
-                if (!active) {
-                    return;
-                }
-                const nextTeams = (data.teams ?? []) as TeamRecord[];
-                setTeams(nextTeams);
-                const hasCurrent = nextTeams.some((team) =>
-                    team.id === currentTeamId
-                );
-                if (!hasCurrent) {
-                    const fallback = nextTeams[0]?.id ?? "";
-                    if (fallback) {
-                        setCurrentTeamIdStorage(fallback);
-                        setCurrentTeamIdState(fallback);
-                    } else {
-                        clearCurrentTeamId();
-                        setCurrentTeamIdState("");
-                    }
-                }
-                setLoading(false);
-                return;
-            } catch (error) {
-                console.error("Failed to load teams", error);
-            }
-            setLoading(false);
-        };
-
-        void load();
-        return () => {
-            active = false;
-        };
-    }, [enabled, currentTeamId, isGuest, reloadTick, user]);
-
-    const currentTeam = useMemo(
-        () => teams.find((team) => team.id === currentTeamId) ?? null,
-        [currentTeamId, teams],
-    );
-
-    const setCurrentTeamId = useCallback((id: string) => {
-        if (id) {
-            setCurrentTeamIdStorage(id);
-        } else {
-            clearCurrentTeamId();
-        }
-        setCurrentTeamIdState(id);
-    }, []);
-
+    const current = loaded?.userId === userId ? loaded : undefined;
+    const teams = current?.teams ?? [];
+    const currentTeamId = enabled && (isGuest || userId) ? selectedId : "";
     return {
-        teams: enabled ? teams : [],
-        currentTeamId: enabled ? currentTeamId : "",
-        currentTeam: enabled ? currentTeam : null,
-        loading: enabled && loading,
+        teams,
+        currentTeamId,
+        currentTeam: teams.find(team => team.id === currentTeamId) ?? null,
+        loading: !!userId && !current,
         setCurrentTeamId,
     };
 }

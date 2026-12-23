@@ -122,6 +122,23 @@ describe("SwimmingTeams", () => {
         expect(mockApi.readTeamDetails).not.toHaveBeenCalled();
     });
 
+    it("keeps an invitation after a denied revoke and refreshes only on manual reload", async () => {
+        const user = userEvent.setup();
+        mockApi.readSwimmingTeamPage.mockResolvedValue({ management });
+        mockApi.revokeTeamInvite.mockRejectedValueOnce(new Error("Private details"));
+        renderTeams("prog-1", true);
+        expect(await screen.findByRole("button", { name: "Create team" })).toBeDisabled();
+        await user.click(screen.getByRole("button", { name: "Revoke invitation" }));
+        expect(await screen.findByText(/Could not save this change/)).toBeVisible();
+        expect(screen.queryByText("Private details")).not.toBeInTheDocument();
+        expect(screen.getByText("Pending invitations (1)")).toBeVisible();
+        expect(mockApi.readSwimmingTeamPage).toHaveBeenCalledTimes(1);
+        expect(mockApi.invalidateTeams).not.toHaveBeenCalled();
+        await user.click(screen.getByRole("button", { name: "Reload team" }));
+        expect(mockApi.readSwimmingTeamPage).toHaveBeenCalledTimes(2);
+        expect(mockApi.revokeTeamInvite).toHaveBeenCalledExactlyOnceWith("invite-1");
+    });
+
     it("hides the previous panel during a selection change and discards a late owner read on role loss", async () => {
         const user = userEvent.setup();
         let finish!: (result: unknown) => void;

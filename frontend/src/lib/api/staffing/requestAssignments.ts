@@ -20,11 +20,9 @@ export type CreateRequestAssignment = Pick<
 
 // A write separates later reads from requests already in flight before the save.
 let revision = 0;
-export function assignmentRevision() {
-    return revision;
-}
 
 export const requestAssignmentsApi = {
+    revision: () => revision,
     list: (filters?: { programId?: string; centreId?: string; term?: string; includeCentres?: boolean }) => {
         const params = new URLSearchParams();
         if (filters?.programId) params.set("programId", filters.programId);

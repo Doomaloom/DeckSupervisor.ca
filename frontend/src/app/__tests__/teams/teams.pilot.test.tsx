@@ -1,9 +1,3 @@
-// F5 resource 1 (teams, invitations, account), flow level and production path: the real AuthProvider,
-// pages, facades, auth client, storage setters and store bridge against a synthetic backend.
-// Pinned: the requests themselves, deduplication of overlapping reads, sequential reads unchanged,
-// guest -> A -> B -> A with delayed answers, capability flags (source, clearing, never before the status),
-// refresh after a write, outage, unmount while pending, search privacy, and a scan of every dispatched
-// action, state, cache key and console line for private markers.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshSession, signOut as clientSignOut } from "../../../lib/auth/authClient";
@@ -12,7 +6,7 @@ import { gate, jsonResponse, textResponse } from "../../../test/fakeBackend";
 import { createStoreRecorder, MARKERS } from "../../../test/storeRecorder";
 import { createAppStore } from "../../store";
 import { type Account } from "../../../test/accountHarness";
-import { createTeamsBackend, mountTeamsApp, navigateTo, PASSWORD, settle } from "./teams.testHarness";
+import { MANAGEMENT, lookupRequest, teamPage, createTeamsBackend, mountTeamsApp, navigateTo, PASSWORD, settle } from "./teams.testHarness";
 
 const A: Account = {
     id: "user-a", email: "alice.a@example.invalid", first: "AliceA", last: "PrivateA",
@@ -29,8 +23,8 @@ let recorder: ReturnType<typeof createStoreRecorder>;
 let store: ReturnType<typeof createAppStore>;
 const count = (key: string) => backend.fake.callsTo(key).length;
 
-function setup(accountType: "part_time" | "full_time" = "full_time") {
-    backend = createTeamsBackend([A, B], accountType);
+function setup(role: "member" | "owner" = "owner") {
+    backend = createTeamsBackend([A, B], role);
     recorder = createStoreRecorder({ markers: MARK });
     store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
     recorder.attach(store);
@@ -48,14 +42,14 @@ afterEach(async () => {
 });
 
 describe("the requests themselves", () => {
-    it("each read is the same GET as before: URL, credentials, JSON header, no body, no signal, no extra key", async () => {
+    it("uses credentialed GETs with the exact team and account projections", async () => {
         setup();
         backend.setServerUser(A);
         const app = mountTeamsApp(store, { strict: false });
         await app.ready();
         await navigateTo(app.handles, "/team");
         await settle();
-        for (const path of ["/api/account", "/api/teams/current", "/api/teams/owned", `/api/teams/${A.teamId}/details`]) {
+        for (const path of ["/api/account", "/api/teams/current", MANAGEMENT.slice(4)]) {
             const call = backend.fake.fetchMock.mock.calls.find((c) => String(c[0]) === path);
             expect(call, path).toBeDefined();
             const init = call![1] as RequestInit;
@@ -69,7 +63,7 @@ describe("the requests themselves", () => {
     });
 
     it("the invitation write and the account read after it: accept is one POST, then one fresh account read, then one current-teams reload", async () => {
-        setup("part_time");
+        setup("member");
         backend.setServerUser(A);
         backend.fake.route(`POST /api/team-invites/inv-${A.id}/accept`, () => new Response(null, { status: 204 }));
         const app = mountTeamsApp(store, { strict: false });
@@ -90,7 +84,7 @@ describe("the requests themselves", () => {
     });
 });
 
-describe("deduplication (plan F5: measure duplicate team loads, deduplicate concurrent identical reads)", () => {
+describe("Concurrent reads", () => {
     it.each([true, false])("cold load, StrictMode %s: one account read, one current-teams read per overlap", async (strict) => {
         setup();
         backend.setServerUser(A);
@@ -98,12 +92,12 @@ describe("deduplication (plan F5: measure duplicate team loads, deduplicate conc
         await app.ready();
         await settle();
         expect(count("GET /api/account")).toBe(1);
-        expect(count("GET /api/teams/current")).toBe(2);
+        expect(count("GET /api/teams/current")).toBe(1);
         app.view.unmount();
     });
 
     it("sequential reads are not cached: leaving and re-entering the account page asks again", async () => {
-        setup("part_time");
+        setup("member");
         backend.setServerUser(A);
         const app = mountTeamsApp(store, { strict: false });
         await app.ready();
@@ -116,7 +110,7 @@ describe("deduplication (plan F5: measure duplicate team loads, deduplicate conc
     });
 
     it("a read started while the same account's read is held joins it (one request, one answer for both)", async () => {
-        setup("part_time");
+        setup("member");
         backend.setServerUser(A);
         const holdIt = backend.hold("GET /api/account");
         const app = mountTeamsApp(store, { strict: false, at: "/account" });
@@ -140,7 +134,7 @@ describe("guest -> A -> B -> A with delayed answers", () => {
         expect(count("GET /api/account")).toBe(0);
         expect(store.getState().auth.capabilities).toEqual({ instructor: false, supervisor: false });
         const aTeams = backend.hold("GET /api/teams/current");
-        const aOwned = backend.hold("GET /api/teams/owned");
+        const aManagement = backend.hold(MANAGEMENT);
         await act(async () => app.handles.auth!.signIn(A.email, PASSWORD));
         await waitFor(() => expect(app.handles.auth?.profile?.id).toBe(A.id));
         expect(store.getState().auth.generation).toBe(1);
@@ -155,7 +149,7 @@ describe("guest -> A -> B -> A with delayed answers", () => {
         observer.observe(document.body, { subtree: true, childList: true, characterData: true });
         await act(async () => {
             aTeams.release();
-            aOwned.release();
+            aManagement.release();
             await new Promise((r) => setTimeout(r, 60));
         });
         observer.disconnect();
@@ -180,7 +174,7 @@ describe("guest -> A -> B -> A with delayed answers", () => {
     });
 
     it("a dashboard-only user (no team page) never has a second account's read joined: B's read is its own request", async () => {
-        setup("part_time");
+        setup("member");
         const app = mountTeamsApp(store, { strict: false });
         await app.ready();
         const aRead = backend.hold("GET /api/account");
@@ -200,7 +194,7 @@ describe("guest -> A -> B -> A with delayed answers", () => {
 
 describe("capability flags", () => {
     it("derive from the profile exactly as the provider does, never before the status is known, cleared on identity change", async () => {
-        setup("part_time");
+        setup("member");
         const app = mountTeamsApp(store, { strict: false });
         await app.ready();
         expect(store.getState().auth.capabilities).toEqual({ instructor: false, supervisor: false });
@@ -236,7 +230,7 @@ describe("capability flags", () => {
     });
 
     it("an account type outside part_time and full_time grants nothing", async () => {
-        setup("part_time");
+        setup("member");
         backend.fake.route("GET /api/account", async () =>
             jsonResponse({ profile: { id: A.id, email: A.email, first_name: "a", last_name: "b", account_type: "visitor" }, invites: [], memberships: [] }));
         backend.setServerUser(A);
@@ -248,7 +242,7 @@ describe("capability flags", () => {
     });
 
     it("an account read that fails leaves the flags false and logs only through the existing console line", async () => {
-        setup("part_time");
+        setup("member");
         backend.setServerUser(A);
         backend.fake.route("GET /api/account", async () => textResponse("Queue unavailable", 503));
         const app = mountTeamsApp(store, { strict: false });
@@ -263,7 +257,7 @@ describe("capability flags", () => {
 
 describe("same-user refresh, outage, unmount", () => {
     it("a same-user token refresh does not reset the store; the provider's profile read happens as it did", async () => {
-        setup("part_time");
+        setup("member");
         backend.setServerUser(A);
         const app = mountTeamsApp(store, { strict: false });
         await app.ready();
@@ -292,56 +286,54 @@ describe("same-user refresh, outage, unmount", () => {
         await waitFor(() => expect(app.handles.team?.loading).toBe(false));
         await settle(80);
         expect(app.handles.team?.teams).toEqual([]);
-        expect(count("GET /api/teams/current")).toBeLessThanOrEqual(2);
+        expect(count("GET /api/teams/current")).toBe(1);
         app.view.unmount();
     });
 
     it("unmounting while a read is pending: the answer is dropped and nothing is stored or logged", async () => {
         setup();
         backend.setServerUser(A);
-        const holdOwned = backend.hold("GET /api/teams/owned");
+        const holdManagement = backend.hold(MANAGEMENT);
         const app = mountTeamsApp(store, { strict: false, at: "/team" });
         await app.ready();
-        await waitFor(() => expect(count("GET /api/teams/owned")).toBe(1));
+        await waitFor(() => expect(count(MANAGEMENT)).toBe(1));
         await navigateTo(app.handles, "/");
         await act(async () => {
-            holdOwned.release();
+            holdManagement.release();
             await new Promise((r) => setTimeout(r, 40));
         });
         expect(screen.queryByRole("combobox")).toBeNull();
-        expect(screen.queryByText("Pending invites")).toBeNull();
+        expect(screen.queryByText(/Pending invitations/)).toBeNull();
         expect(recorder.scan()).toEqual({});
         app.view.unmount();
     });
 });
 
-describe("refresh after changes (plan F5)", () => {
-    it("a created team makes the mounted team lists reload (the exact once-per-write pins are in teams.refresh.test.tsx)", async () => {
+describe("Team creation", () => {
+    it("opens the created team and refreshes the current list once", async () => {
         setup();
         backend.setServerUser(A);
-        backend.fake.route("POST /api/teams", async () => jsonResponse({ team: { id: "00000000-0000-4000-8000-0000000000d9", name: "NEW-TEAM", available_locations: [] } }));
-        backend.fake.route("GET /api/teams/00000000-0000-4000-8000-0000000000d9/details", async () => jsonResponse({ invites: [], members: [] }));
-        backend.fake.route(`PATCH /api/teams/${A.teamId}`, async () => jsonResponse({ team: [] }));
+        const created = { ...A, teamId: "00000000-0000-4000-8000-0000000000d9", teamName: "NEW-TEAM" };
+        backend.fake.route("POST /api/teams", () => jsonResponse({ team: { id: created.teamId, name: created.teamName } }));
+        const selected = `${MANAGEMENT}&selected=${created.teamId}`;
+        backend.fake.route(selected, () => jsonResponse(teamPage(created)));
         const app = mountTeamsApp(store, { strict: false, at: "/team" });
         await app.ready();
-        await screen.findByText("Pending invites");
+        await screen.findByText(/Pending invitations/);
         await settle();
         const before = count("GET /api/teams/current");
-        fireEvent.change(screen.getByPlaceholderText("Team name"), { target: { value: "NEW-TEAM" } });
-        fireEvent.click(screen.getByRole("button", { name: "Create" }));
-        await screen.findByText("Team created.");
-        await settle(60);
-        // invalidation (one reload) and the id change of the current team both ask; they overlap and are one request each wave
-        const afterCreate = count("GET /api/teams/current");
-        expect(afterCreate).toBeGreaterThan(before);
-        expect(afterCreate - before).toBeLessThanOrEqual(2);
+        fireEvent.change(screen.getByLabelText("Team name"), { target: { value: "NEW-TEAM" } });
+        fireEvent.click(screen.getByRole("button", { name: "Create team" }));
+        await screen.findByRole("option", { name: "NEW-TEAM" });
+        expect(count(selected)).toBe(1);
+        expect(count("GET /api/teams/current") - before).toBe(1);
         app.view.unmount();
     });
 });
 
-describe("invitable-profile search", () => {
-    const query = "marker";
-    const path = `GET /api/teams/${A.teamId}/invitable-profiles?q=${query}`;
+describe("Account lookup privacy", () => {
+    const query = MARKERS.email;
+    const path = lookupRequest(A.teamId, query);
     it("search text and results never reach the store, its actions or the console; an answer after leaving is dropped", async () => {
         setup();
         backend.setServerUser(A);
@@ -349,23 +341,23 @@ describe("invitable-profile search", () => {
         backend.fake.route(path, () => slow.promise);
         const app = mountTeamsApp(store, { strict: false, at: "/team" });
         await app.ready();
-        const input = await screen.findByLabelText("Search staff to invite");
+        const input = await screen.findByLabelText("Exact account email");
         fireEvent.change(input, { target: { value: query } });
-        fireEvent.click(screen.getByRole("button", { name: "Search" }));
+        fireEvent.click(screen.getByRole("button", { name: "Find account" }));
         await waitFor(() => expect(backend.fake.callsTo(path)).toHaveLength(1));
-        slow.release(jsonResponse({ results: [{ id: "p-9", first_name: MARKERS.name.split(" ")[0], last_name: "Quillfeather", email: MARKERS.email }] }));
+        slow.release(jsonResponse({ account: { id: "p-9", display_name: MARKERS.name } }));
         expect(await screen.findByText(/Quillfeather/)).toBeInTheDocument();
         expect(recorder.scan()).toEqual({});
         expect(JSON.stringify(store.getState())).not.toContain(query);
         // a second search, answered after the page was left
         const slow2 = gate<Response>();
-        backend.fake.route(`GET /api/teams/${A.teamId}/invitable-profiles?q=second`, () => slow2.promise);
-        fireEvent.change(input, { target: { value: "second" } });
-        fireEvent.click(screen.getByRole("button", { name: "Search" }));
-        await waitFor(() => expect(backend.fake.callsTo(`GET /api/teams/${A.teamId}/invitable-profiles?q=second`)).toHaveLength(1));
+        backend.fake.route(lookupRequest(A.teamId, "second@example.invalid"), () => slow2.promise);
+        fireEvent.change(input, { target: { value: "second@example.invalid" } });
+        fireEvent.click(screen.getByRole("button", { name: "Find account" }));
+        await waitFor(() => expect(backend.fake.callsTo(lookupRequest(A.teamId, "second@example.invalid"))).toHaveLength(1));
         await navigateTo(app.handles, "/");
         await act(async () => {
-            slow2.release(jsonResponse({ results: [{ id: "p-8", first_name: "Late", last_name: "Result", email: "late@example.invalid" }] }));
+            slow2.release(jsonResponse({ account: { id: "p-8", display_name: "Late Result" } }));
             await new Promise((r) => setTimeout(r, 30));
         });
         expect(screen.queryByText(/Late Result/)).toBeNull();

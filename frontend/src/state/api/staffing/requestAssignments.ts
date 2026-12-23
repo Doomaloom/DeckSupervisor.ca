@@ -1,4 +1,3 @@
-import { assignmentRevision } from "../../../lib/api/staffing/requestAssignments";
 import { requestAssignmentsApi } from "../../../lib/serverApi";
 import { type LoaderScope, sessionReadKey, sharedRead } from "../sessions/sessionsLoader";
 
@@ -10,7 +9,7 @@ export function loadRequestAssignments(
     return sharedRead(
         sessionReadKey(
             scope, "assignments", programId ?? "", centreId ?? "", term ?? "",
-            Number(!!includeCentres), assignmentRevision(),
+            Number(!!includeCentres), requestAssignmentsApi.revision(),
         ),
         () => requestAssignmentsApi.list(filters),
     );

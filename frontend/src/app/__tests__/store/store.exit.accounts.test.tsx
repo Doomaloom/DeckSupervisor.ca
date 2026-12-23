@@ -117,13 +117,24 @@ describe("guest -> A -> B -> A with delayed reads and writes", () => {
         expect(store.getState().auth).toMatchObject({ status: "guest", generation: 0 });
         expect(store.getState().selection.status).toBe("loaded");
 
-        // sign in as A, with A's reads held back
-        const aProfile = backend.hold("GET /api/account");
+        // Session and team requests must wait for A's account permissions.
+        const firstProfile = backend.hold("GET /api/account");
         const aSession = backend.hold("GET /api/sessions/current/:id");
         const aTeams = backend.hold("GET /api/teams/current");
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
         await waitFor(() => expect(store.getState().selection.sessionId).toBe("00000000-0000-4000-8000-0000000000b1"));
         expect(store.getState().auth).toMatchObject({ status: "authenticated", generation: 1 });
+        const sessionRead = `GET /api/sessions/current/${A.sessionId}`;
+        expect(backend.fake.callsTo(sessionRead)).toHaveLength(0);
+        expect(backend.fake.callsTo("GET /api/teams/current")).toHaveLength(0);
+        await act(async () => firstProfile.release());
+        await waitFor(() => expect(backend.fake.callsTo(sessionRead)).toHaveLength(1));
+        await waitFor(() => expect(backend.fake.callsTo("GET /api/teams/current")).toHaveLength(1));
+
+        // Hold a same-account refresh so all three delayed responses belong to A.
+        const aProfile = backend.hold("GET /api/account");
+        await act(async () => { await refreshSession(); });
+        await waitFor(() => expect(backend.fake.callsTo("GET /api/account")).toHaveLength(2));
 
         // a write for A is also in flight when B arrives
         const aWrite = backend.hold("PUT /api/profile");
