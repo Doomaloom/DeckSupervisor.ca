@@ -1,4 +1,4 @@
-// The legacy CSV, roster and print views share only this page's working set.
+// CSV, roster, print and result views share records only for this page's lifetime.
 // Never migrate old web-storage entries during a read or a write.
 const records = new Map<string, string>();
 let revision = 0;
