@@ -214,7 +214,7 @@ describe("the store selection is the reader once the gate is open", () => {
 
     it("before the identity is resolved nothing is read, even with a stored selection", async () => {
         const unresolved = gate<void>();
-        backend.fake.route("GET /api/auth/session", async () => { await unresolved.promise; return textResponse("Unauthorized", 401); });
+        backend.fake.route("GET /api/account/bootstrap", async () => { await unresolved.promise; return textResponse("Unauthorized", 401); });
         view = render(<StoreProvider store={store}><AuthProvider><DayProvider><AuthHandle /><Consumer name="layout" /></DayProvider></AuthProvider></StoreProvider>);
         await settle();
         expect(store.getState().auth.status).toBe("unresolved");

@@ -95,7 +95,7 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
         ...actual,
         fetchAccountData: vi.fn(),
         sessionsApi: {
-            mine: vi.fn(), csvLessons: vi.fn().mockResolvedValue({ ok: true }),
+            mine: vi.fn(), saveCsvSchedule: vi.fn(),
             current: vi.fn().mockResolvedValue({ session: {}, classes: [], instructors: [] }),
         },
         enrolmentsApi: { resolveBatch: vi.fn() },
@@ -594,7 +594,7 @@ describe("Rosters privacy & FD-39 flows", () => {
         expect(result.current.view === "fullTime" && result.current.fullTimeUploadError).toMatch(/session changed/i);
         expect(memKeys.calls.create).toBe(0);
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
-        expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
+        expect(sessionsApi.saveCsvSchedule).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
         vi.restoreAllMocks();
     });
@@ -647,7 +647,7 @@ describe("Rosters privacy & FD-39 flows", () => {
                     if (outcome === "save") await waitFor(() => expect(reads).toHaveLength(6));
                 }
                 expect(memKeys.calls.create).toBe(0);
-                expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
+                expect(sessionsApi.saveCsvSchedule).not.toHaveBeenCalled();
                 await act(async () => {
                     if (outcome === "save") reads.forEach(read => read.release());
                     await pending;
@@ -662,7 +662,7 @@ describe("Rosters privacy & FD-39 flows", () => {
                     expect(reads).toHaveLength(4);
                     expect(reads.every(read => read.signal?.aborted)).toBe(true);
                     expect(memKeys.calls.create).toBe(0);
-                    expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
+                    expect(sessionsApi.saveCsvSchedule).not.toHaveBeenCalled();
                     expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
                     if (outcome === "account change") {
                         expect(result.current.view).not.toBe("fullTime");
@@ -727,7 +727,7 @@ describe("Rosters privacy & FD-39 flows", () => {
             if (result.current.view === "fullTime") await result.current.handleFullTimeRosterUpload(file);
         });
         expect(memKeys.calls.create).toBe(2);
-        expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
+        expect(sessionsApi.saveCsvSchedule).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).toHaveBeenCalledTimes(1);
         vi.mocked(window.confirm).mockReturnValue(false);
         await act(async () => {
@@ -759,9 +759,9 @@ describe("Rosters privacy & FD-39 flows", () => {
         await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101")); });
         expect(result.current.workspace.isLocked).toBe(false);
         vi.mocked(enrolmentsApi.resolveBatch).mockClear();
-        vi.mocked(sessionsApi.csvLessons).mockClear();
+        vi.mocked(sessionsApi.saveCsvSchedule).mockClear();
         await act(async () => { if (result.current.view === "partTime") await result.current.handleLocalRosterUpload(csv("101", "Main Pool East")); });
-        expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
+        expect(sessionsApi.saveCsvSchedule).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
         // A newer file cancels an outstanding options read. Only the new
         // selection may update the page, even if that selection is invalid.

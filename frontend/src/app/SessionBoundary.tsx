@@ -40,9 +40,9 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
         : shared || navigation.session?.role === "Supervisor";
 
     if (isGuest || (!teaching && !isSessionPage(path))) return <>{children}</>;
-    if (loading) return <p role="status">Loading account…</p>;
-    if (!capabilities) return <>{children}</>;
-    if (!user || capabilities.accountId !== user.id) return <p role="status">Loading account…</p>;
+    if (loading || !user || capabilities?.accountId !== user.id) {
+        return <p role="status">Loading account…</p>;
+    }
     if (create && workflowCapabilities.supervisor) return <>{children}</>;
     if (navigation.loading || (teaching && instructor?.sessionsLoading)) return <SetupLoading>Loading sessions…</SetupLoading>;
     if (navigation.retry) return <section role="alert">

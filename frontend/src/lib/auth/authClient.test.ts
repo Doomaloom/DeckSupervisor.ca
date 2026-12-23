@@ -30,19 +30,7 @@ describe("authClient background refresh", () => {
         vi.unstubAllGlobals();
     });
 
-    it.each([404, 405, 501])("checks the session once when the bootstrap route is missing (%i)", async status => {
-        const fetchMock = vi.fn()
-            .mockResolvedValueOnce(new Response(null, { status }))
-            .mockResolvedValueOnce(sessionResponse(1));
-        vi.stubGlobal("fetch", fetchMock);
-
-        await expect(bootstrapAuthSession("home")).resolves.toMatchObject({ user });
-        expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-            "/api/account/bootstrap?include=home", "/api/auth/session",
-        ]);
-    });
-
-    it.each([401, 403, 429, 503])("does not retry a refused or unavailable account bootstrap (%i)", async status => {
+    it.each([401, 403, 404, 405, 429, 501, 503])("does not retry a refused or unavailable account bootstrap (%i)", async status => {
         const fetchMock = vi.fn().mockResolvedValue(new Response("Unavailable", { status }));
         vi.stubGlobal("fetch", fetchMock);
         const start = bootstrapAuthSession("home");
@@ -52,7 +40,7 @@ describe("authClient background refresh", () => {
         expect(getCurrentSession()).toBeNull();
     });
 
-    it("does not request the legacy route if another tab signed out during bootstrap", async () => {
+    it("ignores a bootstrap failure after another tab signs out", async () => {
         const fetchMock = vi.fn().mockResolvedValue(new Response("Not found", { status: 404 }));
         vi.stubGlobal("fetch", fetchMock);
         const start = bootstrapAuthSession("account");
@@ -82,7 +70,9 @@ describe("authClient background refresh", () => {
         await expect(check).resolves.toBeNull();
         await done;
         expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-            "/api/auth/sign-in", "/api/auth/session", "/api/auth/sign-out",
+            "/api/auth/sign-in",
+            mode === "bootstrap" ? "/api/account/bootstrap" : "/api/auth/session",
+            "/api/auth/sign-out",
         ]);
         expect(listener.mock.calls).toEqual([[null]]);
         expect(getCurrentSession()).toBeNull();

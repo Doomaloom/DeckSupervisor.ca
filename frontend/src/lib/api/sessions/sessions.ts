@@ -197,10 +197,6 @@ export const sessionsApi = {
                 method: "DELETE",
             }),
         ),
-    csvLessons: (sessionId: string, expectedRevision: number) =>
-        request<{ ok: true }>(`/api/sessions/${encodeURIComponent(sessionId)}/csv-lessons`, {
-            method: "POST", body: { expected_revision: expectedRevision },
-        }),
     saveCsvSchedule: (sessionId: string, classes: SwimmingClassInput[], newSlots: number, expectedRevision: number) =>
         notifySessionWrite(
             request<{ classes: SwimmingClass[]; slot_ids: string[]; revision: number }>(

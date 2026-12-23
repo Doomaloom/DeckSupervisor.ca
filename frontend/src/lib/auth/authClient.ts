@@ -176,26 +176,17 @@ function applyBrowserSession(data: AuthResponse, includeAccount: boolean) {
     return session;
 }
 
-function bootstrapRouteMissing(error: unknown) {
-    return error instanceof AuthError && [404, 405, 501].includes(error.status);
+// Startup includes the account. A later cookie refresh only needs the session.
+function sessionReadPath(page?: InitialPage) {
+    if (page === "home") return "/api/account/bootstrap?include=home";
+    if (page === "account") return "/api/account/bootstrap";
+    return "/api/auth/session";
 }
 
 async function refreshFromCookie(background: boolean, page?: InitialPage): Promise<BrowserSession | null> {
     const startVersion = remoteSignOutVersion;
     try {
-        let data: AuthResponse | undefined;
-        if (page) {
-            const path = page === "home" ? "/api/account/bootstrap?include=home" : "/api/account/bootstrap";
-            try {
-                data = await writeSession(path, { method: "GET" });
-            } catch (error) {
-                // Only a missing bootstrap route permits a second request.
-                // Refusals and service failures go to the common error handler.
-                if (!bootstrapRouteMissing(error)) throw error;
-                if (invalidatedBySignOut(startVersion)) return null;
-            }
-        }
-        data ??= await writeSession("/api/auth/session", { method: "GET" });
+        const data = await writeSession(sessionReadPath(page), { method: "GET" });
         if (invalidatedBySignOut(startVersion)) return null;
         return applyBrowserSession(data, !!page);
     } catch (error) {
@@ -222,7 +213,7 @@ export function onAuthSessionChanged(listener: AuthListener) {
     return () => listeners.delete(listener);
 }
 
-export function bootstrapAuthSession(page?: InitialPage) {
+export function bootstrapAuthSession(page: InitialPage = "account") {
     return checkSession(false, page);
 }
 

@@ -51,6 +51,14 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+it("keeps the editor closed while the signed-in account is missing permissions", () => {
+    mocks.auth.mockReturnValue({ ...account, capabilities: undefined });
+    render(<Page path="/rosters" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading account");
+    expect(screen.queryByLabelText("Editor")).toBeNull();
+    expect(mocks.read).not.toHaveBeenCalled();
+});
+
 it("rejects supervisor tools after switching to a taught session, including encoded paths", async () => {
     render(<Page path="/%52OSTERS/" />);
     await screen.findByLabelText("Editor");

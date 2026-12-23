@@ -33,9 +33,9 @@ const combined = "/api/sessions/mine?include=instructor";
 const paths = [startup];
 
 function Shell() {
-    const { initialHome } = useAuth();
+    const { initialHome, loading } = useAuth();
     return <>
-        <output data-testid="offered">{String(!!initialHome)}</output>
+        <output data-testid="offered" aria-busy={loading}>{String(!!initialHome)}</output>
         <Link to="/">Home link</Link>
         <Link to="/elsewhere">Leave</Link>
         <Routes>
@@ -108,15 +108,16 @@ it.each(["missing", "wrong profile", "wrong capabilities"])("rechecks an unusabl
     expect(fake.paths()).toEqual([startup, fallback]);
 });
 
-it("uses the two-step check on servers without a bootstrap route", async () => {
+it("does not fall back to a second identity read when startup fails", async () => {
     const fake = backend();
     fake.route("GET " + startup, () => textResponse("Not found", 404));
     customRender(app());
-    await screen.findByText("Home Pool");
-    expect(fake.paths()).toEqual([startup, "/api/auth/session", fallback]);
+    await waitFor(() => expect(screen.getByTestId("offered")).toHaveAttribute("aria-busy", "false"));
+    expect(screen.queryByText("Home Pool")).toBeNull();
+    expect(fake.paths()).toEqual([startup]);
 });
 
-it.each(["included", "legacy", "wrong account"] as const)("hands off Home only on the first verified login (%s)", async mode => {
+it.each(["included", "missing account", "wrong account"] as const)("hands off Home only on the first verified login (%s)", async mode => {
     const fake = backend();
     const signIn = "/api/auth/sign-in";
     fake.route("GET /api/account/bootstrap", () => jsonResponse({ session: null }));
@@ -125,7 +126,7 @@ it.each(["included", "legacy", "wrong account"] as const)("hands off Home only o
         capabilities: { ...account.capabilities, accountId: mode === "wrong account" ? "two" : user.id },
     };
     fake.route("POST " + signIn, () => jsonResponse({
-        session: { user }, account: mode === "legacy" ? undefined : included,
+        session: { user }, account: mode === "missing account" ? undefined : included,
     }));
     const { store } = customRender(app("/sign-in"));
     await waitFor(() => expect(fake.paths()).toEqual(["/api/account/bootstrap"]));
