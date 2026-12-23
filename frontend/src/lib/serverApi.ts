@@ -19,5 +19,4 @@ export * from "./api/reporting/reports";
 export * from "./api/rosters/rosters";
 export * from "./api/devices/shortLived";
 export * from "./api/planning/schematicsV2";
-export * from "./api/planning/plannerV2";
 export * from "./api/reporting/reports";

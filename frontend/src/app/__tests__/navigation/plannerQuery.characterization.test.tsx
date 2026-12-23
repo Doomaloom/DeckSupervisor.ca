@@ -8,16 +8,11 @@ import { usePlannerShareSession } from "../../../features/decksupervisor/Session
 import Layout from "../../layout/Layout";
 
 const mocks = vi.hoisted(() => ({
-    fetchPlannerShare: vi.fn(),
+    poll: vi.fn(),
     auth: {} as Record<string, unknown>,
 }));
 vi.mock("../../../lib/serverApi", () => ({
-    fetchPlannerShare: mocks.fetchPlannerShare,
-    createPlannerShare: vi.fn(),
-    joinPlannerShare: vi.fn(),
-    leavePlannerShare: vi.fn(),
-    closePlannerShare: vi.fn(),
-    updatePlannerShareDetails: vi.fn(),
+    plannerSharesApi: { poll: mocks.poll },
     fetchSchematic: vi.fn(),
 }));
 vi.mock("../../providers/AuthContext", () => ({ useAuth: () => mocks.auth }));
@@ -32,22 +27,23 @@ vi.mock("../../../features/decksupervisor/Print/services/printCachePrefetch", ()
 
 beforeEach(() => {
     sessionStorage.clear();
-    mocks.fetchPlannerShare.mockReset();
+    mocks.poll.mockReset();
     mocks.auth = {
-        accountType: "full_time", completeProfile: vi.fn(), isGuest: false, needsProfile: false, profile: null, signOut: vi.fn(), user: { id: "u" },
+        completeProfile: vi.fn(), isGuest: false, needsProfile: false, signOut: vi.fn(),
+        user: { id: "u" }, profile: { id: "u" },
+        capabilities: { accountId: "u", emailConfirmed: true, roles: [], designations: [] },
+        workflowCapabilities: { supervisor: false, instructor: false },
     };
 });
 afterEach(() => {
     vi.useRealTimers();
 });
 
-const setDataset = vi.fn();
 const setError = vi.fn();
-const loadLocalDataset = vi.fn(() => null);
 function useHarness() {
     const location = useLocation();
     const navigate = useNavigate();
-    const share = usePlannerShareSession({ location, navigate, dataset: null, setDataset, setError, loadLocalDataset });
+    const share = usePlannerShareSession({ location, navigate, localDataset: null, setError, accountId: "u" });
     return { share, location };
 }
 const renderAt = (url: string) =>
@@ -60,7 +56,7 @@ describe("?share= and ?popout= as read by the planner share hook", () => {
     it("has no share code (and nothing is fetched) when the parameter is absent or empty", () => {
         expect(renderAt("/session-planning").result.current.share.shareCode).toBe("");
         expect(renderAt("/session-planning?share=").result.current.share.shareCode).toBe("");
-        expect(mocks.fetchPlannerShare).not.toHaveBeenCalled();
+        expect(mocks.poll).not.toHaveBeenCalled();
     });
     it("is popout only for the exact value 1", () => {
         expect(renderAt("/session-planning?popout=1").result.current.share.isPopout).toBe(true);
@@ -77,17 +73,17 @@ describe("?share= and ?popout= as read by the planner share hook", () => {
     });
     it("a share code alone does not join: nothing is fetched until a participant id is stored for that code", () => {
         renderAt("/session-planning?share=abc");
-        expect(mocks.fetchPlannerShare).not.toHaveBeenCalled();
+        expect(mocks.poll).not.toHaveBeenCalled();
     });
     it("a stored participant id for the upper-cased code triggers one immediate fetch with that code", async () => {
         sessionStorage.setItem("plannerShareParticipant:ABC", "p-1");
-        mocks.fetchPlannerShare.mockReturnValue(new Promise(() => {}));
+        mocks.poll.mockReturnValue(new Promise(() => {}));
         renderAt("/session-planning?share=abc");
-        await waitFor(() => expect(mocks.fetchPlannerShare).toHaveBeenCalledWith("ABC", "p-1"));
+        await waitFor(() => expect(mocks.poll).toHaveBeenCalledWith("ABC", "p-1", 0));
     });
     it("a failed fetch forgets the stored participant but leaves ?share= in the URL (not consumed)", async () => {
         sessionStorage.setItem("plannerShareParticipant:ABC", "p-1");
-        mocks.fetchPlannerShare.mockRejectedValue(new Error("gone"));
+        mocks.poll.mockRejectedValue(new Error("gone"));
         const { result } = renderAt("/session-planning?share=abc&popout=1");
         await waitFor(() => expect(setError).toHaveBeenCalledWith("gone"));
         expect(sessionStorage.getItem("plannerShareParticipant:ABC")).toBeNull();

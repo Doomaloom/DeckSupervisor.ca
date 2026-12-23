@@ -21,7 +21,6 @@ export function DisplayNameField({ model, label }: { model: Model; label: string
 // allowlist is only part of starting a new share.
 export function SharedCallFields({ model, mode }: { model: Model; mode: "start" | "edit" }) {
     const {
-        isV2,
         canManageCallRecords,
         shareAllowedAccountIds,
         onSetShareAllowedAccountIds,
@@ -75,7 +74,7 @@ export function SharedCallFields({ model, mode }: { model: Model; mode: "start" 
                     />
                 </label>
             ) : null}
-            {starting && isV2 && onSetShareAllowedAccountIds ? (
+            {starting ? (
                 <label className="flex min-w-[240px] flex-1 flex-col gap-2 text-sm font-semibold text-secondary max-sm:min-w-0 max-sm:basis-full">
                     Allowed account IDs (optional)
                     <input

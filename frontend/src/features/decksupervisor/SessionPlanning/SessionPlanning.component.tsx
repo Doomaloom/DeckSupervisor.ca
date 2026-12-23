@@ -16,7 +16,7 @@ import { useSessionPlanningLogic } from "./SessionPlanning.logic";
 function SessionPlanningPage() {
     const viewModel = useSessionPlanningLogic();
     const {
-        isV2,
+        canShare,
         canManageCallRecords,
         dataset,
         error,
@@ -106,7 +106,7 @@ function SessionPlanningPage() {
             </header>
             <PlannerHeader
                 key={viewModel.privateInputKey}
-                isV2={isV2}
+                canShare={canShare}
                 canManageCallRecords={canManageCallRecords}
                 dataset={dataset}
                 error={error}
@@ -151,9 +151,11 @@ function SessionPlanningPage() {
                 ? (
                     <div className="rounded-card border-2 border-secondary/20 bg-accent p-8 text-secondary shadow-md">
                         <p className="text-base text-secondary/80">
-                            {shareCode
+                            {!shareCode
+                                ? "Upload the matching activity summary and roster CSVs to start planning."
+                                : canShare
                                 ? "Join the shared planner to start collaborating."
-                                : "Upload the matching activity summary and roster CSVs to start planning."}
+                                : "Sign in with a confirmed account and unlock the workspace to join this shared planner."}
                         </p>
                     </div>
                 )

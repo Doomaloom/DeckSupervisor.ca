@@ -1,186 +1,108 @@
+import { installLocalStorage } from "../../../../test/storage";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-// Characterization tests: pin CURRENT planner share storage keys (session storage, unscoped, no cob: prefix).
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { usePlannerShareSession } from "./usePlannerShareSession";
 
 const api = vi.hoisted(() => ({
-    closePlannerShare: vi.fn(), createPlannerShare: vi.fn(), fetchPlannerShare: vi.fn(),
-    joinPlannerShare: vi.fn(), leavePlannerShare: vi.fn(), updatePlannerShareDetails: vi.fn(),
+    create: vi.fn(), join: vi.fn(), poll: vi.fn(), leave: vi.fn(),
 }));
-vi.mock("../../../../lib/serverApi", () => api);
+vi.mock("../../../../lib/serverApi", () => ({ plannerSharesApi: api }));
 
-type Call = { op: "get" | "set" | "remove"; key: string; value?: string };
-
-function instrument(name: "sessionStorage" | "localStorage") {
-    const values = new Map<string, string>();
-    const calls: Call[] = [];
-    const behaviour: { get?: () => never; set?: () => never } = {};
-    const original = Object.getOwnPropertyDescriptor(window, name);
-    Object.defineProperty(window, name, {
-        configurable: true,
-        value: {
-            getItem(key: string) {
-                calls.push({ op: "get", key });
-                behaviour.get?.();
-                return values.get(key) ?? null;
-            },
-            setItem(key: string, value: string) {
-                calls.push({ op: "set", key, value });
-                behaviour.set?.();
-                values.set(key, value);
-            },
-            removeItem(key: string) {
-                calls.push({ op: "remove", key });
-                values.delete(key);
-            },
-        },
-    });
-    return {
-        values,
-        calls,
-        behaviour,
-        writes: () => calls.filter((c) => c.op === "set"),
-        restore: () => {
-            if (original) Object.defineProperty(window, name, original);
-        },
-    };
-}
-
-let session: ReturnType<typeof instrument>;
-let local: ReturnType<typeof instrument>;
 const navigate = vi.fn();
-const setDataset = vi.fn();
 const setError = vi.fn();
-const dataset = { fake: true } as never;
-const sessionData = (code: string) => ({
-    code, hostParticipantId: "host-1", dataset, locationOverrides: {}, callbackPhoneNumber: "", ccEmail: "",
-    participants: [],
-}) as never;
+const dataset = {
+    sourceFileName: "private.csv", importedAt: "2026-10-01",
+    classes: [], sessions: [], participants: [], callRecords: {},
+};
+const snapshot = {
+    hostParticipantId: "host-1", dataset, participants: [], version: 1,
+    locationOverrides: {}, callbackPhoneNumber: "", ccEmail: "", expiresAt: "2026-10-02",
+};
 
 function mount(search = "") {
     return renderHook(() =>
         usePlannerShareSession({
-            location: { pathname: "/planner", search, hash: "", state: null, key: "k" } as never,
-            navigate, dataset, setDataset, setError, loadLocalDataset: () => null,
+            location: { pathname: "/planner", search, hash: "", state: null, key: "k" },
+            navigate, localDataset: dataset, setError, accountId: "user-1",
         })
     );
 }
+
 beforeEach(() => {
-    session = instrument("sessionStorage");
-    local = instrument("localStorage");
-    Object.values(api).forEach((fn) => fn.mockReset());
-    navigate.mockReset();
-    setDataset.mockReset();
-    setError.mockReset();
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    sessionStorage.clear();
+    installLocalStorage();
+    vi.resetAllMocks();
+    api.poll.mockImplementation(() => new Promise(() => {}));
 });
+
 afterEach(() => {
-    session.restore();
-    local.restore();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
 });
 
-describe("planner share storage", () => {
-    it("on mount reads the four profile keys in order and restores their values", async () => {
-        session.values.set("plannerShareDisplayName", "Fake Host");
-        session.values.set("plannerShareLocationOverrides", '{"Pool A":"Pool B"}');
-        session.values.set("plannerSharePhoneNumber", "555-0100");
-        session.values.set("plannerShareCcEmail", "fake@example.invalid");
-        const { result } = mount();
-        await waitFor(() => expect(result.current.shareDisplayName).toBe("Fake Host"));
-        expect(session.calls.filter((c) => c.op === "get").map((c) => c.key)).toEqual([
-            "plannerShareDisplayName", "plannerShareLocationOverrides", "plannerSharePhoneNumber", "plannerShareCcEmail",
-        ]);
-        expect(result.current.shareLocationOverrides).toEqual({ "Pool A": "Pool B" });
-        expect(result.current.sharePhoneNumber).toBe("555-0100");
-        expect(result.current.shareCcEmail).toBe("fake@example.invalid");
-        expect(local.calls).toEqual([]);
-        // The final stored values are unchanged.
-        expect(session.values.get("plannerShareLocationOverrides")).toBe('{"Pool A":"Pool B"}');
-        expect(session.values.get("plannerShareDisplayName")).toBe("Fake Host");
+it("ignores old contact preferences and keeps all contact edits in memory", () => {
+    sessionStorage.setItem("plannerShareDisplayName", "old");
+    sessionStorage.setItem("plannerShareLocationOverrides", "{bad");
+    sessionStorage.setItem("plannerShareCcEmail", "old@example.test");
+    sessionStorage.setItem("plannerSharePhoneNumber", "555-0909");
+    const reads = vi.spyOn(Object.getPrototypeOf(sessionStorage), "getItem");
+    const writes = vi.spyOn(Object.getPrototypeOf(sessionStorage), "setItem");
+    const { result } = mount();
+    expect(result.current.shareDisplayName).toBe("");
+    expect(result.current.sharePhoneNumber).toBe("");
+    expect(result.current.shareCcEmail).toBe("");
+    expect(result.current.shareLocationOverrides).toEqual({});
+    act(() => {
+        result.current.setShareDisplayName("Host");
+        result.current.setSharePhoneNumber("555-0303");
+        result.current.setShareCcEmail("new@example.test");
+        result.current.setShareLocationOverrides({ Pool: "Test pool" });
     });
+    expect(reads).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
+});
 
-    // characterization: current behaviour, see report
-    it("on mount the overrides key is first overwritten with {} (before the stored value is restored and written back)", async () => {
-        session.values.set("plannerShareLocationOverrides", '{"Pool A":"Pool B"}');
-        const { result } = mount();
-        await waitFor(() => expect(result.current.shareLocationOverrides).toEqual({ "Pool A": "Pool B" }));
-        expect(session.writes().map((c) => [c.key, c.value])).toEqual([
-            ["plannerShareLocationOverrides", "{}"],
-            ["plannerShareLocationOverrides", '{"Pool A":"Pool B"}'],
-        ]);
+it("stores only the participant ID and preserves the popout query on creation", async () => {
+    api.create.mockResolvedValue({ ...snapshot, code: "ABC123", participantId: "host-1" });
+    const { result } = mount("?popout=1");
+    act(() => {
+        result.current.setShareDisplayName(" Host ");
+        result.current.setSharePhoneNumber(" 555-0303 ");
+        result.current.setShareAllowedAccountIds(["invited-account"]);
     });
+    await act(async () => result.current.startSharing());
+    expect(api.create).toHaveBeenCalledWith(expect.objectContaining({
+        displayName: "Host", callbackPhoneNumber: "555-0303", allowedAccountIds: ["invited-account"],
+    }));
+    expect(sessionStorage.getItem("plannerShareParticipant:ABC123")).toBe("host-1");
+    expect(sessionStorage.length).toBe(1);
+    expect(localStorage.length).toBe(0);
+    expect(navigate).toHaveBeenCalledWith(
+        { pathname: "/planner", search: "?popout=1&share=ABC123" },
+        { replace: true },
+    );
+});
 
-    it("an empty store writes only the overrides key, as {}", async () => {
-        mount();
-        await waitFor(() => expect(session.writes()).toHaveLength(1));
-        expect(session.writes()).toEqual([{ op: "set", key: "plannerShareLocationOverrides", value: "{}" }]);
-    });
+it("discards an incomplete first poll without substituting a local dataset", async () => {
+    sessionStorage.setItem("plannerShareParticipant:ABC", "old-id");
+    api.poll.mockResolvedValue({ ...snapshot, unchanged: true, dataset: null });
+    const { result } = mount("?share=abc");
+    await waitFor(() => expect(setError).toHaveBeenCalledWith("The shared planner returned an incomplete snapshot."));
+    expect(api.poll).toHaveBeenCalledWith("ABC", "old-id", 0);
+    expect(result.current.shareSession).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+});
 
-    it("edited profile fields are stored trimmed under their own keys; blank values are not written", async () => {
-        const { result } = mount();
-        session.calls.length = 0;
-        act(() => {
-            result.current.setShareDisplayName("  Fake Name  ");
-            result.current.setSharePhoneNumber("  555-0101 ");
-            result.current.setShareCcEmail("   ");
-        });
-        await waitFor(() => expect(session.values.get("plannerShareDisplayName")).toBe("Fake Name"));
-        expect(session.values.get("plannerSharePhoneNumber")).toBe("555-0101");
-        expect(session.values.has("plannerShareCcEmail")).toBe(false);
-    });
-
-    it("malformed stored overrides log and are ignored", async () => {
-        session.values.set("plannerShareLocationOverrides", "{bad");
-        const { result } = mount();
-        await waitFor(() => expect(console.error).toHaveBeenCalledWith("Failed to parse planner location overrides", expect.any(SyntaxError)));
-        expect(result.current.shareLocationOverrides).toEqual({});
-    });
-
-    it("startSharing stores the host name and plannerShareParticipant:<code>, then updates the query", async () => {
-        api.createPlannerShare.mockResolvedValue({ participantId: "participant-1", session: sessionData("ABC123") });
-        api.fetchPlannerShare.mockResolvedValue({ session: sessionData("ABC123") });
-        const { result } = mount();
-        session.calls.length = 0;
-        await act(async () => result.current.startSharing());
-        expect(session.writes().map((c) => [c.key, c.value])).toEqual(expect.arrayContaining([
-            ["plannerShareDisplayName", "Host"],
-            ["plannerShareParticipant:ABC123", "participant-1"],
-        ]));
-        expect(navigate).toHaveBeenCalledWith({ pathname: "/planner", search: "?share=ABC123" }, { replace: true });
-        expect(local.calls).toEqual([]);
-    });
-
-    it("?share=<code> upper-cases the code in the participant key and restores the participant from it", async () => {
-        session.values.set("plannerShareParticipant:ABC123", "participant-9");
-        api.fetchPlannerShare.mockResolvedValue({ session: sessionData("ABC123") });
-        const { result } = mount("?share=abc123");
-        await waitFor(() => expect(result.current.shareParticipantId).toBe("participant-9"));
-        expect(session.calls).toContainEqual({ op: "get", key: "plannerShareParticipant:ABC123" });
-        expect(api.fetchPlannerShare).toHaveBeenCalledWith("ABC123", "participant-9");
-    });
-
-    it("a failed share lookup removes the stored participant key and reports the error", async () => {
-        session.values.set("plannerShareParticipant:ABC123", "participant-9");
-        api.fetchPlannerShare.mockRejectedValue(new Error("gone"));
-        const { result } = mount("?share=ABC123");
-        await waitFor(() => expect(session.values.has("plannerShareParticipant:ABC123")).toBe(false));
-        expect(session.calls).toContainEqual({ op: "remove", key: "plannerShareParticipant:ABC123" });
-        expect(setError).toHaveBeenCalledWith("gone");
-        await waitFor(() => expect(result.current.shareParticipantId).toBe(""));
-    });
-
-    it("joining stores the guest name and participant key; leaving removes the participant key even if the server call fails", async () => {
-        api.joinPlannerShare.mockResolvedValue({ participantId: "participant-2", session: sessionData("ABC123") });
-        api.fetchPlannerShare.mockResolvedValue({ session: sessionData("ABC123") });
-        api.leavePlannerShare.mockRejectedValue(new Error("offline"));
-        const { result } = mount("?share=ABC123");
-        await act(async () => result.current.joinSharedPlanner());
-        expect(session.values.get("plannerShareParticipant:ABC123")).toBe("participant-2");
-        expect(session.values.get("plannerShareDisplayName")).toBe("Guest");
-        await waitFor(() => expect(result.current.shareParticipantId).toBe("participant-2"));
-        await act(async () => result.current.leaveSharedPlannerSession());
-        expect(session.values.has("plannerShareParticipant:ABC123")).toBe(false);
-        expect(session.values.get("plannerShareDisplayName")).toBe("Guest");
-    });
+it("forgets a joined room even when the leave request fails", async () => {
+    api.join.mockResolvedValue({ ...snapshot, participantId: "member-1" });
+    api.leave.mockRejectedValue(new Error("Leave unavailable"));
+    const { result } = mount("?share=abc");
+    await act(async () => result.current.joinSharedPlanner());
+    expect(sessionStorage.getItem("plannerShareParticipant:ABC")).toBe("member-1");
+    expect(api.poll).toHaveBeenCalledWith("ABC", "member-1", 1);
+    await act(async () => result.current.leaveSharedPlannerSession());
+    expect(sessionStorage.length).toBe(0);
+    expect(result.current.shareSession).toBeNull();
+    expect(setError).toHaveBeenLastCalledWith("Leave unavailable");
 });

@@ -7,10 +7,8 @@ import {
     getPlannerClassCapacityBand,
     getPlannerFillPercent,
     getPlannerMoveTargetLabel,
-    loadPlannerDataset,
     mergePlannerDatasets,
     plannerCallStatusOptions,
-    savePlannerDataset,
     summarizePlannerCalls,
     updatePlannerCallRecord,
     updatePlannerClassLanes,
@@ -18,7 +16,6 @@ import {
     updatePlannerClassMove,
     updatePlannerClassStatus,
 } from "./index";
-import { setStorageScope } from "../../../../lib/storage/storageScope";
 
 const cls = (overrides: Partial<PlannerClass> & { classKey: string }): PlannerClass => ({
     eventId: "E-" + overrides.classKey,
@@ -75,7 +72,7 @@ describe("mergePlannerDatasets", () => {
         expect(mergePlannerDatasets(dataset({ sourceFileName: "" }), dataset({ sourceFileName: "z.csv" })).sourceFileName).toBe("z.csv");
     });
 
-    it("never drops anything: classes, participants and call records absent from the incoming data are kept", () => {
+    it("keeps a missing class and its participants and call records", () => {
         const current = dataset({
             classes: [cls({ classKey: "A", participantIds: ["p1"], bookedCount: 1 })],
             participants: [person("p1", "Ann Fake")],
@@ -116,19 +113,28 @@ describe("mergePlannerDatasets", () => {
         });
     });
 
-    it("when both sides have participant data the existing side is authoritative for counts and capacity; participant id lists are unioned existing-first", () => {
+    it("uses the incoming roster, count and capacity for an existing class", () => {
         const current = dataset({
-            classes: [cls({ classKey: "A", participantIds: ["p1", "p2"], waitingParticipantIds: ["w1"], bookedCount: 2, waitlistCount: 1, minimumCapacity: 2, maximumCapacity: 6, serviceName: "Old Name" })],
+            classes: [cls({ classKey: "A", participantIds: ["p1", "p2"], bookedCount: 2 })],
+            participants: [person("p1", "Ann"), person("p2", "Sam")],
+            callRecords: { p1: record("p1") },
         });
         const incoming = dataset({
-            classes: [cls({ classKey: "A", participantIds: ["p2", "p3"], waitingParticipantIds: ["w2", "w1"], bookedCount: 9, waitlistCount: 4, minimumCapacity: 3, maximumCapacity: 8, serviceName: "New Name" })],
+            classes: [cls({
+                classKey: "A", participantIds: ["p2", "p3"], waitingParticipantIds: ["w1"],
+                bookedCount: 9, waitlistCount: 4, minimumCapacity: 3, maximumCapacity: 8,
+            })],
+            participants: [
+                person("p2", "Sam"), person("p3", "Zed"),
+                { ...person("w1", "Mia"), attendeeStatus: "waiting" },
+            ],
         });
-        const merged = mergePlannerDatasets(current, incoming).classes[0];
-        expect(merged.participantIds).toEqual(["p1", "p2", "p3"]);
-        expect(merged.waitingParticipantIds).toEqual(["w1", "w2"]);
-        // characterization: current behaviour, see report
-        // bookedCount stays 2 although three participant ids are now listed
-        expect(merged).toMatchObject({ bookedCount: 2, waitlistCount: 1, minimumCapacity: 2, maximumCapacity: 6, serviceName: "Old Name" });
+        const merged = mergePlannerDatasets(current, incoming);
+        expect(merged.classes[0]).toMatchObject({
+            participantIds: ["p2", "p3"], waitingParticipantIds: ["w1"],
+            bookedCount: 2, waitlistCount: 1, minimumCapacity: 3, maximumCapacity: 8,
+        });
+        expect(merged.callRecords.p1).toBeUndefined();
     });
 
     it("when the existing class has no participant data and the incoming one does, the incoming metadata and counts replace it, falling back to existing for blanks and zero capacities", () => {
@@ -147,29 +153,39 @@ describe("mergePlannerDatasets", () => {
         });
     });
 
-    it("an empty incoming class does not override an existing empty class's counts or labels", () => {
-        const merged = mergePlannerDatasets(
-            dataset({ classes: [cls({ classKey: "A", serviceName: "Keep", maximumCapacity: 4 })] }),
-            dataset({ classes: [cls({ classKey: "A", serviceName: "Ignore", maximumCapacity: 9 })] }),
-        ).classes[0];
-        expect(merged).toMatchObject({ serviceName: "Keep", maximumCapacity: 4 });
+    it("distinguishes a count-only summary from a confirmed empty roster", () => {
+        const current = dataset({
+            classes: [cls({ classKey: "A", participantIds: ["p1"], bookedCount: 1 })],
+            participants: [person("p1", "Ann")],
+            callRecords: { p1: record("p1", { status: "called" }) },
+        });
+        const summary = dataset({ classes: [cls({ classKey: "A", bookedCount: 3 })] });
+        const retained = mergePlannerDatasets(current, summary);
+        expect(retained.classes[0]).toMatchObject({ participantIds: ["p1"], bookedCount: 1 });
+        expect(retained.callRecords.p1.status).toBe("called");
+        const empty = dataset({ classes: [cls({ classKey: "A", maximumCapacity: 9 })] });
+        const cleared = mergePlannerDatasets(current, empty);
+        expect(cleared.classes[0]).toMatchObject({ maximumCapacity: 9, participantIds: [], bookedCount: 0 });
+        expect(cleared.participants).toEqual([]);
+        expect(cleared.callRecords).toEqual({});
     });
 
-    it("participants: existing record wins on the same id, new ids are added, result sorted by name", () => {
-        const current = dataset({ participants: [person("p2", "Zed Fake"), person("p1", "Ann Fake")] });
-        const incoming = dataset({ participants: [{ ...person("p1", "Changed Name"), phone: "555-0199" }, person("p3", "Mia Fake")] });
+    it("updates contact details and keeps existing calls for returning participants", () => {
+        const current = dataset({
+            classes: [cls({ classKey: "A" })],
+            participants: [person("p1", "Ann")],
+            callRecords: { p1: record("p1", { status: "reached", notes: "mine" }) },
+        });
+        const incoming = dataset({
+            classes: [cls({ classKey: "A" })],
+            participants: [{ ...person("p1", "Zed"), phone: "555-0199" }, person("p2", "Mia")],
+            callRecords: { p1: record("p1"), p2: record("p2", { notes: "new" }) },
+        });
         const merged = mergePlannerDatasets(current, incoming);
         expect(merged.participants.map((p) => [p.id, p.name, p.phone])).toEqual([
-            ["p1", "Ann Fake", "555-0100"],
-            ["p3", "Mia Fake", "555-0100"],
-            ["p2", "Zed Fake", "555-0100"],
+            ["p2", "Mia", "555-0100"],
+            ["p1", "Zed", "555-0199"],
         ]);
-    });
-
-    it("call records: existing records are kept untouched, incoming records are added only for new participant ids", () => {
-        const current = dataset({ callRecords: { p1: record("p1", { status: "reached", notes: "mine" }) } });
-        const incoming = dataset({ callRecords: { p1: record("p1", { status: "not_started" }), p2: record("p2", { notes: "new" }) } });
-        const merged = mergePlannerDatasets(current, incoming);
         expect(merged.callRecords).toEqual({
             p1: record("p1", { status: "reached", notes: "mine" }),
             p2: record("p2", { notes: "new" }),
@@ -470,40 +486,5 @@ describe("alternatives and capacity helpers", () => {
         expect(pct(2, 3)).toBe(67);
         expect(pct(3, 0)).toBe(0);
         expect(pct(9, 6)).toBe(150);
-    });
-});
-
-describe("normalisation on save and load (memory round trip)", () => {
-    const store = new Map<string, string>();
-    beforeEach(() => {
-        store.clear();
-        vi.stubGlobal("sessionStorage", {
-            getItem: (k: string) => store.get(k) ?? null,
-            setItem: (k: string, v: string) => void store.set(k, v),
-            removeItem: (k: string) => void store.delete(k),
-        });
-        setStorageScope("user-1");
-    });
-    afterEach(() => vi.unstubAllGlobals());
-
-    it("fills a missing call record for every participant, clears move fields that do not fit the move type, and repairs bad lane numbers", () => {
-        const ds = dataset({
-            classes: [
-                cls({ classKey: "A", participantIds: ["p1"], laneIndex: -3, plannedMoveType: "new_time", plannedMoveTime: " 6:00 PM ", plannedMoveTargetClassKey: "stale" }),
-                cls({ classKey: "B", eventTime: "05:00 PM - 05:30 PM", laneIndex: 1.5, plannedMoveType: "garbage" as never, plannedMoveTime: "stale" }),
-            ],
-            participants: [person("p1", "Ann Fake", "A")],
-            callRecords: { orphan: { participantId: "orphan", status: "called" } as never },
-        });
-        savePlannerDataset(ds);
-        expect([...store.values()].join("")).not.toContain("Ann Fake");
-        const loaded = loadPlannerDataset()!;
-        expect(loaded.classes.map((c) => [c.classKey, c.laneIndex, c.plannedMoveType, c.plannedMoveTime, c.plannedMoveTargetClassKey])).toEqual([
-            ["A", 0, "new_time", "6:00 PM", ""],
-            ["B", 0, "", "", ""],
-        ]);
-        expect(loaded.callRecords.p1).toEqual(record("p1", { classKey: "A" }));
-        // an orphan record with no participant is kept, with defaults filled and an empty classKey
-        expect(loaded.callRecords.orphan).toEqual(record("orphan", { classKey: "", status: "called" }));
     });
 });

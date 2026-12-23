@@ -1,23 +1,13 @@
-/**
- * Shared-planner room polling, kept outside Redux.
- *
- * A full planner snapshot holds participant names, phone numbers, call records and notes. None of it
- * belongs in the store or in the local planner dataset (`cob:<scope>:sessionPlannerDataset`); the hook
- * keeps it in component state only. No RTK Query endpoint exists for planner shares: the only consumers
- * need the whole snapshot, and no ids or flags are used elsewhere.
- *
- * `startRoomPoll` is the single poll loop of one room view: one active request at a time on a 4000 ms
- * cadence (ticks while a poll is in flight are skipped; revised plan line 156).
- */
-
+// Room snapshots contain participant contact data. Only the mounted planner holds them.
+// This coordinator orders requests and never stores a roster or call record.
 import { isTransportFailure } from "../../../lib/http/request";
 import { removeStoredItem } from "../../../lib/storage/browserStorage";
 import { registerIdentitySweeper } from "../../identityCleanup";
 
-export const ROOM_POLL_INTERVAL_MS = 4000;
-export const ROOM_POLL_MAX_BACKOFF_MS = 32000;
+const ROOM_POLL_INTERVAL_MS = 4000;
+const ROOM_POLL_MAX_BACKOFF_MS = 32000;
 
-export function isTransientRoomFailure(error: unknown): boolean {
+function isTransientRoomFailure(error: unknown): boolean {
     if (isTransportFailure(error)) return true;
     const status = (error as { status?: unknown } | null)?.status;
     if (typeof status === "number") {
@@ -26,7 +16,7 @@ export function isTransientRoomFailure(error: unknown): boolean {
     return false;
 }
 
-export function getRoomPollBackoffMs(consecutiveFailures: number): number {
+function getRoomPollBackoffMs(consecutiveFailures: number): number {
     if (consecutiveFailures <= 0) {
         return ROOM_POLL_INTERVAL_MS;
     }
@@ -36,245 +26,52 @@ export function getRoomPollBackoffMs(consecutiveFailures: number): number {
     );
 }
 
-export type RoomPollEpoch = {
-    isCurrent: () => boolean;
-    writeSequence: () => number;
-    hasActiveWrites: () => boolean;
-    appliedVersion: () => number | null;
-    recordAppliedVersion: (version: number | undefined) => void;
-};
-
-export type RoomPollHandlers<T> = {
-    read: () => Promise<T>;
-    /**
-     * Version of an answer. An answer at the SAME version as one already applied that belongs to an
-     * OLDER request is dropped, because the newer request has already shown fresher participants,
-     * last-seen times and host rights at that version.
-     */
-    versionOf?: (result: T) => number | undefined;
-    epoch?: RoomPollEpoch;
-    isTransientFailure?: (error: unknown) => boolean;
-    onResult: (result: T) => void;
-    onFailure: (error: unknown, info: { transient: boolean; retryDelayMs?: number }) => void;
-};
-
-export function startRoomPoll<T>({
-    read,
-    versionOf,
-    epoch,
-    isTransientFailure,
-    onResult,
-    onFailure,
-}: RoomPollHandlers<T>): () => void {
-    let active = true;
-    let inFlight = false;
-    let consecutiveFailures = 0;
-    let timerId: number | null = null;
-    let requestSequence = 0;
-    let appliedSequence = 0;
-    let appliedVersion: number | null = null;
-
-    const scheduleNext = (delayMs: number) => {
-        if (!active) {
-            return;
-        }
-        if (timerId !== null) {
-            window.clearTimeout(timerId);
-        }
-        timerId = window.setTimeout(() => {
-            timerId = null;
-            scheduleNext(ROOM_POLL_INTERVAL_MS);
-            void sync();
-        }, delayMs);
-    };
-
-    const stopTimer = () => {
-        active = false;
-        if (timerId !== null) {
-            window.clearTimeout(timerId);
-            timerId = null;
-        }
-    };
-
-    const sync = async () => {
-        if (!active || inFlight) {
-            return;
-        }
-        if (epoch && !epoch.isCurrent()) {
-            return;
-        }
-        inFlight = true;
-        requestSequence += 1;
-        const sequence = requestSequence;
-        const writeSequenceAtStart = epoch ? epoch.writeSequence() : 0;
-        const hadActiveWritesAtStart = epoch ? epoch.hasActiveWrites() : false;
-        try {
-            const result = await read();
-            if (!active) {
-                return;
-            }
-            if (epoch && !epoch.isCurrent()) {
-                return;
-            }
-            // Drop any poll that overlapped a mutation (revised plan line 156).
-            if (
-                epoch &&
-                (hadActiveWritesAtStart ||
-                    epoch.hasActiveWrites() ||
-                    epoch.writeSequence() !== writeSequenceAtStart)
-            ) {
-                return;
-            }
-            if (versionOf) {
-                const version = versionOf(result);
-                if (typeof version === "number") {
-                    const currentAppliedVersion = epoch
-                        ? epoch.appliedVersion()
-                        : appliedVersion;
-                    // Drop any lower-version poll in this room generation (revised plan line 157).
-                    if (
-                        currentAppliedVersion !== null &&
-                        version < currentAppliedVersion
-                    ) {
-                        return;
-                    }
-                    if (
-                        currentAppliedVersion === version &&
-                        sequence < appliedSequence
-                    ) {
-                        return;
-                    }
-                    appliedVersion = version;
-                    appliedSequence = Math.max(appliedSequence, sequence);
-                    epoch?.recordAppliedVersion(version);
-                }
-            }
-            consecutiveFailures = 0;
-            onResult(result);
-        } catch (error) {
-            if (!active) {
-                return;
-            }
-            if (epoch && !epoch.isCurrent()) {
-                return;
-            }
-            if (
-                epoch &&
-                (hadActiveWritesAtStart ||
-                    epoch.hasActiveWrites() ||
-                    epoch.writeSequence() !== writeSequenceAtStart)
-            ) {
-                return;
-            }
-            const transient = isTransientFailure ? isTransientFailure(error) : false;
-            if (transient) {
-                consecutiveFailures += 1;
-                const retryDelayMs = getRoomPollBackoffMs(consecutiveFailures);
-                scheduleNext(retryDelayMs);
-                onFailure(error, { transient: true, retryDelayMs });
-                return;
-            }
-            stopTimer();
-            onFailure(error, { transient: false });
-        } finally {
-            inFlight = false;
-        }
-    };
-    scheduleNext(ROOM_POLL_INTERVAL_MS);
-    void sync();
-    return stopTimer;
-}
-
-/**
- * Generations. A generation names one (room code, participant) view of the room; entering, leaving,
- * closing, rejoining, a code change and an identity change each start a new one. A completion that
- * captured an older generation (a join, a write, a poll, an error) is stale and must change nothing.
- */
-export function createGenerationCounter() {
-    let value = 0;
-    return {
-        next: () => {
-            value += 1;
-            return value;
-        },
-        /** Capture the current generation; the returned function tells whether it is still current. */
-        capture: () => {
-            const captured = value;
-            return () => value === captured;
-        },
-    };
-}
-
 type GenerationState = {
-    isCurrent: () => boolean;
+    readSequence: number;
     writeSequence: number;
     activeWrites: number;
-    appliedVersion: number | null;
     confirmedWriteVersion: number;
     writeQueue: Promise<void>;
 };
 
-export type SharedWriteOutcome<T> =
-    | { applied: true; value: T }
-    | { applied: false };
-
-/**
- * Per-room-view generation & write/poll coordinator (revised plan line 156):
- * - Serializes conflicting shared writes within a generation.
- * - Bumps `writeSequence` around every write so overlapping older polls are dropped.
- */
-export function createRoomSyncCoordinator() {
-    const generations = createGenerationCounter();
-    const makeState = (): GenerationState => ({
-        isCurrent: generations.capture(),
+function newGeneration(): GenerationState {
+    return {
+        readSequence: 0,
         writeSequence: 0,
         activeWrites: 0,
-        appliedVersion: null,
         confirmedWriteVersion: 0,
         writeQueue: Promise.resolve(),
-    });
-    let state = makeState();
+    };
+}
 
-    const epochOf = (target: GenerationState): RoomPollEpoch => ({
-        isCurrent: target.isCurrent,
-        writeSequence: () => target.writeSequence,
-        hasActiveWrites: () => target.activeWrites > 0,
-        appliedVersion: () => target.appliedVersion,
-        recordAppliedVersion: (version) => {
-            if (!target.isCurrent() || typeof version !== "number") {
-                return;
-            }
-            target.appliedVersion = target.appliedVersion === null
-                ? version
-                : Math.max(target.appliedVersion, version);
-        },
-    });
+// Each change of room, participant or account retires the whole queue. In-flight requests
+// can finish, but their results and errors belong to the retired view.
+export function createRoomSyncCoordinator() {
+    let current = newGeneration();
 
     return {
-        next: () => {
-            const generation = generations.next();
-            state = makeState();
-            return generation;
+        next() {
+            current = newGeneration();
         },
-        capture: () => state.isCurrent,
-        currentEpoch: () => epochOf(state),
-        recordAppliedVersion: (version: number | undefined) => {
-            if (typeof version !== "number") {
-                return;
-            }
-            state.appliedVersion = state.appliedVersion === null
-                ? version
-                : Math.max(state.appliedVersion, version);
+        capture() {
+            const target = current;
+            return () => current === target;
         },
-        runWrite: async <T,>(
+        captureRead() {
+            const target = current;
+            const sequence = ++target.readSequence;
+            const writes = target.writeSequence;
+            const startedDuringWrite = target.activeWrites > 0;
+            // Manual sync and automatic polls share an ordering. At equal versions the newest
+            // request can have fresher membership, and edits must invalidate overlapping reads.
+            return () => current === target && sequence === target.readSequence &&
+                !startedDuringWrite && target.activeWrites === 0 && writes === target.writeSequence;
+        },
+        async runWrite<T extends { version: number }>(
             task: (version: number) => Promise<T>,
-            renderVersion = 0,
-            versionOf?: (value: T) => number | undefined,
-        ): Promise<SharedWriteOutcome<T>> => {
-            const target = state;
-            if (!target.isCurrent()) {
-                return { applied: false };
-            }
+            renderVersion: number,
+        ): Promise<T | null> {
+            const target = current;
             const waitFor = target.activeWrites > 0 ? target.writeQueue : null;
             let releaseQueue!: () => void;
             target.writeQueue = new Promise<void>((resolve) => {
@@ -285,41 +82,88 @@ export function createRoomSyncCoordinator() {
             try {
                 if (waitFor) {
                     await waitFor;
-                    if (!target.isCurrent()) {
-                        return { applied: false };
-                    }
+                    if (target !== current) return null;
                 }
                 // Only our own confirmed edits may advance a queued intent past its render.
-                const value = await task(Math.max(renderVersion, target.confirmedWriteVersion));
-                if (!target.isCurrent()) {
-                    return { applied: false };
-                }
-                const confirmed = versionOf?.(value);
-                if (confirmed !== undefined) {
-                    target.confirmedWriteVersion = confirmed;
-                    epochOf(target).recordAppliedVersion(confirmed);
-                }
-                return { applied: true, value };
+                const result = await task(Math.max(renderVersion, target.confirmedWriteVersion));
+                if (target !== current) return null;
+                target.confirmedWriteVersion = result.version;
+                return result;
             } catch (error) {
-                if (!target.isCurrent()) {
-                    return { applied: false };
-                }
+                if (target !== current) return null;
                 throw error;
             } finally {
                 target.activeWrites -= 1;
-                target.writeSequence += 1;
                 releaseQueue();
             }
         },
     };
 }
 
+type RoomPollHandlers<T> = {
+    coordinator: ReturnType<typeof createRoomSyncCoordinator>;
+    read: () => Promise<T>;
+    onResult: (result: T) => void;
+    onFailure: (error: unknown, transient: boolean) => void;
+};
+
+export function startRoomPoll<T>({
+    coordinator,
+    read,
+    onResult,
+    onFailure,
+}: RoomPollHandlers<T>): () => void {
+    const isCurrent = coordinator.capture();
+    let active = true;
+    let inFlight = false;
+    let consecutiveFailures = 0;
+    let timerId: number | null = null;
+
+    const stop = () => {
+        active = false;
+        if (timerId !== null) window.clearTimeout(timerId);
+    };
+
+    const scheduleNext = (delayMs: number) => {
+        if (timerId !== null) window.clearTimeout(timerId);
+        timerId = window.setTimeout(() => {
+            if (!active || !isCurrent()) return;
+            // Keep the four-second cadence even if a slow response makes us skip a tick.
+            scheduleNext(ROOM_POLL_INTERVAL_MS);
+            void sync();
+        }, delayMs);
+    };
+
+    const sync = async () => {
+        if (inFlight) return;
+        inFlight = true;
+        const canApply = coordinator.captureRead();
+        try {
+            const result = await read();
+            if (!active || !canApply()) return;
+            onResult(result);
+            consecutiveFailures = 0;
+        } catch (error) {
+            if (!active || !canApply()) return;
+            const transient = isTransientRoomFailure(error);
+            if (transient) {
+                scheduleNext(getRoomPollBackoffMs(++consecutiveFailures));
+            } else {
+                stop();
+            }
+            onFailure(error, transient);
+        } finally {
+            inFlight = false;
+        }
+    };
+    scheduleNext(ROOM_POLL_INTERVAL_MS);
+    void sync();
+    return stop;
+}
+
 const PARTICIPANT_KEY_PREFIX = "plannerShareParticipant:";
 
-/**
- * Identity epoch. A real identity change (F3 registry) ends every room view: the stored participant ids
- * belong to the previous account and are removed, and mounted hooks reset their room state.
- */
+// The identity sweeper clears memberships for every room, including rooms with no mounted view.
 let identityEpoch = 0;
 const epochListeners = new Set<() => void>();
 

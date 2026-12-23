@@ -5,11 +5,8 @@ import * as api from "./serverApi";
 // serverApi.ts). Browser QA scripts and many tests replace this module by path; consumers import only from here.
 const EXPORTED_FUNCTIONS = [
     "acceptTeamInvite",
-    "applyPlannerShareSaveState",
     "closeDeviceShare",
-    "closePlannerShare",
     "createDeviceShare",
-    "createPlannerShare",
     "createSession",
     "createSessionNote",
     "createSessionReport",
@@ -33,7 +30,6 @@ const EXPORTED_FUNCTIONS = [
     "fetchMemberTeams",
     "fetchMySessions",
     "fetchOwnedTeams",
-    "fetchPlannerShare",
     "fetchReportCardTotals",
     "fetchRosterEdits",
     "fetchRosterPrintUpdates",
@@ -49,8 +45,6 @@ const EXPORTED_FUNCTIONS = [
     "fetchTeamMembers",
     "fetchTeamSessions",
     "heartbeatDeviceShare",
-    "joinPlannerShare",
-    "leavePlannerShare",
     "lookupTeamAccount",
     "removeTeamMember",
     "resolveRosterPrintUpdates",
@@ -62,12 +56,6 @@ const EXPORTED_FUNCTIONS = [
     "setRosterClassLevel",
     "syncReportCards",
     "syncRosterClassHashes",
-    "updatePlannerShareCallRecord",
-    "updatePlannerShareClassLanes",
-    "updatePlannerShareClassMetadata",
-    "updatePlannerShareClassMove",
-    "updatePlannerShareClassStatus",
-    "updatePlannerShareDetails",
     "updateProfile",
     "updateSession",
     "updateSessionNote",
@@ -95,7 +83,7 @@ const EXPORTED_NAMESPACES = [
     "handoffsApi",
     "schematicsV2Api",
     "schematicMakerV2Api",
-    "plannerSharesV2Api",
+    "plannerSharesApi",
 ] as const;
 
 describe("serverApi barrel", () => {

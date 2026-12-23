@@ -89,9 +89,6 @@ export type PlannerShareParticipant = {
     id: string;
     displayName: string;
     isHost: boolean;
-    isGuest?: boolean;
-    joinedAt?: string;
-    lastSeenAt?: string;
 };
 
 export type PlannerShareSession = {
@@ -105,11 +102,6 @@ export type PlannerShareSession = {
     participants: PlannerShareParticipant[];
     dataset: PlannerDataset;
     version: number;
-};
-
-export type PlannerShareJoinResponse = {
-    participantId: string;
-    session: PlannerShareSession;
 };
 
 export type PlannerCallRecordUpdate = {

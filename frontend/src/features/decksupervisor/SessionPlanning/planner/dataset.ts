@@ -1,4 +1,4 @@
-import type { PlannerClass, PlannerClassMoveType, PlannerDataset, PlannerParticipantCallRecord } from "../../../../types/planner";
+import type { PlannerClass, PlannerClassMoveType, PlannerParticipantCallRecord } from "../../../../types/planner";
 import { extractEndTime, extractStartTime } from "../../../../lib/time";
 
 export function getPlannerClassBounds(eventTime: string) {
@@ -148,21 +148,6 @@ export function normalizePlannerClassMove(input: {
     };
 }
 
-function normalizePlannerClassEntry(plannerClass: PlannerClass): PlannerClass {
-    const move = normalizePlannerClassMove(plannerClass);
-    return {
-        ...plannerClass,
-        laneIndex: Number.isInteger(plannerClass.laneIndex) &&
-                plannerClass.laneIndex >= 0
-            ? plannerClass.laneIndex
-            : 0,
-        plannedMoveType: move.plannedMoveType,
-        plannedMoveTime: move.plannedMoveTime,
-        plannedMoveTargetClassKey: move.plannedMoveTargetClassKey,
-        barcodeCancelledAt: plannerClass.barcodeCancelledAt?.trim() ?? "",
-    };
-}
-
 export function normalizePlannerCallRecord(
     participantId: string,
     record: PlannerParticipantCallRecord | undefined,
@@ -185,43 +170,3 @@ export function normalizePlannerCallRecord(
                 "",
     };
 }
-
-export function normalizePlannerDataset(dataset: PlannerDataset): PlannerDataset {
-    const classKeyByParticipantId = new Map<string, string>();
-    const normalizedClasses = normalizePlannerClassLanes(
-        dataset.classes.map((plannerClass) =>
-            normalizePlannerClassEntry(plannerClass)
-        ),
-    ).sort(sortPlannerClasses);
-
-    dataset.participants.forEach((participant) => {
-        classKeyByParticipantId.set(participant.id, participant.classKey);
-    });
-
-    const normalizedCallRecords: Record<string, PlannerParticipantCallRecord> =
-        {};
-    Object.entries(dataset.callRecords ?? {}).forEach(
-        ([participantId, record]) => {
-            normalizedCallRecords[participantId] = normalizePlannerCallRecord(
-                participantId,
-                record,
-                classKeyByParticipantId.get(participantId) ?? "",
-            );
-        },
-    );
-
-    dataset.participants.forEach((participant) => {
-        normalizedCallRecords[participant.id] = normalizePlannerCallRecord(
-            participant.id,
-            normalizedCallRecords[participant.id],
-            participant.classKey,
-        );
-    });
-
-    return {
-        ...dataset,
-        classes: normalizedClasses,
-        callRecords: normalizedCallRecords,
-    };
-}
-

@@ -151,7 +151,7 @@ const EXPECTED_TEXT = `{
   }
 }`;
 
-describe("save-state v2 export", () => {
+describe("save-state export", () => {
     it("the version marker is the number 2", () => {
         expect(PLANNER_SAVE_STATE_VERSION).toBe(2);
     });
@@ -204,7 +204,7 @@ function buildPlannerSaveStateFor() {
     return buildPlannerSaveState(buildArgs(plannedDataset()));
 }
 
-describe("save-state v2 round trip", () => {
+describe("save-state round trip", () => {
     it("text -> parse yields the same state, and applying it to a freshly imported dataset restores the planned dataset exactly", () => {
         const state = buildPlannerSaveStateFor();
         const parsed = parsePlannerSaveState(plannerSaveStateToText(state));

@@ -1,139 +1,80 @@
-// Synthetic fixtures shaped like the Go import endpoint's JSON (backend/internal/services/plannerimport,
-// TestAnalyzeReconcilesExactSchemas). All names, phones and emails are fake.
-import type { PlannerDataset } from "../../../../types/planner";
+export const ACTIVITY_HEADER = [
+    "GroupName", "SessionsGroupFooter", "TotalHoursGroupFooter", "MinGroupFooter", "MaxGroupFooter",
+    "RegResidentGroupFooter", "RegNonResidentGroupFooter", "RegOnlineGroupFooter", "RegAdminGroupFooter",
+    "RegGroupFooter", "AttGroupFooter", "PcTotalGroupFooter", "WaitGroupFooter", "WDOnlineGroupFooter",
+    "WDAdminGroupFooter", "WDGroupFooter", "ResidentFeeGroupFooter", "NonResidentFeeGroupFooter",
+    "FeeGroupFooter", "ResidentExtraGroupFooter", "NonResidentExtraGroupFooter", "ExtraGroupFooter",
+    "ResidentTotalGroupFooter", "NonResidentTotalGroupFooter", "TotalGroupFooter", "ActivityName", "ID",
+    "Status", "MainFacility", "Starts", "Ends", "Instructor", "MinimumAge", "MaximumAge", "Day",
+    "Sessions", "TotalHours", "Min", "Max", "Resident", "NonResident", "RegOnline", "RegAdmin",
+    "RegTotal", "PercentageFilled", "Attended", "PendingConfirmationTotal", "Waitlist", "WithdrawOnline",
+    "WithdrawAdmin", "WithdrawTotal", "ResidentFee", "NonResidentFee", "Fee", "ResidentExtra",
+    "NonResidentExtra", "Extra", "ResidentTotal", "NonResidentTotal", "Total",
+].join(",");
 
-export const CLASS_SPLASH_1 = "00450001|Mo|04:00 pm - 04:30 pm|test pool|spring|2026";
-export const CLASS_SPLASH_2 = "00450002|Mo|04:30 pm - 05:00 pm|test pool|spring|2026";
-export const CLASS_PRIVATE = "00450003|Tu|05:00 pm - 05:30 pm|test pool|spring|2026";
-export const PARTICIPANT_ONE = `${CLASS_SPLASH_1}::one student::555-0101`;
-export const PARTICIPANT_TWO = `${CLASS_PRIVATE}::student two::555-0102`;
+export const ROSTER_HEADER = [
+    "ServiceName", "MinimumCapacity", "MaximumCapacity", "Booked", "DayOfTheWeek", "EventName",
+    "EventTime", "EventID", "EventSchedule", "Facility", "Staff", "CalendarName", "Supervisor",
+    "EventStatus", "textBox4", "textBox12", "Alert", "ServiceRowNumber", "AttendeeName",
+    "AttendeeStatus", "AttendeePhone", "Age", "E-mail", "MedicalCondition", "ExtraFee",
+].join(",");
 
-const blankRecord = {
-    notes: "",
-    offeredAlternativeClassKey: "",
-    acceptedAlternativeClassKey: "",
-    completedAt: "",
-    emailSentAt: "",
-    withdrawRefundAt: "",
-    refundReceiptSentAt: "",
-    reRegisteredAt: "",
-    registrationConfirmationSentAt: "",
-};
+export function buildActivityRow(id: string, name: string, booked: number, waitlist = 0) {
+    const cols = new Array(60).fill("");
+    cols[0] = name;
+    cols[26] = id;
+    cols[28] = "QA Pool A - Lane 1";
+    cols[29] = "2026-09-14 04:00 PM";
+    cols[30] = "2026-12-07 04:30 PM";
+    cols[34] = "Mo";
+    cols[37] = "1";
+    cols[38] = "6";
+    cols[43] = String(booked);
+    cols[47] = String(waitlist);
+    return cols.join(",");
+}
 
-const blankClassState = {
-    laneIndex: 0,
-    planningStatus: "active",
-    plannedMoveType: "",
-    plannedMoveTime: "",
-    plannedMoveTargetClassKey: "",
-    barcodeCancelledAt: "",
-};
+export function buildRosterRow(
+    eventId: string,
+    serviceName: string,
+    booked: number,
+    attendeeName: string,
+    status: "Booked" | "Waiting",
+    phone: string,
+    email: string,
+) {
+    const cols = new Array(25).fill("");
+    cols[0] = serviceName;
+    cols[1] = "1";
+    cols[2] = "6";
+    cols[3] = String(booked);
+    cols[4] = "Mo";
+    cols[6] = "04:00 PM - 04:30 PM";
+    cols[7] = eventId;
+    cols[8] = "From 2026-09-14 to 2026-12-07";
+    cols[9] = "QA Pool A";
+    cols[18] = attendeeName.includes(",") ? `"${attendeeName}"` : attendeeName;
+    cols[19] = status;
+    cols[20] = phone;
+    cols[21] = "8";
+    cols[22] = email;
+    return cols.join(",");
+}
 
-export const importedDataset = {
-    sourceFileName: "activity.csv, roster.csv",
-    importedAt: "2026-12-14T03:21:44Z",
-    sessions: [
-        {
-            sessionKey: "Mo|spring|2026|test pool",
-            dayOfWeek: "Mo",
-            sessionSeason: "Spring",
-            sessionYear: 2026,
-            facility: "Test Pool",
-            classKeys: [CLASS_SPLASH_1, CLASS_SPLASH_2],
-        },
-        {
-            sessionKey: "Tu|spring|2026|test pool",
-            dayOfWeek: "Tu",
-            sessionSeason: "Spring",
-            sessionYear: 2026,
-            facility: "Test Pool",
-            classKeys: [CLASS_PRIVATE],
-        },
-    ],
-    classes: [
-        {
-            classKey: CLASS_SPLASH_1, eventId: "00450001", sessionKey: "Mo|spring|2026|test pool",
-            serviceName: "Splash 1", dayOfWeek: "Mo", eventTime: "04:00 PM - 04:30 PM", facility: "Test Pool",
-            sessionSeason: "Spring", sessionYear: 2026, minimumCapacity: 3, maximumCapacity: 6,
-            bookedCount: 1, waitlistCount: 0, participantIds: [PARTICIPANT_ONE], waitingParticipantIds: [],
-            ...blankClassState,
-        },
-        {
-            classKey: CLASS_SPLASH_2, eventId: "00450002", sessionKey: "Mo|spring|2026|test pool",
-            serviceName: "Splash 2", dayOfWeek: "Mo", eventTime: "04:30 PM - 05:00 PM", facility: "Test Pool",
-            sessionSeason: "Spring", sessionYear: 2026, minimumCapacity: 3, maximumCapacity: 6,
-            bookedCount: 0, waitlistCount: 0, participantIds: [], waitingParticipantIds: [],
-            ...blankClassState,
-        },
-        {
-            classKey: CLASS_PRIVATE, eventId: "00450003", sessionKey: "Tu|spring|2026|test pool",
-            serviceName: "Private Lesson", dayOfWeek: "Tu", eventTime: "05:00 PM - 05:30 PM", facility: "Test Pool",
-            sessionSeason: "Spring", sessionYear: 2026, minimumCapacity: 1, maximumCapacity: 1,
-            bookedCount: 1, waitlistCount: 0, participantIds: [PARTICIPANT_TWO], waitingParticipantIds: [],
-            ...blankClassState,
-        },
-    ],
-    participants: [
-        {
-            id: PARTICIPANT_ONE, classKey: CLASS_SPLASH_1, eventId: "00450001", serviceName: "Splash 1",
-            name: "One Student", phone: "555-0101", email: "student@example.test", age: "7", attendeeStatus: "booked",
-        },
-        {
-            id: PARTICIPANT_TWO, classKey: CLASS_PRIVATE, eventId: "00450003", serviceName: "Private Lesson",
-            name: "Student Two", phone: "555-0102", email: "student2@example.test", age: "8", attendeeStatus: "booked",
-        },
-    ],
-    callRecords: {
-        [PARTICIPANT_ONE]: { participantId: PARTICIPANT_ONE, classKey: CLASS_SPLASH_1, status: "not_started", ...blankRecord },
-        [PARTICIPANT_TWO]: { participantId: PARTICIPANT_TWO, classKey: CLASS_PRIVATE, status: "not_started", ...blankRecord },
-    },
-} as PlannerDataset;
+export function summaryFile(eventId = "91001") {
+    const csv = [
+        ACTIVITY_HEADER,
+        buildActivityRow(eventId, "Splash 1", 2),
+        buildActivityRow("91002", "Private Lessons", 0),
+    ].join("\n");
+    return new File([csv], "activity.csv", { type: "text/csv" });
+}
 
-// Backend response for: 2 activity rows (Splash 1 with a roster row, Splash 2 empty) + 2 roster rows
-// (Splash 1, and Private Lesson which is not in the activity summary).
-export const importResponse = {
-    success: true,
-    dataset: importedDataset,
-    meta: {
-        activitySummaryRows: 2,
-        rosterRows: 2,
-        matchedClassCount: 1,
-        activityOnlyClassCount: 1,
-        rosterOnlyClassCount: 1,
-        classCount: 3,
-        participantCount: 2,
-        warnings: [
-            "1 activity-summary classes have no roster participants.",
-            "1 roster classes were not present in the activity summary and were included from the roster.",
-        ],
-    },
-};
-
-// Shape of a response whose classes are all empty (no participants): the activity-only warning and zero participant count.
-export const emptyClassesResponse = {
-    success: true,
-    dataset: {
-        ...importedDataset,
-        sourceFileName: "activity.csv, roster.csv",
-        sessions: [importedDataset.sessions[0]],
-        classes: [importedDataset.classes[1]],
-        participants: [],
-        callRecords: {},
-    },
-    meta: {
-        activitySummaryRows: 1,
-        rosterRows: 0,
-        matchedClassCount: 0,
-        activityOnlyClassCount: 1,
-        rosterOnlyClassCount: 0,
-        classCount: 1,
-        participantCount: 0,
-        warnings: ["1 activity-summary classes have no roster participants."],
-    },
-};
-
-// Verbatim error bodies from backend handlers/session_planner_csv.go and plannerimport/service.go.
-export const BACKEND_BAD_HEADER_BODY =
-    'Failed to analyze session planner CSVs: the activity summary CSV column 1 is "Group Name"; expected exactly "GroupName"\n';
-export const BACKEND_MISSING_ROSTER_BODY = "No roster file uploaded\n";
-export const BACKEND_MISSING_ACTIVITY_BODY = "No activity summary file uploaded\n";
+export function rosterFile(eventId = "91001") {
+    const csv = [
+        ROSTER_HEADER,
+        buildRosterRow(eventId, "Splash 1", 2, "Doe, Jane", "Booked", "905-555-0111", "jane@example.test"),
+        buildRosterRow(eventId, "Splash 1", 2, "Doe, John", "Booked", "905-555-0222", "john@example.test"),
+    ].join("\n");
+    return new File([csv], "roster.csv", { type: "text/csv" });
+}

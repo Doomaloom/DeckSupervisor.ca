@@ -139,10 +139,18 @@ function PlannerHeader(props: PlannerHeaderProps) {
                         ) : null}
                     </div>
 
-                    {dataset && <StartSharing model={viewModel} />}
+                    {viewModel.canShare && dataset && <StartSharing model={viewModel} />}
                 </>
             ) : (
-                <SharedPlanner model={viewModel} />
+                viewModel.canShare ? <SharedPlanner model={viewModel} /> : (
+                    <button
+                        type="button"
+                        className="mt-4 rounded-xl border border-primary bg-bg px-3 py-2 text-sm font-semibold text-primary"
+                        onClick={() => void viewModel.onLeaveSharedPlannerSession()}
+                    >
+                        Open a local planner
+                    </button>
+                )
             )}
             {statusMessage ? (
                 <p className="mt-4 text-sm font-semibold text-primary">{statusMessage}</p>
@@ -150,7 +158,7 @@ function PlannerHeader(props: PlannerHeaderProps) {
             {error ? (
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                     <p className="text-sm font-semibold text-danger">{error}</p>
-                    {shareConflict && onSyncSharedPlanner ? (
+                    {shareConflict ? (
                         <button
                             type="button"
                             className="rounded-xl border border-primary bg-bg px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary/10"
