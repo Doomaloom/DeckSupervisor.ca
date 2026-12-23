@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
         scheduleStartMinutes: 0,
     },
     session: { id: "session-a", session_day: "Mo", session_season: "Fall", session_year: 2026, start_date: "2026-09-07", end_date: "2026-10-26", instructors: [] } as unknown,
-    newSchema: false,
+    signedIn: false,
     scheduleCalls: [] as boolean[],
     notice: vi.fn(),
     cache: vi.fn(),
@@ -33,7 +33,7 @@ const h = vi.hoisted(() => ({
     pack: vi.fn(),
 }));
 
-vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ profile: { first_name: "  Dana " }, isGuest: true, capabilities: h.newSchema ? {} : undefined }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ profile: { first_name: "  Dana " }, isGuest: !h.signedIn, capabilities: h.signedIn ? {} : undefined }) }));
 vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: h.day }) }));
 vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: () => ({ session: h.session }) }));
 vi.mock("../../../app/hooks/useCurrentTerm", () => ({ useCurrentTerm: () => ({ currentTerm: null }) }));
@@ -101,7 +101,7 @@ beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     sessionStorage.clear();
     h.events.length = 0;
-    h.newSchema = false;
+    h.signedIn = false;
     h.scheduleCalls.length = 0;
     popups.length = 0;
     blobCounter = 0;
@@ -149,8 +149,8 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-it("does not read the legacy schematic for new-schema print flows", () => {
-    h.newSchema = true;
+it("keeps guest schedule data out of signed-in print jobs", () => {
+    h.signedIn = true;
     const { result } = renderHook(() => usePrintLogic());
     act(() => { result.current.setActiveModal("masterlist"); });
     expect(h.scheduleCalls.at(-1)).toBe(false);

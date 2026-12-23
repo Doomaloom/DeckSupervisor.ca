@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { loadRostersFromWorkspace } from "../../../shared/rosters/privateRoster";
-import { registerRostersInWorkspace } from "../Rosters/v2RosterSync";
+import { registerRostersInWorkspace } from "../Rosters/rosterSync";
 
 vi.mock("../../../lib/serverApi", async original => ({
     ...await original<typeof import("../../../lib/serverApi")>(),

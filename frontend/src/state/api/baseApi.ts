@@ -12,12 +12,10 @@ import { createApi, fakeBaseQuery } from "@reduxjs/toolkit/query/react";
  * - `refetchOnMountOrArgChange: true`: a new subscriber always asks again instead of rendering
  *   cached data of an earlier subscriber.
  * - `refetchOnFocus` and `refetchOnReconnect` are off, and `setupListeners` is never called.
- * - Tags: add an entry to `tagTypes` together with the endpoint that provides it (F4: `PrintUpdateMetadata`).
  */
 export const baseApi = createApi({
     reducerPath: "api",
     baseQuery: fakeBaseQuery<{ code: string }>(),
-    tagTypes: ["PrintUpdateMetadata"],
     endpoints: () => ({}),
     keepUnusedDataFor: 30,
     refetchOnMountOrArgChange: true,

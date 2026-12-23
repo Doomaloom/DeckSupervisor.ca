@@ -7,10 +7,11 @@ import type { PrintMode } from "../PrintPlans.logic";
 import { usePlanPrintPreviewLogic } from "./PlanPrintPreview.logic";
 
 const m = vi.hoisted(() => ({
+    auth: { isGuest: false, user: { id: "account" }, capabilities: { accountId: "account" }, loading: false },
     clear: () => {}, roster: vi.fn(), marking: vi.fn(), combined: vi.fn(), print: vi.fn(), close: vi.fn(), printPdf: vi.fn(),
     workspace: { isLocked: false, accountId: "account", workspace: {}, onClear: (fn: () => void) => { m.clear = fn; return () => {}; } },
 }));
-vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ capabilities: {}, loading: false }) }));
+vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => m.auth }));
 vi.mock("../../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => m.workspace }));
 vi.mock("../../../../shared/rosters/privateRoster", () => ({ loadRostersFromWorkspace: m.roster }));
 vi.mock("../../../../lib/browser/browserPrint", () => ({
@@ -44,6 +45,8 @@ const student = { class_id: "a", enrolment_id: "e", name: "Private Name", phone:
 beforeEach(() => {
     backend = installFakeBackend();
     m.workspace.accountId = "account";
+    m.workspace.isLocked = false;
+    m.auth = { isGuest: false, user: { id: "account" }, capabilities: { accountId: "account" }, loading: false };
     m.printPdf.mockReset().mockReturnValue(true);
     m.roster.mockReset().mockResolvedValue({ students: [
         student,
@@ -229,4 +232,65 @@ it("cannot print a private document if the workspace clears during the final che
     await pending;
     expect(m.print).not.toHaveBeenCalled();
     expect(m.close).toHaveBeenCalled();
+});
+
+it("waits for sign-in before beginning a week read", async () => {
+    m.auth.loading = true;
+    backend.route(endpoint, () => jsonResponse(batch));
+    const { result, rerender } = preview();
+    expect(result.current.loading).toBe(true);
+    expect(result.current.canPrint).toBe(false);
+    expect(backend.calls).toEqual([]);
+    m.auth.loading = false;
+    rerender("combined");
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    expect(backend.calls).toHaveLength(1);
+});
+
+it.each(["guest", "stale capabilities", "workspace mismatch", "lock"])(
+    "blocks private reads when the current identity is unavailable because of %s",
+    async reason => {
+        backend.route(endpoint, () => jsonResponse(batch));
+        if (reason === "guest") m.auth.isGuest = true;
+        if (reason === "stale capabilities") m.auth.capabilities.accountId = "other";
+        if (reason === "workspace mismatch") m.workspace.accountId = "other";
+        if (reason === "lock") m.workspace.isLocked = true;
+        const { result } = preview();
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(result.current.error).toMatch(/access changed|roster is ready/);
+        expect(result.current.canPrint).toBe(false);
+        expect(result.current.previewHtml).toBeNull();
+        expect(backend.calls).toEqual([]);
+        expect(m.roster).not.toHaveBeenCalled();
+    },
+);
+
+it("a private roster without rows leaves the sheets blank even if guest rows use the same codes", async () => {
+    const { setStudentsForDay } = await import("../../../../lib/storage/storage");
+    const { setStorageScope } = await import("../../../../lib/storage/storageScope");
+    setStorageScope("guest");
+    setStudentsForDay("Mo", [{ ...student, id: "guest", code: "a", name: "Old roster" } as never], "s");
+    backend.route(endpoint, () => jsonResponse(batch));
+    m.roster.mockResolvedValue(null);
+    const { result } = render();
+    await waitFor(() => expect(result.current.canPrint).toBe(true));
+    expect(m.marking.mock.calls[0][1].map((entry: { students: unknown[] }) => entry.students)).toEqual([[], []]);
+    expect(m.roster).toHaveBeenCalledWith({ sessionId: "s", workspace: m.workspace });
+    expect(backend.calls).toHaveLength(1);
+});
+
+it("discards late private rows if account capabilities change during the local read", async () => {
+    const rows = gate<{ students: (typeof student)[] }>();
+    backend.route(endpoint, () => jsonResponse(batch));
+    m.roster.mockReturnValue(rows.promise);
+    const { result, rerender } = preview();
+    await waitFor(() => expect(m.roster).toHaveBeenCalledTimes(1));
+    m.auth.capabilities.accountId = "other";
+    rerender("combined");
+    await act(async () => rows.release({ students: [student] }));
+    await waitFor(() => expect(result.current.error).toMatch(/access changed/));
+    expect(result.current.previewHtml).toBeNull();
+    expect(result.current.canPrint).toBe(false);
+    expect(m.combined).not.toHaveBeenCalled();
+    expect(backend.calls).toHaveLength(1);
 });

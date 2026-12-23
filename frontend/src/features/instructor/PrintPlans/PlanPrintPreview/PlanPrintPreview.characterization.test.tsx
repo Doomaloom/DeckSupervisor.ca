@@ -6,26 +6,35 @@ import { usePlanPrintPreviewLogic } from "./PlanPrintPreview.logic";
 
 const m = vi.hoisted(() => ({
     events: [] as string[],
-    fetchPlan: vi.fn(),
+    readPlans: vi.fn(),
     single: vi.fn(),
     combined: vi.fn(),
     marking: vi.fn(),
     interleaved: vi.fn(),
-    students: vi.fn(),
+    roster: vi.fn(),
+    workspace: { accountId: "account", workspace: {}, isLocked: false, onClear: () => () => {} },
     printPrepared: vi.fn(),
 }));
-vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ capabilities: undefined, loading: false }) }));
-vi.mock("../../../../lib/serverApi", () => ({ fetchLessonPlan: m.fetchPlan }));
+vi.mock("../../../../app/providers/AuthContext", () => ({
+    useAuth: () => ({
+        isGuest: false,
+        user: { id: "account" },
+        capabilities: { accountId: "account" },
+        loading: false,
+    }),
+}));
+vi.mock("../../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: () => m.workspace }));
+vi.mock("../../../../lib/api/staffing/lessonPlanBatch", () => ({ fetchFreshLessonPlans: m.readPlans }));
 vi.mock("../../../../workflows/swimming/print/lesson-plan/generateLessonPlanPdf", () => ({ generateLessonPlanPdf: m.single, generateCombinedLessonPlanPdf: m.combined }));
 vi.mock("../../../../workflows/swimming/print/attendance/buildSkillMarkingDocument", () => ({ buildCombinedSkillMarkingDocument: m.marking }));
 vi.mock("../../../../workflows/swimming/print/attendance/buildLessonPlanMarkingDocument", () => ({ buildLessonPlanMarkingDocument: m.interleaved }));
-vi.mock("../loadMarkingStudents", () => ({ loadMarkingStudents: m.students }));
+vi.mock("../../../../shared/rosters/privateRoster", () => ({ loadRostersFromWorkspace: m.roster }));
 vi.mock("../../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printPreparedAttendanceDocument: m.printPrepared }));
 
 const session = { id: "s1", session_day: "Mo", weeks: ["2026-10-05"] } as never;
 const courseA = { id: "c1", code: "A", level: "Splash 1" } as never;
 const courseB = { id: "c2", code: "B", level: "Splash 2A" } as never;
-const plan = (week: string) => ({ week, rows: [{ skill: "Floating" }] });
+const plan = (week: string, class_id = "c1") => ({ session_id: "s1", class_id, revision: 1, week, rows: [{ skill: "Floating" }] });
 const artifact = { blob: new Blob(["pdf"], { type: "application/pdf" }), title: "Lesson Plan", filename: "lesson-plan.pdf" };
 const html = (title: string, body = "x") => new DOMParser().parseFromString(`<html><head><title>${title}</title></head><body>${body}</body></html>`, "text/html");
 let popup: { name: string; document: { open: ReturnType<typeof vi.fn>; write: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> }; addEventListener: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> };
@@ -48,21 +57,31 @@ beforeEach(() => {
     vi.spyOn(window, "open").mockImplementation(() => { m.events.push("window.open"); return popup as unknown as Window; });
     vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:plan-${++urlCounter}`);
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-    m.fetchPlan.mockReset().mockImplementation(async (_s: string, _c: string, week: string) => ({ plan: plan(week) }));
+    m.readPlans.mockReset().mockImplementation(async (_session: string, classes: {class_id: string; weeks: string[]}[], options: {includeRosters: boolean}) => ({
+        plans: classes.map(({ class_id, weeks }) => plan(weeks[0], class_id)),
+        rosters: options.includeRosters ? classes.map(({ class_id }) => ({ class_id, revision: 1, enrolmentIds: ["e-" + class_id] })) : [],
+    }));
     m.single.mockReset().mockResolvedValue(artifact);
     m.combined.mockReset().mockResolvedValue(artifact);
     m.marking.mockReset().mockImplementation(() => html("Marking sheets"));
     m.interleaved.mockReset().mockImplementation(() => html("Plans and marking"));
-    m.students.mockReset().mockReturnValue([{ name: "Avery Example" }]);
+    m.roster.mockReset().mockResolvedValue({ students: [
+        { class_id: "c1", enrolment_id: "e-c1", name: "Avery Example" },
+        { class_id: "c2", enrolment_id: "e-c2", name: "Blair Example" },
+    ] });
     m.printPrepared.mockReset().mockImplementation(async () => { m.events.push("printPrepared"); });
 });
 afterEach(() => vi.restoreAllMocks());
 
 describe("what is fetched and built", () => {
-    it("fetches each course's plan for the week (session id, course id, week) and builds one PDF for a single plan from the first saved entry", async () => {
+    it("reads all selected classes for one week in a single batch and builds a single PDF from the first saved plan", async () => {
         const { result } = render({ courses: [courseA, courseB] });
         await settle();
-        expect(m.fetchPlan.mock.calls).toEqual([["s1", "c1", "2026-10-05"], ["s1", "c2", "2026-10-05"]]);
+        expect(m.readPlans).toHaveBeenCalledOnce();
+        expect(m.readPlans).toHaveBeenCalledWith("s1", [
+            { class_id: "c1", weeks: ["2026-10-05"] }, { class_id: "c2", weeks: ["2026-10-05"] },
+        ], { includeRosters: false, signal: expect.any(AbortSignal) });
+        expect(m.roster).not.toHaveBeenCalled();
         expect(m.single).toHaveBeenCalledWith(session, courseA, plan("2026-10-05"));
         expect(m.combined).not.toHaveBeenCalled();
         expect(result.current.previewUrl).toBe("blob:plan-1");
@@ -71,20 +90,21 @@ describe("what is fetched and built", () => {
     });
 
     it("combined: passes only the courses that have a saved plan, in order, to the combined generator", async () => {
-        m.fetchPlan.mockImplementation(async (_s: string, courseId: string, week: string) => ({ plan: courseId === "c1" ? null : plan(week) }));
+        m.readPlans.mockResolvedValue({ plans: [plan("2026-10-05", "c2")], rosters: [] });
         render({ courses: [courseA, courseB], combined: true });
         await settle();
-        expect(m.combined).toHaveBeenCalledWith(session, [{ course: courseB, plan: plan("2026-10-05") }]);
+        expect(m.combined).toHaveBeenCalledWith(session, [{ course: courseB, plan: plan("2026-10-05", "c2") }]);
         expect(m.single).not.toHaveBeenCalled();
     });
 
     it("marking: builds the combined skill marking document with students loaded per course; previewHtml is '<!doctype html>' + outerHTML", async () => {
         const { result } = render({ courses: [courseA, courseB], marking: true });
         await settle();
-        expect(m.students.mock.calls).toEqual([[session, courseA], [session, courseB]]);
+        expect(m.roster).toHaveBeenCalledOnce();
+        expect(m.roster).toHaveBeenCalledWith({ sessionId: "s1", workspace: m.workspace });
         expect(m.marking.mock.calls[0]).toEqual([session, [
             { course: courseA, plan: plan("2026-10-05"), students: [{ name: "Avery Example" }] },
-            { course: courseB, plan: plan("2026-10-05"), students: [{ name: "Avery Example" }] },
+            { course: courseB, plan: plan("2026-10-05", "c2"), students: [{ name: "Blair Example" }] },
         ]]);
         expect(m.interleaved).not.toHaveBeenCalled();
         expect(result.current.previewHtml).toBe('<!doctype html><html><head><title>Marking sheets</title></head><body>x</body></html>');
@@ -101,7 +121,7 @@ describe("what is fetched and built", () => {
     });
 
     it("no saved plan: no document, no URL, no error, loading ends and printing is not offered", async () => {
-        m.fetchPlan.mockResolvedValue({ plan: null });
+        m.readPlans.mockResolvedValue({ plans: [], rosters: [] });
         const { result } = render();
         await settle();
         expect(result.current).toMatchObject({ canPrint: false, previewUrl: null, previewHtml: null, error: "", loading: false });
@@ -140,7 +160,7 @@ describe("object URL lifetime", () => {
         await settle();
         expect(first.result.current.error).toBe("Renderer offline");
         expect(first.result.current.loading).toBe(false);
-        m.fetchPlan.mockRejectedValueOnce("nope");
+        m.readPlans.mockRejectedValueOnce("nope");
         const second = render();
         await settle();
         expect(second.result.current.error).toBe("Unable to load the lesson plan preview.");
@@ -187,7 +207,7 @@ describe("printing", () => {
     });
 
     it("printPdf with nothing loaded does nothing and opens no window", async () => {
-        m.fetchPlan.mockResolvedValue({ plan: null });
+        m.readPlans.mockResolvedValue({ plans: [], rosters: [] });
         const { result } = render();
         await settle();
         await act(async () => { await result.current.printPdf(); });
@@ -212,7 +232,6 @@ describe("printing", () => {
         await settle();
         (window.open as unknown as ReturnType<typeof vi.fn>).mockReturnValue(null);
         await act(async () => { await result.current.printPdf(); });
-        // characterization: current behaviour, see report
         expect(result.current.error).toBe("Allow popups to print your PDF.");
         expect(m.printPrepared).not.toHaveBeenCalled();
     });

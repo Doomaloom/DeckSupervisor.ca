@@ -1,7 +1,5 @@
-// F4 pilot, flow level: the print-update metadata read with the real AuthProvider, facades, auth client,
-// storage setters and store bridge against a synthetic backend. guest -> A -> B -> A with delayed pilot
-// responses released after each switch, same-user refresh, provider outage, 401/403, privacy over the whole
-// flow, zero storage writes from the store side.
+// Exercise the active print queue through the real providers. Its rows and errors must stay
+// local to the modal, even if a response crosses an account change.
 import React from "react";
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,13 +26,13 @@ const B: Account = {
     sessionId: "00000000-0000-4000-8000-0000000000b2", location: "POOL-B-PRIVATE", teamId: "00000000-0000-4000-8000-0000000000c2", teamName: "TEAM-B-PRIVATE",
 };
 const rowOf = (a: Account) => ({
-    code: `${a.first}-CLASS`, roster_hash: `hash-${a.first}`, revision: `rev-${a.first}`, changed_at: "2026-10-08T12:00:00Z",
+    code: `${a.first}-CLASS`, class_id: `class-${a.first}`, revision: `rev-${a.first}`, changed_at: "2026-10-08T12:00:00Z",
     // fields the projection must drop
     student_name: MARKERS.name, parent_email: MARKERS.email, note: MARKERS.freeText, owner: a.id,
 });
 const readPath = (a: Account) => `/api/sessions/${a.sessionId}/print-updates`;
-const A_MARKERS = ["AliceA-CLASS", "hash-AliceA", "rev-AliceA"];
-const B_MARKERS = ["BobB-CLASS", "hash-BobB", "rev-BobB"];
+const A_MARKERS = ["AliceA-CLASS", "class-AliceA", "rev-AliceA"];
+const B_MARKERS = ["BobB-CLASS", "class-BobB", "rev-BobB"];
 
 type Handles = { auth?: ReturnType<typeof useAuth>; logic?: ReturnType<typeof usePrintUpdatesModalLogic> };
 let backend: ReturnType<typeof createAccountBackend>;
@@ -45,14 +43,25 @@ let log: string[];
 let view: ReturnType<typeof render> | null;
 let held: Record<string, ReturnType<typeof gate<void>>[]>;
 
-/** The Print page's wiring: the facades' session id and guest flag drive the modal's hook. */
+// Print mounts a new modal for each account/session scope. Keeping the same hook instance
+// here would incorrectly carry its previous private rows through the first render after a switch.
 function PrintProbe() {
     const auth = useAuth();
     const { session } = useCurrentSession();
-    const logic = usePrintUpdatesModalLogic({ sessionId: session?.id ?? null, sessionTitle: "Fall", isGuest: auth.isGuest, onClose: () => {} });
     handles.auth = auth;
+    return (
+        <QueueProbe
+            key={JSON.stringify([auth.profile?.id, session?.id, auth.isGuest])}
+            sessionId={session?.id ?? null}
+            isGuest={auth.isGuest}
+        />
+    );
+}
+
+function QueueProbe({ sessionId, isGuest }: { sessionId: string | null; isGuest: boolean }) {
+    const logic = usePrintUpdatesModalLogic({ sessionId, sessionTitle: "Fall", isGuest, sheets: new Map(), onClose: () => {} });
     handles.logic = logic;
-    const line = JSON.stringify({ user: auth.user?.id ?? null, session: session?.id ?? null, loading: logic.loading, rows: logic.updates.map((r) => `${r.code}|${r.roster_hash}|${r.revision}`), error: logic.error });
+    const line = JSON.stringify({ sessionId, loading: logic.loading, rows: logic.updates, error: logic.error });
     React.useLayoutEffect(() => {
         log.push(line);
     }, [line]);
@@ -82,7 +91,7 @@ const reads = () => backend.fake.calls.filter((c) => c.method === "GET" && c.pat
 const queryKeys = () => Object.keys(store.getState().api.queries);
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 15)); });
 
-async function mount(strict = true) {
+async function mount(strict = false) {
     const tree = (
         <StoreProvider store={store}>
             <AuthProvider>
@@ -101,7 +110,7 @@ beforeEach(() => {
     backend = createAccountBackend([A, B]);
     held = {};
     routePrintUpdates([A, B]);
-    recorder = createStoreRecorder({ markers: [A.id, B.id, A.email, B.email] });
+    recorder = createStoreRecorder({ markers: [A.id, B.id, A.email, B.email, ...A_MARKERS, ...B_MARKERS] });
     store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
     recorder.attach(store);
     handles = {};
@@ -116,8 +125,8 @@ afterEach(async () => {
     recorder.restoreConsole();
 });
 
-describe("guest -> A -> B -> A with a delayed pilot response after each switch", () => {
-    it("shows and caches nothing of A for B or of B for A, makes the expected reads and keeps the store clean", async () => {
+describe("guest -> A -> B -> A with a delayed print response after each switch", () => {
+    it("aborts stale reads, displays only the current account’s queue and keeps print data out of Redux", async () => {
         await mount();
         // guest: no request, nothing shown, generation 0
         await settle();
@@ -128,7 +137,7 @@ describe("guest -> A -> B -> A with a delayed pilot response after each switch",
         const a1 = hold(A);
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
         await waitFor(() => expect(reads()).toEqual([readPath(A)]));
-        expect(queryKeys()).toEqual([`printUpdateMetadata({"generation":1,"sessionId":"${A.sessionId}"})`]);
+        expect(queryKeys()).toEqual([]);
         const abortedSignal = backend.fake.fetchMock.mock.calls.find((c) => String(c[0]) === readPath(A))![1]!.signal!;
         expect(abortedSignal.aborted).toBe(false);
 
@@ -139,20 +148,20 @@ describe("guest -> A -> B -> A with a delayed pilot response after each switch",
         await waitFor(() => expect(reads()).toEqual([readPath(A), readPath(B)]));
         expect(store.getState().auth).toMatchObject({ status: "authenticated", generation: 2 });
         expect(abortedSignal.aborted).toBe(true); // the identity change aborted A's read
-        expect(queryKeys()).toEqual([`printUpdateMetadata({"generation":2,"sessionId":"${B.sessionId}"})`]);
+        expect(queryKeys()).toEqual([]);
 
         // A's late answer arrives after the switch: nothing of A is shown or cached
         await act(async () => { a1.release(); await new Promise((resolve) => setTimeout(resolve, 15)); });
         for (const line of log.slice(mark)) expect(A_MARKERS.some((m) => line.includes(m))).toBe(false);
         expect(handles.logic!.updates).toEqual([]);
-        expect(JSON.stringify(store.getState().api)).not.toMatch(/hash-AliceA|AliceA-CLASS/);
-        expect(queryKeys()).toEqual([`printUpdateMetadata({"generation":2,"sessionId":"${B.sessionId}"})`]);
+        expect(JSON.stringify(store.getState().api)).not.toMatch(/class-AliceA|AliceA-CLASS/);
+        expect(queryKeys()).toEqual([]);
 
         // B's answer arrives: B's rows (projected), nothing else
         await act(async () => { b1.release(); await new Promise((resolve) => setTimeout(resolve, 15)); });
         await waitFor(() => expect(handles.logic!.updates.map((r) => r.code)).toEqual(["BobB-CLASS"]));
-        expect(Object.keys(handles.logic!.updates[0]).sort()).toEqual(["changed_at", "code", "revision", "roster_hash"]);
-        expect(handles.logic!.selected).toEqual(["BobB-CLASS"]);
+        expect(Object.keys(handles.logic!.updates[0]).sort()).toEqual(["changed_at", "class_id", "code", "revision"]);
+        expect(handles.logic!.selected).toEqual(["class-BobB"]);
 
         // B -> A with a refresh of B outstanding: the explicit refresh is aborted by the switch
         const b2 = hold(B);
@@ -170,7 +179,7 @@ describe("guest -> A -> B -> A with a delayed pilot response after each switch",
         for (const line of log.slice(mark2)) expect(B_MARKERS.some((m) => line.includes(m))).toBe(false);
         expect(handles.logic!.updates.map((r) => r.code)).toEqual(["AliceA-CLASS"]);
         expect(handles.logic!.error).toBe("");
-        expect(queryKeys()).toEqual([`printUpdateMetadata({"generation":3,"sessionId":"${A.sessionId}"})`]);
+        expect(queryKeys()).toEqual([]);
         expect(reads()).toEqual([readPath(A), readPath(B), readPath(B), readPath(A)]);
 
         // sign out: the gate closes, the cache is empty, no further read
@@ -181,7 +190,7 @@ describe("guest -> A -> B -> A with a delayed pilot response after each switch",
         expect(reads()).toHaveLength(4);
         expect(handles.logic!.updates).toEqual([]);
 
-        // privacy over the whole flow (user ids, emails, fixed markers, row markers outside the allowed row data)
+        // Check every action, snapshot and console entry, including the allowed modal fields.
         expect(recorder.scan()).toEqual({});
         expect(JSON.stringify(recorder.actions)).not.toMatch(/Zelda|example\.invalid|kiwis|user-a|user-b/);
         expect(findMarkers(JSON.stringify(store.getState()), [A.id, B.id])).toEqual([]);
@@ -189,10 +198,13 @@ describe("guest -> A -> B -> A with a delayed pilot response after each switch",
 });
 
 describe("same-user token refresh", () => {
-    it("neither refetches nor resets: same generation, same rows, same single read", async () => {
-        await mount();
+    it.each([false, true])("keeps the current rows without extra requests after a token refresh (strict %s)", async (strict) => {
+        await mount(strict);
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
         await waitFor(() => expect(handles.logic!.updates.map((r) => r.code)).toEqual(["AliceA-CLASS"]));
+        const initialReads = reads();
+        // Development StrictMode also starts and immediately aborts a discarded mount.
+        if (!strict) expect(initialReads).toEqual([readPath(A)]);
         const generation = store.getState().auth.generation;
         const keys = queryKeys();
         const resets = recorder.actions.filter((a) => a.type === "api/resetApiState").length;
@@ -202,38 +214,38 @@ describe("same-user token refresh", () => {
         expect(store.getState().auth.generation).toBe(generation);
         expect(queryKeys()).toEqual(keys);
         expect(recorder.actions.filter((a) => a.type === "api/resetApiState").length).toBe(resets);
-        expect(reads()).toEqual([readPath(A)]);
+        expect(reads()).toEqual(initialReads);
         expect(handles.logic!.updates.map((r) => r.code)).toEqual(["AliceA-CLASS"]);
         expect(handles.logic!.loading).toBe(false);
     });
 });
 
 describe("provider outage, 401 and 403 on the read", () => {
-    it("an outage answer: the user sees the provider's text as before; the store sees a code only", async () => {
+    it("keeps provider error text local to the modal", async () => {
         backend.fake.route(`GET ${readPath(A)}`, () => textResponse(`provider unavailable ${MARKERS.name} ${MARKERS.token} ${MARKERS.freeText}`, 503));
         await mount();
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
         await waitFor(() => expect(handles.logic!.error).toContain("provider unavailable"));
         expect(findMarkers(handles.logic!.error).length).toBeGreaterThan(0); // the text reached the view
         expect(handles.logic!.loading).toBe(false);
-        expect(Object.values(store.getState().api.queries)[0]).toMatchObject({ status: "rejected", error: { code: "request_failed" } });
+        expect(queryKeys()).toEqual([]);
         expect(recorder.scan()).toEqual({});
         expect(recorder.consoleLines.filter((line) => findMarkers(line).length > 0)).toEqual([]);
     });
 
-    it("401 (the server no longer knows the cookie) and 403 (not the owner) show their texts and cache the same fixed code", async () => {
+    it("keeps the visible queue when refreshing fails and keeps authorization errors out of Redux", async () => {
         await mount();
         await act(async () => handles.auth!.signIn(A.email, PASSWORD));
         await waitFor(() => expect(handles.logic!.updates.map((r) => r.code)).toEqual(["AliceA-CLASS"]));
         // 403: the server now treats the requester as B for A's session
         backend.fake.route(`GET ${readPath(A)}`, () => textResponse("Forbidden", 403));
-        const failures: string[] = [];
-        await act(async () => { await handles.logic!.refresh().catch((cause: unknown) => void failures.push(String(cause))); });
-        expect(Object.values(store.getState().api.queries)[0]).toMatchObject({ error: { code: "request_failed" } });
+        await act(async () => { await handles.logic!.refresh(); });
+        expect(handles.logic!.error).toContain("Forbidden");
         backend.fake.route(`GET ${readPath(A)}`, () => textResponse("Unauthorized", 401));
-        await act(async () => { await handles.logic!.refresh().catch((cause: unknown) => void failures.push(String(cause))); });
-        expect(failures).toEqual(["Error: Forbidden", "Error: Unauthorized"]);
-        expect(JSON.stringify(Object.values(store.getState().api.queries)[0]?.error)).toBe('{"code":"request_failed"}');
+        await act(async () => { await handles.logic!.refresh(); });
+        expect(handles.logic!.error).toContain("Unauthorized");
+        expect(queryKeys()).toEqual([]);
+        expect(JSON.stringify(recorder.actions)).not.toMatch(/Forbidden|Unauthorized/);
         expect(handles.logic!.updates.map((r) => r.code)).toEqual(["AliceA-CLASS"]); // a failed refresh keeps what was shown
         expect(recorder.scan()).toEqual({});
     });

@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "../../../app/providers/AuthContext";
 import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
-import { applyV2LevelEditsToStudents, loadRostersFromWorkspace } from "../Rosters/v2RosterSync";
+import { applyLevelEditsToStudents, loadRostersFromWorkspace } from "../Rosters/rosterSync";
 import { rosterClassIds, type PrivateStudent } from "../../../shared/rosters/privateRoster";
-import { fetchInstructorClasses, rosterEditsV2Api, schematicsV2Api, type SchematicLayoutV2, type SwimmingClass, type SwimmingSessionInstructor } from "../../../lib/serverApi";
+import { fetchInstructorClasses, rosterEditsApi, schematicsApi, type SchematicLayout, type SwimmingClass, type SwimmingSessionInstructor } from "../../../lib/serverApi";
 import { unwrapSchematicRecord } from "../Schematic/SwimmingSchematic";
 import { privatePrintStudents, privateSchematic } from "./utils/privatePrintAdapter";
 import { canPrintMasterlist } from "../masterlist/permissions";
@@ -22,8 +22,6 @@ import { ensureCachedSchematicPdf } from "../../../lib/cache/printPdfCache";
 import { getStorageScope } from "../../../lib/storage/storageScope";
 
 import { getCurrentSessionId } from "../../../lib/storage/sessionStorage";
-
-import { applySavedLevelEditsToStoredRoster } from "../../../lib/api/rosters/rosterEdits";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
@@ -97,16 +95,16 @@ export function usePrintLogic() {
     const { selectedDay } = useDay();
     const { currentTerm } = useCurrentTerm();
     const workspace = usePrivateWorkspace();
-    const useNewSchema = loading || capabilities !== undefined;
     const { session, sessionId: selectedSessionId, access, detail } = useCurrentSession({
-        include: "print", enabled: !useNewSchema || !workspace.isLocked,
+        include: "print", enabled: !loading && (isGuest || (!!capabilities && !workspace.isLocked)),
     });
-    const currentSession = useNewSchema && !detail ? null : session;
-    const authorizedMasterlist = !loading && canPrintMasterlist({ capabilities, workflowCapabilities, sessionAccessMode: access?.mode ?? null, sheetKind: "masterlist" });
-    const authorizedSheets = !loading && canPrintMasterlist({ capabilities, workflowCapabilities, sessionAccessMode: access?.mode ?? null, sheetKind: "class_sheets", includeContactColumns: false });
+    const currentSession = !isGuest && !detail ? null : session;
+    const verified = !loading && (isGuest || !!capabilities);
+    const authorizedMasterlist = verified && canPrintMasterlist({ capabilities, workflowCapabilities, sessionAccessMode: access?.mode ?? null, sheetKind: "masterlist" });
+    const authorizedSheets = verified && canPrintMasterlist({ capabilities, workflowCapabilities, sessionAccessMode: access?.mode ?? null, sheetKind: "class_sheets", includeContactColumns: false });
     const scope = JSON.stringify([currentSession?.id, workspace.accountId, profile?.id, workspace.isLocked,
-        workspace.state, access?.mode, authorizedMasterlist, authorizedSheets, useNewSchema, isGuest]);
-    const enableRenderer = useNewSchema && !isGuest && authorizedMasterlist && !workspace.isLocked;
+        workspace.state, access?.mode, authorizedMasterlist, authorizedSheets, isGuest]);
+    const enableRenderer = !isGuest && authorizedMasterlist && !workspace.isLocked;
     const renderer = useMemo(() => enableRenderer ? createPrintPdfRenderer() : null,
         [enableRenderer, selectedSessionId, workspace.workspace, workspace.accountId, workspace.state, profile?.id]);
     useLayoutEffect(() => {
@@ -123,7 +121,7 @@ export function usePrintLogic() {
     useEffect(() => {
         const sessionId = currentSession?.id;
         setPrivateLayout(null);
-        if (!useNewSchema || !authorizedSheets || workspace.isLocked || !sessionId || detail?.session.id !== sessionId) return;
+        if (isGuest || !authorizedSheets || workspace.isLocked || !sessionId || detail?.session.id !== sessionId) return;
         let active = true;
         const display = (allowed?: Set<string>) => {
             if (!active) return;
@@ -137,52 +135,51 @@ export function usePrintLogic() {
             .then(assigned => display(new Set(assigned.classes.map(c => c.id))))
             .catch(() => { if (active) setPrivateLayout(null); });
         return () => { active = false; };
-    }, [useNewSchema, authorizedSheets, authorizedMasterlist, workspace.isLocked, currentSession?.id, scope, detail]);
+    }, [isGuest, authorizedSheets, authorizedMasterlist, workspace.isLocked, currentSession?.id, scope, detail]);
     useEffect(() => {
         const sessionId = currentSession?.id;
-        if (!useNewSchema || !authorizedSheets || workspace.isLocked || !sessionId) { setPrivateRoster(null); return; }
+        if (isGuest || !authorizedSheets || workspace.isLocked || !sessionId) { setPrivateRoster(null); return; }
         let active = true;
         setPrivateRoster(null);
         void Promise.all([
             loadRostersFromWorkspace({ sessionId, workspace }),
-            detail?.edits ?? rosterEditsV2Api.list(sessionId),
+            detail?.edits ?? rosterEditsApi.list(sessionId),
         ]).then(([payload, edits]) => {
             if (active) setPrivateRoster({
                 scope,
-                students: applyV2LevelEditsToStudents(payload?.students ?? [], edits.classes ?? [], edits.enrolments ?? []),
+                students: applyLevelEditsToStudents(payload?.students ?? [], edits.classes ?? [], edits.enrolments ?? []),
                 loadedClassIds: rosterClassIds(payload),
                 revisions: payload?.printRevisions ?? {},
             });
         }).catch(() => { if (active) setPrivateRoster(null); });
         return () => { active = false; };
-    }, [useNewSchema, authorizedSheets, workspace.isLocked, workspace.state, workspace.listRosterHandles, workspace.loadRoster, currentSession?.id, scope, detail]);
+    }, [isGuest, authorizedSheets, workspace.isLocked, workspace.state, workspace.listRosterHandles, workspace.loadRoster, currentSession?.id, scope, detail]);
     const sessionStudents = useMemo(() => {
-        if (!useNewSchema) return undefined;
+        if (isGuest) return undefined;
         if (!authorizedSheets || workspace.isLocked || privateLayout?.scope !== scope || privateRoster?.scope !== scope) return [];
         const instructorNamesById = new Map(privateLayout.instructors.map(i => [i.id, i.display_name]));
         const names = new Map(privateLayout.classes.map(c => [c.id!, instructorNamesById.get(c.session_instructor_id) ?? ""]));
         return privatePrintStudents(privateRoster.students, privateLayout.classes, names, authorizedMasterlist);
-    }, [useNewSchema, authorizedSheets, authorizedMasterlist, workspace.isLocked, scope, privateRoster, privateLayout]);
+    }, [isGuest, authorizedSheets, authorizedMasterlist, workspace.isLocked, scope, privateRoster, privateLayout]);
     const printStudents = useMemo(() => sessionStudents?.filter(s => s.day === selectedDay), [sessionStudents, selectedDay]);
     // Only an authorized private roster is stable for reuse during this visit.
-    // Guest and legacy jobs read mutable browser storage on every request.
+    // Guest jobs read mutable browser storage on every request.
     const renderMasterlistBody = useMemo(
         () => createMasterlistRenderer(printStudents ? renderer : null),
         [scope, renderer, printStudents],
     );
     const missingClasses = useMemo(() => {
-        if (!useNewSchema || privateLayout?.scope !== scope || privateRoster?.scope !== scope) return [];
+        if (isGuest || privateLayout?.scope !== scope || privateRoster?.scope !== scope) return [];
         // A class with students from a different day cannot be rendered as empty.
         const otherDays = new Set(sessionStudents?.filter(s => s.day !== selectedDay).map(s => s.class_id));
         return privateLayout.classes.filter(cls => !privateRoster.loadedClassIds.has(cls.id!) || otherDays.has(cls.id));
-    }, [useNewSchema, privateLayout, privateRoster, scope, selectedDay, sessionStudents]);
-    const rosterIssue = !useNewSchema ? null : missingClasses.length
+    }, [isGuest, privateLayout, privateRoster, scope, selectedDay, sessionStudents]);
+    const rosterIssue = isGuest ? null : missingClasses.length
         ? `Missing local rosters for ${missingClasses.map(cls => cls.code).join(", ")}. Upload this session’s complete CSV or receive the missing classes. You can still print loaded classes in Rosters.`
         : !printStudents?.length ? "No local roster available. Upload this session’s CSV on this device before printing." : null;
     const updateSheets = useMemo(() => {
-        if (!useNewSchema) return undefined;
         const sheets = new Map<string, { revision: string; items: ReturnType<typeof buildAttendancePrintItems> }>();
-        if (privateRoster?.scope !== scope || privateLayout?.scope !== scope || !sessionStudents) return sheets;
+        if (isGuest || privateRoster?.scope !== scope || privateLayout?.scope !== scope || !sessionStudents) return sheets;
         for (const [id, revision] of Object.entries(privateRoster.revisions)) {
             const cls = privateLayout.classes.find(c => c.id === id);
             if (!cls || !revision || !privateRoster.loadedClassIds.has(id)) continue;
@@ -195,11 +192,11 @@ export function usePrintLogic() {
             sheets.set(id, { revision, items: buildAttendancePrintItems(group) });
         }
         return sheets;
-    }, [useNewSchema, scope, sessionStudents, privateLayout, privateRoster]);
+    }, [isGuest, scope, sessionStudents, privateLayout, privateRoster]);
     const [activeInfo, setActiveInfo] = useState<PrintOptionKey | null>(null);
     const [activeModal, setActiveModal] = useState<PrintOptionKey | null>(null);
-    const legacyInstructorNames = useSessionInstructors(
-        !useNewSchema && (activeModal === "instructors" || activeModal === "schematic"), currentSession,
+    const guestInstructorNames = useSessionInstructors(
+        isGuest && (activeModal === "instructors" || activeModal === "schematic"), currentSession,
     );
     const [day1Options, setDay1Options] = useState({
         schematicCoverPage: false,
@@ -280,21 +277,21 @@ export function usePrintLogic() {
         string | null
     >(null);
     // A plain masterlist or instructor packet must work even if the layout read fails.
-    const needsSchematic = !useNewSchema || activeModal === null || activeModal === "schematic" ||
+    const needsSchematic = isGuest || activeModal === null || activeModal === "schematic" ||
         activeModal === "day1" ||
         (activeModal === "instructors" && instructorExtras.schematicCoverPage) ||
         (activeModal === "masterlist" && masterlistExtras.schematicCoverPage);
     // Keep one layout for the authorized session snapshot, including an
     // in-flight read when the user opens a document without a cover.
     const layoutScope = useMemo(() => ({}), [scope, detail]);
-    const [savedLayout, setSavedLayout] = useState<{ scope: object; layout: SchematicLayoutV2 | null; failed?: boolean }>();
+    const [savedLayout, setSavedLayout] = useState<{ scope: object; layout: SchematicLayout | null; failed?: boolean }>();
     useEffect(() => {
         let active = true;
         setSavedLayout(undefined);
         const sessionId = currentSession?.id;
-        if (!useNewSchema || workspace.isLocked || !sessionId || detail?.session.id !== sessionId || !authorizedMasterlist) return;
+        if (isGuest || workspace.isLocked || !sessionId || detail?.session.id !== sessionId || !authorizedMasterlist) return;
         // A null record in an authorized snapshot means no layout was saved.
-        const layout = detail.print ? Promise.resolve(detail.print.record) : schematicsV2Api.get(sessionId);
+        const layout = detail.print ? Promise.resolve(detail.print.record) : schematicsApi.get(sessionId);
         void layout.catch(error => {
             if (error?.status === 404) return null;
             throw error;
@@ -307,19 +304,19 @@ export function usePrintLogic() {
             if (active) setSavedLayout({ scope: layoutScope, layout: null, failed: true });
         });
         return () => { active = false; };
-    }, [useNewSchema, authorizedMasterlist, workspace.isLocked, currentSession?.id, detail, layoutScope]);
+    }, [isGuest, authorizedMasterlist, workspace.isLocked, currentSession?.id, detail, layoutScope]);
     const schematicFailed = savedLayout?.scope === layoutScope && savedLayout.failed;
     const layoutReady = !workspace.isLocked && privateLayout?.scope === scope && savedLayout?.scope === layoutScope && !schematicFailed;
-    const schematicReady = !useNewSchema || !needsSchematic || layoutReady;
+    const schematicReady = isGuest || !needsSchematic || layoutReady;
     const schematicIssue = needsSchematic && schematicFailed ? "Could not load this session’s schematic. Reopen the print centre to retry."
         : !schematicReady ? "Loading the session schematic…" : null;
-    const legacySchematicPreview = useSchematicSchedule(selectedDay ?? null, !useNewSchema && needsSchematic);
+    const guestSchematicPreview = useSchematicSchedule(selectedDay ?? null, isGuest && needsSchematic);
     const privatePreview = useMemo(() => layoutReady && privateLayout && savedLayout
         ? privateSchematic(privateLayout.classes, privateLayout.instructors, printStudents ?? [], savedLayout.layout)
         : { columns: [], instructors: [] },
         [layoutReady, savedLayout, privateLayout, printStudents]);
-    const schematicPreview = useNewSchema ? privatePreview : legacySchematicPreview;
-    const instructorNames = useNewSchema ? [...new Set((printStudents ?? []).map(s => s.instructor).filter(Boolean))].sort() : legacyInstructorNames;
+    const schematicPreview = !isGuest ? privatePreview : guestSchematicPreview;
+    const instructorNames = !isGuest ? [...new Set((printStudents ?? []).map(s => s.instructor).filter(Boolean))].sort() : guestInstructorNames;
     const sessionInfo = currentSession;
     const sessionTitle = buildSessionTitle(
         sessionInfo,
@@ -354,35 +351,15 @@ export function usePrintLogic() {
         setMasterlistFormatOptions(getMasterlistDraftOptions());
     }, [activeModal]);
 
-    // Saved level edits are otherwise applied only when Rosters loads; apply
-    // them here too so sheets printed straight after an upload match Rosters.
-    const rosterSessionId = currentSession?.id ?? getCurrentSessionId();
-    useEffect(() => {
-        if (!selectedDay || !rosterSessionId || isGuest || useNewSchema) {
-            return;
-        }
-        let active = true;
-        applySavedLevelEditsToStoredRoster(
-            selectedDay,
-            rosterSessionId,
-            () => active,
-        ).catch((error) => {
-            console.error("Failed to apply saved roster level edits", error);
-        });
-        return () => {
-            active = false;
-        };
-    }, [isGuest, rosterSessionId, selectedDay, useNewSchema]);
-
     function masterlistRequest(day: string, options: FormatOptions) {
         return buildMasterlistRequestBody({
             day,
-            sessionId: useNewSchema ? currentSession?.id : getCurrentSessionId(),
+            sessionId: !isGuest ? currentSession?.id : getCurrentSessionId(),
             session: currentSession,
             term: currentTerm,
             options,
             studentsOverride: printStudents,
-            customRostersOverride: useNewSchema ? [] : undefined,
+            customRostersOverride: !isGuest ? [] : undefined,
         });
     }
 
@@ -435,7 +412,7 @@ export function usePrintLogic() {
         setMasterlistPreviewUrl(null);
         setMasterlistPreviewError(null);
         setIsMasterlistPreviewLoading(false);
-        if (rosterIssue || activeModal !== "masterlist" || !authorizedMasterlist || (useNewSchema && workspace.isLocked)) return;
+        if (rosterIssue || activeModal !== "masterlist" || !authorizedMasterlist || (!isGuest && workspace.isLocked)) return;
         if (masterlistExtras.schematicCoverPage && !schematicReady) return;
         if (!selectedDay) {
             setMasterlistPreviewError("Select a day to preview the masterlist.");
@@ -459,7 +436,7 @@ export function usePrintLogic() {
         currentTerm,
         renderMasterlistBody, masterlistFormatOptions, masterlistExtras, coverOrientation, schematicScalePercent, schematicReady, rosterIssue,
         selectedDay,
-        authorizedMasterlist, useNewSchema, workspace.isLocked, printStudents,
+        authorizedMasterlist, isGuest, workspace.isLocked, printStudents,
     ]);
 
     useEffect(() => {
@@ -677,7 +654,7 @@ export function usePrintLogic() {
                 "Please select a day before printing the schematic.",
             );
         }
-        const sessionId = useNewSchema ? currentSession?.id : getCurrentSessionId();
+        const sessionId = !isGuest ? currentSession?.id : getCurrentSessionId();
         if (!sessionId) {
             throw new Error("Please select a session before printing.");
         }
@@ -854,7 +831,7 @@ export function usePrintLogic() {
             currentSession?.id ?? getCurrentSessionId(),
         );
         const rosterGroups = buildRosterGroups(students);
-        if (!day || useNewSchema) {
+        if (!day || !isGuest) {
             return rosterGroups;
         }
         const customDayKey = getCustomRosterDayKey(
@@ -1379,7 +1356,7 @@ export function usePrintLogic() {
         previewKey: JSON.stringify([sessionTitle, dateRange, weeksLabel, deckSupervisorName, schematicIssue, schematicReady, schematicScalePercent, schematicOptions,
             day1Options, coverOrientation, masterlistFormatOptions, instructorExtras, instructorCoverOrientation,
             masterlistPreviewUrl, schematicPreviewUrl, schematicPreview.columns, schematicPreview.instructors]),
-        canPreview: authorizedMasterlist && authorizedSheets && (!useNewSchema || !workspace.isLocked),
+        canPreview: authorizedMasterlist && authorizedSheets && (isGuest || !workspace.isLocked),
         rosterIssue,
         activeInfo,
         updateSheets,

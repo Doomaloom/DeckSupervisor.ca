@@ -1,261 +1,152 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-
-import { skipToken } from "@reduxjs/toolkit/query";
-
-import { fetchRosterPrintUpdates, resolveRosterPrintUpdates } from "../../../../lib/serverApi";
-
-import { loadUploadedPrintRosters } from "../../../../lib/api/rosters/rosterPrintUpdates";
-
-import type { RosterPrintUpdate, UploadedPrintRoster } from "../../../../lib/api/rosters/rosterPrintUpdates";
-
+import { useLayoutEffect, useRef, useState } from "react";
+import { printUpdatesApi, type PrintUpdate } from "../../../../lib/serverApi";
 import { openAttendancePrintWindow } from "../../../../workflows/swimming/print/attendance/openAttendancePrintWindow";
-
-import { buildUpdatePrintItems } from "../services/updatePrintRosters";
-
-import { printUpdateFailureText, printUpdateKey, printUpdatesApi, retainPrintUpdateFailureText, selectPrintUpdateArg } from "../../../../state/api/rosters/printUpdates";
-
-import { useAppSelector } from "../../../../state/hooks";
-
-import { selectIdentityAndSelectionReady, selectSessionSelection } from "../../../../state/selectors";
-
-import { checkId } from "../../../../state/safeValues";
+import { buildAttendancePrintItems } from "../../Rosters/utils";
 
 export type Props = {
     sessionId: string | null;
     sessionTitle: string;
     isGuest: boolean;
+    sheets: PrivateSheets;
     onClose: () => void;
 };
 
-export const actionClass = "rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent transition hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-50";
+export type PrivateSheets = ReadonlyMap<string, {
+    revision: string;
+    items: ReturnType<typeof buildAttendancePrintItems>;
+}>;
 
-export const secondaryClass = "rounded-2xl border border-secondary/30 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-secondary/10 disabled:cursor-not-allowed disabled:opacity-50";
-export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, onClose }: Props) {
-    const [updates, setUpdates] = useState<RosterPrintUpdate[]>([]);
-    const [snapshots, setSnapshots] = useState<Record<string, UploadedPrintRoster>>({});
+export async function readQueue(sessionId: string, signal?: AbortSignal) {
+    const { updates } = await printUpdatesApi.list(sessionId, signal);
+    const seen = new Set<string>();
+    return updates.map(({ class_id, code, revision, changed_at }) => {
+        if (seen.has(class_id) || ![class_id, code, revision, changed_at].every(v => typeof v === "string" && v.length <= 256 && v.trim())) {
+            throw new Error("Invalid print updates.");
+        }
+        seen.add(class_id);
+        return { class_id, code, revision, changed_at };
+    });
+}
+
+export function usePrintUpdatesModalLogic({ sessionId, sessionTitle, isGuest, onClose, sheets }: Props) {
+    const [updates, setUpdates] = useState<PrintUpdate[]>([]);
     const [selected, setSelected] = useState<string[]>([]);
+    const [printedRows, setPrintedRows] = useState<PrintUpdate[] | null>(null);
     const [loading, setLoading] = useState(Boolean(sessionId && !isGuest));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [message, setMessage] = useState("");
-    const [printedRows, setPrintedRows] = useState<RosterPrintUpdate[] | null>(null);
-    const controlsDisabled = busy || printedRows !== null;
+    const current = useRef<AbortSignal | null>(null);
+    const controlsDisabled = busy || !!printedRows;
+    const ready = (row: PrintUpdate) => sheets.get(row.class_id)?.revision === row.revision;
 
-    // The read. A signed-in user with a representable session id reads through the RTK Query endpoint
-    // (state/api/rosters/printUpdates.ts); an id the store cannot represent keeps the original read (the facade).
-    // Both feed the same local state below. Reverting the pilot means deleting the first branch.
-    // The original read also serves a view the store can never agree with: signed in, selections read, and the
-    // store holds no usable session (none, or one it cannot represent). A store that names a DIFFERENT session
-    // is a facade catching up (an account switch) and waits: a read there would be a wrong-identity request.
-    const gate = useAppSelector(selectPrintUpdateArg);
-    const storeReady = useAppSelector(selectIdentityAndSelectionReady);
-    const storeSession = useAppSelector(selectSessionSelection);
-    const signedIn = useAppSelector((state) => state.auth.status === "authenticated");
-    const legacyRead = Boolean(
-        sessionId && !isGuest && (
-            checkId(sessionId).rejected ||
-            (storeReady && signedIn && storeSession.kind !== "selected")
-        ),
-    );
-    const sameSession = Boolean(gate && sessionId && gate.sessionId.toLowerCase() === sessionId.toLowerCase());
-    const arg = !isGuest && sessionId && !legacyRead && gate && sameSession ? gate : null;
-    const key = arg ? printUpdateKey(arg) : legacyRead ? `legacy:${sessionId}` : "";
-    const subscription = printUpdatesApi.endpoints.printUpdateMetadata.useQuerySubscription(arg ?? skipToken);
-    const selectEntry = useMemo(() => printUpdatesApi.endpoints.printUpdateMetadata.select(arg ?? skipToken), [arg]);
-    const entry = useAppSelector(selectEntry);
-    // Rows of an earlier key are never rendered for a new one: a key change empties the local copy first.
-    const [shownKey, setShownKey] = useState(key);
-    // The request that produced the entry when this view (or key) started, if it was already settled: its answer
-    // is an earlier open's cache, never shown. A read still in flight at that moment is joined and counts.
-    const settledRequest = (): string => (entry.status === "fulfilled" || entry.status === "rejected" ? entry.requestId : "");
-    const [staleRequest, setStaleRequest] = useState(settledRequest);
-    const [loadedKey, setLoadedKey] = useState("");
-    if (shownKey !== key) {
-        setShownKey(key);
-        setStaleRequest(settledRequest());
-        setLoadedKey("");
-        setUpdates([]);
-        setSelected([]);
-        setSnapshots({});
-        setError("");
-        if (key) setLoading(true);
-    }
-
-    const latestKey = useRef(key);
-    latestKey.current = key;
-
-    const failureMessage = (failed: typeof arg, fallback: string) => {
-        const text = failed ? printUpdateFailureText(failed) : undefined;
-        return typeof text === "string" ? text : fallback;
+    const replace = (rows: PrintUpdate[]) => {
+        setUpdates(rows);
+        setSelected(rows.map(r => r.class_id));
     };
-
-    useEffect(() => {
-        if (!arg || !sessionId || loadedKey === key) return;
-        // Only the answer to a read of this view counts (never a cached entry of an earlier open).
-        if (entry.status !== "fulfilled" && entry.status !== "rejected") return;
-        if (entry.requestId === staleRequest) return;
-        if (entry.status === "fulfilled" && entry.data) {
-            const rows = entry.data;
-            setLoadedKey(key);
-            setUpdates(rows);
-            setSelected(rows.map((row) => row.code));
-            setSnapshots(loadUploadedPrintRosters(sessionId));
-            setLoading(false);
-        } else if (entry.status === "rejected") {
-            setLoadedKey(key);
-            setError(entry.error?.code === "request_failed"
-                ? failureMessage(arg, "Unable to load print updates.")
-                : "Unable to load print updates.");
-            setLoading(false);
-        }
-    }, [arg, entry, key, loadedKey, staleRequest, sessionId]);
-
-    useEffect(() => {
-        if (!arg) return;
-        return retainPrintUpdateFailureText(arg);
-    }, [arg]);
-
-    useEffect(() => {
-        if (!legacyRead || !sessionId) return;
-        let active = true;
-        fetchRosterPrintUpdates(sessionId).then(({ updates: rows }) => {
-            if (!active) return;
-            setUpdates(rows);
-            setSelected(rows.map((row) => row.code));
-            setSnapshots(loadUploadedPrintRosters(sessionId));
-        }).catch((cause) => {
-            if (active) setError(cause instanceof Error ? cause.message : "Unable to load print updates.");
-        }).finally(() => {
-            if (active) setLoading(false);
-        });
-        return () => { active = false; };
-    }, [sessionId, legacyRead]);
+    useLayoutEffect(() => {
+        setLoading(Boolean(sessionId && !isGuest));
+        setBusy(false);
+        setPrintedRows(null);
+        setMessage("");
+        setError("");
+        replace([]);
+        if (!sessionId || isGuest) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        current.current = signal;
+        void readQueue(sessionId, signal).then(rows => {
+            if (!signal.aborted) replace(rows);
+        }).catch(cause => {
+            if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to load print updates.");
+        }).finally(() => { if (!signal.aborted) setLoading(false); });
+        return () => controller.abort();
+    }, [sessionId, isGuest]);
 
     const refresh = async () => {
-        if (!sessionId) return;
-        let rows: RosterPrintUpdate[];
-        if (legacyRead) {
-            ({ updates: rows } = await fetchRosterPrintUpdates(sessionId));
-        } else {
-            if (!arg) return;
-            try {
-                rows = await subscription.refetch().unwrap();
-            } catch (cause) {
-                const code = (cause as { code?: string } | null)?.code;
-                // The read was for a view that no longer exists (identity or session moved on): nothing to apply, nothing to say.
-                if (code === "aborted" || code === "stale" || latestKey.current !== key) return;
-                if (code === "request_failed") throw new Error(failureMessage(arg, "Unable to load print updates."));
-                throw new Error("Unable to load print updates.");
-            }
-        }
-        setUpdates(rows);
-        setSelected((codes) => codes.filter((code) => rows.some((row) => row.code === code)));
-        setSnapshots(loadUploadedPrintRosters(sessionId));
-    };
-
-    const ready = (row: RosterPrintUpdate) => snapshots[row.code]?.hash === row.roster_hash;
-    const selectedUpdates = updates.filter((row) => selected.includes(row.code));
-
-    const resolve = async (rows: RosterPrintUpdate[], printed: boolean) => {
-        if (!sessionId) return;
-        const { removed } = await resolveRosterPrintUpdates(sessionId, rows);
-        setMessage(removed.length < rows.length
-            ? "Some classes changed again during this action and remain queued."
-            : `${removed.length} ${removed.length === 1 ? "class" : "classes"} ${printed ? "printed" : "dismissed"}.`);
-        setUpdates((current) => current.filter((row) => !removed.includes(row.code)
-            || !rows.some((resolved) => resolved.code === row.code && resolved.revision === row.revision)));
-        setSelected((codes) => codes.filter((code) => !removed.includes(code)));
+        const signal = current.current;
+        if (!sessionId || controlsDisabled || !signal || signal.aborted) return;
+        setBusy(true);
+        setMessage("");
         try {
-            await refresh();
-        } catch {
-            setError("The selected updates were resolved, but the queue could not be refreshed. Use Refresh to check for newer changes.");
-        }
+            const next = await readQueue(sessionId, signal);
+            if (!signal.aborted) replace(next);
+        } catch (cause) {
+            if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to refresh updates.");
+        } finally { if (!signal.aborted) setBusy(false); }
     };
 
-    const dismiss = async (rows: RosterPrintUpdate[]) => {
-        if (!sessionId || rows.length === 0 || controlsDisabled) return;
+    const resolve = async (rows: PrintUpdate[], printed: boolean) => {
+        const signal = current.current;
+        if (!sessionId || !rows.length || busy || !signal || signal.aborted) return;
         setBusy(true);
         setError("");
         setMessage("");
         try {
-            await resolve(rows, false);
+            await printUpdatesApi.resolve(sessionId, rows.map(({ class_id, revision }) => ({ class_id, revision })));
+            if (signal.aborted) return;
+            setPrintedRows(null);
+            replace([]);
+            try {
+                const next = await readQueue(sessionId, signal);
+                if (signal.aborted) return;
+                replace(next);
+                const revisions = new Map(rows.map(r => [r.class_id, r.revision]));
+                const remaining = next.filter(r => revisions.has(r.class_id));
+                if (remaining.length) {
+                    const changed = remaining.some(r => revisions.get(r.class_id) !== r.revision);
+                    const detail = changed ? "Some classes changed again during this action and remain queued." : "Some classes remain queued.";
+                    setMessage(`${detail} Check ${remaining.map(r => r.code).join(", ")}.`);
+                } else {
+                    setMessage(`${rows.length} ${rows.length === 1 ? "class" : "classes"} ${printed ? "printed" : "dismissed"}.`);
+                }
+            } catch {
+                if (signal.aborted) return;
+                setError("Could not verify which classes remain queued. Use Refresh to check for newer changes.");
+            }
         } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "Unable to dismiss updates.");
-        } finally {
-            setBusy(false);
-        }
+            if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to resolve updates.");
+        } finally { if (!signal.aborted) setBusy(false); }
     };
 
-    const print = async (rows: RosterPrintUpdate[]) => {
-        if (!sessionId || rows.length === 0 || controlsDisabled) return;
+    const print = async (rows: PrintUpdate[]) => {
+        const signal = current.current;
+        if (!sessionId || !signal || signal.aborted || controlsDisabled || !rows.length || !rows.every(ready)) return;
         setError("");
         setMessage("");
-        let rosters;
-        try {
-            rosters = buildUpdatePrintItems(sessionId, rows, snapshots);
-        } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "Unable to prepare updates.");
-            return;
-        }
-        // Open synchronously from the click so browsers allow the print popup.
-        const printWindow = openAttendancePrintWindow("Print Updates");
-        if (!printWindow) {
+        const popup = openAttendancePrintWindow("Print Updates");
+        if (!popup) {
             setError("The print popup was blocked. Allow popups for this site, then try again. These classes remain queued.");
             return;
         }
         setBusy(true);
         try {
-            const { printAttendanceHtml } = await import("../../../../workflows/swimming/print/attendance/printAttendanceHtml");
-            const result = await printAttendanceHtml({ session: sessionTitle, title: "Print Updates", rosters }, printWindow);
+            const [{ printAttendanceHtml }, latest] = await Promise.all([
+                import("../../../../workflows/swimming/print/attendance/printAttendanceHtml"),
+                readQueue(sessionId, signal),
+            ]);
+            if (signal.aborted) return popup.close();
+            if (!rows.every(row => latest.some(r => r.class_id === row.class_id && r.revision === row.revision))) {
+                replace(latest);
+                throw new Error("The queue changed. Review the latest updates before printing.");
+            }
+            const rosters = rows.flatMap(row => sheets.get(row.class_id)!.items);
+            const result = await printAttendanceHtml({ session: sessionTitle, title: "Print Updates", rosters }, popup);
+            if (signal.aborted) return;
             if (result.status === "failed") throw result.error;
             if (result.status !== "printed") throw new Error("Printing did not start. These classes remain queued.");
             setPrintedRows(rows);
         } catch (cause) {
-            const detail = cause instanceof Error ? cause.message : "Unable to print updates.";
-            setError(detail);
-            printWindow.close();
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const markPrinted = async () => {
-        if (!printedRows || busy) return;
-        setBusy(true);
-        setError("");
-        try {
-            await resolve(printedRows, true);
-            setPrintedRows(null);
-        } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "Unable to mark classes as printed. They remain queued.");
-        } finally {
-            setBusy(false);
-        }
+            popup.close();
+            if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to print updates.");
+        } finally { if (!signal.aborted) setBusy(false); }
     };
 
     return {
-        view: "ready" as const,
-        onClose,
-        busy,
-        error,
-        message,
-        printedRows,
-        markPrinted,
-        setPrintedRows,
-        isGuest,
-        sessionId,
-        loading,
-        updates,
-        controlsDisabled,
-        setError,
-        refresh,
-        selectedUpdates,
-        setSelected,
-        snapshots,
-        selected,
-        ready,
-        print,
-        dismiss,
+        sessionId, isGuest, onClose, updates, loading, busy, controlsDisabled, message, error, setError,
+        printedRows, setPrintedRows, selected, setSelected, refresh, ready, print,
+        selectedUpdates: updates.filter(row => selected.includes(row.class_id)),
+        dismiss: (rows: PrintUpdate[]) => resolve(rows, false),
+        markPrinted: () => printedRows && resolve(printedRows, true),
     };
-
 }

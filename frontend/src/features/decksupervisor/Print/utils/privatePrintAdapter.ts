@@ -1,8 +1,8 @@
 import type { SwimmingClass, SwimmingSessionInstructor } from '../../../../lib/serverApi';
 import type { PrivateStudent } from '../../../../shared/rosters/privateRoster';
-import { coursesFromSwimmingClasses, normalizeSchematicUuid, resolveStoredLayoutFromV2 } from '../../Schematic/utils/layoutV2';
+import { coursesFromSwimmingClasses, normalizeSchematicUuid, resolveStoredLayout } from '../../Schematic/utils/sessionLayout';
 import { createRequestAwareLayout } from '../../Schematic/utils/layout';
-import type { SchematicLayoutV2 } from '../../../../lib/serverApi';
+import type { SchematicLayout } from '../../../../lib/serverApi';
 
 export function privatePrintStudents(students: PrivateStudent[], classes: SwimmingClass[], names: ReadonlyMap<string, string>, includeContact = false): PrivateStudent[] {
     const byId = new Map(classes.filter(c => c.id).map(c => [c.id!, c]));
@@ -14,7 +14,7 @@ export function privatePrintStudents(students: PrivateStudent[], classes: Swimmi
     }));
 }
 
-export function privateSchematic(classes: SwimmingClass[], instructors: SwimmingSessionInstructor[], students: PrivateStudent[], layout: SchematicLayoutV2 | null) {
+export function privateSchematic(classes: SwimmingClass[], instructors: SwimmingSessionInstructor[], students: PrivateStudent[], layout: SchematicLayout | null) {
     const counts = new Map<string, number>();
     for (const student of students) {
         const id = normalizeSchematicUuid(student.class_id);
@@ -24,5 +24,5 @@ export function privateSchematic(classes: SwimmingClass[], instructors: Swimming
         ...course,
         studentCount: counts.get(course.classId ?? "") ?? 0,
     }));
-    return createRequestAwareLayout(courses, resolveStoredLayoutFromV2(layout, classes, instructors));
+    return createRequestAwareLayout(courses, resolveStoredLayout(layout, classes, instructors));
 }

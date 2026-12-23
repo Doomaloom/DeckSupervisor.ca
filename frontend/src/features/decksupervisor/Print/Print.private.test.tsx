@@ -19,8 +19,8 @@ vi.mock('../../../app/hooks/useCurrentTerm',()=>({useCurrentTerm:()=>({currentTe
 vi.mock('../../../app/hooks/useCurrentTeam',()=>({useCurrentTeam:()=>({currentTeamId:''})}));
 const workspace = {isLocked:false,accountId:'account',state:'ready',listRosterHandles:()=>{},loadRoster:()=>{}};
 vi.mock('../../../app/providers/PrivateWorkspaceContext',()=>({usePrivateWorkspace:()=>workspace}));
-vi.mock('../Rosters/v2RosterSync',async original=>({...await original<typeof import('../Rosters/v2RosterSync')>(),loadRostersFromWorkspace:m.roster}));
-vi.mock('../../../lib/serverApi',async (original)=>({...await original<typeof import('../../../lib/serverApi')>(),rosterEditsV2Api:{list:m.edits},fetchInstructorClasses:m.assigned,schematicsV2Api:{get:m.saved}}));
+vi.mock('../Rosters/rosterSync',async original=>({...await original<typeof import('../Rosters/rosterSync')>(),loadRostersFromWorkspace:m.roster}));
+vi.mock('../../../lib/serverApi',async (original)=>({...await original<typeof import('../../../lib/serverApi')>(),rosterEditsApi:{list:m.edits},fetchInstructorClasses:m.assigned,schematicsApi:{get:m.saved}}));
 vi.mock('./hooks/useSessionInstructors',()=>({useSessionInstructors:()=>[]}));
 vi.mock('../Schematic/hooks/useSchematicSchedule',()=>({useSchematicSchedule:()=>({columns:[],instructors:[]})}));
 vi.mock('./services/printApi',()=>({fetchSchematicPdf:m.pdf,fetchMasterlistPdf:m.master,fetchMasterlistPreviewPdf:m.master,fetchBlankPdf:vi.fn().mockResolvedValue(new Blob(['blank']))}));
@@ -47,7 +47,7 @@ it('prints only assigned class sheets without contacts', async()=>{
  expect(m.assigned).toHaveBeenCalledWith('session');
 });
 
-it('uses the saved v2 schematic for Day 1 and covers', async()=>{
+it('uses the saved schematic for Day 1 and covers', async()=>{
  m.manager = true; m.attendance.mockClear(); m.pdf.mockClear();
  const {result}=renderHook(()=>usePrintLogic());
  await waitFor(()=>expect(result.current.instructorNames).toEqual(['Other','Pat']));

@@ -8,7 +8,14 @@ const mocks = vi.hoisted(() => ({
     workspace: { accountId: "account", isLocked: false, workspace: {}, onClear: () => () => {} },
     generate: vi.fn(async () => ({ title: "Plan", blob: new Blob(["pdf"]) })),
 }));
-vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ capabilities: {} }) }));
+vi.mock("../../../../app/providers/AuthContext", () => ({
+    useAuth: () => ({
+        isGuest: false,
+        user: { id: "account" },
+        capabilities: { accountId: "account" },
+        loading: false,
+    }),
+}));
 vi.mock("../../../../app/providers/PrivateWorkspaceContext", () => ({
     usePrivateWorkspace: () => mocks.workspace,
 }));
