@@ -1,5 +1,4 @@
 import { request } from "../../http/request";
-import { notifyNotesDataWritten } from "../../notesDataEvents";
 import type { MatchedSessionSummary } from "../rosters/rosters";
 
 export type RequestAssignmentRecord = {
@@ -18,6 +17,12 @@ export type CreateRequestAssignment = Pick<
     RequestAssignmentRecord,
     "program_id" | "centre_id" | "event_id" | "term" | "instructor_label"
 >;
+
+// A write separates later reads from requests already in flight before the save.
+let revision = 0;
+export function assignmentRevision() {
+    return revision;
+}
 
 export const requestAssignmentsApi = {
     list: (filters?: { programId?: string; centreId?: string; term?: string; includeCentres?: boolean }) => {
@@ -38,7 +43,7 @@ export const requestAssignmentsApi = {
             method: "POST",
             body,
         }).then((res) => {
-            notifyNotesDataWritten("assignments");
+            revision += 1;
             return res;
         }),
 
@@ -47,7 +52,7 @@ export const requestAssignmentsApi = {
             "/api/request-assignments/batch",
             { method: "POST", body: { assignments } },
         );
-        if (result.assignments.some(Boolean)) notifyNotesDataWritten("assignments");
+        if (result.assignments.some(Boolean)) revision += 1;
         return result;
     },
 
@@ -62,7 +67,7 @@ export const requestAssignmentsApi = {
                 body,
             },
         ).then((res) => {
-            notifyNotesDataWritten("assignments");
+            revision += 1;
             return res;
         }),
 
@@ -70,7 +75,7 @@ export const requestAssignmentsApi = {
         request<void>(`/api/request-assignments/${encodeURIComponent(id)}`, {
             method: "DELETE",
         }).then((res) => {
-            notifyNotesDataWritten("assignments");
+            revision += 1;
             return res;
         }),
 };

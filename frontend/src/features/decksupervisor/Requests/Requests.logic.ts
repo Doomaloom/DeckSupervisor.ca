@@ -14,7 +14,7 @@ import { parseRosterCsvLocal, matchLocalCsvToSessions } from "../../../shared/cs
 
 import { managesSwimming, SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 
-import { loadRequestAssignments } from "../../../state/api/rosters/rosterEditsAssignments";
+import { loadRequestAssignments } from "../../../state/api/staffing/requestAssignments";
 
 import { isSupersededRead } from "../../../state/api/sessions/sessionsLoader";
 

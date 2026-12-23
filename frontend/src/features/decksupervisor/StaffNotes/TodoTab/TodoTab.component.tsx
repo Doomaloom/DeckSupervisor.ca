@@ -1,32 +1,28 @@
+import { createId } from "../StaffNotes.entries";
+import { useGuestEntries } from "../StaffNotes.logic";
 import type { TodoItem } from "../types";
 
 type TodoTabProps = {
-    isSessionReady: boolean;
-    isEditable: boolean;
-    canEditEntry: (createdBy?: string) => boolean;
+    sessionId: string;
     todoText: string;
     setTodoText: (value: string) => void;
-    onAddTodo: () => void;
-    isAddTodoDisabled: boolean;
-    todos: TodoItem[];
-    listEmptyLabel: string;
-    onToggleTodo: (id: string) => void;
-    onDeleteTodo: (id: string) => void;
 };
 
-function TodoTab({
-    isSessionReady,
-    isEditable,
-    canEditEntry,
-    todoText,
-    setTodoText,
-    onAddTodo,
-    isAddTodoDisabled,
-    todos,
-    listEmptyLabel,
-    onToggleTodo,
-    onDeleteTodo,
-}: TodoTabProps) {
+function TodoTab({ sessionId, todoText, setTodoText }: TodoTabProps) {
+    const isSessionReady = !!sessionId;
+    const [todos, save] = useGuestEntries<TodoItem>(sessionId, "todo");
+
+    function onAddTodo() {
+        const text = todoText.trim();
+        if (!sessionId || !text) return;
+        save([{ id: createId(), createdAt: new Date().toISOString(), text, done: false }, ...todos]);
+        setTodoText("");
+    }
+
+    function onToggleTodo(id: string) {
+        save(todos.map(todo => todo.id === id ? { ...todo, done: !todo.done } : todo));
+    }
+
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-3 md:flex-row">
@@ -42,7 +38,7 @@ function TodoTab({
                     type="button"
                     className="rounded-2xl bg-secondary px-5 py-2 text-sm font-semibold text-accent max-lg:min-h-11 transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
                     onClick={onAddTodo}
-                    disabled={isAddTodoDisabled}
+                    disabled={!isSessionReady || !todoText.trim()}
                 >
                     Add Todo
                 </button>
@@ -52,7 +48,7 @@ function TodoTab({
                 {todos.length === 0
                     ? (
                         <p className="text-sm text-secondary/70">
-                            {listEmptyLabel}
+                            No todo items yet.
                         </p>
                     )
                     : (
@@ -67,8 +63,7 @@ function TodoTab({
                                         className="max-lg:h-5 max-lg:w-5 max-lg:shrink-0"
                                         checked={item.done}
                                         onChange={() => onToggleTodo(item.id)}
-                                        disabled={!isSessionReady ||
-                                            !canEditEntry(item.createdBy)}
+                                        disabled={!isSessionReady}
                                     />
                                     <div>
                                         <p
@@ -85,19 +80,14 @@ function TodoTab({
                                         </p>
                                     </div>
                                 </label>
-                                {isEditable && canEditEntry(item.createdBy)
-                                    ? (
-                                        <button
-                                            type="button"
-                                            className="text-xs font-semibold text-secondary/70 transition hover:text-secondary max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:justify-center"
-                                            onClick={() =>
-                                                onDeleteTodo(item.id)}
-                                            disabled={!isSessionReady}
-                                        >
-                                            Delete
-                                        </button>
-                                    )
-                                    : null}
+                                <button
+                                    type="button"
+                                    className="text-xs font-semibold text-secondary/70 transition hover:text-secondary max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:justify-center"
+                                    onClick={() => save(todos.filter(row => row.id !== item.id))}
+                                    disabled={!isSessionReady}
+                                >
+                                    Delete
+                                </button>
                             </div>
                         ))
                     )}

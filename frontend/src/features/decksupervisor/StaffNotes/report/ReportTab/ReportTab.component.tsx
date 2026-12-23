@@ -3,29 +3,27 @@ import ParentFeedbackSection from "../sections/ParentFeedbackSection/ParentFeedb
 import ProjectsSection from "../sections/ProjectsSection/ProjectsSection.component";
 import SafetyFacilitySection from "../sections/SafetyFacilitySection/SafetyFacilitySection.component";
 import StaffSection from "../sections/StaffSection/StaffSection.component";
-import type { ReportTabProps } from "../types";
+import { useGuestReports } from "../../hooks/useGuestReports";
 
-function ReportTab({
-    isSessionReady,
-    reports,
-    activeReportId,
-    onSelectReport,
-    canCreateReports,
-    onCreateReport,
-    selectedReport,
-    canEditSelectedReport,
-    onDeleteReport,
-    onExportReport,
-    isExportingReport,
-    reportStatus,
-    reportTitle,
-    onReportTitleChange,
-    isReportInputDisabled,
-    listEmptyLabel,
-    reportDraft,
-    updateReportDraft,
-    reportInstructorOptions,
-}: ReportTabProps) {
+type ReportTabProps = {
+    sessionId: string;
+    instructorNames: string[];
+    sessionContext: string;
+};
+
+function ReportTab({ sessionId, instructorNames, sessionContext }: ReportTabProps) {
+    const {
+        reports, activeReportId, onSelectReport, selectedReport, onCreateReport, onDeleteReport,
+        onExportReport, isExportingReport, reportStatus, reportTitle, onReportTitleChange,
+        reportDraft, updateReportDraft, reportInstructorOptions,
+    } = useGuestReports(sessionId, instructorNames, sessionContext);
+    const isSessionReady = !!sessionId;
+    const sectionProps = {
+        reportDraft,
+        updateReportDraft,
+        canEditSelectedReport: isSessionReady,
+        isReportInputDisabled: !isSessionReady,
+    };
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-3 rounded-2xl border border-secondary/20 bg-bg p-4">
@@ -46,19 +44,15 @@ function ReportTab({
                             </option>
                         ))}
                     </select>
-                    {canCreateReports
-                        ? (
-                            <button
-                                type="button"
-                                className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent max-lg:min-h-11 transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
-                                onClick={onCreateReport}
-                                disabled={!isSessionReady}
-                            >
-                                Create New Report
-                            </button>
-                        )
-                        : null}
-                    {selectedReport && canEditSelectedReport
+                    <button
+                        type="button"
+                        className="rounded-2xl bg-secondary px-4 py-2 text-sm font-semibold text-accent max-lg:min-h-11 transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                        onClick={onCreateReport}
+                        disabled={!isSessionReady}
+                    >
+                        Create New Report
+                    </button>
+                    {selectedReport
                         ? (
                             <button
                                 type="button"
@@ -103,7 +97,7 @@ function ReportTab({
                                     value={reportTitle}
                                     onChange={(event) =>
                                         onReportTitleChange(event.target.value)}
-                                    disabled={isReportInputDisabled}
+                                    disabled={!isSessionReady}
                                 />
                             </label>
                             <div className="grid gap-4 md:grid-cols-2">
@@ -136,7 +130,7 @@ function ReportTab({
                     )
                     : (
                         <p className="text-sm text-secondary/70">
-                            {listEmptyLabel}
+                            No reports yet.
                         </p>
                     )}
             </div>
@@ -144,46 +138,11 @@ function ReportTab({
             {selectedReport
                 ? (
                     <div className="flex flex-col gap-4">
-                        {!canEditSelectedReport
-                            ? (
-                                <p className="text-sm font-semibold text-secondary/70">
-                                    This report is read-only for your current
-                                    access level.
-                                </p>
-                            )
-                            : null}
-
-                        <StaffSection
-                            reportDraft={reportDraft}
-                            updateReportDraft={updateReportDraft}
-                            canEditSelectedReport={canEditSelectedReport}
-                            isReportInputDisabled={isReportInputDisabled}
-                            reportInstructorOptions={reportInstructorOptions}
-                        />
-                        <LessonStructureSection
-                            reportDraft={reportDraft}
-                            updateReportDraft={updateReportDraft}
-                            canEditSelectedReport={canEditSelectedReport}
-                            isReportInputDisabled={isReportInputDisabled}
-                        />
-                        <SafetyFacilitySection
-                            reportDraft={reportDraft}
-                            updateReportDraft={updateReportDraft}
-                            canEditSelectedReport={canEditSelectedReport}
-                            isReportInputDisabled={isReportInputDisabled}
-                        />
-                        <ParentFeedbackSection
-                            reportDraft={reportDraft}
-                            updateReportDraft={updateReportDraft}
-                            canEditSelectedReport={canEditSelectedReport}
-                            isReportInputDisabled={isReportInputDisabled}
-                        />
-                        <ProjectsSection
-                            reportDraft={reportDraft}
-                            updateReportDraft={updateReportDraft}
-                            canEditSelectedReport={canEditSelectedReport}
-                            isReportInputDisabled={isReportInputDisabled}
-                        />
+                        <StaffSection {...sectionProps} reportInstructorOptions={reportInstructorOptions} />
+                        <LessonStructureSection {...sectionProps} />
+                        <SafetyFacilitySection {...sectionProps} />
+                        <ParentFeedbackSection {...sectionProps} />
+                        <ProjectsSection {...sectionProps} />
                     </div>
                 )
                 : null}

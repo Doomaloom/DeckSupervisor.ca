@@ -26,8 +26,8 @@ export function TermReportCardTotals({ session, revision }: {
                 await Promise.resolve();
                 if (!active) return;
                 const query = new URLSearchParams({ programId: session.program_id, centreId: session.centre_id, season: session.season, year: String(session.year) });
-                const result = await resultRequest<{ totals: Total[] }>(`/api/report-cards/totals?${query}`);
-                if (active) setTotals(result.totals);
+                const result = await resultRequest<{ totals: Total[] | null }>(`/api/report-cards/totals?${query}`);
+                if (active) setTotals(result.totals ?? []);
             } catch {
                 if (active) setError('Could not load term report card totals.');
             }

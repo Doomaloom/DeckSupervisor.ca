@@ -1,20 +1,16 @@
-type NoteTabKey = "general" | "recognition" | "feedback" | "coaching";
+export type NoteTabKey = "general" | "recognition" | "feedback" | "coaching";
 type ReportTabKey = "report";
 export type TabKey = NoteTabKey | "todo" | ReportTabKey;
 
 export type NoteItem = {
     id: string;
-    createdBy?: string;
     createdAt: string;
     text: string;
     employeeName?: string;
-    authorName?: string;
-    sessionContext?: string;
 };
 
 export type TodoItem = {
     id: string;
-    createdBy?: string;
     createdAt: string;
     text: string;
     done: boolean;
@@ -110,7 +106,6 @@ export type ReportItem = {
     updatedAt: string;
     title: string;
     reportData: SessionReportData;
-    createdBy?: string;
     authorName?: string;
     sessionContext?: string;
 };
@@ -118,6 +113,5 @@ export type ReportItem = {
 export type TabConfig = {
     key: TabKey;
     label: string;
-    type: "note" | "todo" | "report";
     showEmployee?: boolean;
 };

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCurrentSession } from '../../../app/hooks/useCurrentSession';
 import { usePrivateWorkspace } from '../../../app/providers/PrivateWorkspaceContext';
-import { schematicsV2Api, type SchematicAssignmentV2, type ReportCardSnapshot as Snapshot } from '../../../lib/serverApi';
+import { schematicsApi, type SchematicAssignment, type ReportCardSnapshot as Snapshot } from '../../../lib/serverApi';
 import { resultRequest } from '../../../lib/api/results/results';
 import { loadRostersFromWorkspace } from '../../../shared/rosters/privateRoster';
 import { TermReportCardTotals } from './TermReportCardTotals';
@@ -9,7 +9,7 @@ import { TermReportCardTotals } from './TermReportCardTotals';
 type Count = Snapshot['counts'][number];
 
 /** Only booked students with an unambiguous saved assignment can contribute to a replacement. */
-export function deriveCounts(students: { class_id?: string; waitlist: boolean }[], assignments: SchematicAssignmentV2[]): Count[] {
+export function deriveCounts(students: { class_id?: string; waitlist: boolean }[], assignments: SchematicAssignment[]): Count[] {
     const byClass = new Map<string, string>();
     for (const assignment of assignments) {
         for (const id of assignment.classIds) {
@@ -62,7 +62,7 @@ export function SessionReportCardCounts() {
             try {
                 const [saved, schematic, roster] = await Promise.all([
                     opening ? opening.snapshot : resultRequest<Snapshot>(path),
-                    opening ? opening.record : schematicsV2Api.get(id),
+                    opening ? opening.record : schematicsApi.get(id),
                     loadRostersFromWorkspace({ sessionId: id, workspace, requireSessionRecord: true }),
                 ]);
                 if (current !== generation.current) return;
@@ -105,7 +105,7 @@ export function SessionReportCardCounts() {
         setError('');
         try {
             const [currentSchematic, currentRoster] = await Promise.all([
-                schematicsV2Api.get(id), loadRostersFromWorkspace({ sessionId: id, workspace, requireSessionRecord: true }),
+                schematicsApi.get(id), loadRostersFromWorkspace({ sessionId: id, workspace, requireSessionRecord: true }),
             ]);
             if (current !== generation.current) return;
             if (!currentRoster || currentSchematic.revision !== sourceRevision.schematic || currentRoster.updatedAt !== sourceRevision.roster) {

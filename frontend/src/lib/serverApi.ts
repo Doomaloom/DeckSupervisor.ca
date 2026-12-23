@@ -4,10 +4,12 @@ export * from "./api/staffing/coverage";
 export * from "./api/staffing/teams";
 export * from "./api/sessions/sessions";
 export * from "./api/rosters/csvAnalysis";
-export * from "./api/staffing/requestAssignments";
-export * from "./api/staffing/staffEntries";
+export {
+    requestAssignmentsApi,
+    type CreateRequestAssignment,
+    type RequestAssignmentRecord,
+} from "./api/staffing/requestAssignments";
 export * from "./api/planning/plannerShares";
-export * from "./api/results/reportCards";
 export * from "./api/planning/schematics";
 export * from "./api/rosters/rosterLevelEdits";
 export * from "./api/rosters/printUpdates";

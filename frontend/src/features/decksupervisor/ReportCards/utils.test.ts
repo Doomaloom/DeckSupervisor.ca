@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Student } from "../../../types/app";
-import { buildEmployeeReportCardSummaries, buildStudentReportCardSummary, normalizeInstructorName, normalizeLevel, } from "./utils";
+import { buildStudentReportCardSummary, normalizeInstructorName, normalizeLevel, } from "./utils";
 
 const students: Student[] = [
     {
@@ -133,32 +133,5 @@ describe("report card utils", () => {
         expect(summary.totalStudents).toBe(1);
         expect(summary.lessonBlockTotals).toEqual([{ level: "Splash 3", count: 1 }]);
         expect(summary.instructorSummaries.map((entry) => entry.name)).toEqual(["Coach Amy"]);
-    });
-
-    it("aggregates employee totals by instructor and level", () => {
-        expect(
-            buildEmployeeReportCardSummaries([
-                { instructor: "Coach Amy", number_of_report_cards: 2 },
-                { instructor: "Coach Amy", number_of_report_cards: 1 },
-                { instructor: "Coach Beth", number_of_report_cards: 4 },
-                { instructor: "", number_of_report_cards: 1 },
-            ]),
-        ).toEqual([
-            {
-                name: "Coach Beth",
-                total: 4,
-                levels: [],
-            },
-            {
-                name: "Coach Amy",
-                total: 3,
-                levels: [],
-            },
-            {
-                name: "Unassigned",
-                total: 1,
-                levels: [],
-            },
-        ]);
     });
 });

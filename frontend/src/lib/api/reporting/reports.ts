@@ -1,5 +1,4 @@
 import { request } from "../../http/request";
-import { notifyNotesDataWritten } from "../../notesDataEvents";
 import type {
     CreateReportSubmissionInput,
     CreateReportTemplateInput,
@@ -50,46 +49,28 @@ export type UpdateSessionNoteInput = {
     done?: boolean;
 };
 
-const notifyWrite = <T>(
-    channel: "notes" | "reports",
-    promise: Promise<T>,
-): Promise<T> =>
-    promise.then((response) => {
-        notifyNotesDataWritten(channel);
-        return response;
-    });
-
 export const notesApi = {
     list: (sessionId: string) =>
         request<{ notes: ScopedSessionNote[] }>(
             `/api/session-notes?${new URLSearchParams({ sessionId }).toString()}`,
         ),
     create: (body: CreateSessionNoteInput) =>
-        notifyWrite(
-            "notes",
-            request<{ note: ScopedSessionNote }>("/api/session-notes", {
-                method: "POST",
-                body,
-            }),
-        ),
+        request<{ note: ScopedSessionNote }>("/api/session-notes", {
+            method: "POST",
+            body,
+        }),
     update: (id: string, body: UpdateSessionNoteInput) =>
-        notifyWrite(
-            "notes",
-            request<{ note: ScopedSessionNote }>(
-                `/api/session-notes/${encodeURIComponent(id)}`,
-                {
-                    method: "PATCH",
-                    body,
-                },
-            ),
+        request<{ note: ScopedSessionNote }>(
+            `/api/session-notes/${encodeURIComponent(id)}`,
+            {
+                method: "PATCH",
+                body,
+            },
         ),
     remove: (id: string) =>
-        notifyWrite(
-            "notes",
-            request<void>(`/api/session-notes/${encodeURIComponent(id)}`, {
-                method: "DELETE",
-            }),
-        ),
+        request<void>(`/api/session-notes/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+        }),
 };
 
 export const reportsApi = {
@@ -110,13 +91,10 @@ export const reportsApi = {
         );
     },
     createTemplate: (body: CreateReportTemplateInput) =>
-        notifyWrite(
-            "reports",
-            request<{ template: ReportTemplate }>("/api/report-templates", {
-                method: "POST",
-                body,
-            }),
-        ),
+        request<{ template: ReportTemplate }>("/api/report-templates", {
+            method: "POST",
+            body,
+        }),
     getDraft: async (templateId: string): Promise<ReportTemplateDraft> => {
         const { templates } = await reportsApi.templates(undefined, { templateId });
         const draft = templates[0]?.draft;
@@ -128,26 +106,20 @@ export const reportsApi = {
         expectedRevision: number,
         fields: ReportField[],
     ) =>
-        notifyWrite(
-            "reports",
-            request<{ draft_revision: number }>(
-                `/api/report-templates/${encodeURIComponent(id)}/draft`,
-                {
-                    method: "PUT",
-                    body: { expected_revision: expectedRevision, fields },
-                },
-            ).then(({ draft_revision }) => ({ revision: draft_revision })),
-        ),
+        request<{ draft_revision: number }>(
+            `/api/report-templates/${encodeURIComponent(id)}/draft`,
+            {
+                method: "PUT",
+                body: { expected_revision: expectedRevision, fields },
+            },
+        ).then(({ draft_revision }) => ({ revision: draft_revision })),
     publish: (id: string, expectedRevision: number) =>
-        notifyWrite(
-            "reports",
-            request<{ version_no: number }>(
-                `/api/report-templates/${encodeURIComponent(id)}/publish`,
-                {
-                    method: "POST",
-                    body: { expected_revision: expectedRevision },
-                },
-            ),
+        request<{ version_no: number }>(
+            `/api/report-templates/${encodeURIComponent(id)}/publish`,
+            {
+                method: "POST",
+                body: { expected_revision: expectedRevision },
+            },
         ),
     getVersion: async (templateId: string, versionNo: number): Promise<ReportTemplateVersion> => {
         const { templates } = await reportsApi.templates(undefined, { templateId, versionNo });
@@ -163,37 +135,28 @@ export const reportsApi = {
         });
     },
     submit: (body: CreateReportSubmissionInput) =>
-        notifyWrite(
-            "reports",
-            request<{ submission: ReportSubmission }>("/api/report-submissions", {
-                method: "POST",
-                body,
-            }),
-        ),
+        request<{ submission: ReportSubmission }>("/api/report-submissions", {
+            method: "POST",
+            body,
+        }),
     updateSubmission: (id: string, body: UpdateReportSubmissionInput) =>
-        notifyWrite(
-            "reports",
-            request<{ submission: ReportSubmission }>(
-                `/api/report-submissions/${encodeURIComponent(id)}`,
-                {
-                    method: "PATCH",
-                    body,
-                },
-            ),
+        request<{ submission: ReportSubmission }>(
+            `/api/report-submissions/${encodeURIComponent(id)}`,
+            {
+                method: "PATCH",
+                body,
+            },
         ),
     removeSubmission: (id: string, revision?: number) => {
         const suffix =
             revision !== undefined
                 ? `?${new URLSearchParams({ revision: String(revision) }).toString()}`
                 : "";
-        return notifyWrite(
-            "reports",
-            request<void>(
-                `/api/report-submissions/${encodeURIComponent(id)}${suffix}`,
-                {
-                    method: "DELETE",
-                },
-            ),
+        return request<void>(
+            `/api/report-submissions/${encodeURIComponent(id)}${suffix}`,
+            {
+                method: "DELETE",
+            },
         );
     },
 };

@@ -61,15 +61,7 @@ function formatSessionOptionLabel(
     return `${base}${access}${archived}`;
 }
 
-/**
- * Capability-driven Swimming Staff Notes & Reports page (Modules 13, 14).
- * Keeps session drafts and report selections local to the active account and session.
- */
-export default function SwimmingStaffNotes(props: Props) {
-    return <SwimmingStaffNotesPage key={props.userId} {...props} />;
-}
-
-function SwimmingStaffNotesPage({
+export default function SwimmingStaffNotes({
     userId,
     capabilities,
     workflowCapabilities,

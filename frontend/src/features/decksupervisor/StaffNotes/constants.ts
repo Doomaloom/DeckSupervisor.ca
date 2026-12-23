@@ -1,27 +1,24 @@
 import type { ParentFeedbackType, SafetyConcernType, TabConfig } from "./types";
 
 export const tabs: TabConfig[] = [
-    { key: "general", label: "General Session Notes", type: "note" },
+    { key: "general", label: "General Session Notes" },
     {
         key: "recognition",
         label: "Employee Recognition",
-        type: "note",
         showEmployee: true,
     },
     {
         key: "feedback",
         label: "Employee Feedback",
-        type: "note",
         showEmployee: true,
     },
     {
         key: "coaching",
         label: "Employee Coaching",
-        type: "note",
         showEmployee: true,
     },
-    { key: "todo", label: "Todo", type: "todo" },
-    { key: "report", label: "Report", type: "report" },
+    { key: "todo", label: "Todo" },
+    { key: "report", label: "Report" },
 ];
 
 export const SAFETY_CONCERN_TYPES: SafetyConcernType[] = [

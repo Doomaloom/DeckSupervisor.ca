@@ -4,7 +4,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setCurrentSessionId } from '../../../lib/storage/sessionStorage';
 import { gate, installFakeBackend, jsonResponse, textResponse } from '../../../test/fakeBackend';
-import { SessionReportCardCounts } from './SessionReportCardCounts';
+import ReportCardsPage from './ReportCards.component';
 
 const mocks = vi.hoisted(() => ({
     auth: {
@@ -38,12 +38,13 @@ const page = { ...detail, report_cards: { snapshot: saved, record } };
 const roster = { sessionId: 's', updatedAt: 8, students: [{ class_id: 'a', waitlist: false }] };
 let backend: ReturnType<typeof installFakeBackend>;
 const requests = () => backend.calls.map(c => c.method + ' ' + c.path);
-const show = () => render(<SessionReportCardCounts />, { wrapper: StrictMode });
+const show = () => render(<ReportCardsPage />, { wrapper: StrictMode });
 
 beforeEach(() => {
     window.sessionStorage.clear();
     setCurrentSessionId('s');
-    mocks.auth.capabilities.roles = [];
+    mocks.auth.user.id = 'a';
+    mocks.auth.capabilities = { accountId: 'a', roles: [] };
     mocks.workspace.isLocked = false;
     mocks.workspace.loadRoster.mockReset().mockResolvedValue(roster);
     backend = installFakeBackend();
@@ -58,7 +59,7 @@ it('opens in one request and checks both sources before a single revisioned save
     const view = show();
     expect(await screen.findByText('Proposed total: 1')).toBeVisible();
     expect(screen.getByText('Session total: 2')).toBeVisible();
-    view.rerender(<SessionReportCardCounts />);
+    view.rerender(<ReportCardsPage />);
     expect(requests()).toEqual([opening]);
     await user.click(screen.getByText('Save calculated counts'));
     expect(await screen.findByText('Session total: 1')).toBeVisible();
@@ -108,10 +109,10 @@ it('does not replay the opening counts when the workspace unlocks after a save',
     expect(await screen.findByText('Session total: 1')).toBeVisible();
     backend.route(counts, () => jsonResponse({ revision: 9, counts: [{ sessionInstructorId: 'i', count: 4 }] }));
     mocks.workspace.isLocked = true;
-    view.rerender(<SessionReportCardCounts />);
+    view.rerender(<ReportCardsPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('until the roster is ready');
     mocks.workspace.isLocked = false;
-    view.rerender(<SessionReportCardCounts />);
+    view.rerender(<ReportCardsPage />);
     expect(await screen.findByText('Proposed total: 1')).toBeVisible();
     expect(screen.getByText('Session total: 4')).toBeVisible();
     expect(backend.callsTo(write)).toHaveLength(1);
@@ -158,4 +159,75 @@ it('discards a pending save check when the session changes', async () => {
     await act(async () => pending.release(jsonResponse(record)));
     expect(screen.queryByText('Session total: 2')).toBeNull();
     expect(requests()).toEqual([opening, schematic]);
+});
+
+it('uses the saved layout and sends only instructor IDs and counts after review', async () => {
+    const user = userEvent.setup();
+    mocks.workspace.loadRoster.mockResolvedValue({
+        ...roster,
+        students: [
+            { class_id: 'a', name: 'First name', waitlist: false },
+            { class_id: 'a', name: 'Second name', waitlist: false },
+            { class_id: 'b', name: 'Third name', waitlist: false },
+            { class_id: 'b', name: 'Waitlisted', waitlist: true },
+        ],
+    });
+    const layout = { ...record, data: { ...record.data, assignments: [
+        ...record.data.assignments, { instructorId: 'j', classIds: ['b'], lane: 2, order: 2 },
+    ] } };
+    backend.route(opening, () => jsonResponse({
+        ...detail,
+        instructors: [...detail.instructors, { id: 'j', display_name: 'Chris', active: true }],
+        classes: [...detail.classes, { id: 'b', active: true }],
+        report_cards: { snapshot: { revision: 0, counts: [] }, record: layout },
+    }));
+    backend.route(schematic, () => jsonResponse(layout));
+    show();
+    expect(await screen.findByText('Proposed total: 3')).toBeVisible();
+    expect(screen.getByText('Jo: 2')).toBeVisible();
+    expect(screen.getByText('Chris: 1')).toBeVisible();
+    expect(requests()).toEqual([opening]);
+    await user.click(screen.getByText('Save calculated counts'));
+    expect(await screen.findByText('Session total: 3')).toBeVisible();
+    expect(requests()).toEqual([opening, schematic, write]);
+    expect(backend.callsTo(write)[0].body).toEqual({
+        expectedRevision: 0, counts: [{ sessionInstructorId: 'i', count: 2 }, { sessionInstructorId: 'j', count: 1 }],
+    });
+});
+
+it('blocks unassigned bookings without sending a write', async () => {
+    mocks.workspace.loadRoster.mockResolvedValue({ ...roster, students: [{ class_id: 'unassigned', waitlist: false }] });
+    show();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Assign each booked class');
+    expect(screen.queryByText('Save calculated counts')).toBeNull();
+    expect(requests()).toEqual([opening]);
+});
+
+it('keeps previously requested term totals out of another account', async () => {
+    const pending = gate<Response>();
+    mocks.auth.capabilities.roles = [{ role: 'programmer' }];
+    backend.route(totals, () => pending.promise);
+    backend.route(opening, () => jsonResponse(page), () => jsonResponse({
+        ...page, instructors: [{ id: 'i', display_name: 'New coach', active: true }],
+    }));
+    const view = show();
+    await waitFor(() => expect(requests()).toEqual([opening, totals]));
+    mocks.auth.user.id = 'b';
+    mocks.auth.capabilities = { accountId: 'b', roles: [] };
+    view.rerender(<ReportCardsPage />);
+    expect(await screen.findByText('New coach: 1')).toBeVisible();
+    await act(async () => pending.release(jsonResponse({ totals: [
+        { sessionId: 's', sessionInstructorId: 'i', instructor: 'Earlier coach', number_of_report_cards: 4 },
+    ] })));
+    expect(screen.queryByText(/Earlier coach|Jo:|Term total/)).toBeNull();
+    expect(requests()).toEqual([opening, totals, opening]);
+});
+
+it.each(['empty', 'unavailable'])('handles %s term totals separately from the preview', async state => {
+    mocks.auth.capabilities.roles = [{ role: 'programmer' }];
+    backend.route(totals, () => state === 'empty' ? jsonResponse({ totals: null }) : textResponse('Offline', 503));
+    show();
+    expect(await screen.findByText(state === 'empty' ? 'No saved counts in this term.' : 'Could not load term report card totals.')).toBeVisible();
+    expect(screen.getByText('Proposed total: 1')).toBeVisible();
+    expect(requests()).toEqual([opening, totals]);
 });

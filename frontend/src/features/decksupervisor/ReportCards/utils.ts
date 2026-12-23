@@ -12,11 +12,6 @@ type InstructorSummary = {
     levels: LevelCount[];
 };
 
-type EmployeeReportCardRow = {
-    instructor?: string | null;
-    number_of_report_cards?: number | null;
-};
-
 type ReportCardSummary = {
     instructorSummaries: InstructorSummary[];
     lessonBlockTotals: LevelCount[];
@@ -114,26 +109,4 @@ export function buildStudentReportCardSummary(
         lessonBlockTotals,
         totalStudents,
     };
-}
-
-export function buildEmployeeReportCardSummaries(
-    rows: EmployeeReportCardRow[],
-) {
-    const collator = new Intl.Collator("en", { sensitivity: "base" });
-    const totalsByEmployee = new Map<string, number>();
-
-    rows.forEach((row) => {
-        const name = normalizeInstructorName(row.instructor);
-        const count = Math.max(0, row.number_of_report_cards ?? 0);
-        totalsByEmployee.set(name, (totalsByEmployee.get(name) ?? 0) + count);
-    });
-
-    return Array.from(totalsByEmployee.entries())
-        .map(([name, total]) => ({ name, total, levels: [] as LevelCount[] }))
-        .sort((a, b) => {
-            if (a.total !== b.total) {
-                return b.total - a.total;
-            }
-            return collator.compare(a.name, b.name);
-        });
 }
