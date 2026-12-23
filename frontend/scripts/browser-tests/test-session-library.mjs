@@ -379,8 +379,13 @@ try {
       return document.documentElement.outerHTML;
     });
     const capture = await ctx.newPage();
+    // Serve the print snapshot at the same origin so fonts and images resolve.
+    // Opening Home here would unlock the account again for each PDF capture.
+    await capture.route(base, route => route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html>" + markup,
+    }));
     await capture.goto(base);
-    await capture.setContent("<!doctype html>" + markup, { waitUntil: "load" });
     await capture.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all([...document.querySelectorAll(".pack-pdf")].map((image) => image.decode()));
