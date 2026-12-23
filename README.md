@@ -14,6 +14,21 @@ the repository root. Open the URL it prints. The launcher creates a disposable
 database, local providers and temporary account settings. Press Enter in the
 terminal to stop it and remove its test data.
 
+### Use Safari with Rex closed
+
+The [private preview adapter](scripts/private-preview.mjs) supports a
+dedicated Tailscale node with HTTPS enabled. The phone needs an active
+Tailscale connection under the same account as that node. It can use Safari
+directly while Rex is closed. The app and documentation must be running on
+their usual local ports.
+
+Start the adapter with `node scripts/private-preview.mjs /path/to/tailscale /path/to/tailscaled.sock`.
+On that same node, use Tailscale Serve to route HTTPS port 443 to
+`http://127.0.0.1:18950` and HTTPS port 8443 to `http://127.0.0.1:18951`.
+The adapter checks the account provided by Serve and accepts the node's exact
+HTTPS hostname. Open the node's full HTTPS address for the app and append
+`:8443/` for the docs. Keep these previews private and use only test data.
+
 ### Test on an iPhone with Rex
 
 For a fresh phone session, run `bash scripts/phone-qa.sh` instead of the
