@@ -362,7 +362,15 @@ try {
             () => page.getByRole("button", { name: "Archive session", exact: true }).click(), 204);
         await page.getByRole("heading", { name: "Edit Session Details", exact: true }).waitFor({ state: "hidden" });
         assert.equal(await page.getByLabel("Selected session").count(), 0);
-        await page.goto(`${VITE_URL}/`);
+        // Home can finish loading before the archived roster is checked.
+        const [denied] = await Promise.all([
+            page.waitForResponse(res => res.url() === `${VITE_URL}/api/workspace-keys/rosters` && res.request().method() === "POST"),
+            page.goto(`${VITE_URL}/`),
+        ]);
+        assert.deepEqual(denied.request().postDataJSON(), { account_id: supervisor.id, work_ids: [sessionId] });
+        assert.equal(denied.status(), 200);
+        const { keys } = await denied.json();
+        assert.deepEqual(keys.map(row => [row.work_id, row.key === null]), [[sessionId, true]]);
         await page.getByText(/No active sessions yet\./).waitFor();
         await page.getByRole("link", { name: "View past sessions" }).click();
         await page.getByRole("button", { name: /Summer 2040.*Supervisor.*Cedar Pool.*Archived/ }).waitFor();

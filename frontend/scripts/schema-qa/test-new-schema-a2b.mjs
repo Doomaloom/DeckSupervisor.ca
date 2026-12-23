@@ -171,23 +171,15 @@ try {
     // The stored class roster forces a key check on reload. Only its precise
     // denial is expected once the substitute has been replaced.
     substituteUi.assertClean();
-    const release = `${VITE_URL}/api/workspace-keys/${covered.id}/release`;
-    const afterReplacementErrors = [];
-    substitutePage.on("pageerror", () => afterReplacementErrors.push("page error"));
-    substitutePage.on("response", res => {
-        if (res.status() >= 400) afterReplacementErrors.push([res.status(), res.request().method(), res.url()]);
-    });
-    substitutePage.on("console", message => {
-        if (message.type() === "error" && !(message.location().url === release && message.text().includes("status of 403"))) {
-            afterReplacementErrors.push("console error");
-        }
-    });
+    const release = `${VITE_URL}/api/workspace-keys/rosters`;
     const [denied] = await Promise.all([
         substitutePage.waitForResponse(res => res.url() === release && res.request().method() === "POST"),
         substitutePage.reload(),
     ]);
-    assert.deepEqual(denied.request().postDataJSON(), { kind: "roster" });
-    assert.equal(denied.status(), 403);
+    assert.deepEqual(denied.request().postDataJSON(), { account_id: substitute.id, work_ids: [covered.id] });
+    assert.equal(denied.status(), 200);
+    const { keys } = await denied.json();
+    assert.deepEqual(keys.map(row => [row.work_id, row.key === null]), [[covered.id, true]]);
     await substitutePage.getByRole("link", { name: "Choose a session", exact: true }).waitFor();
     assert.equal(await substitutePage.getByText("COV101", { exact: true }).count(), 0);
     assert.equal(await substitutePage.getByText("Synthetic A2B Swimmer", { exact: true }).count(), 0);
@@ -213,7 +205,7 @@ try {
     assert.equal(await replacementUi.page.getByRole("link", { name: "Open covered instructor work" }).count(), 0);
 
     managerUi.assertClean();
-    assert.deepEqual(afterReplacementErrors, [[403, "POST", release]]);
+    substituteUi.assertClean();
     replacementUi.assertClean();
     console.log(JSON.stringify({
         shiftMaterialisation: `Browser created two ${timeZone} shifts and four meetings`,

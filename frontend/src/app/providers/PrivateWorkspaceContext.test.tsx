@@ -175,7 +175,8 @@ describe("PrivateWorkspaceContext", () => {
         vi.mocked(fetchAccountData).mockResolvedValue(account);
         const key = { key_ref: "test-key", key: toBase64(makeRandomBytes()), expires_at: new Date(clock.wall + 3_600_000).toISOString() };
         vi.mocked(workspaceKeysApi.issue).mockResolvedValue(key);
-        vi.mocked(workspaceKeysApi.release).mockResolvedValue(key);
+        const restore = vi.mocked(workspaceKeysApi.rosters);
+        restore.mockResolvedValue({ keys: [{ work_id: WORK_SESSION, key }] });
         const mount = () => renderHook(() => usePrivateWorkspace(), {
             wrapper: ({ children }: { children: React.ReactNode }) => (
                 <PrivateWorkspaceProvider accountId={ACCOUNT_A} isGuest={false}
@@ -197,19 +198,20 @@ describe("PrivateWorkspaceContext", () => {
         expect(fetchAccountData).toHaveBeenCalledTimes(1);
         vi.mocked(fetchAccountData).mockResolvedValueOnce({ profile: { ...account.profile, id: ACCOUNT_B } });
         await act(async () => { await expect(first.result.current.unlock()).rejects.toMatchObject({ code: "key-denied" }); });
+        expect(restore).not.toHaveBeenCalled();
         expect(workspaceKeysApi.release).not.toHaveBeenCalled();
         expect(first.result.current.isLocked).toBe(true);
         await act(async () => { await first.result.current.unlock(); });
-        expect(workspaceKeysApi.release).toHaveBeenCalledTimes(1);
+        expect(restore).toHaveBeenCalledExactlyOnceWith({ account_id: ACCOUNT_A, work_ids: [WORK_SESSION] });
         page.goOffline();
         await act(async () => { await clock.advance(20 * 60_000); });
         expect(first.result.current.isLocked).toBe(false);
-        expect(workspaceKeysApi.release).toHaveBeenCalledTimes(1);
+        expect(restore).toHaveBeenCalledTimes(1);
         page.goOnline();
         first.unmount();
         await bootstrapAuthSession();
-        vi.mocked(workspaceKeysApi.release).mockResolvedValueOnce({
-            ...key, expires_at: new Date(clock.wall + 4 * 60_000).toISOString(),
+        restore.mockResolvedValueOnce({
+            keys: [{ work_id: WORK_SESSION, key: { ...key, expires_at: new Date(clock.wall + 4 * 60_000).toISOString() } }],
         });
         const reload = mount();
         await waitFor(() => expect(reload.result.current.state).toBe("unlocked"));
@@ -217,6 +219,8 @@ describe("PrivateWorkspaceContext", () => {
         expect(auth).toHaveBeenCalledTimes(2);
         expect(fetchAccountData).toHaveBeenCalledTimes(4);
         const [handle] = await reload.result.current.listRosterHandles();
+        expect(restore).toHaveBeenCalledTimes(2);
+        expect(workspaceKeysApi.release).not.toHaveBeenCalled();
         expect(reload.result.current.peekRoster(handle)).toBe(SECRET_NAME);
         act(() => reload.result.current.setLocalTeamRoster({ teamId: "team", sessionId: WORK_SESSION, classes: [] }));
         page.goOffline();
@@ -312,6 +316,13 @@ describe("PrivateWorkspaceContext", () => {
 
     it("encrypts account rosters in IndexedDB, drops plaintext on lock, and retains <=24h pending edits across sign-out", async () => {
         const keyBytes = new Map<string, { ref: string; b64: string; expiresAt: string }>();
+        vi.mocked(workspaceKeysApi.rosters).mockImplementation(async ({ work_ids }) => ({
+            keys: work_ids.map(work_id => {
+                const entry = keyBytes.get(`roster:${work_id}`);
+                const key = entry ? { key_ref: entry.ref, key: entry.b64, expires_at: entry.expiresAt } : null;
+                return { work_id, key };
+            }),
+        }));
         vi.mocked(workspaceKeysApi.release).mockImplementation(async (workId, kind) => {
             const existing = keyBytes.get(`${kind}:${workId}`);
             if (!existing) {

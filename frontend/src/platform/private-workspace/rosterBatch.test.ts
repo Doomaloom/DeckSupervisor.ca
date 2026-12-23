@@ -104,14 +104,32 @@ it.each([1, 2, 20, 80])("sends the session ID for %i assigned class keys and reu
     workspace.lock();
     const restored = await workspace.unlock();
     expect(restored).toHaveLength(count);
-    // Single-record unlocks still use individual release, without a session.
-    expect(batch).toHaveBeenCalledTimes(count === 1 ? 1 : 2);
-    if (count > 1) {
-        expect(batch.mock.calls[1][0].sessionId).toBeUndefined();
-        expect(batch.mock.calls[1][0].workIds.sort()).toEqual(ids);
-    }
+    expect(workspace.peek(restored[0])).toEqual({ sessionId: session });
+    expect(batch).toHaveBeenCalledTimes(2);
+    expect(batch.mock.calls[1][0].sessionId).toBeUndefined();
+    expect(batch.mock.calls[1][0].workIds.slice().sort()).toEqual(ids);
     expect(browser.provider.calls.release).toBe(count);
     expect(keys.every(k => k.material.every(byte => byte === 0))).toBe(true);
+});
+
+it("keeps a lone roster on failed verification and retires it only on explicit denial", async () => {
+    const { browser, batch } = fixture();
+    const { workspace } = await browser.openUnlocked();
+    await workspace.putRoster(WORK_1, sampleRoster());
+    workspace.lock();
+    const removed = browser.idb.deletes;
+    batch.mockRejectedValueOnce(new WorkspaceError("key-denied")).mockResolvedValueOnce([null]);
+    await expect(workspace.unlock()).rejects.toMatchObject({ code: "key-denied" });
+    expect(browser.idb.deletes).toBe(removed);
+
+    expect(await workspace.unlock()).toEqual([]);
+    expect(browser.idb.deletes).toBe(removed + 1);
+    expect(browser.idb.rows()).toHaveLength(0);
+    expect(reachableMarkers(workspace)).toEqual([]);
+    workspace.lock();
+    expect(await workspace.unlock()).toEqual([]);
+    expect(batch).toHaveBeenCalledTimes(2);
+    expect(browser.provider.calls.release).toBe(0);
 });
 
 it.each(["restore", "damaged record", "lock", "account change"])(

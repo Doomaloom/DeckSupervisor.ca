@@ -518,17 +518,11 @@ try {
     let pageErrors = 0;
     let unexpectedConsoleErrors = 0;
     const unexpectedErrorResponses = [];
-    let revokedReleaseURL;
-    let deniedReleases = 0;
     let strictErrorsArmed = false;
 
     page.on("pageerror", () => { pageErrors++; });
     page.on("response", (res) => {
         if (!strictErrorsArmed) return;
-        if (res.status() === 403 && res.request().method() === "POST" && res.url() === revokedReleaseURL) {
-            deniedReleases++;
-            return;
-        }
         const urlPath = new URL(res.url()).pathname;
         if (res.status() >= 400) {
             unexpectedErrorResponses.push(`${res.status()} ${urlPath}`);
@@ -536,7 +530,6 @@ try {
     });
     page.on("console", (msg) => {
         if (!strictErrorsArmed || msg.type() !== "error") return;
-        if (revokedReleaseURL && msg.location().url === revokedReleaseURL && msg.text().includes("status of 403")) return;
         unexpectedConsoleErrors++;
     });
 
@@ -599,21 +592,26 @@ try {
     assert.equal(visibleCodes(), "");
     assert.deepEqual(await readClasses(instructorClient), []);
     // Restoring the local roster must now fail for precisely this class.
-    revokedReleaseURL = `${VITE_URL}/api/workspace-keys/${classId}/release`;
+    const restoreURL = `${VITE_URL}/api/workspace-keys/rosters`;
+    let restoreAttempts = 0;
+    page.on("request", req => {
+        if (req.url() === restoreURL && req.method() === "POST") restoreAttempts++;
+    });
     const [afterUnlink, denied] = await Promise.all([
         page.waitForResponse(r => new URL(r.url()).pathname === "/api/instructor/sessions" && r.request().method() === "GET"),
-        page.waitForResponse(r => r.url() === revokedReleaseURL && r.request().method() === "POST"),
+        page.waitForResponse(r => r.url() === restoreURL && r.request().method() === "POST"),
         page.reload(),
     ]);
-    assert.deepEqual(denied.request().postDataJSON(), { kind: "roster" });
-    assert.equal(denied.status(), 403);
+    assert.deepEqual(denied.request().postDataJSON(), { account_id: instructorId, work_ids: [classId] });
+    assert.equal(denied.status(), 200);
+    const { keys } = await denied.json();
+    assert.deepEqual(keys.map(row => [row.work_id, row.key === null]), [[classId, true]]);
     assert.equal(afterUnlink.status(), 200);
     assert.deepEqual((await afterUnlink.json()).sessions, []);
     const chooseSession = page.getByRole("link", { name: "Choose a session", exact: true });
     await chooseSession.waitFor();
     assert.equal(await chooseSession.getAttribute("href"), "/");
     assert.equal(await page.getByText("QA101", { exact: true }).count(), 0);
-    revokedReleaseURL = undefined;
 
     await page.goto(`${VITE_URL}/account`);
     await page.getByRole("heading", { name: "Account", exact: true, level: 2 }).waitFor();
@@ -647,7 +645,7 @@ try {
     );
 
     assert.equal(privateDataSent, false, "private roster details sent in plaintext");
-    assert.equal(deniedReleases, 1);
+    assert.equal(restoreAttempts, 1, "a denied roster should be removed before the next reload");
     assert.deepEqual(rosterRequests, [matchPath], "instructor imports must only match existing registrations");
     assert.equal(pageErrors, 0, "unexpected page errors");
     assert.deepEqual(

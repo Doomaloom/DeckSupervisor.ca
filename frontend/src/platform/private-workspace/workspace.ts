@@ -975,7 +975,9 @@ export class PrivateWorkspace {
     private async prepareRosterBatch(workIds: string[], generation: number, sessionId?: string): Promise<Set<string>> {
         const denied = new Set<string>();
         const provider = this.provider;
-        if (this.scope?.kind !== "account" || !provider?.rosterKeys || (!sessionId && workIds.length < 2)) return denied;
+        if (this.scope?.kind !== "account" || !provider?.rosterKeys) return denied;
+        // Even a single roster needs a per-record decision. An account-wide
+        // refusal must leave the encrypted record available for a later retry.
         const accountId = this.requireAccount();
         const keyring = this.keyring!;
         const pending = [...new Set(workIds)].filter(id => !keyring.get("roster", id));
