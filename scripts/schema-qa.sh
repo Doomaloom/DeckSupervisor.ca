@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
-# Disposable new-schema local QA stack; never consumes hosted Supabase credentials.
+# Disposable local QA for the guarded API. All provider settings are synthetic.
 # PG uses a private socket. SCHEMA_QA_PORT_BASE chooses four adjacent
-# loopback ports (gateway, candidate, Vite and fake-auth, default 18083–18086).
+# loopback ports (gateway, API, Vite and fake-auth, default 18083–18086).
 set -euo pipefail
 unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGTARGETSESSIONATTRS PGLOADBALANCEHOSTS
 unset CANDIDATE_LEGACY
+# QA_STACK names the dispatcher only. Each serves the same session guard,
+# route inventory and freshly built database.
+export QA_STACK=${QA_STACK:-candidate}
+case "$QA_STACK" in
+  candidate) qa_command=candidate ;;
+  legacy) qa_command=server ;;
+  *) printf 'QA_STACK must be candidate or legacy (Gorilla mux)\n' >&2; exit 2 ;;
+esac
 export NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
 
 qa_repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -40,7 +48,7 @@ cleanup() {
   fi
   pg_ctl -D "$qa_root/data" -m fast -w stop >/dev/null 2>&1 || true
   rm -rf -- "$qa_root"
-  printf 'Disposable new-schema QA database, accounts, and processes removed.\n'
+  printf 'Disposable QA database, accounts, and processes removed.\n'
   exit "$rc"
 }
 trap cleanup EXIT
@@ -78,12 +86,14 @@ control_token=$(python3 -c "import secrets; print(secrets.token_hex(24))")
 session_envelope_key=$(python3 -c "import secrets, base64; print(base64.b64encode(secrets.token_bytes(32)).decode())")
 
 wait_for_qa() {
-  python3 - "$1" "$2" <<'PY'
+  python3 - "$1" "$2" "${3:-}" <<'PY'
 import sys, time, urllib.request
 for _ in range(int(sys.argv[2])):
     try:
         with urllib.request.urlopen(sys.argv[1], timeout=1) as resp:
             if resp.status == 200:
+                if sys.argv[3] and resp.headers.get("X-Data-Version") != sys.argv[3]:
+                    raise SystemExit("QA API did not advertise the current data contract")
                 break
     except OSError:
         pass
@@ -120,19 +130,23 @@ qa_children+=("$!")
 
 wait_for_qa "$QA_GATEWAY_URL/auth/v1/health" 100
 
-# The production entry point listens on every interface. Bind this build to loopback only.
-python3 - "$qa_repo/backend/cmd/candidate/main.go" "$qa_root" <<'PYTHON'
+# Both entry points normally listen on every interface. Keep this build
+# loopback-only and refuse to run if the selected listen expression changes.
+python3 - "$qa_repo/backend/cmd/$qa_command/main.go" "$qa_root" <<'PYTHON'
 import json, pathlib, sys
 source, root = map(pathlib.Path, sys.argv[1:])
 code = source.read_text()
-address = 'addr := ":" + cfg.Load().Port'
+address = {
+    "candidate": 'addr := ":" + cfg.Load().Port',
+    "server": 'http.ListenAndServe(":"+port, server.Handler())',
+}[source.parent.name]
 if code.count(address) != 1:
-    raise SystemExit("schema-qa: review candidate listen address before running")
-local = root / "candidate.go"
-local.write_text(code.replace(address, 'addr := "127.0.0.1:" + cfg.Load().Port'))
+    raise SystemExit("schema-qa: review API listen address before running")
+local = root / "main.go"
+local.write_text(code.replace(address, address.replace('":"', '"127.0.0.1:"')))
 (root / "overlay.json").write_text(json.dumps({"Replace": {str(source): str(local)}}))
 PYTHON
-(cd "$qa_repo/backend" && go build -overlay "$qa_root/overlay.json" -o "$qa_root/candidate" ./cmd/candidate) >"$qa_root/build.log" 2>&1
+(cd "$qa_repo/backend" && go build -overlay "$qa_root/overlay.json" -o "$qa_root/api" "./cmd/$qa_command") >"$qa_root/build.log" 2>&1
 
 PORT="$api_port" \
 DATA_VERSION=2 \
@@ -141,10 +155,11 @@ SESSION_ENVELOPE_KEY="$session_envelope_key" \
 SUPABASE_URL="$QA_GATEWAY_URL" \
 SUPABASE_ANON_KEY="$anon_key" \
 SUPABASE_SERVICE_ROLE_KEY="$service_key" \
-  "$qa_root/candidate" >"$qa_root/candidate.log" 2>&1 &
+  "$qa_root/api" >"$qa_root/api.log" 2>&1 &
 qa_children+=("$!")
 
-wait_for_qa "$QA_API_URL/api/health" 150
+wait_for_qa "$QA_API_URL/api/health?include=data-version" 150 2
+printf 'QA_STACK=%s serving the guarded API from cmd/%s\n' "$QA_STACK" "$qa_command"
 
 if [[ ! -e "$qa_repo/frontend/node_modules" ]]; then
   common_git_dir=$(git -C "$qa_repo" rev-parse --git-common-dir 2>/dev/null || true)
@@ -207,7 +222,7 @@ qa_children+=("$!")
 
 wait_for_qa "$QA_VITE_URL/sign-in" 300
 
-printf 'New-schema QA URL %s (API %s, gateway %s, fake-auth %s, PG 55444)\n' "$QA_VITE_URL" "$api_port" "$gateway_port" "$auth_port"
+printf 'QA URL %s (API %s, gateway %s, fake-auth %s, PG 55444)\n' "$QA_VITE_URL" "$api_port" "$gateway_port" "$auth_port"
 
 export QA_ROOT="$qa_root"
 export QA_PG_HOST="$sock"
