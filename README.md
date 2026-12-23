@@ -14,6 +14,21 @@ the repository root. Open the URL it prints. The launcher creates a disposable
 database, local providers and temporary account settings. Press Enter in the
 terminal to stop it and remove its test data.
 
+### Test on an iPhone with Rex
+
+For a fresh phone session, run `bash scripts/phone-qa.sh` instead of the
+standard local launcher. It uses the same local ports. Once the phone preview
+is ready, bring Rex to the foreground and run this in another terminal.
+
+```sh
+rex -C iPhone open http://127.0.0.1:18089/sign-in
+```
+
+Choose **Fill supervisor account**, then **Sign in**. The preview uses
+temporary test accounts. Use synthetic data only. Reopen the link through
+Rex if the connection drops. Press Ctrl+C in the launcher to stop and remove
+the disposable database. The [docs site](docs/README.md) runs separately.
+
 ## Configure the API
 
 The server uses the [current migrations](backend/migrations/README.md). Start

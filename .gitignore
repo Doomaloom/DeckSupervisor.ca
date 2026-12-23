@@ -52,3 +52,6 @@ archive/old_app/.cache/
 /Pasted image.png
 /Activity library.pdf
 /Paul Palleschi Full Pool - Paul Palleschi Recreation Centre _Loafer_s Lake_.xlsx
+
+# Disposable QA phone build
+frontend/dist-phone/

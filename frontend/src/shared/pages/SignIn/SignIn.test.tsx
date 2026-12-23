@@ -13,6 +13,7 @@ function setup() { render(<MemoryRouter initialEntries={["/sign-in"]}><Routes><R
 it("submits credentials and navigates to the dashboard", async () => {
     const user = userEvent.setup();
     setup();
+    expect(screen.queryByText("Fill supervisor account")).toBeNull();
     await user.type(screen.getByPlaceholderText("Email"), "staff@example.invalid");
     await user.type(screen.getByPlaceholderText("Password"), "password123");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -98,4 +99,17 @@ it.each([
     await user.click(screen.getByRole("button", { name: status === 400 ? "Create account" : "Sign in" }));
     expect(await screen.findByText(message)).toBeVisible();
     expect(screen.queryByText(/secret|invalid_credentials|sign_up_rejected/)).toBeNull();
+});
+
+it("fills the local supervisor fixture only on explicit request and leaves sign-in to the user", async () => {
+    vi.stubEnv("VITE_SYNTHETIC_AUTH", "true");
+    vi.stubEnv("VITE_PHONE_FIXTURE", "demo-only");
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByRole("button", { name: "Fill supervisor account" }));
+    expect(auth.signIn).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText("Email")).toHaveValue("pool-supervisor@example.test");
+    expect(screen.getByPlaceholderText("Password")).toHaveValue("demo-only");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(auth.signIn).toHaveBeenCalledWith("pool-supervisor@example.test", "demo-only");
 });

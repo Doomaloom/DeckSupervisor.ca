@@ -28,6 +28,7 @@ function SignInPage() {
     const {
         params,
         handleSubmit,
+        fillSupervisor,
         email,
         setEmail,
         password,
@@ -57,13 +58,25 @@ function SignInPage() {
                 <p className="mt-2 text-sm text-secondary/70" id="auth-hint">
                     {isTestSignup
                         ? "For local testing, use a unique address like alex@example.test and a throwaway password of at least 6 characters."
-                        : "Use email + password to access your account."}
+                        : fillSupervisor
+                          ? "Local preview. Use a test account here."
+                          : "Use email + password to access your account."}
                 </p>
                 <div className="mt-6 pt-2">
                     <form
                         className="flex flex-col gap-4"
                         onSubmit={handleSubmit}
                     >
+                        {fillSupervisor && (
+                            <button
+                                type="button"
+                                className="rounded-2xl border border-primary px-3 py-3 font-semibold text-primary"
+                                disabled={isSubmitting}
+                                onClick={fillSupervisor}
+                            >
+                                Fill supervisor account
+                            </button>
+                        )}
                         <input
                             className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:text-base"
                             type="email"

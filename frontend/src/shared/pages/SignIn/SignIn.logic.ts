@@ -15,6 +15,16 @@ export function useSignInLogic() {
     const [errorMessage, setErrorMessage] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
+    // Only the local phone build supplies a disposable supervisor fixture.
+    const demoPassword = import.meta.env.VITE_SYNTHETIC_AUTH === "true" && !isSignUp
+        ? import.meta.env.VITE_PHONE_FIXTURE
+        : undefined;
+    const fillSupervisor = demoPassword ? () => {
+        setErrorMessage("");
+        setEmail("pool-supervisor@example.test");
+        setPassword(demoPassword);
+    } : undefined;
+
     const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setErrorMessage("");
@@ -62,6 +72,7 @@ export function useSignInLogic() {
         view: "form" as const,
         params,
         handleSubmit,
+        fillSupervisor,
         email,
         setEmail,
         password,

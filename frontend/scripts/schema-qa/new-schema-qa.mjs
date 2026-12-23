@@ -1,5 +1,6 @@
 // Shared helpers for synthetic browser journeys under scripts/schema-qa.sh.
 import assert from "node:assert/strict";
+import { PASSWORD } from "./fixture.mjs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -27,7 +28,6 @@ assert.ok(PG_HOST && process.env.QA_ROOT === PG_HOST &&
     /^cob-schema-qa\.[a-zA-Z0-9]{6}$/.test(path.basename(PG_HOST)),
     "Run this journey using the disposable scripts/schema-qa.sh stack");
 
-const PASSWORD = "Synthetic-test-only-42!";
 export const SWIMMING_PROGRAM_ID = "00000000-0000-0000-0000-000000005001";
 export const CAMPS_PROGRAM_ID = "00000000-0000-0000-0000-000000005002";
 export const CEDAR_CENTRE_ID = "00000000-0000-0000-0000-000000006001";

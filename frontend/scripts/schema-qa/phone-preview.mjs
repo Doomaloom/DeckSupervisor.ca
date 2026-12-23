@@ -1,14 +1,60 @@
-// Local phone companion for scripts/schema-qa.sh. Keep the QA database running
-// when the phone disconnects or the preview is restarted.
-import http from 'node:http';
+// Companion to the disposable scripts/schema-qa.sh stack on its default port.
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { build, preview } from 'vite';
+import react from '@vitejs/plugin-react';
+import { PASSWORD } from './fixture.mjs';
 
-const upstream = new URL('http://127.0.0.1:18085');
-const port = 18089;
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const port = Number(process.env.QA_PHONE_PORT || 18089);
+const upstream = process.env.QA_VITE_URL || 'http://127.0.0.1:18085';
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(upstream)) throw new Error('Expected the local QA server');
 const hosts = new Set(['127.0.0.1:' + port, 'localhost:' + port]);
 const client = readFileSync(new URL('./phone-connection.js', import.meta.url));
+const config = {
+    root,
+    configFile: false,
+    envDir: false,
+    build: { outDir: 'dist-phone' },
+};
 
-const server = http.createServer((req, res) => {
+if (process.argv.includes('--build')) {
+    // Keep the public QA fixture and phone script out of production builds.
+    await build({
+        ...config,
+        define: {
+            'import.meta.env.VITE_SYNTHETIC_AUTH': JSON.stringify('true'),
+            'import.meta.env.VITE_PHONE_FIXTURE': JSON.stringify(PASSWORD),
+        },
+        plugins: [react(), {
+            name: 'phone-connection',
+            transformIndexHtml: () => [{ tag: 'script', attrs: { defer: true, src: '/__phone/connection.js' } }],
+        }],
+    });
+} else {
+    if (process.argv.includes('--seed')) {
+        // The shared fixture helper verifies the disposable database before writing.
+        const { seedSwimmingStaff } = await import('./new-schema-qa.mjs');
+        await seedSwimmingStaff('pool');
+    }
+    const server = await preview({
+        ...config,
+        preview: {
+            host: '127.0.0.1', port, strictPort: true, cors: false,
+            proxy: { '/api': { target: upstream, changeOrigin: true } },
+        },
+        plugins: [{
+            name: 'local-phone',
+            configurePreviewServer(server) {
+                server.middlewares.use(phoneRequests);
+            },
+        }],
+    });
+    server.httpServer.keepAliveTimeout = 65000;
+    console.log('Phone preview ready on port', port);
+}
+
+function phoneRequests(req, res, next) {
     const { host, origin } = req.headers;
     if (!hosts.has(host) || (origin && origin !== 'http://' + host)) {
         return res.writeHead(403).end();
@@ -17,8 +63,7 @@ const server = http.createServer((req, res) => {
         return res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }).end(client);
     }
     if (req.url === '/__phone/live') {
-        // Frequent small writes keep the forwarded socket active while someone
-        // types. EventSource also reconnects after a phone network change.
+        // Keep the forwarded socket active while someone types on the phone.
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
         res.write('retry: 1200\n\ndata: connected\n\n');
         const pulse = setInterval(() => res.write('data: connected\n\n'), 4500);
@@ -26,35 +71,11 @@ const server = http.createServer((req, res) => {
         return;
     }
 
-    const headers = { ...req.headers, host: upstream.host, 'accept-encoding': 'identity' };
-    // Only translate the exact phone origin checked above. Missing origins
+    // Translate only the exact phone origin checked above. Missing origins
     // stay missing so the API still applies its normal write checks.
-    if (origin) headers.origin = upstream.origin;
-    const proxy = http.request(upstream, { path: req.url, method: req.method, headers }, response => {
-        const status = response.statusCode;
-        const output = { ...response.headers };
-        if (req.url.startsWith('/api/auth/sign-in')) console.log('Sign-in HTTP', status);
-        if (!output['content-type']?.startsWith('text/html')) {
-            res.writeHead(status, output);
-            response.pipe(res);
-            return;
-        }
-        delete output['content-length'];
-        delete output.etag;
-        output['cache-control'] = 'no-store';
-        let html = '';
-        response.setEncoding('utf8');
-        response.on('data', chunk => { html += chunk; });
-        response.on('end', () => res.writeHead(status, output).end(
-            html.replace('</head>', '<script defer src="/__phone/connection.js"></script></head>'),
-        ));
-    });
-    proxy.on('error', () => {
-        if (!res.headersSent) res.writeHead(502);
-        res.end('The local preview is offline.');
-    });
-    res.on('close', () => proxy.destroy());
-    req.pipe(proxy);
-});
-server.keepAliveTimeout = 65000;
-server.listen(port, '127.0.0.1', () => console.log('Phone preview ready on port', port));
+    if (origin) req.headers.origin = upstream;
+    if (req.url.startsWith('/api/auth/sign-in')) {
+        res.once('finish', () => console.log('Sign-in HTTP', res.statusCode));
+    }
+    next();
+}
