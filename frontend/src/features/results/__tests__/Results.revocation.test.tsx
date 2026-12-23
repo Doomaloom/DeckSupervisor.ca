@@ -33,7 +33,7 @@ async function openReview() {
     return user;
 }
 it('closes decrypted review after a 403 without deleting the encrypted edit', async () => {
-    render(<ResultsView session={session} newMode supervisor />);
+    render(<ResultsView session={session} supervisor />);
     const user = await openReview();
     denied = true;
     await user.click(screen.getByRole('button', { name: 'Save reviewed edits' }));
@@ -43,9 +43,9 @@ it('closes decrypted review after a 403 without deleting the encrypted edit', as
     expect(mocks.discard).not.toHaveBeenCalled();
 });
 it('closes review immediately when the assigned class is removed', async () => {
-    const page = render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    const page = render(<ResultsView session={session} ownClassIds={['class-one']} />);
     await openReview();
-    page.rerender(<ResultsView session={session} newMode ownClassIds={[]} />);
+    page.rerender(<ResultsView session={session} ownClassIds={[]} />);
     expect(screen.queryByRole('dialog', { name: 'Review pending results' })).not.toBeInTheDocument();
     expect(mocks.discard).not.toHaveBeenCalled();
 });
@@ -62,7 +62,7 @@ it.each([
     vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>String(input).endsWith('/results')&&init?.method==='POST'
         ? Response.json({receipts:statuses.map((status,i)=>({operationId:i&&kind!=='duplicate'?'second':'op',status,revision:1}))})
         : original(input,init));
-    render(<ResultsView session={session} newMode supervisor />);
+    render(<ResultsView session={session} supervisor />);
     const user=await openReview();
     await user.click(screen.getByRole('button',{name:'Save reviewed edits'}));
     if(!delivered)expect(await screen.findByRole('alert')).toHaveTextContent('Some edits were not accepted');
@@ -105,7 +105,7 @@ it('loads twelve classes and the roster concurrently, requesting revision histor
         return original(input,init);
     });
     vi.stubGlobal('fetch',request);
-    render(<StrictMode><ResultsView session={session} newMode supervisor /></StrictMode>);
+    render(<StrictMode><ResultsView session={session} supervisor /></StrictMode>);
     await waitFor(()=>expect(request).toHaveBeenCalledTimes(2));
     expect(mocks.roster).toHaveBeenCalledOnce();
     expect(request.mock.calls[1][1]?.method).toBe('POST');
@@ -134,7 +134,7 @@ it('drops a denied results batch and never publishes names from a late roster',a
     mocks.roster.mockImplementationOnce(()=>new Promise(resolve=>{release=resolve}));
     vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>String(input).endsWith('/results/read')
         ?new Response('Forbidden',{status:403}):original(input,init));
-    render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    render(<ResultsView session={session} ownClassIds={['class-one']} />);
     await screen.findByRole('alert');
     await act(async()=>release({students:[student]}));
     expect(screen.queryByText('Ada')).not.toBeInTheDocument();
@@ -154,7 +154,7 @@ it('applies accepted inline attendance receipts without re-reading the registry,
         return Response.json({receipts:[{operationId:op.operationId,status:'accepted',revision:7+writes.length}]});
     });
     vi.stubGlobal('fetch',request);
-    render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    render(<ResultsView session={session} ownClassIds={['class-one']} />);
     await user.selectOptions(await screen.findByLabelText('Lesson date for 123'),'2026-09-04');
     const select=screen.getByLabelText('Attendance for Ada');
     request.mockClear();
@@ -174,7 +174,7 @@ it('builds the curriculum criteria only when the Skills tab opens',async()=>{
     mocks.roster.mockResolvedValue({students:[student]});
     const criteria=vi.spyOn(marking,'levelCriteria');
     try {
-        render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+        render(<ResultsView session={session} ownClassIds={['class-one']} />);
         await user.selectOptions(await screen.findByLabelText('Lesson date for 123'),'2026-09-04');
         expect(screen.getByText(/Report cards: 0 of 1 swimmers have marks/)).toBeVisible();
         await user.click(screen.getByRole('button',{name:'Mark Ada'}));
@@ -200,7 +200,7 @@ it.each(['pending_review','conflict'])('reconciles only the affected class on in
         return Response.json({receipts:[{operationId:op.operationId,status:'pending_review',revision:0}]});
     });
     vi.stubGlobal('fetch',request);
-    render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    render(<ResultsView session={session} ownClassIds={['class-one']} />);
     await user.selectOptions(await screen.findByLabelText('Lesson date for 123'),'2026-09-04');
     request.mockClear();
     await user.selectOptions(screen.getByLabelText('Attendance for Ada'),'present');
@@ -232,7 +232,7 @@ it.each(['assigned', 'revoked', 'waitlisted'])('settles a protected attendance r
         return original(input, init);
     });
     vi.stubGlobal('fetch', request);
-    const page = render(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    const page = render(<ResultsView session={session} ownClassIds={['class-one']} />);
     await user.click(await screen.findByRole('button', { name: 'Mark Ada' }));
     const present = (n: number) => screen.getByRole('button', { name: new RegExp('Day ' + n + ', .*: present') });
     request.mockClear();
@@ -240,7 +240,7 @@ it.each(['assigned', 'revoked', 'waitlisted'])('settles a protected attendance r
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     await user.click(present(2));
     expect(await screen.findByText('Saved')).toBeVisible();
-    if (state === 'revoked') page.rerender(<ResultsView session={session} newMode ownClassIds={[]} />);
+    if (state === 'revoked') page.rerender(<ResultsView session={session} ownClassIds={[]} />);
     if (state === 'waitlisted') {
         await user.click(screen.getByRole('button', { name: 'Close marking' }));
         mocks.roster.mockResolvedValue({ students: [{ ...student, waitlist: true }] });
@@ -279,13 +279,13 @@ it.each([false,true])('serializes protected taps across dates with revocation=%s
     });
     vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>String(input).endsWith('/results')&&init?.method==='POST'?post(init):
         String(input).includes('/results')?Response.json({schemaVersion:1,records,history:[],conflicts:[]}):original(input,init));
-    const view=<ResultsView session={session} newMode ownClassIds={['class-one']} />;
+    const view=<ResultsView session={session} ownClassIds={['class-one']} />;
     const page=render(view);
     await user.click(await screen.findByRole('button',{name:'Mark Ada'}));
     const day=(n:number)=>screen.getByRole('button',{name:new RegExp('Day '+n+', .*: present')});
     await user.click(day(1));await user.click(day(2));
     expect(post).toHaveBeenCalledTimes(1);
-    if(revoked)page.rerender(<ResultsView session={session} newMode ownClassIds={[]} />);
+    if(revoked)page.rerender(<ResultsView session={session} ownClassIds={[]} />);
     await act(async()=>{finish();await gate});
     await waitFor(()=>expect(mocks.discard).toHaveBeenCalledTimes(revoked?1:2));
     expect(post).toHaveBeenCalledTimes(revoked?1:2);
@@ -303,12 +303,12 @@ it('ignores a superseded waitlist read against a shared registry',async()=>{
     const registry=await (await original('/result-identities')).json();
     vi.stubGlobal('fetch',async(input:RequestInfo|URL,init?:RequestInit)=>String(input).endsWith('/result-identities')
         ? {ok:true,json:async()=>registry} : original(input,init));
-    const view=render(<ResultsView session={session} newMode supervisor />);
+    const view=render(<ResultsView session={session} supervisor />);
     await waitFor(()=>expect(mocks.roster).toHaveBeenCalledOnce());
-    view.rerender(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    view.rerender(<ResultsView session={session} ownClassIds={['class-one']} />);
     await screen.findByRole('button',{name:'Mark Ada'});
     await act(async()=>finish({students:[{...student,waitlist:true}]}));
-    view.rerender(<ResultsView session={session} newMode ownClassIds={['class-one']} />);
+    view.rerender(<ResultsView session={session} ownClassIds={['class-one']} />);
     expect(screen.getByRole('button',{name:'Mark Ada'})).toBeVisible();
     expect(registry.courses[0].swimmers).toHaveLength(1);
 });
@@ -322,7 +322,7 @@ it('takes one supervisor snapshot after the StrictMode remount, then refreshes b
     });
     vi.mocked(fetch).mockClear();
     mocks.roster.mockResolvedValue({ students: [student] });
-    render(<StrictMode><ResultsView session={session} supervisor newMode takeResults={takeResults} /></StrictMode>);
+    render(<StrictMode><ResultsView session={session} supervisor takeResults={takeResults} /></StrictMode>);
     expect(await screen.findByText(/Present 1 · Absent 0/)).toBeVisible();
     expect(takeResults).toHaveBeenCalledOnce();
     expect(fetch).not.toHaveBeenCalled();

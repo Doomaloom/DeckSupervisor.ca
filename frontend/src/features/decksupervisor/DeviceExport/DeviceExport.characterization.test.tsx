@@ -1,6 +1,4 @@
 import { clearExportRegistries } from "./services/exportStorage";
-vi.mock("../../../lib/api/useDataVersion", () => ({ useDataVersion: () => "legacy" }));
-// Characterization tests: pin DeviceExport backup/restore, enrollment registration before publication, and session-switch cleanup.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { webcrypto } from "node:crypto";
@@ -16,35 +14,28 @@ import { loadRegistry, saveRegistry } from "./services/exportStorage";
 import { loadExportCourses } from "./services/loadExportCourses";
 
 const mocks = vi.hoisted(() => ({
-    isGuest: false,
-    recover: vi.fn(),
-    register: vi.fn(),
-    assertRegistered: vi.fn(),
     current: vi.fn(),
     download: vi.fn(),
-    createShare: vi.fn(),
-    heartbeatShare: vi.fn(),
-    closeShare: vi.fn(),
+    workspace: {
+        workspace: {},
+        accountId: null,
+        state: "unlocked",
+        isGuest: true,
+        isLocked: false,
+        onClear: () => () => {},
+    },
 }));
-
 vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: mocks.current }));
-vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ isGuest: mocks.isGuest, legacyAccount: true, user: mocks.isGuest ? null : { id: "user-1" } }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({
+    useAuth: () => ({ isGuest: true, user: null, loading: false }),
+}));
+vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({
+    usePrivateWorkspace: () => mocks.workspace,
+}));
 vi.mock("./services/loadExportCourses", () => ({ loadExportCourses: vi.fn() }));
 vi.mock("./services/exportStorage", async (orig) => ({
-    ...await orig<typeof import("./services/exportStorage")>(),
+    ...(await orig<typeof import("./services/exportStorage")>()),
     downloadJSON: mocks.download,
-}));
-vi.mock("../../../lib/serverApi", async (orig) => ({
-    ...await orig<typeof import("../../../lib/serverApi")>(),
-    createDeviceShare: mocks.createShare,
-    fetchDeviceLessonPlans: vi.fn().mockResolvedValue({ plans: [] }),
-    heartbeatDeviceShare: mocks.heartbeatShare,
-    closeDeviceShare: mocks.closeShare,
-}));
-vi.mock("./services/resultRegistry", () => ({
-    recoverRegistry: mocks.recover,
-    registerResults: mocks.register,
-    assertRegisteredRoster: mocks.assertRegistered,
 }));
 
 const show = () =>
@@ -56,28 +47,25 @@ const show = () =>
 
 beforeEach(() => {
     clearExportRegistries();
-
+    vi.stubGlobal("confirm", () => true);
     vi.stubGlobal("crypto", webcrypto);
+    vi.stubGlobal("fetch", vi.fn());
     installLocalStorage();
     window.localStorage.clear();
     window.sessionStorage.clear();
-    setStorageScope("user-1");
+    setStorageScope("guest");
     setCurrentSessionId(session.id);
-    mocks.isGuest = false;
-    mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; }, session, sessionId: session.id, loading: false });
-    mocks.recover.mockReset().mockResolvedValue(newRegistry(session.id));
-    mocks.register.mockReset().mockResolvedValue({});
-    mocks.assertRegistered.mockReset().mockResolvedValue(undefined);
-    mocks.download.mockReset();
-    mocks.createShare.mockReset().mockResolvedValue({
-        id: "share-1",
-        hostToken: "host-token",
-        expiresAt: "2026-09-22T12:00:00Z",
-        codes: [{ instructor: "Alex", code: "001234" }],
+    mocks.workspace.isLocked = false;
+    mocks.current.mockReturnValue({
+        access: { mode: "guest" },
+        session,
+        sessionId: session.id,
+        loading: false,
     });
-    mocks.heartbeatShare.mockReset().mockResolvedValue({ expiresAt: "2026-09-22T12:01:00Z" });
-    mocks.closeShare.mockReset().mockResolvedValue(undefined);
-    vi.mocked(loadExportCourses).mockReset().mockResolvedValue(buildCourses(session, classes, students));
+    mocks.download.mockReset();
+    vi.mocked(loadExportCourses)
+        .mockReset()
+        .mockResolvedValue(buildCourses(session, classes, students));
 });
 
 describe("DeviceExport backup/restore and publication guards", () => {
@@ -98,14 +86,21 @@ describe("DeviceExport backup/restore and publication guards", () => {
         await user.type(screen.getByLabelText(/Backup passphrase/), "example password");
 
         await user.click(screen.getByRole("button", { name: "Download ID backup" }));
-        await waitFor(() => expect(mocks.download).toHaveBeenCalledWith(expect.objectContaining({kind: "rec-tablet-encrypted-ids"}), `rec-tablet-ids-${session.id}.json`));
+        await waitFor(() =>
+            expect(mocks.download).toHaveBeenCalledWith(
+                expect.objectContaining({ kind: "rec-tablet-encrypted-ids" }),
+                `rec-tablet-ids-${session.id}.json`,
+            ),
+        );
         expect(screen.getByRole("status")).toHaveTextContent("Downloaded export ID backup");
 
         // Restore with an updated backup updates stored registry & dates input
         const fp = "a".repeat(64);
         const restoredPayload = {
             ...seeded,
-            people: { [fp]: { sourceId: "sw-1", courseId: `session:${session.id}:course:004201`, name: "Harrold" } },
+            people: {
+                [fp]: { sourceId: "sw-1", courseId: `session:${session.id}:course:004201`, name: "Harrold" },
+            },
             dates: { "004201": ["2026-09-18"] },
         };
         const file = new File([JSON.stringify(restoredPayload)], "backup.json", { type: "application/json" });
@@ -120,7 +115,7 @@ describe("DeviceExport backup/restore and publication guards", () => {
     });
 
     it("clears the passphrase and ignores backup and restore completions after a lock", async () => {
-        show();
+        const page = show();
         await screen.findByRole("option", { name: "Alex" });
         const original = newRegistry(session.id);
         saveRegistry(original);
@@ -129,20 +124,30 @@ describe("DeviceExport backup/restore and publication guards", () => {
         const backup = await import("./services/registryBackup");
         const encrypt = vi.spyOn(backup, "encryptRegistry");
         fireEvent.click(screen.getByRole("button", { name: "Download ID backup" }));
-        expect(encrypt).toHaveBeenCalled();
+        await waitFor(() => expect(encrypt).toHaveBeenCalled());
         act(clearExportRegistries);
-        await act(async () => { await encrypt.mock.results[0].value; });
+        await act(async () => {
+            await encrypt.mock.results[0].value;
+        });
         encrypt.mockRestore();
         expect(password).toHaveValue("");
         expect(mocks.download).not.toHaveBeenCalled();
         expect(screen.queryByRole("option", { name: "Alex" })).toBeNull();
 
+        page.unmount();
+        show();
+        await screen.findByRole("option", { name: "Alex" });
         let resolve!: (text: string) => void;
-        const pending = new Promise<string>(done => { resolve = done; });
+        const pending = new Promise<string>((done) => {
+            resolve = done;
+        });
         const file = { size: 100, text: () => pending };
         fireEvent.change(screen.getByLabelText("Restore ID backup"), { target: { files: [file] } });
         act(clearExportRegistries);
-        await act(async () => { resolve(JSON.stringify(original)); await pending; });
+        await act(async () => {
+            resolve(JSON.stringify(original));
+            await pending;
+        });
         expect(loadRegistry(session.id)).toBeNull();
     });
 
@@ -160,54 +165,20 @@ describe("DeviceExport backup/restore and publication guards", () => {
         const badFile = new File([JSON.stringify(wrongSession)], "wrong.json", { type: "application/json" });
         Object.defineProperty(badFile, "text", { value: async () => JSON.stringify(wrongSession) });
         fireEvent.change(restoreInput, { target: { files: [badFile] } });
-        expect(await screen.findByRole("alert")).toHaveTextContent("Choose an export ID backup for this selected session.");
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "The backup does not match this guest session.",
+        );
         expect(loadRegistry(session.id)).toBeNull();
     });
 
-    it("enforces assertRegisteredRoster and registerResults before downloadJSON and before createDeviceShare", async () => {
-        const user = userEvent.setup();
+    it("rejects an account backup even if the current guest session has the same ID", async () => {
         show();
-        await user.selectOptions(await screen.findByRole("combobox"), "Alex");
-
-        await user.click(screen.getByRole("button", { name: "Download instructor classes" }));
-        await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(1));
-        expect(mocks.assertRegistered.mock.invocationCallOrder[0]).toBeLessThan(mocks.register.mock.invocationCallOrder[0]);
-        expect(mocks.register.mock.invocationCallOrder[0]).toBeLessThan(mocks.download.mock.invocationCallOrder[0]);
-
-        mocks.assertRegistered.mockRejectedValueOnce(new Error("Review Harrold in Results"));
-        await user.click(screen.getByRole("button", { name: "Start Session and Create Codes" }));
-        expect(await screen.findByRole("alert")).toHaveTextContent("Review Harrold in Results");
-        expect(mocks.createShare).not.toHaveBeenCalled();
-    });
-
-    it("closes a newly created share immediately if the session changes while createDeviceShare is in flight", async () => {
-        let resolveShare!: (val: { id: string; hostToken: string; expiresAt: string; codes: Array<{ instructor: string; code: string }> }) => void;
-        mocks.createShare.mockImplementationOnce(
-            () => new Promise((resolve) => { resolveShare = resolve; }),
-        );
-        const user = userEvent.setup();
-        const view = show();
-        const start = await screen.findByRole("button", { name: "Start Session and Create Codes" });
-        await user.click(start);
-        await waitFor(() => expect(mocks.createShare).toHaveBeenCalledTimes(1));
-
-        const nextSession = { ...session, id: "other-session" };
-        mocks.current.mockReturnValue({ get access() { return { mode: mocks.isGuest ? "guest" : "owner" }; }, session: nextSession, sessionId: nextSession.id, loading: false });
-        setCurrentSessionId(nextSession.id);
-        view.rerender(
-            <MemoryRouter>
-                <DeviceExportPage />
-            </MemoryRouter>,
-        );
-
-        resolveShare({
-            id: "orphaned-share",
-            hostToken: "orphan-token",
-            expiresAt: "2026-09-22T12:00:00Z",
-            codes: [{ instructor: "Alex", code: "111222" }],
-        });
-
-        await waitFor(() => expect(mocks.closeShare).toHaveBeenCalledWith("orphaned-share", "orphan-token"));
-        expect(screen.queryByText("111222")).not.toBeInTheDocument();
+        await screen.findByRole("option", { name: "Alex" });
+        const account = { ...newRegistry(session.id), accountBackup: true };
+        const file = { size: 100, text: async () => JSON.stringify(account) };
+        fireEvent.change(screen.getByLabelText("Restore ID backup"), { target: { files: [file] } });
+        expect(await screen.findByRole("alert")).toHaveTextContent("guest ID backup");
+        expect(loadRegistry(session.id)).toBeNull();
+        expect(fetch).not.toHaveBeenCalled();
     });
 });

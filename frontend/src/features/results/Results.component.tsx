@@ -1,6 +1,5 @@
 import { acceptedProgress } from './assessment/progress';
 import { errorMessage, OutcomeRefused } from './resultsErrors';
-import { resultsByClass } from './assessment/resultsByClass';
 import { currentResults } from './assessment/currentResults';
 import { UncertainResultWrite, summarizeReceipts } from './assessment/uncertainWrite';
 import { useMediaQuery } from '../../shared/components/useMediaQuery';
@@ -24,23 +23,8 @@ import { registerWorkspaceClass, usePrivateWorkspace } from '../../app/providers
 import type { RecordHandle } from '../../platform/private-workspace';
 import * as api from '../../lib/api/results/results';
 import { getScopedKey } from '../../lib/storage/storageScope';
-import {
-    loadExportCourses,
-    loadRegistry,
-    saveRegistry,
-    registryOwnerGuard,
-    newRegistry,
-    recoverRegistry,
-    courseSourceId,
-} from './adapters/deviceExport';
 import { loadRostersFromWorkspace } from '../../shared/rosters/privateRoster';
-import {
-    resolveLocalIdentities,
-    bindLocalAlias,
-    localNamesFromPackage,
-    projectPrivateRoster,
-    type LocalIdentity,
-} from './identity/identity';
+import { projectPrivateRoster, type LocalIdentity } from './identity/identity';
 import { openAttendancePrintWindow } from '../../workflows/swimming/print/attendance/openAttendancePrintWindow';
 import { CURRENT_CURRICULUM_VERSION } from '../../workflows/swimming/curriculum/results/translate';
 import type {
@@ -62,8 +46,7 @@ import {
     reportCardMap,
 } from '../../workflows/swimming/report-cards/reportCards';
 import { RecordValue, StudentProgressModal } from './modals/StudentProgressModal';
-import { ConflictReview, IdentityReconciliation, TabletAccessGrants } from './components/ResultsSupervisorTools';
-import { ResultsSubmissionActions } from './components/ResultsSubmissionActions';
+import { ConflictReview } from './components/ConflictReview';
 import { ResultsFilters, ResultsPrintBar, ResultsPrintReport } from './components/ResultsToolbar';
 import { ResultsClassCard, type ClassCardSwimmer } from './components/ResultsClassCard';
 import {
@@ -77,19 +60,11 @@ import {
     type Oddity,
 } from './assessment/oddities';
 import { ReportCardOdditiesModal, type OdditiesInstructorGroup } from './modals/ReportCardOdditiesModal';
-import {
-    PrintOptionsModal,
-    defaultPrintChoices,
-    type PrintChoices,
-} from './modals/PrintOptionsModal';
+import { PrintOptionsModal, defaultPrintChoices, type PrintChoices } from './modals/PrintOptionsModal';
 import { loadCardAlign } from './printing/cardAlign';
 import { resolvePrintSelection, type PrintSelection } from './printing/printSelection';
 import { MarkReportCardModal, type MarkNav, type MarkSaveResult } from './modals/MarkReportCardModal';
-import {
-    formatLessonDate,
-    type AttendanceStatus,
-    type AttendanceTapResult,
-} from './components/AttendanceDays';
+import { formatLessonDate, type AttendanceStatus, type AttendanceTapResult } from './components/AttendanceDays';
 import { buildSessionTitle } from '../../shared/session/sessionTitle';
 import { WEB_MARKING_ENABLED, type CardMarkPlan } from './assessment/cardMarking';
 import { findCurriculumLevel } from '../../workflows/swimming/curriculum/planning/lessonSkills';
@@ -121,7 +96,7 @@ function correctionOperation(
 
 export function SupervisorResults() {
     const { session, loading, detail } = useCurrentSession({ include: 'results' });
-    const { isGuest, user, capabilities } = useAuth();
+    const { isGuest, user } = useAuth();
     return (
         <PageShell>
             {isGuest ? (
@@ -133,7 +108,6 @@ export function SupervisorResults() {
                     key={`${user?.id}:${session.id}`}
                     session={session}
                     supervisor
-                    newMode={!!capabilities}
                     takeResults={detail?.takeResults}
                 />
             ) : (
@@ -150,8 +124,6 @@ type ResultsViewProps = {
     takeResults?: () => api.ResultsOpening | undefined;
     supervisor?: boolean;
     ownClassIds?: string[];
-    newMode?: boolean;
-    onUploadCsv?: (done: () => void) => void;
 };
 export function ResultsView(props: ResultsViewProps) {
     const workspace = usePrivateWorkspace();
@@ -163,24 +135,16 @@ export function ResultsView(props: ResultsViewProps) {
                     : 'Attendance and results are currently unavailable.'}
             </Notice>
         );
-    return <ResultsContent key={getScopedKey(`results:${props.session.id}:${!!props.newMode}`)} {...props} />;
+    return <ResultsContent key={getScopedKey(`results:${props.session.id}`)} {...props} />;
 }
 
 type SwimmerSelection = { classId: string; enrollmentId: string };
 
-function ResultsContent({
-    session,
-    takeResults,
-    supervisor = false,
-    ownClassIds,
-    onUploadCsv,
-    newMode = false,
-}: ResultsViewProps) {
+function ResultsContent({ session, takeResults, supervisor = false, ownClassIds }: ResultsViewProps) {
     const workspace = usePrivateWorkspace();
     const [registry, setRegistry] = useState<api.ResultRegistry | null>(null);
     const [data, setData] = useState<api.Results | null>(null);
     const [identities, setIdentities] = useState<LocalIdentity[]>([]);
-    const [grants, setGrants] = useState<api.ResultGrant[]>([]);
 
     const [filters, setFilters] = useState(emptyClassFilters);
     const [open, setOpen] = useState<SwimmerSelection | null>(null);
@@ -194,7 +158,6 @@ function ResultsContent({
     const [busy, setBusy] = useState(true);
     const [rosterWarning, setRosterWarning] = useState('');
     const [staleFixClasses, setStaleFixClasses] = useState<string[]>([]);
-    const [choices, setChoices] = useState<Record<string, string>>({});
     const mounted = useRef(true);
     const working = useRef(false);
 
@@ -316,9 +279,7 @@ function ResultsContent({
     async function reviewPending(handle: RecordHandle) {
         if (!classAvailable(handle.workId)) throw new Error('The class is no longer available.');
         registerWorkspaceClass(session.id, handle.workId);
-        const saved = await workspace.loadRoster<{ kind?: string; operations?: api.ResultOperation[] }>(
-            handle,
-        );
+        const saved = await workspace.loadRoster<{ kind?: string; operations?: api.ResultOperation[] }>(handle);
         if (
             saved.kind !== 'results' ||
             !Array.isArray(saved.operations) ||
@@ -337,8 +298,7 @@ function ResultsContent({
     async function finishReview(handle: RecordHandle, needsSupervisorReview = false) {
         await workspace.discardRecord(handle);
         setReview(null);
-        if (needsSupervisorReview)
-            setNotice('Submitted reviewed edits. Some changes need supervisor review.');
+        if (needsSupervisorReview) setNotice('Submitted reviewed edits. Some changes need supervisor review.');
         if (pendingHandle.current?.id === handle.id) {
             pendingHandle.current = null;
             uncertainWrite.current = new UncertainResultWrite();
@@ -353,28 +313,6 @@ function ResultsContent({
         if (!summary.delivered)
             throw new Error('Some edits were not accepted. Review current results before retrying.');
         await finishReview(review.handle, summary.pending);
-    }
-
-    const displayKey = getScopedKey(`result-display-package:${session.id}`);
-    const imports = useRef<unknown[]>([]);
-    const [cleanupCopy, setCleanupCopy] = useState<string | null>(null);
-    function legacyPackages(text: string | null): unknown[] {
-        if (!text) return [];
-        const parsed: unknown = JSON.parse(text);
-        return Array.isArray(parsed) ? parsed : [parsed];
-    }
-    function removeReviewedCopy() {
-        if (!cleanupCopy || getScopedKey(`result-display-package:${session.id}`) !== displayKey) return;
-        if (
-            !window.confirm(
-                'Remove this session’s matching class packages from browser storage? Keep your original files to reload names after leaving Results.',
-            )
-        )
-            return;
-        if (localStorage.getItem(displayKey) !== cleanupCopy)
-            throw new Error('Saved packages changed. Reload and review the files again.');
-        localStorage.removeItem(displayKey);
-        setCleanupCopy(null);
     }
 
     async function refresh(ticket = guard.begin()) {
@@ -392,19 +330,14 @@ function ResultsContent({
                 : snapshot;
         }
 
-        if (newMode) {
-            // Skip the discarded StrictMode mount before consuming the opening page.
-            await Promise.resolve();
-            if (!latest()) return;
-        }
+        // Skip the discarded StrictMode mount before consuming the opening page.
+        await Promise.resolve();
+        if (!latest()) return;
 
-        const opening = newMode && supervisor && !ownClassIds ? takeResults?.() : undefined;
-        const [allClasses, grantResponse] = await Promise.all([
-            opening?.registry ?? api.fetchResultRegistry(session.id),
-            supervisor && !newMode ? api.fetchResultGrants(session.id) : Promise.resolve({ grants: [] }),
-        ]);
-        if (newMode && !latest()) return;
-        if (newMode && allClasses && allClasses.sessionId !== session.id) {
+        const opening = supervisor && !ownClassIds ? takeResults?.() : undefined;
+        const allClasses = opening?.registry ?? (await api.fetchResultRegistry(session.id));
+        if (!latest()) return;
+        if (allClasses && allClasses.sessionId !== session.id) {
             throw new Error('The session changed. Refresh and try again.');
         }
 
@@ -415,26 +348,21 @@ function ResultsContent({
                       courses: allClasses.courses.filter(course => ownClassIds.includes(course.classId)),
                   }
                 : allClasses;
-        if (live()) {
-            setRegistry(stillAssigned(scoped));
-            setGrants(grantResponse.grants);
-        }
+        setRegistry(stillAssigned(scoped));
 
         const classIds = [...new Set((scoped?.courses ?? []).map(course => course.classId))];
         const [results, roster] = await Promise.all([
-            scoped && newMode
-                ? currentResults(session.id, scoped.datasetId, classIds, canRead, opening?.current)
-                : resultsByClass(session.id, classIds),
-            scoped && newMode && classIds.some(canRead)
+            currentResults(session.id, scoped?.datasetId ?? '', classIds, canRead, opening?.current),
+            scoped && classIds.some(canRead)
                 ? loadRostersFromWorkspace({ sessionId: session.id, workspace })
                 : null,
         ]);
-        if (!live() || (newMode && !guard.isLatest(ticket))) return;
+        if (!latest()) return;
 
         let resolved: LocalIdentity[] = [];
         let warning = '';
         let visibleRegistry = scoped;
-        if (scoped && newMode) {
+        if (scoped) {
             const projection = projectPrivateRoster(
                 roster?.students ?? [],
                 stillAssigned(scoped)!,
@@ -443,28 +371,6 @@ function ResultsContent({
             visibleRegistry = projection.registry;
             resolved = projection.identities;
             warning = projection.warning;
-        }
-        if (scoped && !newMode) {
-            try {
-                const courses = await loadExportCourses(session, !supervisor);
-                if (supervisor) await recoverRegistry(session.id, courses);
-                resolved = await resolveLocalIdentities(session.id, courses, scoped);
-            } catch (error) {
-                warning = `Load this session’s class package below to resolve names. ${errorMessage(error)}`;
-            }
-            // Imported packages fill remaining gaps, with the newest import first.
-            for (const pkg of [...imports.current].reverse()) {
-                try {
-                    const imported = localNamesFromPackage(pkg, scoped);
-                    resolved.push(
-                        ...imported.filter(
-                            identity => !resolved.some(known => known.enrollmentId === identity.enrollmentId),
-                        ),
-                    );
-                } catch {
-                    warning = 'Load a current class package.';
-                }
-            }
         }
 
         if (!mounted.current || epoch !== privateEpoch.current || !guard.claim(ticket)) return;
@@ -475,7 +381,6 @@ function ResultsContent({
         setRegistry(admitted);
         setData(snapshotWithout(results, guard.revoked(ticket)));
         setStaleFixClasses([]);
-        setGrants(grantResponse.grants);
         setIdentities(resolved);
         setRosterWarning(warning);
     }
@@ -495,7 +400,7 @@ function ResultsContent({
         return () => {
             mounted.current = false;
         };
-    }, [session.id, supervisor, newMode, workspace.isLocked]);
+    }, [session.id, supervisor, workspace.isLocked]);
 
     function clearPrivateView() {
         // Invalidate queued work and reads synchronously, before React renders the reset.
@@ -508,7 +413,6 @@ function ResultsContent({
 
         setRegistry(null);
         setData(null);
-        setGrants([]);
         setIdentities([]);
         setReview(null);
         setOpen(null);
@@ -518,17 +422,12 @@ function ResultsContent({
         setOddityOpen(false);
         setRosterWarning('');
         setNotice('');
-        setChoices({});
         setFilters(emptyClassFilters);
         setBusy(false);
     }
 
     function denied(error: unknown) {
-        return (
-            newMode &&
-            error instanceof api.ResultRequestError &&
-            (error.status === 401 || error.status === 403)
-        );
+        return error instanceof api.ResultRequestError && (error.status === 401 || error.status === 403);
     }
 
     function isConflict(error: unknown) {
@@ -574,10 +473,7 @@ function ResultsContent({
             .sort(compareStudentNames)
             .map(({ item }) => item);
 
-    const infoBySource = useMemo(
-        () => indexCourseInfo(identities, session.id, newMode, registry),
-        [identities, session.id, newMode, registry],
-    );
+    const infoBySource = useMemo(() => indexCourseInfo(identities), [identities]);
     const classes = buildClassViews(registry, infoBySource, session.instructors);
     const phone = useMediaQuery('(max-width: 767.98px)');
     // Instructor phones show and print every assigned class. Keep desktop selections for a resize.
@@ -645,7 +541,7 @@ function ResultsContent({
             mastered: [...(progress.get(enrollmentId)?.values() ?? [])].filter(count => count >= 3).length,
             hasMarks: markedSwimmers.has(`${course.classId}:${enrollmentId}`),
             unmarkable: !canMark(enrollmentId),
-            unresolved: newMode && !localFor(enrollmentId),
+            unresolved: !localFor(enrollmentId),
             noCard: noCardReason(enrollmentId),
             outcome: describeOutcome(outcomeOf(records, enrollmentId)),
             attendance: date => attendanceFor(enrollmentId, date),
@@ -653,15 +549,11 @@ function ResultsContent({
     }
 
     async function submit(operation: api.ResultOperation, showNotice = true) {
-        const { receipts } = await (newMode
-            ? protectedSend([operation])
-            : api.submitResult(session.id, operation));
+        const { receipts } = await protectedSend([operation]);
         const summary = summarizeReceipts(receipts);
         if (!summary.delivered) throw new Error(receipts[0]?.reason || 'Correction rejected');
         if (showNotice)
-            setNotice(
-                summary.pending ? 'Correction requires supervisor review.' : 'Saved as a new revision.',
-            );
+            setNotice(summary.pending ? 'Correction requires supervisor review.' : 'Saved as a new revision.');
         return receipts[0].status;
     }
 
@@ -671,7 +563,7 @@ function ResultsContent({
         action: 'upsert' | 'delete' = 'upsert',
     ) {
         await submit(correctionOperation(record, payload, action));
-        if (newMode) await refreshClass(record.classId);
+        await refreshClass(record.classId);
     }
 
     function newAttendance(
@@ -699,25 +591,12 @@ function ResultsContent({
 
     async function attendance(view: ClassView, enrollmentId: string, date: string, status: AttendanceStatus) {
         const { classId } = view.course;
-        if (newMode) {
-            // The popup and the inline control share one queue and one error reporter.
-            const epoch = privateEpoch.current;
-            const result = await markAttendanceDay(view, enrollmentId, date, status).catch(() => undefined);
-            if (
-                result === 'saved' &&
-                mounted.current &&
-                epoch === privateEpoch.current &&
-                guard.admits(classId)
-            ) {
-                setNotice('Saved as a new revision.');
-            }
-            return;
+        // The popup and the inline control share one queue and one error reporter.
+        const epoch = privateEpoch.current;
+        const result = await markAttendanceDay(view, enrollmentId, date, status).catch(() => undefined);
+        if (result === 'saved' && mounted.current && epoch === privateEpoch.current && guard.admits(classId)) {
+            setNotice('Saved as a new revision.');
         }
-
-        if (!registry) throw new Error('Choose a class and lesson date.');
-        const existing = recordById.get(attendanceRecordId(enrollmentId, date));
-        if (existing) return correction(existing, { status });
-        await submit(newAttendance(registry.datasetId, classId, enrollmentId, date, status));
     }
 
     // The two roles normally have separate routes. A reused view must forget
@@ -726,13 +605,10 @@ function ResultsContent({
     useEffect(() => {
         if (lastSupervisor.current === supervisor) return;
         lastSupervisor.current = supervisor;
-        imports.current = [];
-        setCleanupCopy(null);
         dataRef.current = null;
         registryRef.current = null;
         setRegistry(null);
         setData(null);
-        setGrants([]);
         setIdentities([]);
         setRosterWarning('');
         setOpen(null);
@@ -744,12 +620,10 @@ function ResultsContent({
     useEffect(
         () =>
             workspace.onClear(() => {
-                imports.current = [];
-                setCleanupCopy(null);
                 setIgnoredOddities(new Set());
                 clearPrivateView();
             }),
-        [workspace.onClear, workspace.workspace, newMode],
+        [workspace.onClear, workspace.workspace],
     );
 
     // Remove revoked classes immediately, including open dialogs and pending print jobs.
@@ -763,9 +637,7 @@ function ResultsContent({
         );
 
         const currentRegistry = registryRef.current;
-        const revokedCourses = (currentRegistry?.courses ?? []).filter(
-            course => !guard.admits(course.classId),
-        );
+        const revokedCourses = (currentRegistry?.courses ?? []).filter(course => !guard.admits(course.classId));
         if (!revokedCourses.length) return;
         const revoked = new Set(revokedCourses.map(course => course.classId));
         const removed = new Set(
@@ -774,7 +646,6 @@ function ResultsContent({
         setIdentities(items => items.filter(item => !item.enrollmentId || !removed.has(item.enrollmentId)));
         setPrintReport(null);
         setOddityOpen(false);
-        setChoices({});
 
         if (currentRegistry) {
             registryRef.current = {
@@ -843,8 +714,7 @@ function ResultsContent({
     ): Promise<AttendanceTapResult> {
         const currentRegistry = registryRef.current;
         if (!currentRegistry) throw new Error('Choose a class and lesson date.');
-        if (newMode && !localFor(enrollmentId))
-            throw new Error('Resolve the swimmer’s name before marking attendance.');
+        if (!localFor(enrollmentId)) throw new Error('Resolve the swimmer’s name before marking attendance.');
 
         const recordId = attendanceRecordId(enrollmentId, date);
         const existing = dataRef.current?.records.find(record => record.recordId === recordId);
@@ -856,9 +726,7 @@ function ResultsContent({
 
         let receipt: api.ResultReceipt | undefined;
         try {
-            const response = await (newMode
-                ? protectedSend([operation])
-                : api.submitResult(session.id, operation));
+            const response = await protectedSend([operation]);
             receipt = response.receipts[0];
         } catch (error) {
             if (mounted.current && denied(error) && guard.admits(classId)) clearPrivateView();
@@ -899,10 +767,7 @@ function ResultsContent({
         records.some(record => {
             if (record.enrollmentId !== open.enrollmentId) return false;
             if (record.kind === 'attendance' && record.updatedAt === '') return true;
-            return (
-                newMode &&
-                !historyByRecord.get(record.recordId)?.some(entry => entry.revision === record.revision)
-            );
+            return !historyByRecord.get(record.recordId)?.some(entry => entry.revision === record.revision);
         });
     useEffect(() => {
         if (!open || !needsHistory) return;
@@ -911,116 +776,12 @@ function ResultsContent({
 
     const attendanceQueue = useRef(new AttendanceQueue());
 
-    function courseForIdentity(identity: LocalIdentity) {
-        const sourceId = courseSourceId(session.id, identity.course.code);
-        return registry?.courses.find(course => course.sourceId === sourceId);
-    }
-
-    function enrollmentOptions(identity: LocalIdentity) {
-        const swimmers = courseForIdentity(identity)?.swimmers ?? [];
-        return swimmers.map(({ enrollmentId, sourceId }) => ({
-            enrollmentId,
-            sourceId,
-            name: nameFor(enrollmentId),
-        }));
-    }
-
-    async function reconcile(identity: LocalIdentity) {
-        if (!registry || identity.ambiguous)
-            throw new Error(
-                'Indistinguishable duplicate entries must be corrected in the source roster first.',
-            );
-        const saved = courseForIdentity(identity);
-        if (!saved) throw new Error('Share this new class first to register its identity.');
-        const checkOwner = registryOwnerGuard();
-        const choice = choices[identity.matchKey];
-        if (!choice) throw new Error('Choose an existing enrollment or explicitly create a new enrollment.');
-        let sourceId: string;
-        if (choice === 'new') {
-            sourceId = crypto.randomUUID();
-            await api.putResultRegistry({
-                ...registry,
-                courses: registry.courses.map(c =>
-                    c === saved
-                        ? {
-                              ...c,
-                              swimmers: [
-                                  ...c.swimmers,
-                                  {
-                                      sourceId,
-                                      enrollmentId: crypto.randomUUID(),
-                                      matchKey: identity.matchKey,
-                                  },
-                              ],
-                          }
-                        : c,
-                ),
-            });
-        } else {
-            const prior = saved.swimmers.find(s => s.enrollmentId === choice);
-            if (!prior) throw new Error('The selected enrollment changed. Refresh and review again.');
-            sourceId = prior.sourceId;
-            await api.reconcileResultIdentity(session.id, {
-                courseId: saved.sourceId,
-                swimmerId: sourceId,
-                enrollmentId: prior.enrollmentId,
-                matchKey: identity.matchKey,
-            });
-        }
-        checkOwner();
-        const local = loadRegistry(session.id) ?? {
-            ...newRegistry(session.id),
-            datasetId: registry.datasetId,
-        };
-        saveRegistry(bindLocalAlias(local, identity, sourceId));
-    }
-
     function resolveConflict(conflict: api.ResultConflict, choice: 'current' | 'incoming') {
         // Both choices must refer to the accepted revision the supervisor reviewed.
         const revision = conflict.current?.revision ?? 0;
         void run(async () => {
             await api.resolveResultConflict(session.id, conflict.id, choice, revision);
         });
-    }
-
-    function revokeGrant(grantId: string) {
-        void run(async () => {
-            await api.revokeResultGrant(session.id, grantId);
-        });
-    }
-
-    async function importNames(file: File) {
-        if (!registry || newMode) return;
-        if (file.size > 10 * 1024 * 1024) throw new Error('Package exceeds 10 MB.');
-        const epoch = privateEpoch.current;
-        const text = await file.text();
-        if (
-            !mounted.current ||
-            epoch !== privateEpoch.current ||
-            registryRef.current !== registry ||
-            getScopedKey(`result-display-package:${session.id}`) !== displayKey
-        )
-            return;
-        const pkg: unknown = JSON.parse(text),
-            names = localNamesFromPackage(pkg, registry);
-        if (!names.length) throw new Error('No registered swimmers matched this package.');
-        imports.current.push(pkg);
-        setIdentities(items => [
-            ...names,
-            ...items.filter(item => !names.some(name => name.enrollmentId === item.enrollmentId)),
-        ]);
-        setRosterWarning('');
-        setCleanupCopy(null);
-        // Offer removal only after every saved package has an exact re-import.
-        try {
-            const stored = localStorage.getItem(displayKey),
-                saved = legacyPackages(stored);
-            const uploaded = new Set(imports.current.map(item => JSON.stringify(item)));
-            if (saved.length && saved.every(item => uploaded.has(JSON.stringify(item))))
-                setCleanupCopy(stored);
-        } catch {
-            /* An unreadable legacy copy must stay untouched. */
-        }
     }
 
     // Instructor by instructor, each instructor's classes in time order, like the deck schedule.
@@ -1085,25 +846,22 @@ function ResultsContent({
         if (!popup) throw new Error('Allow popups to print report cards.');
         try {
             const printEpoch = privateEpoch.current;
-            let mapForLevel: ((level: string) => ReturnType<typeof reportCardMap>) | undefined;
-            if (newMode) {
-                const current = await sessionsApi.current(session.id);
-                const forms = await api.fetchReportCardForms(current.session.program_id);
-                if (
-                    !mounted.current ||
-                    privateEpoch.current !== printEpoch ||
-                    workspace.isLocked ||
-                    targets.some(c => !guard.admits(c.course.classId))
-                )
-                    throw new Error('The workspace or class access changed. Refresh and retry printing.');
-                mapForLevel = level =>
-                    verifiedReportCardMap(
-                        current.session.program_id,
-                        CURRENT_CURRICULUM_VERSION,
-                        forms.forms,
-                        level,
-                    );
-            }
+            const current = await sessionsApi.current(session.id);
+            const forms = await api.fetchReportCardForms(current.session.program_id);
+            if (
+                !mounted.current ||
+                privateEpoch.current !== printEpoch ||
+                workspace.isLocked ||
+                targets.some(c => !guard.admits(c.course.classId))
+            )
+                throw new Error('The workspace or class access changed. Refresh and retry printing.');
+            const mapForLevel = (level: string) =>
+                verifiedReportCardMap(
+                    current.session.program_id,
+                    CURRENT_CURRICULUM_VERSION,
+                    forms.forms,
+                    level,
+                );
             const input = (c: ClassView) => {
                 const base = completedInput(c, data);
                 return {
@@ -1146,7 +904,7 @@ function ResultsContent({
                 popup,
             );
         } catch (error) {
-            if (newMode) popup.close();
+            popup.close();
             throw error;
         }
     }
@@ -1264,18 +1022,7 @@ function ResultsContent({
 
     /** Submit the plan as a batch and return whether any changes need review. */
     async function saveMarks(plan: CardMarkPlan, name: string, classId: string) {
-        let receipts: api.ResultReceipt[];
-        try {
-            const response = await (newMode
-                ? protectedSend(plan.operations)
-                : api.submitResults(session.id, plan.operations));
-            receipts = response.receipts;
-        } catch (error) {
-            // A legacy submission can fail after some changes have landed. Conflicts
-            // already trigger a full refresh in run.
-            if (!newMode && !isConflict(error)) await refreshClass(classId).catch(() => {});
-            throw error;
-        }
+        const { receipts } = await protectedSend(plan.operations);
 
         // Only the server can determine each attempt's success.
         await refreshClass(classId);
@@ -1321,8 +1068,7 @@ function ResultsContent({
         // Attendance needs no curriculum level. Keep the current swimmer visible
         // until the popup advances, even if they just left the class.
         const list = swimmersFor(markClass).filter(
-            swimmer =>
-                (swimmer.active && !swimmer.unresolved) || swimmer.enrollmentId === marking.enrollmentId,
+            swimmer => (swimmer.active && !swimmer.unresolved) || swimmer.enrollmentId === marking.enrollmentId,
         );
         const index = list.findIndex(swimmer => swimmer.enrollmentId === marking.enrollmentId);
         if (index < 0) return;
@@ -1441,7 +1187,7 @@ function ResultsContent({
                     if (first) selectSwimmer('mark', first.enrollmentId);
                 }}
                 onAttendance={(enrollmentId, date, status) =>
-                    void run(() => attendance(view, enrollmentId, date, status), !newMode)
+                    void run(() => attendance(view, enrollmentId, date, status), false)
                 }
             />
         );
@@ -1452,20 +1198,19 @@ function ResultsContent({
             {/* Both popups render beside this wrapper so the background can be made inert. */}
             <div className="contents" {...(behindPopup ? { inert: '' } : {})}>
                 <h2 className="text-2xl font-semibold">Attendance and results</h2>
-                {newMode &&
-                    workspace.pendingEditsSummary.items
-                        .filter(item => classAvailable(item.workId))
-                        .map(item => (
-                            <div key={item.editId}>
-                                <p>Pending edit available for review.</p>
-                                <ActionButton
-                                    disabled={busy}
-                                    onClick={() => void run(() => reviewPending(item.handle), false)}
-                                >
-                                    Review pending edit
-                                </ActionButton>
-                            </div>
-                        ))}
+                {workspace.pendingEditsSummary.items
+                    .filter(item => classAvailable(item.workId))
+                    .map(item => (
+                        <div key={item.editId}>
+                            <p>Pending edit available for review.</p>
+                            <ActionButton
+                                disabled={busy}
+                                onClick={() => void run(() => reviewPending(item.handle), false)}
+                            >
+                                Review pending edit
+                            </ActionButton>
+                        </div>
+                    ))}
                 {review && review.operations.every(operation => classAvailable(operation.classId)) && (
                     <div role="dialog" aria-label="Review pending results">
                         <h3>Review pending results</h3>
@@ -1497,26 +1242,15 @@ function ResultsContent({
                 )}
                 {showPageMessages && notice && <Notice role="status">{notice}</Notice>}
                 {rosterWarning && <Notice>{rosterWarning}</Notice>}
-                <ResultsSubmissionActions
-                    busy={busy}
-                    hasRegistry={!!registry}
-                    onRefresh={() => void run(async () => {})}
-                    onUploadCsv={onUploadCsv}
-                    onImportPackage={newMode ? undefined : file => void run(() => importNames(file))}
-                    onRemoveCopies={
-                        !newMode && cleanupCopy
-                            ? () => void run(async () => removeReviewedCopy(), false)
-                            : undefined
-                    }
-                />
+                <ActionButton
+                    className="max-lg:min-h-11"
+                    disabled={busy}
+                    onClick={() => void run(async () => {})}
+                >
+                    Refresh submissions
+                </ActionButton>
                 {!registry ? (
-                    <p>
-                        {busy
-                            ? 'Loading classes…'
-                            : newMode
-                              ? 'No classes available for this session.'
-                              : 'No registered tablet identities yet. Start authenticated sharing in Device Exports.'}
-                    </p>
+                    <p>{busy ? 'Loading classes…' : 'No classes available for this session.'}</p>
                 ) : (
                     <>
                         {activeFilters && (
@@ -1540,24 +1274,14 @@ function ResultsContent({
                         {printReport && <ResultsPrintReport report={printReport} />}
                         {!supervisor && unresolvedConflicts.length > 0 && (
                             <Notice>
-                                Some submissions need supervisor review. Accepted results remain displayed
-                                until those conflicts are resolved.
+                                Some submissions need supervisor review. Accepted results remain displayed until
+                                those conflicts are resolved.
                             </Notice>
                         )}
                         <div data-component="results-class-list" className="flex flex-col gap-6">
                             {visible.length === 0 && <p>No classes match these filters.</p>}
                             {visible.map(renderClassCard)}
                         </div>
-                        {supervisor && !newMode && (
-                            <IdentityReconciliation
-                                identities={identities}
-                                choices={choices}
-                                optionsFor={enrollmentOptions}
-                                busy={busy}
-                                onChoose={(key, choice) => setChoices({ ...choices, [key]: choice })}
-                                onConfirm={identity => void run(() => reconcile(identity))}
-                            />
-                        )}
                         {supervisor && (
                             <ConflictReview
                                 conflicts={unresolvedConflicts}
@@ -1565,14 +1289,6 @@ function ResultsContent({
                                 codeFor={codeFor}
                                 nameFor={nameFor}
                                 onResolve={resolveConflict}
-                            />
-                        )}
-                        {supervisor && !newMode && (
-                            <TabletAccessGrants
-                                grants={grants}
-                                instructors={session.instructors}
-                                busy={busy}
-                                onRevoke={revokeGrant}
                             />
                         )}
                     </>
@@ -1601,51 +1317,43 @@ function ResultsContent({
                         });
                         setOpen(null);
                     }}
-                    onCorrect={(r, payload) => void run(() => correction(r, payload), !newMode)}
-                    onDelete={r => void run(() => correction(r, {}, 'delete'), !newMode)}
+                    onCorrect={(r, payload) => void run(() => correction(r, payload), false)}
+                    onDelete={r => void run(() => correction(r, {}, 'delete'), false)}
                 />
             )}
-            {WEB_MARKING_ENABLED &&
-                marking &&
-                !open &&
-                !oddityOpen &&
-                markClass &&
-                markSwimmer &&
-                markNav && (
-                    <MarkReportCardModal
-                        name={nameFor(marking.enrollmentId)}
-                        details={`${markLevel ?? markLocal?.level ?? 'Level unknown'} · ${markClass.title} · ${markClass.code}`}
-                        levelId={markLevel}
-                        unavailable={
-                            markSwimmer.active === false
-                                ? `${nameFor(marking.enrollmentId)} is no longer in this class, so their report card cannot be marked here.`
-                                : !markLocal
-                                  ? 'This swimmer’s name is not resolved yet, so the level of their report card is unknown. Load the class package or reconcile the swimmer first.'
-                                  : !markLevel
-                                    ? `“${markLocal.level}” is not a supported curriculum level, so there is no report card to mark.`
-                                    : undefined
-                        }
-                        classId={marking.classId}
-                        enrollmentId={marking.enrollmentId}
-                        records={records.filter(r => r.enrollmentId === marking.enrollmentId)}
-                        context={markContext(markClass.course)}
-                        busy={busy || !data}
-                        error={error}
-                        notice={notice}
-                        lessonDates={markClass.course.lessonDates}
-                        attendanceOf={date => attendanceFor(marking.enrollmentId, date)}
-                        attendanceLocked={markSwimmer.active === false}
-                        nav={markNav}
-                        onClose={() => setMarking(null)}
-                        onNavigate={markGo}
-                        onSaveMarks={plan =>
-                            saveMarksFor(plan, nameFor(marking.enrollmentId), marking.classId)
-                        }
-                        onAttendance={(date, status) =>
-                            markAttendanceDay(markClass, marking.enrollmentId, date, status)
-                        }
-                    />
-                )}
+            {WEB_MARKING_ENABLED && marking && !open && !oddityOpen && markClass && markSwimmer && markNav && (
+                <MarkReportCardModal
+                    name={nameFor(marking.enrollmentId)}
+                    details={`${markLevel ?? markLocal?.level ?? 'Level unknown'} · ${markClass.title} · ${markClass.code}`}
+                    levelId={markLevel}
+                    unavailable={
+                        markSwimmer.active === false
+                            ? `${nameFor(marking.enrollmentId)} is no longer in this class, so their report card cannot be marked here.`
+                            : !markLocal
+                              ? 'This swimmer’s name is not resolved yet, so the level of their report card is unknown. Import or receive the roster for this class first.'
+                              : !markLevel
+                                ? `“${markLocal.level}” is not a supported curriculum level, so there is no report card to mark.`
+                                : undefined
+                    }
+                    classId={marking.classId}
+                    enrollmentId={marking.enrollmentId}
+                    records={records.filter(r => r.enrollmentId === marking.enrollmentId)}
+                    context={markContext(markClass.course)}
+                    busy={busy || !data}
+                    error={error}
+                    notice={notice}
+                    lessonDates={markClass.course.lessonDates}
+                    attendanceOf={date => attendanceFor(marking.enrollmentId, date)}
+                    attendanceLocked={markSwimmer.active === false}
+                    nav={markNav}
+                    onClose={() => setMarking(null)}
+                    onNavigate={markGo}
+                    onSaveMarks={plan => saveMarksFor(plan, nameFor(marking.enrollmentId), marking.classId)}
+                    onAttendance={(date, status) =>
+                        markAttendanceDay(markClass, marking.enrollmentId, date, status)
+                    }
+                />
+            )}
             {printSelection && (
                 <PrintOptionsModal
                     target={printSelection.dialog}

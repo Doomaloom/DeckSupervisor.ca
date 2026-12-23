@@ -10,8 +10,8 @@ const LEVEL='Splash1',DATE='2026-09-04';
 const oldSkills=Object.keys(previous.skills).filter(id=>id.startsWith(`${LEVEL}:`));
 const oldCriteria=(skill:string)=>Object.keys(previous.criteria).filter(id=>id.startsWith(`${skill}:`));
 const course={sourceId:'src',classId:'class-one',instructorId:'i',lessonDates:[DATE,'2026-09-11'],swimmers:[]};
-const local={name:'Sam',level:'Splash 1',matchKey:'k',enrollmentId:'enr',course:{code:'1',name:'Splash 1',level:'Splash 1',startTime:'16:00',location:'Pool',instructor:'Pat',lessonDates:course.lessonDates,students:[]}};
-const swimmers=[{enrollmentId:'enr',local}] as never;
+const local={name:'Sam',level:'Splash 1',sourceId:'source',courseSourceId:'src',enrollmentId:'enr',course:{code:'1',name:'Splash 1',level:'Splash 1',startTime:'16:00',location:'Pool',instructor:'Pat',lessonDates:course.lessonDates}};
+const swimmers=[{enrollmentId:'enr',local}];
 let n=0;
 const rec=(skill:string,ok:string[],over:Partial<ResultRecord>={}):ResultRecord=>{
  const results=oldCriteria(skill).map(subskillId=>({subskillId,status:ok.includes(subskillId)?'successful' as const:'not_yet' as const}));
@@ -29,12 +29,10 @@ describe('completed print options',()=>{
 });
 
 describe('completed sheet header',()=>{
- it('prints the roster class time and location the Print page prints, and the start time when only a class package is loaded',()=>{
-  const csv={...local,course:{...local.course,students:[{time:'04:00 PM - 04:30 PM',location:'Main Pool'}]}};
+ it('prints the time range and location from the authorized roster',()=>{
+  const csv={...local,course:{...local.course,startTime:'04:00 PM - 04:30 PM',location:'Main Pool'}};
   const [item]=buildCompletedClass({course,swimmers:[{enrollmentId:'enr',local:csv}] as never,data:data(oldRecords)});
   expect([item.roster.time,item.roster.location]).toEqual(['04:00 PM - 04:30 PM','Main Pool']);
-  const [pkg]=buildCompletedClass({course,swimmers,data:data(oldRecords)});
-  expect([pkg.roster.time,pkg.roster.location]).toEqual(['16:00','Pool']);
  });
 });
 

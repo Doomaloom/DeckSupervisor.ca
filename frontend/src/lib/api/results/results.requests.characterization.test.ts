@@ -1,10 +1,7 @@
-// Characterization (F5 resource 6): the exact request each result function sends and the messages shown for each failure,
-// so the read migration can prove it changed neither. Written before any change to the Results reads.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-    fetchResultClasses, fetchResultGrants, fetchResultRegistry, fetchResults, putResultRegistry, reconcileResultIdentity,
-    resolveResultConflict, revokeResultGrant, RESULTS_FORBIDDEN, RESULTS_UNAVAILABLE, submitResult, submitResults,
-    type ResultOperation, type ResultRegistry,
+    fetchCurrentResults, fetchResultRegistry, fetchResults, resolveResultConflict,
+    RESULTS_FORBIDDEN, RESULTS_UNAVAILABLE, submitResults, type ResultOperation,
 } from "./results";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -18,35 +15,24 @@ const op = (n: number) => ({ operationId: `op-${n}` }) as unknown as ResultOpera
 
 describe("the request of every result function", () => {
     it("reads send credentials and the JSON content type, and the registry read sends credentials only", async () => {
-        const fn = stub(200, { classes: [], grants: [], records: [] });
-        await fetchResults("s 1");
+        const fn = stub(200, { records: [] });
+        await fetchCurrentResults("s 1","dataset",["c/1","c/2"]);
         await fetchResults("s 1", "c/1");
-        await fetchResultGrants("s 1");
-        await fetchResultClasses("s 1");
         await fetchResultRegistry("s 1");
         expect(fn.mock.calls).toEqual([
-            ["/api/sessions/s%201/results", { method: "GET", credentials: "include", headers: JSON_HEADERS }],
+            ["/api/sessions/s%201/results/read", { method:"POST", credentials:"include", headers: JSON_HEADERS, body: JSON.stringify({datasetId:"dataset",classIds:["c/1","c/2"]}) }],
             ["/api/sessions/s%201/results?classId=c%2F1", { method: "GET", credentials: "include", headers: JSON_HEADERS }],
-            ["/api/sessions/s%201/result-grants", { method: "GET", credentials: "include", headers: JSON_HEADERS }],
-            ["/api/sessions/s%201/result-classes", { method: "GET", credentials: "include", headers: JSON_HEADERS }],
             ["/api/sessions/s%201/result-identities", { credentials: "include" }],
         ]);
     });
 
     it("writes send the method, credentials, JSON headers and the exact body", async () => {
-        const fn = stub(200, {});
-        const registry = { schemaVersion: 1, sessionId: "s", datasetId: "d", courses: [] } as ResultRegistry;
-        await putResultRegistry(registry);
-        await reconcileResultIdentity("s", { courseId: "c", swimmerId: "w", enrollmentId: "e", matchKey: "k" });
-        await submitResult("s", op(1));
+        const fn = stub(200, {receipts:[]});
+        await submitResults("s", [op(1)]);
         await resolveResultConflict("s", "x/1", "incoming", 4);
-        await revokeResultGrant("s", "g/1");
         expect(fn.mock.calls).toEqual([
-            ["/api/sessions/s/result-identities", { method: "PUT", credentials: "include", headers: JSON_HEADERS, body: JSON.stringify(registry) }],
-            ["/api/sessions/s/result-identities/reconcile", { method: "POST", credentials: "include", headers: JSON_HEADERS, body: JSON.stringify({ courseId: "c", swimmerId: "w", enrollmentId: "e", matchKey: "k" }) }],
             ["/api/sessions/s/results", { method: "POST", credentials: "include", headers: JSON_HEADERS, body: JSON.stringify({ schemaVersion: 1, operations: [op(1)] }) }],
             ["/api/sessions/s/results/conflicts/x%2F1/resolve", { method: "POST", credentials: "include", headers: JSON_HEADERS, body: JSON.stringify({ choice: "incoming", expectedRevision: 4 }) }],
-            ["/api/sessions/s/result-grants/g%2F1", { method: "DELETE", credentials: "include", headers: JSON_HEADERS }],
         ]);
     });
 
@@ -93,19 +79,19 @@ describe("what each failure says", () => {
         stub(status, text);
         await expect(fetchResults("s", "c")).rejects.toMatchObject({ status, message, name: "ResultRequestError" });
         await expect(fetchResultRegistry("s")).rejects.toMatchObject({ status, message });
-        await expect(submitResult("s", op(1))).rejects.toMatchObject({ status, message });
+        await expect(submitResults("s", [op(1)])).rejects.toMatchObject({ status, message });
     });
 
     it("a network failure is the unavailable text with status 0, and the registry 404 is absent, not an error", async () => {
         vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
-        await expect(fetchResults("s")).rejects.toMatchObject({ status: 0, message: RESULTS_UNAVAILABLE });
+        await expect(fetchResults("s","c")).rejects.toMatchObject({ status: 0, message: RESULTS_UNAVAILABLE });
         stub(404, "not registered");
         await expect(fetchResultRegistry("s")).resolves.toBeNull();
-        await expect(fetchResults("s")).rejects.toMatchObject({ status: 404, message: "not registered" });
+        await expect(fetchResults("s","c")).rejects.toMatchObject({ status: 404, message: "not registered" });
     });
 
     it("a 204 resolves to undefined", async () => {
         stub(204);
-        await expect(revokeResultGrant("s", "g")).resolves.toBeUndefined();
+        await expect(resolveResultConflict("s", "g", "current", 3)).resolves.toBeUndefined();
     });
 });

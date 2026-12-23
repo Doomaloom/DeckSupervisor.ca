@@ -1,10 +1,9 @@
 import type { SessionRecord } from '../../app/hooks/useCurrentSession';
 import type * as api from '../../lib/api/results/results';
 import { CURRENT_CURRICULUM_VERSION } from '../../workflows/swimming/curriculum/results/translate';
-import { courseSourceId, type ExportCourse } from './adapters/deviceExport';
 import { WEB_MARKING_ENABLED, currentCardTicks } from './assessment/cardMarking';
 import { hasOutcome, outcomeOf } from './assessment/outcomes';
-import type { LocalIdentity } from './identity/identity';
+import type { CourseInfo, LocalIdentity } from './identity/identity';
 import type { ClassView, PrintFor } from './resultsTypes';
 
 export function hasEnrollment(registry: api.ResultRegistry | null, operation: api.ResultOperation) {
@@ -15,29 +14,18 @@ export function hasEnrollment(registry: api.ResultRegistry | null, operation: ap
     );
 }
 
-// Private rosters match an enrollment in the authorized registry. Legacy packages
-// identify a course by its session and code. Keep the first match in either case.
-export function indexCourseInfo(
-    identities: LocalIdentity[],
-    sessionId: string,
-    newMode: boolean,
-    registry: api.ResultRegistry | null,
-) {
-    const bySource = new Map<string, ExportCourse>();
-    for (const identity of identities) {
-        const sourceId = newMode
-            ? registry?.courses.find(course =>
-                  course.swimmers.some(swimmer => swimmer.enrollmentId === identity.enrollmentId),
-              )?.sourceId
-            : courseSourceId(sessionId, identity.course.code);
-        if (sourceId && !bySource.has(sourceId)) bySource.set(sourceId, identity.course);
+// Each name was already matched against its authorized class in the private roster.
+export function indexCourseInfo(identities: LocalIdentity[]) {
+    const bySource = new Map<string, CourseInfo>();
+    for (const { courseSourceId, course } of identities) {
+        if (!bySource.has(courseSourceId)) bySource.set(courseSourceId, course);
     }
     return bySource;
 }
 
 export function buildClassViews(
     registry: api.ResultRegistry | null,
-    infoBySource: ReadonlyMap<string, ExportCourse>,
+    infoBySource: ReadonlyMap<string, CourseInfo>,
     instructors: SessionRecord['instructors'],
 ): ClassView[] {
     return (registry?.courses ?? [])

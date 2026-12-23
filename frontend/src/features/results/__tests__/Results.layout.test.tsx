@@ -65,7 +65,6 @@ async function show({ supervisor = false, phone = false, save = Promise.resolve(
     render(
         <ResultsView
             session={session}
-            newMode
             supervisor={supervisor}
             ownClassIds={supervisor ? undefined : ['class-0', 'class-1']}
         />,

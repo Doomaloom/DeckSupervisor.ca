@@ -1,88 +1,121 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-// Characterization tests: pin CURRENT hand-off from the two entry points into the shared Results workspace
-// (ResultsView): SupervisorResults (/results) and InstructorResults (rendered by the /instructor/attendance page).
-// ResultsView lives in the same module as both entry points, so it cannot be replaced by a mock; its props are
-// observed through the module boundaries it calls (resultsApi, loadExportCourses, the CSV import flow).
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { webcrypto } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { encryptHandoffPayload } from "../../../features/decksupervisor/Rosters/HandoffPanel";
 import { SupervisorResults } from "../../../features/results/Results.component";
 import { InstructorResults } from "../../../features/instructor/Attendance/InstructorResults.component";
 import Attendance from "../../../features/instructor/Attendance/Attendance.component";
+import { gate, installFakeBackend, jsonResponse } from "../../../test/fakeBackend";
 
+// Both entry points use the real Results view, identity lookup and current-results API.
+// Substitute only the surrounding session providers and the local private workspace.
 const mocks = vi.hoisted(() => ({
-    registry: vi.fn(),
-    results: vi.fn(),
-    grants: vi.fn(),
     roster: vi.fn(),
-    requestCsvFile: vi.fn(),
+    workspace: {
+        workspace: {},
+        accountId: "user-a",
+        isLocked: false,
+        pendingEditsSummary: { items: [] },
+        onClear: () => () => {},
+        putRoster: vi.fn(),
+    },
     auth: { isGuest: false, user: { id: "user-a" } as { id: string } | null },
-    current: { session: null as unknown, loading: false },
+    current: { session: null as unknown, loading: false, detail: undefined as unknown },
     instructor: { session: undefined as unknown, sessionId: "", loading: false, classes: [] as { id: string }[] },
 }));
-vi.mock("../../../lib/api/results/results", async (original) => ({
-    ...(await original<typeof import("../../../lib/api/results/results")>()),
-    fetchResultRegistry: mocks.registry,
-    fetchResults: mocks.results,
-    fetchResultGrants: mocks.grants,
+vi.mock("../../../shared/rosters/privateRoster", async original => ({
+    ...await original<typeof import("../../../shared/rosters/privateRoster")>(),
+    loadRostersFromWorkspace: mocks.roster,
 }));
-vi.mock("../../../features/decksupervisor/DeviceExport/services/loadExportCourses", () => ({ loadExportCourses: mocks.roster }));
+vi.mock("../../providers/PrivateWorkspaceContext", () => ({
+    usePrivateWorkspace: () => mocks.workspace,
+    registerWorkspaceClass: vi.fn(),
+}));
 vi.mock("../../providers/AuthContext", () => ({ useAuth: () => mocks.auth }));
 vi.mock("../../hooks/useCurrentSession", () => ({ useCurrentSession: () => mocks.current }));
-vi.mock("../../csv-import/CsvImportFlowContext", () => ({ useCsvImportFlow: () => ({ requestCsvFile: mocks.requestCsvFile }) }));
 vi.mock("../../../features/instructor/session/InstructorSessionContext", () => ({ useInstructorSession: () => mocks.instructor }));
 
-const registry = {
-    schemaVersion: 1, sessionId: "s1", datasetId: "synthetic-dataset",
-    courses: ["c1", "c2"].map((classId) => ({
-        sourceId: `session:s1:course:${classId}`, classId, instructorId: "i1", lessonDates: ["2026-09-04"], swimmers: [],
-    })),
-};
-const supervisorSession = {
-    id: "s1", team_id: "team-1", created_by: "creator-1", session_day: "Monday", session_season: "Fall", session_year: 2026,
-    start_date: "2026-09-07", end_date: "2026-10-26", location: "Pool", source_locations: ["Pool"],
-    session_start_time24: "16:00", session_end_time24: null, instructors: [{ id: "i1", name: "Fake Teacher" }],
-};
+function registry(sessionId: string) {
+    return {
+        schemaVersion: 1, sessionId, datasetId: "synthetic-dataset",
+        courses: ["c1", "c2"].map(classId => ({
+            sourceId: `session:${sessionId}:course:${classId}`, classId, instructorId: "i1", lessonDates: ["2026-09-07"],
+            swimmers: [{ sourceId: `source-${classId}`, enrollmentId: `enrolment-${classId}`, matchKey: `key-${classId}` }],
+        })),
+    };
+}
+const page = {schemaVersion: 1, records: [], conflicts: [], history: []};
+const localStudent = (classId:string, name:string) => ({
+    class_id:classId, enrolment_id:`enrolment-${classId}`, name, code: classId, level:"Swimmer 1",
+    service_name:"Swimmer 1", instructor:"Instructor", time:"16:00", location:"Pool",
+});
 const instructorSession = {
     id: "s1", session_day: "Monday", session_season: "Fall", session_year: 2026, location: "Pool",
     start_date: "2026-09-07", end_date: "2026-10-26", weeks: ["2026-09-07"],
 };
+const supervisorSession = {
+    ...instructorSession, team_id: "team-1", created_by: "creator-1", source_locations: ["Pool"],
+    session_start_time24: "16:00", session_end_time24: null, instructors: [{ id: "i1", name: "Fake Teacher" }],
+};
+
+let backend: ReturnType<typeof installFakeBackend>;
+const identities = (id: string) => `GET /api/sessions/${id}/result-identities`;
+const read = (id: string) => `POST /api/sessions/${id}/results/read`;
+function expectOpening(classIds: string[]) {
+    expect(backend.calls.map(call => `${call.method} ${call.path}`)).toEqual([identities("s1"),read("s1")]);
+    expect(backend.calls[1].body).toEqual({datasetId:"synthetic-dataset",classIds});
+    expect(mocks.roster).toHaveBeenCalledExactlyOnceWith({sessionId:"s1",workspace:mocks.workspace});
+}
 
 beforeEach(() => {
+    vi.stubGlobal("crypto", webcrypto);
+    backend = installFakeBackend();
+    for (const id of ["s1","s2"]) {
+        backend.route(identities(id), () => jsonResponse(registry(id)));
+        backend.route(read(id), () => jsonResponse(page));
+    }
     mocks.auth.isGuest = false;
     mocks.auth.user = { id: "user-a" };
     mocks.current.session = supervisorSession;
     mocks.current.loading = false;
+    mocks.current.detail = undefined;
     mocks.instructor.session = instructorSession;
     mocks.instructor.sessionId = "s1";
     mocks.instructor.loading = false;
     mocks.instructor.classes = [{ id: "c1" }];
-    mocks.registry.mockReset().mockResolvedValue(registry);
-    mocks.results.mockReset().mockResolvedValue({ schemaVersion: 1, records: [], history: [], conflicts: [] });
-    mocks.grants.mockReset().mockResolvedValue({ grants: [] });
-    mocks.roster.mockReset().mockRejectedValue(new Error("No local roster"));
-    mocks.requestCsvFile.mockReset();
+    mocks.workspace.accountId="user-a";
+    mocks.workspace.isLocked=false;
+    mocks.workspace.putRoster.mockReset();
+    mocks.roster.mockReset().mockResolvedValue({students:[localStudent("c1","First swimmer"),localStudent("c2","Second swimmer")]});
 });
+afterEach(() => vi.unstubAllGlobals());
 
-const classIdsRequested = () => mocks.results.mock.calls.map((c) => c[1]).sort();
-
-describe("supervisor entry (/results -> SupervisorResults)", () => {
-    it("passes the current session as-is with supervisor mode: grants fetched, all classes loaded, no upload action", async () => {
+describe("supervisor results", () => {
+    it("requests all authorized classes in one read and joins private names locally", async () => {
         render(<SupervisorResults />);
-        await waitFor(() => expect(mocks.results).toHaveBeenCalledTimes(2));
-        expect(mocks.registry).toHaveBeenCalledWith("s1");
-        expect(mocks.grants).toHaveBeenCalledWith("s1");
-        expect(mocks.roster).toHaveBeenCalledWith(supervisorSession, false);
-        expect(classIdsRequested()).toEqual(["c1", "c2"]);
-        expect(screen.queryByRole("button", { name: "Upload CSV" })).toBeNull();
-        expect(mocks.requestCsvFile).not.toHaveBeenCalled();
+        expect(await screen.findByText("First swimmer")).toBeVisible();
+        expect(screen.getByText("Second swimmer")).toBeVisible();
+        expectOpening(["c1", "c2"]);
+        expect(screen.queryByRole("button", {name:"Claim Handoff"})).toBeNull();
     });
 
-    it("shows a guest notice and loads nothing for a guest", () => {
+    it("uses a complete session opening without repeating identity or results reads", async () => {
+        const takeResults = vi.fn(() => ({registry:registry("s1"),current:page}));
+        mocks.current.detail={takeResults};
+        render(<SupervisorResults />);
+        expect(await screen.findByText("First swimmer")).toBeVisible();
+        expect(takeResults).toHaveBeenCalledTimes(1);
+        expect(backend.calls).toEqual([]);
+        expect(mocks.roster).toHaveBeenCalledExactlyOnceWith({sessionId:"s1",workspace:mocks.workspace});
+    });
+
+    it("shows a guest notice without reading results or private names", () => {
         mocks.auth.isGuest = true;
         mocks.auth.user = null;
         render(<SupervisorResults />);
         expect(screen.getByText("Guest packages are import-only. Sign in to review submitted results.")).toBeVisible();
-        expect(mocks.registry).not.toHaveBeenCalled();
+        expect(backend.calls).toEqual([]);
+        expect(mocks.roster).not.toHaveBeenCalled();
     });
 
     it("shows loading and empty states without mounting the workspace", () => {
@@ -93,76 +126,63 @@ describe("supervisor entry (/results -> SupervisorResults)", () => {
         mocks.current.session = null;
         rerender(<SupervisorResults />);
         expect(screen.getByText("Select a session to view results.")).toBeVisible();
-        expect(mocks.registry).not.toHaveBeenCalled();
-    });
-
-    it("keys the workspace by user id and session id: a different user or session remounts and reloads, a same-key re-render does not", async () => {
-        const { rerender } = render(<SupervisorResults />);
-        await waitFor(() => expect(mocks.registry).toHaveBeenCalledTimes(1));
-        rerender(<SupervisorResults />);
-        mocks.auth.user = { id: "user-a" };
-        rerender(<SupervisorResults />);
-        expect(mocks.registry).toHaveBeenCalledTimes(1);
-        mocks.auth.user = { id: "user-b" };
-        rerender(<SupervisorResults />);
-        await waitFor(() => expect(mocks.registry).toHaveBeenCalledTimes(2));
-        expect(mocks.registry).toHaveBeenLastCalledWith("s1");
-        mocks.current.session = { ...supervisorSession, id: "s2" };
-        rerender(<SupervisorResults />);
-        await waitFor(() => expect(mocks.registry).toHaveBeenCalledTimes(3));
-        expect(mocks.registry).toHaveBeenLastCalledWith("s2");
+        expect(backend.calls).toEqual([]);
+        expect(mocks.roster).not.toHaveBeenCalled();
     });
 });
 
-describe("instructor entry (/instructor/attendance -> Attendance -> InstructorResults)", () => {
-    it("the Attendance page renders InstructorResults and ignores its title prop", () => {
+describe("instructor attendance and results", () => {
+    it("renders the instructor session selector from the Attendance route regardless of page title", () => {
         mocks.instructor.session = undefined;
         mocks.instructor.sessionId = "";
-        const { unmount } = render(<Attendance title="Attendance" />);
+        const { rerender } = render(<Attendance title="Attendance" />);
         expect(screen.getByText("Select an instructor session to view attendance and results.")).toBeVisible();
-        unmount();
-        render(<Attendance title="Something else" />);
+        rerender(<Attendance title="Something else" />);
         expect(screen.getByText("Select an instructor session to view attendance and results.")).toBeVisible();
+        expect(backend.calls).toEqual([]);
     });
 
-    it("passes a normalised instructor session, only the assigned class ids, no grants, and an upload action", async () => {
-        render(<InstructorResults />);
-        await waitFor(() => expect(mocks.results).toHaveBeenCalledTimes(1));
-        expect(mocks.registry).toHaveBeenCalledWith("s1");
-        expect(mocks.grants).not.toHaveBeenCalled();
-        // registry has c1 and c2; only the assigned class c1 is loaded
-        expect(classIdsRequested()).toEqual(["c1"]);
-        expect(mocks.roster).toHaveBeenCalledWith(
-            { ...instructorSession, team_id: null, created_by: "", source_locations: [], instructors: [], session_start_time24: null, session_end_time24: null },
-            true,
-        );
-        expect(screen.getByRole("button", { name: "Upload CSV" })).toBeVisible();
+    it("restricts the read and private names to assigned classes and removes revoked names without another request", async () => {
+        const {rerender}=render(<InstructorResults />);
+        expect(await screen.findByText("First swimmer")).toBeVisible();
+        expect(screen.queryByText("Second swimmer")).toBeNull();
+        expect(screen.getByLabelText("Handoff Reference Code")).toBeEnabled();
+        expectOpening(["c1"]);
+        mocks.instructor.classes=[];
+        rerender(<InstructorResults />);
+        expect(screen.queryByText("First swimmer")).toBeNull();
+        expectOpening(["c1"]);
     });
 
-    it("the upload action requests a CSV into the selected session with a display label, and reloads when imported", async () => {
-        const user = userEvent.setup();
+    it("reopens results with the roster saved by an encrypted handoff", async () => {
+        const key="a1".repeat(32);
+        const ciphertext=await encryptHandoffPayload(key,"handoff",{
+            version:1,session_id:"s1",classes:[{
+                class_id:"c1",code:"001",level:"Swimmer 1",students:[{enrolment_id:"enrolment-c1",name:"Claimed swimmer",level:"Swimmer 1"}]
+            }]
+        });
+        backend.route("POST /api/handoffs/claim",()=>jsonResponse({handoff_id:"handoff",content_key:key}));
+        backend.route("GET /api/handoffs/handoff/content",()=>jsonResponse({ciphertext}));
+        mocks.roster.mockResolvedValue(null);
+        mocks.workspace.putRoster.mockImplementation(async (_id, value) => {mocks.roster.mockResolvedValue(value);});
         render(<InstructorResults />);
-        const button = await screen.findByRole("button", { name: "Upload CSV" });
-        await waitFor(() => expect(button).toBeEnabled());
-        await user.click(button);
-        expect(mocks.requestCsvFile).toHaveBeenCalledTimes(1);
-        const target = mocks.requestCsvFile.mock.calls[0][0] as { sessionId: string; label: string; onImported: () => void };
-        expect(Object.keys(target).sort()).toEqual(["label", "onImported", "sessionId"]);
-        expect(target.sessionId).toBe("s1");
-        expect(target.label).toBe("Monday Fall 2026");
-        const before = mocks.registry.mock.calls.length;
-        target.onImported();
-        await waitFor(() => expect(mocks.registry.mock.calls.length).toBe(before + 1));
-        await waitFor(() => expect(button).toBeEnabled());
-        expect(screen.queryByText("Roster loaded.")).not.toBeInTheDocument();
+        expect(await screen.findByText("Import or receive this session’s roster to view names.")).toBeVisible();
+        fireEvent.change(screen.getByLabelText("Handoff Reference Code"),{target:{value:"b2".repeat(32)}});
+        fireEvent.click(screen.getByRole("button",{name:"Claim Handoff"}));
+        expect(await screen.findByText("Claimed swimmer")).toBeVisible();
+        expect(mocks.workspace.putRoster).toHaveBeenCalledExactlyOnceWith("c1",expect.objectContaining({sessionId:"s1",handoffId:"handoff"}));
+        expect(backend.callsTo(identities("s1"))).toHaveLength(2);
+        expect(backend.callsTo(read("s1")).map(call=>call.body)).toEqual(Array(2).fill({datasetId:"synthetic-dataset",classIds:["c1"]}));
+        expect(JSON.stringify(backend.calls)).not.toContain("Claimed swimmer");
     });
 
-    // characterization: current behaviour, see report
-    it("does not look at guest status: no guest notice, the workspace follows the instructor session alone", async () => {
-        mocks.auth.isGuest = true;
+    it("keeps a locked workspace closed even when an instructor session is selected", () => {
+        mocks.workspace.isLocked=true;
         render(<InstructorResults />);
-        await waitFor(() => expect(mocks.registry).toHaveBeenCalledWith("s1"));
-        expect(screen.queryByText(/Guest packages are import-only/)).toBeNull();
+        expect(screen.getByText("Attendance and results are currently unavailable.")).toBeVisible();
+        expect(screen.getByLabelText("Handoff Reference Code")).toBeDisabled();
+        expect(backend.calls).toEqual([]);
+        expect(mocks.roster).not.toHaveBeenCalled();
     });
 
     it("shows loading and empty states without mounting the workspace", () => {
@@ -174,22 +194,34 @@ describe("instructor entry (/instructor/attendance -> Attendance -> InstructorRe
         mocks.instructor.sessionId = "";
         rerender(<InstructorResults />);
         expect(screen.getByText("Select an instructor session to view attendance and results.")).toBeVisible();
-        expect(mocks.registry).not.toHaveBeenCalled();
+        expect(backend.calls).toEqual([]);
+        expect(mocks.roster).not.toHaveBeenCalled();
     });
+});
 
-    it("keys the workspace by user id and instructor session id, not by the class list", async () => {
-        const { rerender } = render(<InstructorResults />);
-        await waitFor(() => expect(mocks.registry).toHaveBeenCalledTimes(1));
-        mocks.instructor.classes = [{ id: "c1" }, { id: "c2" }];
-        rerender(<InstructorResults />);
-        expect(mocks.registry).toHaveBeenCalledTimes(1);
-        mocks.auth.user = { id: "user-b" };
-        rerender(<InstructorResults />);
-        await waitFor(() => expect(mocks.registry).toHaveBeenCalledTimes(2));
-        mocks.instructor.sessionId = "s2";
-        mocks.instructor.session = { ...instructorSession, id: "s2" };
-        rerender(<InstructorResults />);
-        await waitFor(() => expect(mocks.registry).toHaveBeenCalledTimes(3));
-        expect(mocks.registry).toHaveBeenLastCalledWith("s2");
+describe.each([["instructor",InstructorResults],["supervisor",SupervisorResults]] as const)("%s workspace identity",(_role,Entry)=>{
+    it("reuses the same identity, reloads after account or session changes and drops a late private roster",async()=>{
+        const delayed = gate<{students:ReturnType<typeof localStudent>[]}>();
+        mocks.roster.mockReturnValueOnce(delayed.promise);
+        const {rerender}=render(<Entry />);
+        await waitFor(()=>expect(mocks.roster).toHaveBeenCalledTimes(1));
+        mocks.auth.user = { id: "user-a" };
+        rerender(<Entry />);
+        expect(backend.callsTo(identities("s1"))).toHaveLength(1);
+        mocks.auth.user={id:"user-b"};
+        mocks.workspace.accountId="user-b";
+        rerender(<Entry />);
+        expect(await screen.findByText("First swimmer")).toBeVisible();
+        expect(backend.callsTo(identities("s1"))).toHaveLength(2);
+        await act(async()=>delayed.release({students:[localStudent("c1","Old account swimmer")]}));
+        expect(screen.queryByText("Old account swimmer")).toBeNull();
+        expect(screen.getByText("First swimmer")).toBeVisible();
+        mocks.current.session={...supervisorSession,id:"s2"};
+        mocks.instructor.sessionId="s2";
+        mocks.instructor.session={...instructorSession,id:"s2"};
+        rerender(<Entry />);
+        await waitFor(()=>expect(mocks.roster).toHaveBeenLastCalledWith({sessionId:"s2", workspace:mocks.workspace}));
+        expect(backend.callsTo(identities("s2"))).toHaveLength(1);
+        expect(backend.callsTo(read("s2"))).toHaveLength(1);
     });
 });

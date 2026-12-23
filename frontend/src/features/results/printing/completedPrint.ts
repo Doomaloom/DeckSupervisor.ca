@@ -82,17 +82,15 @@ export function buildCompletedClass(
     }
     return [...groups].map(([template, group]) => {
         const info = group[0].local.course;
-        // Prefer the full CSV time range. A tablet package can contain only the start time.
-        const csv = info.students.find(s => s.time);
         return {
             template,
             roster: {
                 code: info.code,
                 level: template,
                 serviceName: info.name,
-                time: csv?.time ?? info.startTime,
+                time: info.startTime,
                 instructor: info.instructor || instructor || '',
-                location: csv?.location ?? info.location,
+                location: info.location,
                 schedule: course.lessonDates.join(', '),
                 completed: {
                     curriculumVersion: COMPLETED_PRINT_CURRICULUM_VERSION,

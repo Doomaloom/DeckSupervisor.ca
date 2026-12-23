@@ -8,14 +8,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ResultsView } from "../Results.component";
 import { session, classes, students } from "../../../test/deviceExportFixtures";
 import { buildCourses, type ExportCourse } from "../../decksupervisor/DeviceExport/services/exportPackage";
-import { courseSourceId, studentMatchKey } from "../../decksupervisor/DeviceExport/services/resultRegistry";
+import { courseSourceId, privateRoster, programId, reportCardForms } from "./resultsFixtures";
 import { installLocalStorage } from "../../../test/storage";
 import { setStorageScope } from "../../../lib/storage/storageScope";
 import { CURRENT_CURRICULUM_VERSION } from "../../../workflows/swimming/curriculum/results/translate";
 import type { ResultRegistry } from "../../../lib/api/results/results";
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn(), popup: vi.fn(), print: vi.fn(), cards: vi.fn() }));
-vi.mock("../../decksupervisor/DeviceExport/services/loadExportCourses", () => ({ loadExportCourses: mocks.roster }));
+vi.mock("../../../shared/rosters/privateRoster", () => ({ loadRostersFromWorkspace: mocks.roster }));
 vi.mock("../../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.popup }));
 vi.mock("../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
 vi.mock("../../../workflows/swimming/report-cards/reportCards", async (original) => {
@@ -39,12 +39,11 @@ beforeEach(async () => {
     localStorage.clear();
     setStorageScope("results-print-noreads");
     course = buildCourses(session, classes, students).find((c) => c.code === "004201")!;
-    const [harrold, johnny] = course.students.filter((s) => !s.waitlist);
     const registry: ResultRegistry = {
         schemaVersion: 1, sessionId: session.id, datasetId: "synthetic-dataset",
         courses: [{ sourceId, classId: "class-one", instructorId: "instructor-one", lessonDates: ["2026-09-04"], swimmers: [
-            { sourceId: "source-h", enrollmentId: "enrollment-h", matchKey: await studentMatchKey(sourceId, harrold) },
-            { sourceId: "source-j", enrollmentId: "enrollment-j", matchKey: await studentMatchKey(sourceId, johnny) },
+            { sourceId: "source-h", enrollmentId: "enrollment-h", matchKey: "key-harrold" },
+            { sourceId: "source-j", enrollmentId: "enrollment-j", matchKey: "key-johnny" },
         ] }],
     };
     requests = [];
@@ -53,11 +52,12 @@ beforeEach(async () => {
         requests.push(`${init?.method ?? "GET"} ${url.replace(`/api/sessions/${session.id}`, "")}`);
         const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
         if (url.endsWith("/result-identities")) return json(registry);
-        if (/\/results\?classId=/.test(url)) return json({ schemaVersion: 1, records: [1, 2, 3].map(attempt), conflicts: [], history: [] });
-        if (url.endsWith("/result-grants")) return json({ grants: [] });
+        if (url.endsWith("/results/read")) return json({ schemaVersion: 1, records: [1, 2, 3].map(attempt), conflicts: [], history: [] });
+        if (url.includes("/sessions/current/")) return json({session:{id:session.id, program_id:programId}});
+        if (url.endsWith("/report-card-forms/"+programId)) return json(reportCardForms());
         return new Response("unexpected", { status: 500 });
     }));
-    mocks.roster.mockReset().mockImplementation(async () => [course]);
+    mocks.roster.mockReset().mockImplementation(async () => privateRoster(course));
     mocks.popup.mockReset().mockReturnValue({ close: vi.fn() });
     mocks.print.mockReset().mockResolvedValue({ status: "printed" });
     mocks.cards.mockReset().mockResolvedValue(undefined);
@@ -88,7 +88,7 @@ describe.each([
         expect(requests).toHaveLength(before);
     });
 
-    it("printing completed sheets, printing report cards, a failed print and a blocked popup send no request", async () => {
+    it("only a report card print verifies the program and form, with no further roster or results reads", async () => {
         const user = userEvent.setup();
         const localInstructor = props.supervisor ? "" : "Local Teacher";
         course = { ...course, instructor: localInstructor };
@@ -117,6 +117,9 @@ describe.each([
         mocks.popup.mockReturnValue(null);
         await printNow("Attendance");
         expect(await screen.findByRole("alert")).toHaveTextContent("Allow popups to print completed sheets.");
-        expect(requests).toHaveLength(before);
+        expect(requests.slice(before)).toEqual([
+            "GET /api/sessions/current/"+session.id,
+            "GET /api/report-card-forms/"+programId,
+        ]);
     });
 });

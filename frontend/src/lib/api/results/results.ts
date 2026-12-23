@@ -74,8 +74,6 @@ export type CurrentResultsPage = Results & { next?: string | null };
 
 export type ResultsOpening = { registry: ResultRegistry; current: CurrentResultsPage | null };
 
-export type ResultGrant = { id: string; instructorId: string; expiresAt: string; revoked: boolean };
-
 export class ResultRequestError extends Error {
     constructor(
         message: string,
@@ -131,21 +129,8 @@ export async function fetchResultRegistry(id: string): Promise<ResultRegistry | 
     return response.json();
 }
 
-export const putResultRegistry = (registry: ResultRegistry) =>
-    resultRequest<ResultRegistry>(`${sessionPath(registry.sessionId)}/result-identities`, 'PUT', registry);
-
-export const fetchResultClasses = (id: string) =>
-    resultRequest<{ classes: { id: string; code: string; instructorId: string }[] }>(
-        `${sessionPath(id)}/result-classes`,
-    );
-
-export const reconcileResultIdentity = (
-    id: string,
-    body: { courseId: string; swimmerId: string; enrollmentId: string; matchKey: string },
-) => resultRequest(`${sessionPath(id)}/result-identities/reconcile`, 'POST', body);
-
-export const fetchResults = (id: string, classId?: string) =>
-    resultRequest<Results>(`${sessionPath(id)}/results${classId ? `?classId=${encodeURIComponent(classId)}` : ''}`);
+export const fetchResults = (id: string, classId: string) =>
+    resultRequest<Results>(sessionPath(id) + '/results?classId=' + encodeURIComponent(classId));
 
 export async function fetchCurrentResults(id: string, datasetId: string, classIds: string[], after?: string) {
     try {
@@ -174,9 +159,6 @@ function submitBatch(sessionId: string, operations: ResultOperation[]) {
     });
 }
 
-export const submitResult = (sessionId: string, operation: ResultOperation) =>
-    submitBatch(sessionId, [operation]);
-
 // A rejected mark has its own receipt. Keep all receipts so the caller can
 // reconcile individual marks even when a batch contains a mix of outcomes.
 export async function submitResults(sessionId: string, operations: ResultOperation[]) {
@@ -199,12 +181,6 @@ export const resolveResultConflict = (
         choice,
         expectedRevision,
     });
-
-export const fetchResultGrants = (id: string) =>
-    resultRequest<{ grants: ResultGrant[] }>(`${sessionPath(id)}/result-grants`);
-
-export const revokeResultGrant = (id: string, grant: string) =>
-    resultRequest(`${sessionPath(id)}/result-grants/${encodeURIComponent(grant)}`, 'DELETE');
 
 export type ReportCardForm = {
     form_version: number;

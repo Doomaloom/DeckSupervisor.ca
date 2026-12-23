@@ -7,14 +7,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ResultsView } from "../Results.component";
 import { session, classes, students } from "../../../test/deviceExportFixtures";
 import { buildCourses, type ExportCourse } from "../../decksupervisor/DeviceExport/services/exportPackage";
-import { courseSourceId, studentMatchKey } from "../../decksupervisor/DeviceExport/services/resultRegistry";
+import { courseSourceId, privateRoster, programId, reportCardForms } from "./resultsFixtures";
 import { installLocalStorage } from "../../../test/storage";
 import { setStorageScope } from "../../../lib/storage/storageScope";
 import { CURRENT_CURRICULUM_VERSION } from "../../../workflows/swimming/curriculum/results/translate";
 import type { ResultRecord, ResultRegistry, Results } from "../../../lib/api/results/results";
 
 const mocks = vi.hoisted(() => ({ roster: vi.fn(), popup: vi.fn(), print: vi.fn(), cards: vi.fn() }));
-vi.mock("../../decksupervisor/DeviceExport/services/loadExportCourses", () => ({ loadExportCourses: mocks.roster }));
+vi.mock("../../../shared/rosters/privateRoster", () => ({ loadRostersFromWorkspace: mocks.roster }));
 vi.mock("../../../workflows/swimming/print/attendance/openAttendancePrintWindow", () => ({ openAttendancePrintWindow: mocks.popup }));
 vi.mock("../../../workflows/swimming/print/attendance/printAttendanceHtml", () => ({ printAttendanceHtml: mocks.print }));
 vi.mock("../../../workflows/swimming/report-cards/reportCards", async (original) => {
@@ -49,9 +49,8 @@ beforeEach(async () => {
     localStorage.clear();
     setStorageScope("results-printing");
     course = buildCourses(session, classes, students).find((c) => c.code === "004201")!;
-    const [harrold, johnny] = course.students.filter((s) => !s.waitlist);
-    harroldKey = await studentMatchKey(sourceId, harrold);
-    johnnyKey = await studentMatchKey(sourceId, johnny);
+    harroldKey = "key-harrold";
+    johnnyKey = "key-johnny";
     const registry: ResultRegistry = {
         schemaVersion: 1, sessionId: session.id, datasetId: "synthetic-dataset",
         courses: [{ sourceId, classId: "class-one", instructorId: "instructor-one", lessonDates: [DATE, "2026-09-11"], swimmers: [
@@ -64,11 +63,12 @@ beforeEach(async () => {
         const url = String(input);
         const method = init?.method ?? "GET";
         if (url.endsWith("/result-identities") && method === "GET") return json(registry);
-        if (/\/results\?classId=/.test(url)) return json(results);
-        if (url.endsWith("/result-grants")) return json({ grants: [] });
+        if (url.endsWith("/results/read")) return json(results);
+        if (url.includes("/sessions/current/")) return json({session:{id:session.id, program_id:programId}});
+        if (url.endsWith("/report-card-forms/"+programId)) return json(reportCardForms());
         return json({}, 500);
     }));
-    mocks.roster.mockReset().mockImplementation(async () => [course]);
+    mocks.roster.mockReset().mockImplementation(async () => privateRoster(course));
     mocks.popup.mockReset().mockReturnValue({ close: vi.fn() });
     mocks.print.mockReset().mockResolvedValue({ status: "printed" });
     mocks.cards.mockReset().mockResolvedValue(undefined);
@@ -182,7 +182,7 @@ describe("report cards", () => {
         expect(mocks.cards).not.toHaveBeenCalled();
     });
 
-    it("a printReportCards failure (scans not loading) shows its message in the dialog and leaves the popup open", async () => {
+    it("a printReportCards failure (scans not loading) shows its message in the dialog and closes the empty popup", async () => {
         const popup = { close: vi.fn() };
         mocks.popup.mockReturnValue(popup);
         mocks.cards.mockRejectedValue(new Error("Report card scans took too long to load."));
@@ -192,7 +192,7 @@ describe("report cards", () => {
         await user.click(printButton(dialog));
         expect(await screen.findByRole("alert")).toHaveTextContent("Report card scans took too long to load.");
         // characterization: current behaviour, see report
-        expect(popup.close).not.toHaveBeenCalled();
+        expect(popup.close).toHaveBeenCalledOnce();
     });
 
     it("blank paper embeds the scans from the page origin and applies no alignment even when one is saved", async () => {

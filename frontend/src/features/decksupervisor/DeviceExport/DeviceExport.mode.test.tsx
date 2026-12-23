@@ -6,88 +6,120 @@ import DeviceExportPage from "./DeviceExport.component";
 const mocks = vi.hoisted(() => ({
     auth: vi.fn(),
     session: vi.fn(),
-    legacy: vi.fn(() => <p>Legacy screen</p>),
-    rebuilt: vi.fn(() => <p>Private screen</p>),
+    workspace: vi.fn(),
+    guest: vi.fn(() => <p>Guest download</p>),
+    signedIn: vi.fn(() => <p>Private screen</p>),
 }));
 vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: mocks.auth }));
+vi.mock("../../../app/providers/PrivateWorkspaceContext", () => ({ usePrivateWorkspace: mocks.workspace }));
 vi.mock("../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: mocks.session }));
-vi.mock("./PrivateExport", () => ({ PrivateExport: mocks.rebuilt }));
-vi.mock("./ExportSession/ExportSession.component", () => ({ ExportSession: mocks.legacy }));
+vi.mock("./PrivateExport", () => ({ PrivateExport: mocks.signedIn }));
+vi.mock("./ExportSession/ExportSession.component", () => ({ GuestExport: mocks.guest }));
 
 const account = {
-    loading: false, user: { id: "alice" }, isGuest: false,
+    loading: false,
+    user: { id: "alice" },
+    isGuest: false,
     workflowCapabilities: { instructor: true, supervisor: false },
     capabilities: { accountId: "alice", emailConfirmed: true },
 };
-
-function serveVersion(version: string) {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", {
-        headers: { "X-Data-Version": version },
-    })));
-}
+const workspace = { workspace: {}, isGuest: false, state: "unlocked", isLocked: false, accountId: "alice" };
+const session = { id: "session" };
+const current = (mode: string) => ({
+    session,
+    detail: { session, access: { mode } },
+    sessionId: session.id,
+    access: { mode },
+});
 
 beforeEach(() => {
     vi.clearAllMocks();
     setStorageScope("alice");
-    serveVersion("2");
+    vi.stubGlobal("fetch", vi.fn());
     mocks.auth.mockReturnValue(account);
-    mocks.session.mockReturnValue({
-        session: { id: "session" }, detail: { session: { id: "session" } }, sessionId: "session", access: { mode: "linked" },
-    });
+    mocks.workspace.mockReturnValue(workspace);
+    mocks.session.mockReturnValue(current("linked"));
 });
-afterEach(() => vi.unstubAllGlobals());
 
-it("keeps linked instructor reception private and unmounts on loss of authorization", async () => {
-    const page = render(<DeviceExportPage />);
-    await screen.findByText("Private screen");
-    mocks.auth.mockReturnValue({ ...account, capabilities: undefined });
-    page.rerender(<DeviceExportPage />);
-    expect(screen.queryByText("Private screen")).toBeNull();
-    expect(mocks.legacy).not.toHaveBeenCalled();
+afterEach(() => {
+    expect(fetch).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
 });
+
+it.each(["linked", "covering", "responsible", "oversight"])(
+    "keeps %s delivery private and unmounts on loss of access",
+    (mode) => {
+        mocks.session.mockReturnValue(current(mode));
+        const page = render(<DeviceExportPage />);
+        expect(screen.getByText("Private screen")).toBeVisible();
+        mocks.auth.mockReturnValue({ ...account, capabilities: undefined });
+        page.rerender(<DeviceExportPage />);
+        expect(screen.queryByText("Private screen")).toBeNull();
+        expect(mocks.guest).not.toHaveBeenCalled();
+    },
+);
 
 it.each([
-    { capabilities: undefined, legacyAccount: true },
+    { capabilities: undefined },
     { capabilities: { accountId: "other", emailConfirmed: true } },
     { capabilities: { accountId: "alice", emailConfirmed: false } },
     { workflowCapabilities: { instructor: false, supervisor: false } },
-    { user: null, isGuest: true, capabilities: undefined },
-])("blocks invalid rebuilt authorization %j", async changes => {
+    { user: null, isGuest: false, capabilities: undefined },
+    { user: null, isGuest: true },
+    { isGuest: true, capabilities: undefined },
+    { profileLoadFailed: true },
+])("blocks unverifiable account state %j", (changes) => {
     if ("isGuest" in changes) setStorageScope("guest");
     mocks.auth.mockReturnValue({ ...account, ...changes });
     render(<DeviceExportPage />);
-    await screen.findByRole("alert");
-    expect(mocks.session).toHaveBeenLastCalledWith({ enabled: false });
-    expect(mocks.legacy).not.toHaveBeenCalled();
-    expect(mocks.rebuilt).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(mocks.session).toHaveBeenCalledWith({ enabled: false });
+    expect(mocks.guest).not.toHaveBeenCalled();
+    expect(mocks.signedIn).not.toHaveBeenCalled();
 });
 
-it.each(["", "3", "1, 2", "2"])("never infers legacy from account type for version %j", async version => {
-    serveVersion(version);
-    mocks.auth.mockReturnValue({ ...account, capabilities: undefined, legacyAccount: true });
-    mocks.session.mockReturnValue({
-        session: { id: "session" }, sessionId: "session", access: { mode: "owner" },
-    });
+it.each([
+    { ...workspace, isLocked: true },
+    { ...workspace, state: "preparing" },
+    { ...workspace, workspace: null },
+    { ...workspace, accountId: "bob" },
+    { ...workspace, isGuest: true, accountId: null },
+])("waits for a matching, unlocked workspace %j", (state) => {
+    mocks.workspace.mockReturnValue(state);
     render(<DeviceExportPage />);
-    await screen.findByRole("alert");
-    expect(mocks.legacy).not.toHaveBeenCalled();
-    expect(mocks.rebuilt).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toBeVisible();
+    expect(mocks.session).toHaveBeenCalledWith({ enabled: false });
+    expect(mocks.guest).not.toHaveBeenCalled();
+    expect(mocks.signedIn).not.toHaveBeenCalled();
 });
 
-it("does not export when the version request fails", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+it.each([
+    current("owner"),
+    current("shared"),
+    current("guest"),
+    { ...current("linked"), detail: null },
+    { ...current("linked"), detail: { session: { id: "other" }, access: { mode: "linked" } } },
+    { ...current("linked"), detail: { session, access: { mode: "responsible" } } },
+])("requires a verified session with current access %j", (state) => {
+    mocks.session.mockReturnValue(state);
     render(<DeviceExportPage />);
-    await screen.findByRole("alert");
-    expect(mocks.legacy).not.toHaveBeenCalled();
-    expect(mocks.rebuilt).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(mocks.guest).not.toHaveBeenCalled();
+    expect(mocks.signedIn).not.toHaveBeenCalled();
 });
 
-it("rejects a legacy session when the server and account use rebuilt permissions", async () => {
-    mocks.session.mockReturnValue({
-        session: { id: "session" }, sessionId: "session", access: { mode: "owner" },
-    });
-    render(<DeviceExportPage />);
-    await screen.findByRole("alert");
-    expect(mocks.legacy).not.toHaveBeenCalled();
-    expect(mocks.rebuilt).not.toHaveBeenCalled();
+it("requires guest auth, storage, workspace and session to agree before showing local controls", () => {
+    mocks.auth.mockReturnValue({ user: null, loading: false, isGuest: true });
+    const page = render(<DeviceExportPage />);
+    expect(screen.queryByText("Guest download")).toBeNull();
+    setStorageScope("guest");
+    page.rerender(<DeviceExportPage />);
+    expect(screen.queryByText("Guest download")).toBeNull();
+    mocks.workspace.mockReturnValue({ ...workspace, accountId: null, isGuest: true });
+    page.rerender(<DeviceExportPage />);
+    expect(screen.queryByText("Guest download")).toBeNull();
+    mocks.session.mockReturnValue({ ...current("guest"), detail: null });
+    page.rerender(<DeviceExportPage />);
+    expect(screen.getByText("Guest download")).toBeVisible();
+    expect(mocks.signedIn).not.toHaveBeenCalled();
 });
