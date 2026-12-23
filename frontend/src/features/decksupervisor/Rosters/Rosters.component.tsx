@@ -61,7 +61,7 @@ function RosterContent() {
     }
 
     const {
-        useNewSchema,
+        signedIn,
         workspace,
         selectedDay,
         sessionId,
@@ -91,7 +91,7 @@ function RosterContent() {
         >
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-2xl font-semibold text-secondary">Rosters</h2>
-                {useNewSchema && sessionId ? (
+                {signedIn && sessionId ? (
                     <>
                         {mobile && (
                             <button
@@ -142,7 +142,7 @@ function RosterContent() {
                 ) : null}
             </header>
 
-            {useNewSchema ? (
+            {signedIn ? (
                 <>
                     <RosterBanners model={viewModel} />
                     {showHandoffPanel && sessionId ? (

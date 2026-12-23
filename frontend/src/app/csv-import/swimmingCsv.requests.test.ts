@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { commitCsvImport } from "../../features/decksupervisor/Rosters/v2RosterSync";
+import { commitCsvImport } from "../../features/decksupervisor/Rosters/rosterSync";
 import { parseRosterCsvLocal } from "../../shared/csv/csvUtils";
 import { matchImportBlocks } from "../../shared/csv/importSelection";
 import { planClasses, prepareSessionImport } from "../../shared/csv/sessionImport";

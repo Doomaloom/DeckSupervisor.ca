@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { enrolmentsApi, resultRosterApi } from "../../../lib/serverApi";
 import type { ClassRoster } from "../../../types/app";
-import { registerRostersInWorkspace } from "./v2RosterSync";
+import { registerRostersInWorkspace } from "./rosterSync";
 
 function fixture(count = 5) {
     const serverClasses = Array.from({ length: count }, (_, i) => ({ code: String(101 + i), id: String(i) }));

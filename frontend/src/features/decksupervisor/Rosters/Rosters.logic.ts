@@ -9,10 +9,6 @@ import { useCurrentTeam } from "../../../app/hooks/useCurrentTeam";
 
 import { useCurrentTerm } from "../../../app/hooks/useCurrentTerm";
 
-import { usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
-
-import { getStoredItem } from "../../../lib/storage/browserStorage";
-
 import { extractStartTime } from "../../../lib/time";
 
 import type { ClassRoster } from "../../../types/app";
@@ -38,16 +34,6 @@ import {
     syncFullTimeRostersWithRequests,
 } from "./fullTimePlanning";
 
-import {
-    getFullTimeRostersStorageKey,
-    loadFullTimeInstructorAssignments,
-    loadFullTimeRequestEntries,
-    saveFullTimeInstructorAssignments,
-    saveFullTimeRequestEntries,
-    saveStoredFullTimeRosters,
-    type StoredFullTimeRosters,
-} from "./fullTimeStorage";
-
 import { useCustomRosters } from "./hooks/useCustomRosters";
 
 import { useRosterData } from "./hooks/useRosterData";
@@ -66,20 +52,17 @@ import type {
     FullTimeInstructorPeriod,
     FullTimeRequestEntry,
     RosterListItem,
-    V2RosterStudent,
 } from "./types";
 
-import { useAuth } from "../../../app/providers/AuthContext";
+import { useRosterIdentity } from "./hooks/useRosterIdentity";
 
 import { useCurrentSession } from "../../../app/hooks/useCurrentSession";
 
 import { importSchedules, matchImportBlocks } from "../../../shared/csv/importSelection";
 import { prepareSessionImport } from "../../../shared/csv/sessionImport";
-import { fetchCsvAnalyze, rosterEditsV2Api, sessionsApi, type SwimmingSessionDetail } from "../../../lib/serverApi";
+import { rosterEditsApi, sessionsApi, type SwimmingSessionDetail } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
-
-import { trackMatchedSessionRosters } from "../../../lib/api/rosters/rosterPrintUpdates";
 
 import { managesSwimming } from "../../../state/api/accounts/accountCapabilities";
 
@@ -95,17 +78,9 @@ import type { HandoffPayload } from "./HandoffPanel";
 
 import {
     loadRostersFromWorkspace,
-    applyV2LevelEditsToStudents,
+    applyLevelEditsToStudents,
     commitCsvImport,
-} from "./v2RosterSync";
-
-function useOptionalAuth() {
-    try {
-        return useAuth();
-    } catch {
-        return undefined;
-    }
-}
+} from "./rosterSync";
 
 // Only the selected sessions need details. Overlap independent reads while
 // keeping validation, prompts, live key checks and writes in selection order.
@@ -124,17 +99,13 @@ async function readSelectedSessions(selected: { id: string }[], signal: AbortSig
 
 export function useRostersLogic() {
     const { selectedDay } = useDay();
-    const auth = useOptionalAuth();
-    const accountType = auth?.accountType ?? null;
-    const isGuest = auth?.isGuest ?? true;
-    const user = auth?.user ?? null;
-    const useNewSchema = auth?.capabilities !== undefined;
-    const workspace = usePrivateWorkspace();
-    const { access, sessionId, session, detail: current, loading } = useCurrentSession({ include: "rosters" });
+    const { auth, accountId, isGuest, workspace, locked: workspaceLocked } = useRosterIdentity();
+    const signedIn = !!accountId;
+    const { access, sessionId, session, detail: current, loading } = useCurrentSession({ include: "rosters", enabled: isGuest || signedIn });
     const navigation = useContext(NavigationSessionContext);
     // The verified session route uses its private classes even for staff who
     // also manage teams. Outside that route, keep the team planning workflow.
-    const supervisingSession = useNewSchema && !isGuest && !navigation.loading &&
+    const supervisingSession = signedIn && !navigation.loading &&
         navigation.session?.role === "Supervisor" && !!sessionId && navigation.session.id === sessionId;
     // A former supervisor can still receive a successful detail as an
     // instructor. That does not authorize the supervisor's roster view.
@@ -142,17 +113,12 @@ export function useRostersLogic() {
     const detail = supervisingSession && current &&
         getSessionRole({ ...current.session, ...current.access, access: current.access.mode }, now) !== "Supervisor"
         ? null : current;
-    const isFullTimeView = !supervisingSession && (
-        accountType === "full_time" ||
-        (useNewSchema && managesSwimming(auth?.capabilities))
-    );
-    const { currentTeam, currentTeamId } = useCurrentTeam(!useNewSchema || isFullTimeView);
+    const isFullTimeView = signedIn && !supervisingSession && managesSwimming(auth.capabilities);
+    const { currentTeam, currentTeamId } = useCurrentTeam(isFullTimeView);
     const { currentTerm } = useCurrentTerm();
-    const fullTimeTermKey = currentTerm?.key ?? "no-term";
-    const identity = user?.id ?? auth?.capabilities?.accountId;
-    const legacyTerm = useNewSchema ? null : fullTimeTermKey;
-    const importTerm = isFullTimeView ? fullTimeTermKey : null;
-    const locked = workspace.isLocked || (supervisingSession && detail === null);
+    const identity = accountId;
+    const importTerm = isFullTimeView ? currentTerm?.key ?? "no-term" : null;
+    const locked = workspaceLocked || (supervisingSession && detail === null);
     const scope = { teamId: currentTeamId, sessionId, locked, identity, importTerm, isFullTimeView };
     const scopeRef = useRef({ ...scope, epoch: 0 });
     const previous = scopeRef.current;
@@ -211,12 +177,11 @@ export function useRostersLogic() {
         setReviewItems,
         serverClasses,
         metadataSessionId,
-        v2Instructors,
-        v2Access,
+        sessionInstructors,
+        sessionAccess,
     } = useRosterData(
         selectedDay ?? "",
         sessionId ?? undefined,
-        isGuest,
         detail,
     );
     const { customRosters, saveCustomRosters, updateCustomRosterLevel } =
@@ -225,13 +190,13 @@ export function useRostersLogic() {
             students,
             sessionId ?? undefined,
             undefined,
-            useNewSchema ? {
-                instructors: v2Instructors,
+            {
+                instructors: sessionInstructors,
                 // null waits for session verification, undefined is a bare
                 // detail from a server without the additional projection.
-                groups: workspace.isLocked || detail === null || (detail && detail.session.id !== sessionId)
+                groups: locked || detail === null || (detail && detail.session.id !== sessionId)
                     ? null : detail?.groups,
-            } : undefined,
+            },
         );
     const customRosterGroups = useMemo(() => {
         const rosterByCode = new Map(
@@ -289,27 +254,12 @@ export function useRostersLogic() {
         setSearchQuery,
         filteredRosters,
     } = useRosterFilters(sortedRosterItems);
-    const effectiveAccessMode = useNewSchema
-        ? (v2Access?.mode ?? (access.mode as string))
-        : access.mode;
-    const canEditRosters = useNewSchema
-        ? verified && Boolean(
-            isGuest ||
-                effectiveAccessMode === "responsible" ||
-                effectiveAccessMode === "oversight" ||
-                effectiveAccessMode === "owner" ||
-                (effectiveAccessMode === "covering" &&
-                    (v2Access
-                        ? Boolean(v2Access.supervisorWindowEnd)
-                        : Boolean(
-                            access.allowRosterEdits ||
-                                auth?.workflowCapabilities?.supervisor,
-                        ))) ||
-                (effectiveAccessMode !== "linked" &&
-                    effectiveAccessMode !== "covering" &&
-                    access.allowRosterEdits),
-        )
-        : isGuest || access.mode === "owner" || Boolean(access.allowRosterEdits);
+    const effectiveAccessMode = sessionAccess?.mode ?? access.mode;
+    const canEditRosters = verified && (isGuest || (signedIn && Boolean(
+        effectiveAccessMode === "responsible" ||
+        effectiveAccessMode === "oversight" ||
+        (effectiveAccessMode === "covering" && sessionAccess?.supervisorWindowEnd)
+    )));
     const {
         handleClassLevelChange,
         handleSetAllToLevel,
@@ -321,7 +271,7 @@ export function useRostersLogic() {
         students,
         setStudents,
         sessionId: sessionId ?? undefined,
-        currentUserId: user?.id,
+        currentUserId: accountId ?? undefined,
         canEdit: canEditRosters,
     });
     const {
@@ -338,51 +288,17 @@ export function useRostersLogic() {
         setFullTimeReviewItems([]);
         const sessionChanged = fullTimeSessionRef.current !== sessionId;
         fullTimeSessionRef.current = sessionId;
-        if (sessionChanged && useNewSchema) workspace.setLocalTeamRoster(null);
-        if (!isFullTimeView || !currentTeamId || (useNewSchema && workspace.isLocked)) {
-            setFullTimeRosterClasses([]);
-            setFullTimeRosterFileName("");
-            setFullTimeInstructorAssignments({});
-            setFullTimeRequestEntries([]);
-            return;
+        const local = workspace.localTeamRoster;
+        const matches = local && local.teamId === currentTeamId && local.sessionId === (sessionId ?? "");
+        if (sessionChanged || (isFullTimeView && currentTeamId && local && !matches)) {
+            workspace.setLocalTeamRoster(null);
         }
-        if (useNewSchema) {
-            if (workspace.localTeamRoster && (workspace.localTeamRoster.teamId !== currentTeamId || workspace.localTeamRoster.sessionId !== (sessionId ?? ""))) workspace.setLocalTeamRoster(null);
-            setFullTimeRosterClasses(!sessionChanged && workspace.localTeamRoster?.teamId === currentTeamId && workspace.localTeamRoster.sessionId === (sessionId ?? "") ? workspace.localTeamRoster.classes : []);
-            setFullTimeRosterFileName("");
-            setFullTimeInstructorAssignments({});
-            return;
-        }
-        try {
-            const stored = getStoredItem(
-                getFullTimeRostersStorageKey(currentTeamId),
-            );
-            if (!stored) {
-                setFullTimeRosterClasses([]);
-                setFullTimeRosterFileName("");
-                return;
-            }
-            const parsed = JSON.parse(stored) as StoredFullTimeRosters;
-            const classes = parsed.classes ?? [];
-            setFullTimeRosterClasses(classes);
-            setFullTimeRosterFileName(parsed.fileName ?? "");
-        } catch (error) {
-            console.error("Failed to load stored full-time rosters", error);
-            setFullTimeRosterClasses([]);
-            setFullTimeRosterFileName("");
-        }
-    }, [currentTeamId, sessionId, isFullTimeView, useNewSchema, workspace.isLocked]);
-
-    useEffect(() => {
+        setFullTimeRosterClasses(isFullTimeView && currentTeamId && !locked && !sessionChanged && matches ? local.classes : []);
+        setFullTimeRosterFileName("");
+        setFullTimeInstructorAssignments({});
         setFullTimeRequestDraft(emptyFullTimeRequestDraft);
-        if (useNewSchema) setFullTimeRequestEntries([]);
-    }, [currentTeamId, sessionId, isFullTimeView, useNewSchema, workspace.isLocked, identity, workspace.workspace, legacyTerm]);
-
-    useEffect(() => {
-        if (!isFullTimeView || !currentTeamId || useNewSchema) return;
-        setFullTimeInstructorAssignments(loadFullTimeInstructorAssignments(currentTeamId, fullTimeTermKey));
-        setFullTimeRequestEntries(loadFullTimeRequestEntries(currentTeamId, fullTimeTermKey));
-    }, [currentTeamId, fullTimeTermKey, isFullTimeView, useNewSchema, identity]);
+        setFullTimeRequestEntries([]);
+    }, [currentTeamId, sessionId, isFullTimeView, locked, identity, workspace.workspace]);
 
     const fullTimeRosterItems = useMemo(
         () => fullTimeRosterClasses.map(convertClassRosterToItem),
@@ -609,7 +525,7 @@ export function useRostersLogic() {
     };
 
     const handleFullTimeRosterUpload = async (file: File | null) => {
-        if (!file || !currentTeamId) {
+        if (!file || !isFullTimeView || !currentTeamId || locked) {
             return;
         }
         setFullTimeUploadError("");
@@ -617,118 +533,82 @@ export function useRostersLogic() {
         const { signal, isCurrent, finish } = startRosterUpload();
         try {
             if (!isCurrent()) throw new Error("The session or account changed. Start the import again.");
-            if (useNewSchema) {
-                const text = await file.text();
+            const text = await file.text();
+            if (!isCurrent()) return;
+            const parsed = parseRosterCsvLocal(text);
+            const { sessions, centres } = await importSchedules(parsed.candidates, isCurrent, signal);
+            const managed = sessions.filter(row => (row.access === "responsible" || row.access === "oversight") &&
+                (!currentTerm || (row.season?.trim().toLowerCase() === currentTerm.season.trim().toLowerCase() && row.year === currentTerm.year)));
+            const candidates = matchImportBlocks(parsed.candidates, managed, centres);
+            const bySession = new Map<string, typeof candidates>();
+            for (const candidate of candidates) {
+                const id = candidate.matchedSession?.id;
+                if (!id) continue;
+                const group = bySession.get(id) ?? [];
+                group.push(candidate);
+                bySession.set(id, group);
+            }
+            const accepted: ClassRoster[] = [];
+            const reviews: EnrolmentReviewBannerItem[] = [];
+            const selected = [];
+            for (const [id, group] of bySession) {
                 if (!isCurrent()) return;
-                const parsed = parseRosterCsvLocal(text);
-                const { sessions, centres } = await importSchedules(parsed.candidates, isCurrent, signal);
-                const managed = sessions.filter(row => (row.access === "responsible" || row.access === "oversight") &&
-                    (!currentTerm || (row.season?.trim().toLowerCase() === currentTerm.season.trim().toLowerCase() && row.year === currentTerm.year)));
-                const candidates = matchImportBlocks(parsed.candidates, managed, centres);
-                const bySession = new Map<string, typeof candidates>();
-                for (const candidate of candidates) {
-                    const id = candidate.matchedSession?.id;
-                    if (!id) continue;
-                    const group = bySession.get(id) ?? [];
-                    group.push(candidate);
-                    bySession.set(id, group);
-                }
-                const accepted: ClassRoster[] = [];
-                const reviews: EnrolmentReviewBannerItem[] = [];
-                const selected = [];
-                for (const [id, group] of bySession) {
-                    if (!isCurrent()) return;
-                    if (!window.confirm(`Import the matched roster for ${group[0].matchedSession?.label ?? "this session"}?`)) continue;
-                    const metadata = managed.find((item) => item.id === id);
-                    const rosters = group.flatMap((candidate) => parsed.rostersByCandidateKey[candidate.sessionKey] ?? []);
-                    if (!rosters.length || !metadata) throw new Error("Reopen the latest CSV to reload this session.");
-                    validateRosterReplacement(rosters);
-                    selected.push({ id, rosters, metadata, group });
-                }
-                const details = await readSelectedSessions(selected, signal, isCurrent);
-                const imports = [];
-                for (const [index, { id, rosters, metadata, group }] of selected.entries()) {
-                    if (!isCurrent()) return;
-                    const prepared = await prepareSessionImport(id, rosters, isCurrent, {
-                        blocks: group, centres, snapshot: metadata, verifiedDetail: details[index], signal,
-                        canSupervise: auth?.workflowCapabilities?.supervisor,
-                        canTeach: auth?.workflowCapabilities?.instructor,
-                    });
-                    imports.push({ prepared, metadata, label: group[0].matchedSession?.label });
-                }
-                for (const { prepared, metadata } of imports) {
+                if (!window.confirm(`Import the matched roster for ${group[0].matchedSession?.label ?? "this session"}?`)) continue;
+                const metadata = managed.find((item) => item.id === id);
+                const rosters = group.flatMap((candidate) => parsed.rostersByCandidateKey[candidate.sessionKey] ?? []);
+                if (!rosters.length || !metadata) throw new Error("Reopen the latest CSV to reload this session.");
+                validateRosterReplacement(rosters);
+                selected.push({ id, rosters, metadata, group });
+            }
+            const details = await readSelectedSessions(selected, signal, isCurrent);
+            const imports = [];
+            for (const [index, { id, rosters, metadata, group }] of selected.entries()) {
+                if (!isCurrent()) return;
+                const prepared = await prepareSessionImport(id, rosters, isCurrent, {
+                    blocks: group, centres, snapshot: metadata, verifiedDetail: details[index], signal,
+                    canSupervise: auth.workflowCapabilities?.supervisor,
+                    canTeach: auth.workflowCapabilities?.instructor,
+                });
+                imports.push({ prepared, metadata, label: group[0].matchedSession?.label });
+            }
+            for (const { prepared, metadata } of imports) {
+                prepared.check();
+                if (prepared.shared && metadata.classes?.length) {
+                    await workspace.prepareSessionRosterKey(prepared.sessionId);
                     prepared.check();
-                    if (prepared.shared && metadata.classes?.length) {
-                        await workspace.prepareSessionRosterKey(prepared.sessionId);
-                        prepared.check();
-                    }
                 }
-                const completed: string[] = [];
-                for (const { prepared, label } of imports) {
-                    if (!isCurrent()) return;
-                    try {
-                        const registration = await commitCsvImport(prepared, workspace);
-                        if (!isCurrent()) return;
-                        accepted.push(...prepared.rosters);
-                        reviews.push(...registration.reviewItems);
-                        completed.push(label || prepared.sessionId);
-                    } catch (error) {
-                        if (!isCurrent()) return;
-                        workspace.setLocalTeamRoster(null);
-                        setFullTimeRosterClasses([]);
-                        setFullTimeReviewItems([]);
-                        const message = error instanceof Error ? error.message : "Upload the latest complete CSV again.";
-                        setFullTimeUploadError((completed.length ? "Already saved " + completed.join(", ") + ". " : "") +
-                            "Could not finish " + (label || prepared.sessionId) + ". " + message);
-                        return;
-                    }
-                }
+            }
+            const completed: string[] = [];
+            for (const { prepared, label } of imports) {
                 if (!isCurrent()) return;
-                if (!accepted.length) {
-                    setFullTimeUploadError("No authorized matched sessions were selected.");
+                try {
+                    const registration = await commitCsvImport(prepared, workspace);
+                    if (!isCurrent()) return;
+                    accepted.push(...prepared.rosters);
+                    reviews.push(...registration.reviewItems);
+                    completed.push(label || prepared.sessionId);
+                } catch (error) {
+                    if (!isCurrent()) return;
+                    workspace.setLocalTeamRoster(null);
+                    setFullTimeRosterClasses([]);
+                    setFullTimeReviewItems([]);
+                    const message = error instanceof Error ? error.message : "Upload the latest complete CSV again.";
+                    setFullTimeUploadError((completed.length ? "Already saved " + completed.join(", ") + ". " : "") +
+                        "Could not finish " + (label || prepared.sessionId) + ". " + message);
                     return;
                 }
-                const classes = accepted.map((roster) => ({ ...roster, instructor: "", students: roster.students.map((student) => ({ ...student, instructor: "" })) }));
-                setFullTimeReviewItems(reviews);
-                setFullTimeRosterClasses(classes);
-                setFullTimeRosterFileName(file.name);
-                workspace.setLocalTeamRoster({ teamId: currentTeamId, sessionId: sessionId ?? "", classes });
-                showAppNotice("Selected rosters loaded for this tab and saved under their authorized sessions.", "success");
-                setFullTimeDayFilter("");
-                setFullTimeLevelFilter("");
-                setFullTimeSearchQuery("");
+            }
+            if (!isCurrent()) return;
+            if (!accepted.length) {
+                setFullTimeUploadError("No authorized matched sessions were selected.");
                 return;
             }
-
-            const analyzed = await fetchCsvAnalyze(
-                file,
-                currentTerm
-                    ? {
-                        teamId: currentTeamId,
-                        termSeason: currentTerm.season,
-                        termYear: currentTerm.year,
-                    }
-                    : {
-                        teamId: currentTeamId,
-                    },
-            );
-            if (!isCurrent()) return;
-            const classes = (analyzed.rosters ?? []).map((roster) => ({
-                ...roster,
-                instructor: "",
-                students: roster.students.map((student) => ({
-                    ...student,
-                    instructor: "",
-                })),
-            }));
-            await trackMatchedSessionRosters(
-                analyzed.candidates ?? [],
-                analyzed.rostersByCandidateKey ?? {},
-            );
-            if (!isCurrent()) return;
+            const classes = accepted.map((roster) => ({ ...roster, instructor: "", students: roster.students.map((student) => ({ ...student, instructor: "" })) }));
+            setFullTimeReviewItems(reviews);
             setFullTimeRosterClasses(classes);
             setFullTimeRosterFileName(file.name);
-            saveStoredFullTimeRosters(currentTeamId, file.name, classes);
+            workspace.setLocalTeamRoster({ teamId: currentTeamId, sessionId: sessionId ?? "", classes });
+            showAppNotice("Selected rosters loaded for this tab and saved under their authorized sessions.", "success");
             setFullTimeDayFilter("");
             setFullTimeLevelFilter("");
             setFullTimeSearchQuery("");
@@ -745,7 +625,7 @@ export function useRostersLogic() {
     };
 
     const handleLocalRosterUpload = async (file: File | null) => {
-        if (!file || !sessionId || !useNewSchema || !verified || metadataSessionId !== sessionId || locked) {
+        if (!file || !sessionId || !signedIn || !verified || metadataSessionId !== sessionId || locked) {
             return;
         }
         setLocalUploadBusy(true);
@@ -772,7 +652,7 @@ export function useRostersLogic() {
             }
             const prepared = await prepareSessionImport(
                 sessionId, parsed.rostersByCandidateKey[blocks[0].sessionKey], isCurrent,
-                { canSupervise: auth?.workflowCapabilities?.supervisor, canTeach: auth?.workflowCapabilities?.instructor,
+                { canSupervise: auth.workflowCapabilities?.supervisor, canTeach: auth.workflowCapabilities?.instructor,
                     blocks, centres, snapshot, signal },
             );
             const reg = await commitCsvImport(prepared, workspace);
@@ -798,13 +678,13 @@ export function useRostersLogic() {
 
     const handleHandoffClaimed = (payload: HandoffPayload) => {
         const epoch = scopeRef.current.epoch;
-        if (!scopeIsCurrent(epoch) || payload.session_id !== scopeRef.current.sessionId) return;
+        if (!signedIn || !scopeIsCurrent(epoch) || payload.session_id !== scopeRef.current.sessionId) return;
         void Promise.all([
             loadRostersFromWorkspace({ sessionId: payload.session_id, workspace }),
-            rosterEditsV2Api.list(payload.session_id),
+            rosterEditsApi.list(payload.session_id),
         ]).then(([roster, edits]) => {
             if (scopeIsCurrent(epoch) && payload.session_id === scopeRef.current.sessionId) {
-                setStudents(applyV2LevelEditsToStudents(roster?.students ?? [], edits.classes ?? [], edits.enrolments ?? []));
+                setStudents(applyLevelEditsToStudents(roster?.students ?? [], edits.classes ?? [], edits.enrolments ?? []));
                 setReviewItems(roster?.reviewItems ?? []);
             }
         }).catch(() => {
@@ -821,35 +701,9 @@ export function useRostersLogic() {
         );
     };
 
-    const saveFtRequests = (next: FullTimeRequestEntry[]) => {
-        if (!currentTeamId) return;
-        if (!useNewSchema) {
-            saveFullTimeRequestEntries(currentTeamId, fullTimeTermKey, next);
-        }
-    };
-
     const saveFtRosters = (next: ClassRoster[]) => {
-        if (!currentTeamId) return;
-        if (useNewSchema) {
-            workspace.setLocalTeamRoster({ teamId: currentTeamId, sessionId: sessionId ?? "", classes: next });
-        } else {
-            saveStoredFullTimeRosters(
-                currentTeamId,
-                fullTimeRosterFileName,
-                next,
-            );
-        }
-    };
-
-    const saveFtInstructors = (next: FullTimeInstructorAssignments) => {
-        if (!currentTeamId) return;
-        if (!useNewSchema) {
-            saveFullTimeInstructorAssignments(
-                currentTeamId,
-                fullTimeTermKey,
-                next,
-            );
-        }
+        if (!currentTeamId || !isFullTimeView || locked) return;
+        workspace.setLocalTeamRoster({ teamId: currentTeamId, sessionId: sessionId ?? "", classes: next });
     };
 
     const handleFullTimeInstructorChange = (
@@ -924,7 +778,6 @@ export function useRostersLogic() {
                 ...current,
                 [day]: nextDayAssignments,
             };
-            saveFtInstructors(next);
             return next;
         });
     };
@@ -1010,7 +863,6 @@ export function useRostersLogic() {
         };
         setFullTimeRequestEntries((current) => {
             const next = [...current, entry];
-            saveFtRequests(next);
             return next;
         });
         setFullTimeRequestDraft(emptyFullTimeRequestDraft);
@@ -1056,7 +908,6 @@ export function useRostersLogic() {
                     [field]: value,
                 };
             });
-            saveFtRequests(next);
             return next;
         });
     };
@@ -1067,7 +918,6 @@ export function useRostersLogic() {
         }
         setFullTimeRequestEntries((current) => {
             const next = current.filter((entry) => entry.id !== id);
-            saveFtRequests(next);
             return next;
         });
     };
@@ -1114,7 +964,6 @@ export function useRostersLogic() {
             setFullTimeRequestEntries((current) => {
                 if (!scopeIsCurrent(epoch)) return current;
                 const next = [...current, ...imported];
-                saveFtRequests(next);
                 return next;
             });
         } catch (error) {
@@ -1138,7 +987,6 @@ export function useRostersLogic() {
         );
         setFullTimeRequestEntries(next.entries);
         setFullTimeRosterClasses(next.rosters);
-        saveFtRequests(next.entries);
         saveFtRosters(next.rosters);
     };
 
@@ -1173,7 +1021,6 @@ export function useRostersLogic() {
 
         setFullTimeRequestEntries(nextEntries);
         setFullTimeRosterClasses(nextRosters);
-        saveFtRequests(nextEntries);
         saveFtRosters(nextRosters);
     };
 
@@ -1194,7 +1041,6 @@ export function useRostersLogic() {
                     reasonNote: "",
                 };
             });
-            saveFtRequests(next);
             return next;
         });
     };
@@ -1216,7 +1062,7 @@ export function useRostersLogic() {
                 }>;
             }
         >();
-        for (const s of students as V2RosterStudent[]) {
+        for (const s of students) {
             if (!s.class_id) continue;
             const existing = byClass.get(s.class_id) ?? {
                 class_id: s.class_id,
@@ -1240,7 +1086,6 @@ export function useRostersLogic() {
     if (isFullTimeView) {
         return {
             view: "fullTime" as const,
-            useNewSchema,
             workspace,
             enrolmentReviewItems: fullTimeReviewItems,
             dismissReviewItem,
@@ -1310,12 +1155,12 @@ export function useRostersLogic() {
 
     return {
         view: "partTime" as const,
-        opening: useNewSchema && !isGuest && sessionId && !verified
-            ? openingFailed || (!loading && detail === null) ? "unavailable" : "loading"
+        opening: !isGuest && (!signedIn || (sessionId && !verified))
+            ? openingFailed || (!auth.loading && !signedIn) || (!loading && detail === null) ? "unavailable" : "loading"
             : undefined,
         sortedRosterItems,
-        canViewContacts: verified && (isGuest || ["owner", "responsible", "oversight"].includes(effectiveAccessMode) ||
-            (effectiveAccessMode === "covering" && canEditRosters && Boolean(auth?.workflowCapabilities?.supervisor))),
+        canViewContacts: verified && (isGuest || ["responsible", "oversight"].includes(effectiveAccessMode) ||
+            (effectiveAccessMode === "covering" && canEditRosters && Boolean(auth.workflowCapabilities?.supervisor))),
         sessionLabel: [session?.location, formatSessionDisplayName({
             sessionDay: selectedDay || session?.session_day,
             sessionSeason: session?.session_season,
@@ -1323,7 +1168,7 @@ export function useRostersLogic() {
             startDate: session?.start_date,
             fallback: "Rosters",
         })].filter(Boolean).join(" · "),
-        useNewSchema,
+        signedIn,
         workspace,
         selectedDay: selectedDay ?? "",
         sessionId: sessionId ?? "",
@@ -1335,7 +1180,7 @@ export function useRostersLogic() {
         handleHandoffClaimed,
         handleLocalRosterUpload,
         localUploadBusy,
-        localUploadReady: verified && !workspace.isLocked && metadataSessionId === sessionId && Boolean(sessionId),
+        localUploadReady: signedIn && verified && !workspace.isLocked && metadataSessionId === sessionId && Boolean(sessionId),
         activeTab,
         setActiveTab,
         blockedPrintJob,

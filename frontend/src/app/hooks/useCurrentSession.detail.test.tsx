@@ -8,10 +8,9 @@ const mocks = vi.hoisted(() => ({ current: vi.fn(), auth: { isGuest: false, user
 vi.mock("../providers/AuthContext", () => ({ useAuth: () => mocks.auth }));
 vi.mock("../../state/api/sessions/sessionsScope", () => ({ useSessionStoreView: () => ({ ready: false, generation: 1 }) }));
 vi.mock("../../lib/serverApi", () => ({ sessionsApi: { current: mocks.current } }));
-vi.mock("../../state/api/sessions/sessionsLoader", () => ({ isSupersededRead: () => false, loadCurrentSession: vi.fn() }));
 
 beforeEach(() => { sessionStorage.clear(); mocks.current.mockReset(); });
-it("maps v2 session data and hides the prior session while a new one loads", async () => {
+it("maps session data and hides the prior session while a new one loads", async () => {
     setCurrentSessionId("s1");
     let resolveNext!: (value: unknown) => void;
     mocks.current.mockResolvedValueOnce({ session: { id: "s1", team_id: null, weekday: 2, season: "Winter", year: 2026, start_date: "2026-01-01", end_date: "2026-03-01", start_time: "09:00", end_time: "10:00", centre_name: "Cedar" }, access: { mode: "responsible" }, instructors: [], classes: [], pools: [] });
@@ -39,7 +38,7 @@ it("never reuses class data after switching accounts, disabling reads or receivi
     const response = { session: { id: "s1" }, access: { mode: "responsible" }, classes: [{ id: "private" }] };
     mocks.current.mockResolvedValueOnce(response);
     const { result, rerender } = renderHook((enabled: boolean) => useCurrentSession({ enabled }), { initialProps: true });
-    await waitFor(() => expect(result.current.detail).toBe(response));
+    await waitFor(() => expect(result.current.detail).toEqual(response));
     mocks.current.mockResolvedValueOnce({ ...response, session: { id: "another" } });
     try {
         mocks.auth = { ...auth, user: { id: "b" }, capabilities: { accountId: "b" } };

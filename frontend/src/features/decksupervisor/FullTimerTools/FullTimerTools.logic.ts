@@ -21,16 +21,16 @@ import { isSupersededRead, loadTeamSessions } from "../../../state/api/sessions/
 import { useSessionGeneration, useSessionLoaderScope } from "../../../state/api/sessions/sessionsScope";
 
 import {
-    type SchematicMakerClassInputV2,
-    schematicMakerV2Api,
+    type SchematicMakerClassInput,
+    schematicMakerApi,
 } from "../../../lib/serverApi";
 
 import { showAppNotice } from "../../../lib/browser/appNotice";
 
 type TeamSessionRow = {
     id: string;
-    session_season: string | null;
-    session_year: number | null;
+    season: string | null;
+    year: number | null;
     start_date: string | null;
 };
 
@@ -57,14 +57,6 @@ function toTitleCase(value: string) {
     }
     return value.slice(0, 1).toUpperCase() + value.slice(1).toLowerCase();
 }
-function useOptionalAuth() {
-    try {
-        return useAuth();
-    } catch {
-        return null;
-    }
-}
-
 function parseNonNegativeIntOrZero(value: string): number {
     const parsed = Number.parseInt(value.trim(), 10);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
@@ -109,7 +101,7 @@ function parseStrictMakerCsv(text: string): string[][] {
     return rows;
 }
 
-export function parseSchematicMakerCsv(text: string): SchematicMakerClassInputV2[] {
+export function parseSchematicMakerCsv(text: string): SchematicMakerClassInput[] {
     const rows = parseStrictMakerCsv(text);
     if (rows.length === 0) {
         throw new Error("The schematic maker CSV is empty.");
@@ -130,7 +122,7 @@ export function parseSchematicMakerCsv(text: string): SchematicMakerClassInputV2
         throw new Error(`Missing required columns: ${missing.join(", ")}`);
     }
 
-    const classes: SchematicMakerClassInputV2[] = [];
+    const classes: SchematicMakerClassInput[] = [];
     for (let index = 1; index < rows.length; index += 1) {
         const row = rows[index];
         if (row.length !== rows[0].length) {
@@ -177,26 +169,24 @@ export function parseSchematicMakerCsv(text: string): SchematicMakerClassInputV2
 }
 
 export function useFullTimerToolsLogic() {
-    const auth = useOptionalAuth();
-    const capabilities = auth?.capabilities;
-    const isV2 = capabilities !== undefined || Boolean(auth?.user && auth.profile?.id !== auth.user.id);
-    const canUseFullTimerTools =
-        !isV2 ||
-        managesSwimming(capabilities) ||
-        Boolean(auth?.workflowCapabilities?.supervisor);
+    const { user, capabilities, workflowCapabilities } = useAuth();
+    const canUseFullTimerTools = Boolean(
+        user && capabilities?.accountId === user.id &&
+        (managesSwimming(capabilities) || workflowCapabilities?.supervisor),
+    );
     const {
         teams,
         currentTeam,
         currentTeamId,
         loading: teamsLoading,
         setCurrentTeamId,
-    } = useCurrentTeam();
+    } = useCurrentTeam(canUseFullTimerTools);
     const { currentTermKey, setCurrentTermKey, clearCurrentTerm } =
         useCurrentTerm();
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const [lastFilename, setLastFilename] = useState<string | null>(null);
-    const scopeOf = useSessionLoaderScope();
+    const scopeOf = useSessionLoaderScope(user?.id);
     const generation = useSessionGeneration();
     const [loaded, setLoaded] = useState<{
         teamId: string;
@@ -218,11 +208,7 @@ export function useFullTimerToolsLogic() {
         const load = async () => {
             setSessionsLoading(true);
             try {
-                const response = await loadTeamSessions(
-                    scopeOf(),
-                    currentTeamId,
-                    "id,session_season,session_year,start_date",
-                );
+                const response = await loadTeamSessions(scopeOf(), currentTeamId);
                 if (!active) {
                     return;
                 }
@@ -248,8 +234,8 @@ export function useFullTimerToolsLogic() {
     const sessionTerms = useMemo(() => {
         const grouped = new Map<string, SessionTermOption>();
         teamSessions?.forEach((session) => {
-            const season = session.session_season?.trim() ?? "";
-            const year = session.session_year ??
+            const season = session.season?.trim() ?? "";
+            const year = session.year ??
                 getYearFromDate(session.start_date);
             if (!season || !year) {
                 return;
@@ -379,37 +365,9 @@ export function useFullTimerToolsLogic() {
 
         setIsGenerating(true);
         try {
-            let blob: Blob;
-            let filename: string;
-            if (isV2) {
-                const csvText = await selectedFile.text();
-                const classes = parseSchematicMakerCsv(csvText);
-                const result = await schematicMakerV2Api.generate(classes);
-                blob = result.blob;
-                filename = result.filename;
-            } else {
-                const formData = new FormData();
-                formData.append("csv_file", selectedFile);
-
-                const response = await fetch("/api/schematic-maker", {
-                    method: "POST",
-                    body: formData,
-                });
-
-                if (!response.ok) {
-                    const message = await response.text();
-                    throw new Error(
-                        message || "Failed to generate schematic maker workbook.",
-                    );
-                }
-
-                blob = await response.blob();
-                const contentDisposition =
-                    response.headers.get("Content-Disposition") ??
-                    "";
-                const match = /filename="?([^";]+)"?/i.exec(contentDisposition);
-                filename = match?.[1] ?? "schematic-maker-output.zip";
-            }
+            // Only the validated schedule fields belong in the workbook request.
+            const classes = parseSchematicMakerCsv(await selectedFile.text());
+            const { blob, filename } = await schematicMakerApi.generate(classes);
 
             const blobUrl = window.URL.createObjectURL(blob);
             const link = document.createElement("a");
@@ -432,7 +390,6 @@ export function useFullTimerToolsLogic() {
 
     return {
         view: "ready" as const,
-        isV2,
         canUseFullTimerTools,
         currentTeamId,
         setCurrentTeamId,

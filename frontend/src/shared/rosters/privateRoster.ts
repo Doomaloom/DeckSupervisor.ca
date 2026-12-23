@@ -25,7 +25,7 @@ export type HandoffClassSnapshot = {
     }>;
 };
 
-export type V2StoredRosterPayload = {
+export type StoredRosterPayload = {
     sessionId: string;
     updatedAt: number;
     students: PrivateStudent[];
@@ -38,7 +38,7 @@ export type V2StoredRosterPayload = {
     classes?: HandoffClassSnapshot[];
 };
 
-export function rosterClassIds(payload: V2StoredRosterPayload | null) {
+export function rosterClassIds(payload: StoredRosterPayload | null) {
     return new Set([
         ...(payload?.loadedClassIds ?? []),
         ...(payload?.students ?? []).map(student => student.class_id),
@@ -107,7 +107,7 @@ const ROSTERS_PER_READ = 4;
 
 async function readRoster(workspace: WorkspaceReader, sessionId: string, handle: RecordHandle) {
     try {
-        const payload = await workspace.loadRoster<V2StoredRosterPayload>(handle);
+        const payload = await workspace.loadRoster<StoredRosterPayload>(handle);
         if (!payload || payload.sessionId !== sessionId) return null;
         if (Array.isArray(payload.students)) return { ...payload };
         if (Array.isArray(payload.classes)) {
@@ -124,12 +124,12 @@ export async function loadRostersFromWorkspace(params: {
     sessionId: string;
     requireSessionRecord?: boolean;
     workspace: WorkspaceReader;
-}): Promise<V2StoredRosterPayload | null> {
+}): Promise<StoredRosterPayload | null> {
     const { sessionId, workspace, requireSessionRecord } = params;
     if (workspace.isLocked || hasIncompleteRosterImport(sessionId)) return null;
 
     const handles = await workspace.listRosterHandles(sessionId);
-    const latestById = new Map<string, V2StoredRosterPayload>();
+    const latestById = new Map<string, StoredRosterPayload>();
     for (let start = 0; start < handles.length; start += ROSTERS_PER_READ) {
         const batch = handles.slice(start, start + ROSTERS_PER_READ);
         const payloads = await Promise.all(batch.map(handle => readRoster(workspace, sessionId, handle)));
@@ -158,9 +158,9 @@ export async function loadRostersFromWorkspace(params: {
 
 function mergeClassRosters(
     sessionId: string,
-    session: V2StoredRosterPayload | null,
-    byClass: Map<string, V2StoredRosterPayload>,
-): V2StoredRosterPayload {
+    session: StoredRosterPayload | null,
+    byClass: Map<string, StoredRosterPayload>,
+): StoredRosterPayload {
     // A class can replace part of a full import only if it is strictly newer.
     // An empty class still replaces its old students and invalidates its print revision.
     const newer = [...byClass].filter(([, roster]) =>

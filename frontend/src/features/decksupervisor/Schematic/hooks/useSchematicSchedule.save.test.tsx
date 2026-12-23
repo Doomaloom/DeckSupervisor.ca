@@ -1,165 +1,97 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useSchematicSchedule } from "./useSchematicSchedule";
 
-const mocks = vi.hoisted(() => {
-    const ownerSession = {
-        id: "s1",
-        instructors: [{ id: "i1", name: "Synthetic Instructor" }],
-    };
-    return {
-        courses: [{
-            code: "A",
-            level: "Swimmer 1",
-            startTime: "09:00",
-            endTime: "09:30",
-            startMinutes: 540,
-            endMinutes: 570,
-            runningTime: 30,
-            studentCount: 2,
-        }],
-        current: {
-            access: { mode: "guest" },
-            session: null as typeof ownerSession | null,
-            sessionId: null as string | null,
-            loading: false,
-        },
-        ownerSession,
-        showAppNotice: vi.fn(),
-        fetchSchematic: vi.fn(),
-        upsertSchematic: vi.fn(),
-        setScheduleForDay: vi.fn(),
-    };
-});
+const mocks = vi.hoisted(() => ({
+    courses: [{
+        code: "A", level: "Swimmer 1", startTime: "09:00", endTime: "09:30",
+        startMinutes: 540, endMinutes: 570, runningTime: 30, studentCount: 2,
+    }],
+    current: {
+        access: { mode: "guest" }, sessionId: "s1", loading: false,
+        session: { id: "s1", instructors: [{ id: "i1", name: "Synthetic Instructor" }] },
+    },
+    showAppNotice: vi.fn(),
+    getScheduleForDay: vi.fn(() => null),
+    setScheduleForDay: vi.fn(),
+    invalidate: vi.fn(async () => {}),
+    prefetch: vi.fn(),
+}));
 
-vi.mock("../../../../app/hooks/useCurrentSession", () => ({
-    useCurrentSession: () => mocks.current,
-}));
+vi.mock("../../../../app/hooks/useCurrentSession", () => ({ useCurrentSession: () => mocks.current }));
 vi.mock("../utils/courses", () => ({ buildCourses: () => mocks.courses }));
-vi.mock("../../../../lib/browser/appNotice", () => ({
-    showAppNotice: mocks.showAppNotice,
-}));
-vi.mock("../../../../lib/serverApi", () => ({
-    fetchSchematic: mocks.fetchSchematic,
-    upsertSchematic: mocks.upsertSchematic,
-}));
-vi.mock("../../../../lib/cache/printPdfCache", () => ({
-    invalidateCachedSchematicPdfs: vi.fn(async () => { }),
-}));
-vi.mock("../../Print/services/printCachePrefetch", () => ({
-    prefetchSchematicPdfs: vi.fn(),
-}));
+vi.mock("../../../../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
+vi.mock("../../../../lib/cache/printPdfCache", () => ({ invalidateCachedSchematicPdfs: mocks.invalidate }));
+vi.mock("../../Print/services/printCachePrefetch", () => ({ prefetchSchematicPdfs: mocks.prefetch }));
 vi.mock("../../../../lib/storage/storage", async (importOriginal) => ({
     ...(await importOriginal<object>()),
+    getScheduleForDay: mocks.getScheduleForDay,
     setScheduleForDay: mocks.setScheduleForDay,
 }));
 
 beforeEach(() => {
-    mocks.current = {
-        access: { mode: "guest" },
-        session: null,
-        sessionId: null,
-        loading: false,
-    };
-    mocks.showAppNotice.mockReset();
-    mocks.fetchSchematic.mockReset().mockResolvedValue({ schematic: null });
-    mocks.upsertSchematic.mockReset().mockResolvedValue({});
-    mocks.setScheduleForDay.mockReset();
+    vi.clearAllMocks();
+    mocks.current.access.mode = "guest";
 });
 
-it("defers the remote schedule until a print option needs it", async () => {
-    mocks.current = {
-        access: { mode: "owner" },
-        session: mocks.ownerSession,
-        sessionId: "s1",
-        loading: false,
-    };
+it("defers the local layout until a print option needs the preview", () => {
     const { rerender } = renderHook(({ enabled }) => useSchematicSchedule("Mo", enabled), {
         initialProps: { enabled: false },
     });
-    expect(mocks.fetchSchematic).not.toHaveBeenCalled();
+    expect(mocks.getScheduleForDay).not.toHaveBeenCalled();
     rerender({ enabled: true });
-    await waitFor(() => expect(mocks.fetchSchematic).toHaveBeenCalledWith("s1"));
+    expect(mocks.getScheduleForDay).toHaveBeenCalledWith("Mo");
 });
 
 it("reports unsaved board changes until the schedule is saved", async () => {
     const { result } = renderHook(() => useSchematicSchedule("Mo"));
     expect(result.current.hasUnsavedChanges).toBe(false);
-
-    act(() => result.current.addTemporaryColumn());
+    act(() => result.current.board.onAddColumn?.());
     expect(result.current.hasUnsavedChanges).toBe(true);
-
     await act(() => result.current.handleSaveSchedule());
     expect(result.current.hasUnsavedChanges).toBe(false);
-    expect(mocks.showAppNotice).toHaveBeenLastCalledWith(
-        "Schedule saved successfully!",
-        "success",
-    );
+    expect(mocks.showAppNotice).toHaveBeenLastCalledWith("Schedule saved successfully!", "success");
 });
 
-it("blocks board edits while a save is running and keeps the board", async () => {
-    mocks.current = {
-        access: { mode: "owner" },
-        session: mocks.ownerSession,
-        sessionId: "s1",
-        loading: false,
-    };
-    let finishSave = () => { };
-    mocks.upsertSchematic.mockImplementation(() =>
-        new Promise<void>((resolve) => {
-            finishSave = resolve;
-        })
-    );
+it("blocks repeat saves and edits while the saved day's print cache is being invalidated", async () => {
+    let finishSave!: () => void;
+    mocks.invalidate.mockImplementationOnce(() => new Promise<void>(resolve => { finishSave = resolve; }));
     const { result } = renderHook(() => useSchematicSchedule("Mo"));
-    await waitFor(() => expect(mocks.fetchSchematic).toHaveBeenCalled());
-    act(() => result.current.addTemporaryColumn());
+    act(() => result.current.board.onAddColumn?.());
     const columnCount = result.current.columns.length;
-
-    let saving = Promise.resolve();
-    act(() => {
-        saving = result.current.handleSaveSchedule();
-    });
+    let saving!: Promise<void>;
+    act(() => { saving = result.current.handleSaveSchedule(); });
     expect(result.current.isSaving).toBe(true);
-
-    act(() => result.current.handleDragStart(mocks.courses[0], 0));
-    act(() => result.current.addTemporaryColumn());
-    expect(result.current.draggedCourseCodes).toEqual([]);
+    await act(() => result.current.handleSaveSchedule());
+    act(() => result.current.board.onCourseDragStart(mocks.courses[0], 0));
+    act(() => result.current.board.onAddColumn?.());
+    expect(result.current.board.draggedCourseCodes).toEqual([]);
     expect(result.current.columns).toHaveLength(columnCount);
-    expect(mocks.showAppNotice).toHaveBeenCalledWith(
-        "Please wait for the schedule to finish saving.",
-        "info",
-    );
+    expect(mocks.showAppNotice).toHaveBeenCalledWith("Please wait for the schedule to finish saving.", "info");
+    expect(mocks.prefetch).not.toHaveBeenCalled();
 
     await act(async () => {
         finishSave();
         await saving;
     });
-    expect(mocks.upsertSchematic).toHaveBeenCalledTimes(1);
+    expect(mocks.setScheduleForDay).toHaveBeenCalledTimes(1);
+    expect(mocks.invalidate).toHaveBeenCalledWith("s1", "Mo");
+    expect(mocks.prefetch).toHaveBeenCalledTimes(1);
     expect(result.current.isSaving).toBe(false);
     expect(result.current.hasUnsavedChanges).toBe(false);
     expect(result.current.columns).toHaveLength(columnCount);
 });
 
-it("shows an error instead of success when no session is loaded", async () => {
-    mocks.current = {
-        access: { mode: "none" },
-        session: null,
-        sessionId: "s1",
-        loading: false,
-    };
+it.each(["none", "responsible", "linked"])("keeps the local layout unavailable with %s access", async mode => {
+    mocks.current.access.mode = mode;
     const { result } = renderHook(() => useSchematicSchedule("Mo"));
-    act(() => result.current.addTemporaryColumn());
-
+    expect(result.current.board.readOnly).toBe(true);
+    expect(result.current.board.onAddColumn).toBeUndefined();
     await act(() => result.current.handleSaveSchedule());
     expect(mocks.showAppNotice).toHaveBeenCalledWith(
-        "No session is loaded, so the schedule was not saved. Reload the page and try again.",
-        "error",
+        "No session is loaded, so the schedule was not saved. Reload the page and try again.", "error",
     );
-    expect(mocks.showAppNotice).not.toHaveBeenCalledWith(
-        "Schedule saved successfully!",
-        "success",
-    );
+    expect(mocks.getScheduleForDay).not.toHaveBeenCalled();
     expect(mocks.setScheduleForDay).not.toHaveBeenCalled();
-    expect(mocks.upsertSchematic).not.toHaveBeenCalled();
-    expect(result.current.hasUnsavedChanges).toBe(true);
+    expect(mocks.invalidate).not.toHaveBeenCalled();
 });

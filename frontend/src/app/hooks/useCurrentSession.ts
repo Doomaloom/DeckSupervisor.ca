@@ -29,7 +29,6 @@ export type SessionRecord = {
 export type SessionAccess = {
     mode: "guest" | "owner" | "shared" | "none" | "responsible" | "oversight" | "linked" | "covering";
     allowRosterEdits: boolean;
-    shareDate?: string;
 };
 
 const identityOf = (generation: number, userId: string) => `${generation}:${userId.toLowerCase()}`;
@@ -48,10 +47,61 @@ function sessionFields({ results, ...detail }: SwimmingSessionDetail): Detail {
     } };
 }
 
+function guestSession(id: string): SessionRecord | null {
+    const local = loadSessions().find(item => item.id === id);
+    if (!local) return null;
+    return {
+        id: local.id,
+        team_id: null,
+        created_by: "",
+        session_day: local.sessionDay,
+        session_season: local.sessionSeason ?? null,
+        session_year: local.sessionYear ?? (local.startDate ? new Date(local.startDate).getFullYear() : null),
+        start_date: local.startDate ?? null,
+        end_date: local.endDate ?? null,
+        location: local.location ?? null,
+        source_locations: local.sourceLocations ?? (local.location ? [local.location] : []),
+        session_start_time24: local.sessionStartTime24 ?? null,
+        session_end_time24: local.sessionEndTime24 ?? null,
+        instructors: local.instructors ?? [],
+    };
+}
+
+function sessionRecord({ session, instructors }: SwimmingSessionDetail): SessionRecord {
+    return {
+        id: session.id,
+        team_id: session.team_id,
+        created_by: "",
+        session_day: ["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][session.weekday] ?? "",
+        session_season: session.season,
+        session_year: session.year,
+        start_date: session.start_date,
+        end_date: session.end_date,
+        location: session.centre_name ?? null,
+        source_locations: [],
+        session_start_time24: session.start_time,
+        session_end_time24: session.end_time,
+        instructors: (instructors ?? []).map(item => ({ id: item.id, name: item.display_name })),
+    };
+}
+
+function sessionAccess(mode: string): SessionAccess {
+    switch (mode) {
+        case "responsible":
+        case "oversight":
+        case "covering":
+            return { mode, allowRosterEdits: true };
+        case "linked":
+            return { mode, allowRosterEdits: false };
+        default:
+            return { mode: "none", allowRosterEdits: false };
+    }
+}
+
 export function useCurrentSession(options?: { enabled?: boolean; reload?: number; include?: SessionPage }) {
     const include = options?.include;
     const enabled = options?.enabled ?? true;
-    const { isGuest, user, capabilities, loading: authLoading } = useAuth();
+    const { isGuest, user, capabilities, loading: authLoading, profileLoadFailed } = useAuth();
     const [detail, setDetail] = useState<Detail | null>(null);
     const [session, setSession] = useState<SessionRecord | null>(null);
     const [access, setAccess] = useState<SessionAccess>({
@@ -61,18 +111,14 @@ export function useCurrentSession(options?: { enabled?: boolean; reload?: number
     const [loading, setLoading] = useState(true);
     const [facadeSessionId, setSessionId] = useState(() => getCurrentSessionId());
     const [refreshKey, setRefreshKey] = useState(0);
-    // Readers of the session channel go through the store selection once it is ready (identity resolved and the
-    // storage scope's selections read). Until then, and whenever the store cannot represent the selection
-    // (none, unrepresentable), the facade's own value serves, as before. The store follows the same two events
-    // the facade listens to, so the values agree; the refresh trigger stays the facade's counter, bumped by the
-    // same events (a same-id reselection included). A trigger taken from the store's revision would also fire
-    // at the unloaded to loaded steps of a sign-in, which never started a read.
+    // The storage event also fires on reselecting the same session, which requests a refresh.
     const store = useSessionStoreView();
     const sessionId = store.ready && store.session.kind === "selected" ? store.session.id : facadeSessionId;
     // The identity (generation and user) the record in state was read under; null while it did not come from the server.
     const [recordIdentity, setRecordIdentity] = useState<string | null>(null);
     const [recordSessionId, setRecordSessionId] = useState("");
-    const detailGeneration = capabilities ? store.generation : undefined;
+    const verified = Boolean(user && capabilities?.accountId === user.id);
+    const checkingAccount = !isGuest && !!user && !verified && !profileLoadFailed;
     const generationRef = useRef(store.generation);
     generationRef.current = store.generation;
 
@@ -92,148 +138,59 @@ export function useCurrentSession(options?: { enabled?: boolean; reload?: number
     }, []);
 
     useEffect(() => {
-        let active = true;
+        setDetail(null);
+        if (!enabled || authLoading || !sessionId || !user || !verified || isGuest) {
+            const local = enabled && !authLoading && isGuest && !user;
+            setRecordIdentity(null);
+            setSession(local ? guestSession(sessionId) : null);
+            setAccess({ mode: local ? "guest" : "none", allowRosterEdits: false });
+            setLoading(enabled && (authLoading || checkingAccount));
+            return;
+        }
+
+        const scope = { generation: store.generation, userId: user.id };
         const controller = new AbortController();
-        const load = async () => {
-            setDetail(null);
-            if (!enabled) {
-                if (active) {
-                    setRecordIdentity(null);
-                    setSession(null);
-                    setAccess({
-                        mode: isGuest ? "guest" : "none",
-                        allowRosterEdits: false,
-                    });
-                    setLoading(false);
-                }
-                return;
-            }
-            setLoading(true);
-            if (authLoading) { setSession(null); setAccess({ mode: "none", allowRosterEdits: false }); return; }
-            if (!sessionId) {
-                if (active) {
-                    setRecordIdentity(null);
-                    setSession(null);
-                    setAccess({
-                        mode: isGuest ? "guest" : "none",
-                        allowRosterEdits: false,
-                    });
-                    setLoading(false);
-                }
-                return;
-            }
-
-            if (isGuest || !user) {
-                const localSessions = loadSessions();
-                const local = localSessions.find((item) =>
-                    item.id === sessionId
-                );
-                if (active) {
-                    setRecordIdentity(null);
-                    setSession(
-                        local
-                            ? {
-                                id: local.id,
-                                team_id: null,
-                                created_by: "",
-                                session_day: local.sessionDay,
-                                session_season: local.sessionSeason ?? null,
-                                session_year: local.sessionYear ??
-                                    (local.startDate
-                                        ? new Date(local.startDate)
-                                            .getFullYear()
-                                        : null),
-                                start_date: local.startDate ?? null,
-                                end_date: local.endDate ?? null,
-                                location: local.location ?? null,
-                                source_locations: local.sourceLocations ??
-                                    (local.location ? [local.location] : []),
-                                session_start_time24:
-                                    local.sessionStartTime24 ?? null,
-                                session_end_time24: local.sessionEndTime24 ??
-                                    null,
-                                instructors: local.instructors ?? [],
-                            }
-                            : null,
-                    );
-                    setAccess({ mode: "guest", allowRosterEdits: false });
-                    setLoading(false);
-                }
-                return;
-            }
-
-            // A record that was read under another identity (an earlier generation or user) is never shown for this
-            // one: it is dropped when the read for the new identity starts, not when its answer arrives.
-            const scope = { generation: generationRef.current, userId: user.id };
-            const identity = identityOf(scope.generation, scope.userId);
+        const stale = () => controller.signal.aborted || generationRef.current !== scope.generation;
+        setLoading(true);
+        async function load() {
             try {
-                if (capabilities !== undefined) {
-                    // Skip a superseded mount (including StrictMode's first effect)
-                    // before dispatching a potentially large page read.
-                    await Promise.resolve();
-                    if (!active || generationRef.current !== scope.generation) return;
-                    const data = await sessionsApi.current(sessionId, controller.signal, include);
-                    if (!active || generationRef.current !== scope.generation) return;
-                    const row = data.session;
-                    if (row.id !== sessionId) throw new Error("Session changed.");
-                    setDetail(include === "results" ? sessionFields(data) : data);
-                    const mode = ["responsible", "oversight", "linked", "covering"].includes(data.access.mode)
-                        ? data.access.mode as SessionAccess["mode"] : "none";
-                    setRecordIdentity(identity);
-                    setRecordSessionId(sessionId);
-                    setSession({ id: row.id, team_id: row.team_id, created_by: "", session_day: ["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][row.weekday] ?? "", session_season: row.season, session_year: row.year, start_date: row.start_date, end_date: row.end_date, location: row.centre_name ?? null, source_locations: [], session_start_time24: row.start_time, session_end_time24: row.end_time, instructors: (data.instructors ?? []).map((item) => ({ id: item.id, name: item.display_name })) });
-                    setAccess({ mode, allowRosterEdits: mode === "responsible" || mode === "oversight" || mode === "covering" });
-                    setLoading(false);
-                    return;
-                }
-                const data = await loadCurrentSession(scope, sessionId);
-                if (!active) {
-                    return;
-                }
-                if (!data.session) {
-                    setRecordIdentity(null);
-                    setSession(null);
-                    setAccess({ mode: "none", allowRosterEdits: false });
-                    setLoading(false);
-                    return;
-                }
-                setRecordIdentity(identity);
+                // Skip superseded mounts before starting a potentially large page read.
+                await Promise.resolve();
+                if (stale()) return;
+                // Navigation readers can share an in-flight request. A page owns its
+                // larger response and must be able to cancel it when the user leaves.
+                const data = include
+                    ? await sessionsApi.current(sessionId, controller.signal, include)
+                    : await loadCurrentSession(scope, sessionId);
+                if (stale()) return;
+                if (data.session?.id !== sessionId) throw new Error("Session changed.");
+                setRecordIdentity(identityOf(scope.generation, scope.userId));
                 setRecordSessionId(sessionId);
-                setSession(data.session as SessionRecord);
-                setAccess(data.access);
-                setLoading(false);
-                return;
+                setSession(sessionRecord(data));
+                setAccess(sessionAccess(data.access.mode));
+                setDetail(include === "results" ? sessionFields(data) : data);
             } catch (error) {
-                // Superseded by an identity change: the effect re-runs for the new identity; nothing is shown meanwhile (masked).
-                if (!active || isSupersededRead(error)) return;
+                if (stale() || isSupersededRead(error)) return;
                 setRecordIdentity(null);
-                setDetail(null);
                 setSession(null);
                 setAccess({ mode: "none", allowRosterEdits: false });
-                setLoading(false);
-                return;
+            } finally {
+                if (!stale()) setLoading(false);
             }
-        };
-
+        }
         void load();
-        return () => {
-            active = false;
-            controller.abort();
-        };
-    }, [enabled, isGuest, refreshKey, sessionId, user, capabilities, authLoading, detailGeneration, options?.reload, include]);
+        return () => controller.abort();
+    }, [enabled, authLoading, isGuest, user, verified, checkingAccount, store.generation, refreshKey, sessionId, options?.reload, include]);
 
-    // A record read under another identity is never shown for this one, not even for the render between the identity
-    // change and the effect that starts the new read.
+    // Mask a stale record during render, before the effect starts the replacement read.
     const identityNow = user ? identityOf(store.generation, user.id) : null;
-    const stale = (recordIdentity !== null && recordIdentity !== identityNow) || (recordIdentity !== null && recordSessionId !== sessionId) || authLoading;
+    const stale = recordIdentity !== null && (recordIdentity !== identityNow || recordSessionId !== sessionId);
+    const hidden = !enabled || stale || authLoading || (!isGuest && !verified);
     return {
         sessionId,
-        session: stale ? null : session,
-        // The class list, instructors and permissions came from this same read.
-        // Keep them in component state only and mask them on any scope change.
-        detail: enabled && !stale && !loading && !isGuest && user && capabilities?.accountId === user.id &&
-            detail?.session.id === sessionId ? detail : null,
-        access: stale ? { mode: "none" as const, allowRosterEdits: false } : access,
-        loading: stale || loading,
+        session: hidden ? null : session,
+        detail: !hidden && !loading && verified && detail?.session.id === sessionId ? detail : null,
+        access: hidden ? { mode: "none" as const, allowRosterEdits: false } : access,
+        loading: enabled && (stale || loading || authLoading || checkingAccount),
     };
 }

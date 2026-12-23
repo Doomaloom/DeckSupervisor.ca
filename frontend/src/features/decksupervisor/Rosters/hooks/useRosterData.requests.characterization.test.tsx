@@ -1,103 +1,128 @@
-// Characterization (written BEFORE the F5 roster-edit read migration, runs unchanged after it): the real serverApi and
-// fetch. What the Rosters page and the Print page read for saved level edits, and what they apply.
-import { renderHook, waitFor } from "@testing-library/react";
-import { webcrypto } from "node:crypto";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applySavedLevelEditsToStoredRoster } from "../../../../lib/api/rosters/rosterEdits";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { SwimmingSessionDetail } from "../../../../lib/serverApi";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { gate, installFakeBackend, jsonResponse, textResponse } from "../../../../test/fakeBackend";
 import { installLocalStorage } from "../../../../test/storage";
-import type { Student } from "../../../../types/app";
+import type { RosterStudent } from "../types";
 import { useRosterData } from "./useRosterData";
 
+const auth = vi.hoisted(() => ({ guest: false }));
+const workspace = vi.hoisted(() => ({
+    accountId: "user",
+    isLocked: false,
+    listRosterHandles: vi.fn(async (session: string) => [{ workId: session }]),
+    loadRoster: vi.fn(),
+}));
+vi.mock("../../../../app/providers/AuthContext", () => ({
+    useAuth: () =>
+        auth.guest
+            ? { isGuest: true, user: null }
+            : { user: { id: "user" }, isGuest: false, capabilities: { accountId: "user" } },
+}));
+vi.mock("../../../../app/providers/PrivateWorkspaceContext", () => ({
+    usePrivateWorkspace: () => workspace,
+}));
+
 const SESSION = "sess-1";
-const EDITS = `/api/roster-edits?sessionId=${SESSION}`;
-const student = (id: string): Student => ({
-    id, service_name: "Splash 4", code: "1001", day: "Th", time: "09:00-09:30", location: "Pool A", schedule: "Morning",
-    name: "Pat Fake", phone: "", instructor: "Coach Amy", level: "Splash 4", registered_level: "Splash 4", waitlist: false,
+const EDITS = `GET /api/roster-edits?sessionId=${SESSION}`;
+const student = (id: string): RosterStudent => ({
+    id,
+    service_name: "Splash 4",
+    code: "1001",
+    day: "Th",
+    time: "09:00-09:30",
+    location: "Pool A",
+    schedule: "Morning",
+    name: "Pat Fake",
+    phone: "",
+    instructor: "Coach Amy",
+    level: "Splash 4",
+    registered_level: "Splash 4",
+    waitlist: false,
 });
+const detail = (id: string) =>
+    ({
+        session: { id },
+        access: { mode: "responsible" },
+        instructors: [],
+        classes: [{ id: "class", code: "1001" }],
+    }) as unknown as SwimmingSessionDetail;
+const selected = detail(SESSION);
+const edits = { classes: [{ class_id: "class", level: "Splash 5" }], enrolments: [] };
 let backend: ReturnType<typeof installFakeBackend>;
-const gets = () => backend.calls.filter((c) => c.method === "GET" && c.path === EDITS).length;
 
 beforeEach(() => {
-    vi.stubGlobal("crypto", webcrypto);
     backend = installFakeBackend();
     installLocalStorage();
     window.sessionStorage.clear();
     setStorageScope("roster-data-char");
-    setStudentsForDay("Th", [student("a")], SESSION);
-    backend.route(`GET /api/schematics/${SESSION}`, () => jsonResponse({ schematic: null }));
-    backend.route(`GET ${EDITS}`, () => jsonResponse({ rosterEdits: [{ code: "1001", level: "Splash 5" }], studentEdits: [] }));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    setStudentsForDay("Th", [student("guest")], SESSION);
+    auth.guest = false;
+    workspace.accountId = "user";
+    workspace.loadRoster
+        .mockReset()
+        .mockImplementation(async ({ workId }) => ({ sessionId: workId, students: [student(workId)] }));
+    backend.route(EDITS, () => jsonResponse(edits));
 });
-afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-});
+afterEach(() => vi.unstubAllGlobals());
 
-describe("Rosters page (useRosterData)", () => {
-    it("a signed-in load reads the saved edits with two identical GETs and shows the saved class level", async () => {
-        const { result } = renderHook(() => useRosterData("Th", SESSION, false));
-        await waitFor(() => expect(result.current.students[0].level).toBe("Splash 5"));
-        expect(gets()).toBe(1); // F5: was 2 (class + swimmer edits deduplicated)
-        expect(backend.fetchMock.mock.calls.find((c) => c[0] === EDITS)?.[1]).toEqual({ credentials: "include", headers: { "Content-Type": "application/json" }, body: undefined });
-        expect(getStudentsForDay("Th", SESSION)[0].level).toBe("Splash 5");
-    });
-
-    it("a guest reads nothing", async () => {
-        renderHook(() => useRosterData("Th", SESSION, true));
-        await new Promise((r) => setTimeout(r, 30));
-        expect(backend.calls).toEqual([]);
-    });
-
-    it("StrictMode: the roster-edits load runs once after the roster loads from storage (2 identical GETs)", async () => {
-        const { result } = renderHook(() => useRosterData("Th", SESSION, false), { wrapper: StrictMode });
-        await waitFor(() => expect(result.current.students[0].level).toBe("Splash 5"));
-        expect(gets()).toBe(1); // F5: was 2 (class + swimmer edits deduplicated)
-    });
-
-    it("a failed read leaves the roster as it is (unhandled, nothing applied)", async () => {
-        backend.route(`GET ${EDITS}`, () => textResponse("Offline", 503));
-        const unhandled = vi.fn();
-        process.on("unhandledRejection", unhandled);
-        const { result } = renderHook(() => useRosterData("Th", SESSION, false));
-        await new Promise((r) => setTimeout(r, 50));
-        process.off("unhandledRejection", unhandled);
-        expect(result.current.students[0].level).toBe("Splash 4");
-    });
-
-    it("a late answer after the session changed is not applied", async () => {
-        const slow = gate<void>();
-        backend.route(`GET ${EDITS}`, () =>
-            slow.promise.then(() => jsonResponse({ rosterEdits: [{ code: "1001", level: "Splash 9" }], studentEdits: [] })));
-        backend.route("GET /api/schematics/other", () => jsonResponse({ schematic: null }));
-        backend.route("GET /api/roster-edits?sessionId=other", () => jsonResponse({ rosterEdits: [], studentEdits: [] }));
-        const { result, rerender } = renderHook((p: { id: string }) => useRosterData("Th", p.id, false), { initialProps: { id: SESSION } });
-        await waitFor(() => expect(gets()).toBeGreaterThan(0));
-        rerender({ id: "other" });
-        slow.release();
-        await new Promise((r) => setTimeout(r, 30));
-        expect(result.current.students.every((s) => s.level !== "Splash 9")).toBe(true);
-        expect(getStudentsForDay("Th", SESSION)[0].level).toBe("Splash 4");
-    });
+it("a bare session detail needs just one authenticated edits read and leaves guest data intact", async () => {
+    const { result } = renderHook(() => useRosterData("Th", SESSION, selected));
+    await waitFor(() => expect(result.current.students[0]?.level).toBe("Splash 5"));
+    expect(backend.callsTo(EDITS)).toHaveLength(1);
+    expect(backend.calls).toHaveLength(1);
+    expect(backend.fetchMock.mock.calls[0][1]?.credentials).toBe("include");
+    expect(getStudentsForDay("Th", SESSION)).toEqual([student("guest")]);
 });
 
-describe("Print page (applySavedLevelEditsToStoredRoster)", () => {
-    it("reads once and writes the cached roster; nothing for an empty cache; stops when no longer active", async () => {
-        await applySavedLevelEditsToStoredRoster("Th", SESSION);
-        expect(gets()).toBe(1);
-        expect(getStudentsForDay("Th", SESSION)[0].level).toBe("Splash 5");
-        await applySavedLevelEditsToStoredRoster("Fr", SESSION);
-        expect(gets()).toBe(1);
-        setStudentsForDay("Th", [student("a")], SESSION);
-        await applySavedLevelEditsToStoredRoster("Th", SESSION, () => false);
-        expect(getStudentsForDay("Th", SESSION)[0].level).toBe("Splash 4");
-    });
+it("a guest reads nothing from the server or the private workspace", () => {
+    auth.guest = true;
+    workspace.accountId = "";
+    const { result } = renderHook(() => useRosterData("Th", SESSION, null));
+    expect(result.current.students).toEqual([student("guest")]);
+    expect(backend.calls).toEqual([]);
+    expect(workspace.loadRoster).not.toHaveBeenCalled();
+});
 
-    it("a failed read rejects with the server text", async () => {
-        backend.route(`GET ${EDITS}`, () => textResponse("Offline", 503));
-        await expect(applySavedLevelEditsToStoredRoster("Th", SESSION)).rejects.toThrow("Offline");
-    });
+it("StrictMode issues a single edits read after the local roster loads", async () => {
+    const { result } = renderHook(() => useRosterData("Th", SESSION, selected), { wrapper: StrictMode });
+    await waitFor(() => expect(result.current.students[0]?.level).toBe("Splash 5"));
+    expect(backend.callsTo(EDITS)).toHaveLength(1);
+});
+
+it("uses the opening edits directly when available", async () => {
+    const snapshot = { ...selected, edits };
+    const { result } = renderHook(() => useRosterData("Th", SESSION, snapshot));
+    await waitFor(() => expect(result.current.students[0]?.level).toBe("Splash 5"));
+    expect(backend.calls).toEqual([]);
+});
+
+it("keeps the unedited private roster hidden if the initial level read fails", async () => {
+    backend.route(EDITS, () => textResponse("Offline", 503));
+    const { result } = renderHook(() => useRosterData("Th", SESSION, selected));
+    await waitFor(() => expect(result.current.openingFailed).toBe(true));
+    expect(result.current.students).toEqual([]);
+    expect(result.current.verified).toBe(false);
+});
+
+it("ignores late edits after a switch and never applies them to the new session", async () => {
+    const slow = gate<Response>();
+    backend.route(EDITS, () => slow.promise);
+    backend.route("GET /api/roster-edits?sessionId=other", () =>
+        jsonResponse({ classes: [], enrolments: [] }),
+    );
+    const { result, rerender } = renderHook(
+        (current: SwimmingSessionDetail) => useRosterData("Th", current.session.id, current),
+        { initialProps: selected },
+    );
+    await waitFor(() => expect(backend.callsTo(EDITS)).toHaveLength(1));
+    expect(result.current.students).toEqual([]);
+    rerender(detail("other"));
+    await waitFor(() => expect(result.current.students[0]?.id).toBe("other"));
+    await act(async () => slow.release(jsonResponse(edits)));
+    expect(result.current.students[0].level).toBe("Splash 4");
+    expect(getStudentsForDay("Th", SESSION)).toEqual([student("guest")]);
 });

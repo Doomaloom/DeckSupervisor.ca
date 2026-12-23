@@ -1,7 +1,7 @@
 import type { SwimmingCentre, SwimmingSession, SwimmingSessionAccessSources, SwimmingSessionDetail } from "../sessions/sessions";
 import type { SetupSnapshot } from "../sessions/setup";
 import { request } from "../../http/request";
-import { notifyNotesDataWritten } from "../../notesDataEvents";
+import type { PrintBaselineClass } from "./printUpdates";
 
 export type MatchedSessionSummary = {
     id: string;
@@ -102,7 +102,7 @@ type RosterBatchResponse = {
 
 export type RosterImportCommit = {
     booked_indices: number[][];
-    baselines: PrintBaselineClassV2[];
+    baselines: PrintBaselineClass[];
     empty_hash: string;
     repair_lessons: boolean;
 };
@@ -151,7 +151,7 @@ export const resultRosterApi = {
     saveBatch: (
         sessionId: string, expectedRevision: number,
         rosters: { class_id: string; expected_revision: number; enrolment_ids: string[] }[],
-        baselines: PrintBaselineClassV2[], emptyHash: string,
+        baselines: PrintBaselineClass[], emptyHash: string,
     ) => request<{ revisions: Record<string, string> }>(
         `/api/sessions/${encodeURIComponent(sessionId)}/result-rosters`,
         { method: "PUT", body: { expected_revision: expectedRevision, rosters, baselines, empty_hash: emptyHash } },
@@ -160,224 +160,4 @@ export const resultRosterApi = {
     replace: (classId: string, expectedRevision: number, enrolmentIds: string[]) => request<{ revision: number }>(`/api/classes/${encodeURIComponent(classId)}/result-roster`, {
         method: 'PUT', body: { expectedRevision, enrolmentIds },
     }),
-};
-
-export type RosterClassLevelEditV2 = {
-    class_id: string;
-    level: string;
-};
-
-export type RosterEnrolmentLevelEditV2 = {
-    class_id: string;
-    enrolment_id: string;
-    level: string;
-};
-
-export type RosterEditsV2 = {
-    classes: RosterClassLevelEditV2[];
-    enrolments: RosterEnrolmentLevelEditV2[];
-};
-
-export const rosterEditsV2Api = {
-    list: (sessionId: string) =>
-        request<RosterEditsV2>(`/api/roster-edits?sessionId=${encodeURIComponent(sessionId)}`),
-
-    setClassLevel: (class_id: string, level: string) =>
-        request<void>("/api/roster-edits/level", {
-            method: "POST",
-            body: { class_id, level },
-        }).then((res) => {
-            notifyNotesDataWritten("roster-edits");
-            return res;
-        }),
-
-    setStudentLevel: (class_id: string, enrolment_id: string, level: string) =>
-        request<void>("/api/roster-edits/student", {
-            method: "POST",
-            body: { class_id, enrolment_id, level },
-        }).then((res) => {
-            notifyNotesDataWritten("roster-edits");
-            return res;
-        }),
-
-    clearClass: (class_id: string) =>
-        request<void>("/api/roster-edits/class", {
-            method: "DELETE",
-            body: { class_id },
-        }).then((res) => {
-            notifyNotesDataWritten("roster-edits");
-            return res;
-        }),
-
-    clearStudent: (class_id: string, enrolment_id: string) =>
-        request<void>("/api/roster-edits/student", {
-            method: "DELETE",
-            body: { class_id, enrolment_id },
-        }).then((res) => {
-            notifyNotesDataWritten("roster-edits");
-            return res;
-        }),
-};
-
-export type CustomRosterGroupV2 = {
-    id: string;
-    session_id: string;
-    label: string;
-    weekday?: number | null;
-    session_instructor_id?: string | null;
-    class_ids: string[];
-    enrolment_ids: string[];
-    revision: number;
-    created_at?: string;
-    updated_at?: string;
-};
-
-export type SaveCustomRosterGroupInput = {
-    id: string;
-    session_id: string;
-    label: string;
-    weekday?: number | null;
-    session_instructor_id?: string | null;
-    class_ids: string[];
-    enrolment_ids: string[];
-    expected_revision: number;
-};
-
-export const customRostersV2Api = {
-    list: (sessionId: string) =>
-        request<{ groups: CustomRosterGroupV2[] }>(
-            `/api/sessions/${encodeURIComponent(sessionId)}/custom-rosters`,
-        ),
-
-    save: (group: SaveCustomRosterGroupInput) =>
-        request<{ group: CustomRosterGroupV2 }>("/api/custom-rosters", {
-            method: "POST",
-            body: {
-                id: group.id,
-                session_id: group.session_id,
-                label: group.label,
-                ...(group.weekday !== undefined ? { weekday: group.weekday } : {}),
-                ...(group.session_instructor_id !== undefined
-                    ? { session_instructor_id: group.session_instructor_id }
-                    : {}),
-                class_ids: group.class_ids,
-                enrolment_ids: group.enrolment_ids,
-                expected_revision: group.expected_revision,
-            },
-        }),
-
-    remove: (id: string, expected_revision: number) =>
-        request<void>(
-            `/api/custom-rosters/${encodeURIComponent(id)}?expected_revision=${encodeURIComponent(String(expected_revision))}`,
-            { method: "DELETE" },
-        ),
-};
-
-/** Allow-listed class details sent to `syncHashes`; never carries participant names, emails, or phones. */
-export type PrintClassDetailsV2 = {
-    code?: string;
-    level?: string;
-    pool?: string;
-    weekday?: number;
-    start_time?: string;
-    end_time?: string;
-    capacity?: number;
-    registered?: number;
-    waitlist?: number;
-};
-
-export type PrintBaselineClassV2 = {
-    class_id: string;
-    hash_version: number;
-    roster_hash: string;
-    class_details: PrintClassDetailsV2;
-};
-
-export type PrintUpdateV2 = {
-    class_id: string;
-    code: string;
-    revision: string;
-    changed_at: string;
-};
-
-const PRINT_DETAIL_TEXT_SAFE = /^[A-Za-z0-9 +/.-]{1,40}$/;
-const PRINT_DETAIL_TIME_SAFE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-
-function safeClassDetailText(value: unknown): string | undefined {
-    if (typeof value !== "string") return undefined;
-    const trimmed = value.trim();
-    if (!trimmed || !PRINT_DETAIL_TEXT_SAFE.test(trimmed) || /[0-9]{7,}/.test(trimmed)) {
-        return undefined;
-    }
-    return trimmed;
-}
-
-function safeClassDetailInt(value: unknown, min: number, max: number): number | undefined {
-    if (typeof value !== "number" || !Number.isInteger(value)) return undefined;
-    if (value < min || value > max) return undefined;
-    return value;
-}
-
-export function sanitizePrintClassDetails(details: Record<string, unknown>): PrintClassDetailsV2 {
-    const out: PrintClassDetailsV2 = {};
-    const code = safeClassDetailText(details.code);
-    if (code !== undefined) out.code = code;
-    const level = safeClassDetailText(details.level);
-    if (level !== undefined) out.level = level;
-    const pool = safeClassDetailText(details.pool);
-    if (pool !== undefined) out.pool = pool;
-    const weekday = safeClassDetailInt(details.weekday, 1, 7);
-    if (weekday !== undefined) out.weekday = weekday;
-    if (typeof details.start_time === "string" && PRINT_DETAIL_TIME_SAFE.test(details.start_time)) {
-        out.start_time = details.start_time;
-    }
-    if (typeof details.end_time === "string" && PRINT_DETAIL_TIME_SAFE.test(details.end_time)) {
-        out.end_time = details.end_time;
-    }
-    const capacity = safeClassDetailInt(details.capacity, 0, 9999);
-    if (capacity !== undefined) out.capacity = capacity;
-    const registered = safeClassDetailInt(details.registered, 0, 9999);
-    if (registered !== undefined) out.registered = registered;
-    const waitlist = safeClassDetailInt(details.waitlist, 0, 9999);
-    if (waitlist !== undefined) out.waitlist = waitlist;
-    return out;
-}
-
-export const printUpdatesV2Api = {
-    list: (sessionId: string, signal?: AbortSignal) =>
-        request<{ updates: PrintUpdateV2[] }>(
-            `/api/sessions/${encodeURIComponent(sessionId)}/print-updates`,
-            signal ? { signal } : undefined,
-        ),
-
-    syncHashes: (sessionId: string, classes: PrintBaselineClassV2[], emptyHash?: string) =>
-        request<{ revisions: Record<string, string> } | void>(
-            `/api/sessions/${encodeURIComponent(sessionId)}/roster-hashes`,
-            {
-                method: "POST",
-                body: {
-                    include_revisions: true,
-                    classes: classes.map((entry) => ({
-                        class_id: entry.class_id,
-                        hash_version: entry.hash_version,
-                        roster_hash: entry.roster_hash,
-                        class_details: sanitizePrintClassDetails(
-                            entry.class_details as Record<string, unknown>,
-                        ),
-                    })),
-                    ...(emptyHash !== undefined ? { empty_hash: emptyHash } : {}),
-                },
-            },
-        ),
-
-    resolve: (sessionId: string, updates: Array<{ class_id: string; revision: string }>) =>
-        request<void>(
-            `/api/sessions/${encodeURIComponent(sessionId)}/print-updates/resolve`,
-            {
-                method: "POST",
-                body: {
-                    updates: updates.map(({ class_id, revision }) => ({ class_id, revision })),
-                },
-            },
-        ),
 };

@@ -8,37 +8,74 @@ import type { ClassRoster, CsvSessionCandidate } from "../../../types/app";
 import Rosters from "./Rosters.component";
 
 const mocks = vi.hoisted(() => ({
-    fetchCsvAnalyze: vi.fn(),
-    trackMatchedSessionRosters: vi.fn(),
+    parse: vi.fn(),
+    match: vi.fn(),
+    commit: vi.fn(),
+    prepare: vi.fn(),
+    current: vi.fn(),
     showAppNotice: vi.fn(),
 }));
 
 vi.mock("../../../app/providers/AuthContext", () => ({
-    useAuth: () => ({ accountType: "full_time", isGuest: false, user: { id: "user-1" } }),
+    useAuth: () => ({
+        isGuest: false,
+        user: { id: "user-1" },
+        capabilities: {
+            accountId: "user-1",
+            emailConfirmed: true,
+            roles: [
+                {
+                    role: "programmer",
+                    programId: "00000000-0000-0000-0000-000000005001",
+                    scopes: [{ centreId: "centre" }],
+                },
+            ],
+        },
+    }),
 }));
 vi.mock("../../../app/providers/DayContext", () => ({ useDay: () => ({ selectedDay: "Mo" }) }));
 vi.mock("../../../app/hooks/useCurrentSession", () => ({
-    useCurrentSession: () => ({ access: { mode: "owner", allowRosterEdits: true }, sessionId: "", session: null }),
+    useCurrentSession: () => ({
+        access: { mode: "none", allowRosterEdits: false },
+        sessionId: "",
+        session: null,
+    }),
 }));
 vi.mock("../../../app/hooks/useCurrentTeam", () => ({
     useCurrentTeam: () => ({ currentTeamId: "team-1", currentTeam: { id: "team-1", name: "Aquatics" } }),
 }));
 vi.mock("../../../app/hooks/useCurrentTerm", () => ({
-    useCurrentTerm: () => ({ currentTerm: { key: "fall-2026", season: "fall", year: 2026, label: "Fall 2026" } }),
+    useCurrentTerm: () => ({
+        currentTerm: { key: "fall-2026", season: "fall", year: 2026, label: "Fall 2026" },
+    }),
 }));
 vi.mock("../../../lib/browser/appNotice", () => ({ showAppNotice: mocks.showAppNotice }));
 vi.mock("../../../lib/serverApi", async (orig) => ({
-    ...await orig<typeof import("../../../lib/serverApi")>(),
-    fetchCsvAnalyze: mocks.fetchCsvAnalyze,
+    ...(await orig<typeof import("../../../lib/serverApi")>()),
+    sessionsApi: { current: mocks.current },
 }));
-vi.mock("../../../lib/api/rosters/rosterPrintUpdates", () => ({
-    trackMatchedSessionRosters: mocks.trackMatchedSessionRosters,
+vi.mock("../../../shared/csv/csvUtils", async (orig) => ({
+    ...(await orig<typeof import("../../../shared/csv/csvUtils")>()),
+    parseRosterCsvLocal: mocks.parse,
 }));
+vi.mock("../../../shared/csv/importSelection", () => ({
+    importSchedules: async () => ({
+        sessions: [managed, { ...managed, year: 2025 }, { ...managed, access: "linked" }],
+        centres: [],
+    }),
+    matchImportBlocks: mocks.match,
+}));
+vi.mock("../../../shared/csv/sessionImport", () => ({ prepareSessionImport: mocks.prepare }));
+vi.mock("./rosterSync", () => ({ commitCsvImport: mocks.commit }));
 vi.mock("./hooks/useRosterData", () => ({
     useRosterData: () => ({ students: [], rosters: [], instructorOptions: [], setStudents: vi.fn() }),
 }));
 vi.mock("./hooks/useCustomRosters", () => ({
-    useCustomRosters: () => ({ customRosters: [], saveCustomRosters: vi.fn(), updateCustomRosterLevel: vi.fn() }),
+    useCustomRosters: () => ({
+        customRosters: [],
+        saveCustomRosters: vi.fn(),
+        updateCustomRosterLevel: vi.fn(),
+    }),
 }));
 
 const analyzedRosters: ClassRoster[] = [
@@ -51,7 +88,13 @@ const analyzedRosters: ClassRoster[] = [
         schedule: "Mo",
         instructor: "Old Coach",
         students: [
-            { name: "Pat Fake", phone: "555-0101", instructor: "Old Coach", level: "Splash 1", waitlist: false },
+            {
+                name: "Pat Fake",
+                phone: "555-0101",
+                instructor: "Old Coach",
+                level: "Splash 1",
+                waitlist: false,
+            },
         ],
     },
     {
@@ -63,7 +106,13 @@ const analyzedRosters: ClassRoster[] = [
         schedule: "Tu",
         instructor: "Old Coach",
         students: [
-            { name: "Sam Sample", phone: "555-0202", instructor: "Old Coach", level: "Splash 2A", waitlist: false },
+            {
+                name: "Sam Sample",
+                phone: "555-0202",
+                instructor: "Old Coach",
+                level: "Splash 2A",
+                waitlist: false,
+            },
         ],
     },
 ];
@@ -87,40 +136,53 @@ const candidate: CsvSessionCandidate = {
     matchedSession: null,
 };
 
+const managed = { id: "session", season: "fall", year: 2026, access: "responsible" };
+const detail = { session: managed, access: { mode: "responsible" } };
+const csvFile = (name: string) => Object.assign(new File(["csv"], name), { text: async () => "csv" });
+
 beforeEach(() => {
     installLocalStorage();
     window.sessionStorage.clear();
     setStorageScope("user-1");
     vi.clearAllMocks();
-    mocks.trackMatchedSessionRosters.mockResolvedValue(undefined);
-    mocks.fetchCsvAnalyze.mockResolvedValue({
-        success: true,
-        warnings: [],
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    mocks.current.mockResolvedValue(detail);
+    mocks.match.mockReturnValue([{ ...candidate, matchedSession: { id: "session", label: "Fall" } }]);
+    mocks.prepare.mockResolvedValue({
         rosters: analyzedRosters,
-        totalStudents: 2,
-        extracted: { totalSessions: 1, totalClasses: 2, sessions: [], classesBySession: {} },
-        candidates: [candidate],
-        rostersByCandidateKey: { mo: [analyzedRosters[0]] },
+        sessionId: "session",
+        check: vi.fn(),
+        shared: true,
     });
+    mocks.commit.mockResolvedValue({ reviewItems: [] });
+    mocks.parse.mockReturnValue({ candidates: [candidate], rostersByCandidateKey: { mo: analyzedRosters } });
 });
 
 describe("Rosters full-time upload and filters", () => {
-    it("uploads with { teamId, termSeason, termYear }, clears instructors, tracks matched sessions, filters by day/level/search, and resets filters on next upload", async () => {
+    it("filters to authorized sessions in the term and resets the display filters on reimport", async () => {
         const user = userEvent.setup();
         const { container } = render(<Rosters />);
         const input = container.querySelector('input[type="file"][accept=".csv"]') as HTMLInputElement;
 
         fireEvent.change(input, {
-            target: { files: [new File(["csv"], "fall-rosters.csv", { type: "text/csv" })] },
+            target: { files: [csvFile("fall-rosters.csv")] },
         });
 
-        await waitFor(() => expect(screen.getByText(/Loaded roster file: fall-rosters\.csv/)).toBeInTheDocument());
-        expect(mocks.fetchCsvAnalyze).toHaveBeenCalledWith(expect.any(File), {
-            teamId: "team-1",
-            termSeason: "fall",
-            termYear: 2026,
-        });
-        expect(mocks.trackMatchedSessionRosters).toHaveBeenCalledWith([candidate], { mo: [analyzedRosters[0]] });
+        await waitFor(() =>
+            expect(screen.getByText(/Loaded roster file: fall-rosters\.csv/)).toBeInTheDocument(),
+        );
+        expect(mocks.parse).toHaveBeenCalledWith("csv");
+        expect(mocks.match).toHaveBeenCalledWith([candidate], [managed], []);
+        expect(mocks.prepare).toHaveBeenCalledWith(
+            "session",
+            analyzedRosters,
+            expect.any(Function),
+            expect.objectContaining({ verifiedDetail: detail }),
+        );
+        expect(mocks.commit).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText("Old Coach")).toBeNull();
+        expect(window.sessionStorage.getItem("cob:full-time-rosters:team-1")).toBeNull();
+        expect(window.localStorage.getItem("cob:full-time-rosters:team-1")).toBeNull();
 
         // Both classes visible initially
         expect(screen.getByText("Pat Fake")).toBeInTheDocument();
@@ -154,9 +216,11 @@ describe("Rosters full-time upload and filters", () => {
 
         // Re-uploading resets all three filters
         fireEvent.change(input, {
-            target: { files: [new File(["csv2"], "fall-rosters-2.csv", { type: "text/csv" })] },
+            target: { files: [csvFile("fall-rosters-2.csv")] },
         });
-        await waitFor(() => expect(screen.getByText(/Loaded roster file: fall-rosters-2\.csv/)).toBeInTheDocument());
+        await waitFor(() =>
+            expect(screen.getByText(/Loaded roster file: fall-rosters-2\.csv/)).toBeInTheDocument(),
+        );
         expect(screen.getByPlaceholderText("Search student name, phone or event ID")).toHaveValue("");
         expect(screen.getByText("Pat Fake")).toBeInTheDocument();
         expect(screen.getByText("Sam Sample")).toBeInTheDocument();

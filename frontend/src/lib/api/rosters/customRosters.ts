@@ -1,92 +1,55 @@
-import type { CustomRoster, Student } from "../../../types/app";
+import { request } from "../../http/request";
 
-type ResolveResponse = {
-    rosters: CustomRoster[];
+export type CustomRosterGroup = {
+    id: string;
+    session_id: string;
+    label: string;
+    weekday?: number | null;
+    session_instructor_id?: string | null;
+    class_ids: string[];
+    enrolment_ids: string[];
+    revision: number;
+    created_at?: string;
+    updated_at?: string;
 };
 
-export async function resolveCustomRosters(
-    day: string,
-    sessionId: string,
-    students: Student[],
-    signal?: AbortSignal,
-): Promise<CustomRoster[]> {
-    const response = await fetch("/api/custom-rosters/resolve", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        credentials: "include",
-        body: JSON.stringify({
-            sessionId,
-            day,
-            students: students.map((student) => ({
-                id: student.id,
-                name: student.name,
-            })),
-        }),
-        ...(signal ? { signal } : {}),
-    });
-    if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || "Failed to load custom rosters");
-    }
-    const data = (await response.json()) as ResolveResponse;
-    return data.rosters ?? [];
-}
+export type SaveCustomRosterGroupInput = {
+    id: string;
+    session_id: string;
+    label: string;
+    weekday?: number | null;
+    session_instructor_id?: string | null;
+    class_ids: string[];
+    enrolment_ids: string[];
+    expected_revision: number;
+};
 
-export async function saveCustomRoster(
-    day: string,
-    sessionId: string,
-    roster: CustomRoster,
-    students: Student[],
-): Promise<void> {
-    const nameById = new Map(
-        students.map((student) => [student.id, student.name]),
-    );
-    const studentNames = roster.studentIds
-        .map((id) => nameById.get(id))
-        .filter((name): name is string => Boolean(name));
+export const customRostersApi = {
+    list: (sessionId: string) =>
+        request<{ groups: CustomRosterGroup[] }>(
+            `/api/sessions/${encodeURIComponent(sessionId)}/custom-rosters`,
+        ),
 
-    const response = await fetch("/api/custom-rosters", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        credentials: "include",
-        body: JSON.stringify({
-            sessionId,
-            day,
-            roster: {
-                id: roster.id,
-                serviceName: roster.serviceName,
-                instructor: roster.instructor ?? "",
-                sourceCodes: roster.sourceCodes,
-                studentNames,
-                createdAt: roster.createdAt,
+    save: (group: SaveCustomRosterGroupInput) =>
+        request<{ group: CustomRosterGroup }>("/api/custom-rosters", {
+            method: "POST",
+            body: {
+                id: group.id,
+                session_id: group.session_id,
+                label: group.label,
+                ...(group.weekday !== undefined ? { weekday: group.weekday } : {}),
+                ...(group.session_instructor_id !== undefined
+                    ? { session_instructor_id: group.session_instructor_id }
+                    : {}),
+                class_ids: group.class_ids,
+                enrolment_ids: group.enrolment_ids,
+                expected_revision: group.expected_revision,
             },
         }),
-    });
 
-    if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || "Failed to save custom roster");
-    }
-}
-
-export async function deleteCustomRoster(
-    id: string,
-    sessionId: string,
-): Promise<void> {
-    const response = await fetch(
-        `/api/custom-rosters/${id}?sessionId=${encodeURIComponent(sessionId)}`,
-        {
-            method: "DELETE",
-            credentials: "include",
-        },
-    );
-
-    if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || "Failed to delete custom roster");
-    }
-}
+    remove: (id: string, expected_revision: number) =>
+        request<void>(
+            `/api/custom-rosters/${encodeURIComponent(id)}?expected_revision=${encodeURIComponent(String(expected_revision))}`,
+            { method: "DELETE" },
+        ),
+};

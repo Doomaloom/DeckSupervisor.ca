@@ -16,7 +16,7 @@ describe("roster lock boundary", () => {
     it("unmounts roster names and review details immediately on lock and starts fresh on unlock", () => {
         mocks.locked = false;
         mocks.useLogic.mockReturnValue({
-            view: "partTime", useNewSchema: true,
+            view: "partTime", signedIn: true,
             workspace: { isLocked: false, accountId: "account", pendingEditsSummary: { count: 0 } },
             sessionId: "session", selectedDay: "Sa", activeTab: "default", showHandoffPanel: true,
             enrolmentReviewItems: [{ classId: "class", matchKey: "key", code: "101", reason: "duplicate", candidateNames: ["Private review name"] }],

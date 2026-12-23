@@ -1,28 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAuth } from "../../../../app/providers/AuthContext";
-import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
-import {
-    applySavedLevelEditsToStoredRoster,
-    deleteRosterStudentLevelEdit,
-    setRosterClassLevel,
-    upsertRosterStudentLevelEdit,
-} from "../../../../lib/api/rosters/rosterEdits";
-import { rosterEditsV2Api } from "../../../../lib/serverApi";
+import { useRosterIdentity } from "./useRosterIdentity";
+import { rosterEditsApi } from "../../../../lib/serverApi";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { formatLevelName } from "../../../../shared/levels/formatLevelName";
-import { invalidateRosterEdits, withRosterEditsLoaderScope } from "../../../../state/api/rosters/rosterEdits";
-import { isSupersededRead } from "../../../../state/api/sessions/sessionsLoader";
-import { useSessionGeneration, useSessionLoaderScope } from "../../../../state/api/sessions/sessionsScope";
-import type { Student } from "../../../../types/app";
-import type { V2RosterStudent } from "../types";
-import {
-    applyV2LevelEditsToStudents,
-} from "../v2RosterSync";
+import { useSessionGeneration } from "../../../../state/api/sessions/sessionsScope";
+import type { RosterStudent } from "../types";
+import { applyLevelEditsToStudents } from "../rosterSync";
 
 type UseRosterEditsParams = {
     selectedDay: string;
-    students: Student[];
-    setStudents: React.Dispatch<React.SetStateAction<Student[]>>;
+    students: RosterStudent[];
+    setStudents: React.Dispatch<React.SetStateAction<RosterStudent[]>>;
     sessionId?: string;
     currentUserId?: string;
     canEdit?: boolean;
@@ -50,8 +38,8 @@ type EditPlan = {
     code: string;
     target: string;
     failureMessage: string;
-    apply: (students: Student[]) => Student[];
-    persist: (() => Promise<unknown> | null) | null;
+    apply: (students: RosterStudent[]) => RosterStudent[];
+    persist: () => Promise<unknown>;
     instructors: string[];
 };
 
@@ -59,14 +47,6 @@ const keyOf = (code: string, target: string) => `${code}\u0000${target}`;
 
 function cleanName(name: string) {
     return name.replace(/"/g, "");
-}
-
-function useOptionalAuth() {
-    try {
-        return useAuth();
-    } catch {
-        return undefined;
-    }
 }
 
 export function useRosterEdits({
@@ -78,16 +58,20 @@ export function useRosterEdits({
     canEdit,
     onInstructorPdfDirty,
 }: UseRosterEditsParams) {
-    const auth = useOptionalAuth();
-    const useNewSchema = auth?.capabilities !== undefined;
-    const workspace = usePrivateWorkspace();
-    const scopeOf = useSessionLoaderScope(currentUserId);
+    const { accountId, isGuest, workspace, locked } = useRosterIdentity();
     const generation = useSessionGeneration();
-    const generationRef = useRef(generation);
-    generationRef.current = generation;
-    const [saveStates, setSaveStates] = useState<Record<string, CardSaveState>>(
-        {},
-    );
+    const guest = isGuest && !currentUserId;
+    const signedIn = !!sessionId && !!accountId && currentUserId === accountId;
+    const enabled = canEdit !== false && !locked && (guest || signedIn);
+    // A refresh can keep this hook mounted across account or session changes.
+    // Invalidate both queued writes and delayed confirmations for the old scope.
+    const scope = JSON.stringify([generation, accountId, sessionId, guest, enabled]);
+    const scopeRef = useRef({ key: scope, epoch: 0 });
+    if (scope !== scopeRef.current.key) {
+        scopeRef.current = { key: scope, epoch: scopeRef.current.epoch + 1 };
+    }
+    const epoch = scopeRef.current.epoch;
+    const [saveStates, setSaveStates] = useState<Record<string, CardSaveState>>({});
     const studentsRef = useRef(students);
     studentsRef.current = students;
     const inFlight = useRef(new Map<string, number>());
@@ -105,7 +89,7 @@ export function useRosterEdits({
         savedTimers.current.forEach((timer) => clearTimeout(timer));
         savedTimers.current.clear();
         setSaveStates({});
-    }, [generation]);
+    }, [scope]);
 
     useEffect(() => {
         mounted.current = true;
@@ -117,19 +101,14 @@ export function useRosterEdits({
     }, []);
 
     const notifyDirtyInstructors = (instructors: string[]) => {
-        const names = Array.from(
-            new Set(instructors.map((name) => name.trim()).filter(Boolean)),
-        );
+        const names = Array.from(new Set(instructors.map((name) => name.trim()).filter(Boolean)));
         if (names.length === 0) {
             return;
         }
         onInstructorPdfDirty?.(names);
     };
 
-    const updateCard = (
-        code: string,
-        change: (current: CardSaveState) => CardSaveState,
-    ) => {
+    const updateCard = (code: string, change: (current: CardSaveState) => CardSaveState) => {
         if (!mounted.current) {
             return;
         }
@@ -143,14 +122,9 @@ export function useRosterEdits({
         const left = Math.max((inFlight.current.get(code) ?? 1) - 1, 0);
         inFlight.current.set(code, left);
         const clearOld = (failures: SaveFailure[]) =>
-            failures.filter((item) =>
-                item.target !== target &&
-                !(target === "class" && !failure)
-            );
+            failures.filter((item) => item.target !== target && !(target === "class" && !failure));
         updateCard(code, (current) => {
-            const failures = failure
-                ? [...clearOld(current.failures), failure]
-                : clearOld(current.failures);
+            const failures = failure ? [...clearOld(current.failures), failure] : clearOld(current.failures);
             if (failure) {
                 return {
                     status: left > 0 ? "saving" : "",
@@ -165,84 +139,41 @@ export function useRosterEdits({
                 code,
                 setTimeout(() => {
                     updateCard(code, (current) =>
-                        current.status === "saved"
-                            ? { ...current, status: "" }
-                            : current
+                        current.status === "saved" ? { ...current, status: "" } : current,
                     );
                 }, SAVED_SHOWN_MS),
             );
         }
     };
 
-    const writeCache = (plan: EditPlan) => {
-        if (useNewSchema) {
-            // V2 level edits are stored server-side by class/enrolment ID.
-            // Never copy a merged class-scoped roster into a session-scoped record.
-            return;
-        }
-        setStudentsForDay(
-            selectedDay,
-            plan.apply(getStudentsForDay(selectedDay, sessionId)),
-            sessionId,
-            { silent: true },
-        );
-    };
-
     const save = (plan: EditPlan) => {
-        const scheduledGeneration = generationRef.current;
+        if (!enabled || epoch !== scopeRef.current.epoch) return;
         clearTimeout(savedTimers.current.get(plan.code));
-        inFlight.current.set(
-            plan.code,
-            (inFlight.current.get(plan.code) ?? 0) + 1,
-        );
+        inFlight.current.set(plan.code, (inFlight.current.get(plan.code) ?? 0) + 1);
         updateCard(plan.code, (current) => ({ ...current, status: "saving" }));
-        const queued = (queues.current.get(plan.code) ?? Promise.resolve())
-            .then(() => saveNow(plan, scheduledGeneration));
+        const queued = (queues.current.get(plan.code) ?? Promise.resolve()).then(() => saveNow(plan));
         queues.current.set(plan.code, queued);
         return queued;
     };
 
-    const reloadCacheFromServer = async (startedGeneration: number) => {
-        if (!sessionId) {
-            return;
-        }
-        if (useNewSchema) {
-            try {
-                const edits = await rosterEditsV2Api.list(sessionId);
-                if (!mounted.current || startedGeneration !== generationRef.current) {
-                    return;
-                }
-                setStudents((current) =>
-                    applyV2LevelEditsToStudents(
-                        current as V2RosterStudent[],
-                        edits.classes ?? [],
-                        edits.enrolments ?? [],
-                    )
-                );
-            } catch (error) {
-                console.error("Failed to reload v2 saved levels", error);
-            }
-            return;
-        }
+    const reloadSavedLevels = async () => {
+        if (!sessionId || !mounted.current || epoch !== scopeRef.current.epoch) return;
         try {
-            await withRosterEditsLoaderScope(scopeOf(), () =>
-                applySavedLevelEditsToStoredRoster(
-                    selectedDay,
-                    sessionId,
-                    () => mounted.current && startedGeneration === generationRef.current,
-                    { silent: true },
-                )
-            );
-        } catch (error) {
-            if (isSupersededRead(error)) {
-                return;
+            const edits = await rosterEditsApi.list(sessionId);
+            if (mounted.current && epoch === scopeRef.current.epoch) {
+                setStudents((current) =>
+                    applyLevelEditsToStudents(current, edits.classes ?? [], edits.enrolments ?? []),
+                );
             }
-            console.error("Failed to reload saved levels", error);
+        } catch (error) {
+            if (mounted.current && epoch === scopeRef.current.epoch) {
+                console.error("Failed to reload saved levels", error);
+            }
         }
     };
 
     const clearPendingEditsForTarget = async (code: string, target: string) => {
-        if (!useNewSchema || !sessionId || workspace.isLocked) {
+        if (!sessionId || workspace.isLocked) {
             return;
         }
         const items = workspace.pendingEditsSummary.items;
@@ -257,30 +188,21 @@ export function useRosterEdits({
         }
     };
 
-    const saveNow = async (plan: EditPlan, startedGeneration: number) => {
-        if (startedGeneration !== generationRef.current) {
+    const saveNow = async (plan: EditPlan) => {
+        if (epoch !== scopeRef.current.epoch) {
             return;
         }
         const key = keyOf(plan.code, plan.target);
-        invalidateRosterEdits();
         try {
-            await plan.persist?.();
+            await plan.persist();
         } catch (error) {
-            invalidateRosterEdits();
-            if (startedGeneration !== generationRef.current) {
+            if (epoch !== scopeRef.current.epoch) {
                 return;
             }
             console.error("Failed to save roster level edit", error);
-            if (
-                useNewSchema &&
-                sessionId &&
-                !workspace.isLocked &&
-                /^[0-9a-f-]{36}$/i.test(sessionId)
-            ) {
+            if (sessionId && !workspace.isLocked && /^[0-9a-f-]{36}$/i.test(sessionId)) {
                 const editId =
-                    plan.target !== "class" && /^[0-9a-f-]{36}$/i.test(plan.target)
-                        ? plan.target
-                        : undefined;
+                    plan.target !== "class" && /^[0-9a-f-]{36}$/i.test(plan.target) ? plan.target : undefined;
                 if (editId) {
                     void workspace
                         .putPendingEdit({
@@ -297,21 +219,18 @@ export function useRosterEdits({
             }
             retries.current.set(key, () => {
                 void save(plan);
-                afterFailedClass.current.get(plan.code)?.forEach((later) =>
-                    void save(later)
-                );
+                afterFailedClass.current.get(plan.code)?.forEach((later) => void save(later));
             });
             finish(plan.code, plan.target, {
                 target: plan.target,
                 message: plan.failureMessage,
             });
             if (plan.target === "class") {
-                await reloadCacheFromServer(startedGeneration);
+                await reloadSavedLevels();
             }
             return;
         }
-        invalidateRosterEdits();
-        if (startedGeneration !== generationRef.current) {
+        if (epoch !== scopeRef.current.epoch) {
             return;
         }
         retries.current.delete(key);
@@ -319,16 +238,17 @@ export function useRosterEdits({
             afterFailedClass.current.delete(plan.code);
         }
         void clearPendingEditsForTarget(plan.code, plan.target);
-        writeCache(plan);
         finish(plan.code, plan.target);
     };
 
     const run = (plan: EditPlan) => {
+        if (!enabled || epoch !== scopeRef.current.epoch) return;
         setStudents((current) => plan.apply(current));
         notifyDirtyInstructors(plan.instructors);
-        const signedIn = Boolean(sessionId && currentUserId);
-        if (!signedIn) {
-            writeCache(plan);
+        if (guest) {
+            setStudentsForDay(selectedDay, plan.apply(getStudentsForDay(selectedDay, sessionId)), sessionId, {
+                silent: true,
+            });
             return;
         }
         const key = keyOf(plan.code, plan.target);
@@ -345,8 +265,7 @@ export function useRosterEdits({
             const pending = retries.current.get(classKey);
             if (pending) {
                 pending();
-                const later = afterFailedClass.current.get(plan.code) ??
-                    new Map<string, EditPlan>();
+                const later = afterFailedClass.current.get(plan.code) ?? new Map<string, EditPlan>();
                 later.set(plan.target, plan);
                 afterFailedClass.current.set(plan.code, later);
             }
@@ -356,16 +275,12 @@ export function useRosterEdits({
     };
 
     const classContext = (code: string) => {
-        const classStudents = studentsRef.current.filter((student) =>
-            student.code === code
-        );
+        const classStudents = studentsRef.current.filter((student) => student.code === code);
         const first = classStudents[0];
         const registered = formatLevelName(first?.service_name ?? "");
-        const classEdit = classStudents.find((student) => student.class_level)
-            ?.class_level;
-        const mixedInFile = classStudents.some((student) =>
-            formatLevelName(student.registered_level || student.service_name) !==
-                registered
+        const classEdit = classStudents.find((student) => student.class_level)?.class_level;
+        const mixedInFile = classStudents.some(
+            (student) => formatLevelName(student.registered_level || student.service_name) !== registered,
         );
         return {
             classStudents,
@@ -376,21 +291,13 @@ export function useRosterEdits({
         };
     };
 
-    const applyClassLevel = (
-        code: string,
-        level: string,
-        failureMessage: string,
-    ) => {
-        if (canEdit === false) {
+    const applyClassLevel = (code: string, level: string, failureMessage: string) => {
+        if (!enabled) {
             return;
         }
         const { classStudents, registered, mixedInFile } = classContext(code);
-        const stored = formatLevelName(level) === registered && !mixedInFile
-            ? ""
-            : level;
-        const classId = (classStudents as V2RosterStudent[]).find(
-            (s) => s.class_id,
-        )?.class_id;
+        const stored = formatLevelName(level) === registered && !mixedInFile ? "" : level;
+        const classId = classStudents.find((s) => s.class_id)?.class_id;
 
         run({
             code,
@@ -402,22 +309,15 @@ export function useRosterEdits({
                         return student;
                     }
                     const { class_level: _previous, ...rest } = student;
-                    return stored
-                        ? { ...rest, level, class_level: stored }
-                        : { ...rest, level };
+                    return stored ? { ...rest, level, class_level: stored } : { ...rest, level };
                 }),
             persist: () => {
-                if (useNewSchema) {
-                    if (!classId) {
-                        return Promise.reject(
-                            new Error("Class is not linked to the current session."),
-                        );
-                    }
-                    return stored
-                        ? rosterEditsV2Api.setClassLevel(classId, stored)
-                        : rosterEditsV2Api.clearClass(classId);
+                if (!classId) {
+                    return Promise.reject(new Error("Class is not linked to the current session."));
                 }
-                return setRosterClassLevel(sessionId!, code, stored);
+                return stored
+                    ? rosterEditsApi.setClassLevel(classId, stored)
+                    : rosterEditsApi.clearClass(classId);
             },
             instructors: classStudents.map((student) => student.instructor),
         });
@@ -438,66 +338,32 @@ export function useRosterEdits({
         );
 
     const handleStudentLevelChange = (studentId: string, level: string) => {
-        if (canEdit === false) {
+        if (!enabled) {
             return;
         }
-        const student = studentsRef.current.find((item) =>
-            item.id === studentId
-        ) as V2RosterStudent | undefined;
+        const student = studentsRef.current.find((item) => item.id === studentId);
         if (!student) {
             return;
         }
         const code = student.code;
         const { classLevel, hasClassEdit } = classContext(code);
         const onClassLevel = formatLevelName(level) === classLevel;
-        const fileLevel = formatLevelName(
-            student.registered_level || student.service_name,
-        );
+        const fileLevel = formatLevelName(student.registered_level || student.service_name);
         const landsOnClass = hasClassEdit || fileLevel === classLevel;
         const removeEdit = onClassLevel && landsOnClass;
 
         run({
             code,
             target: studentId,
-            failureMessage:
-                `Couldn't save ${cleanName(student.name)}'s level (${level}). Check your connection, then press Retry.`,
-            apply: (list) =>
-                list.map((item) =>
-                    item.id === studentId ? { ...item, level } : item
-                ),
+            failureMessage: `Couldn't save ${cleanName(student.name)}'s level (${level}). Check your connection, then press Retry.`,
+            apply: (list) => list.map((item) => (item.id === studentId ? { ...item, level } : item)),
             persist: () => {
-                if (useNewSchema) {
-                    if (!student.class_id || !student.enrolment_id) {
-                        return Promise.reject(
-                            new Error(
-                                "Swimmer enrolment is not registered yet.",
-                            ),
-                        );
-                    }
-                    return removeEdit
-                        ? rosterEditsV2Api.clearStudent(
-                            student.class_id,
-                            student.enrolment_id,
-                        )
-                        : rosterEditsV2Api.setStudentLevel(
-                            student.class_id,
-                            student.enrolment_id,
-                            level,
-                        );
+                if (!student.class_id || !student.enrolment_id) {
+                    return Promise.reject(new Error("Swimmer enrolment is not registered yet."));
                 }
                 return removeEdit
-                    ? deleteRosterStudentLevelEdit(
-                        sessionId!,
-                        code,
-                        student.name,
-                    )
-                    : upsertRosterStudentLevelEdit(
-                        sessionId!,
-                        currentUserId!,
-                        code,
-                        student.name,
-                        level,
-                    );
+                    ? rosterEditsApi.clearStudent(student.class_id, student.enrolment_id)
+                    : rosterEditsApi.setStudentLevel(student.class_id, student.enrolment_id, level);
             },
             instructors: [student.instructor],
         });

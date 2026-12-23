@@ -1,5 +1,4 @@
-import type { Student } from "../../../types/app";
-import type { V2RosterStudent } from "./types";
+import type { RosterStudent } from "./types";
 
 export function isValidCustomRosterLabel(label: string): boolean {
     const trimmed = label.trim();
@@ -9,11 +8,11 @@ export function isValidCustomRosterLabel(label: string): boolean {
     return /[A-Za-z0-9]/.test(trimmed);
 }
 
-export function applyV2LevelEditsToStudents(
-    students: V2RosterStudent[],
+export function applyLevelEditsToStudents(
+    students: RosterStudent[],
     classEdits: Array<{ class_id: string; level: string }>,
     enrolmentEdits: Array<{ class_id: string; enrolment_id: string; level: string }>,
-): Student[] {
+): RosterStudent[] {
     if (students.length === 0) return students;
     const classLevelById = new Map<string, string>();
     for (const edit of classEdits) {

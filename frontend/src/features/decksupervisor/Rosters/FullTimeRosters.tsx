@@ -27,7 +27,7 @@ export default function FullTimeRosters({ model }: Props) {
             <header>
                 <h2 className="text-2xl font-semibold text-secondary">Rosters</h2>
             </header>
-            {model.useNewSchema ? <RosterBanners model={model} /> : null}
+            <RosterBanners model={model} />
             <div className="rounded-card border-2 border-secondary/20 bg-accent p-4 text-secondary shadow-md md:p-6">
                 <div
                     role="group"

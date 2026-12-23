@@ -7,7 +7,7 @@ import { showAppNotice } from "../../../../lib/browser/appNotice";
 import type { CustomRoster } from "../../../../types/app";
 
 import type { RosterGroup } from "../types";
-import { isValidCustomRosterLabel } from "../v2RosterSync";
+import { isValidCustomRosterLabel } from "../rosterSync";
 
 export type CustomRostersPanelProps = {
     rosters: RosterGroup[];

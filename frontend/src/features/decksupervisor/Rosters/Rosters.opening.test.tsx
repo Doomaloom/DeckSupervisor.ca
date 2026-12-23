@@ -8,12 +8,12 @@ import { gate, installFakeBackend, jsonResponse, textResponse } from "../../../t
 import { useRostersLogic } from "./Rosters.logic";
 import RostersPage from "./Rosters.component";
 import { useRosterData } from "./hooks/useRosterData";
-import type { V2RosterStudent } from "./types";
+import type { RosterStudent } from "./types";
 
 const mocks = vi.hoisted(() => ({
     day: "Sa",
     auth: {
-        accountType: "part_time", isGuest: false, loading: false, user: { id: "a" },
+        isGuest: false, loading: false, user: { id: "a" },
         capabilities: { accountId: "a", roles: [], designations: [], emailConfirmed: true },
     },
     workspace: {
@@ -187,10 +187,10 @@ it("drops retired class IDs on opening but accepts new classes from a later veri
     const retired = { ...student, id: "retired", class_id: "removed", name: "Old class" };
     mocks.workspace.loadRoster.mockResolvedValue({ sessionId: "s", students: [retired, student] });
     backend.route(edits, () => jsonResponse({ classes: [], enrolments: [] }));
-    const { result } = renderHook(() => useRosterData("Sa", "s", false, snapshot as unknown as SwimmingSessionDetail));
+    const { result } = renderHook(() => useRosterData("Sa", "s", snapshot as unknown as SwimmingSessionDetail));
     await waitFor(() => expect(result.current.verified).toBe(true));
     expect(result.current.students.map(s => s.id)).toEqual([student.id]);
-    const replacement: V2RosterStudent = { ...student, id: "new", class_id: "new-class", code: "205" };
+    const replacement: RosterStudent = { ...student, id: "new", class_id: "new-class", code: "205" };
     await act(async () => result.current.setStudents([replacement]));
     expect(result.current.students.map(s => s.id)).toEqual(["new"]);
     expect(requests()).toEqual([edits]);

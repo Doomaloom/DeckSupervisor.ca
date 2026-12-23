@@ -15,10 +15,10 @@ import {
 import { showAppNotice } from "../../../lib/browser/appNotice";
 import {
     type AccountCapabilities,
-    type SchematicLayoutV2,
-    type SchematicRecordV2,
-    type SchematicSpaceV2,
-    schematicsV2Api,
+    type SchematicLayout,
+    type SchematicRecord,
+    type SchematicSpace,
+    schematicsApi,
     sessionsApi,
     type SwimmingCentre,
     type SwimmingClass,
@@ -26,8 +26,6 @@ import {
     type SwimmingSessionAccess,
     type SwimmingSessionInstructor,
 } from "../../../lib/serverApi";
-import { SLOT_HEIGHT_REM, SLOT_MINUTES } from "../../../shared/schedule/constants";
-import { buildTimeLabels } from "../../../shared/schedule/time";
 import { getSessionRole, useSessionAccessTime } from "../../../shared/session/sessionAccess";
 import {
     formatSessionTermLabel,
@@ -43,20 +41,20 @@ import {
 } from "../session-management/utils/swimmingSessions";
 import { reviewAssignments } from "./utils/teachingAssignments";
 import SchematicBoard from "./SchematicBoard/SchematicBoard.component";
-import { useSchematicBoard } from "./hooks/useSchematicBoard";
+import { pageWidthForSchematic, useSchematicEditor } from "./Schematic.logic";
 import {
-    buildSchematicLayoutV2,
-    canEditSchematicV2,
+    buildSchematicLayout,
+    canEditSchematic,
     coursesFromSwimmingClasses,
     findInstructorOverlaps,
-    resolveStoredLayoutFromV2,
-} from "./utils/layoutV2";
+    resolveStoredLayout,
+} from "./utils/sessionLayout";
 
 type Props = {
     sessionId?: string;
-    initial?: { detail: LoadedSchematicSession; record: SchematicRecordV2 | null };
+    initial?: { detail: LoadedSchematicSession; record: SchematicRecord | null };
     onReload?: () => void;
-    onSaved?: (detail: LoadedSchematicSession, record: SchematicRecordV2) => void;
+    onSaved?: (detail: LoadedSchematicSession, record: SchematicRecord) => void;
     onDirty?: (dirty: boolean) => void;
     onSaving?: (saving: boolean) => void;
     taskBusy?: boolean;
@@ -74,8 +72,8 @@ export type LoadedSchematicSession = {
 };
 
 export function unwrapSchematicRecord(
-    raw: SchematicRecordV2 | { schematic?: SchematicRecordV2 | null } | null | undefined,
-): SchematicRecordV2 | null {
+    raw: SchematicRecord | { schematic?: SchematicRecord | null } | null | undefined,
+): SchematicRecord | null {
     if (!raw) return null;
     if ("schematic" in raw) {
         return raw.schematic ?? null;
@@ -88,7 +86,7 @@ export function unwrapSchematicRecord(
 
 async function readRecord(id: string) {
     try {
-        return unwrapSchematicRecord(await schematicsV2Api.get(id));
+        return unwrapSchematicRecord(await schematicsApi.get(id));
     } catch (error) {
         if ((error as { status?: number } | null)?.status === 404) return null;
         throw error;
@@ -120,11 +118,6 @@ async function loadBoard(
     return { detail, record };
 }
 
-function pageWidthForSchematic(columnCount: number) {
-    const preferredWidthRem = 8 + columnCount * 8;
-    return `min(calc(100% + 1rem), max(min(100%, 72rem), ${preferredWidthRem}rem))`;
-}
-
 export default function SwimmingSchematic({
     userId,
     capabilities,
@@ -153,8 +146,8 @@ export default function SwimmingSchematic({
     // Keep it distinct from the wizard's embedded editor and its reload flow.
     const [opening] = useState(() => !initial && direct ? navigation.openingSetup : undefined);
     const [detail, setDetail] = useState<LoadedSchematicSession | null>(initial?.detail ?? null);
-    const [schematicLayout, setSchematicLayout] = useState<SchematicLayoutV2 | null>(initial?.record?.data ?? null);
-    const [spaces, setSpaces] = useState<SchematicSpaceV2[]>(initial?.record?.data.spaces ?? []);
+    const [schematicLayout, setSchematicLayout] = useState<SchematicLayout | null>(initial?.record?.data ?? null);
+    const [spaces, setSpaces] = useState<SchematicSpace[]>(initial?.record?.data.spaces ?? []);
     const [cover, setCover] = useState(Boolean(initial?.record?.data.cover));
     const [revision, setRevision] = useState(initial?.record?.revision ?? 0);
     const [loadingDetail, setLoadingDetail] = useState(false);
@@ -278,7 +271,7 @@ export default function SwimmingSchematic({
 
     const storedLayout = useMemo(
         () =>
-            resolveStoredLayoutFromV2(
+            resolveStoredLayout(
                 schematicLayout,
                 detail?.classes ?? [],
                 detail?.instructors ?? [],
@@ -294,43 +287,17 @@ export default function SwimmingSchematic({
         [detail?.instructors],
     );
 
-    const instructorOptions = useMemo(
-        () =>
-            instructorRoster.map((row, index) => ({
-                id: row.id,
-                name: row.name,
-                label: !row.name.trim()
-                    ? `Instructor ${index + 1}`
-                    : instructorRoster.filter((other) => other.name === row.name)
-                        .length > 1
-                        ? `${row.name} (Instructor ${index + 1})`
-                        : row.name,
-            })),
-        [instructorRoster],
-    );
-
-    const {
-        layoutVersion,
-        instructorIds,
-        columns: boardColumns,
-        instructors,
-        lockedInstructors,
-        selectedCourseCodes,
-        draggedCourseCodes,
-        draggedColumnIndex,
-        toggleCourseSelection,
-        handleDragStart: startBoardDrag,
-        handleDrop,
-        handleDropOnCourse,
-        addTemporaryColumn: addBoardColumn,
-        removeEmptyColumn: removeBoardColumn,
-        setInstructorAt: setBoardInstructorAt,
-    } = useSchematicBoard({
+    const isReadOnly = !canEditSchematic(detail?.access);
+    const { board, hasUnsavedChanges, markSaved } = useSchematicEditor({
         courses,
         storedLayout,
-        allowStoredEmptyColumns: true,
         instructorRoster,
+        cover,
+        readOnly: isReadOnly,
+        taskBusy,
+        isSaving: () => !!savingRef.current,
     });
+    const { columns: boardColumns, instructorIds } = board;
 
     // Count changes are display-only. Keep the board inputs stable so a
     // roster refresh cannot rebuild the layout or clear an in-progress drag.
@@ -344,21 +311,6 @@ export default function SwimmingSchematic({
         [columns, instructorIds],
     );
 
-    const boardSnapshot = JSON.stringify([
-        columns.map((column) => column.map((course) => course.classId)),
-        instructorIds,
-        cover,
-    ]);
-    const [savedBoard, setSavedBoard] = useState({
-        version: layoutVersion,
-        snapshot: boardSnapshot,
-    });
-    if (savedBoard.version !== layoutVersion) {
-        setSavedBoard({ version: layoutVersion, snapshot: boardSnapshot });
-    }
-    const hasUnsavedChanges =
-        savedBoard.version === layoutVersion && savedBoard.snapshot !== boardSnapshot;
-
     useEffect(() => onDirty?.(hasUnsavedChanges), [hasUnsavedChanges, onDirty]);
     useEffect(() => onSaving?.(isSaving), [isSaving, onSaving]);
 
@@ -370,36 +322,9 @@ export default function SwimmingSchematic({
         })),
     );
 
-    const scheduleStartMinutes = useMemo(() => {
-        if (courses.length === 0) return 0;
-        const earliest = Math.min(...courses.map((course) => course.startMinutes));
-        return earliest - (earliest % SLOT_MINUTES);
-    }, [courses]);
-
-    const timeLabels = useMemo(() => {
-        if (courses.length === 0) return [];
-        const sorted = [...courses].sort(
-            (left, right) => left.startMinutes - right.startMinutes,
-        );
-        const earliest = sorted[0]?.startTime ?? "";
-        const latest = courses.reduce(
-            (latestEnd, course) =>
-                course.endTime > latestEnd ? course.endTime : latestEnd,
-            "00:00",
-        );
-        return buildTimeLabels(earliest, latest);
-    }, [courses]);
-
-    const scheduleHeightRem = Math.max(
-        timeLabels.length * SLOT_HEIGHT_REM,
-        SLOT_HEIGHT_REM,
-    );
-
     const accessTime = useSessionAccessTime(
         detail ? [detail.session, detail.access] : undefined,
     );
-    const canEdit = canEditSchematicV2(detail?.access);
-    const isReadOnly = !canEdit;
     const isExpiredCoverage =
         detail?.access.mode === "covering" &&
         !(Date.parse(detail.access.supervisorWindowEnd ?? detail.access.windowEnd ?? "") > accessTime);
@@ -427,13 +352,6 @@ export default function SwimmingSchematic({
         return [title, centreName, timeRange].filter(Boolean).join(" · ");
     }, [centres, detail]);
 
-    const blockWhileSavingOrReadOnly = () => {
-        if (isReadOnly || taskBusy) return true;
-        if (!savingRef.current) return false;
-        showAppNotice("Please wait for the schedule to finish saving.", "info");
-        return true;
-    };
-
     const handleSaveSchedule = async () => {
         if (taskBusy || savingRef.current || !detail || isReadOnly) return;
         const request = Symbol();
@@ -445,7 +363,7 @@ export default function SwimmingSchematic({
 
         const reassign = sessionId !== undefined && review.changes.length > 0;
         try {
-            const nextLayout = buildSchematicLayoutV2({
+            const nextLayout = buildSchematicLayout({
                 columns,
                 instructorIds,
                 classes: detail.classes,
@@ -453,10 +371,10 @@ export default function SwimmingSchematic({
                 spaces,
                 cover,
             });
-            const board = { data: nextLayout, expected_revision: revision };
-            const saved = await schematicsV2Api.save(detail.session.id, reassign
-                ? { ...board, classes: review.rows, expected_session_revision: detail.session.revision }
-                : board);
+            const layout = { data: nextLayout, expected_revision: revision };
+            const saved = await schematicsApi.save(detail.session.id, reassign
+                ? { ...layout, classes: review.rows, expected_session_revision: detail.session.revision }
+                : layout);
             if (savingRef.current !== request) return;
             let updated = detail;
             if (reassign) {
@@ -478,7 +396,7 @@ export default function SwimmingSchematic({
             setSchematicLayout(nextData);
             setSpaces(nextData.spaces ?? []);
             setCover(Boolean(nextData.cover));
-            setSavedBoard({ version: layoutVersion, snapshot: boardSnapshot });
+            markSaved();
             setStatusMessage("Schematic saved.");
             showAppNotice("Schedule saved successfully!", "success");
             onSaved?.(updated, { session_id: detail.session.id, data: nextData, revision: nextRevision });
@@ -627,59 +545,10 @@ export default function SwimmingSchematic({
                                 <Notice tone="warning">{review.gaps}. Existing teaching assignments for these classes will stay in place.</Notice>
                             )}
                             <SchematicBoard
-                                overlaps={overlaps}
+                                {...board}
                                 columns={columns}
-                                instructors={instructors}
-                                instructorIds={instructorIds}
-                                lockedInstructors={lockedInstructors}
-                                selectedCourseCodes={selectedCourseCodes}
-                                draggedCourseCodes={draggedCourseCodes}
-                                draggedColumnIndex={draggedColumnIndex}
-                                timeLabels={timeLabels}
-                                scheduleHeightRem={scheduleHeightRem}
-                                scheduleStartMinutes={scheduleStartMinutes}
-                                instructorOptions={instructorOptions}
+                                overlaps={overlaps}
                                 sessionLabel={sessionLabel}
-                                readOnly={isReadOnly}
-                                onAddColumn={
-                                    isReadOnly
-                                        ? undefined
-                                        : () => {
-                                              if (!blockWhileSavingOrReadOnly()) {
-                                                  addBoardColumn();
-                                              }
-                                          }
-                                }
-                                onRemoveColumn={
-                                    isReadOnly
-                                        ? undefined
-                                        : (index) => {
-                                              if (!blockWhileSavingOrReadOnly()) {
-                                                  removeBoardColumn(index);
-                                              }
-                                          }
-                                }
-                                onInstructorChange={(index, value) => {
-                                    if (!blockWhileSavingOrReadOnly()) {
-                                        setBoardInstructorAt(index, value);
-                                    }
-                                }}
-                                onCourseSelect={(course, colIndex) => {
-                                    if (!isReadOnly) {
-                                        toggleCourseSelection(course, colIndex);
-                                    }
-                                }}
-                                onColumnDrop={(colIndex) => {
-                                    if (!blockWhileSavingOrReadOnly()) handleDrop(colIndex);
-                                }}
-                                onCourseDrop={(course, colIndex) => {
-                                    if (!blockWhileSavingOrReadOnly()) handleDropOnCourse(course, colIndex);
-                                }}
-                                onCourseDragStart={(course, colIndex) => {
-                                    if (!blockWhileSavingOrReadOnly()) {
-                                        startBoardDrag(course, colIndex);
-                                    }
-                                }}
                             />
 
                             {!isReadOnly && (

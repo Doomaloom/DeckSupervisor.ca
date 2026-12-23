@@ -1,24 +1,28 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import {
-    applySavedLevelEditsToStoredRoster,
-    deleteRosterStudentLevelEdit,
-    setRosterClassLevel,
-    upsertRosterStudentLevelEdit,
-} from "../../../../lib/api/rosters/rosterEdits";
+import { rosterEditsApi } from "../../../../lib/serverApi";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { installLocalStorage } from "../../../../test/storage";
-import type { Student } from "../../../../types/app";
+import type { RosterStudent as Student } from "../types";
 import { useRosterEdits } from "./useRosterEdits";
 
-vi.mock("../../../../lib/api/rosters/rosterEdits", () => ({
-    applySavedLevelEditsToStoredRoster: vi.fn(),
-    deleteRosterStudentLevelEdit: vi.fn(),
-    setRosterClassLevel: vi.fn(),
-    upsertRosterStudentLevelEdit: vi.fn(),
+const auth = vi.hoisted(() => ({ signedIn: true }));
+vi.mock("../../../../app/providers/AuthContext", () => ({
+    useAuth: () => auth.signedIn
+        ? { isGuest: false, user: { id: "user-1" }, capabilities: { accountId: "user-1" } }
+        : { isGuest: true, user: null },
 }));
-
+vi.mock("../../../../lib/serverApi", () => ({
+    rosterEditsApi: {
+        list: vi.fn(),
+        clearStudent: vi.fn(),
+        clearClass: vi.fn(),
+        setClassLevel: vi.fn(),
+        setStudentLevel: vi.fn(),
+    },
+}));
+const { list, clearStudent, clearClass, setClassLevel, setStudentLevel } = rosterEditsApi;
 const SESSION = "session-1";
 
 const student = (
@@ -27,6 +31,8 @@ const student = (
     extra: Partial<Student> = {},
 ): Student => ({
     id,
+    class_id: "class-id",
+    enrolment_id: `enrolment-${id}`,
     service_name: "Splash 4",
     code: "1001",
     day: "Th",
@@ -47,6 +53,7 @@ function setup(
     options: { signedIn?: boolean; canEdit?: boolean } = {},
 ) {
     const { signedIn = true, canEdit = true } = options;
+    auth.signedIn = signedIn;
     setStudentsForDay("Th", initial, SESSION);
     return renderHook(() => {
         const [students, setStudents] = useState(initial);
@@ -70,14 +77,15 @@ beforeEach(() => {
     installLocalStorage();
     window.sessionStorage.clear();
     vi.clearAllMocks();
-    vi.mocked(upsertRosterStudentLevelEdit).mockResolvedValue(undefined);
-    vi.mocked(deleteRosterStudentLevelEdit).mockResolvedValue(undefined);
-    vi.mocked(setRosterClassLevel).mockResolvedValue(undefined);
-    vi.mocked(applySavedLevelEditsToStoredRoster).mockResolvedValue(undefined);
+    vi.mocked(setStudentLevel).mockResolvedValue(undefined);
+    vi.mocked(clearStudent).mockResolvedValue(undefined);
+    vi.mocked(setClassLevel).mockResolvedValue(undefined);
+    vi.mocked(clearClass).mockResolvedValue(undefined);
+    vi.mocked(list).mockRejectedValue(new Error("offline"));
 });
 
 it("keeps a swimmer's level on screen but out of the cache when the save fails (R2-W80)", async () => {
-    vi.mocked(upsertRosterStudentLevelEdit).mockRejectedValue(
+    vi.mocked(setStudentLevel).mockRejectedValue(
         new Error("offline"),
     );
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -99,7 +107,7 @@ it("keeps a swimmer's level on screen but out of the cache when the save fails (
 });
 
 it("Retry repeats the failed save and clears the failure once it works", async () => {
-    vi.mocked(upsertRosterStudentLevelEdit).mockRejectedValueOnce(
+    vi.mocked(setStudentLevel).mockRejectedValueOnce(
         new Error("offline"),
     );
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -114,17 +122,17 @@ it("Retry repeats the failed save and clears the failure once it works", async (
     await waitFor(() =>
         expect(result.current.saveStates["1001"].failures).toHaveLength(0)
     );
-    expect(upsertRosterStudentLevelEdit).toHaveBeenCalledTimes(2);
-    expect(cached("a")).toBe("Splash 6");
+    expect(setStudentLevel).toHaveBeenCalledTimes(2);
+    expect(cached("a")).toBe("Splash 4");
     expect(result.current.saveStates["1001"].status).toBe("saved");
 });
 
-it("writes the cache only after the server confirms, and reports Saving then Saved", async () => {
+it("reports Saving then Saved without copying private changes into guest storage", async () => {
     let confirm: () => void = () => undefined;
-    vi.mocked(upsertRosterStudentLevelEdit).mockReturnValue(
+    vi.mocked(setStudentLevel).mockReturnValue(
         new Promise<undefined>((resolve) => {
             confirm = () => resolve(undefined);
-        }) as ReturnType<typeof upsertRosterStudentLevelEdit>,
+        }) as ReturnType<typeof setStudentLevel>,
     );
     const { result } = setup([student("a", "Ada")]);
 
@@ -136,11 +144,11 @@ it("writes the cache only after the server confirms, and reports Saving then Sav
     await waitFor(() =>
         expect(result.current.saveStates["1001"].status).toBe("saved")
     );
-    expect(cached("a")).toBe("Splash 6");
+    expect(cached("a")).toBe("Splash 4");
 });
 
 it("a failed save does not undo or store another change that saved", async () => {
-    vi.mocked(upsertRosterStudentLevelEdit)
+    vi.mocked(setStudentLevel)
         .mockRejectedValueOnce(new Error("offline"))
         .mockResolvedValueOnce(undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -155,7 +163,7 @@ it("a failed save does not undo or store another change that saved", async () =>
         expect(result.current.saveStates["1001"].status).toBe("saved")
     );
 
-    expect(cached("b")).toBe("Splash 5");
+    expect(cached("b")).toBe("Splash 4");
     expect(cached("a")).toBe("Splash 4");
     expect(levelOf(result.current.students, "a")).toBe("Splash 6");
     expect(result.current.saveStates["1001"].failures).toHaveLength(1);
@@ -167,8 +175,8 @@ it("guests save to the browser cache only", () => {
     act(() => result.current.handleStudentLevelChange("a", "Splash 6"));
     act(() => result.current.handleClassLevelChange("1001", "Splash 3"));
 
-    expect(upsertRosterStudentLevelEdit).not.toHaveBeenCalled();
-    expect(setRosterClassLevel).not.toHaveBeenCalled();
+    expect(setStudentLevel).not.toHaveBeenCalled();
+    expect(setClassLevel).not.toHaveBeenCalled();
     expect(cached("a")).toBe("Splash 3");
     expect(result.current.saveStates["1001"]).toBeUndefined();
 });
@@ -177,8 +185,8 @@ it("does nothing for someone who cannot edit rosters", () => {
     const { result } = setup([student("a", "Ada")], { canEdit: false });
     act(() => result.current.handleStudentLevelChange("a", "Splash 6"));
     act(() => result.current.handleClassLevelChange("1001", "Splash 3"));
-    expect(upsertRosterStudentLevelEdit).not.toHaveBeenCalled();
-    expect(setRosterClassLevel).not.toHaveBeenCalled();
+    expect(setStudentLevel).not.toHaveBeenCalled();
+    expect(setClassLevel).not.toHaveBeenCalled();
     expect(levelOf(result.current.students, "a")).toBe("Splash 4");
 });
 
@@ -194,9 +202,8 @@ it("a class change moves every swimmer, waitlisted too, and saves one whole clas
         expect(result.current.saveStates["1001"].status).toBe("saved")
     );
 
-    expect(setRosterClassLevel).toHaveBeenCalledWith(
-        SESSION,
-        "1001",
+    expect(setClassLevel).toHaveBeenCalledWith(
+        "class-id",
         "Splash 3",
     );
     expect(result.current.students.map((item) => item.level)).toEqual([
@@ -208,7 +215,7 @@ it("a class change moves every swimmer, waitlisted too, and saves one whole clas
         result.current.students.every((item) => item.class_level === "Splash 3"),
     ).toBe(true);
     expect(getStudentsForDay("Th", SESSION).map((item) => item.class_level))
-        .toEqual(["Splash 3", "Splash 3", "Splash 3"]);
+        .toEqual([undefined, undefined, undefined]);
 });
 
 it("resetting the class to its registered level removes the class edit", async () => {
@@ -217,7 +224,7 @@ it("resetting the class to its registered level removes the class edit", async (
     ]);
     act(() => result.current.handleClassLevelChange("1001", "Splash 4"));
     await waitFor(() =>
-        expect(setRosterClassLevel).toHaveBeenCalledWith(SESSION, "1001", "")
+        expect(clearClass).toHaveBeenCalledWith("class-id")
     );
     expect(result.current.students[0].level).toBe("Splash 4");
     expect(result.current.students[0]).not.toHaveProperty("class_level");
@@ -230,9 +237,8 @@ it("a class that arrived mixed keeps a class edit even at its registered level",
     ]);
     act(() => result.current.handleSetAllToLevel("1001", "Splash 4"));
     await waitFor(() =>
-        expect(setRosterClassLevel).toHaveBeenCalledWith(
-            SESSION,
-            "1001",
+        expect(setClassLevel).toHaveBeenCalledWith(
+            "class-id",
             "Splash 4",
         )
     );
@@ -243,7 +249,7 @@ it("a class that arrived mixed keeps a class edit even at its registered level",
 });
 
 it("Set all failing says so and keeps the change on screen", async () => {
-    vi.mocked(setRosterClassLevel).mockRejectedValue(new Error("offline"));
+    vi.mocked(clearClass).mockRejectedValue(new Error("offline"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { result } = setup([student("a", "Ada", { level: "Splash 6" })]);
     act(() => result.current.handleSetAllToLevel("1001", "Splash 4"));
@@ -260,13 +266,12 @@ it("resetting a swimmer to the class level deletes their edit", async () => {
     const { result } = setup([student("a", "Ada", { level: "Splash 6" })]);
     act(() => result.current.handleStudentLevelChange("a", "Splash 4"));
     await waitFor(() =>
-        expect(deleteRosterStudentLevelEdit).toHaveBeenCalledWith(
-            SESSION,
-            "1001",
-            "Ada",
+        expect(clearStudent).toHaveBeenCalledWith(
+            "class-id",
+            "enrolment-a",
         )
     );
-    expect(upsertRosterStudentLevelEdit).not.toHaveBeenCalled();
+    expect(setStudentLevel).not.toHaveBeenCalled();
 });
 
 it("resetting a swimmer whose file level differs, in a class with no class edit, saves an edit equal to the class level", async () => {
@@ -276,15 +281,13 @@ it("resetting a swimmer whose file level differs, in a class with no class edit,
     ]);
     act(() => result.current.handleStudentLevelChange("b", "Splash 4"));
     await waitFor(() =>
-        expect(upsertRosterStudentLevelEdit).toHaveBeenCalledWith(
-            SESSION,
-            "user-1",
-            "1001",
-            "Ben",
+        expect(setStudentLevel).toHaveBeenCalledWith(
+            "class-id",
+            "enrolment-b",
             "Splash 4",
         )
     );
-    expect(deleteRosterStudentLevelEdit).not.toHaveBeenCalled();
+    expect(clearStudent).not.toHaveBeenCalled();
 });
 
 it("resetting a swimmer in a class with a class edit deletes their edit", async () => {
@@ -298,10 +301,9 @@ it("resetting a swimmer in a class with a class edit deletes their edit", async 
     ]);
     act(() => result.current.handleStudentLevelChange("b", "Splash 3"));
     await waitFor(() =>
-        expect(deleteRosterStudentLevelEdit).toHaveBeenCalledWith(
-            SESSION,
-            "1001",
-            "Ben",
+        expect(clearStudent).toHaveBeenCalledWith(
+            "class-id",
+            "enrolment-b",
         )
     );
 });
@@ -309,11 +311,11 @@ it("resetting a swimmer in a class with a class edit deletes their edit", async 
 // RL-6: saves for one class run in the order they were made.
 it("sends two changes to the same swimmer one after the other, in order", async () => {
     let finishFirst: () => void = () => undefined;
-    vi.mocked(upsertRosterStudentLevelEdit)
+    vi.mocked(setStudentLevel)
         .mockReturnValueOnce(
             new Promise<undefined>((resolve) => {
                 finishFirst = () => resolve(undefined);
-            }) as ReturnType<typeof upsertRosterStudentLevelEdit>,
+            }) as ReturnType<typeof setStudentLevel>,
         )
         .mockResolvedValue(undefined);
     const { result } = setup([student("a", "Ada")]);
@@ -323,23 +325,24 @@ it("sends two changes to the same swimmer one after the other, in order", async 
     await act(async () => {
         await Promise.resolve();
     });
-    expect(upsertRosterStudentLevelEdit).toHaveBeenCalledTimes(1);
+    expect(setStudentLevel).toHaveBeenCalledTimes(1);
 
     await act(async () => finishFirst());
     await waitFor(() =>
-        expect(upsertRosterStudentLevelEdit).toHaveBeenCalledTimes(2)
+        expect(setStudentLevel).toHaveBeenCalledTimes(2)
     );
     expect(
-        vi.mocked(upsertRosterStudentLevelEdit).mock.calls.map((call) =>
-            call[4]
+        vi.mocked(setStudentLevel).mock.calls.map((call) =>
+            call[2]
         ),
     ).toEqual(["Splash 5", "Splash 6"]);
-    await waitFor(() => expect(cached("a")).toBe("Splash 6"));
+    await waitFor(() => expect(result.current.saveStates["1001"].status).toBe("saved"));
+    expect(levelOf(result.current.students, "a")).toBe("Splash 6");
 });
 
 // RL-6: a failed class save must not later undo a newer swimmer change.
 it("sends a failed class save again before a later swimmer change", async () => {
-    vi.mocked(setRosterClassLevel).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(setClassLevel).mockRejectedValueOnce(new Error("offline"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { result } = setup([student("a", "Ada"), student("b", "Ben")]);
     act(() => result.current.handleClassLevelChange("1001", "Splash 3"));
@@ -349,26 +352,26 @@ it("sends a failed class save again before a later swimmer change", async () => 
 
     act(() => result.current.handleStudentLevelChange("a", "Splash 6"));
     await waitFor(() =>
-        expect(upsertRosterStudentLevelEdit).toHaveBeenCalledTimes(1)
+        expect(setStudentLevel).toHaveBeenCalledTimes(1)
     );
 
-    expect(setRosterClassLevel).toHaveBeenCalledTimes(2);
+    expect(setClassLevel).toHaveBeenCalledTimes(2);
     expect(
-        vi.mocked(setRosterClassLevel).mock.invocationCallOrder[1],
+        vi.mocked(setClassLevel).mock.invocationCallOrder[1],
     ).toBeLessThan(
-        vi.mocked(upsertRosterStudentLevelEdit).mock.invocationCallOrder[0],
+        vi.mocked(setStudentLevel).mock.invocationCallOrder[0],
     );
     await waitFor(() =>
         expect(result.current.saveStates["1001"].failures).toHaveLength(0)
     );
     expect(levelOf(result.current.students, "a")).toBe("Splash 6");
     expect(levelOf(result.current.students, "b")).toBe("Splash 3");
-    expect(cached("a")).toBe("Splash 6");
-    expect(cached("b")).toBe("Splash 3");
+    expect(cached("a")).toBe("Splash 4");
+    expect(cached("b")).toBe("Splash 4");
 });
 
 it("Retry on a class save also sends the swimmer changes made after it", async () => {
-    vi.mocked(setRosterClassLevel).mockRejectedValue(new Error("offline"));
+    vi.mocked(setClassLevel).mockRejectedValue(new Error("offline"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { result } = setup([student("a", "Ada"), student("b", "Ben")]);
     act(() => result.current.handleClassLevelChange("1001", "Splash 3"));
@@ -377,46 +380,38 @@ it("Retry on a class save also sends the swimmer changes made after it", async (
     );
     act(() => result.current.handleStudentLevelChange("a", "Splash 6"));
     await waitFor(() =>
-        expect(upsertRosterStudentLevelEdit).toHaveBeenCalledTimes(1)
+        expect(setStudentLevel).toHaveBeenCalledTimes(1)
     );
-    vi.mocked(setRosterClassLevel).mockResolvedValue(undefined);
-    vi.mocked(upsertRosterStudentLevelEdit).mockClear();
+    vi.mocked(setClassLevel).mockResolvedValue(undefined);
+    vi.mocked(setStudentLevel).mockClear();
 
     act(() => result.current.retrySave("1001", "class"));
 
     await waitFor(() =>
-        expect(upsertRosterStudentLevelEdit).toHaveBeenCalledTimes(1)
+        expect(setStudentLevel).toHaveBeenCalledTimes(1)
     );
     await waitFor(() =>
         expect(result.current.saveStates["1001"].failures).toHaveLength(0)
     );
-    const classCalls = vi.mocked(setRosterClassLevel).mock.invocationCallOrder;
+    const classCalls = vi.mocked(setClassLevel).mock.invocationCallOrder;
     expect(classCalls[classCalls.length - 1]).toBeLessThan(
-        vi.mocked(upsertRosterStudentLevelEdit).mock.invocationCallOrder[0],
+        vi.mocked(setStudentLevel).mock.invocationCallOrder[0],
     );
 });
 
-// RL-5: after a failed class save the cache is rebuilt from the server.
-it("reloads the saved edits into the cache, not the screen, after a failed class save", async () => {
-    vi.mocked(setRosterClassLevel).mockRejectedValue(new Error("offline"));
+it("restores the authoritative class level after a failed class save", async () => {
+    vi.mocked(setClassLevel).mockRejectedValue(new Error("offline"));
+    vi.mocked(list).mockResolvedValue({ classes: [{ class_id: "class-id", level: "Splash 5" }], enrolments: [] });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { result } = setup([student("a", "Ada")]);
-
     act(() => result.current.handleClassLevelChange("1001", "Splash 3"));
-
-    await waitFor(() =>
-        expect(applySavedLevelEditsToStoredRoster).toHaveBeenCalledWith(
-            "Th",
-            SESSION,
-            expect.any(Function),
-            { silent: true },
-        )
-    );
-    expect(levelOf(result.current.students, "a")).toBe("Splash 3");
+    await waitFor(() => expect(levelOf(result.current.students, "a")).toBe("Splash 5"));
+    expect(list).toHaveBeenCalledWith(SESSION);
+    expect(cached("a")).toBe("Splash 4");
 });
 
 it("does not reload edits after a failed swimmer save", async () => {
-    vi.mocked(upsertRosterStudentLevelEdit).mockRejectedValue(
+    vi.mocked(setStudentLevel).mockRejectedValue(
         new Error("offline"),
     );
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -425,5 +420,5 @@ it("does not reload edits after a failed swimmer save", async () => {
     await waitFor(() =>
         expect(result.current.saveStates["1001"].failures).toHaveLength(1)
     );
-    expect(applySavedLevelEditsToStoredRoster).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
 });

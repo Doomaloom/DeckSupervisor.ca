@@ -1,315 +1,61 @@
+import { Link } from "react-router-dom";
 import { useAuth } from "../../../app/providers/AuthContext";
-
+import { useDay } from "../../../app/providers/DayContext";
 import { dayNames } from "../../../shared/schedule/constants";
-
+import { formatMiniSessionTitle } from "../../../shared/session/sessionLabels";
+import EditGuard from "./EditGuard";
+import { useSchematicSchedule } from "./hooks/useSchematicSchedule";
+import { pageWidthForSchematic } from "./Schematic.logic";
 import SchematicBoard from "./SchematicBoard/SchematicBoard.component";
-
-import { useSelectedSession } from "./useSelectedSession";
 import SwimmingSchematic from "./SwimmingSchematic";
+import { useSelectedSession } from "./useSelectedSession";
 
-import { pageWidthForSchematic, useSchematicLogic } from "./Schematic.logic";
-
-function useOptionalAuth() {
-    try {
-        return useAuth();
-    } catch {
-        return null;
-    }
-}
-
-function SchematicPage() {
-    const auth = useOptionalAuth();
+export default function SchematicPage() {
+    const { isGuest, loading, user, capabilities, workflowCapabilities } = useAuth();
     const sessionId = useSelectedSession();
-    if (auth?.capabilities !== undefined) {
-        return (
-            <SwimmingSchematic
-                key={auth.user?.id + ":" + sessionId}
-                sessionId={auth.isGuest === false ? sessionId : undefined}
-                userId={auth.user?.id ?? ""}
-                capabilities={auth.capabilities}
-                workflowCapabilities={
-                    auth.workflowCapabilities ?? {
-                        instructor: false,
-                        supervisor: false,
-                    }
-                }
-            />
-        );
+    if (loading) return <p role="status">Loading account…</p>;
+    if (isGuest) return <GuestSchematic key={sessionId} />;
+    if (!user || capabilities?.accountId !== user.id) {
+        return <p role="status">Session data is unavailable. <Link to="/" className="underline">Back to Home</Link></p>;
     }
-    return <LegacySchematicPage />;
+    return (
+        <SwimmingSchematic
+            key={user.id + ":" + sessionId}
+            sessionId={sessionId}
+            userId={user.id}
+            capabilities={capabilities}
+            workflowCapabilities={workflowCapabilities}
+        />
+    );
 }
 
-function LegacySchematicPage() {
-    const viewModel = useSchematicLogic();
-    if (viewModel.view === "fullTime") {
-        const { fullTimeView, tabButtonClass, setSelectedDay, currentTeam, currentTerm, currentTeamId } = viewModel;
-        return (
-            <div
-                className="relative left-1/2 flex -translate-x-1/2 flex-col gap-6"
-                style={{
-                    width: pageWidthForSchematic(
-                        fullTimeView.columns.length,
-                    ),
-                }}
-            >
-                <header className="flex flex-col gap-1">
-                    <h2 className="text-2xl font-semibold text-secondary">
-                        Team Schematic View
-                    </h2>
-                    <p className="text-sm text-secondary/75">
-                        View saved schematics by day and location for the
-                        selected team and session term.
-                    </p>
-                </header>
+function GuestSchematic() {
+    const { selectedDay } = useDay();
+    const { board, session, handleSaveSchedule, hasUnsavedChanges, isSaving } = useSchematicSchedule(selectedDay);
+    const day = selectedDay ? (dayNames[selectedDay] ?? selectedDay) : "Select Day";
+    const year = session?.start_date ? new Date(session.start_date).getFullYear() : NaN;
+    const sessionLabel = formatMiniSessionTitle(selectedDay, session?.session_year ?? null, session?.start_date ?? null)
+        || [day, session?.session_season?.trim(), Number.isFinite(year) ? year : ""].filter(Boolean).join(" ");
 
-                <div className="rounded-card border-2 border-secondary/20 bg-accent p-6 text-secondary shadow-md">
-
-                    <div className="mt-4 flex flex-wrap gap-2">
-                        {fullTimeView.days.map((day) => {
-                            const isActive =
-                                fullTimeView.selectedDay === day.key;
-                            const isDisabled = day.count === 0;
-                            return (
-                                <button
-                                    key={day.key}
-                                    type="button"
-                                    className={tabButtonClass(
-                                        isActive,
-                                        isDisabled,
-                                    )}
-                                    disabled={isDisabled}
-                                    onClick={() => {
-                                        fullTimeView.setSelectedDay(day.key);
-                                        setSelectedDay(day.key);
-                                    }}
-                                >
-                                    {day.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-1 gap-4 md:max-w-sm">
-                        <label className="flex flex-col gap-2 text-sm font-semibold text-secondary">
-                            Location
-                            <select
-                                className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-sm text-secondary max-lg:min-h-11 max-lg:text-base"
-                                value={fullTimeView.selectedLocationKey}
-                                onChange={(event) =>
-                                    fullTimeView.setSelectedLocationKey(
-                                        event.target.value,
-                                    )}
-                                disabled={fullTimeView.locationOptions
-                                    .length === 0}
-                            >
-                                {fullTimeView.locationOptions.length === 0
-                                    ? (
-                                        <option value="">
-                                            No locations available
-                                        </option>
-                                    )
-                                    : null}
-                                {fullTimeView.locationOptions.map((option) => (
-                                    <option key={option.key} value={option.key}>
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-1 gap-2 text-sm text-secondary/80 md:grid-cols-2">
-                        <p>
-                            Team:{" "}
-                            <span className="font-semibold">
-                                {currentTeam?.name ?? "No team selected"}
-                            </span>
-                        </p>
-                        <p>
-                            Session Term:{" "}
-                            <span className="font-semibold">
-                                {currentTerm?.label ?? "No term selected"}
-                            </span>
-                        </p>
-                    </div>
-                </div>
-
-                {!currentTeamId
-                    ? (
-                        <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                            Select a team on the home page to view schematics.
-                        </div>
-                    )
-                    : !currentTerm
-                        ? (
-                            <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                Select a session term on the home page to view
-                                schematics.
-                            </div>
-                        )
-                        : fullTimeView.loadingSessions
-                            ? (
-                                <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                    Loading team sessions...
-                                </div>
-                            )
-                            : fullTimeView.termSessions.length === 0
-                                ? (
-                                    <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                        No sessions found for{" "}
-                                        {currentTeam?.name ?? "this team"} in{" "}
-                                        {currentTerm.label}.
-                                    </div>
-                                )
-                                : !fullTimeView.selectedDay
-                                    ? (
-                                        <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                            No session days are available for this team term.
-                                        </div>
-                                    )
-                                    : fullTimeView.locationOptions.length === 0
-                                        ? (
-                                            <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                                No locations found for{" "}
-                                                {dayNames[fullTimeView.selectedDay] ??
-                                                    fullTimeView.selectedDay} in this term.
-                                            </div>
-                                        )
-                                        : !fullTimeView.selectedSession
-                                            ? (
-                                                <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                                    No session was found for the selected day and
-                                                    location.
-                                                </div>
-                                            )
-                                            : fullTimeView.loadingSchematics
-                                                ? (
-                                                    <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                                        Loading saved schematic...
-                                                    </div>
-                                                )
-                                                : !fullTimeView.hasDbSchematic
-                                                    ? (
-                                                        <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                                            No saved schematic entry exists in the database for
-                                                            this team term day and location.
-                                                        </div>
-                                                    )
-                                                    : !fullTimeView.hasExtractedClassesForLocation
-                                                        ? (
-                                                            <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                                                No extracted local classes found for this day and
-                                                                location. Upload the roster CSV for this team term.
-                                                            </div>
-                                                        )
-                                                        : !fullTimeView.hasMappedSchematicColumns
-                                                            ? (
-                                                                <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                                                    Saved schematic course IDs do not match extracted
-                                                                    local class course IDs for this location.
-                                                                </div>
-                                                            )
-                                                            : !fullTimeView.canRenderBoard
-                                                                ? (
-                                                                    <div className="rounded-card border-2 border-secondary/30 bg-bg p-4 text-sm font-semibold text-secondary">
-                                                                        Unable to render schematic until both database and
-                                                                        local storage requirements are met.
-                                                                    </div>
-                                                                )
-                                                                : (
-                                                                    <SchematicBoard
-                                                                        columns={fullTimeView.columns}
-                                                                        instructors={fullTimeView.instructors}
-                                                                        timeLabels={fullTimeView.timeLabels}
-                                                                        scheduleHeightRem={fullTimeView.scheduleHeightRem}
-                                                                        scheduleStartMinutes={fullTimeView
-                                                                            .scheduleStartMinutes}
-                                                                        instructorOptions={[]}
-                                                                        sessionLabel={fullTimeView.schematicSessionLabel}
-                                                                        readOnly
-                                                                        onInstructorChange={(_columnIndex, _value) => { }}
-                                                                        onCourseSelect={(_course, _columnIndex) => { }}
-                                                                        onColumnDrop={(_columnIndex) => { }}
-                                                                        onCourseDrop={(_course, _columnIndex) => { }}
-                                                                        onCourseDragStart={(
-                                                                            _course,
-                                                                            _columnIndex,
-                                                                        ) => { }}
-                                                                    />
-                                                                )}
-            </div>
-        );
-    }
-    const {
-        columns,
-        instructors,
-        instructorIds,
-        lockedInstructors,
-        selectedCourseCodes,
-        draggedCourseCodes,
-        draggedColumnIndex,
-        timeLabels,
-        scheduleHeightRem,
-        scheduleStartMinutes,
-        instructorOptions,
-        sessionLabel,
-        isReadOnly,
-        isSaving,
-        addTemporaryColumn,
-        removeEmptyColumn,
-        setInstructorAt,
-        toggleCourseSelection,
-        handleDrop,
-        handleDropOnCourse,
-        handleDragStart,
-        handleSaveSchedule,
-    } = viewModel;
     return (
         <div
             id="schematic-page"
             data-component="schematic-page"
             className="relative left-1/2 flex -translate-x-1/2 flex-col gap-6"
-            style={{ width: pageWidthForSchematic(columns.length) }}
+            style={{ width: pageWidthForSchematic(board.columns.length) }}
         >
-            <SchematicBoard
-                columns={columns}
-                instructors={instructors}
-                instructorIds={instructorIds}
-                lockedInstructors={lockedInstructors}
-                selectedCourseCodes={selectedCourseCodes}
-                draggedCourseCodes={draggedCourseCodes}
-                draggedColumnIndex={draggedColumnIndex}
-                timeLabels={timeLabels}
-                scheduleHeightRem={scheduleHeightRem}
-                scheduleStartMinutes={scheduleStartMinutes}
-                instructorOptions={instructorOptions}
-                sessionLabel={sessionLabel}
-                readOnly={isReadOnly}
-                onAddColumn={isReadOnly ? undefined : addTemporaryColumn}
-                onRemoveColumn={isReadOnly ? undefined : removeEmptyColumn}
-                onInstructorChange={isReadOnly ? () => { } : setInstructorAt}
-                onCourseSelect={isReadOnly ? () => { } : toggleCourseSelection}
-                onColumnDrop={isReadOnly ? () => { } : handleDrop}
-                onCourseDrop={isReadOnly ? () => { } : handleDropOnCourse}
-                onCourseDragStart={isReadOnly ? () => { } : handleDragStart}
-            />
-
+            <EditGuard guest dirty={hasUnsavedChanges} saving={isSaving} />
+            <SchematicBoard {...board} sessionLabel={sessionLabel} />
             <div className="flex justify-center">
                 <button
+                    type="button"
                     className="rounded-2xl bg-primary px-6 py-3 text-white transition hover:-translate-y-0.5 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                     onClick={handleSaveSchedule}
-                    disabled={isReadOnly || isSaving}
+                    disabled={board.readOnly || isSaving}
                 >
-                    {isReadOnly
-                        ? "View Only"
-                        : isSaving
-                            ? "Saving..."
-                            : "Save Schedule"}
+                    {isSaving ? "Saving..." : "Save Schedule"}
                 </button>
             </div>
         </div>
     );
 }
-
-export default SchematicPage;
-

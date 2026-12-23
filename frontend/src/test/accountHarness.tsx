@@ -68,6 +68,13 @@ export function createAccountBackend(accounts: Account[], options: { sessionExtr
                     key,
                     current
                         ? jsonResponse({
+                            capabilities: {
+                                accountId: current.id,
+                                emailConfirmed: true,
+                                roles: [{ role: "instructor", programId: null, scopes: [] }],
+                                designations: [{ programId: "00000000-0000-0000-0000-000000005001" }],
+                                staffLinked: true,
+                            },
                             profile: {
                                 id: current.id,
                                 email: current.email,
@@ -98,19 +105,13 @@ export function createAccountBackend(accounts: Account[], options: { sessionExtr
                         session: {
                             id: current.sessionId,
                             team_id: current.teamId,
-                            created_by: current.id,
-                            session_day: "Monday",
-                            session_season: "fall",
-                            session_year: 2026,
-                            start_date: null,
-                            end_date: null,
-                            location: current.location,
-                            source_locations: [],
-                            session_start_time24: null,
-                            session_end_time24: null,
-                            instructors: [],
+                            weekday: 1, season: "fall", year: 2026,
+                            start_date: "2026-09-07", end_date: "2026-12-14",
+                            centre_name: current.location,
+                            start_time: "09:00", end_time: "09:30",
                         },
-                        access: { mode: "owner", allowRosterEdits: true },
+                        instructors: [], classes: [], pools: [],
+                        access: { mode: "responsible" },
                     }),
                 );
             }

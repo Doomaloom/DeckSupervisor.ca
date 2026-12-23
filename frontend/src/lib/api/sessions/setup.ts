@@ -1,4 +1,4 @@
-import type { SchematicRecordV2, SwimmingSessionDetail } from "../../serverApi";
+import type { SchematicRecord, SwimmingSessionDetail } from "../../serverApi";
 import { request } from "../../http/request";
 
 /** Account-scoped choices only. Rosters stay in the private workspace. */
@@ -12,7 +12,7 @@ const path = (sessionId: string) => `/api/sessions/${encodeURIComponent(sessionI
 
 export type SetupSnapshot = {
     detail: SwimmingSessionDetail;
-    record: SchematicRecordV2 | null;
+    record: SchematicRecord | null;
     progress: SetupProgress | null;
 };
 

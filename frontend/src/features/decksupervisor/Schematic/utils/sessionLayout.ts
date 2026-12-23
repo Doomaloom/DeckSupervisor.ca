@@ -1,8 +1,8 @@
 import type {
-    SchematicAssignmentV2,
-    SchematicLayoutV2,
-    SchematicSpaceKindV2,
-    SchematicSpaceV2,
+    SchematicAssignment,
+    SchematicLayout,
+    SchematicSpaceKind,
+    SchematicSpace,
     SwimmingClass,
     SwimmingSessionAccess,
     SwimmingSessionInstructor,
@@ -16,7 +16,7 @@ import type { StoredCourseLayout } from "./layout";
 const UUID_PATTERN =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const VALID_SPACE_KINDS = new Set<SchematicSpaceKindV2>([
+const VALID_SPACE_KINDS = new Set<SchematicSpaceKind>([
     "lane",
     "area",
     "deck",
@@ -35,7 +35,7 @@ function clampNumber(value: number, min: number, max: number, integer = false): 
     return integer ? Math.trunc(clamped) : clamped;
 }
 
-export function canEditSchematicV2(access: SwimmingSessionAccess | null | undefined): boolean {
+export function canEditSchematic(access: SwimmingSessionAccess | null | undefined): boolean {
     const mode = (access?.mode ?? "").trim().toLowerCase();
     return mode === "responsible" || mode === "oversight";
 }
@@ -69,8 +69,8 @@ export function coursesFromSwimmingClasses(
         .filter((course) => course.runningTime > 0);
 }
 
-export function resolveStoredLayoutFromV2(
-    layout: SchematicLayoutV2 | null | undefined,
+export function resolveStoredLayout(
+    layout: SchematicLayout | null | undefined,
     classes: SwimmingClass[],
     instructors: SwimmingSessionInstructor[],
 ): StoredCourseLayout | null {
@@ -111,7 +111,7 @@ export function resolveStoredLayoutFromV2(
         const placed = new Set(classIds.flat());
         const additions = activeClasses.filter(row => !placed.has(normalizeSchematicUuid(row.id) ?? ""));
         if (additions.length) {
-            const extra = resolveStoredLayoutFromV2(null, additions, activeInstructors);
+            const extra = resolveStoredLayout(null, additions, activeInstructors);
             instructorIds.push(...(extra?.instructorIds ?? []));
             instructorNames.push(...(extra?.instructors ?? []));
             classIds.push(...(extra?.classIds ?? []));
@@ -172,22 +172,22 @@ export function resolveStoredLayoutFromV2(
     };
 }
 
-export function sanitizeSchematicSpaceV2(
-    space: Partial<SchematicSpaceV2>,
+export function sanitizeSchematicSpace(
+    space: Partial<SchematicSpace>,
     validClassIds: Set<string>,
     validInstructorIds: Set<string>,
-): SchematicSpaceV2 | null {
+): SchematicSpace | null {
     const id = normalizeSchematicUuid(space.id) ??
         (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
             ? crypto.randomUUID().toLowerCase()
             : undefined);
     if (!id) return null;
-    const kind: SchematicSpaceKindV2 =
+    const kind: SchematicSpaceKind =
         space.kind && VALID_SPACE_KINDS.has(space.kind) ? space.kind : "lane";
     const classId = normalizeSchematicUuid(space.classId);
     const instructorId = normalizeSchematicUuid(space.instructorId);
 
-    const sanitized: SchematicSpaceV2 = {
+    const sanitized: SchematicSpace = {
         id,
         kind,
         x: clampNumber(Number(space.x ?? 0), -10000, 10000),
@@ -204,14 +204,14 @@ export function sanitizeSchematicSpaceV2(
     return sanitized;
 }
 
-export function buildSchematicLayoutV2(args: {
+export function buildSchematicLayout(args: {
     columns: Course[][];
     instructorIds: (string | null)[];
     classes: SwimmingClass[];
     instructors: SwimmingSessionInstructor[];
-    spaces?: SchematicSpaceV2[];
+    spaces?: SchematicSpace[];
     cover?: boolean;
-}): SchematicLayoutV2 {
+}): SchematicLayout {
     const activeClasses = args.classes.filter((cls) => cls.active !== false);
     if (args.columns.length > 200) {
         throw new Error("Schematics support up to 200 columns. Remove extra columns before saving.");
@@ -234,7 +234,7 @@ export function buildSchematicLayoutV2(args: {
             .filter((id): id is string => Boolean(id)),
     );
 
-    const assignments: SchematicAssignmentV2[] = [];
+    const assignments: SchematicAssignment[] = [];
     for (let index = 0; index < args.columns.length; index += 1) {
         const column = args.columns[index] ?? [];
         const rawInstructorId = normalizeSchematicUuid(args.instructorIds[index]);
@@ -252,7 +252,7 @@ export function buildSchematicLayoutV2(args: {
             return id;
         });
 
-        const entry: SchematicAssignmentV2 = {
+        const entry: SchematicAssignment = {
             classIds,
             lane: clampNumber(index, 0, 999, true),
             order: clampNumber(index, 0, 999, true),
@@ -266,11 +266,11 @@ export function buildSchematicLayoutV2(args: {
 
     const spaces = (args.spaces ?? [])
         .map((space) =>
-            sanitizeSchematicSpaceV2(space, validClassIds, validInstructorIds)
+            sanitizeSchematicSpace(space, validClassIds, validInstructorIds)
         )
-        .filter((space): space is SchematicSpaceV2 => Boolean(space));
+        .filter((space): space is SchematicSpace => Boolean(space));
 
-    const layout: SchematicLayoutV2 = {
+    const layout: SchematicLayout = {
         version: 1,
         assignments,
         spaces,

@@ -29,7 +29,11 @@ function Probe() {
     React.useLayoutEffect(() => { lines.push(line); }, [line.session, line.mode, line.loading]);
     return null;
 }
-const answerFor = (a: Account) => ({ session: { id: SESSION, team_id: a.teamId, created_by: a.id, session_day: "Monday", session_season: "fall", session_year: 2026, start_date: null, end_date: null, location: a.location, source_locations: [], session_start_time24: null, session_end_time24: null, instructors: [] }, access: { mode: "owner", allowRosterEdits: true } });
+const answerFor = (a: Account) => ({
+    session: { id: SESSION, team_id: a.teamId, weekday: 1, centre_name: a.location },
+    instructors: [], classes: [], pools: [],
+    access: { mode: "responsible" },
+});
 /** Holds every read after the first (the first one is A's initial load). */
 function holdLater() {
     let n = 0;
@@ -56,7 +60,7 @@ afterEach(async () => { view?.unmount(); await clientSignOut().catch(() => {}); 
 async function mount() {
     view = render(<StoreProvider store={createAppStore()}><AuthProvider><DayProvider><Probe /></DayProvider></AuthProvider></StoreProvider>);
     await waitFor(() => expect(auth?.loading).toBe(false));
-    await waitFor(() => expect(lines.at(-1)).toMatchObject({ session: "POOL-A", mode: "owner", loading: false }));
+    await waitFor(() => expect(lines.at(-1)).toMatchObject({ session: "POOL-A", mode: "responsible", loading: false }));
 }
 
 describe("identity mask", () => {
@@ -69,7 +73,7 @@ describe("identity mask", () => {
         expect(after.length).toBeGreaterThan(0);
         for (const line of after) expect(line).toEqual({ session: null, mode: "none", loading: true });
         await act(async () => { held.forEach((g) => g.release()); await new Promise((resolve) => setTimeout(resolve, 30)); });
-        expect(lines.at(-1)).toEqual({ session: "POOL-B", mode: "owner", loading: false });
+        expect(lines.at(-1)).toEqual({ session: "POOL-B", mode: "responsible", loading: false });
     });
 
     it("a same-user token refresh never masks: A's session and mode stay on screen while the re-read is outstanding", async () => {
@@ -78,8 +82,8 @@ describe("identity mask", () => {
         await act(async () => { await refreshSession(); });
         await settle();
         expect(held.length).toBeGreaterThan(0); // the re-read is outstanding
-        for (const line of lines.slice(mark)) expect(line).toMatchObject({ session: "POOL-A", mode: "owner" });
+        for (const line of lines.slice(mark)) expect(line).toMatchObject({ session: "POOL-A", mode: "responsible" });
         await act(async () => { held.forEach((g) => g.release()); await new Promise((resolve) => setTimeout(resolve, 30)); });
-        expect(lines.at(-1)).toEqual({ session: "POOL-A", mode: "owner", loading: false });
+        expect(lines.at(-1)).toEqual({ session: "POOL-A", mode: "responsible", loading: false });
     });
 });

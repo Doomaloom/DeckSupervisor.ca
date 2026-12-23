@@ -5,7 +5,7 @@ import {
 } from "../../../lib/serverApi";
 import { computeClassRosterHash, computeEmptyRosterHash, deriveStudentMatchKey } from "../../../shared/csv/csvUtils";
 import type { ClassRoster } from "../../../types/app";
-import type { EnrolmentReviewBannerItem, V2RosterStudent, V2ServerClassMeta } from "./types";
+import type { EnrolmentReviewBannerItem, RosterStudent, ServerClassMeta } from "./types";
 
 const IDENTITY_REVIEW = "Some booked swimmers need identity review before their results roster can be updated.";
 const INCOMPLETE_RESPONSE = "Incomplete registration response.";
@@ -14,7 +14,7 @@ const INCOMPLETE_RESPONSE = "Incomplete registration response.";
 // metadata cross the network. Keep all three in the original swimmer order.
 type PreparedClass = {
     roster: ClassRoster;
-    serverClass: V2ServerClassMeta;
+    serverClass: ServerClassMeta;
     matchKeys: string[];
     duplicateKeys: Set<string>;
     bookedIndices: number[];
@@ -23,7 +23,7 @@ type PreparedClass = {
 
 export async function prepareClassRegistration(
     roster: ClassRoster,
-    serverClass: V2ServerClassMeta,
+    serverClass: ServerClassMeta,
     matchOnly: boolean,
 ): Promise<PreparedClass> {
     const [matchKeys, rosterHash] = await Promise.all([
@@ -80,7 +80,7 @@ export async function buildRosterCommit(classes: PreparedClass[], repairLessons:
 
 export type RegisteredClass = {
     id: string;
-    students: V2RosterStudent[];
+    students: RosterStudent[];
     reviewItems: EnrolmentReviewBannerItem[];
 };
 

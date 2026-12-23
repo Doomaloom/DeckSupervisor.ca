@@ -8,12 +8,12 @@ import type React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../../app/providers/PrivateWorkspaceContext";
 import {
-    customRostersV2Api,
+    customRostersApi,
     enrolmentsApi,
     resultRosterApi,
-    fetchCsvAnalyze,
-    printUpdatesV2Api,
-    rosterEditsV2Api,
+    type SwimmingSessionDetail,
+    printUpdatesApi,
+    rosterEditsApi,
     sessionMatchApi,
     sessionsApi,
     workspaceKeysApi,
@@ -31,9 +31,9 @@ import { initialFilters, searchClasses } from "./mobileSearch";
 import { buildAttendancePrintItems, filterRosterItems } from "./utils";
 import { useRosterEdits } from "./hooks/useRosterEdits";
 import { useRostersLogic } from "./Rosters.logic";
-import { registerRostersInWorkspace } from "./v2RosterSync";
+import { registerRostersInWorkspace } from "./rosterSync";
 import { parseRosterCsvLocal } from "../../../shared/csv/csvUtils";
-import type { V2RosterStudent } from "./types";
+import type { RosterStudent } from "./types";
 
 const ACCOUNT_A = "00000000-0000-4000-8000-0000000000a1";
 const SESSION_ID = "00000000-0000-4000-8000-000000001001";
@@ -43,7 +43,7 @@ const GROUP_1 = "00000000-0000-4000-8000-000000006001";
 const TEAM_ID = "00000000-0000-4000-8000-000000007001";
 
 const authState = vi.hoisted(() => ({
-    accountType: "part_time" as "part_time" | "full_time" | null,
+    detail: null as SwimmingSessionDetail | null,
     isGuest: false,
     user: { id: "00000000-0000-4000-8000-0000000000a1" },
     capabilities: {
@@ -63,7 +63,8 @@ vi.mock("../../../app/providers/DayContext", () => ({
 }));
 vi.mock("../../../app/hooks/useCurrentSession", () => ({
     useCurrentSession: () => ({
-        access: { mode: "owner", allowRosterEdits: true },
+        access: authState.detail?.access ?? { mode: "none" },
+        detail: authState.detail,
         sessionId: SESSION_ID,
         session: null,
     }),
@@ -95,22 +96,21 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
     return {
         ...actual,
         fetchAccountData: vi.fn(),
-        fetchCsvAnalyze: vi.fn(),
         sessionsApi: {
             mine: vi.fn(), csvLessons: vi.fn().mockResolvedValue({ ok: true }),
             current: vi.fn().mockResolvedValue({ session: {}, classes: [], instructors: [] }),
         },
         enrolmentsApi: { resolveBatch: vi.fn() },
         resultRosterApi: { saveBatch: vi.fn().mockResolvedValue({ revisions: {} }) },
-        printUpdatesV2Api: { list: vi.fn(), syncHashes: vi.fn(), resolve: vi.fn() },
-        rosterEditsV2Api: {
+        printUpdatesApi: { list: vi.fn(), syncHashes: vi.fn(), resolve: vi.fn() },
+        rosterEditsApi: {
             list: vi.fn(),
             setClassLevel: vi.fn(),
             setStudentLevel: vi.fn(),
             clearClass: vi.fn(),
             clearStudent: vi.fn(),
         },
-        customRostersV2Api: {
+        customRostersApi: {
             list: vi.fn(),
             save: vi.fn(),
             remove: vi.fn(),
@@ -122,7 +122,7 @@ vi.mock("../../../lib/serverApi", async (importOriginal) => {
     };
 });
 
-describe("Rosters v2 privacy & FD-39 flows", () => {
+describe("Rosters privacy & FD-39 flows", () => {
     let clock: ControlledClock;
     let idb: FakeIndexedDbBackend;
     let memKeys: MemoryKeyProvider;
@@ -134,10 +134,9 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         storage = installRecordingWebStorage();
         vi.clearAllMocks();
         team.selected = true;
-        authState.accountType = "part_time";
-        vi.mocked(rosterEditsV2Api.list).mockResolvedValue({ classes: [], enrolments: [] });
-        vi.mocked(customRostersV2Api.list).mockResolvedValue({ groups: [] });
-        vi.mocked(printUpdatesV2Api.syncHashes).mockResolvedValue(undefined);
+        vi.mocked(rosterEditsApi.list).mockResolvedValue({ classes: [], enrolments: [] });
+        vi.mocked(customRostersApi.list).mockResolvedValue({ groups: [] });
+        vi.mocked(printUpdatesApi.syncHashes).mockResolvedValue(undefined);
         const session = {
             id: SESSION_ID, weekday: 6, revision: 1, centre_id: "c1", program_id: SWIMMING,
             start_date: "2026-09-12", end_date: "2026-11-14", start_time: "08:30", end_time: "12:00",
@@ -146,12 +145,13 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             sessions: [{ ...session, centre_name: "Main Pool", classes: [{ id: CLASS_ID, code: "101" }] }],
             centres: [{ id: "c1", name: "Main Pool" }, { id: "c2", name: "Main Pool East" }],
         } as never);
-        vi.mocked(sessionsApi.current).mockResolvedValue({
+        authState.detail = {
             session,
             access: { mode: "responsible" },
             classes: [{ id: CLASS_ID, code: "101", level: "Swimmer 1", start_time: "09:00", end_time: "09:30", session_instructor_id: "i1" }],
             instructors: [{ id: "i1", display_name: "Coach Alex" }],
-        } as never);
+        } as SwimmingSessionDetail;
+        vi.mocked(sessionsApi.current).mockResolvedValue(authState.detail);
     });
 
     afterEach(() => {
@@ -184,9 +184,10 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
     }
 
     it("applies session assignments when local swimmers arrive after metadata", async () => {
-        const { result } = renderHook(() => useRosterData("Sa", SESSION_ID, false), { wrapper: makeWrapper() });
-        await waitFor(() => expect(result.current.metadataSessionId).toBe(SESSION_ID));
-        const swimmer: V2RosterStudent = {
+        const { result } = renderHook(() => useRosterData("Sa", SESSION_ID, authState.detail), { wrapper: makeWrapper() });
+        await waitFor(() => expect(result.current.verified).toBe(true));
+        expect(result.current.metadataSessionId).toBe(SESSION_ID);
+        const swimmer: RosterStudent = {
             id: "late", code: "00101", service_name: "Swimmer 1", level: "Swimmer 1",
             day: "Sa", time: "09:00-09:30", location: "Pool", schedule: "Sa",
             instructor: "", name: "Sam Example", phone: "", waitlist: false,
@@ -201,7 +202,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(buildAttendancePrintItems(items[0].roster)[0].roster.instructor).toBe("Coach Alex");
 
         // A replacement can already carry the class id but no instructor.
-        await act(async () => result.current.setStudents([{ ...swimmer, class_id: CLASS_ID } as V2RosterStudent]));
+        await act(async () => result.current.setStudents([{ ...swimmer, class_id: CLASS_ID } as RosterStudent]));
         expect(result.current.rosters[0].instructor).toBe("Coach Alex");
     });
 
@@ -260,11 +261,11 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(storage.local.writes).toBe(0);
     });
 
-    it("uses enrolment_id for v2 level edits without touching localStorage", async () => {
-        vi.mocked(rosterEditsV2Api.setStudentLevel).mockResolvedValue(undefined);
-        vi.mocked(rosterEditsV2Api.setClassLevel).mockResolvedValue(undefined);
+    it("uses enrolment_id for level edits without touching localStorage", async () => {
+        vi.mocked(rosterEditsApi.setStudentLevel).mockResolvedValue(undefined);
+        vi.mocked(rosterEditsApi.setClassLevel).mockResolvedValue(undefined);
 
-        const initial: V2RosterStudent[] = [
+        const initial: RosterStudent[] = [
             {
                 id: ENR_1,
                 service_name: "Swimmer 1",
@@ -287,7 +288,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         const { result } = renderHook(
             () => {
                 const setStudents = vi.fn();
-                return useRosterEdits({
+                const { isLocked } = usePrivateWorkspace();
+                const edits = useRosterEdits({
                     selectedDay: "Sa",
                     students: initial,
                     setStudents,
@@ -295,26 +297,31 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
                     currentUserId: ACCOUNT_A,
                     canEdit: true,
                 });
+                return { ...edits, isLocked };
             },
             { wrapper: makeWrapper() },
         );
 
+        expect(result.current.isLocked).toBe(true);
+        act(() => result.current.handleStudentLevelChange(ENR_1, "Swimmer 2"));
+        expect(rosterEditsApi.setStudentLevel).not.toHaveBeenCalled();
+        await waitFor(() => expect(result.current.isLocked).toBe(false));
         await act(async () => {
             result.current.handleStudentLevelChange(ENR_1, "Swimmer 2");
         });
         await waitFor(() =>
-            expect(rosterEditsV2Api.setStudentLevel).toHaveBeenCalledWith(CLASS_ID, ENR_1, "Swimmer 2")
+            expect(rosterEditsApi.setStudentLevel).toHaveBeenCalledWith(CLASS_ID, ENR_1, "Swimmer 2")
         );
 
         await act(async () => {
             result.current.handleClassLevelChange("101", "Swimmer 3");
         });
         await waitFor(() =>
-            expect(rosterEditsV2Api.setClassLevel).toHaveBeenCalledWith(CLASS_ID, "Swimmer 3")
+            expect(rosterEditsApi.setClassLevel).toHaveBeenCalledWith(CLASS_ID, "Swimmer 3")
         );
         await act(async () => result.current.handleSetAllToLevel("101", "Swimmer 1"));
-        await waitFor(() => expect(rosterEditsV2Api.clearClass).toHaveBeenCalledWith(CLASS_ID));
-        expect(rosterEditsV2Api.clearStudent).not.toHaveBeenCalled();
+        await waitFor(() => expect(rosterEditsApi.clearClass).toHaveBeenCalledWith(CLASS_ID));
+        expect(rosterEditsApi.clearStudent).not.toHaveBeenCalled();
         expect(storage.local.writes).toBe(0);
     });
 
@@ -324,7 +331,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
     });
 
     it("joins late roster and instructor details to a single custom group read", async () => {
-        vi.mocked(customRostersV2Api.list).mockClear().mockResolvedValue({
+        vi.mocked(customRostersApi.list).mockClear().mockResolvedValue({
             groups: [{ ...group(GROUP_1, null), session_instructor_id: "coach" }],
         });
         const { result, rerender } = renderHook((ready: boolean) => useCustomRosters("Sa",
@@ -334,13 +341,13 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         await waitFor(() => expect(result.current.customRosters).toHaveLength(1));
         rerender(true);
         expect(result.current.customRosters[0]).toMatchObject({ instructor: "Sam", sourceCodes: ["101"], studentIds: ["local"] });
-        expect(customRostersV2Api.list).toHaveBeenCalledTimes(1);
+        expect(customRostersApi.list).toHaveBeenCalledTimes(1);
     });
 
     it("keeps weekday and session-wide groups distinct through edits, conflicts and reloads", async () => {
         const groups = [group("Monday", 1), group("Tuesday", 2), group("Shared", null)];
-        vi.mocked(customRostersV2Api.list).mockResolvedValue({ groups });
-        vi.mocked(customRostersV2Api.save).mockImplementation(async (input) => ({
+        vi.mocked(customRostersApi.list).mockResolvedValue({ groups });
+        vi.mocked(customRostersApi.save).mockImplementation(async (input) => ({
             group: { ...input, revision: input.expected_revision + 1 },
         }));
         const { result, rerender } = renderHook((day) => useCustomRosters(day, [], SESSION_ID), {
@@ -352,9 +359,9 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             ...result.current.customRosters.map((r) => ({ ...r, serviceName: r.id + " Updated" })),
             { ...result.current.customRosters[0], id: GROUP_1, serviceName: "New Group" },
         ]));
-        expect(vi.mocked(customRostersV2Api.save).mock.calls.map(([r]) => [r.id, r.weekday]))
+        expect(vi.mocked(customRostersApi.save).mock.calls.map(([r]) => [r.id, r.weekday]))
             .toEqual([["Monday", 1], ["Shared", null], [GROUP_1, 1]]);
-        vi.mocked(customRostersV2Api.save).mockRejectedValueOnce({ status: 409 });
+        vi.mocked(customRostersApi.save).mockRejectedValueOnce({ status: 409 });
         await act(async () => result.current.saveCustomRosters(result.current.customRosters.map(
             (r) => r.id === "Monday" ? { ...r, serviceName: "Conflict" } : r,
         )));
@@ -365,9 +372,9 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             result.current.customRosters[1],
             { ...result.current.customRosters[0], id: "New", serviceName: "New Tuesday" },
         ]));
-        expect(customRostersV2Api.save).toHaveBeenLastCalledWith(expect.objectContaining({ weekday: 2 }));
-        expect(customRostersV2Api.remove).toHaveBeenCalledTimes(1);
-        expect(customRostersV2Api.remove).toHaveBeenCalledWith("Tuesday", 1);
+        expect(customRostersApi.save).toHaveBeenLastCalledWith(expect.objectContaining({ weekday: 2 }));
+        expect(customRostersApi.remove).toHaveBeenCalledTimes(1);
+        expect(customRostersApi.remove).toHaveBeenCalledWith("Tuesday", 1);
         rerender("Mo");
         await waitFor(() => expect(ids()).toEqual(["Monday", "Shared"]));
     });
@@ -378,10 +385,10 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         ["save", "success"], ["save", "failure"],
     ])("ignores late saves after a newer %s (%s)", async (change, outcome) => {
         const original = group(GROUP_1, null, "Original");
-        vi.mocked(customRostersV2Api.list).mockResolvedValue({ groups: [original] });
+        vi.mocked(customRostersApi.list).mockResolvedValue({ groups: [original] });
         let resolve!: (value: { group: typeof original }) => void;
         let reject!: (error: Error) => void;
-        vi.mocked(customRostersV2Api.save).mockImplementationOnce(() =>
+        vi.mocked(customRostersApi.save).mockImplementationOnce(() =>
             new Promise((ok, fail) => { resolve = ok; reject = fail; }));
         const { result, rerender } = renderHook(
             ({ day, session }) => useCustomRosters(day, [], session),
@@ -395,10 +402,10 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         act(() => { pending = rename("Pending"); });
         const latest = { ...original, label: "Latest", revision: 2 };
         if (change === "save") {
-            vi.mocked(customRostersV2Api.save).mockResolvedValueOnce({ group: latest });
+            vi.mocked(customRostersApi.save).mockResolvedValueOnce({ group: latest });
             await act(async () => rename("Latest"));
         } else {
-            vi.mocked(customRostersV2Api.list).mockResolvedValueOnce({ groups: [latest] });
+            vi.mocked(customRostersApi.list).mockResolvedValueOnce({ groups: [latest] });
             rerender(change === "day" ? { day: "Tu", session: SESSION_ID } : { day: "Mo", session: "other" });
         }
         await waitFor(() => expect(name()).toBe("Latest"));
@@ -410,16 +417,16 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(name()).toBe("Latest");
         expect(showAppNotice).not.toHaveBeenCalled();
         await act(async () => result.current.saveCustomRosters([]));
-        expect(customRostersV2Api.remove).toHaveBeenCalledWith(GROUP_1, 2);
+        expect(customRostersApi.remove).toHaveBeenCalledWith(GROUP_1, 2);
     });
 
     it("discards a pending conflict refresh after sign-out", async () => {
         const groups = [group(GROUP_1, null)];
-        vi.mocked(customRostersV2Api.list).mockResolvedValueOnce({ groups });
+        vi.mocked(customRostersApi.list).mockResolvedValueOnce({ groups });
         let resolve!: (value: { groups: typeof groups }) => void;
-        vi.mocked(customRostersV2Api.list).mockImplementationOnce(() =>
+        vi.mocked(customRostersApi.list).mockImplementationOnce(() =>
             new Promise((ok) => { resolve = ok; }));
-        vi.mocked(customRostersV2Api.save).mockRejectedValueOnce({ status: 409 });
+        vi.mocked(customRostersApi.save).mockRejectedValueOnce({ status: 409 });
         const { result, rerender } = renderHook(() => useCustomRosters("Mo", [], SESSION_ID));
         await waitFor(() => expect(result.current.customRosters).toHaveLength(1));
         let pending!: Promise<void>;
@@ -428,7 +435,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
                 { ...result.current.customRosters[0], serviceName: "Conflict" },
             ]);
         });
-        await waitFor(() => expect(customRostersV2Api.list).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(customRostersApi.list).toHaveBeenCalledTimes(2));
         const user = authState.user;
         try {
             Object.assign(authState, { user: null });
@@ -440,12 +447,12 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         }
     });
 
-    it("guards v2 custom rosters against stale background loads, symbol-only labels, and 409 conflicts (FD-39)", async () => {
+    it("guards custom rosters against stale background loads, symbol-only labels, and 409 conflicts (FD-39)", async () => {
         let resolveSlowLoad!: (val: { groups: never[] }) => void;
-        vi.mocked(customRostersV2Api.list).mockImplementationOnce(
+        vi.mocked(customRostersApi.list).mockImplementationOnce(
             () => new Promise((resolve) => { resolveSlowLoad = resolve; }),
         );
-        vi.mocked(customRostersV2Api.save).mockResolvedValueOnce({
+        vi.mocked(customRostersApi.save).mockResolvedValueOnce({
             group: {
                 id: GROUP_1,
                 session_id: SESSION_ID,
@@ -460,6 +467,9 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             () => useCustomRosters("Sa", [], SESSION_ID),
             { wrapper: makeWrapper() },
         );
+
+        // The private workspace must be unlocked before the first group read.
+        await waitFor(() => expect(customRostersApi.list).toHaveBeenCalledWith(SESSION_ID));
 
         // Reject whitespace / symbol-only label
         await act(async () => {
@@ -477,7 +487,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             expect.stringMatching(/letters or numbers/i),
             "error",
         );
-        expect(customRostersV2Api.save).not.toHaveBeenCalled();
+        expect(customRostersApi.save).not.toHaveBeenCalled();
 
         // Save valid group while initial list load is still in flight
         await act(async () => {
@@ -504,8 +514,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         // 409 revision conflict triggers reload
         const conflict = new Error("Conflict") as Error & { status?: number };
         conflict.status = 409;
-        vi.mocked(customRostersV2Api.save).mockRejectedValueOnce(conflict);
-        vi.mocked(customRostersV2Api.list).mockResolvedValueOnce({
+        vi.mocked(customRostersApi.save).mockRejectedValueOnce(conflict);
+        vi.mocked(customRostersApi.list).mockResolvedValueOnce({
             groups: [
                 {
                     id: GROUP_1,
@@ -538,7 +548,6 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
     });
 
     it.each(["tie", "incomplete"])("preflights both team blocks before any writes for %s", async issue => {
-        authState.accountType = "full_time";
         vi.spyOn(window, "confirm").mockReturnValue(true);
         vi.spyOn(console, "error").mockImplementation(() => {});
         const sessions = ["101", "102"].map((code, index) => ({
@@ -566,13 +575,12 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         expect(workspaceKeysApi.issue).not.toHaveBeenCalled();
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
         expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
-        expect(printUpdatesV2Api.syncHashes).not.toHaveBeenCalled();
+        expect(printUpdatesApi.syncHashes).not.toHaveBeenCalled();
         expect(result.current.workspace.localTeamRoster).toBeNull();
         vi.restoreAllMocks();
     });
 
     it.each([undefined, 2])("requires a current full-time selection revision (%s) before issuing keys", async revision => {
-        authState.accountType = "full_time";
         vi.spyOn(window, "confirm").mockReturnValue(true);
         vi.mocked(sessionMatchApi.options).mockResolvedValue({ centres: [], sessions: [{
             access: "responsible", season: "Fall", year: 2026,
@@ -601,7 +609,6 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
 
     it.each(["save", "account change", "read failure"])(
         "bounds independent team reads and waits for all checks before writing in order (%s)", async outcome => {
-            authState.accountType = "full_time";
             vi.spyOn(window, "confirm").mockReturnValue(true);
             const date = (days: number) => new Date(Date.UTC(2026, 8, 5 + days)).toISOString().slice(0, 10);
             const sessions = Array.from({ length: 6 }, (_, i) => ({
@@ -665,8 +672,12 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
                     expect(memKeys.calls.create).toBe(0);
                     expect(sessionsApi.csvLessons).not.toHaveBeenCalled();
                     expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
-                    expect(result.current.view === "fullTime" && result.current.fullTimeUploadError)
-                        .toBe(outcome === "read failure" ? "Schedule unavailable" : "");
+                    if (outcome === "account change") {
+                        expect(result.current.view).not.toBe("fullTime");
+                    } else {
+                        expect(result.current.view === "fullTime" && result.current.fullTimeUploadError)
+                            .toBe(outcome === "read failure" ? "Schedule unavailable" : "");
+                    }
                 }
             } finally {
                 authState.user.id = ACCOUNT_A;
@@ -675,8 +686,9 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         },
     );
 
-    it("full-time v2 upload parses locally without /api/analyzeCSV and avoids plaintext storage", async () => {
-        authState.accountType = "full_time";
+    it("full-time upload parses locally and avoids plaintext storage", async () => {
+        const rawUpload = vi.fn();
+        vi.stubGlobal("fetch", rawUpload);
         vi.spyOn(window, "confirm").mockReturnValue(true);
         vi.mocked(sessionMatchApi.options).mockResolvedValue({
             centres: [],
@@ -709,7 +721,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             }
         });
 
-        expect(fetchCsvAnalyze).not.toHaveBeenCalled();
+        expect(rawUpload).not.toHaveBeenCalled();
         expect(sessionMatchApi.options).toHaveBeenCalledWith(
             [{ weekday: 6, start_date: "2026-09-12", end_date: "2026-11-14" }], expect.any(AbortSignal));
         expect(memKeys.calls.create).toBe(1);
@@ -786,7 +798,6 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
     });
 
     it("clears request drafts and rejects stale imports across lock and unlock", async () => {
-        authState.accountType = "full_time";
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
         const model = () => {
@@ -820,7 +831,6 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
     });
 
     it("discards a Team CSV if the workspace locks while the file is being read", async () => {
-        authState.accountType = "full_time";
         const { result } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.workspace.isLocked).toBe(false));
         let finish!: (value: string) => void;
@@ -837,7 +847,6 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
 
     it.each([false, true])("prints the verified supervisor session for a programmer (team selected: %s)", async (hasTeam) => {
         team.selected = hasTeam;
-        authState.accountType = hasTeam ? "full_time" : null;
         authState.capabilities.roles = [{ role: "programmer", programId: SWIMMING, scopes: [{ centreId: "c1" }] }];
         vi.mocked(enrolmentsApi.resolveBatch).mockResolvedValue({
             revisions: {},
@@ -886,30 +895,15 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             .toEqual([expect.objectContaining({ code: "101", students: [{ name: "Session Swimmer" }] })]);
     });
 
-    it("allows canEditRosters in v2 responsible mode (even when accountType is null) and exposes fullTime view for swimming programmer", async () => {
-        authState.accountType = null;
-        // Non-programmer supervisor with responsible access -> partTime view & canEditRosters === true
+    it("uses session access for edits and swimming programmer permissions for the team view", async () => {
         authState.capabilities.roles = [];
-        vi.mocked(sessionsApi.current).mockResolvedValue({
-            session: { id: SESSION_ID },
-            access: { mode: "responsible" },
-            classes: [{ id: CLASS_ID, code: "101", level: "Swimmer 1", start_time: "09:00", end_time: "09:30", session_instructor_id: "i1" }],
-            instructors: [{ id: "i1", display_name: "Coach Alex" }],
-        } as never);
-
         const { result, rerender, unmount } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => expect(result.current.view).toBe("partTime"));
         if (result.current.view === "partTime") {
             await waitFor(() => expect(result.current.canEditRosters).toBe(true));
         }
 
-        // Linked-only instructor access -> canEditRosters === false
-        vi.mocked(sessionsApi.current).mockResolvedValue({
-            session: { id: SESSION_ID },
-            access: { mode: "linked" },
-            classes: [],
-            instructors: [],
-        } as never);
+        authState.detail = { ...authState.detail!, access: { mode: "linked" } };
         const { result: linkedResult, unmount: unmountLinked } = renderHook(() => useRostersLogic(), { wrapper: makeWrapper() });
         await waitFor(() => {
             if (linkedResult.current.view === "partTime") {
@@ -918,17 +912,16 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         });
 
         unmountLinked();
-        // Swimming programmer with accountType === null -> fullTime view
         authState.capabilities.roles = [{ role: "programmer", programId: SWIMMING, scopes: [{ centreId: "c1" }] }];
         rerender();
         await waitFor(() => expect(result.current.view).toBe("fullTime"));
         unmount();
     });
 
-    it("recomputes class_ids, enrolment_ids, and session_instructor_id when editing an existing v2 custom roster and rolls back non-409 errors", async () => {
+    it("recomputes class_ids, enrolment_ids, and session_instructor_id when editing an existing custom roster and rolls back non-409 errors", async () => {
         const CLASS_2 = "00000000-0000-4000-8000-000000003002";
         const ENR_2 = "00000000-0000-4000-8000-000000005002";
-        const students: V2RosterStudent[] = [
+        const students: RosterStudent[] = [
             {
                 id: ENR_1,
                 service_name: "Swimmer 1",
@@ -963,7 +956,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             },
         ];
 
-        vi.mocked(customRostersV2Api.list).mockResolvedValue({
+        vi.mocked(customRostersApi.list).mockResolvedValue({
             groups: [
                 {
                     id: GROUP_1,
@@ -976,7 +969,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
                 },
             ],
         });
-        vi.mocked(customRostersV2Api.save).mockResolvedValue({
+        vi.mocked(customRostersApi.save).mockResolvedValue({
             group: {
                 id: GROUP_1,
                 session_id: SESSION_ID,
@@ -988,7 +981,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             },
         });
 
-        const v2Meta = {
+        const sessionMeta = {
             instructors: [
                 { id: "inst-1", display_name: "Coach Alex" },
                 { id: "inst-2", display_name: "Coach Pat" },
@@ -1020,7 +1013,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         const onPrintRoster = vi.fn();
         const { result } = renderHook(
             () => {
-                const hook = useCustomRosters("Sa", students, SESSION_ID, undefined, v2Meta);
+                const hook = useCustomRosters("Sa", students, SESSION_ID, undefined, sessionMeta);
                 const panel = useCustomRostersPanelLogic({
                     rosters: panelRosters,
                     instructorOptions,
@@ -1052,8 +1045,8 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
             await Promise.resolve();
         });
 
-        await waitFor(() => expect(customRostersV2Api.save).toHaveBeenCalledTimes(1));
-        expect(customRostersV2Api.save).toHaveBeenCalledWith({
+        await waitFor(() => expect(customRostersApi.save).toHaveBeenCalledTimes(1));
+        expect(customRostersApi.save).toHaveBeenCalledWith({
             id: GROUP_1,
             session_id: SESSION_ID,
             label: "Swimmer 2",
@@ -1065,7 +1058,7 @@ describe("Rosters v2 privacy & FD-39 flows", () => {
         });
 
         // Non-409 error rolls back optimistic state
-        vi.mocked(customRostersV2Api.save).mockRejectedValueOnce(new Error("Network error"));
+        vi.mocked(customRostersApi.save).mockRejectedValueOnce(new Error("Network error"));
         await act(async () => {
             await result.current.hook.saveCustomRosters([
                 {
@@ -1107,7 +1100,7 @@ describe("CSV roster replacement", () => {
         await expect(upload(csv)).rejects.toThrow(/attendee|booked/i);
         expect(enrolmentsApi.resolveBatch).not.toHaveBeenCalled();
         expect(resultRosterApi.saveBatch).not.toHaveBeenCalled();
-        expect(printUpdatesV2Api.syncHashes).not.toHaveBeenCalled();
+        expect(printUpdatesApi.syncHashes).not.toHaveBeenCalled();
         expect(putRoster).not.toHaveBeenCalled();
     });
 

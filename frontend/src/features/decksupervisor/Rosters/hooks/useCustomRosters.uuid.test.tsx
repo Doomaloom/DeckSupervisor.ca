@@ -11,7 +11,8 @@ import { sweepOnIdentityChange } from "../../../../state/identityCleanup";
 import { scopeSelectionsLoaded } from "../../../../state/slices/selectionSlice";
 import { resetSharedReads } from "../../../../state/api/accounts/accountLoader";
 import { installLocalStorage } from "../../../../test/storage";
-import type { CustomRoster, Student } from "../../../../types/app";
+import type { CustomRoster } from "../../../../types/app";
+import type { RosterStudent } from "../types";
 import { useCustomRosters } from "./useCustomRosters";
 
 const USER_A = "00000000-0000-4000-8000-00000000aaa1";
@@ -20,7 +21,7 @@ const SESS_A = "00000000-0000-4000-8000-0000000000a1";
 const SESS_B = "00000000-0000-4000-8000-0000000000b1";
 
 const auth = vi.hoisted(() => ({ user: { id: "00000000-0000-4000-8000-00000000aaa1" } as { id: string } | null }));
-vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ user: auth.user }) }));
+vi.mock("../../../../app/providers/AuthContext", () => ({ useAuth: () => ({ user: auth.user, isGuest: !auth.user, capabilities: { accountId: auth.user?.id } }) }));
 const notices = vi.hoisted(() => ({ show: vi.fn() }));
 vi.mock("../../../../lib/browser/appNotice", () => ({ showAppNotice: notices.show }));
 
@@ -38,11 +39,16 @@ const settle = (index: number, response: Response) =>
     });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-const students: Student[] = [
-    { id: "s1", name: "Pat Fake", service_name: "Splash 1", code: "1001", day: "Th", time: "09:00", location: "A", schedule: "", phone: "555-0101", instructor: "Coach Amy", level: "Splash 1", waitlist: false },
+const students: RosterStudent[] = [
+    { id: "s1", class_id: "class-one", enrolment_id: "e1", name: "Pat Fake", service_name: "Splash 1", code: "1001", day: "Th", time: "09:00", location: "A", schedule: "", phone: "555-0101", instructor: "Coach Amy", level: "Splash 1", waitlist: false },
 ];
 const rosterA: CustomRoster = { id: "r-a", serviceName: "Splash 2", instructor: "Coach Amy", sourceCodes: ["1001"], studentIds: ["s1"], createdAt: "2026-10-01T00:00:00Z" };
 const rosterB: CustomRoster = { id: "r-b", serviceName: "Splash 3", instructor: "Coach Ben", sourceCodes: ["1001"], studentIds: ["s1"], createdAt: "2026-10-02T00:00:00Z" };
+
+const group = (roster: CustomRoster) => ({
+    id: roster.id, label: roster.serviceName, class_ids: ["class-one"], enrolment_ids: ["e1"],
+    created_at: roster.createdAt, revision: 1,
+});
 
 let store: ReturnType<typeof createAppStore>;
 
@@ -86,7 +92,7 @@ describe("useCustomRosters UUID & store-gated path", () => {
             store.dispatch(scopeSelectionsLoaded({ sessionId: SESS_A, teamId: "", termKey: "", day: "Th" }));
         });
         await waitFor(() => expect(calls).toHaveLength(1));
-        await settle(0, json({ rosters: [rosterA] }));
+        await settle(0, json({ groups: [group(rosterA)] }));
 
         // Store points at SESS_B while hook still has SESS_A -> waits, no request for SESS_A under new selection
         calls.length = 0;
@@ -97,14 +103,14 @@ describe("useCustomRosters UUID & store-gated path", () => {
         expect(calls).toHaveLength(0);
     });
 
-    it("matches UUID case-insensitively, deduplicates StrictMode concurrent resolves, and falls back when store selection is unrepresentable", async () => {
+    it("matches UUID case-insensitively, deduplicates StrictMode concurrent reads, and falls back when store selection is unrepresentable", async () => {
         store.dispatch(scopeSelectionsLoaded({ sessionId: SESS_A.toUpperCase(), teamId: "", termKey: "", day: "Th" }));
         const { result, unmount } = renderHook(() => useCustomRosters("Th", students, SESS_A.toLowerCase()), {
             wrapper: wrapperFor(true),
         });
         await waitFor(() => expect(calls).toHaveLength(1));
-        await settle(0, json({ rosters: [rosterA] }));
-        expect(result.current.customRosters).toEqual([rosterA]);
+        await settle(0, json({ groups: [group(rosterA)] }));
+        expect(result.current.customRosters).toMatchObject([{ id: "r-a", revision: 1, sourceCodes: ["1001"], studentIds: ["s1"] }]);
         unmount();
 
         // Unrepresentable selection in ready store falls back instead of hanging
@@ -129,7 +135,7 @@ describe("useCustomRosters UUID & store-gated path", () => {
         expect(calls).toHaveLength(0);
     });
 
-    it("drops late resolve answer AND error across an identity change without logging or showing A's cached rosters", async () => {
+    it("drops late reads and errors across an identity change without logging or showing A's cached rosters", async () => {
         setCustomRostersForDay(getCustomRosterDayKey("Th", SESS_A, false), [rosterA]);
         const { result, rerender } = renderHook(
             ({ sessionId }) => useCustomRosters("Th", students, sessionId),
@@ -154,9 +160,9 @@ describe("useCustomRosters UUID & store-gated path", () => {
         expect(result.current.customRosters).toEqual([]);
 
         // B's request settles
-        await settle(1, json({ rosters: [rosterB] }));
-        expect(result.current.customRosters).toEqual([rosterB]);
-        expect(getCustomRostersForDay(getCustomRosterDayKey("Th", SESS_B, false))).toEqual([rosterB]);
+        await settle(1, json({ groups: [group(rosterB)] }));
+        expect(result.current.customRosters).toMatchObject([{ id: "r-b", revision: 1, sourceCodes: ["1001"], studentIds: ["s1"] }]);
+        expect(getCustomRostersForDay(getCustomRosterDayKey("Th", SESS_B, false))).toEqual([]);
     });
 
     it("suppresses late saveCustomRosters failure notice across identity change and ignores unmounted resolve", async () => {
@@ -165,7 +171,7 @@ describe("useCustomRosters UUID & store-gated path", () => {
             { initialProps: { sessionId: SESS_A }, wrapper: wrapperFor() },
         );
         await waitFor(() => expect(calls).toHaveLength(1));
-        await settle(0, json({ rosters: [] }));
+        await settle(0, json({ groups: [] }));
         calls.length = 0;
 
         let savePromise!: Promise<void>;
@@ -192,7 +198,7 @@ describe("useCustomRosters UUID & store-gated path", () => {
         // Unmount while B's load is pending writes nothing
         await waitFor(() => expect(calls).toHaveLength(2));
         unmount();
-        await settle(1, json({ rosters: [rosterB] }));
+        await settle(1, json({ groups: [group(rosterB)] }));
         expect(getCustomRostersForDay(getCustomRosterDayKey("Th", SESS_B, false))).toEqual([]);
     });
 });

@@ -1,11 +1,11 @@
-import type { SchematicLayoutV2, SwimmingClass, SwimmingSessionInstructor } from "../../../../lib/serverApi";
+import type { SchematicLayout, SwimmingClass, SwimmingSessionInstructor } from "../../../../lib/serverApi";
 
 /** Only a named, active column can change who teaches a class.
  * Blank columns leave existing assignments intact (the database requires an instructor). */
 export function reviewAssignments(
     classes: SwimmingClass[],
     instructors: SwimmingSessionInstructor[],
-    assignments: SchematicLayoutV2["assignments"],
+    assignments: SchematicLayout["assignments"],
 ) {
     const named = new Map(instructors.filter(row => row.active !== false && row.display_name.trim())
         .map(row => [row.id, row.display_name.trim()]));

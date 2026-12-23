@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadRostersFromWorkspace } from "./v2RosterSync";
+import { loadRostersFromWorkspace } from "./rosterSync";
 
 describe("authorized class roster recovery", () => {
     it("does not let an older handoff replace a newer session import", async () => {

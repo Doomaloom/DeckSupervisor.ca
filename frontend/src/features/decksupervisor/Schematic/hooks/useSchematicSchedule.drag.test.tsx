@@ -26,14 +26,14 @@ vi.mock("../utils/courses", () => ({ buildCourses: () => courses }));
 
 it("passes active drag state through the schedule hook used by the page", () => {
     const { result } = renderHook(() => useSchematicSchedule("Mo"));
-    expect(result.current.draggedCourseCodes).toEqual([]);
-    expect(result.current.draggedColumnIndex).toBeNull();
+    expect(result.current.board.draggedCourseCodes).toEqual([]);
+    expect(result.current.board.draggedColumnIndex).toBeNull();
 
-    act(() => result.current.handleDragStart(courses[0], 0));
-    expect(result.current.draggedCourseCodes).toEqual(["A"]);
-    expect(result.current.draggedColumnIndex).toBe(0);
+    act(() => result.current.board.onCourseDragStart(courses[0], 0));
+    expect(result.current.board.draggedCourseCodes).toEqual(["A"]);
+    expect(result.current.board.draggedColumnIndex).toBe(0);
 
-    act(() => result.current.handleDrop(0));
-    expect(result.current.draggedCourseCodes).toEqual([]);
-    expect(result.current.draggedColumnIndex).toBeNull();
+    act(() => result.current.board.onColumnDrop(0));
+    expect(result.current.board.draggedCourseCodes).toEqual([]);
+    expect(result.current.board.draggedColumnIndex).toBeNull();
 });

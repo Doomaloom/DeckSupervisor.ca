@@ -11,7 +11,7 @@ import HandoffPanel, {
     decryptHandoffPayload,
     encryptHandoffPayload,
 } from "./HandoffPanel";
-import { loadRostersFromWorkspace } from "./v2RosterSync";
+import { loadRostersFromWorkspace } from "./rosterSync";
 
 vi.mock("../../../lib/serverApi", () => ({
     fetchAccountData: vi.fn(),

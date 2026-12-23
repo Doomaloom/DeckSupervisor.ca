@@ -1,15 +1,11 @@
-// Characterization tests: pin CURRENT roster-edit request shapes, ordering, error handling and late responses.
-// Unlike useRosterEdits.test.ts (which mocks lib/api/rosterEdits), the real rosterEditsApi and serverApi run against a mocked
-// global fetch, so URLs, methods and bodies are asserted exactly as the browser would send them.
-// Storage keys and events of the roster cache are pinned by storage.characterization.test.ts; only what the edits add is pinned here.
+// Exercise the real roster edits API with individually controlled responses.
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { webcrypto } from "node:crypto";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getStudentsForDay, setStudentsForDay } from "../../../../lib/storage/storage";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
 import { installLocalStorage } from "../../../../test/storage";
-import type { Student } from "../../../../types/app";
+import type { RosterStudent as Student } from "../types";
 import { useRosterEdits } from "./useRosterEdits";
 
 type Pending = { url: string; init: RequestInit | undefined; resolve: (r: Response) => void; reject: (e: unknown) => void };
@@ -24,43 +20,47 @@ const text = (body: string, status: number) => new Response(body, { status });
 const settle = (index: number, response: Response) => act(async () => { calls[index].resolve(response); await new Promise((r) => setTimeout(r, 0)); });
 const sent = (n: number) => waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(n));
 
-// SHA-256 of the normalised (lower-case, alphanumeric words) name, written out by hand rather than imported.
-const HASH_PAT = "f137fec8ad73ad1a772d87f01abfaa7f724b548bd904a98faedb8088d727f29f"; // "pat fake"
-const HASH_SAM = "80f65faa82b625ba02fa7cae98689dee25f1296c4b043a98f073526807b1cea4"; // "sam sample"
+const auth = vi.hoisted(() => ({ signedIn: true, accountId: "user-1" }));
+vi.mock("../../../../app/providers/AuthContext", () => ({
+    useAuth: () => auth.signedIn
+        ? { isGuest: false, user: { id: "user-1" }, capabilities: { accountId: auth.accountId } }
+        : { isGuest: true, user: null },
+}));
 
 const SESSION = "sess-1";
 const student = (id: string, name: string, extra: Partial<Student> = {}): Student => ({
-    id, service_name: "Splash 4", code: "1001", day: "Th", time: "09:00-09:30", location: "Pool A", schedule: "Morning",
+    id, enrolment_id: `enrolment-${id}`, class_id: "class-1", service_name: "Splash 4", code: "1001", day: "Th", time: "09:00-09:30", location: "Pool A", schedule: "Morning",
     name, phone: "", instructor: "Coach Amy", level: "Splash 4", registered_level: "Splash 4", waitlist: false, ...extra,
 });
 const roster = () => [
     student("a", "Pat Fake"),
     student("b", "Sam Sample"),
     student("c", 'Quo"te Fake'),
-    student("d", "Dana Fake", { code: "2002", service_name: "Splash 6", level: "Splash 6", registered_level: "Splash 6", instructor: "Coach Bo" }),
+    student("d", "Dana Fake", { code: "2002", class_id: "class-2", service_name: "Splash 6", level: "Splash 6", registered_level: "Splash 6", instructor: "Coach Bo" }),
 ];
 
 type Setup = { signedIn?: boolean; canEdit?: boolean; onDirty?: (names: string[]) => void; day?: string };
 function setup(initial: Student[] = roster(), options: Setup = {}) {
     const { signedIn = true, canEdit = true, onDirty } = options;
+    auth.signedIn = signedIn;
     setStudentsForDay("Th", initial, SESSION);
-    return renderHook((props: { day: string }) => {
+    return renderHook((props: { day: string; sessionId?: string }) => {
         const [students, setStudents] = useState(initial);
         const edits = useRosterEdits({
-            selectedDay: props.day, students, setStudents, sessionId: SESSION,
+            selectedDay: props.day, students, setStudents, sessionId: props.sessionId ?? SESSION,
             currentUserId: signedIn ? "user-1" : undefined, canEdit, onInstructorPdfDirty: onDirty,
         });
         return { students, ...edits };
-    }, { initialProps: { day: options.day ?? "Th" } });
+    }, { initialProps: { day: options.day ?? "Th" } as { day: string; sessionId?: string } });
 }
 const screenLevel = (r: { current: { students: Student[] } }, id: string) => r.current.students.find((s) => s.id === id)?.level;
 const cacheLevel = (id: string, day = "Th") => getStudentsForDay(day, SESSION).find((s) => s.id === id)?.level;
 
 beforeEach(() => {
-    vi.stubGlobal("crypto", webcrypto);
     installLocalStorage();
     window.sessionStorage.clear();
     setStorageScope("roster-edits-char");
+    auth.accountId = "user-1";
     calls.length = 0;
     fetchMock.mockClear();
     vi.stubGlobal("fetch", fetchMock);
@@ -72,72 +72,69 @@ afterEach(() => {
 });
 
 describe("exact requests", () => {
-    it("a class level change is ONE request: POST /api/roster-edits/class {session_id, code, level}", async () => {
+    it("a class level change sends only the class ID and level", async () => {
         const { result } = setup();
         act(() => result.current.handleClassLevelChange("1001", "Splash 5"));
         await sent(1);
         expect(calls).toHaveLength(1);
-        expect(calls[0].url).toBe("/api/roster-edits/class");
+        expect(calls[0].url).toBe("/api/roster-edits/level");
         expect(calls[0].init?.method).toBe("POST");
         expect(calls[0].init?.credentials).toBe("include");
         expect(calls[0].init?.headers).toEqual({ "Content-Type": "application/json" });
-        expect(calls[0].init?.body).toBe('{"session_id":"sess-1","code":"1001","level":"Splash 5"}');
+        expect(calls[0].init?.body).toBe('{"class_id":"class-1","level":"Splash 5"}');
     });
 
-    it("moving the class back to its registered level sends level \"\" (the server clears the class edit)", async () => {
+    it("moving the class back to its registered level deletes its class edit", async () => {
         const { result } = setup();
         act(() => result.current.handleClassLevelChange("1001", "Splash 4"));
         await sent(1);
-        expect(calls[0].init?.body).toBe('{"session_id":"sess-1","code":"1001","level":""}');
+        expect(calls[0].url).toBe("/api/roster-edits/class");
+        expect(calls[0].init?.method).toBe("DELETE");
+        expect(calls[0].init?.body).toBe('{"class_id":"class-1"}');
     });
 
     it("Set all to a level uses the same endpoint and body as a class change", async () => {
         const { result } = setup();
         act(() => result.current.handleSetAllToLevel("1001", "Splash 3"));
         await sent(1);
-        expect(calls[0].url).toBe("/api/roster-edits/class");
-        expect(calls[0].init?.body).toBe('{"session_id":"sess-1","code":"1001","level":"Splash 3"}');
+        expect(calls[0].url).toBe("/api/roster-edits/level");
+        expect(calls[0].init?.body).toBe('{"class_id":"class-1","level":"Splash 3"}');
     });
 
-    it("a swimmer level change is POST /api/roster-edits/student with the SHA-256 of the normalised name, never the name", async () => {
-        const { result } = setup();
+    it.each(["Pat Fake", "  PAT,   fake!! ", "***"])("uses only server IDs to edit %s", async (name) => {
+        const { result } = setup([student("a", name)]);
         act(() => result.current.handleStudentLevelChange("a", "Splash 5"));
         await sent(1);
         expect(calls[0].url).toBe("/api/roster-edits/student");
         expect(calls[0].init?.method).toBe("POST");
-        expect(calls[0].init?.body).toBe(
-            `{"session_id":"sess-1","created_by":"user-1","code":"1001","student_name_hash":"${HASH_PAT}","level":"Splash 5"}`,
-        );
-        expect(String(calls[0].init?.body)).not.toContain("Pat");
+        expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+            class_id: "class-1", enrolment_id: "enrolment-a", level: "Splash 5",
+        });
     });
 
-    it("names are normalised before hashing: case, punctuation and repeated spaces do not change the hash", async () => {
-        const { result } = setup([student("a", "  PAT,   fake!! ")]);
-        act(() => result.current.handleStudentLevelChange("a", "Splash 5"));
-        await sent(1);
-        expect(JSON.parse(String(calls[0].init?.body)).student_name_hash).toBe(HASH_PAT);
-    });
-
-    it("putting a swimmer back on the class level is DELETE /api/roster-edits/student?sessionId=&code=&studentNameHash= with no body", async () => {
+    it("putting a swimmer back on the class level clears their enrolment edit", async () => {
         const { result } = setup();
         act(() => result.current.handleStudentLevelChange("b", "Splash 4"));
         await sent(1);
-        expect(calls[0].url).toBe(`/api/roster-edits/student?sessionId=sess-1&code=1001&studentNameHash=${HASH_SAM}`);
+        expect(calls[0].url).toBe("/api/roster-edits/student");
         expect(calls[0].init?.method).toBe("DELETE");
-        expect(calls[0].init?.body).toBeUndefined();
+        expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+            class_id: "class-1", enrolment_id: "enrolment-b",
+        });
         expect(calls[0].init?.credentials).toBe("include");
     });
 
-    // characterization: current behaviour, see report
-    it("a swimmer whose name has no letters or digits hashes to \"\": no request is sent, yet the edit is reported as saved and cached", async () => {
-        const { result } = setup([student("z", "*** ---")]);
+    it("an unregistered swimmer cannot be saved by name or by local ID", async () => {
+        const { result } = setup([student("z", "Pat Fake", { enrolment_id: undefined })]);
         act(() => result.current.handleStudentLevelChange("z", "Splash 5"));
-        await waitFor(() => expect(result.current.saveStates["1001"]?.status).toBe("saved"));
+        await waitFor(() => expect(result.current.saveStates["1001"].failures).toHaveLength(1));
         expect(calls).toHaveLength(0);
-        expect(cacheLevel("z")).toBe("Splash 5");
+        expect(cacheLevel("z")).toBe("Splash 4");
     });
+});
 
-    it("signed-in edits are optimistic: the screen changes at once, the cache only after the server confirms", async () => {
+describe("optimistic changes", () => {
+    it("signed-in edits update the screen immediately and leave guest data unchanged", async () => {
         const { result } = setup();
         act(() => result.current.handleStudentLevelChange("a", "Splash 5"));
         expect(screenLevel(result, "a")).toBe("Splash 5");
@@ -145,7 +142,7 @@ describe("exact requests", () => {
         expect(result.current.saveStates["1001"]).toEqual({ status: "saving", failures: [] });
         await sent(1);
         await settle(0, ok());
-        expect(cacheLevel("a")).toBe("Splash 5");
+        expect(cacheLevel("a")).toBe("Splash 4");
         expect(result.current.saveStates["1001"]).toEqual({ status: "saved", failures: [] });
     });
 
@@ -159,7 +156,7 @@ describe("exact requests", () => {
         expect(Date.now() - settledAt).toBeGreaterThanOrEqual(1400);
     });
 
-    it("the confirmed cache write is silent: it emits no students-updated event", async () => {
+    it("a confirmed signed-in edit emits no guest students-updated event", async () => {
         const events: string[] = [];
         const spy = vi.spyOn(window, "dispatchEvent").mockImplementation((e) => { events.push(e.type); return true; });
         const { result } = setup();
@@ -205,10 +202,10 @@ describe("ordering", () => {
         await sent(1);
         await new Promise((r) => setTimeout(r, 30));
         expect(calls).toHaveLength(1);
-        expect(String(calls[0].init?.body)).toContain(HASH_PAT);
+        expect(String(calls[0].init?.body)).toContain("enrolment-a");
         await settle(0, ok());
         await sent(2);
-        expect(String(calls[1].init?.body)).toContain(HASH_SAM);
+        expect(String(calls[1].init?.body)).toContain("enrolment-b");
         expect(calls).toHaveLength(2);
         await settle(1, ok());
         await sent(3);
@@ -225,7 +222,7 @@ describe("ordering", () => {
         await settle(0, text("down", 503));
         await sent(2);
         await settle(1, ok());
-        await waitFor(() => expect(cacheLevel("b")).toBe("Splash 3"));
+        await waitFor(() => expect(screenLevel(result,"b")).toBe("Splash 3"));
         expect(cacheLevel("a")).toBe("Splash 4");
     });
 
@@ -239,22 +236,21 @@ describe("ordering", () => {
         expect(calls).toHaveLength(2);
     });
 
-    it("responses for two classes arriving in reverse order both reach the cache (each write is rebuilt from the cache itself)", async () => {
+    it("responses for two classes arriving in reverse order update independent cards", async () => {
         const { result } = setup();
         act(() => {
             result.current.handleStudentLevelChange("a", "Splash 5");
             result.current.handleStudentLevelChange("d", "Splash 7");
         });
         await sent(2);
-        // The two hashes finish in either order, so find each request by its content.
-        const forA = calls.findIndex((c) => String(c.init?.body).includes(HASH_PAT));
+        const forA = calls.findIndex((c) => String(c.init?.body).includes("enrolment-a"));
         const forD = 1 - forA;
         await settle(forD, ok());
-        expect(cacheLevel("d")).toBe("Splash 7");
+        expect(result.current.saveStates["2002"].status).toBe("saved");
         expect(cacheLevel("a")).toBe("Splash 4");
         await settle(forA, ok());
-        expect(cacheLevel("a")).toBe("Splash 5");
-        expect(cacheLevel("d")).toBe("Splash 7");
+        expect(cacheLevel("a")).toBe("Splash 4");
+        expect(result.current.saveStates["2002"].status).toBe("saved");
         await waitFor(() => expect(result.current.saveStates["1001"]?.status).toBe("saved"));
     });
 
@@ -267,11 +263,10 @@ describe("ordering", () => {
         expect(calls).toHaveLength(1);
         await settle(0, ok());
         await sent(2);
-        expect(calls[1].url).toBe("/api/roster-edits/class");
+        expect(calls[1].url).toBe("/api/roster-edits/level");
     });
 
-    // characterization: current behaviour, see report
-    it("after the class change confirms, the cache holds the class level for everyone, including a swimmer edit confirmed just before", async () => {
+    it("a class change supersedes earlier swimmer edits in that class only", async () => {
         const { result } = setup();
         act(() => result.current.handleStudentLevelChange("a", "Splash 5"));
         act(() => result.current.handleClassLevelChange("1001", "Splash 3"));
@@ -279,8 +274,8 @@ describe("ordering", () => {
         await settle(0, ok());
         await sent(2);
         await settle(1, ok());
-        await waitFor(() => expect(cacheLevel("a")).toBe("Splash 3"));
-        expect(cacheLevel("b")).toBe("Splash 3");
+        await waitFor(() => expect(screenLevel(result,"a")).toBe("Splash 3"));
+        expect(screenLevel(result,"b")).toBe("Splash 3");
         expect(cacheLevel("d")).toBe("Splash 6");
     });
 });
@@ -328,7 +323,7 @@ describe("errors", () => {
         );
     });
 
-    it("Retry sends the identical request again and a success clears the failure and fills the cache", async () => {
+    it("Retry sends the identical request again and a success clears the failure without writing guest data", async () => {
         const { result } = setup();
         act(() => result.current.handleStudentLevelChange("a", "Splash 5"));
         await sent(1);
@@ -340,7 +335,7 @@ describe("errors", () => {
         expect(calls[1].init?.body).toBe(calls[0].init?.body);
         await settle(1, ok());
         await waitFor(() => expect(result.current.saveStates["1001"]).toEqual({ status: "saved", failures: [] }));
-        expect(cacheLevel("a")).toBe("Splash 5");
+        expect(cacheLevel("a")).toBe("Splash 4");
     });
 
     it("there is no automatic retry: nothing else is sent after a failure however long we wait", async () => {
@@ -366,7 +361,7 @@ describe("errors", () => {
         expect(calls).toHaveLength(2);
     });
 
-    it("after a failed class save the cache is rebuilt from GET /api/roster-edits?sessionId=<id>; the screen keeps the change", async () => {
+    it("a failed class save reloads class and enrolment edits in one request", async () => {
         const { result } = setup();
         act(() => result.current.handleClassLevelChange("1001", "Splash 5"));
         await sent(1);
@@ -375,13 +370,13 @@ describe("errors", () => {
         expect(calls[1].url).toBe("/api/roster-edits?sessionId=sess-1");
         expect(calls[1].init?.method).toBeUndefined();
         await settle(1, new Response(JSON.stringify({
-            rosterEdits: [{ code: "1001", level: "Splash 3" }],
-            studentEdits: [{ code: "1001", student_name_hash: HASH_PAT, level: "Splash 6" }],
+            classes: [{ class_id: "class-1", level: "Splash 3" }],
+            enrolments: [{ class_id: "class-1", enrolment_id: "enrolment-a", level: "Splash 6" }],
         }), { status: 200 }));
-        await waitFor(() => expect(cacheLevel("a")).toBe("Splash 6"));
-        expect(cacheLevel("b")).toBe("Splash 3");
+        await waitFor(() => expect(screenLevel(result, "a")).toBe("Splash 6"));
+        expect(screenLevel(result,"b")).toBe("Splash 3");
         expect(cacheLevel("d")).toBe("Splash 6");
-        expect(screenLevel(result, "b")).toBe("Splash 5");
+        expect(cacheLevel("b")).toBe("Splash 4");
     });
 
     it("a failing reload after a failed class save is only logged ('Failed to reload saved levels')", async () => {
@@ -406,14 +401,13 @@ describe("errors", () => {
 });
 
 describe("late responses", () => {
-    // characterization: current behaviour, see report
-    it("a response that arrives after unmount still writes the confirmed edit to the cache but sets no state", async () => {
+    it("a late confirmation after unmount leaves guest storage unchanged", async () => {
         const { result, unmount } = setup();
         act(() => result.current.handleStudentLevelChange("a", "Splash 5"));
         await sent(1);
         unmount();
         await settle(0, ok());
-        expect(cacheLevel("a")).toBe("Splash 5");
+        expect(cacheLevel("a")).toBe("Splash 4");
         expect(console.error).not.toHaveBeenCalled();
     });
 
@@ -427,16 +421,32 @@ describe("late responses", () => {
         expect(console.error).toHaveBeenCalledTimes(1);
     });
 
-    // characterization: current behaviour, see report
-    it("a response that arrives after the selected day changed is written to the day the edit was made on, not the new day", async () => {
+    it("a response after a day change leaves both days of guest data intact", async () => {
         const { result, rerender } = setup();
         setStudentsForDay("Fr", [student("a", "Pat Fake", { day: "Fr" })], SESSION);
         act(() => result.current.handleStudentLevelChange("a", "Splash 5"));
         await sent(1);
         rerender({ day: "Fr" });
         await settle(0, ok());
-        expect(cacheLevel("a", "Th")).toBe("Splash 5");
+        expect(cacheLevel("a", "Th")).toBe("Splash 4");
         expect(cacheLevel("a", "Fr")).toBe("Splash 4");
+    });
+
+    it.each(["session", "account"])("drops queued changes and late failures on a %s change", async change => {
+        const { result, rerender } = setup();
+        const oldHandler = result.current.handleStudentLevelChange;
+        act(() => {
+            oldHandler("a", "Splash 5");
+            oldHandler("b", "Splash 5");
+        });
+        await sent(1);
+        if (change === "account") auth.accountId = "another-user";
+        rerender({ day: "Th", sessionId: change === "session" ? "another-session" : SESSION });
+        await settle(0, text("offline", 500));
+        await act(async () => oldHandler("a", "Splash 6"));
+        expect(result.current.saveStates).toEqual({});
+        expect(calls).toHaveLength(1);
+        expect(console.error).not.toHaveBeenCalled();
     });
 
     it("the reload after a failed class save is skipped when the page has gone", async () => {
@@ -446,7 +456,7 @@ describe("late responses", () => {
         await settle(0, text("", 500));
         await sent(2);
         unmount();
-        await settle(1, new Response(JSON.stringify({ rosterEdits: [{ code: "1001", level: "Splash 3" }], studentEdits: [] }), { status: 200 }));
+        await settle(1, new Response(JSON.stringify({ classes: [{ class_id: "class-1", level: "Splash 3" }], enrolments: [] }), { status: 200 }));
         expect(cacheLevel("b")).toBe("Splash 4");
     });
 });

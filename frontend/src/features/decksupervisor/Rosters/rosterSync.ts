@@ -3,11 +3,11 @@ import { enrolmentsApi } from "../../../lib/serverApi";
 import { isTransportFailure } from "../../../lib/http/request";
 import type { prepareSessionImport } from "../../../shared/csv/sessionImport";
 import { normalizeEventId, validateRosterReplacement } from "../../../shared/csv/csvUtils";
-import { beginRosterImport, type V2StoredRosterPayload } from "../../../shared/rosters/privateRoster";
+import { beginRosterImport, type StoredRosterPayload } from "../../../shared/rosters/privateRoster";
 import { registerWorkspaceClass, type PrivateWorkspaceContextValue } from "../../../app/providers/PrivateWorkspaceContext";
 import type { RecordHandle } from "../../../platform/private-workspace";
 import type { ClassRoster } from "../../../types/app";
-import type { EnrolmentReviewBannerItem, V2RosterStudent, V2ServerClassMeta } from "./types";
+import type { EnrolmentReviewBannerItem, RosterStudent, ServerClassMeta } from "./types";
 import {
     buildRosterCommit,
     prepareClassRegistration,
@@ -16,9 +16,9 @@ import {
 } from "./rosterRegistration";
 
 export { handoffClassesToStudents, loadRostersFromWorkspace } from "../../../shared/rosters/privateRoster";
-export type { HandoffClassSnapshot, V2StoredRosterPayload } from "../../../shared/rosters/privateRoster";
-export type { V2ServerClassMeta } from "./types";
-export { applyV2LevelEditsToStudents, isValidCustomRosterLabel } from "./rosterLevels";
+export type { HandoffClassSnapshot, StoredRosterPayload } from "../../../shared/rosters/privateRoster";
+export type { ServerClassMeta } from "./types";
+export { applyLevelEditsToStudents, isValidCustomRosterLabel } from "./rosterLevels";
 
 // Schedule changes can succeed before the private roster is saved. Leave
 // the import marker in place on failure so the old roster cannot look current.
@@ -72,7 +72,7 @@ export async function commitCsvImport(
 type RegistrationOptions = {
     sessionId: string;
     rosters: ClassRoster[];
-    serverClasses: V2ServerClassMeta[];
+    serverClasses: ServerClassMeta[];
     workspace: Pick<PrivateWorkspaceContextValue, "putRoster" | "prepareRosterKeys" | "isLocked">;
     sessionRevision: number;
     repairLessons?: boolean;
@@ -83,7 +83,7 @@ type RegistrationOptions = {
 };
 
 type RegistrationResult = {
-    students: V2RosterStudent[];
+    students: RosterStudent[];
     reviewItems: EnrolmentReviewBannerItem[];
     handle: RecordHandle | null;
     setup?: SetupSnapshot;
@@ -140,7 +140,7 @@ export async function registerRostersInWorkspace(options: RegistrationOptions): 
             loadedClassIds: rows.map(row => row.id),
             students,
             reviewItems,
-        } satisfies V2StoredRosterPayload);
+        } satisfies StoredRosterPayload);
     }
 
     const setup = includeSetup && !matchOnly && handle
@@ -152,7 +152,7 @@ export async function registerRostersInWorkspace(options: RegistrationOptions): 
 function prepareClasses(options: RegistrationOptions, matchOnly: boolean, assertCurrent: () => void) {
     const { rosters, serverClasses } = options;
     validateRosterReplacement(rosters);
-    const byCode = new Map<string, V2ServerClassMeta>();
+    const byCode = new Map<string, ServerClassMeta>();
     for (const serverClass of serverClasses) {
         const code = normalizeEventId(serverClass.code);
         if (code) byCode.set(code, serverClass);
@@ -180,7 +180,7 @@ async function saveAssignedClasses(
         registerWorkspaceClass(sessionId, id);
         return workspace.putRoster(id, {
             sessionId, updatedAt: Date.now(), students, reviewItems,
-        } satisfies V2StoredRosterPayload);
+        } satisfies StoredRosterPayload);
     });
     return handles[handles.length - 1] ?? null;
 }

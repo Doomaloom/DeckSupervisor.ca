@@ -11,7 +11,7 @@ import { setStorageScope } from "../../../lib/storage/storageScope";
 import { setCurrentTeamId } from "../../../lib/storage/teamStorage";
 import { setCurrentTermKey } from "../../../lib/storage/termStorage";
 import { setSelectedDay } from "../../../lib/storage/storage";
-import { fetchCurrentSession } from "../../../lib/serverApi";
+import { sessionsApi } from "../../../lib/serverApi";
 import { baseApi } from "../../../state/api/baseApi";
 import { instructorDraftDirtyChanged } from "../../../state/slices/dirtySlice";
 import { type Account, createAccountBackend, type DisplayLog, FacadeProbe, PASSWORD, type ProbeHandles } from "../../../test/accountHarness";
@@ -40,7 +40,7 @@ const reviewed = baseApi.injectEndpoints({
         sessionMode: build.query<{ id: string; mode: string }, { sessionId: string }>({
             queryFn: async ({ sessionId }) => {
                 try {
-                    const data = await fetchCurrentSession(sessionId);
+                    const data = await sessionsApi.current(sessionId);
                     return { data: { id: String(data.session?.id ?? ""), mode: String(data.access.mode) } };
                 } catch {
                     return { error: { code: "request_failed" } };
@@ -49,7 +49,7 @@ const reviewed = baseApi.injectEndpoints({
         }),
         // The anti-pattern: the whole response object ends up in the cache.
         leakyRaw: build.query<unknown, { note: string }>({
-            queryFn: async () => ({ data: await fetchCurrentSession("00000000-0000-4000-8000-0000000000b3") }),
+            queryFn: async () => ({ data: await sessionsApi.current("00000000-0000-4000-8000-0000000000b3") }),
         }),
     }),
 });
@@ -166,7 +166,7 @@ describe("no private marker reaches the store, its actions, its cache keys or th
         await act(async () => handles.auth!.signIn(PRIVATE.email, PASSWORD));
         await waitFor(() => expect(log.at(-1)).toContain(MARKERS.freeText));
         const ok = await store.dispatch(reviewed.endpoints.sessionMode.initiate({ sessionId: "00000000-0000-4000-8000-0000000000b3" }));
-        expect(ok.data).toEqual({ id: "00000000-0000-4000-8000-0000000000b3", mode: "owner" });
+        expect(ok.data).toEqual({ id: "00000000-0000-4000-8000-0000000000b3", mode: "responsible" });
         backend.setServerUser(null); // the next read answers an error whose text carries markers
         backend.fake.setFallback(async () => textResponse(`boom ${MARKERS.name} ${MARKERS.token}`, 500));
         const failed = await store.dispatch(reviewed.endpoints.sessionMode.initiate({ sessionId: "00000000-0000-4000-8000-0000000000b4" }, { forceRefetch: true }));

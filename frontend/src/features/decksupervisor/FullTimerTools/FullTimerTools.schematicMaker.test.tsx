@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 describe("FullTimerTools term reconciliation", () => {
-    const sessions = ["winter", "fall"].map(session_season => ({ session_season, session_year: 2026 }));
+    const sessions = ["winter", "fall"].map(season => ({ season, year: 2026 }));
 
     it("preserves a valid second term while loading and after a failed team read", async () => {
         mocks.currentTeamId = "team-1";
@@ -125,7 +125,7 @@ describe("FullTimerTools term reconciliation", () => {
     });
 });
 
-describe("FullTimerTools v2 JSON schematic-maker", () => {
+describe("FullTimerTools JSON schematic-maker", () => {
     it("extracts strictly allow-listed fields with zero instructor/PII columns", () => {
         const parsed = parseSchematicMakerCsv(SAMPLE_CSV);
         expect(parsed).toEqual([
@@ -216,7 +216,7 @@ describe("FullTimerTools v2 JSON schematic-maker", () => {
             }),
         );
         vi.stubGlobal("fetch", fetchMock);
-        vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:v2-xlsx");
+        vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:sheet");
         vi.spyOn(window.URL, "revokeObjectURL").mockImplementation(() => {});
         vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 

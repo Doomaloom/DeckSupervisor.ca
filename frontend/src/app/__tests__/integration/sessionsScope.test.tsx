@@ -11,8 +11,7 @@ import { signOut as clientSignOut } from "../../../lib/auth/authClient";
 import { type Account, createAccountBackend, PASSWORD } from "../../../test/accountHarness";
 import { jsonResponse } from "../../../test/fakeBackend";
 import { authResolved, identityChanged } from "../../../state/actions";
-import { clearSessionLoader } from "../../../state/api/sessions/sessionsLoader";
-import { loadSchematic } from "../../../state/api/planning/schematicsLoader";
+import { clearSessionLoader, loadCurrentSession } from "../../../state/api/sessions/sessionsLoader";
 import { useSessionLoaderScope } from "../../../state/api/sessions/sessionsScope";
 
 const SESSION = "00000000-0000-4000-8000-0000000000b1";
@@ -37,7 +36,7 @@ describe("one convention for the user id", () => {
     afterEach(async () => { await clientSignOut().catch(() => {}); vi.restoreAllMocks(); });
 
     it("consumers passing no id, the real id, or another casing resolve the same account and share one request", async () => {
-        backend.fake.route(`GET /api/schematics/${SESSION}`, async () => { await new Promise((r) => setTimeout(r, 20)); return jsonResponse({ schematic: null }); });
+        backend.fake.route(`GET /api/sessions/current/${SESSION}`, async () => { await new Promise((r) => setTimeout(r, 20)); return jsonResponse({ session: { id: SESSION }, access: { mode: "linked" } }); });
         const scopes: Array<ReturnType<ReturnType<typeof useSessionLoaderScope>>> = [];
         let authHandle: ReturnType<typeof useAuth> | undefined;
         function Consumer({ id }: { id?: string }) {
@@ -48,7 +47,7 @@ describe("one convention for the user id", () => {
                 if (!a.user) return;
                 const scope = scopeOf();
                 scopes.push(scope);
-                void loadSchematic(scope, SESSION);
+                void loadCurrentSession(scope, SESSION);
             }, [a.user]);
             return null;
         }
@@ -58,7 +57,7 @@ describe("one convention for the user id", () => {
         expect(new Set(scopes.map((s) => s.userId.toLowerCase())).size).toBe(1);
         expect(scopes.map((s) => s.userId.toLowerCase())).toEqual(["user-a-mixed", "user-a-mixed", "user-a-mixed"]);
         await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
-        expect(backend.fake.calls.filter((c) => c.path === `/api/schematics/${SESSION}`).length).toBe(1);
+        expect(backend.fake.calls.filter((c) => c.path === `/api/sessions/current/${SESSION}`).length).toBe(1);
         void PASSWORD;
     });
 });

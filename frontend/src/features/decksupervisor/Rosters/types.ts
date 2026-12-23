@@ -25,7 +25,7 @@ export type RosterListItem = {
     isCustom?: boolean;
 };
 
-export type V2ServerClassMeta = {
+export type ServerClassMeta = {
     id: string;
     code: string;
     level?: string;
@@ -35,13 +35,9 @@ export type V2ServerClassMeta = {
     session_instructor_id?: string;
 };
 
-export type V2RosterStudent = Student & {
-    class_id?: string;
-    enrolment_id?: string;
-    match_key?: string;
-};
+export type { PrivateStudent as RosterStudent } from "../../../shared/rosters/privateRoster";
 
-export type V2CustomRoster = CustomRoster & {
+export type SessionCustomRoster = CustomRoster & {
     weekday?: number | null;
     revision?: number;
     class_ids?: string[];
