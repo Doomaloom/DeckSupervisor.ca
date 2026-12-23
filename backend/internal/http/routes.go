@@ -77,7 +77,7 @@ func (s *server) routes() []routeSpec {
 		passive("/api/sessions/{sessionId}/result-grants", s.api.ResultsAdmin, "GET"),
 		passive("/api/sessions/{sessionId}/result-grants/{grantId}", s.api.ResultsAdmin, "DELETE"),
 		passive("/api/sessions/{sessionId}/result-identities", s.resultsRegistry, "GET", "PUT"),
-		passive("/api/sessions/{sessionId}/result-identities/reconcile", s.api.ResultsRegistry, "POST"),
+		passive("/api/sessions/{sessionId}/result-identities/reconcile", s.api.UpdateResultsRegistry, "POST"),
 		foreground("/api/sessions/{sessionId}/result-rosters", s.saveRosterBatch, "PUT"),
 		passive("/api/sessions/{sessionId}/results", s.api.Results, "GET", "POST"),
 		passive("/api/sessions/{sessionId}/results/conflicts/{conflictId}/resolve", s.api.ResultsAdmin, "POST"),

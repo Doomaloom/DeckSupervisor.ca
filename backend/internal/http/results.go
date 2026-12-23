@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"cob-aquatics/internal/authz"
+	"cob-aquatics/internal/http/handlers"
 	"cob-aquatics/internal/http/routeparams"
 	"encoding/json"
 	"net/http"
@@ -54,20 +55,23 @@ func (s *server) reportCardCounts(w http.ResponseWriter, r *http.Request) {
 	ok(w, 200, map[string]any{"revision": rev})
 }
 
-// Prepare from the authorized class roster immediately before the legacy registry read.
 func (s *server) resultsRegistry(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		c, good := s.caller(w, r)
-		if !good {
-			return
-		}
-		var ignored json.RawMessage
-		if err := c.RPC(r.Context(), "prepare_result_registry", map[string]any{"p_session": routeparams.Param(r, "sessionId")}, &ignored); err != nil {
-			fail(w, authz.Map(err))
-			return
-		}
+	if r.Method != http.MethodGet {
+		s.api.UpdateResultsRegistry(w, r)
+		return
 	}
-	s.api.ResultsRegistry(w, r)
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	// Materialize identities from the caller's current class roster before reading.
+	args := map[string]any{"p_session": routeparams.Param(r, "sessionId")}
+	var ignored json.RawMessage
+	if err := c.RPC(r.Context(), "prepare_result_registry", args, &ignored); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	handlers.SendResultRegistry(w, r, c, args)
 }
 
 type resultRosterInput struct {

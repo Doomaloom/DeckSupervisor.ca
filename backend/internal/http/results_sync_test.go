@@ -9,6 +9,16 @@ import (
 	"testing"
 )
 
+func TestRegistryReadVerifiesTheCallerOnce(t *testing.T) {
+	verifications := resultsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "{}")
+	})
+	response := resultsRequest(http.MethodGet, "/api/sessions/session-a/result-identities", "", true)
+	if response.Code != http.StatusOK || verifications.Load() != 1 {
+		t.Fatalf("status %d after %d authentication requests", response.Code, verifications.Load())
+	}
+}
+
 func TestResultsWebsiteUsesCallerAndIndependentOperationRPCs(t *testing.T) {
 	calls := 0
 	resultsServer(t, func(w http.ResponseWriter, r *http.Request) {

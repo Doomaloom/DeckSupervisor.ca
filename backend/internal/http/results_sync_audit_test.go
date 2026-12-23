@@ -51,8 +51,6 @@ func auditUpstream(t *testing.T, respond func(c auditCall, w http.ResponseWriter
 	return calls
 }
 
-// auditRequest uses a per-test remote address so the in-memory share service's
-// per-client rate limits never couple unrelated tests.
 func auditRequest(method, path, body, remote string, signedIn bool, headers ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.RemoteAddr = remote + ":4000"

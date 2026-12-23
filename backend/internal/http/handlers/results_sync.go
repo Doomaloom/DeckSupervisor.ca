@@ -42,6 +42,7 @@ func resultError(w http.ResponseWriter, err error) {
 		http.Error(w, "Invalid request", 400)
 	}
 }
+
 func (h *API) resultClient(w http.ResponseWriter, r *http.Request, device bool) *supabase.Client {
 	var c *supabase.Client
 	var err error
@@ -60,6 +61,7 @@ func (h *API) resultClient(w http.ResponseWriter, r *http.Request, device bool) 
 	}
 	return c
 }
+
 func resultBody(w http.ResponseWriter, r *http.Request, out any, limit int64) bool {
 	r.Body = limitBody(w, r.Body, limit)
 	d := json.NewDecoder(r.Body)
@@ -70,11 +72,8 @@ func resultBody(w http.ResponseWriter, r *http.Request, out any, limit int64) bo
 	}
 	return true
 }
-func (h *API) resultRPC(w http.ResponseWriter, r *http.Request, name string, args map[string]any, device bool) {
-	c := h.resultClient(w, r, device)
-	if c == nil {
-		return
-	}
+
+func writeResultRPC(w http.ResponseWriter, r *http.Request, c *supabase.Client, name string, args map[string]any) {
 	var out json.RawMessage
 	if err := c.RPC(r.Context(), name, args, &out); err != nil {
 		resultError(w, err)
@@ -86,18 +85,29 @@ func (h *API) resultRPC(w http.ResponseWriter, r *http.Request, name string, arg
 	}
 	writePrivateJSON(w, 200, out)
 }
-func (h *API) ResultsRegistry(w http.ResponseWriter, r *http.Request) {
-	args := map[string]any{"p_session": routeparams.Param(r, "sessionId")}
-	if r.Method != "GET" {
-		var body json.RawMessage
-		if !resultBody(w, r, &body, 2<<20) {
-			return
-		}
-		args["p_body"] = body
-		args["p_reconcile"] = strings.HasSuffix(r.URL.Path, "/reconcile")
-	}
-	h.resultRPC(w, r, "result_registry", args, false)
+
+// SendResultRegistry uses the same authenticated client that prepared the
+// registry. Resolving the session again would make a second provider request.
+func SendResultRegistry(w http.ResponseWriter, r *http.Request, c *supabase.Client, args map[string]any) {
+	writeResultRPC(w, r, c, "result_registry", args)
 }
+
+func (h *API) UpdateResultsRegistry(w http.ResponseWriter, r *http.Request) {
+	var body json.RawMessage
+	if !resultBody(w, r, &body, 2<<20) {
+		return
+	}
+	c := h.resultClient(w, r, false)
+	if c == nil {
+		return
+	}
+	SendResultRegistry(w, r, c, map[string]any{
+		"p_session":   routeparams.Param(r, "sessionId"),
+		"p_body":      body,
+		"p_reconcile": strings.HasSuffix(r.URL.Path, "/reconcile"),
+	})
+}
+
 func (h *API) ResultsAdmin(w http.ResponseWriter, r *http.Request) {
 	vars := func(name string) string { return routeparams.Param(r, name) }
 	action := "grants"
@@ -146,6 +156,7 @@ func (h *API) ResultsAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	writePrivateJSON(w, 200, out)
 }
+
 func (h *API) Results(w http.ResponseWriter, r *http.Request) {
 	device := strings.HasPrefix(r.URL.Path, "/api/device-results")
 	session := routeparams.Param(r, "sessionId")
@@ -169,7 +180,9 @@ func (h *API) Results(w http.ResponseWriter, r *http.Request) {
 		if cls := r.URL.Query().Get("classId"); cls != "" {
 			args["p_class"] = cls
 		}
-		h.resultRPC(w, r, "result_snapshot", args, device)
+		if c := h.resultClient(w, r, device); c != nil {
+			writeResultRPC(w, r, c, "result_snapshot", args)
+		}
 		return
 	}
 	var body struct {
