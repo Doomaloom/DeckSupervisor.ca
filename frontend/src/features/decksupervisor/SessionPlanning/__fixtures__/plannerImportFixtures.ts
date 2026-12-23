@@ -1,26 +1,10 @@
-export const ACTIVITY_HEADER = [
-    "GroupName", "SessionsGroupFooter", "TotalHoursGroupFooter", "MinGroupFooter", "MaxGroupFooter",
-    "RegResidentGroupFooter", "RegNonResidentGroupFooter", "RegOnlineGroupFooter", "RegAdminGroupFooter",
-    "RegGroupFooter", "AttGroupFooter", "PcTotalGroupFooter", "WaitGroupFooter", "WDOnlineGroupFooter",
-    "WDAdminGroupFooter", "WDGroupFooter", "ResidentFeeGroupFooter", "NonResidentFeeGroupFooter",
-    "FeeGroupFooter", "ResidentExtraGroupFooter", "NonResidentExtraGroupFooter", "ExtraGroupFooter",
-    "ResidentTotalGroupFooter", "NonResidentTotalGroupFooter", "TotalGroupFooter", "ActivityName", "ID",
-    "Status", "MainFacility", "Starts", "Ends", "Instructor", "MinimumAge", "MaximumAge", "Day",
-    "Sessions", "TotalHours", "Min", "Max", "Resident", "NonResident", "RegOnline", "RegAdmin",
-    "RegTotal", "PercentageFilled", "Attended", "PendingConfirmationTotal", "Waitlist", "WithdrawOnline",
-    "WithdrawAdmin", "WithdrawTotal", "ResidentFee", "NonResidentFee", "Fee", "ResidentExtra",
-    "NonResidentExtra", "Extra", "ResidentTotal", "NonResidentTotal", "Total",
-].join(",");
+import headers from "./plannerHeaders.json";
 
-export const ROSTER_HEADER = [
-    "ServiceName", "MinimumCapacity", "MaximumCapacity", "Booked", "DayOfTheWeek", "EventName",
-    "EventTime", "EventID", "EventSchedule", "Facility", "Staff", "CalendarName", "Supervisor",
-    "EventStatus", "textBox4", "textBox12", "Alert", "ServiceRowNumber", "AttendeeName",
-    "AttendeeStatus", "AttendeePhone", "Age", "E-mail", "MedicalCondition", "ExtraFee",
-].join(",");
+export const ACTIVITY_HEADER = headers.activity.join(",");
+export const ROSTER_HEADER = headers.roster.join(",");
 
 export function buildActivityRow(id: string, name: string, booked: number, waitlist = 0) {
-    const cols = new Array(60).fill("");
+    const cols = new Array(headers.activity.length).fill("");
     cols[0] = name;
     cols[26] = id;
     cols[28] = "QA Pool A - Lane 1";
@@ -43,7 +27,7 @@ export function buildRosterRow(
     phone: string,
     email: string,
 ) {
-    const cols = new Array(25).fill("");
+    const cols = new Array(headers.roster.length).fill("");
     cols[0] = serviceName;
     cols[1] = "1";
     cols[2] = "6";

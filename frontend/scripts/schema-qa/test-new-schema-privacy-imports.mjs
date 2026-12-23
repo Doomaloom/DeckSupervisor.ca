@@ -46,17 +46,17 @@ try {
     await ui.page.getByRole('link', {name:'Exit setup'}).click();
     await ui.page.getByRole('link', {name:'Session Planning'}).click();
     // Reuse the exact documented export headers used by the planner contract test.
-    const source = readFileSync(new URL('../../src/features/decksupervisor/SessionPlanning/SessionPlanning.v2.test.tsx', import.meta.url), 'utf8');
-    const header = name => [...source.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\]\\.join`))[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
-    const activity = Array(60).fill('');
+    const fixture = new URL('../../src/features/decksupervisor/SessionPlanning/__fixtures__/plannerHeaders.json', import.meta.url);
+    const headers = JSON.parse(readFileSync(fixture, 'utf8'));
+    const activity = Array(headers.activity.length).fill('');
     Object.assign(activity, {0:'Swimmer 1',26:'SW101',28:'Cedar Pool',29:'2040-01-01 09:00 AM',30:'2040-03-31 09:30 AM',34:'Sa',37:'1',38:'6',43:'1',47:'0'});
-    const roster = Array(25).fill('');
+    const roster = Array(headers.roster.length).fill('');
     Object.assign(roster, {0:'Swimmer 1',1:'1',2:'6',3:'1',4:'Sa',6:'09:00 AM - 09:30 AM',7:'SW101',8:'From 2040-01-01 to 2040-03-31',9:'Cedar Pool',16:'PRIVATEALERT',18:'PRIVACYNAME Test',19:'Booked',20:'555-0187',21:'8',22:'private-marker@example.test',23:'PRIVATEMEDICAL'});
-    await ui.page.locator('label').filter({hasText:'Choose Activity Summary CSV'}).locator('input[type=file]').setInputFiles(file([header('ACTIVITY_HEADER').join(','),activity.join(','),',,,BROKEN'].join('\n')));
-    await ui.page.locator('label').filter({hasText:'Choose Roster CSV'}).locator('input[type=file]').setInputFiles(file([header('ROSTER_HEADER').join(','),roster.join(','),',,,'].join('\n')));
+    await ui.page.locator('label').filter({hasText:'Choose Activity Summary CSV'}).locator('input[type=file]').setInputFiles(file([headers.activity.join(','),activity.join(','),',,,BROKEN'].join('\n')));
+    await ui.page.locator('label').filter({hasText:'Choose Roster CSV'}).locator('input[type=file]').setInputFiles(file([headers.roster.join(','),roster.join(','),',,,'].join('\n')));
     await ui.page.getByRole('button', {name:'Load Planner'}).click();
     await ui.page.getByText(/activity summary CSV row 3 has 4 columns/).waitFor({timeout:5000}).catch(async error => { console.error(await ui.page.locator('body').innerText()); throw error; });
-    await ui.page.locator('label').filter({hasText:'private-marker.csv'}).first().locator('input[type=file]').setInputFiles(file([header('ACTIVITY_HEADER').join(','),activity.join(',')].join('\n')));
+    await ui.page.locator('label').filter({hasText:'private-marker.csv'}).first().locator('input[type=file]').setInputFiles(file([headers.activity.join(','),activity.join(',')].join('\n')));
     await ui.page.getByRole('button', {name:'Load Planner'}).click();
     await ui.page.getByText('Swimmer 1', {exact:false}).first().waitFor({timeout:5000}).catch(async error => { console.error(await ui.page.locator('body').innerText()); throw error; });
     const storage = await ui.page.evaluate(async () => {
