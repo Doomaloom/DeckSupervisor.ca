@@ -1,9 +1,6 @@
-// F5 (instructor reads), the migrated path: the same scenarios as InstructorReads.characterization.test.tsx, now with
-// a ready store (so both reads go through the shared loader outside the store),
-// UUID ids, and the one intended difference: under StrictMode the duplicated reads are shared.
 import { Provider } from "react-redux";
 import { act } from "@testing-library/react";
-import { beforeEach, expect, vi } from "vitest";
+import { beforeEach, vi } from "vitest";
 import { createAppStore } from "../../../app/store";
 import { authResolved, identityChanged } from "../../../state/actions";
 import { scopeSelectionsLoaded } from "../../../state/slices/selectionSlice";
@@ -11,7 +8,7 @@ import { defineInstructorReadScenarios } from "./instructorReads.scenarios";
 
 const api = vi.hoisted(() => ({ fetchInstructorSessions: vi.fn(), fetchInstructorClasses: vi.fn() }));
 const auth = vi.hoisted(() => ({ userId: "user-a" }));
-vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ user: { id: auth.userId } }) }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => ({ user: { id: auth.userId }, capabilities: { accountId: auth.userId } }) }));
 vi.mock("../../../lib/serverApi", () => api);
 
 const selections = { sessionId: "", teamId: "", termKey: "", day: "" };
@@ -35,7 +32,4 @@ defineInstructorReadScenarios("ready store, UUID ids", {
             store.dispatch(scopeSelectionsLoaded(selections));
         });
     },
-    // Mount, cleanup, mount: the sessions read is shared (one request), the classes read starts once.
-    strict: { sessions: 1, classes: 1 },
-    sessionsArgs: (args) => expect(args).toEqual([]),
 });

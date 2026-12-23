@@ -1,11 +1,11 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { customRender } from "../../../test/render";
+import { setStorageScope } from "../../../lib/storage/storageScope";
 import { readyStore } from "../../../test/readyStore";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ActivityLibrary from "../ActivityLibrary/ActivityLibrary.component";
-import InstructorHome, { groupInstructorSessions } from "../InstructorHome/InstructorHome.component";
 import InstructorLayout from "../InstructorLayout/InstructorLayout.component";
 import LessonPlans from "../LessonPlans/LessonPlans.component";
 import MyClasses from "../MyClasses/MyClasses.component";
@@ -15,21 +15,30 @@ import PrintPlans from "../PrintPlans/PrintPlans.component";
 const api = vi.hoisted(() => ({
     fetchInstructorSessions: vi.fn(),
     fetchInstructorClasses: vi.fn(),
-    fetchLessonPlan: vi.fn(),
+    fetchFreshLessonPlans: vi.fn(),
     saveLessonPlan: vi.fn(),
 }));
-vi.mock(
-    "../../../app/providers/AuthContext",
-    () => ({
-        useAuth: () => ({
-            user: { id: "staff" },
-            loading: false,
-            workflowCapabilities: { instructor: true, supervisor: true },
-            signOut: vi.fn(),
-        }),
-    }),
-);
+const auth = vi.hoisted(() => ({
+    user: { id: "staff" },
+    isGuest: false,
+    capabilities: { accountId: "staff", emailConfirmed: true },
+    loading: false,
+    workflowCapabilities: { instructor: true, supervisor: false },
+    signOut: vi.fn(),
+}));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("../../../lib/serverApi", () => api);
+vi.mock("../../../lib/api/staffing/lessonPlanBatch", () => ({ fetchFreshLessonPlans: api.fetchFreshLessonPlans }));
+vi.mock("../../../app/providers/PrivateWorkspaceContext", async original => {
+    const workspace = {
+        workspace: {}, accountId: "staff", isLocked: false, isGuest: false,
+        onClear: () => () => {}, listRosterHandles: async () => [],
+    };
+    return {
+        ...await original<typeof import("../../../app/providers/PrivateWorkspaceContext")>(),
+        usePrivateWorkspace: () => workspace,
+    };
+});
 const pdf = vi.hoisted(() => ({
     generateLessonPlanPdf: vi.fn().mockResolvedValue({
         blob: new Blob(["pdf"], { type: "application/pdf" }),
@@ -68,22 +77,26 @@ beforeEach(() => {
     URL.revokeObjectURL = vi.fn();
     sessionStorage.clear();
     vi.restoreAllMocks();
-    api.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions });
+    setStorageScope("staff");
+    api.fetchInstructorSessions.mockReset().mockImplementation(async (id?: string) => ({
+        sessions, ...(id ? { classes: sessions.some(session => session.id === id) ? [course(id)] : [] } : {}),
+    }));
     api.fetchInstructorClasses.mockReset().mockImplementation(async (
         id: string,
     ) => ({ classes: [course(id)] }));
-    api.fetchLessonPlan.mockReset().mockResolvedValue({ plan: null });
+    api.fetchFreshLessonPlans.mockReset().mockResolvedValue({ plans: [], rosters: [] });
     api.saveLessonPlan.mockReset().mockImplementation(async (_s, _c, _w, rows) => ({ plan: { rows } }));
 });
-function setup(path = "/instructor") {
-    const router = createMemoryRouter([{
+afterEach(() => setStorageScope("guest"));
+
+function setup(path = "/instructor/my-classes") {
+    const router = createMemoryRouter([{ path: "/", element: <p>Account dashboard</p> }, {
         element: (
             <InstructorLayout>
                 <Outlet />
             </InstructorLayout>
         ),
         children: [
-            { path: "/instructor", element: <InstructorHome /> },
             { path: "/instructor/my-classes", element: <MyClasses /> },
             {
                 path: "/instructor/activity-library",
@@ -101,19 +114,24 @@ function setup(path = "/instructor") {
     return router;
 }
 it("prints classes together without individual class selectors", async () => {
-    api.fetchInstructorClasses.mockResolvedValue({
+    api.fetchInstructorSessions.mockResolvedValue({
+        sessions,
         classes: [course("a"), { ...course("a"), id: "class-a-2", code: "a2" }],
     });
-    api.fetchLessonPlan.mockImplementation(async (_session: string, classId: string) => ({
-        plan: classId === "class-a" ? { week: "2026-10-05", rows: [] } : null,
-    }));
+    api.fetchFreshLessonPlans.mockResolvedValue({
+        plans: [{ session_id: "a", class_id: "class-a", week: "2026-10-05", revision: 2, rows: [] }],
+        rosters: [{ class_id: "class-a", revision: 1, enrolmentIds: [] }],
+    });
     const user = userEvent.setup();
-    setup();
-    await user.click(await screen.findByRole("button", { name: /Pool a/ }));
-    await user.click(screen.getByRole("link", { name: "Print" }));
+    setup("/instructor/my-classes?session=a");
+    await user.click(await screen.findByRole("link", { name: "Print" }));
     expect(screen.queryByRole("button", { name: "Splash 1 · a · 09:00 · Alex" })).not.toBeInTheDocument();
     const preview = await screen.findByTitle("Combined lesson plans and marking sheets preview");
     expect(preview).toHaveAttribute("srcdoc", expect.stringContaining("lesson-plan-print"));
+    expect(api.fetchFreshLessonPlans).toHaveBeenCalledExactlyOnceWith("a", [
+        { class_id: "class-a", weeks: ["2026-10-05"] },
+        { class_id: "class-a-2", weeks: ["2026-10-05"] },
+    ], { includeRosters: true, signal: expect.any(AbortSignal) });
     const printButton = screen.getByRole("button", { name: "Print PDF" });
     expect(printButton).toHaveClass("w-full");
     expect(printButton.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -130,20 +148,18 @@ it("prints classes together without individual class selectors", async () => {
     expect(await screen.findByTitle("Combined lesson plans and marking sheets preview")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Splash 1 · a · 09:00 · Alex" })).not.toBeInTheDocument();
 });
-it("selects on Home and shares the session across tabs without reloading metadata", async () => {
+it("shares the selected session across tabs without reloading its assignments", async () => {
     const user = userEvent.setup();
-    setup();
-    await user.click(await screen.findByRole("button", { name: /Pool b/ }));
-    await waitFor(() =>
-        expect(api.fetchInstructorClasses).toHaveBeenLastCalledWith("b")
-    );
+    setup("/instructor/my-classes?session=b");
+    await screen.findByRole("link", { name: /Plan Splash 1/ });
     for (const tab of ["Attendance", "Lesson Plans", "Print", "My Classes"]) {
         await user.click(screen.getByRole("link", { name: tab }));
         expect(screen.queryByRole("combobox", { name: "Session" })).not
             .toBeInTheDocument();
         expect(sessionStorage.getItem("instructor-session:staff")).toBe("b");
     }
-    expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(1);
+    expect(api.fetchInstructorSessions).toHaveBeenCalledExactlyOnceWith("b");
+    expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
     expect(sessionStorage.getItem("instructor-session:staff")).toBe("b");
 });
 it("honors deep links and updates their session after a confirmed draft discard", async () => {
@@ -165,10 +181,10 @@ it("honors deep links and updates their session after a confirmed draft discard"
     expect(router.state.location.search).toContain("session=b");
     confirm.mockReturnValue(true);
     await user.click(screen.getByRole("link", { name: "Home" }));
-    await user.click(await screen.findByRole("button", { name: /Pool a/ }));
-    await waitFor(() =>
-        expect(router.state.location.search).toBe("?session=a")
-    );
+    expect(await screen.findByText("Account dashboard")).toBeVisible();
+    await act(async () => { await router.navigate("/instructor/my-classes?session=a"); });
+    await screen.findByRole("link", { name: /Plan Splash 1/ });
+    expect(router.state.location.search).toBe("?session=a");
     await user.click(screen.getByRole("link", { name: "Lesson Plans" }));
     await screen.findByRole("button", { name: "Add activity" });
     expect(screen.getByText("0 / 30 min planned")).toBeVisible();
@@ -184,9 +200,7 @@ it("requires a choice for invalid saved and linked sessions", async () => {
     sessionStorage.setItem("instructor-session:staff", "a");
     setup("/instructor/lesson-plans?session=missing&class=missing");
     await screen.findByRole("link", { name: "Choose a session" });
-    expect(screen.getByLabelText("Current session")).toHaveTextContent(
-        "No session selected",
-    );
+    expect(screen.queryByLabelText("Current session")).toBeNull();
     expect(sessionStorage.getItem("instructor-session:staff")).toBeNull();
     expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
 });
@@ -200,7 +214,7 @@ it("shows session fetch errors and retries from the sidebar", async () => {
         "Sessions unavailable",
     );
     await user.click(screen.getByRole("button", { name: "Retry sessions" }));
-    await screen.findByText("No session selected");
+    await screen.findByRole("navigation", { name: "Main navigation" });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 it("ignores delayed classes from the previous session", async () => {
@@ -210,14 +224,11 @@ it("ignores delayed classes from the previous session", async () => {
             finish = resolve;
         })
     );
-    const user = userEvent.setup();
-    setup();
-    await user.click(await screen.findByRole("button", { name: /Pool a/ }));
-    await waitFor(() =>
-        expect(api.fetchInstructorClasses).toHaveBeenCalledWith("a")
-    );
-    await user.click(screen.getByRole("link", { name: "Home" }));
-    await user.click(await screen.findByRole("button", { name: /Pool b/ }));
+    const router = setup("/instructor/my-classes?session=b");
+    await screen.findByRole("link", { name: /Plan Splash 1/ });
+    await act(async () => { await router.navigate("/instructor/my-classes?session=a"); });
+    await waitFor(() => expect(api.fetchInstructorClasses).toHaveBeenCalledWith("a"));
+    await act(async () => { await router.navigate("/instructor/my-classes?session=b"); });
     await screen.findByRole("link", { name: /Plan Splash 1/ });
     await act(async () =>
         finish({ classes: [{ ...course("a"), level: "Stale class" }] })
@@ -242,64 +253,29 @@ it("opens a different session deep link without loading the previous session’s
     expect(sessionStorage.getItem("instructor-session:staff")).toBe("b");
     expect(screen.getByRole("button", { name: "Splash 1 · b · 09:00 · Alex" }))
         .toHaveAttribute("aria-pressed", "true");
-    expect(api.fetchLessonPlan).toHaveBeenCalledWith(
-        "b",
-        "class-b",
-        "2026-10-05",
-    );
-    expect(api.fetchLessonPlan.mock.calls.every(([session]) => session === "b"))
-        .toBe(true);
+    expect(api.fetchFreshLessonPlans).toHaveBeenCalledExactlyOnceWith("b", [
+        { class_id: "class-b", weeks: ["2026-10-05"] },
+    ]);
 });
-it("shows an empty Home when no sessions are linked", async () => {
+it("returns to the dashboard to select a session when none are linked", async () => {
     api.fetchInstructorSessions.mockResolvedValue({ sessions: [] });
     setup();
-    await screen.findByText(/No sessions are linked/);
+    expect(await screen.findByRole("link", {name:"Choose a session"})).toHaveAttribute("href", "/");
     expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
 });
-it("requires an initial choice and remembers it when opening My Classes", async () => {
-    const user = userEvent.setup();
+
+it("requires an initial choice and remembers the dashboard selection on My Classes", async () => {
     const router = setup();
-    await screen.findByRole("button", { name: /Pool a/ });
+    await screen.findByRole("link", {name:"Choose a session"});
     expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Current session")).toHaveTextContent(
-        "No session selected",
-    );
-    await user.click(screen.getByRole("button", { name: /Pool b/ }));
+    expect(screen.queryByLabelText("Current session")).toBeNull();
+    await act(async () => { await router.navigate("/instructor/my-classes?session=b"); });
     await screen.findByRole("link", { name: /Plan Splash 1/ });
     expect(router.state.location.pathname).toBe("/instructor/my-classes");
     expect(sessionStorage.getItem("instructor-session:staff")).toBe("b");
 });
-it("groups weekdays and special sessions with deterministic same-day ordering", () => {
-    const make = (id: string, day: string, date: string | null) => ({
-        ...sessions[0],
-        id,
-        session_day: day,
-        start_date: date,
-    });
-    const groups = groupInstructorSessions([
-        make("sun", "Su", null),
-        make("late", "Monday", "2026-11-01"),
-        make("mini", "Mini Session 1", null),
-        make("early", "Mo", "2026-10-01"),
-        make("multi", "Mo,Tu,We,Th,Fr", null),
-        make("other", "Unknown", null),
-        make("undated", "Mo", null),
-    ]);
-    expect(groups.map((g) => g.label)).toEqual([
-        "Monday",
-        "Sunday",
-        "Mo,Tu,We,Th,Fr",
-        "Mini Session 1",
-        "Unknown",
-    ]);
-    expect(groups[0].sessions.map((s) => s.id)).toEqual([
-        "early",
-        "late",
-        "undated",
-    ]);
-});
 
-it("matches supervisor session titles on Home, the sidebar, and My Classes", async () => {
+it("matches the session title in the header and My Classes", async () => {
     api.fetchInstructorSessions.mockResolvedValue({
         sessions: [{
             ...sessions[0],
@@ -307,20 +283,12 @@ it("matches supervisor session titles on Home, the sidebar, and My Classes", asy
             session_start_time24: "16:00",
             session_end_time24: "20:00",
         }],
+        classes: [course("a")],
     });
-    const user = userEvent.setup();
-    setup();
-    await user.click(
-        await screen.findByRole("button", {
-            name: /Monday Fall 2026 \| 4:00 PM-8:00 PM/,
-        }),
-    );
+    setup("/instructor/my-classes?session=a");
     await screen.findByRole("link", { name: /Plan Splash 1/ });
-    expect(screen.getByLabelText("Current session")).toHaveTextContent(
-        "Monday Fall 2026 | 4:00 PM-8:00 PM",
-    );
-    expect(screen.getAllByText("Monday Fall 2026 | 4:00 PM-8:00 PM"))
-        .toHaveLength(2);
+    expect(screen.getByLabelText("Current session")).toHaveTextContent("Pool a · Monday Fall 2026 | 4:00 PM-8:00 PM");
+    expect(screen.getByText("Monday Fall 2026 | 4:00 PM-8:00 PM")).toBeVisible();
 });
 
 it("opens the activity library without sessions or linked classes", async () => {
@@ -328,7 +296,7 @@ it("opens the activity library without sessions or linked classes", async () => 
     setup("/instructor/activity-library");
     expect(await screen.findByRole("heading", { name: "Activity Library" }))
         .toBeVisible();
-    await screen.findByText("No session selected");
+    await screen.findByRole("navigation", { name: "Main navigation" });
     expect(screen.getByRole("searchbox")).toBeVisible();
     expect(screen.queryByRole("link", { name: "Choose a session" })).not
         .toBeInTheDocument();
@@ -370,7 +338,9 @@ it("uses Tuesday lesson dates on Lesson Plans and Print", async () => {
         await screen.findByRole("button", { name: "Add activity" });
         expect(screen.getByRole("status", { name: "Selected week" }))
             .toHaveTextContent("Week 1 | 2026-10-06");
-        expect(api.fetchLessonPlan).toHaveBeenCalledWith("a", "class-a", "2026-10-06");
+        expect(api.fetchFreshLessonPlans).toHaveBeenCalledExactlyOnceWith("a", [
+            { class_id: "class-a", weeks: ["2026-10-06", "2026-10-13"] },
+        ]);
         await user.click(screen.getByRole("button", { name: "Next week" }));
         expect(screen.getByRole("status", { name: "Selected week" }))
             .toHaveTextContent("Week 2 | 2026-10-13");
@@ -397,11 +367,9 @@ it("opens the next week on Lesson Plans and Print", async () => {
         await screen.findByRole("button", { name: "Add activity" });
         expect(screen.getByRole("status", { name: "Selected week" }))
             .toHaveTextContent("Week 3 | 2026-10-19");
-        expect(api.fetchLessonPlan).toHaveBeenCalledWith(
-            "a",
-            "class-a",
-            "2026-10-19",
-        );
+        expect(api.fetchFreshLessonPlans).toHaveBeenCalledExactlyOnceWith("a", [
+            { class_id: "class-a", weeks: ["2026-10-05", "2026-10-12", "2026-10-19"] },
+        ]);
         await user.click(screen.getByRole("link", { name: "Print" }));
         expect(screen.getByRole("status", { name: "Selected week" }))
             .toHaveTextContent("Week 3 | 2026-10-19");
@@ -448,25 +416,19 @@ it("steps through session weeks within their bounds and guards picker changes wi
             name: "Splash 2A · second · 09:00 · Alex",
         });
         expect(secondClass).toHaveAttribute("aria-pressed", "true");
+        expect(api.fetchFreshLessonPlans).toHaveBeenCalledExactlyOnceWith("a", [
+            { class_id: "class-a", weeks },
+            { class_id: "second", weeks },
+        ]);
         for (let i = 1; i < weeks.length; i++) {
             await user.click(next);
-            await waitFor(() =>
-                expect(api.fetchLessonPlan).toHaveBeenLastCalledWith(
-                    "a",
-                    "second",
-                    weeks[i],
-                )
-            );
+            expect(screen.getByRole("status", { name: "Selected week" }))
+                .toHaveTextContent(`Week ${i + 1} | ${weeks[i]}`);
+            expect(secondClass).toHaveAttribute("aria-pressed", "true");
         }
         expect(next).toBeDisabled();
         expect(previous).toBeEnabled();
-        await waitFor(() =>
-            expect(api.fetchLessonPlan).toHaveBeenLastCalledWith(
-                "a",
-                "second",
-                weeks[5],
-            )
-        );
+        expect(api.fetchFreshLessonPlans).toHaveBeenCalledTimes(1);
         await user.click(
             await screen.findByRole("button", { name: "Add activity" }),
         );
@@ -483,24 +445,12 @@ it("steps through session weeks within their bounds and guards picker changes wi
         expect(confirm).toHaveBeenCalledTimes(2);
         confirm.mockReturnValue(true);
         await user.click(firstClass);
-        await waitFor(() =>
-            expect(api.fetchLessonPlan).toHaveBeenLastCalledWith(
-                "a",
-                "class-a",
-                weeks[5],
-            )
-        );
+        await screen.findByRole("button", { name: "Add activity" });
         expect(firstClass).toHaveAttribute("aria-pressed", "true");
-        expect(screen.queryByLabelText("Activity / drill 1")).not
-            .toBeInTheDocument();
+        expect(screen.queryByLabelText("Activity / drill 1")).not.toBeInTheDocument();
         await user.click(previous);
-        await waitFor(() =>
-            expect(api.fetchLessonPlan).toHaveBeenLastCalledWith(
-                "a",
-                "class-a",
-                weeks[4],
-            )
-        );
+        await screen.findByRole("button", { name: "Add activity" });
+        expect(api.fetchFreshLessonPlans).toHaveBeenCalledTimes(1);
         expect(screen.getByRole("status", { name: "Selected week" }))
             .toHaveTextContent(`Week 5 | ${weeks[4]}`);
     } finally {

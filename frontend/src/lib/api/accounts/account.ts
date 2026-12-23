@@ -12,7 +12,6 @@ export type AccountCapabilities = {
 export type AccountDataResponse = {
     capabilities?: AccountCapabilities;
     home?: SwimmingSessionLibrary;
-    workflow_capabilities?: { instructor: boolean; supervisor: boolean };
     profile: {
         id: string;
         email: string;
@@ -20,7 +19,6 @@ export type AccountDataResponse = {
         last_name: string;
         location?: string | null;
         preferred_location?: string | null;
-        account_type?: "part_time" | "full_time";
     };
     invites?: Array<{
         id: string;

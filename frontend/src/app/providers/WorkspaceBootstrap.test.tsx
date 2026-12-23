@@ -15,7 +15,10 @@ afterEach(() => {
 });
 
 const user = { id: ACCOUNT_A, email: "user@example.invalid" };
-const account = { profile: { ...user, first_name: "Test", last_name: "User" } };
+const account = {
+    profile: { ...user, first_name: "Test", last_name: "User" },
+    capabilities: { accountId: ACCOUNT_A, emailConfirmed: true, roles: [], designations: [], staffLinked:false },
+};
 
 function mount(options: { storage?: Promise<void>; online?: boolean; load?: () => Promise<Response> } = {}) {
     const idb = new FakeIndexedDbBackend();

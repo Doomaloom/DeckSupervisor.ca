@@ -2,10 +2,6 @@ import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-// Characterization tests: pin the CURRENT chrome behaviour of the real Layout: desktop sidebar collapse/expand,
-// the mobile menu (open/close/Escape/focus/closing on navigation), the popout shell contents, the profile-completion
-// prompt and the notice banner rendering.
-// Mocked boundaries: the auth context value (useAuth) and global fetch. Everything else is real.
 import { showAppNotice } from "../../lib/browser/appNotice";
 import { auth, type AuthValue, authState, installFetch, mockedUseAuth, renderShell } from "./__fixtures__/layoutShell";
 
@@ -26,105 +22,6 @@ afterEach(() => {
 const user = () => userEvent.setup();
 const sidebar = () => document.querySelector<HTMLElement>("#layout-sidebar")!;
 const navNames = () => within(screen.getByRole("navigation")).getAllByRole("link").map((a) => a.getAttribute("aria-label"));
-const storageSnapshot = () => JSON.stringify(Object.entries(sessionStorage).sort());
-
-describe("desktop sidebar collapse", () => {
-    it("starts expanded: control named Collapse sidebar showing the left chevron, wide sidebar, brand heading, subtitle, sections and Upload Roster", () => {
-        renderShell("/rosters", auth.partTime());
-        const button = screen.getByRole("button", { name: "Collapse sidebar" });
-        expect(button).toHaveTextContent("‹");
-        expect(button).toHaveAttribute("type", "button");
-        // characterization: current behaviour, see report (the control has no aria-expanded / aria-pressed)
-        expect(button).not.toHaveAttribute("aria-expanded");
-        expect(button).not.toHaveAttribute("aria-pressed");
-        expect(sidebar()).toHaveClass("w-72");
-        expect(sidebar()).not.toHaveClass("w-[84px]");
-        expect(screen.getByRole("heading", { level: 1, name: "DeckSupervisor.ca" })).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Upload Roster" })).toBeInTheDocument();
-    });
-
-    it("collapsing flips the control to Expand sidebar with the right chevron, narrows the sidebar and removes everything except the nav icons and the toggle", async () => {
-        renderShell("/rosters", auth.partTime());
-        await user().click(screen.getByRole("button", { name: "Collapse sidebar" }));
-        const expand = screen.getByRole("button", { name: "Expand sidebar" });
-        expect(expand).toHaveTextContent("›");
-        expect(screen.queryByRole("button", { name: "Collapse sidebar" })).toBeNull();
-        expect(sidebar()).toHaveClass("w-[84px]");
-        expect(sidebar()).not.toHaveClass("w-72");
-        expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
-        expect(screen.queryAllByRole("heading")).toEqual([]);
-        expect(document.querySelector("#layout-sidebar > div:first-child > p")).toBeNull();
-        expect(screen.queryByRole("button", { name: "Upload Roster" })).toBeNull();
-        // characterization: current behaviour, see report (collapsing also hides the account block, i.e. Logout / Sign In / Instructor View)
-        expect(screen.queryByRole("button", { name: "Logout" })).toBeNull();
-        expect(screen.queryByRole("link", { name: "Instructor View" })).toBeNull();
-        expect(screen.queryByText("Pat Parttime")).toBeNull();
-    });
-
-    it("collapsed nav keeps all 11 links, same order, hrefs and accessible names, with the label moved into an sr-only span and the centered classes", async () => {
-        renderShell("/rosters", auth.partTime());
-        const expanded = navNames();
-        await user().click(screen.getByRole("button", { name: "Collapse sidebar" }));
-        expect(navNames()).toEqual(expanded);
-        expect(navNames()).toHaveLength(11);
-        const rosters = screen.getByRole("link", { name: "Rosters" });
-        expect(rosters).toHaveAttribute("href", "/rosters");
-        expect(rosters.querySelector("span.sr-only")).toHaveTextContent("Rosters");
-        expect(rosters.querySelectorAll("svg")).toHaveLength(1);
-        expect(rosters).toHaveClass("justify-center", "px-0");
-        expect(rosters).toHaveClass("bg-accent");
-    });
-
-    it("a full-time account's collapsed nav still has its 12 links and loses the Current Team block", async () => {
-        renderShell("/team", auth.fullTime());
-        expect(screen.getByRole("heading", { name: "Current Team" })).toBeInTheDocument();
-        await user().click(screen.getByRole("button", { name: "Collapse sidebar" }));
-        expect(navNames()).toHaveLength(12);
-        expect(screen.queryByRole("heading", { name: "Current Team" })).toBeNull();
-    });
-
-    it("expanding again restores the full sidebar", async () => {
-        renderShell("/", auth.partTime());
-        await user().click(screen.getByRole("button", { name: "Collapse sidebar" }));
-        await user().click(screen.getByRole("button", { name: "Expand sidebar" }));
-        expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Logout" })).toBeInTheDocument();
-        expect(sidebar()).toHaveClass("w-72");
-    });
-
-    // characterization: current behaviour, see report (collapse is plain component state: nothing is written to storage and nothing is restored)
-    it("writes nothing to sessionStorage when collapsing, and a fresh mount is expanded again", async () => {
-        const first = renderShell("/", auth.partTime());
-        const before = storageSnapshot();
-        await user().click(screen.getByRole("button", { name: "Collapse sidebar" }));
-        expect(storageSnapshot()).toBe(before);
-        expect(JSON.stringify(Object.keys(window.localStorage ?? {}))).toBe("[]");
-        first.unmount();
-        renderShell("/", auth.partTime());
-        expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
-    });
-
-    // characterization: current behaviour, see report (the collapsed state belongs to the Layout instance, not to the account)
-    it("keeps legacy accounts collapsed but shows the full guest rail", async () => {
-        const { rerenderShell } = renderShell("/", auth.partTime());
-        await user().click(screen.getByRole("button", { name: "Collapse sidebar" }));
-        rerenderShell(auth.fullTime());
-        expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
-        expect(navNames()).toHaveLength(12);
-        rerenderShell(auth.guest());
-        expect(screen.getByRole("navigation", { name: "Guest navigation" })).toBeVisible();
-        expect(screen.getByRole("button", { name: "Upload Roster" })).toBeVisible();
-    });
-
-    it("clicking a nav link while collapsed navigates and keeps the sidebar collapsed", async () => {
-        renderShell("/", auth.partTime());
-        await user().click(screen.getByRole("button", { name: "Collapse sidebar" }));
-        await user().click(screen.getByRole("link", { name: "Print" }));
-        expect(screen.getByTestId("location")).toHaveTextContent("/print");
-        expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
-    });
-});
-
 describe("mobile menu", () => {
     const openButton = () => screen.getByRole("button", { name: "Open menu" });
 
@@ -141,11 +38,11 @@ describe("mobile menu", () => {
         expect(document.body.style.overflow).toBe("");
     });
 
-    it("the mobile header shows the brand link and 'Supervisor • <page>'", () => {
+    it("shows the page name and brand on the phone header", () => {
         renderShell("/rosters", auth.partTime());
         const header = screen.getByRole("banner");
         expect(within(header).getByRole("link", { name: "DeckSupervisor.ca" })).toHaveAttribute("href", "/");
-        expect(within(header).getByText("Supervisor • Rosters")).toBeInTheDocument();
+        expect(within(header).getByText("Rosters")).toBeInTheDocument();
     });
 
     it("opening flips the control to Close menu / aria-expanded=true, shows the sidebar, adds the backdrop and moves focus to the first link of the sidebar (the brand link)", async () => {
@@ -159,13 +56,12 @@ describe("mobile menu", () => {
         expect(document.activeElement).toBe(brand);
     });
 
-    // characterization: current behaviour, see report (no body scroll lock, no focus trap, no inert/aria-modal)
-    it("does not lock body scroll or mark the page modal while open", async () => {
+    it("makes the page inert while the phone menu is open", async () => {
         renderShell("/", auth.partTime());
         await user().click(openButton());
         expect(document.body.style.overflow).toBe("");
         expect(document.body.className).toBe("");
-        expect(screen.getByRole("main")).not.toHaveAttribute("inert");
+        expect(screen.getByRole("main")).toHaveAttribute("inert");
         expect(sidebar()).not.toHaveAttribute("aria-modal");
         expect(sidebar()).not.toHaveAttribute("role");
     });
@@ -215,7 +111,7 @@ describe("mobile menu", () => {
     });
 
     it("clicking a nav entry closes the menu and navigates", async () => {
-        renderShell("/rosters", auth.partTime());
+        renderShell("/rosters", auth.guest());
         await user().click(openButton());
         await user().click(within(screen.getByRole("navigation")).getByRole("link", { name: "Print" }));
         expect(screen.getByTestId("location")).toHaveTextContent("/print");
@@ -231,18 +127,13 @@ describe("mobile menu", () => {
         expect(sidebar()).toHaveClass("max-md:hidden");
     });
 
-    it("Upload Roster, Sign In and Instructor View each close the menu", async () => {
+    it("Upload Roster and Sign In each close the guest menu", async () => {
         const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
-        const view = renderShell("/rosters", auth.partTime());
+        renderShell("/rosters", auth.guest());
         await user().click(openButton());
         await user().click(screen.getByRole("button", { name: "Upload Roster" }));
-        expect(screen.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
+        expect(click).toHaveBeenCalledTimes(1);
         await user().click(openButton());
-        await user().click(screen.getByRole("link", { name: "Instructor View" }));
-        expect(screen.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
-        view.unmount();
-        renderShell("/rosters", auth.guest());
-        await user().click(screen.getByRole("button", { name: "Open menu" }));
         await user().click(screen.getByRole("link", { name: "Sign In" }));
         expect(screen.getByRole("button", { name: "Open menu" })).toBeInTheDocument();
         click.mockRestore();
@@ -265,20 +156,11 @@ describe("mobile menu", () => {
         expect(screen.getByRole("button", { name: "Close menu" })).toBeInTheDocument();
     });
 
-    // characterization: current behaviour, see report (the menu button un-collapses the sidebar and nothing re-collapses it)
-    it("opening the menu from a collapsed sidebar expands the sidebar", async () => {
-        renderShell("/rosters", auth.partTime());
-        await user().click(screen.getByRole("button", { name: "Collapse sidebar" }));
-        await user().click(openButton());
-        expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Logout" })).toBeInTheDocument();
-    });
-
     it("the mobile menu and the desktop sidebar are one element: same nav, same account block", async () => {
         renderShell("/", auth.fullTime());
         await user().click(openButton());
-        expect(navNames()).toHaveLength(12);
-        expect(within(sidebar()).getByRole("link", { name: "Instructor View" })).toHaveAttribute("href", "/instructor");
+        expect(navNames()).toContain("Requests");
+        expect(within(sidebar()).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
         expect(screen.getAllByRole("complementary")).toHaveLength(1);
     });
 
@@ -348,7 +230,7 @@ describe("popout shell (/session-planning?popout=1)", () => {
         renderShell("/session-planning?popout=1", auth.needsProfile());
         expect(screen.getByRole("heading", { level: 2, name: "Complete your profile" })).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Save Profile" })).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: "Instructor View" })).toHaveAttribute("href", "/instructor");
+        expect(screen.queryByRole("link", { name: "Instructor View" })).toBeNull();
         expect(screen.getByRole("button", { name: "Sign Out" })).toBeInTheDocument();
     });
 
@@ -381,7 +263,7 @@ describe("profile-completion prompt", () => {
         }
     });
 
-    it("shows the exact copy, empty-name inputs prefilled from the profile, and the three actions", () => {
+    it("shows the exact copy, empty-name inputs prefilled from the profile, and the save and sign-out actions", () => {
         renderShell("/", auth.needsProfile());
         expect(screen.getByRole("heading", { level: 2, name: "Complete your profile" })).toBeInTheDocument();
         expect(screen.getByText("Add your first and last name so full-time users can invite you to teams.")).toBeInTheDocument();
@@ -389,7 +271,7 @@ describe("profile-completion prompt", () => {
         expect(screen.getByPlaceholderText("Last name")).toHaveValue("");
         const root = within(promptRoot());
         expect(root.getByRole("button", { name: "Save Profile" })).toBeInTheDocument();
-        expect(root.getByRole("link", { name: "Instructor View" })).toHaveAttribute("href", "/instructor");
+        expect(root.queryByRole("link", { name: "Instructor View" })).toBeNull();
         expect(root.getByRole("button", { name: "Sign Out" })).toBeInTheDocument();
     });
 
@@ -518,7 +400,7 @@ describe("notice banner rendering", () => {
     it("navigating does not clear a notice, because the banner lives in the shell", async () => {
         renderShell("/", auth.partTime());
         notice("Persistent.");
-        await user().click(screen.getByRole("link", { name: "Print" }));
+        await user().click(screen.getByRole("link", { name: "Account" }));
         expect(screen.getByRole("status")).toHaveTextContent("Persistent.");
     });
 

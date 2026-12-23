@@ -9,7 +9,7 @@ const mock = vi.hoisted(() => ({
     auth: {
         user: { id: "account-a" } as { id: string } | null,
         loading: false,
-        capabilities: undefined as undefined | { accountId: string },
+        capabilities: { accountId: "account-a" },
         workflowCapabilities: { instructor: true, supervisor: false },
         signOut: vi.fn(),
     },
@@ -46,7 +46,7 @@ const course = (id: string) => ({
 });
 beforeEach(() => {
     mock.auth.user = { id: "account-a" };
-    mock.auth.capabilities = undefined;
+    mock.auth.capabilities = { accountId: "account-a" };
     sessionStorage.clear();
     mock.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions });
     mock.fetchInstructorClasses.mockReset().mockImplementation(async (
@@ -84,6 +84,7 @@ it("remounts on account switch and rejects the previous account’s delayed clas
     const view = customRender(<View />, { store: readyStore() });
     await waitFor(() => expect(mock.fetchInstructorClasses).toHaveBeenCalled());
     mock.auth.user = { id: "account-b" };
+    mock.auth.capabilities = { accountId: "account-b" };
     mock.fetchInstructorSessions.mockResolvedValue({ sessions: [] });
     view.rerender(<View />);
     await screen.findByRole("link", { name: "Choose a session" });
@@ -100,7 +101,6 @@ it("denies direct guest routes without instructor fetches", () => {
 });
 
 it("loads the selected schedule and classes together without retaining old assignments", async () => {
-    mock.auth.capabilities = { accountId: "account-a" };
     sessionStorage.setItem("instructor-session:account-a", "session-b");
     mock.fetchInstructorSessions.mockResolvedValueOnce({ sessions, classes: [course("session-b")] });
     const view = customRender(<View />, { store: readyStore() });
@@ -116,7 +116,6 @@ it("loads the selected schedule and classes together without retaining old assig
 });
 
 it("rejects an embedded class from another session", async () => {
-    mock.auth.capabilities = { accountId: "account-a" };
     sessionStorage.setItem("instructor-session:account-a", "session-b");
     mock.fetchInstructorSessions.mockResolvedValueOnce({ sessions, classes: [course("session-a")] });
     customRender(<View />, { store: readyStore() });

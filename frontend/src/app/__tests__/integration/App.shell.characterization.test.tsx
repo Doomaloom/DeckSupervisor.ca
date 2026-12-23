@@ -10,7 +10,7 @@ type AuthValue = {
     user: { id: string } | null;
     loading: boolean;
     isGuest: boolean;
-    accountType: string | null;
+    capabilities?: { accountId: string; emailConfirmed: boolean; roles: { role: string; programId: string; scopes: object[] }[] };
     workflowCapabilities: { instructor: boolean; supervisor: boolean };
 };
 const store = vi.hoisted(() => {
@@ -28,7 +28,13 @@ const store = vi.hoisted(() => {
         },
     };
 });
-const api = vi.hoisted(() => ({ fetchInstructorSessions: vi.fn(), fetchInstructorClasses: vi.fn() }));
+const api = vi.hoisted(() => ({
+    fetchInstructorSessions: vi.fn(),
+    fetchInstructorClasses: vi.fn(),
+    sessionsApi: { mine: vi.fn() },
+    listRosterHandles: vi.fn(async (id: string) => [{ workId: id }]),
+    loadRoster: vi.fn(async ({ workId }: { workId: string }) => ({ sessionId: workId, students: [] })),
+}));
 const spy = vi.hoisted(() => ({ routes: [] as unknown[][] }));
 
 vi.mock("../../providers/AuthContext", async () => {
@@ -46,26 +52,34 @@ vi.mock("react-router-dom", async (original) => {
         },
     };
 });
-vi.mock("../../layout/Layout", () => ({
-    default: ({ children }: { children: React.ReactNode }) => <div data-testid="layout">{children}</div>,
+vi.mock("../../providers/PrivateWorkspaceContext", () => ({
+    usePrivateWorkspace: () => ({
+        accountId: (store.get() as AuthValue).user?.id,
+        state: "unlocked",
+        isLocked: false,
+        listRosterHandles: api.listRosterHandles,
+        loadRoster: api.loadRoster,
+    }),
 }));
 vi.mock("../../csv-import/CsvImportFlowContext", () => ({
     CsvImportFlowProvider: ({ children }: { children: React.ReactNode }) => <div data-testid="csv-provider">{children}</div>,
-}));
-vi.mock("../../../features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component", () => ({
-    InstructorWorkspace: ({ children }: { children: React.ReactNode }) => <div data-testid="instructor-workspace">{children}</div>,
+    useCsvImportFlow: () => ({ requestCsvFile: vi.fn() }),
 }));
 const page = vi.hoisted(() => (name: string) => ({ default: () => <p>{name}</p> }));
 vi.mock("../../../shared/pages/ForgotPassword/ForgotPassword.component", () => page("ForgotPasswordPage"));
 vi.mock("../../../shared/pages/ResetPassword/ResetPassword.component", () => page("ResetPasswordPage"));
+vi.mock("../../../features/instructor/MyClasses/MyClasses.component", () => page("MyClasses"));
 vi.mock("../../../features/instructor/PrintPlans/PrintPlans.component", () => page("PrintPlans"));
 vi.mock("../../../features/instructor/ActivityLibrary/ActivityLibrary.component", () => page("ActivityLibrary"));
 vi.mock("../../../features/instructor/LessonPlans/LessonPlans.component", () => page("LessonPlans"));
-vi.mock("../../../features/instructor/MyClasses/MyClasses.component", () => page("MyClasses"));
 vi.mock("../../../features/instructor/Attendance/Attendance.component", () => page("Attendance"));
 vi.mock("../../../features/decksupervisor/Dashboard/Dashboard.component", () => page("DashboardPage"));
 vi.mock("../../../features/decksupervisor/ManageSessions/ManageSessions.component", () => page("ManageSessionsPage"));
 vi.mock("../../../features/decksupervisor/DeviceExport/DeviceExport.component", () => page("DeviceExportPage"));
+vi.mock("../../../features/decksupervisor/Setup/SessionSetup", () => ({
+    SessionPage: () => null,
+    SessionPrint: () => <p>SessionPrint</p>,
+}));
 vi.mock("../../../features/decksupervisor/Print/Print.component", () => page("PrintPage"));
 vi.mock("../../../features/decksupervisor/Rosters/Rosters.component", () => page("RostersPage"));
 vi.mock("../../../features/decksupervisor/Schematic/Schematic.component", () => page("SchematicPage"));
@@ -80,22 +94,39 @@ vi.mock("../../../features/decksupervisor/SessionPlanning/SessionPlanning.compon
 vi.mock("../../../features/results/Results.component", () => ({ SupervisorResults: () => <p>SupervisorResults</p> }));
 const on = { instructor: true, supervisor: true };
 const off = { instructor: false, supervisor: false };
-const userA = (extra: Partial<AuthValue> = {}): AuthValue => ({ user: { id: "user-a" }, loading: false, isGuest: false, accountType: "part_time", workflowCapabilities: on, ...extra });
+const userA = (extra: Partial<AuthValue> = {}): AuthValue => ({ user: { id: "user-a" }, loading: false, isGuest: false,
+    capabilities: { accountId: extra.user?.id ?? "user-a", emailConfirmed: true, roles: [] },
+    workflowCapabilities: on, ...extra });
 const sessionRecord = (id: string) => ({ id, session_day: "Monday", session_season: "Fall", session_year: 2026, location: "Pool", start_date: "2026-10-05", end_date: "2026-10-26", weeks: ["2026-10-05"] });
 
-// The instructor home page doubles as a probe of the real InstructorSessionProvider. It is mocked with
-// vi.doMock after vi.resetModules so that it shares the module instance the freshly imported App uses.
-function mockInstructorHomeProbe() {
-    vi.doMock("../../../features/instructor/InstructorHome/InstructorHome.component", async () => {
+// Recreate these wrappers after resetModules so they share the live router and session contexts.
+// The probe stays above the page guard so even a rejected selection can be observed.
+function mockShells() {
+    vi.doMock("../../layout/Layout", async () => {
+        const { NavigationSessionContext } = await import("../../layout/useNavigationSession");
+        return {
+            default: ({children}: {children: React.ReactNode}) => (
+                <div data-testid="layout">
+                    <NavigationSessionContext.Provider value={{
+                        loading: false, session: { id: "supervisor-session", role: "Supervisor", label: "Pool" },
+                    }}>
+                        {children}
+                    </NavigationSessionContext.Provider>
+                </div>
+            ),
+        };
+    });
+    vi.doMock("../../../features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component", async original => {
+        const { InstructorWorkspace } = await original<typeof import("../../../features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component")>();
         const { useInstructorSession } = await import("../../../features/instructor/session/InstructorSessionContext");
         return {
-            default: function InstructorHome() {
-                const s = useInstructorSession();
+            InstructorWorkspace: function WorkspaceProbe({ children }: {children: React.ReactNode}) {
+                const session = useInstructorSession();
                 return (
-                    <div>
-                        <p>InstructorHome</p>
-                        <span data-testid="sid">{s.sessionsLoading ? "loading" : s.sessionId || "none"}</span>
-                        <button onClick={() => s.selectSession("s2")}>pick s2</button>
+                    <div data-testid="instructor-workspace">
+                        <span data-testid="sid">{session.sessionsLoading ? "loading" : session.sessionId || "none"}</span>
+                        <button onClick={() => session.selectSession("s2")}>pick s2</button>
+                        <InstructorWorkspace>{children}</InstructorWorkspace>
                     </div>
                 );
             },
@@ -105,7 +136,7 @@ function mockInstructorHomeProbe() {
 
 async function mountAt(url: string) {
     vi.resetModules();
-    mockInstructorHomeProbe();
+    mockShells();
     window.history.replaceState({}, "", url);
     const { default: App } = await import("../../App");
     // The store and its provider are built after the reset, from the same fresh module instances as App.
@@ -118,7 +149,17 @@ beforeEach(() => {
     store.set(userA());
     spy.routes.length = 0;
     sessionStorage.clear();
-    api.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions: [sessionRecord("s1"), sessionRecord("s2")] });
+    const ids = ["s1", "s2"];
+    api.listRosterHandles.mockClear();
+    api.loadRoster.mockClear();
+    api.sessionsApi.mine.mockReset().mockResolvedValue({
+        sessions: ids.map(id => ({ id, access: "linked", weekday: 1, start_time: "09:00", end_time: "09:30" })),
+        centres: [],
+    });
+    api.fetchInstructorSessions.mockReset().mockImplementation(async (classesFor?: string) => ({
+        sessions: ids.map(sessionRecord),
+        ...(classesFor ? { classes: [] } : {}),
+    }));
     api.fetchInstructorClasses.mockReset().mockResolvedValue({ classes: [] });
 });
 afterEach(() => {
@@ -160,7 +201,7 @@ describe("shell placement", () => {
         ["/results", "SupervisorResults"],
         ["/manage-sessions", "ManageSessionsPage"],
         ["/device-exports", "DeviceExportPage"],
-        ["/print", "PrintPage"],
+        ["/print", "SessionPrint"],
         ["/rosters", "RostersPage"],
         ["/schematic", "SchematicPage"],
         ["/report-cards", "ReportCardsPage"],
@@ -169,7 +210,15 @@ describe("shell placement", () => {
         ["/requests", "RequestsPage"],
         ["/full-timer-tools", "FullTimerToolsPage"],
     ])("%s renders inside CsvImportFlowProvider > Layout", async (path, text) => {
-        store.set(userA({ accountType: "full_time" }));
+        if (path === "/requests" || path === "/full-timer-tools") {
+            store.set(userA({
+                capabilities: {
+                    accountId: "user-a",
+                    emailConfirmed: true,
+                    roles: [{ role: "programmer", programId: "00000000-0000-0000-0000-000000005001", scopes: [{ centreId: "c" }] }],
+                },
+            }));
+        }
         await mountAt(path);
         const csv = screen.getByTestId("csv-provider");
         const layout = within(csv).getByTestId("layout");
@@ -184,13 +233,13 @@ describe("shell placement", () => {
     });
 
     it.each([
-        ["/instructor", "InstructorHome"],
         ["/instructor/my-classes", "MyClasses"],
         ["/instructor/activity-library", "ActivityLibrary"],
         ["/instructor/lesson-plans", "LessonPlans"],
         ["/instructor/attendance", "Attendance"],
         ["/instructor/print", "PrintPlans"],
-    ])("%s renders inside CsvImportFlowProvider > InstructorWorkspace (not Layout)", async (path, text) => {
+    ])("%s renders inside CsvImportFlowProvider and InstructorWorkspace", async (path, text) => {
+        if (path !== "/instructor/activity-library") sessionStorage.setItem("instructor-session:user-a", "s1");
         await mountAt(path);
         const csv = screen.getByTestId("csv-provider");
         const workspace = await within(csv).findByTestId("instructor-workspace");
@@ -198,10 +247,19 @@ describe("shell placement", () => {
         expect(screen.queryByTestId("layout")).toBeNull();
     });
 
+    it.each(["guest", "signed in"])("opens the dashboard at the bare instructor URL when %s", async mode => {
+        if (mode === "guest") store.set({ user: null, isGuest: true, loading: false, workflowCapabilities: off });
+        await mountAt("/instructor");
+        expect(await screen.findByText("DashboardPage")).toBeVisible();
+        expect(window.location.pathname).toBe("/");
+        expect(api.fetchInstructorSessions).not.toHaveBeenCalled();
+        expect(api.listRosterHandles).not.toHaveBeenCalled();
+    });
+
     it("places mixed-case My Classes links inside the instructor session provider", async () => {
         await mountAt("/Instructor/my-classes?session=s2");
         const workspace = await screen.findByTestId("instructor-workspace");
-        expect(within(workspace).getByText("MyClasses")).toBeVisible();
+        expect(await within(workspace).findByText("MyClasses")).toBeVisible();
         await waitFor(() => expect(sessionStorage.getItem("instructor-session:user-a")).toBe("s2"));
     });
 
@@ -232,8 +290,8 @@ describe("shell placement", () => {
 
 describe("InstructorLayout gate (shell level for /instructor*)", () => {
     const cases: [string, AuthValue][] = [
-        ["loading", { user: null, loading: true, isGuest: true, accountType: null, workflowCapabilities: off }],
-        ["guest", { user: null, loading: false, isGuest: true, accountType: null, workflowCapabilities: off }],
+        ["loading", { user: null, loading: true, isGuest: true, workflowCapabilities: off }],
+        ["guest", { user: null, loading: false, isGuest: true, workflowCapabilities: off }],
         ["signed in, instructor capability off", userA({ workflowCapabilities: off })],
         ["supervisor-only capability", userA({ workflowCapabilities: { instructor: false, supervisor: true } })],
     ];
@@ -257,24 +315,33 @@ describe("InstructorLayout gate (shell level for /instructor*)", () => {
     });
     it.each([cases[2], cases[3]])("shows 'Instructor access unavailable' for %s", async (_name, value) => {
         store.set(value);
-        await mountAt("/instructor");
+        await mountAt("/instructor/my-classes");
         expect(screen.getByRole("heading", { name: "Instructor access unavailable" })).toBeVisible();
         expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
-        expect(screen.queryByText("InstructorHome")).toBeNull();
+        expect(screen.queryByText("MyClasses")).toBeNull();
         expect(api.fetchInstructorSessions).not.toHaveBeenCalled();
     });
-    it.each([["part_time"], ["full_time"]])("lets a signed-in %s account with the instructor capability through", async (accountType) => {
-        store.set(userA({ accountType }));
-        await mountAt("/instructor/print");
+    it("lets a signed-in instructor through", async () => {
+        store.set(userA());
+        await mountAt("/instructor/print?session=s2");
         expect(await screen.findByText("PrintPlans")).toBeVisible();
+        expect(api.listRosterHandles).toHaveBeenCalledExactlyOnceWith("s2");
     });
-    it("lets the capability flag, not the account type, decide: full-time with the flag off is blocked", async () => {
-        store.set(userA({ accountType: "full_time", workflowCapabilities: off }));
-        await mountAt("/instructor");
+    it("keeps class content and private rosters closed until a session is selected", async () => {
+        await mountAt("/instructor/print");
+        const choose = await screen.findByRole("link", { name: "Choose a session" });
+        expect(choose).toHaveAttribute("href", "/");
+        expect(screen.queryByText("PrintPlans")).toBeNull();
+        expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
+        expect(api.listRosterHandles).not.toHaveBeenCalled();
+    });
+    it("blocks an account with the instructor flag off", async () => {
+        store.set(userA({ workflowCapabilities: off }));
+        await mountAt("/instructor/my-classes");
         expect(screen.getByRole("heading", { name: "Instructor access unavailable" })).toBeVisible();
     });
     it("does not gate non-instructor routes at the shell level (Layout is mocked: only that no gate card appears)", async () => {
-        store.set({ user: null, loading: true, isGuest: true, accountType: null, workflowCapabilities: off });
+        store.set({ user: null, loading: true, isGuest: true, workflowCapabilities: off });
         await mountAt("/");
         expect(screen.getByText("DashboardPage")).toBeVisible();
         expect(screen.queryByText("Loading account…")).toBeNull();
@@ -284,12 +351,13 @@ describe("InstructorLayout gate (shell level for /instructor*)", () => {
 describe("keying by user", () => {
     it("re-keys the instructor session provider when the user id changes: selection and fetch state do not carry over", async () => {
         const user = userEvent.setup();
-        await mountAt("/instructor");
+        await mountAt("/instructor/my-classes");
         await waitFor(() => expect(screen.getByTestId("sid")).toHaveTextContent("none"));
         await user.click(screen.getByRole("button", { name: "pick s2" }));
         await waitFor(() => expect(screen.getByTestId("sid")).toHaveTextContent("s2"));
         expect(sessionStorage.getItem("instructor-session:user-a")).toBe("s2");
         expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(1);
+        expect(await screen.findByText("MyClasses")).toBeVisible();
 
         act(() => store.set(userA({ user: { id: "user-b" } })));
         await waitFor(() => expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(2));
@@ -297,22 +365,24 @@ describe("keying by user", () => {
         // user-a's remembered session is untouched, user-b has none
         expect(sessionStorage.getItem("instructor-session:user-a")).toBe("s2");
         expect(sessionStorage.getItem("instructor-session:user-b")).toBeNull();
+        expect(screen.queryByText("MyClasses")).toBeNull();
+        expect(api.listRosterHandles).toHaveBeenCalledExactlyOnceWith("s2");
     });
 
     it("keeps the provider (and its selection) when the same user id re-renders with a new auth object", async () => {
         const user = userEvent.setup();
-        await mountAt("/instructor");
+        await mountAt("/instructor/my-classes");
         await waitFor(() => expect(screen.getByTestId("sid")).toHaveTextContent("none"));
         await user.click(screen.getByRole("button", { name: "pick s2" }));
         await waitFor(() => expect(screen.getByTestId("sid")).toHaveTextContent("s2"));
-        act(() => store.set(userA({ accountType: "full_time" })));
+        act(() => store.set(userA()));
         expect(screen.getByTestId("sid")).toHaveTextContent("s2");
         expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(1);
     });
 
     it("restores a per-user remembered session when the user comes back", async () => {
         sessionStorage.setItem("instructor-session:user-a", "s1");
-        await mountAt("/instructor");
+        await mountAt("/instructor/my-classes");
         await waitFor(() => expect(screen.getByTestId("sid")).toHaveTextContent("s1"));
     });
 });

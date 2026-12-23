@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { useAuth } from "../providers/AuthContext";
 
 type Props = {
     popout: boolean;
-    showInstructorLink: boolean;
     onSignOut: () => void;
 };
 
-export function ProfilePrompt({ popout, showInstructorLink, onSignOut }: Props) {
+export function ProfilePrompt({ popout, onSignOut }: Props) {
     const { completeProfile, needsProfile, profile } = useAuth();
     const [firstName, setFirstName] = useState("");
     const [lastName, setLastName] = useState("");
@@ -64,14 +62,6 @@ export function ProfilePrompt({ popout, showInstructorLink, onSignOut }: Props) 
                         >
                             Save Profile
                         </button>
-                        {showInstructorLink && (
-                            <Link
-                                className={"rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg" + touchTarget}
-                                to="/instructor"
-                            >
-                                Instructor View
-                            </Link>
-                        )}
                         <button
                             type="button"
                             className={"rounded-2xl border border-secondary/40 px-4 py-2 text-sm font-semibold text-secondary transition hover:-translate-y-0.5 hover:bg-bg" + touchTarget}

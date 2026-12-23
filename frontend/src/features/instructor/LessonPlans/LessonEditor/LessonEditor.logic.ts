@@ -4,7 +4,7 @@ import type { KeyboardEvent, PointerEvent } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
 import { getStorageScope } from "../../../../lib/storage/storageScope";
-import { fetchFreshLessonPlan, fetchLessonPlan, type LessonRow, saveLessonPlan, } from "../../../../lib/serverApi";
+import { fetchFreshLessonPlan, type LessonRow, saveLessonPlan } from "../../../../lib/serverApi";
 import { rowActivities, rowsForSave, planContent, withDefaultWorkout } from "./lessonRows";
 import { curriculumLevels, defaultWorkoutText, findCurriculumLevel, isWorkoutSkill, } from "../../../../workflows/swimming/curriculum/planning/lessonSkills";
 type RowDrag = {
@@ -25,10 +25,10 @@ export type LessonEditorProps = {
     week: string;
     level: string;
     lessonDuration: number;
-    loadPlan?: typeof fetchLessonPlan;
+    loadPlan: typeof fetchFreshLessonPlan;
 };
 
-export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDuration, loadPlan = fetchLessonPlan }: LessonEditorProps) {
+export function useLessonEditorLogic({ sessionId, classId, week, level, lessonDuration, loadPlan }: LessonEditorProps) {
     const [workoutRow, setWorkoutRow] = useState<number | null>(null);
     const [libraryRow, setLibraryRow] = useState<number | null>(null);
     const dragHelpId = useId();

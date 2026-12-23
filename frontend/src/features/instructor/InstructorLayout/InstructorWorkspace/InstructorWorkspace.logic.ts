@@ -11,7 +11,7 @@ export function useInstructorWorkspaceLogic({ children }: { children: ReactNode 
     const state = useInstructorSession();
     const location = useLocation();
     const session = state.session;
-    const { menuOpen, setMenuOpen, menuButtonRef, panelRef } = useNavigationDrawer(location.pathname, !!capabilities);
+    const { menuOpen, setMenuOpen, menuButtonRef, panelRef } = useNavigationDrawer(location.pathname);
     useEffect(() => {
         const listener = (e: Event) =>
             setDirty((e as CustomEvent<boolean>).detail);

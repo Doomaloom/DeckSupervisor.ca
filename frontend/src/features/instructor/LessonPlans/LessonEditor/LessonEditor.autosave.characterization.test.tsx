@@ -1,11 +1,11 @@
-// Characterization tests: pin CURRENT lesson-plan draft, autosave, navigation-blocking and late-response behaviour.
-// The real serverApi (and its lessonPlanCache) run against a mocked global fetch, so the wire format is exercised end to end.
-// Existing LessonPlans.test.tsx mocks serverApi; LessonEditor.characterization.test.tsx pins only the "instructor-draft" event.
+// Exercise the current batch reader, revision-aware saves and conflict rechecks
+// against a gated HTTP backend so responses can arrive out of order.
 import { act, render } from "@testing-library/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setStorageScope } from "../../../../lib/storage/storageScope";
+import { createEditorReader } from "../editorReader";
 import { useLessonEditorLogic } from "./LessonEditor.logic";
 
 type Pending = { url: string; init: RequestInit | undefined; resolve: (r: Response) => void; reject: (e: unknown) => void };
@@ -24,6 +24,11 @@ const planBody = (classId: string, rows: object[] = [row]) => ({
     plan: { session_id: "s1", class_id: classId, week: "2026-10-05", rows, curriculum_level: null, updated_at: "2026-10-01T00:00:00Z" },
 });
 
+const batch = (classId: string, rows: object[] = [row], revision = 1, week = "2026-10-05") => ({
+    plans: [{ ...planBody(classId, rows).plan, week, revision }],
+    rosters: [],
+});
+
 type Props = { sessionId: string; classId: string; week: string; level: string; lessonDuration: number };
 type Logic = ReturnType<typeof useLessonEditorLogic> & {
     edit: (i: number, p: object) => void;
@@ -34,17 +39,27 @@ type Logic = ReturnType<typeof useLessonEditorLogic> & {
 };
 let logic: Logic;
 let setProps: (p: Props) => void;
+let setEditorOpen: (value: boolean) => void;
 let router: ReturnType<typeof createMemoryRouter>;
 const base: Props = { sessionId: "s1", classId: "c1", week: "2026-10-05", level: "", lessonDuration: 30 };
 
-function Inner({ props }: { props: Props }) {
-    logic = useLessonEditorLogic(props) as Logic;
+function Inner({ props, loadPlan }: { props: Props; loadPlan: ReturnType<typeof createEditorReader> }) {
+    logic = useLessonEditorLogic({ ...props, loadPlan }) as Logic;
     return null;
 }
 function Host({ keyed }: { keyed: boolean }) {
     const [props, set] = useState(base);
+    const [open, setOpen] = useState(true);
     setProps = set;
-    return <Inner key={keyed ? `${props.sessionId}:${props.classId}:${props.week}` : undefined} props={props} />;
+    setEditorOpen = setOpen;
+    // A single assignment keeps each test request independent. The reader
+    // belongs to the schedule and outlives closing and reopening the editor.
+    const loadPlan = useMemo(() => createEditorReader({
+        id: props.sessionId, weeks: [props.week], session_day: "Mo", session_season: "Fall", session_year: 2026,
+        location: "Pool", start_date: props.week, end_date: props.week,
+    }, [props.classId]), [props.sessionId, props.classId, props.week]);
+    return open ? <Inner key={keyed ? `${props.sessionId}:${props.classId}:${props.week}` : undefined}
+        props={props} loadPlan={loadPlan} /> : null;
 }
 function mount(keyed = false) {
     router = createMemoryRouter([{ path: "/", element: <Host keyed={keyed} /> }, { path: "/away", element: <p>away</p> }]);
@@ -55,13 +70,13 @@ const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync
 const respond = (index: number, response: Response) => act(async () => { calls[index].resolve(response); await vi.advanceTimersByTimeAsync(0); });
 const failNetwork = (index: number, error: unknown) => act(async () => { calls[index].reject(error); await vi.advanceTimersByTimeAsync(0); });
 const edit = (patch: object) => act(async () => logic.edit(0, patch));
-const gets = () => calls.filter((c) => (c.init?.method ?? "GET") === "GET");
+const reads = () => calls.filter((c) => c.init?.method === "POST");
 const puts = () => calls.filter((c) => c.init?.method === "PUT");
 const view = () => (logic as { view: string }).view;
 
 async function ready(classId = "c1") {
     await flush();
-    await respond(0, json(planBody(classId)));
+    await respond(0, json(batch(classId)));
     expect(view()).toBe("ready");
 }
 
@@ -80,16 +95,18 @@ afterEach(() => {
 });
 
 describe("what is requested", () => {
-    it("loads with GET /api/instructor/sessions/<s>/classes/<c>/plans/<week> (credentials include, JSON header) and does not save on load", async () => {
+    it("opens with a credentialed batch read and does not save on load", async () => {
         mount();
         await flush();
         expect(calls).toHaveLength(1);
-        expect(calls[0].url).toBe("/api/instructor/sessions/s1/classes/c1/plans/2026-10-05");
-        expect(calls[0].init?.method).toBeUndefined();
+        expect(calls[0].url).toBe("/api/instructor/sessions/s1/plans/read");
+        expect(calls[0].init?.method).toBe("POST");
         expect(calls[0].init?.credentials).toBe("include");
         expect(calls[0].init?.headers).toEqual({ "Content-Type": "application/json" });
-        expect(calls[0].init?.body).toBeUndefined();
-        await respond(0, json(planBody("c1")));
+        expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+            classes: [{ class_id: "c1", weeks: ["2026-10-05"] }], include_rosters: false,
+        });
+        await respond(0, json(batch("c1")));
         await tick(5000);
         expect(calls).toHaveLength(1);
         expect(logic.missing).toBe(false);
@@ -98,7 +115,7 @@ describe("what is requested", () => {
     it("sends the loaded revision and advances it after a successful save", async () => {
         mount();
         await flush();
-        await respond(0, json({ ...planBody("c1"), revision: 3 }));
+        await respond(0, json(batch("c1", [row], 3)));
         await edit({ duration: 10 });
         await tick(100);
         expect(new Headers(puts()[0].init?.headers).get("X-Lesson-Plan-Revision")).toBe("3");
@@ -111,12 +128,14 @@ describe("what is requested", () => {
     it("retains later edits after a conflict and only retries against the reviewed revision", async () => {
         mount();
         await flush();
-        await respond(0, json({ ...planBody("c1"), revision: 1 }));
+        await respond(0, json(batch("c1")));
         await edit({ duration: 10 });
         await tick(100);
         await edit({ duration: 15 });
         await respond(1, text("Revision conflict", 409));
-        expect(gets()).toHaveLength(2);
+        expect(reads()).toHaveLength(1);
+        expect(calls[2].url).toBe("/api/instructor/sessions/s1/classes/c1/plans/2026-10-05");
+        expect(calls[2].init?.method ?? "GET").toBe("GET");
         await respond(2, json({ ...planBody("c1", [{ ...row, duration: 20 }]), revision: 2 }));
         await edit({ duration: 25 });
         await tick(500);
@@ -134,13 +153,20 @@ describe("what is requested", () => {
         await flush();
         act(() => setProps({ ...base, sessionId: "s 1", classId: "c/1", week: "2026-10-05?x" }));
         await flush();
-        expect(calls[1].url).toBe("/api/instructor/sessions/s%201/classes/c%2F1/plans/2026-10-05%3Fx");
+        expect(calls[1].url).toBe("/api/instructor/sessions/s%201/plans/read");
+        expect(JSON.parse(String(calls[1].init?.body)).classes).toEqual([{ class_id: "c/1", weeks: ["2026-10-05?x"] }]);
+        await respond(1, json({ plans: [{
+            ...planBody("c/1").plan, session_id: "s 1", week: "2026-10-05?x", revision: 3,
+        }], rosters: [] }));
+        await edit({ duration: 10 });
+        await tick(100);
+        expect(puts()[0].url).toBe("/api/instructor/sessions/s%201/classes/c%2F1/plans/2026-10-05%3Fx");
     });
 
-    it("an unsaved plan (plan: null) loads empty, flagged missing, and stays clean", async () => {
+    it("an unsaved plan loads empty, flagged missing, and stays clean", async () => {
         mount();
         await flush();
-        await respond(0, json({ plan: null }));
+        await respond(0, json({ plans: [], rosters: [] }));
         expect(view()).toBe("ready");
         expect(logic.missing).toBe(true);
         expect(logic.rows).toEqual([]);
@@ -159,7 +185,9 @@ describe("what is requested", () => {
         const put = puts()[0];
         expect(put.url).toBe("/api/instructor/sessions/s1/classes/c1/plans/2026-10-05");
         expect(put.init?.credentials).toBe("include");
-        expect(put.init?.headers).toEqual({ "Content-Type": "application/json" });
+        const headers = new Headers(put.init?.headers);
+        expect(headers.get("Content-Type")).toBe("application/json");
+        expect(headers.get("X-Lesson-Plan-Revision")).toBe("1");
         expect(put.init?.body).toBe(
             '{"rows":[{"activity":"Fake activity","duration":10,"location":"Lane","skill":"Fake skill"}],"curriculum_level":null}',
         );
@@ -193,7 +221,7 @@ describe("what is requested", () => {
     it("a blank untouched default row loaded with the plan is left out of the body", async () => {
         mount();
         await flush();
-        await respond(0, json({ plan: { ...planBody("c1").plan, rows: [row, { skill: "", activity: "", location: "Lane", duration: 5 }] } }));
+        await respond(0, json(batch("c1", [row, { skill: "", activity: "", location: "Lane", duration: 5 }])));
         await edit({ duration: 10 });
         await tick(100);
         const body = JSON.parse(String(puts()[0].init?.body));
@@ -204,7 +232,7 @@ describe("what is requested", () => {
     it("a successful save marks the plan as saved: no second PUT and missing becomes false", async () => {
         mount();
         await flush();
-        await respond(0, json({ plan: null }));
+        await respond(0, json({ plans: [], rosters: [] }));
         await edit({ duration: 10 }); // no row exists yet, so this changes nothing
         await tick(100);
         expect(puts()).toHaveLength(0);
@@ -349,8 +377,8 @@ describe("failure", () => {
         expect((logic as unknown as { error: string }).error).toBe("Plan service down");
         act(() => (logic as unknown as { setRetry: (f: (v: number) => number) => void }).setRetry((v) => v + 1));
         await flush();
-        expect(gets()).toHaveLength(2);
-        await respond(1, json(planBody("c1")));
+        expect(reads()).toHaveLength(2);
+        await respond(1, json(batch("c1")));
         expect(view()).toBe("ready");
     });
 });
@@ -449,7 +477,7 @@ describe("unmount and switching with a dirty draft", () => {
     it("flushes a later edit after an in-flight save using its returned revision", async () => {
         const view1 = mount();
         await flush();
-        await respond(0, json({ ...planBody("c1"), revision: 1 }));
+        await respond(0, json(batch("c1")));
         await edit({ duration: 10 });
         await tick(100);
         await edit({ duration: 15 });
@@ -463,7 +491,7 @@ describe("unmount and switching with a dirty draft", () => {
     it.each([false, true])("blocks week navigation for a pending revert, discard %s", async (discard) => {
         mount();
         await flush();
-        await respond(0, json({ ...planBody("c1"), revision: 1 }));
+        await respond(0, json(batch("c1")));
         await edit({ duration: 10 });
         await tick(100);
         await edit({ duration: 5 });
@@ -530,8 +558,8 @@ describe("unmount and switching with a dirty draft", () => {
         await tick(50);
         act(() => setProps({ ...base, classId: "c2" }));
         await flush();
-        expect(gets()[1].url).toBe("/api/instructor/sessions/s1/classes/c2/plans/2026-10-05");
-        await respond(calls.indexOf(gets()[1]), json(planBody("c2", [{ ...row, activity: "Other class", duration: 25 }])));
+        expect(JSON.parse(String(reads()[1].init?.body)).classes).toEqual([{ class_id: "c2", weeks: ["2026-10-05"] }]);
+        await respond(calls.indexOf(reads()[1]), json(batch("c2", [{ ...row, activity: "Other class", duration: 25 }])));
         expect(logic.rows[0].activity).toBe("Other class");
         await tick(5000);
         expect(puts()).toHaveLength(1);
@@ -547,7 +575,7 @@ describe("unmount and switching with a dirty draft", () => {
         expect(puts()[0].url).toContain("/classes/c1/");
         act(() => setProps({ ...base, classId: "c2" }));
         await flush();
-        await respond(2, json(planBody("c2", [{ ...row, activity: "Other class", duration: 25 }])));
+        await respond(2, json(batch("c2", [{ ...row, activity: "Other class", duration: 25 }])));
         expect(puts()).toHaveLength(1);
         await respond(1, json(planBody("c1")));
         await tick(100);
@@ -562,7 +590,7 @@ describe("unmount and switching with a dirty draft", () => {
         await tick(100);
         act(() => setProps({ ...base, classId: "c2" }));
         await flush();
-        await respond(2, json(planBody("c2", [{ ...row, activity: "Other class", duration: 25 }])));
+        await respond(2, json(batch("c2", [{ ...row, activity: "Other class", duration: 25 }])));
         await respond(1, json(planBody("c1")));
         await tick(5000);
         expect(puts()).toHaveLength(1);
@@ -576,8 +604,8 @@ describe("late and out-of-order responses", () => {
         await flush();
         act(() => setProps({ ...base, classId: "c2" }));
         await flush();
-        await respond(1, json(planBody("c2", [{ ...row, activity: "Class two" }])));
-        await respond(0, json(planBody("c1", [{ ...row, activity: "Class one" }])));
+        await respond(1, json(batch("c2", [{ ...row, activity: "Class two" }])));
+        await respond(0, json(batch("c1", [{ ...row, activity: "Class one" }])));
         expect(logic.rows[0].activity).toBe("Class two");
     });
 
@@ -586,9 +614,9 @@ describe("late and out-of-order responses", () => {
         await flush();
         act(() => setProps({ ...base, week: "2026-10-12" }));
         await flush();
-        await respond(0, json(planBody("c1", [{ ...row, activity: "Week one" }])));
+        await respond(0, json(batch("c1", [{ ...row, activity: "Week one" }])));
         expect(view()).toBe("loading");
-        await respond(1, json(planBody("c1", [{ ...row, activity: "Week two" }])));
+        await respond(1, json(batch("c1", [{ ...row, activity: "Week two" }], 1, "2026-10-12")));
         expect(logic.rows[0].activity).toBe("Week two");
     });
 
@@ -597,7 +625,7 @@ describe("late and out-of-order responses", () => {
         await flush();
         act(() => setProps({ ...base, classId: "c2" }));
         await flush();
-        await respond(1, json(planBody("c2")));
+        await respond(1, json(batch("c2")));
         await respond(0, text("Old class failed", 500));
         expect(view()).toBe("ready");
         expect(logic.error).toBe("");
@@ -607,7 +635,7 @@ describe("late and out-of-order responses", () => {
         const view1 = mount();
         await flush();
         view1.unmount();
-        await respond(0, json(planBody("c1")));
+        await respond(0, json(batch("c1")));
         expect(console.error).not.toHaveBeenCalled();
     });
 
@@ -617,36 +645,39 @@ describe("late and out-of-order responses", () => {
         await respond(0, text("down", 503));
         act(() => (logic as unknown as { setRetry: (f: (v: number) => number) => void }).setRetry((v) => v + 1));
         await flush();
-        await respond(1, json(planBody("c1", [{ ...row, activity: "After retry" }])));
+        await respond(1, json(batch("c1", [{ ...row, activity: "After retry" }])));
         expect(logic.rows[0].activity).toBe("After retry");
     });
 });
 
-describe("the plan cache between the editor and the network (signed-in scope)", () => {
-    it("a saved plan is served from the cache on the next open, without a GET, and shows the saved rows", async () => {
+describe("the editor reader and its assignment-scoped cache", () => {
+    it("reuses a save within the same assignments and verifies again on reopening the schedule", async () => {
         setStorageScope("lesson-cache-user");
         const first = mount();
-        await flush();
-        await respond(0, json(planBody("c1")));
+        await ready();
         await edit({ duration: 10 });
         await tick(100);
-        await respond(1, json(planBody("c1", [{ ...row, duration: 10 }])));
-        first.unmount();
-        const before = calls.length;
-        mount();
+        await respond(1, json({ plan: { ...planBody("c1", [{ ...row, duration: 10 }]).plan, revision: 2 } }));
+        act(() => setEditorOpen(false));
+        act(() => setEditorOpen(true));
         await flush();
-        expect(calls).toHaveLength(before);
+        expect(reads()).toHaveLength(1);
         expect(view()).toBe("ready");
         expect(logic.rows[0].duration).toBe(10);
-    });
 
-    it("guests are never cached: every open is a GET", async () => {
-        const first = mount();
-        await flush();
-        await respond(0, json(planBody("c1")));
         first.unmount();
         mount();
         await flush();
-        expect(gets()).toHaveLength(2);
+        expect(reads()).toHaveLength(2);
+        expect(view()).toBe("loading");
+    });
+
+    it("keeps the guest storage scope uncached even for the same reader", async () => {
+        mount();
+        await ready();
+        act(() => setEditorOpen(false));
+        act(() => setEditorOpen(true));
+        await flush();
+        expect(reads()).toHaveLength(2);
     });
 });

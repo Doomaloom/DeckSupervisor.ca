@@ -45,9 +45,9 @@ export default function InstructorLayout(props: { children: ReactNode }) {
             </main>
         );
     }
-    const { user, children } = viewModel;
+    const { children } = viewModel;
     return (
-        <InstructorSessionProvider key={user!.id}>
+        <InstructorSessionProvider>
             <InstructorWorkspace>{children}</InstructorWorkspace>
         </InstructorSessionProvider>
     );

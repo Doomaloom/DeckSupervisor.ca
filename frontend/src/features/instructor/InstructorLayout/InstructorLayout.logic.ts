@@ -3,16 +3,15 @@ import { type ReactNode } from "react";
 import { useAuth } from "../../../app/providers/AuthContext";
 
 export function useInstructorLayoutLogic({ children }: { children: ReactNode }) {
-    const { user, loading, workflowCapabilities } = useAuth();
+    const { user, isGuest, loading, capabilities, workflowCapabilities } = useAuth();
     if (loading) {
         return { view: "loading" as const };
     }
-    if (!user) {
+    if (!user || isGuest) {
         return { view: "signedOut" as const };
     }
-    if (!workflowCapabilities.instructor) {
+    if (capabilities?.accountId !== user.id || !workflowCapabilities.instructor) {
         return { view: "unavailable" as const };
     }
-    return { view: "ready" as const, user, children };
-
+    return { view: "ready" as const, children };
 }

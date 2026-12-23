@@ -1,17 +1,27 @@
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { RefObject } from "react";
-import { Link } from "react-router-dom";
+import { Link, matchPath } from "react-router-dom";
+
+const pages: [string, string][] = [
+    ["/instructor/my-classes", "My Classes"],
+    ["/instructor/lesson-plans", "Lesson Plans"],
+    ["/instructor/activity-library", "Activity Library"],
+    ["/instructor/attendance", "Attendance"],
+    ["/instructor/coverage", "Coverage"],
+    ["/instructor/print", "Print"],
+    ["/device-exports", "Tablet Delivery"],
+];
 
 type Props = {
     buttonRef: RefObject<HTMLButtonElement>;
     open: boolean;
-    home: string;
-    pageName: string;
+    pathname: string;
     sessionLabel?: string;
     onToggle: () => void;
 };
 
-export function InstructorPhoneHeader({ buttonRef, open, home, pageName, sessionLabel, onToggle }: Props) {
+export function InstructorPhoneHeader({ buttonRef, open, pathname, sessionLabel, onToggle }: Props) {
+    const pageName = pages.find(([path]) => matchPath(path, pathname))?.[1] ?? "Page";
     return (
         <>
             <header
@@ -20,7 +30,7 @@ export function InstructorPhoneHeader({ buttonRef, open, home, pageName, session
             >
                 <div className="min-w-0">
                     <Link
-                        to={home}
+                        to="/"
                         className="block truncate text-sm font-semibold leading-tight text-white no-underline"
                     >
                         DeckSupervisor.ca

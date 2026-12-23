@@ -10,7 +10,7 @@ export default function LessonPlans() {
     const { title, loadPlan } = useLessonPlansLogic();
     return (
         <PlanSelection title={title} unframed>
-            {(s, c, w) => (
+            {(s, c, w) => loadPlan && (
                 <LessonEditor
                     key={`${s.id}:${c.id}:${w}`}
                     loadPlan={loadPlan}

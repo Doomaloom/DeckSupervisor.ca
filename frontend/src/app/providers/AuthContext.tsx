@@ -26,27 +26,25 @@ import {
 } from "../../state/api/accounts/accountCapabilities";
 import { setStorageScope } from "../../lib/storage/storageScope";
 
-export type Profile = {
-    id: string;
-    email: string;
-    first_name: string;
-    last_name: string;
-    location?: string | null;
-    preferred_location?: string | null;
-    account_type?: "part_time" | "full_time";
-};
+export type Profile = AccountDataResponse["profile"];
+
+function matchesAccount(data: AccountDataResponse, id: string): boolean {
+    const { profile, capabilities } = data;
+    return profile?.id === id && capabilities?.accountId === id
+        && typeof capabilities.emailConfirmed === "boolean"
+        && Array.isArray(capabilities.roles)
+        && Array.isArray(capabilities.designations);
+}
 
 type AuthContextValue = {
     capabilities?: AccountCapabilities;
     initialHome?: { visit: string; library: SwimmingSessionLibrary };
-    legacyAccount: boolean;
     workflowCapabilities: { instructor: boolean; supervisor: boolean };
     session: BrowserSession | null;
     user: AuthUser | null;
     profile: Profile | null;
     loading: boolean;
     isGuest: boolean;
-    accountType: NonNullable<Profile["account_type"]> | null;
     needsProfile: boolean;
     profileLoadFailed: boolean;
     signIn: (email: string, password: string) => Promise<void>;
@@ -129,9 +127,10 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
         initialCheck.current = null;
         signInHome.clear();
         setInitialHome(undefined);
-        // A successful name or location edit does not change the signed-in
-        // identity. Keep the same form mounted while rechecking the account.
-        setAccount(current => options?.afterProfileSave && activeUser && current?.profile?.id === activeUser.id
+        // A token refresh or a successful name edit keeps the same account.
+        // Switching accounts clears the old permissions before the next read.
+        const retainProfile = options?.afterProfileSave || (!options?.fresh && !initialAccount);
+        setAccount(current => retainProfile && activeUser && current?.profile.id === activeUser.id
             ? current : null);
         if (knownPreference.current?.id !== activeUser?.id) knownPreference.current = null;
         if (!activeUser) {
@@ -143,18 +142,18 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             const read = initialAccount ? Promise.resolve(initialAccount) : readAccountData(activeUser.id, options);
             if (!options?.fresh) {
                 const id = activeUser.id;
-                const matches = read.then(data =>
-                    data.profile?.id === id && (!data.capabilities || data.capabilities.accountId === id), () => false);
+                const matches = read.then(data => matchesAccount(data, id), () => false);
                 initialCheck.current = { id, check: async () => (await matches) && profileGeneration.current === generation };
             }
             const data = await read;
             if (generation === profileGeneration.current) {
+                // A partial or stale account must never select a different access policy.
+                if (!matchesAccount(data, activeUser.id)) throw new Error("Account permissions unavailable");
                 knownPreference.current = {
                     id: activeUser.id,
                     location: data.profile?.preferred_location ?? data.profile?.location,
                 };
-                if (data.home && data.profile?.id === activeUser.id &&
-                    data.capabilities?.accountId === activeUser.id && data.capabilities.emailConfirmed) {
+                if (data.home && data.capabilities?.emailConfirmed) {
                     if (options?.includeHome && homeVisit.current) {
                         setInitialHome({ visit: homeVisit.current, library: data.home });
                     } else if (options?.signIn && data.profile.first_name && data.profile.last_name) {
@@ -236,8 +235,6 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
         await loadProfile(user, { fresh: true });
     }, [loadProfile, user]);
 
-    const requestUpdatedAccount =
-        !!user && profile?.id === user.id && account?.capabilities?.accountId === user.id;
     const completeProfile = useCallback(
         async (firstName: string, lastName: string, location?: string | null) => {
             if (!user || profileStatus === "failed") {
@@ -265,28 +262,20 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
             let updated: AccountDataResponse | undefined;
             try {
                 updated = await updateProfileRequest(
-                    requestUpdatedAccount ? { ...payload, include: "account" } : payload,
+                    { ...payload, include: "account" },
                 );
             } catch (error) {
                 console.error("Failed to save profile", error);
                 return false;
             }
             if (generation !== profileGeneration.current) return false;
-            // Only reuse the post-write read for this same identity. Older
-            // servers return the profile alone and still need a fresh GET.
-            const snapshot =
-                requestUpdatedAccount &&
-                updated?.profile?.id === user.id &&
-                updated.capabilities?.accountId === user.id &&
-                Array.isArray(updated.capabilities.roles) &&
-                Array.isArray(updated.capabilities.designations)
-                    ? updated
-                    : undefined;
+            // If the save did not return a complete account, refresh it without repeating the write.
+            const snapshot = updated && matchesAccount(updated, user.id) ? updated : undefined;
             if (snapshot) invalidateAccountData(user.id);
             await loadProfile(user, { fresh: true, afterProfileSave: true }, snapshot);
             return generation + 1 === profileGeneration.current;
         },
-        [loadProfile, user, profileStatus, requestUpdatedAccount],
+        [loadProfile, user, profileStatus],
     );
 
     const signOut = useCallback(async () => {
@@ -320,16 +309,12 @@ export function AuthProvider({ children, initialPage }: { children: React.ReactN
                 ? account?.capabilities : undefined,
             initialHome: !loading && account?.capabilities?.accountId === user?.id && profile?.id === user?.id
                 ? initialHome : undefined,
-            legacyAccount: Boolean(user && profile?.id === user.id &&
-                account?.capabilities === undefined &&
-                (profile.account_type === "part_time" || profile.account_type === "full_time")),
             workflowCapabilities,
             session,
             user,
             profile,
             loading,
             isGuest: !user,
-            accountType: profile?.account_type ?? null,
             profileLoadFailed: profileStatus === "failed",
             needsProfile: Boolean(
                 user && profileStatus === "ready" &&

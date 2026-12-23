@@ -6,9 +6,7 @@ import { NavigationSessionContext, useNavigationSessionState } from "../../../..
 import { usePrivateWorkspace } from "../../../../app/providers/PrivateWorkspaceContext";
 import { Card, PageShell } from "../../../../general-components";
 import { sessionLabel } from "../../session/useInstructorClasses";
-import {
-    InstructorDesktopSidebar, instructorPageName, LegacyInstructorNavigation,
-} from "./InstructorDesktopSidebar.component";
+import { InstructorDesktopSidebar } from "./InstructorDesktopSidebar.component";
 import { InstructorPhoneHeader } from "./InstructorPhoneHeader.component";
 import { useInstructorWorkspaceLogic } from "./InstructorWorkspace.logic";
 
@@ -32,7 +30,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         menuButtonRef,
         panelRef,
     } = viewModel;
-    const verifyRole = !!capabilities && workflowCapabilities.supervisor;
+    const verifyRole = workflowCapabilities.supervisor;
     const requested = new URLSearchParams(location.search).get("session") ?? "";
     // Start /mine alongside the opening schedule, after StrictMode's discarded
     // mount. A coverage reload still drops the old decision before rechecking.
@@ -51,11 +49,9 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
         verified && (!requested || requested === session.id)
         ? { id: session.id, role: "Instructor" as const, label: [session.location, sessionLabel(session)].filter(Boolean).join(" · ") }
         : undefined;
-    const home = capabilities ? "/" : "/instructor";
     const matches = (path: string) => !!matchPath(path, location.pathname);
-    const isHome = matches("/instructor");
     const isCoverage = matches("/instructor/coverage");
-    const requiresSession = !isHome && !isCoverage && !matches("/instructor/activity-library");
+    const requiresSession = !isCoverage && !matches("/instructor/activity-library");
 
     function closeMenu() {
         setMenuOpen(false);
@@ -82,24 +78,15 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
             <InstructorPhoneHeader
                 buttonRef={menuButtonRef}
                 open={menuOpen}
-                home={home}
-                pageName={instructorPageName(location.pathname, !!capabilities)}
+                pathname={location.pathname}
                 sessionLabel={teaching?.label}
                 onToggle={() => setMenuOpen(open => !open)}
             />
-            <InstructorDesktopSidebar panelRef={panelRef} mobileOpen={menuOpen} grouped={!!capabilities}>
-                {capabilities ? (
-                    <GroupedNavigation session={teaching} onNavigate={closeMenu}>
-                        {teaching && <div className="break-words text-sm md:hidden">{teaching.label}</div>}
-                    </GroupedNavigation>
-                ) : (
-                    <LegacyInstructorNavigation
-                        currentSession={state.sessionsLoading ? "Loading sessions…"
-                            : session ? sessionLabel(session) : "No session selected"}
-                        onNavigate={closeMenu}
-                    />
-                )}
-                {!isHome && state.sessionError && (
+            <InstructorDesktopSidebar panelRef={panelRef} mobileOpen={menuOpen}>
+                <GroupedNavigation session={teaching} onNavigate={closeMenu}>
+                    {teaching && <div className="break-words text-sm md:hidden">{teaching.label}</div>}
+                </GroupedNavigation>
+                {state.sessionError && (
                     <div role="alert" className="text-sm">
                         {state.sessionError}{" "}
                         <button
@@ -112,15 +99,6 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                     </div>
                 )}
                 <div className="mt-auto flex flex-col gap-3 max-md:flex-row">
-                    {!capabilities && workflowCapabilities.supervisor && (
-                        <Link
-                            className="rounded-2xl bg-white/10 px-4 py-2 text-center text-sm font-semibold transition hover:bg-accent hover:text-secondary max-md:flex max-md:min-h-11 max-md:flex-1 max-md:items-center max-md:justify-center"
-                            to="/"
-                            onClick={closeMenu}
-                        >
-                            Supervisor View
-                        </Link>
-                    )}
                     <button type="button" className={railButton} onClick={logout}>Logout</button>
                 </div>
             </InstructorDesktopSidebar>
@@ -130,7 +108,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
             >
                 <AppNoticeBanner />
                 {workspace.storageFailureWarning && <p className="mb-4" role="status">{workspace.storageFailureWarning}</p>}
-                {capabilities && teaching && <div className="max-md:hidden"><SessionHeader session={teaching} /></div>}
+                {teaching && <div className="max-md:hidden"><SessionHeader session={teaching} /></div>}
                 {requiresSession && !state.sessionId
                     ? (
                         <PageShell>
@@ -139,7 +117,7 @@ export function InstructorWorkspace(props: { children: ReactNode }) {
                                     ? <p role="status">Loading sessions…</p>
                                     : (
                                         <Link
-                                            to={home}
+                                            to="/"
                                             className="font-semibold underline"
                                         >
                                             Choose a session

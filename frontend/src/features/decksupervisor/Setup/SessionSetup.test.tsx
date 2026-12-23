@@ -17,7 +17,7 @@ vi.mock("../../../app/providers/AuthContext", () => ({
 vi.mock("../Schematic/useSelectedSession", () => ({ useSelectedSession: () => api.selected }));
 vi.mock("../../../lib/serverApi", async importActual => ({
     ...await importActual<typeof import("../../../lib/serverApi")>(),
-    sessionsApi: api, schematicsV2Api: api,
+    sessionsApi: api, schematicsApi: api,
 }));
 vi.mock("../../../lib/api/sessions/setup", () => ({
     getSessionSetup: api.snapshot, getSetupProgress: api.progress, updateSetupProgress: api.patch,

@@ -6,7 +6,6 @@ import {
     useLocation,
 } from "react-router-dom";
 import InstructorLayout from "../features/instructor/InstructorLayout/InstructorLayout.component";
-import { useAuth } from "./providers/AuthContext";
 import { SessionBoundary } from "./SessionBoundary";
 import Layout from "./layout/Layout";
 import { CsvImportFlowProvider } from "./csv-import/CsvImportFlowContext";
@@ -18,11 +17,12 @@ import "../styles/index.css";
 function Workspace() {
     const location = useLocation();
     useEffect(() => preloadSelectedPage(location.pathname), [location.pathname]);
-    const { capabilities } = useAuth();
     const instructorRoot = useMatch("/instructor");
     const instructorPage = useMatch("/instructor/*");
-    if (capabilities && instructorRoot) {
-        return <Navigate to="/" replace />;
+    if (instructorRoot) {
+        // Older instructor links point to a specific session at the workspace root.
+        const session = new URLSearchParams(location.search).get("session");
+        return <Navigate to={session ? "/instructor/my-classes" + location.search : "/"} replace />;
     }
     if (["/forgot-password", "/reset-password"].includes(location.pathname)) {
         return (

@@ -25,25 +25,18 @@ export type WorkflowCapabilities = { instructor: boolean; supervisor: boolean };
 
 export function deriveWorkflowCapabilities(
     user: { id: string } | null,
-    profile: { account_type?: string; id?: string } | null | undefined,
+    profile: { id: string } | null | undefined,
     caps?: AccountCapabilities,
 ): WorkflowCapabilities {
-    if (caps !== undefined) {
-        if (!user || !profile || caps?.accountId !== user.id || profile.id !== user.id ||
-            caps.emailConfirmed !== true || !Array.isArray(caps.roles) || !Array.isArray(caps.designations)) {
-            return { instructor: false, supervisor: false };
-        }
-        return {
-            instructor: caps.roles.some(r => r?.role === "instructor" && r.programId === null),
-            supervisor: caps.designations.some(d => d?.programId === SWIMMING) ||
-                managesSwimming(caps),
-        };
+    if (!user || !profile || !caps || caps.accountId !== user.id || profile.id !== user.id ||
+        caps.emailConfirmed !== true || !Array.isArray(caps.roles) || !Array.isArray(caps.designations)) {
+        return { instructor: false, supervisor: false };
     }
-    // The compatibility service only supplies employment type.
-    const open = Boolean(
-        user && profile && ["part_time", "full_time"].includes(profile.account_type ?? ""),
-    );
-    return { instructor: open, supervisor: open };
+    return {
+        instructor: caps.roles.some(r => r?.role === "instructor" && r.programId === null),
+        supervisor: caps.designations.some(d => d?.programId === SWIMMING) ||
+            managesSwimming(caps),
+    };
 }
 
 /**

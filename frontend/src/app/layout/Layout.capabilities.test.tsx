@@ -29,7 +29,7 @@ function expectSidebarTheme() {
     expect(screen.queryByRole("link", { name: "Change session" })).toBeNull();
 }
 
-describe("Layout with v2 capabilities", () => {
+describe("Layout with capabilities", () => {
     it("does not call legacy /api/sessions/current or resolveCustomRosters when capabilities are present", async () => {
         const { calls } = installFetch({
             "/api/teams/current": { teams: [] },

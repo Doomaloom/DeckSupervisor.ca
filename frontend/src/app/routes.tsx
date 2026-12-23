@@ -4,7 +4,6 @@ import {
 } from "./pages/deferred";
 import ForgotPasswordPage from "../shared/pages/ForgotPassword/ForgotPassword.component";
 import ResetPasswordPage from "../shared/pages/ResetPassword/ResetPassword.component";
-import InstructorHome from "../features/instructor/InstructorHome/InstructorHome.component";
 import MyClasses from "../features/instructor/MyClasses/MyClasses.component";
 import { Route, Routes } from "react-router-dom";
 import { SessionPage, SessionPrint } from "../features/decksupervisor/Setup/SessionSetup";
@@ -32,13 +31,12 @@ function RequireFullTime({
     children: JSX.Element;
     allowSupervisor?: boolean;
 }) {
-    const { accountType, isGuest, capabilities, workflowCapabilities } = useAuth();
+    const { isGuest, capabilities, workflowCapabilities } = useAuth();
     if (isGuest) {
         return <SignInPage />;
     }
-    const permitted = capabilities !== undefined
-        ? managesSwimming(capabilities) || (allowSupervisor && Boolean(workflowCapabilities?.supervisor))
-        : accountType === "full_time";
+    const permitted = managesSwimming(capabilities) ||
+        (allowSupervisor && capabilities?.emailConfirmed && workflowCapabilities?.supervisor);
     if (!permitted) {
         return (
             <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
@@ -66,8 +64,8 @@ function StaffRoute() {
 }
 
 function PrintRoute() {
-    const { capabilities, isGuest } = useAuth();
-    return capabilities && !isGuest ? <SessionPrint /> : <PrintPage />;
+    const { isGuest } = useAuth();
+    return isGuest ? <PrintPage /> : <SessionPrint />;
 }
 
 function AppRoutes() {
@@ -75,7 +73,6 @@ function AppRoutes() {
         <Routes>
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="/instructor" element={<InstructorHome />} />
             <Route path="/instructor/coverage" element={<CoveragePage workspace="instructor" />} />
             <Route path="/instructor/my-classes" element={<MyClasses />} />
             <Route

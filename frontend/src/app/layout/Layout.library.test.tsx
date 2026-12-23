@@ -22,6 +22,7 @@ vi.mock("../providers/AuthContext", () => ({ useAuth: () => mockedUseAuth() }));
 
 const account = {
     ...auth.unresolved(),
+    profile: { ...auth.fullTime().profile!, id:"user-new-1" },
     capabilities: {
         accountId: "user-new-1", emailConfirmed: true, roles: [], designations: [{ programId: SWIMMING }], staffLinked: true,
     },

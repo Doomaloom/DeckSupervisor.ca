@@ -11,7 +11,7 @@ import { isConflictError } from "../session-management/utils/swimmingSessions";
 import PrintPage from "../Print/Print.component";
 import SwimmingSchematic from "../Schematic/SwimmingSchematic";
 import { useSelectedSession } from "../Schematic/useSelectedSession";
-import { canEditSchematicV2 } from "../Schematic/utils/layoutV2";
+import { canEditSchematic } from "../Schematic/utils/sessionLayout";
 import { checklist, type SetupState } from "./checklist";
 import { SetupLoading } from "./StartingSetup";
 import InstructorForm from "./InstructorForm";
@@ -59,7 +59,7 @@ function LoadSetup({ id, guided, reload }: { id: string; guided: boolean; reload
             const { detail, record, progress } = openingSnapshot ?? await getSessionSetup(id, signal);
             if (signal.aborted) return;
             if (detail.session.id !== id) throw new Error("Session changed");
-            if (!canEditSchematicV2(detail.access) || detail.session.archived_at) {
+            if (!canEditSchematic(detail.access) || detail.session.archived_at) {
                 setState("unavailable");
                 return;
             }

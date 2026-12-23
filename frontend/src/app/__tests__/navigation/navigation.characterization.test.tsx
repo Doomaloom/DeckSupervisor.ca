@@ -9,7 +9,7 @@ type AuthValue = {
     user: { id: string } | null;
     loading: boolean;
     isGuest: boolean;
-    accountType: string | null;
+    capabilities?: { accountId: string; emailConfirmed: boolean; roles: { role: string; programId: string; scopes: object[] }[] };
     workflowCapabilities: { instructor: boolean; supervisor: boolean };
 };
 const store = vi.hoisted(() => {
@@ -27,29 +27,39 @@ const store = vi.hoisted(() => {
         },
     };
 });
-const api = vi.hoisted(() => ({ fetchInstructorSessions: vi.fn(), fetchInstructorClasses: vi.fn() }));
+const api = vi.hoisted(() => ({
+    fetchInstructorSessions: vi.fn(),
+    fetchInstructorClasses: vi.fn(),
+    sessionsApi: { mine: vi.fn() },
+    listRosterHandles: vi.fn(async (id: string) => [{ workId: id }]),
+    loadRoster: vi.fn(async ({ workId }: { workId: string }) => ({ sessionId: workId, students: [] })),
+}));
 
 vi.mock("../../providers/AuthContext", async () => {
     const { useSyncExternalStore } = await import("react");
     return { useAuth: () => useSyncExternalStore(store.subscribe, store.get) as AuthValue };
 });
 vi.mock("../../../lib/serverApi", () => api);
-vi.mock("../../layout/Layout", () => ({
-    default: ({ children }: { children: React.ReactNode }) => <div data-testid="layout">{children}</div>,
+vi.mock("../../providers/PrivateWorkspaceContext", () => ({
+    usePrivateWorkspace: () => ({
+        accountId: (store.get() as AuthValue).user?.id,
+        state: "unlocked",
+        isLocked: false,
+        listRosterHandles: api.listRosterHandles,
+        loadRoster: api.loadRoster,
+    }),
 }));
 vi.mock("../../csv-import/CsvImportFlowContext", () => ({
     CsvImportFlowProvider: ({ children }: { children: React.ReactNode }) => <div data-testid="csv-provider">{children}</div>,
-}));
-vi.mock("../../../features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component", () => ({
-    InstructorWorkspace: ({ children }: { children: React.ReactNode }) => <div data-testid="instructor-workspace">{children}</div>,
+    useCsvImportFlow: () => ({ requestCsvFile: vi.fn() }),
 }));
 const page = vi.hoisted(() => (name: string) => ({ default: () => <p>{name}</p> }));
 vi.mock("../../../shared/pages/ForgotPassword/ForgotPassword.component", () => page("ForgotPasswordPage"));
 vi.mock("../../../shared/pages/ResetPassword/ResetPassword.component", () => page("ResetPasswordPage"));
+vi.mock("../../../features/instructor/MyClasses/MyClasses.component", () => page("MyClasses"));
 vi.mock("../../../features/instructor/PrintPlans/PrintPlans.component", () => page("PrintPlans"));
 vi.mock("../../../features/instructor/ActivityLibrary/ActivityLibrary.component", () => page("ActivityLibrary"));
 vi.mock("../../../features/instructor/LessonPlans/LessonPlans.component", () => page("LessonPlans"));
-vi.mock("../../../features/instructor/MyClasses/MyClasses.component", () => page("MyClasses"));
 vi.mock("../../../features/instructor/Attendance/Attendance.component", () => page("Attendance"));
 vi.mock("../../../features/decksupervisor/ManageSessions/ManageSessions.component", () => page("ManageSessionsPage"));
 vi.mock("../../../features/decksupervisor/DeviceExport/DeviceExport.component", () => page("DeviceExportPage"));
@@ -75,7 +85,7 @@ function mockHubs() {
                     <p>DashboardPage</p>
                     <Link to="/rosters?x=1">to rosters</Link>
                     <Link to="/reset-password">to reset</Link>
-                    <Link to="/instructor">to instructor</Link>
+                    <Link to="/instructor/my-classes">to instructor</Link>
                 </div>
             ),
         };
@@ -95,21 +105,47 @@ function mockHubs() {
             },
         };
     });
-    vi.doMock("../../../features/instructor/InstructorHome/InstructorHome.component", async () => {
-        const { Link } = await import("react-router-dom");
-        const { useInstructorSession } = await import("../../../features/instructor/session/InstructorSessionContext");
+}
+
+const caps = { instructor: true, supervisor: true };
+const userA = (id = "user-a"): AuthValue => ({ user: { id }, loading: false, isGuest: false,
+    capabilities: { accountId: id, emailConfirmed: true, roles: [] },
+    workflowCapabilities: caps });
+const sessionRecord = (id: string) => ({ id, session_day: "Monday", session_season: "Fall", session_year: 2026, location: "Pool", start_date: "2026-10-05", end_date: "2026-10-26", weeks: ["2026-10-05"] });
+
+// Recreate these wrappers after resetModules so they share the live router and session contexts.
+// The probe stays above the page guard so even a rejected selection can be observed.
+function mockShells() {
+    vi.doMock("../../layout/Layout", async () => {
+        const { NavigationSessionContext } = await import("../../layout/useNavigationSession");
         return {
-            default: function InstructorHome() {
-                const s = useInstructorSession();
+            default: ({children}: {children: React.ReactNode}) => (
+                <div data-testid="layout">
+                    <NavigationSessionContext.Provider value={{
+                        loading: false, session: { id: "supervisor-session", role: "Supervisor", label: "Pool" },
+                    }}>
+                        {children}
+                    </NavigationSessionContext.Provider>
+                </div>
+            ),
+        };
+    });
+    vi.doMock("../../../features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component", async original => {
+        const { InstructorWorkspace } = await original<typeof import("../../../features/instructor/InstructorLayout/InstructorWorkspace/InstructorWorkspace.component")>();
+        const { useInstructorSession } = await import("../../../features/instructor/session/InstructorSessionContext");
+        const { Link } = await import("react-router-dom");
+        return {
+            InstructorWorkspace: function WorkspaceProbe({ children }: {children: React.ReactNode}) {
+                const session = useInstructorSession();
                 return (
-                    <div>
-                        <p>InstructorHome</p>
-                        <span data-testid="sid">{s.sessionsLoading ? "loading" : s.sessionId || "none"}</span>
-                        <button onClick={() => s.selectSession("s1")}>pick s1</button>
-                        <button onClick={() => s.selectSession("s2")}>pick s2</button>
+                    <div data-testid="instructor-workspace">
+                        <span data-testid="sid">{session.sessionsLoading ? "loading" : session.sessionId || "none"}</span>
+                        <button onClick={() => session.selectSession("s2")}>pick s2</button>
+                        <button onClick={() => session.selectSession("s1")}>pick s1</button>
                         <Link to="/instructor?session=s2">link s2</Link>
                         <Link to="/instructor?session=nope">link nope</Link>
                         <Link to="/">to dashboard</Link>
+                        <InstructorWorkspace>{children}</InstructorWorkspace>
                     </div>
                 );
             },
@@ -117,13 +153,10 @@ function mockHubs() {
     });
 }
 
-const caps = { instructor: true, supervisor: true };
-const userA = (id = "user-a"): AuthValue => ({ user: { id }, loading: false, isGuest: false, accountType: "full_time", workflowCapabilities: caps });
-const sessionRecord = (id: string) => ({ id, session_day: "Monday", session_season: "Fall", session_year: 2026, location: "Pool", start_date: "2026-10-05", end_date: "2026-10-26", weeks: ["2026-10-05"] });
-
 async function mount(url?: string) {
     vi.resetModules();
     mockHubs();
+    mockShells();
     if (url !== undefined) window.history.replaceState({}, "", url);
     const { default: App } = await import("../../App");
     // The store and its provider are built after the reset, from the same fresh module instances as App.
@@ -136,7 +169,17 @@ const sid = () => screen.getByTestId("sid");
 beforeEach(() => {
     store.set(userA());
     sessionStorage.clear();
-    api.fetchInstructorSessions.mockReset().mockResolvedValue({ sessions: [sessionRecord("s1"), sessionRecord("s2")] });
+    const ids = ["s1", "s2"];
+    api.listRosterHandles.mockClear();
+    api.loadRoster.mockClear();
+    api.sessionsApi.mine.mockReset().mockResolvedValue({
+        sessions: ids.map(id => ({ id, access: "linked", weekday: 1, start_time: "09:00", end_time: "09:30" })),
+        centres: [],
+    });
+    api.fetchInstructorSessions.mockReset().mockImplementation(async (classesFor?: string) => ({
+        sessions: ids.map(sessionRecord),
+        ...(classesFor ? { classes: [] } : {}),
+    }));
     api.fetchInstructorClasses.mockReset().mockResolvedValue({ classes: [] });
 });
 afterEach(() => {
@@ -151,6 +194,16 @@ describe("deep links and reload", () => {
         ["/session-planning?share=ABC&popout=1", "SessionPlanningPage"],
         ["/requests", "RequestsPage"],
     ])("opens %s directly, without passing through the dashboard", async (url, text) => {
+        if (url === "/requests") {
+            store.set({
+                ...userA(),
+                capabilities: {
+                    accountId: "user-a",
+                    emailConfirmed: true,
+                    roles: [{ role: "programmer", programId: "00000000-0000-0000-0000-000000005001", scopes: [{ centreId: "c" }] }],
+                },
+            });
+        }
         await mount(url);
         expect(await screen.findByText(text)).toBeVisible();
         expect(screen.queryByText("DashboardPage")).toBeNull();
@@ -158,7 +211,7 @@ describe("deep links and reload", () => {
     });
 
     it("opens a nested instructor deep link inside the instructor shell", async () => {
-        await mount("/instructor/lesson-plans");
+        await mount("/instructor/lesson-plans?session=s1");
         const workspace = await screen.findByTestId("instructor-workspace");
         expect(await within(workspace).findByText("LessonPlans")).toBeVisible();
     });
@@ -223,8 +276,12 @@ describe("instructor ?session= deep link", () => {
     it("selects the session named in the URL, persists it, and leaves the query in the URL", async () => {
         await mount("/instructor?session=s2");
         await waitFor(() => expect(sid()).toHaveTextContent("s2"));
+        expect(await screen.findByText("MyClasses")).toBeVisible();
+        expect(api.fetchInstructorSessions).toHaveBeenCalledExactlyOnceWith("s2");
+        expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
+        expect(api.listRosterHandles).toHaveBeenCalledExactlyOnceWith("s2");
         expect(sessionStorage.getItem("instructor-session:user-a")).toBe("s2");
-        expect(window.location.search).toBe("?session=s2");
+        expect(window.location.pathname + window.location.search).toBe("/instructor/my-classes?session=s2");
     });
 
     it("takes precedence over the remembered selection for the user", async () => {
@@ -236,17 +293,20 @@ describe("instructor ?session= deep link", () => {
 
     it("falls back to the remembered selection when the URL has no session", async () => {
         sessionStorage.setItem("instructor-session:user-a", "s1");
-        await mount("/instructor");
+        await mount("/instructor/my-classes");
         await waitFor(() => expect(sid()).toHaveTextContent("s1"));
     });
 
-    // characterization: current behaviour, see report
     it("an unknown session id in the URL clears the selection even when a valid one was remembered", async () => {
         sessionStorage.setItem("instructor-session:user-a", "s1");
         await mount("/instructor?session=nope");
         await waitFor(() => expect(sid()).toHaveTextContent("none"));
         await waitFor(() => expect(sessionStorage.getItem("instructor-session:user-a")).toBeNull());
         expect(window.location.search).toBe("?session=nope");
+        expect(screen.getByRole("link", { name: "Choose a session" })).toHaveAttribute("href", "/");
+        expect(screen.queryByText("MyClasses")).toBeNull();
+        expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
+        expect(api.listRosterHandles).not.toHaveBeenCalled();
     });
 
     it("is applied once per navigation: a manual pick sticks across re-renders, a new navigation re-applies the link", async () => {
@@ -256,12 +316,12 @@ describe("instructor ?session= deep link", () => {
         await user.click(screen.getByRole("button", { name: "pick s1" }));
         await waitFor(() => expect(sid()).toHaveTextContent("s1"));
         // unrelated re-render (same user, new auth object): the link is not re-applied
-        act(() => store.set({ ...userA(), accountType: "part_time" }));
+        act(() => store.set(userA()));
         expect(sid()).toHaveTextContent("s1");
         // clicking the same link again is a new navigation (new location key) and re-applies it
         await user.click(screen.getByRole("link", { name: "link s2" }));
         await waitFor(() => expect(sid()).toHaveTextContent("s2"));
-        expect(window.location.search).toBe("?session=s2");
+        expect(window.location.pathname + window.location.search).toBe("/instructor/my-classes?session=s2");
     });
 
     it("an unknown id reached by a later navigation clears the selection, and navigating to a URL without a session keeps what is selected", async () => {

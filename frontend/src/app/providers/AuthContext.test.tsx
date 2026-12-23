@@ -201,17 +201,7 @@ describe("AuthContext", () => {
     });
 
     it("does not report needsProfile while a configured user profile is still loading on bootstrap", async () => {
-        const profileDeferred = createDeferred<
-            {
-                profile: {
-                    first_name: string;
-                    last_name: string;
-                    account_type: "part_time";
-                    id: string;
-                    email: string;
-                };
-            }
-        >();
+        const profileDeferred = createDeferred<typeof account>();
 
         bootstrapAuthSession.mockResolvedValue({
             token_type: "bearer",
@@ -231,12 +221,12 @@ describe("AuthContext", () => {
         expect(screen.getByTestId("needs-profile")).toHaveTextContent("no");
 
         profileDeferred.resolve({
+            capabilities: { ...account.capabilities, accountId:"user-1" },
             profile: {
                 id: "user-1",
                 email: "configured@example.com",
                 first_name: "Configured",
                 last_name: "User",
-                account_type: "part_time",
             },
         });
 
@@ -249,12 +239,12 @@ describe("AuthContext", () => {
     it("does not flash needsProfile during an auth session change before the profile finishes loading", async () => {
         bootstrapAuthSession.mockResolvedValue(null);
         fetchAccountData.mockResolvedValue({
+            capabilities: { ...account.capabilities, accountId:"user-2" },
             profile: {
                 id: "user-2",
                 email: "configured@example.com",
                 first_name: "Configured",
                 last_name: "User",
-                account_type: "part_time",
             },
         });
 
@@ -269,17 +259,7 @@ describe("AuthContext", () => {
         );
         expect(screen.getByTestId("needs-profile")).toHaveTextContent("no");
 
-        const profileDeferred = createDeferred<
-            {
-                profile: {
-                    first_name: string;
-                    last_name: string;
-                    account_type: "part_time";
-                    id: string;
-                    email: string;
-                };
-            }
-        >();
+        const profileDeferred = createDeferred<typeof account>();
         fetchAccountData.mockReturnValueOnce(profileDeferred.promise);
 
         await act(async () => {
@@ -294,12 +274,12 @@ describe("AuthContext", () => {
         expect(screen.getByTestId("needs-profile")).toHaveTextContent("no");
 
         profileDeferred.resolve({
+            capabilities: { ...account.capabilities, accountId:"user-2" },
             profile: {
                 id: "user-2",
                 email: "configured@example.com",
                 first_name: "Configured",
                 last_name: "User",
-                account_type: "part_time",
             },
         });
 
@@ -308,11 +288,26 @@ describe("AuthContext", () => {
         );
     });
 
+    it.each([undefined, {...account.capabilities, accountId: "other"}])("offers retry when permissions are missing or belong to another account", async capabilities => {
+        bootstrapAuthSession.mockResolvedValue({ user: account.profile });
+        fetchAccountData.mockResolvedValueOnce({ profile: account.profile, capabilities });
+        const log = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            customRender(<AuthProvider><AuthStateProbe /></AuthProvider>);
+            await screen.findByText("Profile unavailable");
+            expect(screen.queryByText("Supervisor")).toBeNull();
+            expect(screen.getByTestId("needs-profile")).toHaveTextContent("no");
+        } finally {
+            log.mockRestore();
+        }
+    });
+
     it("withholds permissions and completion after a failed team read, then retries", async () => {
         const user = { id: "retry", email: "retry@example.com" };
         bootstrapAuthSession.mockResolvedValue({ user });
         fetchAccountData.mockRejectedValueOnce(new Error("Teams failed")).mockResolvedValueOnce({
-            profile: { ...user, first_name: "Pat", last_name: "River", account_type: "full_time" },
+            profile: { ...user, first_name: "Pat", last_name: "River" },
+            capabilities: {...account.capabilities,accountId:user.id},
         });
         const log = vi.spyOn(console, "error").mockImplementation(() => {});
         customRender(<AuthProvider><AuthStateProbe /></AuthProvider>);
@@ -335,13 +330,13 @@ describe("AuthContext", () => {
             user: { id: "user-3", email: "incomplete@example.com" },
         });
         fetchAccountData.mockResolvedValue({
+            capabilities: { ...account.capabilities, accountId:"user-3" },
             profile: {
                 id: "user-3",
                 email: "incomplete@example.com",
                 first_name: "",
                 preferred_location: "Pool",
                 last_name: "User",
-                account_type: "part_time",
             },
         });
 

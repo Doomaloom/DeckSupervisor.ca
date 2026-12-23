@@ -13,7 +13,6 @@ const EXPORTED_FUNCTIONS = [
     "fetchFreshLessonPlan",
     "fetchInstructorClasses",
     "fetchInstructorSessions",
-    "fetchLessonPlan",
     "fetchMemberTeams",
     "fetchOwnedTeams",
     "fetchSwimmingTeamPage",

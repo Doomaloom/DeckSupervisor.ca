@@ -1,7 +1,4 @@
-// Shared scenarios for the instructor provider's reads (sessions list, classes of the selected session).
-// Two test files run them: `InstructorReads.characterization.test.tsx` (the provider as it was before F5: no store,
-// ids like "s1") and `InstructorReads.uuid.test.tsx` (the migrated path: a ready store, UUID ids). Everything that
-// differs between the two is passed in through `Context`; the expected behaviour is the same unless stated.
+// Exercise the same instructor routing and membership rules with both fixture and UUID session IDs.
 import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router-dom";
@@ -11,19 +8,14 @@ import { InstructorSessionProvider, useInstructorSession } from "./InstructorSes
 export type ReadApi = { fetchInstructorSessions: Mock; fetchInstructorClasses: Mock };
 export type Context = {
     api: ReadApi;
-    /** The mocked useAuth user id (the provider is keyed by it, like InstructorLayout does). */
+    /** The signed-in account exposed by the auth provider. */
     auth: { userId: string };
     ids: { a: string; b: string };
-    /** Wraps the tree (the migrated path supplies the store). */
     wrap: (children: React.ReactElement) => React.ReactElement;
     /** Runs before every test (signs the store in). */
     prepare: () => void;
-    /** A real identity change to another account (mocked auth id and, when there is a store, the store). */
+    /** Switch both the auth provider and the store identity. */
     switchAccount: (userId: string) => void;
-    /** Requests made when the tree is mounted under StrictMode (mount, cleanup, mount). */
-    strict: { sessions: number; classes: number };
-    /** What the sessions read is called with: nothing before F5; the abort signal of the query after. */
-    sessionsArgs: (args: unknown[]) => void;
 };
 
 const deferred = <T,>() => {
@@ -68,7 +60,7 @@ export function defineInstructorReadScenarios(name: string, ctx: Context) {
     const tree = (path: string, strict = false) => {
         const inner = ctx.wrap(
             <MemoryRouter initialEntries={[path]}>
-                <InstructorSessionProvider key={auth.userId}>
+                <InstructorSessionProvider>
                     <Probe />
                 </InstructorSessionProvider>
             </MemoryRouter>,
@@ -91,28 +83,39 @@ export function defineInstructorReadScenarios(name: string, ctx: Context) {
             errors.mockRestore();
         });
 
-        it("reads the sessions once, then the classes of the remembered session once, with the id as the only argument", async () => {
+        it("opens the remembered session and its classes with one schedule request", async () => {
             sessionStorage.setItem("instructor-session:user-a", ids.b);
+            api.fetchInstructorSessions.mockResolvedValueOnce({ sessions, classes: [course(ids.b)] });
             mount();
             await waitFor(() => expect(text()).toBe(`ready|${ids.b}|idle||code-${ids.b.slice(-2)}`));
-            expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(1);
-            ctx.sessionsArgs(api.fetchInstructorSessions.mock.calls[0]);
-            expect(api.fetchInstructorClasses.mock.calls).toEqual([[ids.b]]);
-            expect(api.fetchInstructorSessions.mock.invocationCallOrder[0]).toBeLessThan(api.fetchInstructorClasses.mock.invocationCallOrder[0]);
+            expect(api.fetchInstructorSessions).toHaveBeenCalledExactlyOnceWith(ids.b);
+            expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
+        });
+
+        it("ignores a remembered class if its session is absent from the fresh schedule", async () => {
+            sessionStorage.setItem("instructor-session:user-a", ids.b);
+            api.fetchInstructorSessions.mockResolvedValueOnce({ sessions: [sessions[0]], classes: [course(ids.b)] });
+            mount();
+            await waitFor(() => expect(text()).toBe("ready||idle||"));
+            expect(state.classes).toEqual([]);
+            expect(sessionStorage.getItem("instructor-session:user-a")).toBeNull();
+            expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
         });
 
         it("makes no classes request while nothing is selected", async () => {
             mount();
             await waitFor(() => expect(text()).toBe("ready||idle||"));
+            expect(api.fetchInstructorSessions).toHaveBeenCalledExactlyOnceWith();
             expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
         });
 
-        it("StrictMode (mount, cleanup, mount) makes the number of requests recorded for this path", async () => {
-            sessionStorage.setItem("instructor-session:user-a", ids.a);
-            mount("/", true);
+        it("shares one schedule read across StrictMode mounts and prefers the deep link", async () => {
+            sessionStorage.setItem("instructor-session:user-a", ids.b);
+            api.fetchInstructorSessions.mockResolvedValueOnce({ sessions, classes: [course(ids.a)] });
+            mount(`/?session=${ids.a}`, true);
             await waitFor(() => expect(text()).toBe(`ready|${ids.a}|idle||code-${ids.a.slice(-2)}`));
-            expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(ctx.strict.sessions);
-            expect(api.fetchInstructorClasses).toHaveBeenCalledTimes(ctx.strict.classes);
+            expect(api.fetchInstructorSessions).toHaveBeenCalledExactlyOnceWith(ids.a);
+            expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
         });
 
         it("shows the text of a failed sessions read, reads nothing else, and refresh() reads again and recovers", async () => {
@@ -134,15 +137,28 @@ export function defineInstructorReadScenarios(name: string, ctx: Context) {
             await waitFor(() => expect(text()).toBe(`ready|${ids.a}|idle|Classes unavailable|`));
         });
 
-        it("refresh() with a selected session reads the sessions and then that session's classes again", async () => {
+        it("revalidates assignments on refresh and accepts an empty class list", async () => {
             sessionStorage.setItem("instructor-session:user-a", ids.a);
+            api.fetchInstructorSessions.mockResolvedValueOnce({ sessions, classes: [course(ids.a)] })
+                .mockResolvedValueOnce({ sessions, classes: [] });
             mount();
             await waitFor(() => expect(text()).toContain("|idle||code-"));
             act(() => state.refresh());
-            await waitFor(() => expect(api.fetchInstructorSessions).toHaveBeenCalledTimes(2));
-            await waitFor(() => expect(api.fetchInstructorClasses).toHaveBeenCalledTimes(2));
-            expect(api.fetchInstructorClasses.mock.calls).toEqual([[ids.a], [ids.a]]);
-            await waitFor(() => expect(text()).toBe(`ready|${ids.a}|idle||code-${ids.a.slice(-2)}`));
+            await waitFor(() => expect(text()).toBe(`ready|${ids.a}|idle||`));
+            expect(api.fetchInstructorSessions.mock.calls).toEqual([[ids.a], [ids.a]]);
+            expect(api.fetchInstructorClasses).not.toHaveBeenCalled();
+        });
+
+        it("consumes the opening classes once and rechecks each later selection, including a switch back", async () => {
+            api.fetchInstructorSessions.mockResolvedValueOnce({ sessions, classes: [course(ids.a)] });
+            mount(`/?session=${ids.a}`);
+            await waitFor(() => expect(text()).toContain("|idle||code-"));
+            act(() => state.selectSession(ids.b));
+            await waitFor(() => expect(text()).toContain(`|${ids.b}|idle||code-`));
+            api.fetchInstructorClasses.mockResolvedValueOnce({ classes: [] });
+            act(() => state.selectSession(ids.a));
+            await waitFor(() => expect(text()).toBe(`ready|${ids.a}|idle||`));
+            expect(api.fetchInstructorClasses.mock.calls).toEqual([[ids.b], [ids.a]]);
         });
 
         it("classes are tied to the selected session: a late class list of the previous session is never shown", async () => {
@@ -213,7 +229,7 @@ export function defineInstructorReadScenarios(name: string, ctx: Context) {
             expect(sessionStorage.getItem("instructor-session:user-a")).toBeNull();
         });
 
-        it("a sessions answer for the previous account never reaches the next account's provider (remount by user id)", async () => {
+        it("a sessions answer for the previous account never reaches the next account's provider", async () => {
             const lateSessions = deferred<{ sessions: unknown[] }>();
             api.fetchInstructorSessions.mockReset().mockImplementationOnce(() => lateSessions.promise)
                 .mockResolvedValue({ sessions: [] });

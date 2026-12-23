@@ -5,13 +5,13 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { LessonEditor } from "./LessonPlans.component";
 import { curriculumLevels, defaultWorkoutText } from "../../../workflows/swimming/curriculum/planning/lessonSkills";
 const api = vi.hoisted(() => ({
-    fetchLessonPlan: vi.fn(),
+    loadPlan: vi.fn(),
     fetchFreshLessonPlan: vi.fn(),
     saveLessonPlan: vi.fn(),
 }));
 vi.mock("../../../lib/serverApi", () => api);
 beforeEach(() => {
-    api.fetchLessonPlan.mockReset().mockResolvedValue({ plan: null });
+    api.loadPlan.mockReset().mockResolvedValue({ plan: null });
     api.saveLessonPlan.mockReset().mockImplementation(
         async (_s, _c, _w, rows, curriculumLevel) => ({
             plan: { rows, curriculum_level: curriculumLevel },
@@ -25,6 +25,7 @@ function setup(level = "Splash 1") {
                 path: "/",
                 element: (
                     <LessonEditor
+                        loadPlan={api.loadPlan}
                         sessionId="s"
                         classId="c"
                         week="2026-10-05"
@@ -37,7 +38,7 @@ function setup(level = "Splash 1") {
     );
 }
 it("saves changed content once after 100 ms idle, without saving on load or repeating server responses", async () => {
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: { rows: [{ skill: "", activity: "Practice", location: "Lane", duration: 5 }] },
     });
     api.saveLessonPlan.mockImplementation(async (_s, _c, _w, rows) => ({
@@ -72,7 +73,7 @@ it("saves changed content once after 100 ms idle, without saving on load or repe
 });
 it("offers the latest plan for review and adopts it without writing the draft", async () => {
     const row = { skill: "", activity: "Practice", location: "Lane", duration: 5 };
-    api.fetchLessonPlan.mockResolvedValue({ plan: { rows: [row] }, revision: 1 });
+    api.loadPlan.mockResolvedValue({ plan: { rows: [row] }, revision: 1 });
     api.saveLessonPlan.mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }));
     api.fetchFreshLessonPlan.mockRejectedValueOnce(new Error("Offline"))
         .mockResolvedValueOnce({ plan: { rows: [{ ...row, activity: "Other editor" }], revision: 2 } });
@@ -89,7 +90,7 @@ it("offers the latest plan for review and adopts it without writing the draft", 
 });
 
 it("compares the total activity duration with the lesson length as rows change", async () => {
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: {
             rows: [
                 { skill: "", activity: "First", location: "Lane", duration: 12 },
@@ -180,7 +181,7 @@ it.each([
         ...(library ? [{ kind: "library", text: library }] : []),
         { kind: "custom", text: "Practice" },
     ];
-    api.fetchLessonPlan.mockResolvedValue({ plan: { rows: [{
+    api.loadPlan.mockResolvedValue({ plan: { rows: [{
         skill: "", activity: activities.map(entry => entry.text).join("\n\n"),
         activities, location: "Lane", duration: 5,
     }] } });
@@ -259,7 +260,7 @@ it("saves edits made while an earlier autosave is still running", async () => {
     expect(api.saveLessonPlan.mock.calls[1][3][0].activity).toBe("First second");
 });
 it("autosaves reordered and removed rows", async () => {
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: {
             rows: [{
                 skill: "First",
@@ -318,7 +319,7 @@ it("offers only the class level skills in catalog order", async () => {
 });
 it("requires a plan level for private classes, preserves rows on changes, and restores the saved level", async () => {
     const user = userEvent.setup();
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: {
             curriculum_level: "Splash1",
             rows: [{
@@ -355,7 +356,7 @@ it("requires a plan level for private classes, preserves rows on changes, and re
     await waitFor(() => expect(api.saveLessonPlan).toHaveBeenCalled());
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     view.unmount();
-    api.fetchLessonPlan.mockResolvedValue({ plan });
+    api.loadPlan.mockResolvedValue({ plan });
     setup("Splash Private");
     expect(await screen.findByLabelText("Curriculum level")).toHaveValue(
         "Splash2A",
@@ -397,6 +398,7 @@ it("guards navigation when only the private curriculum level has changed", async
         path: "/",
         element: (
             <LessonEditor
+                loadPlan={api.loadPlan}
                 sessionId="s"
                 classId="c"
                 week="2026-10-05"
@@ -431,7 +433,7 @@ it("guards navigation when only the private curriculum level has changed", async
 });
 
 it("drags rows to a new position using the left handle", async () => {
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: {
             rows: [{
                 skill: "First",
@@ -483,7 +485,7 @@ it("drags rows to a new position using the left handle", async () => {
     }
 });
 it("returns rows to their original positions when a drag is cancelled", async () => {
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: {
             rows: [{
                 skill: "First",
@@ -570,7 +572,7 @@ it("inserts from the library without changing other row fields and autosaves", a
         location: "Lane",
         duration: 3,
     }];
-    api.fetchLessonPlan.mockResolvedValue({ plan: { rows: original } });
+    api.loadPlan.mockResolvedValue({ plan: { rows: original } });
     api.saveLessonPlan.mockImplementation(async (_s, _c, _w, rows) => ({
         plan: { rows },
     }));
@@ -626,7 +628,7 @@ it("inserts from the library without changing other row fields and autosaves", a
             null,
         );
         view.unmount();
-        api.fetchLessonPlan.mockResolvedValue({ plan: { rows: expected } });
+        api.loadPlan.mockResolvedValue({ plan: { rows: expected } });
         setup();
         expect(await screen.findByText(/Five Little Ducks/)).toBeVisible();
     } finally {
@@ -635,7 +637,7 @@ it("inserts from the library without changing other row fields and autosaves", a
 });
 it("adds a library activity alongside existing custom instructions", async () => {
     const restore = mockLibraryDialog();
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: {
             rows: [{
                 skill: "Unknown saved skill",
@@ -678,7 +680,7 @@ it("adds a library activity alongside existing custom instructions", async () =>
 });
 it("closes the library with the close button or Escape without dirtying the plan", async () => {
     const restore = mockLibraryDialog();
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: {
             rows: [{ skill: "", activity: "", location: "Lane", duration: 5 }],
         },
@@ -717,7 +719,7 @@ it("builds and saves custom workouts, reopening the builder fresh while preservi
     const restore = mockLibraryDialog();
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     try {
-        api.fetchLessonPlan.mockResolvedValue({
+        api.loadPlan.mockResolvedValue({
             plan: {
                 rows: [{
                     skill: workoutSkill,
@@ -908,7 +910,7 @@ it("keeps previously saved workouts under ordinary skills readable without openi
         mainSet: [newSet()],
         coolDown: [newSet()],
     };
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: {
             rows: [{
                 skill: "Float",
@@ -982,7 +984,7 @@ it("asks before a workout skill replaces the activities in a row", async () => {
     }
 });
 it("fills a saved workout skill with its default without saving until the plan is edited", async () => {
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: {
             rows: [{
                 skill: workoutSkill, activity: "", location: "Deep end", duration: 12,
@@ -1022,7 +1024,7 @@ it("autosaves equipment-only rows, weight sizes and deduplicated custom equipmen
 });
 
 it("reloads saved equipment and removes a selected item", async () => {
-    api.fetchLessonPlan.mockResolvedValue({ plan: { rows: [{ skill: "", activity: "Practice", location: "Lane", duration: 5, equipment: ["Noodles", "Custom aid"] }] } });
+    api.loadPlan.mockResolvedValue({ plan: { rows: [{ skill: "", activity: "Practice", location: "Lane", duration: 5, equipment: ["Noodles", "Custom aid"] }] } });
     const user = userEvent.setup();
     setup();
     await user.click(await screen.findByText("Noodles, Custom aid"));
@@ -1033,7 +1035,7 @@ it("reloads saved equipment and removes a selected item", async () => {
 
 it("offers separate short-form float choices and preserves historical saved rows until edited", async () => {
     const oldName = "Float on front and back (5 sec. each)";
-    api.fetchLessonPlan.mockResolvedValue({ plan: { rows: [{
+    api.loadPlan.mockResolvedValue({ plan: { rows: [{
         skill: oldName, activity: "Existing practice", location: "Shallow end",
         duration: 10, equipment: ["Noodles"],
     }] } });
@@ -1054,7 +1056,7 @@ it("offers separate short-form float choices and preserves historical saved rows
     }));
 });
 it("does not autosave a cleared duration and saves the retyped one", async () => {
-    api.fetchLessonPlan.mockResolvedValue({
+    api.loadPlan.mockResolvedValue({
         plan: { rows: [{ skill: "", activity: "Practice", location: "Lane", duration: 6 }] },
     });
     const user = userEvent.setup();

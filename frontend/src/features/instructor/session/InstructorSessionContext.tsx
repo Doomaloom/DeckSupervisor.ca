@@ -2,12 +2,11 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../../app/providers/AuthContext";
 import { type InstructorClass, type InstructorSession, } from "../../../lib/serverApi";
-import { isIgnorableRead, useInstructorReads } from "./useInstructorReads";
+import { type InstructorReads, isIgnorableRead, useInstructorReads } from "./useInstructorReads";
 import { InstructorOpeningContext } from "./instructorOpening";
 
-function useSessionState() {
-    const { user, capabilities } = useAuth();
-    const supportsSnapshot = capabilities !== undefined;
+function useSessionState(accountId: string, reads: InstructorReads) {
+    const { capabilities } = useAuth();
     const location = useLocation();
     const [sessions, setSessions] = useState<InstructorSession[]>([]);
     const [sessionId, setSessionId] = useState("");
@@ -26,7 +25,6 @@ function useSessionState() {
         "session",
     );
     const initialSession = useRef(requestedSession);
-    const reads = useInstructorReads();
     const takeOpening = useContext(InstructorOpeningContext);
     // Consumed once when this response selects its session. A later change
     // of selection always checks assignments again, even when switching back.
@@ -48,9 +46,10 @@ function useSessionState() {
         if (reads.key === "wait") return;
         let active = true;
         setSessionError("");
-        const classesFor = supportsSnapshot
-            ? sessionId || initialSession.current || sessionStorage.getItem(`instructor-session:${user!.id}`) || ""
-            : "";
+        // Ask for the selected classes with the schedule. A remembered ID
+        // is a hint only, and the fresh session list still decides membership.
+        const classesFor = sessionId || initialSession.current ||
+            sessionStorage.getItem(`instructor-session:${accountId}`) || "";
         async function loadSchedule() {
             if (takeOpening && classesFor && !accessRevision && !retry) {
                 // StrictMode can discard the first mount before the next microtask.
@@ -59,7 +58,7 @@ function useSessionState() {
                 if (!active) return;
                 const opening = takeOpening();
                 if (opening?.imported && opening.account === capabilities &&
-                    opening.account.accountId === user!.id && String(opening.generation) === reads.key &&
+                    opening.account.accountId === accountId && String(opening.generation) === reads.key &&
                     opening.sessionId === requestedSession && opening.sessionId === classesFor) {
                     return opening.schedule;
                 }
@@ -83,11 +82,8 @@ function useSessionState() {
             }
             setSessions(visible);
             setSessionId((current) => {
-                const preferred = current || initialSession.current ||
-                    sessionStorage.getItem(`instructor-session:${user!.id}`);
-                return visible.some((s) => s.id === preferred)
-                    ? preferred!
-                    : "";
+                const preferred = current || classesFor;
+                return visible.some((session) => session.id === preferred) ? preferred : "";
             });
             setSessionsLoading(false);
         }).catch((e) => {
@@ -99,7 +95,7 @@ function useSessionState() {
         return () => {
             active = false;
         };
-    }, [user!.id, retry, reads.key, accessRevision, reloadCoverage, supportsSnapshot]);
+    }, [accountId, retry, reads.key, accessRevision, reloadCoverage]);
 
     useEffect(() => {
         const next = Math.min(...sessions.map((session) =>
@@ -148,9 +144,9 @@ function useSessionState() {
     useEffect(() => {
         if (sessionsLoading || sessionError) return;
         if (sessionId) {
-            sessionStorage.setItem(`instructor-session:${user!.id}`, sessionId);
-        } else sessionStorage.removeItem(`instructor-session:${user!.id}`);
-    }, [sessionId, user!.id, sessionsLoading, sessionError]);
+            sessionStorage.setItem(`instructor-session:${accountId}`, sessionId);
+        } else sessionStorage.removeItem(`instructor-session:${accountId}`);
+    }, [sessionId, accountId, sessionsLoading, sessionError]);
 
     const session = sessions.find((item) => item.id === sessionId);
     const selectedDeadline = session?.windowEnd;
@@ -202,7 +198,6 @@ function useSessionState() {
         requestedSession !== sessionId;
     return {
         sessions,
-        supportsSnapshot,
         accessRevision,
         reloadCoverage,
         sessionId,
@@ -224,7 +219,25 @@ const InstructorSessionContext = createContext<
 export function InstructorSessionProvider(
     { children }: { children: ReactNode },
 ) {
-    const state = useSessionState();
+    const { user } = useAuth();
+    const reads = useInstructorReads();
+    if (!user) return null;
+
+    // The store can advance its generation before the parent layout rerenders.
+    // Remount the selection with its owner before reading or persisting any session IDs.
+    return (
+        <InstructorSessionScope key={`${user.id}:${reads.key}`} accountId={user.id} reads={reads}>
+            {children}
+        </InstructorSessionScope>
+    );
+}
+
+function InstructorSessionScope({ accountId, reads, children }: {
+    accountId: string;
+    reads: InstructorReads;
+    children: ReactNode;
+}) {
+    const state = useSessionState(accountId, reads);
     return (
         <InstructorSessionContext.Provider value={state}>
             {children}

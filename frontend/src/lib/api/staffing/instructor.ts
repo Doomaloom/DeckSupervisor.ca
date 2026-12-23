@@ -1,5 +1,5 @@
 import { request } from "../../http/request";
-import { readLessonPlan, writeLessonPlan } from "../../cache/lessonPlanCache";
+import { writeLessonPlan } from "../../cache/lessonPlanCache";
 import type { Workout } from "../../../shared/workouts/workout";
 
 export type InstructorSession = {
@@ -61,17 +61,6 @@ export function fetchFreshLessonPlan(session: string, classId: string, week: str
     return request<{ plan: LessonPlan | null; revision?: number }>(
         `/api/instructor/sessions/${encodeURIComponent(session)}/classes/${encodeURIComponent(classId)}/plans/${encodeURIComponent(week)}`,
     );
-}
-export function fetchLessonPlan(
-    session: string,
-    classId: string,
-    week: string,
-) {
-    return readLessonPlan(session, classId, week, () => request<{ plan: LessonPlan | null; revision?: number }>(
-        `/api/instructor/sessions/${encodeURIComponent(session)}/classes/${
-            encodeURIComponent(classId)
-        }/plans/${encodeURIComponent(week)}`,
-    ));
 }
 export function saveLessonPlan(
     session: string,

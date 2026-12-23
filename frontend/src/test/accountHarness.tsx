@@ -80,7 +80,6 @@ export function createAccountBackend(accounts: Account[], options: { sessionExtr
                                 email: current.email,
                                 first_name: current.first,
                                 last_name: current.last,
-                                account_type: "part_time",
                             },
                         })
                         : textResponse("Unauthorized", 401),

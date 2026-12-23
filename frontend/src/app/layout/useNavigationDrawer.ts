@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 // The desktop rail and the phone drawer share one panel. This keeps links,
 // setup portals and the page itself mounted through a breakpoint change.
-export function useNavigationDrawer(pathname: string, grouped: boolean) {
+export function useNavigationDrawer(pathname: string) {
     const [menuOpen, setMenuOpen] = useState(false);
     const menuButtonRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLElement>(null);
@@ -24,10 +24,10 @@ export function useNavigationDrawer(pathname: string, grouped: boolean) {
         return () => window.removeEventListener("keydown", onKey);
     }, [menuOpen]);
 
-    // Only the grouped drawer makes the page inert. Restore keyboard access
+    // The open drawer makes the page inert. Restore keyboard access
     // when the drawer closes or rotates into the always-visible desktop rail.
     useEffect(() => {
-        if (!grouped || !menuOpen || !panelRef.current) return;
+        if (!menuOpen || !panelRef.current) return;
         const rail = panelRef.current;
         const main = rail.parentElement?.querySelector("main");
         const wide = window.matchMedia?.("(min-width: 48rem)");
@@ -50,7 +50,7 @@ export function useNavigationDrawer(pathname: string, grouped: boolean) {
             rail.removeEventListener("click", onSelect);
             wide?.removeEventListener("change", close);
         };
-    }, [grouped, menuOpen]);
+    }, [menuOpen]);
 
     return { menuOpen, setMenuOpen, menuButtonRef, panelRef };
 }

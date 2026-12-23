@@ -37,7 +37,16 @@ it.each(["/instructor/attendance", "/results", "/device-exports"])(
             session_year: 2026, weeks: [], location: "Pool", start_date: null, end_date: null,
         }] }));
         fake.route(`GET /api/instructor/sessions/${account.sessionId}/classes`, () => jsonResponse({ classes: [] }));
-        fake.route(`GET /api/sessions/${account.sessionId}/result-grants`, () => jsonResponse({ grants: [] }));
+        const response = {
+            session: {id:account.sessionId, weekday:1,season:"fall", year:2026, centre_name:"Pool", start_date:"2026-09-07",end_date:"2026-12-14",start_time:"09:00",end_time:"09:30"},
+            access:{mode:"responsible"}, instructors:[], classes:[], pools:[],
+        };
+        const currentPath="GET /api/sessions/current/"+account.sessionId;
+        fake.route(currentPath+"?include=results", () => jsonResponse(response));
+        fake.route("GET /api/sessions/"+account.sessionId+"/result-identities", () => jsonResponse({schemaVersion:1, sessionId:account.sessionId, datasetId:"data",courses:[]}));
+        fake.route("GET /api/instructor/sessions?classesFor="+account.sessionId, () => jsonResponse({sessions:[{
+            id:account.sessionId, session_day:"Monday",session_season:"fall",session_year:2026,weeks:[],location:"Pool",
+        }],classes:[]}));
         sessionStorage.setItem(`cob:${account.id}:currentSessionId`, account.sessionId);
         const device = path === "/device-exports";
         const view = customRender(<AuthProvider>
@@ -53,7 +62,7 @@ it.each(["/instructor/attendance", "/results", "/device-exports"])(
                 </DayProvider>
             </PrivateWorkspaceProvider>
         </AuthProvider>, { bridge: true });
-        const title = device ? "Keep IDs for repeat exports" : "Attendance and results";
+        const title = device ? "Device Exports" : "Attendance and results";
         expect(await screen.findByRole("heading", { name: title })).toBeVisible();
         expect(screen.queryByLabelText("Account password")).toBeNull();
         expect(screen.queryByRole("button", { name: /lock workspace/i })).toBeNull();
@@ -102,7 +111,7 @@ it.each(["/", "/staff-notes", "/rosters", "/print", "/session-planning?popout=1"
 );
 
 it.each(["/print", "/rosters", "/requests", "/full-timer-tools", "/team", "/staff-notes", "/manage-sessions"])(
-    "opens a legacy staff view at %s without separate lock controls",
+    "preserves a signed-in draft at %s without separate lock controls",
     async path => {
         vi.stubGlobal("crypto", webcrypto);
         sessionStorage.clear();
@@ -113,9 +122,6 @@ it.each(["/print", "/rosters", "/requests", "/full-timer-tools", "/team", "/staf
         };
         const backend = createAccountBackend([account]);
         backend.setServerUser(account);
-        backend.fake.route("GET /api/account", () => jsonResponse({
-            profile: { id: account.id, first_name: "Staff", last_name: "One", account_type: "full_time" },
-        }));
         const view = customRender(<AuthProvider>
             <PrivateWorkspaceProvider persistence="memory">
                 <DayProvider>

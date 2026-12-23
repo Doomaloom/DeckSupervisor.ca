@@ -27,7 +27,7 @@ export type SessionRecord = {
 };
 
 export type SessionAccess = {
-    mode: "guest" | "owner" | "shared" | "none" | "responsible" | "oversight" | "linked" | "covering";
+    mode: "guest" | "none" | "responsible" | "oversight" | "linked" | "covering";
     allowRosterEdits: boolean;
 };
 

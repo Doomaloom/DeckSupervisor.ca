@@ -1,11 +1,7 @@
-// F5 (instructor, lesson plans): the outside-the-store lesson plan cache (`lib/cache/lessonPlanCache.ts`) is the loader.
-// Its own tests (lib/cache/lessonPlanCache.test.ts) pin cloning, five-minute completion-based expiry, save/read ordering,
-// failure eviction and guest bypass, and run unchanged. Here: what F5 adds, namely that the store's identity change also
-// empties it, that a plan of one account is never served to another (markers), that nothing of a plan reaches the store,
-// and that a same-user refresh keeps it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppStore } from "../../store";
-import { fetchLessonPlan, saveLessonPlan, type LessonPlan } from "../../../lib/serverApi";
+import { readLessonPlan } from "../../../lib/cache/lessonPlanCache";
+import { fetchFreshLessonPlan, saveLessonPlan, type LessonPlan } from "../../../lib/serverApi";
 import { setStorageScope } from "../../../lib/storage/storageScope";
 import { authResolved, identityChanged } from "../../../state/actions";
 import { scopeSelectionsLoaded } from "../../../state/slices/selectionSlice";
@@ -20,7 +16,7 @@ const planOf = (text: string): LessonPlan => ({
     session_id: SESSION, class_id: CLASS, week: WEEK, updated_at: "2026-10-01T00:00:00Z",
     rows: [{ skill: "Swim", activity: text, location: "Lane 1", duration: 10 }],
 });
-const read = () => fetchLessonPlan(SESSION, CLASS, WEEK);
+const read = () => readLessonPlan(SESSION, CLASS, WEEK, () => fetchFreshLessonPlan(SESSION, CLASS, WEEK));
 
 let backend: ReturnType<typeof installFakeBackend>;
 let store: ReturnType<typeof createAppStore>;

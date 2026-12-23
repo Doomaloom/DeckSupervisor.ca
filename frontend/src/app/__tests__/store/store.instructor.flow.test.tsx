@@ -1,13 +1,11 @@
-// F5 (instructor reads) on the production path (nothing of this resource is in Redux; the store supplies the gate and the generation): the real serverApi and fetch (a fake backend), the real store with the
-// real middleware, the real provider. The request itself, key and tag, gate, guest -> A -> B -> A with delayed answers,
-// same-user refresh, outage, unmount while pending, privacy scan, storage writes.
+// Real provider and store, with a fake HTTP backend. Instructor names stay
+// in the mounted view, including during delayed account and selection changes.
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppStore } from "../../store";
 import { InstructorSessionProvider, useInstructorSession } from "../../../features/instructor/session/InstructorSessionContext";
-import { fetchInstructorClasses, fetchInstructorSessions } from "../../../lib/serverApi";
 import { authResolved, identityChanged } from "../../../state/actions";
 import { scopeSelectionsLoaded } from "../../../state/slices/selectionSlice";
 import { pendingInstructorReads, projectInstructorSessions, selectInstructorGeneration } from "../../../state/api/staffing/instructorReads";
@@ -15,7 +13,13 @@ import { gate, installFakeBackend, jsonResponse, textResponse } from "../../../t
 import { createStoreRecorder, MARKERS } from "../../../test/storeRecorder";
 
 const auth = vi.hoisted(() => ({ userId: "00000000-0000-4000-8000-00000000aaa1" }));
-vi.mock("../../providers/AuthContext", () => ({ useAuth: () => ({ user: { id: auth.userId } }) }));
+vi.mock("../../providers/AuthContext", () => ({
+    useAuth: () => ({
+        user: { id: auth.userId },
+        profile: { id: auth.userId },
+        capabilities: { accountId: auth.userId, emailConfirmed: true },
+    }),
+}));
 
 const USER_A = "00000000-0000-4000-8000-00000000aaa1";
 const USER_B = "00000000-0000-4000-8000-00000000bbb1";
@@ -31,6 +35,7 @@ const klass = (sessionId: string, name: string) => ({
     id: `class-${sessionId.slice(-2)}`, session_id: sessionId, assignment_id: "as-1", instructor: name, code: "C1",
     level: "Splash 1", start_time: "09:00:00", end_time: "09:30:00",
 });
+const schedulePath = (id: string) => `/api/instructor/sessions?classesFor=${id}`;
 const classesPath = (id: string) => `/api/instructor/sessions/${id}/classes`;
 
 let backend: ReturnType<typeof installFakeBackend>;
@@ -50,7 +55,7 @@ const tree = (strict = false) => {
     const inner = (
         <Provider store={store}>
             <MemoryRouter>
-                <InstructorSessionProvider key={auth.userId}>
+                <InstructorSessionProvider>
                     <Probe />
                 </InstructorSessionProvider>
             </MemoryRouter>
@@ -78,26 +83,28 @@ beforeEach(() => {
     store.dispatch(authResolved("authenticated"));
     store.dispatch(scopeSelectionsLoaded({ sessionId: "", teamId: "", termKey: "", day: "" }));
     auth.userId = USER_A;
-    backend.route("GET /api/instructor/sessions", () => jsonResponse({ sessions: [noisy(sessionRow(S1, "Pool A")), noisy(sessionRow(S2, "Pool A2"))] }));
+    const sessions = [noisy(sessionRow(S1, "Pool A")), noisy(sessionRow(S2, "Pool A2"))];
+    backend.route("GET /api/instructor/sessions", () => jsonResponse({ sessions }));
+    backend.route(`GET ${schedulePath(S1)}`, () => jsonResponse({ sessions, classes: [klass(S1, MARKERS.name)] }));
     backend.route(`GET ${classesPath(S1)}`, () => jsonResponse({ classes: [klass(S1, MARKERS.name)] }));
     backend.route(`GET ${classesPath(S2)}`, () => jsonResponse({ classes: [klass(S2, MARKERS.name)] }));
 });
 afterEach(() => {
     recorder.restoreConsole();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
 describe("the request itself", () => {
-    it("the sessions and classes reads send exactly the request the services always sent: no signal, no extra init key", async () => {
-        await fetchInstructorSessions();
-        await fetchInstructorClasses(S1);
+    it("requests assignments with the schedule, then checks a changed selection independently", async () => {
         sessionStorage.setItem(`instructor-session:${USER_A}`, S1);
-        backend.calls.length = 0;
-        backend.fetchMock.mockClear();
         render(tree());
         await waitFor(() => expect(text()).toBe(`ready|${S1}||Pool A,Pool A2|${MARKERS.name}`));
+        expect(backend.calls).toHaveLength(1);
+        act(() => state.selectSession(S2));
+        await waitFor(() => expect(text()).toBe(`ready|${S2}||Pool A,Pool A2|${MARKERS.name}`));
         const inits = backend.fetchMock.mock.calls.map(([input, init]): [string, RequestInit] => [String(input), init as RequestInit]);
-        expect(inits.map(([path]) => path)).toEqual(["/api/instructor/sessions", classesPath(S1)]);
+        expect(inits.map(([path]) => path)).toEqual([schedulePath(S1), classesPath(S2)]);
         for (const [, init] of inits) {
             expect(Object.keys(init).sort()).toEqual(["body", "credentials", "headers"]);
             expect(init).toMatchObject({ credentials: "include", headers: { "Content-Type": "application/json" } });
@@ -108,10 +115,14 @@ describe("the request itself", () => {
 
 describe("nothing of the resource is in the store", () => {
     it("the API slice holds no query and no tag; a marker in a location or a class reaches no action, state, key or console", async () => {
-        backend.route("GET /api/instructor/sessions", () => jsonResponse({ sessions: [{ ...noisy(sessionRow(S1, MARKERS.freeText)) }] }));
+        backend.route(`GET ${schedulePath(S1)}`, () => jsonResponse({
+            sessions: [noisy(sessionRow(S1, MARKERS.freeText))],
+            classes: [{ ...klass(S1, MARKERS.name), note: MARKERS.token }],
+        }));
         sessionStorage.setItem(`instructor-session:${USER_A}`, S1);
         render(tree());
         await waitFor(() => expect(text()).toBe(`ready|${S1}||${MARKERS.freeText}|${MARKERS.name}`));
+        expect(state.classes).toEqual([klass(S1, MARKERS.name)]);
         expect(Object.keys(queries())).toEqual([]);
         expect(recorder.scan()).toEqual({});
     });
@@ -119,8 +130,10 @@ describe("nothing of the resource is in the store", () => {
     it("an identity change makes the next read a new one (new generation key) and the old one is forgotten", async () => {
         const view = render(tree());
         await waitFor(() => expect(text()).toBe("ready|||Pool A,Pool A2|"));
-        signIn(USER_B);
-        view.rerender(tree());
+        act(() => {
+            signIn(USER_B);
+            view.rerender(tree());
+        });
         await waitFor(() => expect(gets("/api/instructor/sessions")).toBe(2));
         await waitFor(() => expect(text()).toBe("ready|||Pool A,Pool A2|"));
         expect(pendingInstructorReads()).toBe(0);
@@ -225,8 +238,10 @@ describe("guest -> A -> B -> A with delayed answers", () => {
             await holdB.promise;
             return jsonResponse({ sessions: [noisy(sessionRow(S2, "Pool of B"))] });
         });
-        signIn(USER_B);
-        view.rerender(tree());
+        act(() => {
+            signIn(USER_B);
+            view.rerender(tree());
+        });
         await waitFor(() => expect(gets("/api/instructor/sessions")).toBe(2));
         await act(async () => holdA.release());
         expect(text()).toBe("loading||||");
@@ -241,8 +256,13 @@ describe("guest -> A -> B -> A with delayed answers", () => {
         act(() => state.selectSession(S2));
         await waitFor(() => expect(gets(classesPath(S2))).toBe(1));
         backend.route("GET /api/instructor/sessions", () => jsonResponse({ sessions: [noisy(sessionRow(S1, "Pool of A again"))] }));
-        signIn(USER_A);
-        view.rerender(tree());
+        act(() => {
+            signIn(USER_A);
+            view.rerender(tree());
+        });
+        expect(backend.calls.map(({ path }) => path)).toEqual([
+            "/api/instructor/sessions", "/api/instructor/sessions", classesPath(S2), "/api/instructor/sessions",
+        ]);
         await waitFor(() => expect(text()).toBe("ready|||Pool of A again|"));
         await act(async () => holdClasses.release());
         expect(text()).toBe("ready|||Pool of A again|");
@@ -281,8 +301,10 @@ describe("same user, outage, unmount", () => {
         const view = render(tree());
         await waitFor(() => expect(gets("/api/instructor/sessions")).toBe(1));
         backend.route("GET /api/instructor/sessions", () => jsonResponse({ sessions: [sessionRow(S2, "Pool B")] }));
-        signIn(USER_B);
-        view.rerender(tree());
+        act(() => {
+            signIn(USER_B);
+            view.rerender(tree());
+        });
         await waitFor(() => expect(text()).toBe("ready|||Pool B|"));
         await act(async () => hold.release());
         expect(text()).toBe("ready|||Pool B|");
@@ -316,12 +338,12 @@ describe("same user, outage, unmount", () => {
         expect(pendingInstructorReads()).toBe(0);
     });
 
-    it("StrictMode makes one list request and one class request", async () => {
+    it("StrictMode shares one schedule request for the remembered selection", async () => {
         sessionStorage.setItem(`instructor-session:${USER_A}`, S1);
         render(tree(true));
         await waitFor(() => expect(text()).toContain(`|${S1}||Pool A,Pool A2|${MARKERS.name}`));
-        expect(gets("/api/instructor/sessions")).toBe(1);
-        expect(gets(classesPath(S1))).toBe(1);
+        expect(gets(schedulePath(S1))).toBe(1);
+        expect(backend.calls).toHaveLength(1);
     });
 });
 

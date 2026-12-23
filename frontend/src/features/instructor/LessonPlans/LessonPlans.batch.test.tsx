@@ -11,7 +11,7 @@ vi.mock("../session/useInstructorClasses", () => {
         id, code: id, level: "Splash 1", start_time: "09:00", end_time: "09:30", instructor: "Teacher",
     }));
     const session = { id: "s", weeks: ["2099-01-01", "2099-01-08"] };
-    return { default: () => ({ supportsSnapshot: true, loading: false, classes, session, sessionId: "s" }) };
+    return { default: () => ({ loading: false, classes, session, sessionId: "s" }) };
 });
 afterEach(() => {
     setStorageScope("guest");

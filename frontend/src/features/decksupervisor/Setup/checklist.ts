@@ -1,11 +1,11 @@
 import type { SetupProgress } from "../../../lib/api/sessions/setup";
-import type { SchematicRecordV2 } from "../../../lib/serverApi";
+import type { SchematicRecord } from "../../../lib/serverApi";
 import type { LoadedSchematicSession } from "../Schematic/SwimmingSchematic";
 import { reviewAssignments } from "../Schematic/utils/teachingAssignments";
 
 export type SetupState = {
     detail: LoadedSchematicSession;
-    record: SchematicRecordV2 | null;
+    record: SchematicRecord | null;
     progress: SetupProgress;
 };
 

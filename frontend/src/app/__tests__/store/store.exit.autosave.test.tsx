@@ -5,6 +5,7 @@ import { act, render } from "@testing-library/react";
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchFreshLessonPlan } from "../../../lib/serverApi";
 import { useLessonEditorLogic } from "../../../features/instructor/LessonPlans/LessonEditor/LessonEditor.logic";
 import { setStorageScope } from "../../../lib/storage/storageScope";
 import { identityChanged } from "../../../state/actions";
@@ -15,7 +16,7 @@ import { createAppStore } from "../../store";
 
 const PLAN_URL = "/api/instructor/sessions/s1/classes/c1/plans/2026-10-05";
 const row = { skill: "Fake skill", activity: "Fake activity", location: "Lane", duration: 5 };
-const props = { sessionId: "s1", classId: "c1", week: "2026-10-05", level: "", lessonDuration: 30 };
+const props = { loadPlan: fetchFreshLessonPlan, sessionId: "s1", classId: "c1", week: "2026-10-05", level: "", lessonDuration: 30 };
 
 type Logic = ReturnType<typeof useLessonEditorLogic> & { edit: (i: number, p: object) => void };
 let logic: Logic;

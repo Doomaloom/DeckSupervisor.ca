@@ -1,5 +1,4 @@
-// Production-path flow tests for Resource 5 (CSV, custom rosters, Device Export):
-// real StoreProvider + bridge + AuthProvider + DayProvider + fakeBackend + createStoreRecorder privacy marker scan.
+import { useState, useSyncExternalStore } from "react";
 import { webcrypto } from "node:crypto";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -12,15 +11,20 @@ import { createAppStore } from "../../store";
 import DeviceExportPage from "../../../features/decksupervisor/DeviceExport/DeviceExport.component";
 import { useCustomRosters } from "../../../features/decksupervisor/Rosters/hooks/useCustomRosters";
 import { usePrintUpdatesModalLogic } from "../../../features/decksupervisor/Print/PrintUpdatesModal/PrintUpdatesModal.logic";
-import { setCurrentSessionId } from "../../../lib/storage/sessionStorage";
-import { setExtractedClassesForSession } from "../../../lib/storage/extractedClassesStorage";
-import { setStudentsForDay } from "../../../lib/storage/storage";
+import {
+    getCurrentSessionId,
+    onCurrentSessionChanged,
+    setCurrentSessionId,
+} from "../../../lib/storage/sessionStorage";
+import { PrivateWorkspaceProvider, usePrivateWorkspace } from "../../providers/PrivateWorkspaceContext";
+import { MemoryKeyProvider } from "../../../platform/private-workspace";
+import { loadRostersFromWorkspace, type PrivateStudent } from "../../../shared/rosters/privateRoster";
+import { refreshSession } from "../../../lib/auth/authClient";
 import { setStorageScope } from "../../../lib/storage/storageScope";
 import { createAccountBackend, PASSWORD, type Account } from "../../../test/accountHarness";
 import { gate, jsonResponse, textResponse } from "../../../test/fakeBackend";
-import { createStoreRecorder, MARKERS } from "../../../test/storeRecorder";
+import { createStoreRecorder, findMarkers, MARKERS } from "../../../test/storeRecorder";
 import { installLocalStorage } from "../../../test/storage";
-import type { ExtractedClass, Student } from "../../../types/app";
 
 const ACCOUNT_A: Account = {
     id: "00000000-0000-4000-8000-00000000aaa1",
@@ -46,369 +50,430 @@ const ACCOUNT_B: Account = {
 
 const FILE_MARKER = "ZZMARKER-secret-roster.csv";
 
-const extractedFor = (sessionKey: string): ExtractedClass[] => [{
-    sessionKey,
-    dayOfWeek: "Monday",
-    sessionSeason: "fall",
-    sessionYear: 2026,
-    courseCode: "1001",
-    serviceName: "Splash 1",
-    location: "Pool A",
-    startTime24: "09:00",
-    endTime24: "09:30",
-    durationMinutes: 30,
-    studentCount: 1,
-    waitlistCount: 0,
-}];
+const CLASS_ID = "00000000-0000-4000-8000-000000003001";
+const INSTRUCTOR_ID = "00000000-0000-4000-8000-000000004001";
+const ENROLMENT_ID = "00000000-0000-4000-8000-000000005001";
+const SESSION = ACCOUNT_A.sessionId;
+const OPTIONS = `POST /api/sessions/import-options?target=${SESSION}`;
+const ENROLMENTS = `POST /api/sessions/${SESSION}/enrolments`;
+const PRINT = `GET /api/sessions/${SESSION}/print-updates`;
+const GROUPS = (owner: Account) => `GET /api/sessions/${owner.sessionId}/custom-rosters`;
+const BETA_NAME = "Beta Swimmer";
 
-const studentsFor = (name: string): Student[] => [{
-    id: "s1",
-    name,
-    service_name: "Splash 1",
-    code: "1001",
-    day: "Monday",
-    time: "09:00",
-    location: "Pool A",
-    schedule: "Monday 2026-09-07 - 2026-10-26",
-    phone: MARKERS.phone,
-    instructor: "Coach Amy",
-    level: "Splash 1",
-    waitlist: false,
-}];
+function detail(owner: Account) {
+    return {
+        access: { mode: "responsible" },
+        session: {
+            id: owner.sessionId,
+            centre_id: owner.teamId,
+            centre_name: owner.location,
+            weekday: 1,
+            season: "fall",
+            year: 2026,
+            start_date: "2026-09-07",
+            end_date: "2026-10-26",
+            start_time: "09:00",
+            end_time: "09:30",
+            revision: 3,
+        },
+        classes: [
+            {
+                id: CLASS_ID,
+                code: "1001",
+                level: "Swimmer 1",
+                start_time: "09:00",
+                end_time: "09:30",
+                session_instructor_id: INSTRUCTOR_ID,
+                active: true,
+            },
+        ],
+        instructors: [{ id: INSTRUCTOR_ID, active: true, display_name: `Coach ${owner.first}` }],
+        pools: [],
+    };
+}
+
+function importOptions() {
+    const target = detail(ACCOUNT_A);
+    return jsonResponse({
+        target,
+        sessions: [{ ...target.session, classes: target.classes, access: target.access.mode }],
+        centres: [{ id: ACCOUNT_A.teamId, name: ACCOUNT_A.location }],
+    });
+}
+
+// Both accounts have a local entry for the same IDs. The session group carries
+// only references, so a late response could otherwise pick up the wrong name.
+function student(owner: Account): PrivateStudent {
+    return {
+        id: "s1",
+        name: owner.id === ACCOUNT_A.id ? MARKERS.name : BETA_NAME,
+        day: "Mo",
+        code: "1001",
+        class_id: CLASS_ID,
+        enrolment_id: ENROLMENT_ID,
+        service_name: "Swimmer 1",
+        time: "09:00-09:30",
+        location: owner.location,
+        schedule: "Mo",
+        phone: MARKERS.phone,
+        instructor: `Coach ${owner.first}`,
+        level: "Swimmer 1",
+        waitlist: false,
+    };
+}
+function group(owner: Account, label: string) {
+    return jsonResponse({
+        groups: [
+            {
+                id: `group-${owner.first}`,
+                session_id: owner.sessionId,
+                weekday: 1,
+                label,
+                session_instructor_id: INSTRUCTOR_ID,
+                class_ids: [CLASS_ID],
+                enrolment_ids: [ENROLMENT_ID],
+                revision: 1,
+                created_at: "2026-10-01T00:00:00Z",
+            },
+        ],
+    });
+}
 
 let backend: ReturnType<typeof createAccountBackend>;
 let store: ReturnType<typeof createAppStore>;
 let recorder: ReturnType<typeof createStoreRecorder>;
-let authHandle: ReturnType<typeof useAuth>;
+let auth: ReturnType<typeof useAuth>;
+let workspace: ReturnType<typeof usePrivateWorkspace>;
+let keys: MemoryKeyProvider;
 
-function AuthCapture() {
-    authHandle = useAuth();
+function Capture() {
+    auth = useAuth();
+    workspace = usePrivateWorkspace();
     return null;
 }
 
 function CustomRostersProbe({ sessionId }: { sessionId: string }) {
     const { user } = useAuth();
-    const students = studentsFor(user?.id === ACCOUNT_A.id ? MARKERS.name : "Beta Swimmer");
-    const { customRosters } = useCustomRosters("Monday", students, sessionId);
-    return <div data-testid="custom-rosters">{customRosters.map((r) => `${r.id}:${r.serviceName}:${r.instructor}`).join("|")}</div>;
+    const owner = user?.id === ACCOUNT_A.id ? ACCOUNT_A : ACCOUNT_B;
+    const students = [student(owner)];
+    const { customRosters } = useCustomRosters("Mo", students, sessionId, undefined, {
+        instructors: detail(owner).instructors,
+    });
+    return (
+        <div data-testid="custom-rosters">
+            {customRosters.map((group) => (
+                <div key={group.id}>
+                    {group.serviceName} {group.instructor}{" "}
+                    {students.filter((s) => group.studentIds.includes(s.id)).map((s) => s.name)}
+                </div>
+            ))}
+        </div>
+    );
 }
 
-function CsvTrigger() {
-    const { requestCsvFile } = useCsvImportFlow();
-    return <button type="button" onClick={() => requestCsvFile()}>upload csv</button>;
-}
-
-function PrintUpdatesSubscriber({ sessionId }: { sessionId: string }) {
+function PrintUpdatesProbe({ sessionId }: { sessionId: string }) {
     const { updates } = usePrintUpdatesModalLogic({
         sessionId,
         sessionTitle: "Monday Fall",
         isGuest: false,
+        sheets: new Map(),
         onClose: () => {},
     });
-    return <div data-testid="print-updates">{updates.map((u) => u.code).join(",")}</div>;
+    return <div data-testid="print-updates">{updates.map((row) => row.code).join(",")}</div>;
+}
+
+function ImportProbe() {
+    const { requestCsvFile } = useCsvImportFlow();
+    const { user } = useAuth();
+    const sessionId = useSyncExternalStore(onCurrentSessionChanged, getCurrentSessionId);
+    const [imported, setImported] = useState("");
+    return (
+        <>
+            <CustomRostersProbe sessionId={sessionId} />
+            <button
+                type="button"
+                onClick={() =>
+                    requestCsvFile({
+                        sessionId,
+                        expectedRole: "Supervisor",
+                        label: "Alpha roster",
+                        onImported: () => setImported(sessionId),
+                    })
+                }
+            >
+                Upload roster
+            </button>
+            {user && imported && imported === sessionId && <PrintUpdatesProbe sessionId={sessionId} />}
+        </>
+    );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
     return (
         <StoreProvider store={store}>
             <AuthProvider>
-                <DayProvider>
-                    <MemoryRouter>
-                        <AuthCapture />
-                        {children}
-                    </MemoryRouter>
-                </DayProvider>
+                <PrivateWorkspaceProvider keyProvider={keys} persistence="memory" autoUnlock>
+                    <DayProvider>
+                        <MemoryRouter>
+                            <Capture />
+                            {children}
+                        </MemoryRouter>
+                    </DayProvider>
+                </PrivateWorkspaceProvider>
             </AuthProvider>
         </StoreProvider>
     );
 }
 
-let analyzeHold: ReturnType<typeof gate<void>> | null = null;
-let resolveHold: ReturnType<typeof gate<void>> | null = null;
+function uploadRoster() {
+    fireEvent.click(screen.getByRole("button", { name: "Upload roster" }));
+    const csv = [
+        "EventID,ServiceName,Day,Time,Schedule,Booked,Name,Facility,AttendeePhone",
+        `1001,Swimmer 1,Mo,09:00 - 09:30,2026-09-07 to 2026-10-26,1,${MARKERS.name},${ACCOUNT_A.location},${MARKERS.phone}`,
+    ].join("\n");
+    const input = document.querySelector('input[type="file"][accept=".csv"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [{ name: FILE_MARKER, text: async () => csv }] } });
+}
+
+async function signIn(owner: Account) {
+    await act(async () => {
+        await auth.signIn(owner.email, PASSWORD);
+    });
+    await waitFor(() => {
+        expect(auth.capabilities?.accountId).toBe(owner.id);
+        expect(workspace.accountId).toBe(owner.id);
+        expect(workspace.state).toBe("unlocked");
+    });
+}
 
 beforeEach(() => {
-    analyzeHold = null;
-    resolveHold = null;
     vi.stubGlobal("crypto", webcrypto);
     installLocalStorage();
-    window.localStorage.clear();
-    window.sessionStorage.clear();
+    localStorage.clear();
+    sessionStorage.clear();
     setStorageScope("guest");
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
+    keys = new MemoryKeyProvider(Date.now, (bytes) => webcrypto.getRandomValues(bytes));
     backend = createAccountBackend([ACCOUNT_A, ACCOUNT_B]);
     recorder = createStoreRecorder({
-        markers: [ACCOUNT_A.id, ACCOUNT_A.email, ACCOUNT_B.id, ACCOUNT_B.email, FILE_MARKER, "Beta Swimmer"],
+        markers: [
+            ACCOUNT_A.id,
+            ACCOUNT_A.email,
+            ACCOUNT_B.id,
+            ACCOUNT_B.email,
+            FILE_MARKER,
+            BETA_NAME,
+            "Late Alpha",
+            "Coach Alpha",
+            "Coach Beta",
+        ],
     });
     store = createAppStore(undefined, { extraMiddleware: [recorder.middleware] });
     recorder.attach(store);
-
-    // Default Resource 5 endpoints on the fake backend
-    backend.fake.route("POST /api/custom-rosters/resolve", async () => {
-        if (resolveHold) {
-            const h = resolveHold;
-            resolveHold = null;
-            await h.promise;
-        }
-        const user = backend.serverUser();
-        if (!user) return textResponse("Unauthorized", 401);
-        return jsonResponse({
-            rosters: user.id === ACCOUNT_A.id
-                ? [{ id: "cr-a", serviceName: MARKERS.freeText, instructor: MARKERS.name, sourceCodes: ["1001"], studentIds: ["s1"], createdAt: "2026-10-01T00:00:00Z" }]
-                : [{ id: "cr-b", serviceName: "Beta Custom", instructor: "Coach B", sourceCodes: ["1001"], studentIds: ["s1"], createdAt: "2026-10-01T00:00:00Z" }],
-        });
-    });
-    backend.fake.route("POST /api/analyzeCSV", async () => {
-        if (analyzeHold) {
-            const h = analyzeHold;
-            analyzeHold = null;
-            await h.promise;
-        }
-        const user = backend.serverUser();
-        const sid = user?.sessionId ?? ACCOUNT_A.sessionId;
-        return jsonResponse({
-            success: true,
-            meta: { warnings: [], sourceFileName: FILE_MARKER },
-            rosters: [{
-                sessionKey: "mon",
-                code: "1001",
-                serviceName: "Splash 1",
-                location: "Pool A",
-                time: "09:00-09:30",
-                instructor: MARKERS.name,
-                students: [{ name: MARKERS.name, phone: MARKERS.phone, instructor: MARKERS.name, level: "Splash 1" }],
-            }],
-            totalStudents: 1,
-            extracted: { totalSessions: 1, totalClasses: 1, sessions: [{ sessionKey: "mon", dayOfWeek: "Monday" }], classesBySession: { mon: extractedFor("mon") } },
-            candidates: [{
-                candidateKey: "mon",
-                extractedSessionKeys: ["mon"],
-                rawLocations: ["Pool A"],
-                dayOfWeek: "Monday",
-                sessionSeason: "fall",
-                sessionYear: 2026,
-                startDate: "2026-09-07",
-                endDate: "2026-10-26",
-                location: "Pool A",
-                sessionStartTime24: "09:00",
-                sessionEndTime24: "09:30",
-                classCount: 1,
-                studentCount: 1,
-                waitlistCount: 0,
-                courseCodes: ["1001"],
-                matchedSession: user
-                    ? {
-                        id: sid,
-                        label: "Monday Fall",
-                        ownedByUser: true,
-                        session: {
-                            id: sid,
-                            team_id: null,
-                            created_by: user.id,
-                            session_day: "Monday",
-                            session_season: "fall",
-                            session_year: 2026,
-                            start_date: "2026-09-07",
-                            end_date: "2026-10-26",
-                            location: user.location,
-                            source_locations: [],
-                            session_start_time24: "09:00",
-                            session_end_time24: "09:30",
-                            instructors: [],
-                        },
-                    }
-                    : null,
-            }],
-            rostersByCandidateKey: {
-                mon: [{
-                    sessionKey: "mon",
-                    code: "1001",
-                    serviceName: "Splash 1",
-                    day: "Monday",
-                    time: "09:00-09:30",
-                    location: "Pool A",
-                    schedule: "Monday",
-                    instructor: MARKERS.name,
-                    students: [{ name: MARKERS.name, phone: MARKERS.phone, instructor: MARKERS.name, level: "Splash 1" }],
-                }],
-            },
-        });
-    });
-    backend.fake.route(`GET /api/schematics/${ACCOUNT_A.sessionId}`, () => jsonResponse({ schematic: null }));
-    backend.fake.route(`GET /api/schematics/${ACCOUNT_B.sessionId}`, () => jsonResponse({ schematic: null }));
-    backend.fake.route(`GET /api/roster-edits?sessionId=${ACCOUNT_A.sessionId}`, () => jsonResponse({ rosterEdits: [], studentEdits: [] }));
-    backend.fake.route(`GET /api/roster-edits?sessionId=${ACCOUNT_B.sessionId}`, () => jsonResponse({ rosterEdits: [], studentEdits: [] }));
-    backend.fake.route(`GET /api/sessions/${ACCOUNT_A.sessionId}/result-identities`, () => textResponse("Not found", 404));
-    backend.fake.route(`PUT /api/sessions/${ACCOUNT_A.sessionId}/result-identities`, () => jsonResponse({}));
-    backend.fake.route(`GET /api/sessions/${ACCOUNT_A.sessionId}/result-classes`, () =>
-        jsonResponse({ classes: [{ id: "class-1", code: "1001", instructorId: "inst-1" }] })
-    );
-    backend.fake.route(`GET /api/sessions/${ACCOUNT_B.sessionId}/result-identities`, () => textResponse("Not found", 404));
-    backend.fake.route(`GET /api/sessions/${ACCOUNT_A.sessionId}/device-lesson-plans`, () =>
-        jsonResponse({ plans: [{ session_id: ACCOUNT_A.sessionId, class_id: "c1", week: "2026-09-07", code: "1001", instructor: MARKERS.name, level: "Splash 1", rows: [{ skill: "Entry", activity: MARKERS.freeText, location: "Pool", duration: 5 }], updated_at: "2026-10-01" }] })
-    );
-    backend.fake.route(`POST /api/sessions/${ACCOUNT_A.sessionId}/roster-hashes`, () =>
-        jsonResponse({ classes: [{ code: "1001", roster_hash: "h1", class_details: { code: "1001", serviceName: "Splash 1", day: "Monday", time: "09:00-09:30", location: "Pool A", schedule: "Monday", instructor: "" } }] })
-    );
-    backend.fake.route(`GET /api/sessions/${ACCOUNT_A.sessionId}/print-updates`, () =>
-        jsonResponse({ updates: [] })
-    );
-    backend.fake.route("POST /api/report-cards/sync", () => jsonResponse({ status: "synced" }));
-    backend.fake.route("POST /api/device-shares", () =>
-        jsonResponse({ id: "share-flow-1", hostToken: MARKERS.token, expiresAt: "2026-10-01T12:00:00Z", codes: [{ instructor: MARKERS.name, code: "654321" }] }, 201)
-    );
-    backend.fake.route("POST /api/device-shares/share-flow-1/close", () => new Response(null, { status: 204 }));
+    for (const owner of [ACCOUNT_A, ACCOUNT_B]) {
+        backend.fake.route(`GET /api/sessions/current/${owner.sessionId}`, () =>
+            backend.serverUser()?.id === owner.id
+                ? jsonResponse(detail(owner))
+                : textResponse("Forbidden", 403),
+        );
+    }
 });
 
 afterEach(async () => {
-    if (authHandle?.user) {
+    if (auth?.user)
         await act(async () => {
-            await authHandle.signOut().catch(() => {});
+            await auth.signOut();
         });
-    }
     recorder.restoreConsole();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
-describe("Resource 5 production flow: guest -> A -> B -> A, markers, token refresh, storage writes", () => {
-    it("scans 0 markers across Redux actions/state/cache/console, isolates delayed responses across guest -> A -> B -> A, and keeps storage writes out of store/bridge", async () => {
-        const setLocalSpy = vi.spyOn(Storage.prototype, "setItem");
-
-        const { rerender } = render(
+describe("private rosters with the real store, account and workspace providers", () => {
+    it("drops a previous account's CSV and group reads, then saves the new roster and print revision together", async () => {
+        const writes = vi.spyOn(Storage.prototype, "setItem");
+        const delayedGroup = gate<Response>();
+        const delayedOptions = gate<Response>();
+        backend.fake.route(
+            GROUPS(ACCOUNT_A),
+            () => delayedGroup.promise,
+            () => group(ACCOUNT_A, "Alpha group"),
+        );
+        backend.fake.route(GROUPS(ACCOUNT_B), () => group(ACCOUNT_B, "Beta group"));
+        backend.fake.route(OPTIONS, () => delayedOptions.promise, importOptions);
+        backend.fake.route(ENROLMENTS, () =>
+            jsonResponse({
+                classes: [{ class_id: CLASS_ID, revision: 2, enrolment_ids: [ENROLMENT_ID] }],
+                revisions: { [CLASS_ID]: "print-revision" },
+            }),
+        );
+        backend.fake.route(PRINT, () =>
+            jsonResponse({
+                updates: [
+                    {
+                        code: "1001",
+                        class_id: CLASS_ID,
+                        revision: "print-revision",
+                        changed_at: "2026-10-01T00:00:00Z",
+                    },
+                ],
+            }),
+        );
+        render(
             <Shell>
                 <CsvImportFlowProvider>
-                    <CsvTrigger />
-                    <CustomRostersProbe sessionId={ACCOUNT_A.sessionId} />
+                    <ImportProbe />
                 </CsvImportFlowProvider>
             </Shell>,
         );
-
-        await waitFor(() => expect(authHandle.loading).toBe(false));
+        await waitFor(() => expect(auth.loading).toBe(false));
         expect(store.getState().auth.status).toBe("guest");
-        expect(backend.fake.calls.some((c) => c.path.includes("custom-rosters"))).toBe(false);
+        expect(backend.fake.callsTo(GROUPS(ACCOUNT_A))).toEqual([]);
 
-        // Sign in as A
-        await act(async () => {
-            await authHandle.signIn(ACCOUNT_A.email, PASSWORD);
-        });
-        await waitFor(() => expect(store.getState().auth.status).toBe("authenticated"));
+        await signIn(ACCOUNT_A);
         const genA = store.getState().auth.generation;
+        writes.mockClear();
+        act(() => setCurrentSessionId(SESSION));
+        expect(writes.mock.calls.filter(([key]) => !key.includes("currentSessionId"))).toEqual([]);
+        await waitFor(() => expect(backend.fake.callsTo(GROUPS(ACCOUNT_A))).toHaveLength(1));
+        uploadRoster();
+        await waitFor(() => expect(backend.fake.callsTo(OPTIONS)).toHaveLength(1));
+        expect(screen.getByText(/Inspecting CSV sessions/)).toBeVisible();
+        const signal = backend.fake.fetchMock.mock.calls.find(([path]) => `POST ${path}` === OPTIONS)?.[1]
+            ?.signal;
+        expect(signal?.aborted).toBe(false);
 
-        // Seed A's session selection and verify zero storage writes come from the store/bridge itself
-        setLocalSpy.mockClear();
-        act(() => {
-            setCurrentSessionId(ACCOUNT_A.sessionId);
-        });
-        // Only the 1 explicit setCurrentSessionId write occurred; store/bridge made 0 extra writes
-        expect(setLocalSpy.mock.calls.filter(([k]) => !k.includes("currentSessionId"))).toEqual([]);
-
-        await waitFor(() => expect(screen.getByTestId("custom-rosters")).toHaveTextContent(MARKERS.name));
-
-        // Start a held CSV analyze AND a held custom-rosters resolve under A, then switch A -> B
-        const heldAnalyze = gate<void>();
-        analyzeHold = heldAnalyze;
-        const input = document.querySelector('input[type="file"][accept=".csv"]') as HTMLInputElement;
-        fireEvent.change(input, { target: { files: [new File(["csv"], FILE_MARKER, { type: "text/csv" })] } });
-        expect(await screen.findByText(/Inspecting CSV sessions/)).toBeInTheDocument();
-
-        const heldResolve = gate<void>();
-        resolveHold = heldResolve;
+        await signIn(ACCOUNT_B);
+        act(() => setCurrentSessionId(ACCOUNT_B.sessionId));
+        expect(store.getState().auth.generation).toBeGreaterThan(genA);
+        expect(signal?.aborted).toBe(true);
+        expect(screen.queryByText(/Inspecting CSV sessions/)).toBeNull();
+        const groups = screen.getByTestId("custom-rosters");
+        await waitFor(() => expect(groups).toHaveTextContent("Beta group Coach Beta Beta Swimmer"));
         await act(async () => {
-            await authHandle.signIn(ACCOUNT_B.email, PASSWORD);
-            setCurrentSessionId(ACCOUNT_B.sessionId);
+            delayedGroup.release(group(ACCOUNT_A, "Late Alpha"));
+            delayedOptions.release(importOptions());
         });
-        await waitFor(() => expect(store.getState().auth.generation).toBeGreaterThan(genA));
-        rerender(
-            <Shell>
-                <CsvImportFlowProvider>
-                    <CsvTrigger />
-                    <CustomRostersProbe sessionId={ACCOUNT_B.sessionId} />
-                </CsvImportFlowProvider>
-            </Shell>,
-        );
+        expect(groups).toHaveTextContent("Beta group Coach Beta Beta Swimmer");
+        expect(groups).not.toHaveTextContent("Late Alpha");
+        expect(screen.queryByText(MARKERS.name)).toBeNull();
+        expect(backend.fake.callsTo(ENROLMENTS)).toEqual([]);
+        expect(await workspace.listRosterHandles(ACCOUNT_B.sessionId)).toEqual([]);
 
-        // Modal from A was closed and cleared immediately on identity switch; late A response does nothing
-        expect(screen.queryByText(/Inspecting CSV sessions/)).not.toBeInTheDocument();
-        await act(async () => {
-            heldAnalyze.release();
-            heldResolve.release();
-        });
-        await waitFor(() => expect(screen.getByTestId("custom-rosters")).toHaveTextContent("cr-b:Beta Custom:Coach B"));
-        expect(screen.queryByText(MARKERS.freeText)).not.toBeInTheDocument();
-        expect(screen.queryByText(MARKERS.name)).not.toBeInTheDocument();
-
-        // Same-user token refresh for B does NOT increment generation or re-trigger custom-rosters fetch
         const genB = store.getState().auth.generation;
-        const resolveCallsBefore = backend.fake.calls.filter((c) => c.path === "/api/custom-rosters/resolve").length;
         await act(async () => {
-            await authHandle.refreshProfile();
+            await refreshSession();
         });
         expect(store.getState().auth.generation).toBe(genB);
-        expect(backend.fake.calls.filter((c) => c.path === "/api/custom-rosters/resolve")).toHaveLength(resolveCallsBefore);
+        expect(backend.fake.callsTo(GROUPS(ACCOUNT_B))).toHaveLength(1);
 
-        // Switch B -> A and upload & import CSV into A, verifying PrintUpdateMetadata tag invalidation
-        await act(async () => {
-            await authHandle.signIn(ACCOUNT_A.email, PASSWORD);
-            setCurrentSessionId(ACCOUNT_A.sessionId);
+        await signIn(ACCOUNT_A);
+        await waitFor(() => expect(groups).toHaveTextContent(`Alpha group Coach Alpha ${MARKERS.name}`));
+        expect(groups).not.toHaveTextContent(BETA_NAME);
+        expect(backend.fake.callsTo(GROUPS(ACCOUNT_A))).toHaveLength(2);
+        uploadRoster();
+        expect(await screen.findByTestId("print-updates")).toBeVisible();
+        await waitFor(() => expect(screen.getByTestId("print-updates")).toHaveTextContent("1001"));
+        expect(backend.fake.callsTo(PRINT)).toHaveLength(1);
+        expect(backend.fake.callsTo(OPTIONS)).toHaveLength(2);
+        expect(backend.fake.callsTo(ENROLMENTS)).toHaveLength(1);
+        expect(backend.fake.callsTo(ENROLMENTS)[0].body).toMatchObject({
+            classes: [{ class_id: CLASS_ID, match_keys: [expect.any(String)] }],
+            expected_revision: 3,
+            commit: {
+                booked_indices: [[0]],
+                repair_lessons: true,
+                baselines: [{ class_id: CLASS_ID, class_details: { code: "1001", registered: 1 } }],
+            },
         });
-        rerender(
-            <Shell>
-                <CsvImportFlowProvider>
-                    <CsvTrigger />
-                    <CustomRostersProbe sessionId={ACCOUNT_A.sessionId} />
-                    <PrintUpdatesSubscriber sessionId={ACCOUNT_A.sessionId} />
-                </CsvImportFlowProvider>
-            </Shell>,
-        );
-        await waitFor(() => expect(backend.fake.calls.some((c) => c.path === `/api/sessions/${ACCOUNT_A.sessionId}/print-updates`)).toBe(true));
-        const printCallsBefore = backend.fake.calls.filter((c) => c.path === `/api/sessions/${ACCOUNT_A.sessionId}/print-updates`).length;
-
-        const fileInput = document.querySelector('input[type="file"][accept=".csv"]') as HTMLInputElement;
-        fireEvent.change(fileInput, { target: { files: [new File(["csv"], FILE_MARKER, { type: "text/csv" })] } });
-        const candidateBtn = await screen.findByRole("button", { name: /Monday Fall 2026/ });
-        fireEvent.click(candidateBtn);
-        await waitFor(() => expect(backend.fake.calls.some((c) => c.path === `/api/sessions/${ACCOUNT_A.sessionId}/roster-hashes`)).toBe(true));
-        // Invalidating PrintUpdateMetadata triggers a fresh read on the mounted subscriber
-        await waitFor(() =>
-            expect(backend.fake.calls.filter((c) => c.path === `/api/sessions/${ACCOUNT_A.sessionId}/print-updates`).length).toBeGreaterThan(printCallsBefore)
-        );
-
-        // Zero Resource 5 queries in store.api.queries, and zero privacy markers anywhere in Redux/console!
-        const r5Queries = Object.keys(store.getState().api.queries).filter((k) => !k.startsWith("printUpdateMetadata"));
-        expect(r5Queries).toEqual([]);
+        const saved = await loadRostersFromWorkspace({ sessionId: SESSION, workspace });
+        expect(saved?.students).toMatchObject([
+            { name: MARKERS.name, class_id: CLASS_ID, enrolment_id: ENROLMENT_ID },
+        ]);
+        expect(saved?.printRevisions).toEqual({ [CLASS_ID]: "print-revision" });
+        const requests = [...backend.fake.callsTo(OPTIONS), ...backend.fake.callsTo(ENROLMENTS)];
+        expect(findMarkers(JSON.stringify(requests), [FILE_MARKER])).toEqual([]);
+        expect(findMarkers(JSON.stringify(writes.mock.calls), [FILE_MARKER])).toEqual([]);
+        expect(store.getState().api.queries).toEqual({});
         expect(recorder.scan()).toEqual({});
     });
 
-    it("DeviceExport with real store, bridge and markers keeps hostToken/codes/swimmers out of Redux and cleans up share on A -> B", async () => {
+    it("keeps the tablet preview and recipient local to the active account while a lookup is pending", async () => {
+        backend.fake.route(`GET /api/sessions/${SESSION}/result-identities`, () =>
+            jsonResponse({
+                schemaVersion: 1,
+                sessionId: SESSION,
+                datasetId: "dataset",
+                courses: [
+                    {
+                        sourceId: "course",
+                        classId: CLASS_ID,
+                        instructorId: INSTRUCTOR_ID,
+                        lessonDates: ["2026-09-07"],
+                        swimmers: [{ sourceId: "swimmer", enrollmentId: ENROLMENT_ID, matchKey: "opaque" }],
+                    },
+                ],
+            }),
+        );
+        const plans = `POST /api/instructor/sessions/${SESSION}/plans/read`;
+        backend.fake.route(plans, () =>
+            jsonResponse({
+                plans: [
+                    {
+                        session_id: SESSION,
+                        class_id: CLASS_ID,
+                        week: "2026-09-07",
+                        revision: 1,
+                        rows: [{ skill: "Float", activity: MARKERS.freeText, location: "Pool", duration: 5 }],
+                    },
+                ],
+                rosters: [],
+            }),
+        );
+        const lookup = `GET /api/accounts/lookup?purpose=session_link&context=${SESSION}&email=${encodeURIComponent(MARKERS.email)}`;
+        const recipient = gate<Response>();
+        backend.fake.route(lookup, () => recipient.promise);
         render(
             <Shell>
                 <DeviceExportPage />
             </Shell>,
         );
-        await waitFor(() => expect(authHandle.loading).toBe(false));
-
-        // Sign in as A and seed A's session and roster data in A's scope
+        await waitFor(() => expect(auth.loading).toBe(false));
+        await signIn(ACCOUNT_A);
         await act(async () => {
-            await authHandle.signIn(ACCOUNT_A.email, PASSWORD);
-            setCurrentSessionId(ACCOUNT_A.sessionId);
-            setExtractedClassesForSession(ACCOUNT_A.sessionId, extractedFor("mon"));
-            setStudentsForDay("Monday", studentsFor(MARKERS.name), ACCOUNT_A.sessionId);
+            await workspace.putRoster(SESSION, {
+                sessionId: SESSION,
+                updatedAt: Date.now(),
+                students: [student(ACCOUNT_A)],
+            });
+            setCurrentSessionId(SESSION);
         });
-
-        await screen.findByRole("option", { name: "Coach Amy" });
-        fireEvent.change(screen.getByRole("combobox"), { target: { value: "Coach Amy" } });
-        fireEvent.change(screen.getByLabelText("Lesson dates for 1001"), { target: { value: "2026-09-07" } });
-        const start = screen.getByRole("button", { name: "Start Session and Create Codes" });
-        fireEvent.click(start);
-        await screen.findByText("654321");
-
-        // Switch A -> B: DeviceExport remounts via generation key and closes A's active share
-        await act(async () => {
-            await authHandle.signIn(ACCOUNT_B.email, PASSWORD);
-            setCurrentSessionId(ACCOUNT_B.sessionId);
+        await screen.findByRole("option", { name: "Coach Alpha" });
+        fireEvent.change(screen.getByRole("combobox"), { target: { value: INSTRUCTOR_ID } });
+        const preview = await screen.findByLabelText("Tablet package preview");
+        expect(preview).toHaveTextContent(MARKERS.name);
+        expect(preview).toHaveTextContent(MARKERS.freeText);
+        expect(preview).not.toHaveTextContent(MARKERS.phone);
+        expect(backend.fake.callsTo(plans)).toHaveLength(1);
+        expect(backend.fake.callsTo(plans)[0].body).toEqual({
+            classes: [{ class_id: CLASS_ID, weeks: ["2026-09-07"] }],
+            include_rosters: false,
+            instructor_id: INSTRUCTOR_ID,
         });
-        await waitFor(() => expect(backend.fake.calls.some((c) => c.path === "/api/device-shares/share-flow-1/close")).toBe(true));
-        expect(screen.queryByText("654321")).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Recipient email"), { target: { value: MARKERS.email } });
+        fireEvent.click(screen.getByRole("button", { name: "Look up recipient" }));
+        await waitFor(() => expect(backend.fake.callsTo(lookup)).toHaveLength(1));
+
+        await signIn(ACCOUNT_B);
+        act(() => setCurrentSessionId(ACCOUNT_B.sessionId));
+        await screen.findByRole("option", { name: "Coach Beta" });
+        await act(async () =>
+            recipient.release(jsonResponse({ account: { id: "recipient", display_name: MARKERS.token } })),
+        );
+        expect(screen.queryByLabelText("Tablet package preview")).toBeNull();
+        expect(screen.queryByDisplayValue(MARKERS.email)).toBeNull();
+        expect(screen.queryByRole("option", { name: "Coach Alpha" })).toBeNull();
+        expect(findMarkers(document.body.textContent ?? "")).toEqual([]);
+        expect(store.getState().api.queries).toEqual({});
         expect(recorder.scan()).toEqual({});
     });
 });

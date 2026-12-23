@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Characterization tests: pin CURRENT "instructor-draft" window event (boolean detail) from the lesson editor.
 import { useLessonEditorLogic } from "./LessonEditor.logic";
 
-const api = vi.hoisted(() => ({ fetchLessonPlan: vi.fn(), saveLessonPlan: vi.fn() }));
+const api = vi.hoisted(() => ({ loadPlan: vi.fn(), saveLessonPlan: vi.fn() }));
 vi.mock("../../../../lib/serverApi", () => api);
 
 const row = { skill: "Fake skill", activity: "Fake activity", location: "Lane", duration: 5 };
@@ -13,7 +13,7 @@ let logic: ReturnType<typeof useLessonEditorLogic>;
 const listener = (e: Event) => details.push((e as CustomEvent).detail);
 
 function Probe() {
-    logic = useLessonEditorLogic({ sessionId: "s1", classId: "c1", week: "2026-10-05", level: "", lessonDuration: 30 });
+    logic = useLessonEditorLogic({ loadPlan: api.loadPlan, sessionId: "s1", classId: "c1", week: "2026-10-05", level: "", lessonDuration: 30 });
     return null;
 }
 function mount() {
@@ -24,7 +24,7 @@ function mount() {
 beforeEach(() => {
     details = [];
     window.addEventListener("instructor-draft", listener);
-    api.fetchLessonPlan.mockReset().mockResolvedValue({ plan: { rows: [row], curriculum_level: null } });
+    api.loadPlan.mockReset().mockResolvedValue({ plan: { rows: [row], curriculum_level: null } });
     api.saveLessonPlan.mockReset().mockResolvedValue({});
 });
 afterEach(() => {

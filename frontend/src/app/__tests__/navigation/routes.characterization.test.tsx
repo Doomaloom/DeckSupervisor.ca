@@ -17,7 +17,6 @@ vi.mock("../../../shared/pages/ResetPassword/ResetPassword.component", () => pag
 vi.mock("../../../features/instructor/PrintPlans/PrintPlans.component", () => page("PrintPlans"));
 vi.mock("../../../features/instructor/ActivityLibrary/ActivityLibrary.component", () => page("ActivityLibrary"));
 vi.mock("../../../features/instructor/LessonPlans/LessonPlans.component", () => page("LessonPlans"));
-vi.mock("../../../features/instructor/InstructorHome/InstructorHome.component", () => page("InstructorHome"));
 vi.mock("../../../features/instructor/MyClasses/MyClasses.component", () => page("MyClasses"));
 vi.mock("../../../features/instructor/Attendance/Attendance.component", () => ({ default: ({ title }: { title?: string }) => <p>Attendance title={title}</p> }));
 vi.mock("../../../features/decksupervisor/Setup/SessionSetup", () => ({
@@ -65,7 +64,6 @@ beforeEach(() => {
 const inventory: Record<string, string> = {
     "/forgot-password": "ForgotPasswordPage",
     "/reset-password": "ResetPasswordPage",
-    "/instructor": "InstructorHome",
     "/instructor/my-classes": "MyClasses",
     "/instructor/activity-library": "ActivityLibrary",
     "/instructor/lesson-plans": "LessonPlans",
@@ -127,7 +125,7 @@ describe("route inventory", () => {
         expect({ missing, extra }, "a route was added, removed or renamed in AppRoutes").toEqual({ missing: [], extra: [] });
         expect(new Set(found).size).toBe(found.length);
         // Includes both coverage workspaces and the session setup routes.
-        expect(found).toHaveLength(29);
+        expect(found).toHaveLength(28);
     });
 
     it("has no index routes, nested routes or redirects", () => {
@@ -153,16 +151,18 @@ describe("route access gates", () => {
         it.each(open)("%s renders its page without any gate", async (path) => {
             auth.value = kinds[kind];
             setup(path);
-            expect(await screen.findByText(inventory[path])).toBeVisible();
+            const page = path === "/print" && !auth.value.isGuest ? "SessionPrint" : inventory[path];
+            expect(await screen.findByText(page)).toBeVisible();
             expect(screen.queryByText("Full-time access only")).toBeNull();
         });
     });
 
-    it.each(fullTimeOnly)("%s renders for full-time accounts, even with capability flags off", (path) => {
+    it.each(fullTimeOnly)("%s requires confirmed permissions even with a full-time profile", (path) => {
         for (const kind of ["fullTime", "fullTimeCapsOff"]) {
             auth.value = kinds[kind];
             const { unmount } = setup(path);
-            expect(screen.getByText(inventory[path])).toBeVisible();
+            expect(screen.queryByText(inventory[path])).toBeNull();
+            expect(screen.getByRole("heading", { name: "Full-time access only" })).toBeVisible();
             unmount();
         }
     });
@@ -189,7 +189,7 @@ describe("route access gates", () => {
     });
 
     // characterization: current behaviour, see report
-    it.each(fullTimeOnly)("%s denies a signed-in user whose profile has not resolved (accountType null) with the full-time message", (path) => {
+    it.each(fullTimeOnly)("%s denies a signed-in user whose profile has not resolved with the full-time message", (path) => {
         auth.value = kinds.signedInNoProfile;
         setup(path);
         expect(screen.getByRole("heading", { name: "Full-time access only" })).toBeVisible();
@@ -269,7 +269,7 @@ describe("route access gates", () => {
         });
     });
 
-    describe("v2 capability gates on /requests and /full-timer-tools (FD-05)", () => {
+    describe("capability gates on /requests and /full-timer-tools (FD-05)", () => {
         const programmerCaps: AccountCapabilities = {
             accountId: "u",
             emailConfirmed: true,

@@ -6,12 +6,11 @@ import { CsvImportFlowProvider } from "../../csv-import/CsvImportFlowContext";
 import { DayProvider } from "../../providers/DayContext";
 import Layout from "../Layout";
 
-// Shared harness for the Layout characterization tests. The real Layout, DayProvider, CsvImportFlowProvider,
-// useCurrentSession/Team/Term, serverApi and customRostersApi are used. Only the auth context value, global fetch
-// and (in the effects tests) the PDF prefetch boundary are replaced.
-// Synthetic data only.
+import type { AccountCapabilities } from "../../../lib/serverApi";
+import { SWIMMING } from "../../../state/api/accounts/accountCapabilities";
 
 export type AuthValue = {
+    capabilities?: AccountCapabilities;
     accountType: "part_time" | "full_time" | null;
     completeProfile: ReturnType<typeof vi.fn>;
     isGuest: boolean;
@@ -32,7 +31,15 @@ export type AuthValue = {
 export const authState: { value: AuthValue } = { value: undefined as unknown as AuthValue };
 export const mockedUseAuth = () => authState.value;
 
-const caps = { instructor: true, supervisor: true };
+function permissions(accountId: string, programmer = false): AccountCapabilities {
+    return {
+        accountId, emailConfirmed: true, staffLinked: true,
+        roles: programmer
+            ? [{ role: "programmer", programId: SWIMMING, scopes: [{ centreId: "main" }] }]
+            : [{ role: "instructor", programId: null, scopes: [] }],
+        designations: [],
+    };
+}
 const noCaps = { instructor: false, supervisor: false };
 
 export const auth = {
@@ -46,17 +53,20 @@ export const auth = {
         ...auth.guest(), isGuest: false, user: { id: "user-new-1", email: "new.user@example.test" },
     }),
     partTime: (): AuthValue => ({
-        ...auth.guest(), accountType: "part_time", isGuest: false, workflowCapabilities: caps,
+        ...auth.guest(), accountType: "part_time", isGuest: false, workflowCapabilities: { instructor: true, supervisor: false },
+        capabilities: permissions("user-pt-1"),
         user: { id: "user-pt-1", email: "pat.part@example.test" },
         profile: { id: "user-pt-1", email: "pat.part@example.test", first_name: "Pat", last_name: "Parttime", account_type: "part_time" },
     }),
     fullTime: (): AuthValue => ({
-        ...auth.guest(), accountType: "full_time", isGuest: false, workflowCapabilities: caps,
+        ...auth.guest(), accountType: "full_time", isGuest: false, workflowCapabilities: { instructor: false, supervisor: true },
+        capabilities: permissions("user-ft-1", true),
         user: { id: "user-ft-1", email: "fran.full@example.test" },
         profile: { id: "user-ft-1", email: "fran.full@example.test", first_name: "Fran", last_name: "Fulltime", account_type: "full_time" },
     }),
     needsProfile: (): AuthValue => ({
-        ...auth.guest(), accountType: "part_time", isGuest: false, needsProfile: true, workflowCapabilities: caps,
+        ...auth.guest(), accountType: "part_time", isGuest: false, needsProfile: true, workflowCapabilities: { instructor: true, supervisor: false },
+        capabilities: permissions("user-np-1"),
         user: { id: "user-np-1", email: "nina.nameless@example.test" },
         profile: { id: "user-np-1", email: "nina.nameless@example.test", first_name: "", last_name: "", account_type: "part_time" },
     }),
@@ -121,10 +131,3 @@ export function renderShell(url: string, value: AuthValue, opts: { strict?: bool
 function StrictWrap({ children }: { children: React.ReactNode }) {
     return <React.StrictMode>{children}</React.StrictMode>;
 }
-
-export const ALL_ROUTE_PATHS = [
-    "/", "/requests", "/manage-sessions", "/results", "/device-exports", "/rosters", "/schematic", "/print",
-    "/session-planning", "/report-cards", "/staff-notes", "/full-timer-tools", "/account", "/team", "/sign-in",
-    "/forgot-password", "/reset-password", "/instructor", "/instructor/my-classes", "/instructor/activity-library",
-    "/instructor/lesson-plans", "/instructor/attendance", "/instructor/print",
-] as const;
