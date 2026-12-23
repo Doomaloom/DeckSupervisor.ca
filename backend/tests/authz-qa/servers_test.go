@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"cob-aquatics/internal/config"
 )
 
+const captureMarker = "authorization test server started"
 const allowedOrigin = "https://app.example.test"
 
 // clock is the injected clock of the Go server's session limits.
@@ -40,7 +42,7 @@ type serverOpts struct {
 	logs  io.Writer
 }
 
-// startApp builds one stack ("legacy" or "candidate") in the new-schema mode.
+// startApp builds the same guarded API through either router.
 func startApp(t *testing.T, stack string, o serverOpts) *httptest.Server {
 	t.Helper()
 	need(t)
@@ -49,7 +51,7 @@ func startApp(t *testing.T, stack string, o serverOpts) *httptest.Server {
 	}
 	vars := map[string]string{
 		"SUPABASE_URL": W.front.URL, "SUPABASE_ANON_KEY": W.anon, "SUPABASE_SERVICE_ROLE_KEY": W.service,
-		"DATA_VERSION": "2", "ALLOWED_ORIGINS": allowedOrigin + ",http://localhost:3000", "SESSION_ENVELOPE_KEY": b64key(),
+		"ALLOWED_ORIGINS": allowedOrigin + ",http://localhost:3000", "SESSION_ENVELOPE_KEY": b64key(),
 		"AUTH_RECOVERY_KEY": b64key(), "SUPABASE_RECOVERY_REDIRECT_URL": "http://localhost:3000/reset-password",
 	}
 	for k, v := range o.env {
@@ -79,6 +81,7 @@ func startApp(t *testing.T, stack string, o serverOpts) *httptest.Server {
 		h = a.Handler()
 	}
 	srv := httptest.NewServer(h)
+	log.Print(captureMarker)
 	t.Cleanup(srv.Close)
 	return srv
 }

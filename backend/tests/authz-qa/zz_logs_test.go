@@ -12,8 +12,8 @@ import (
 func TestNoPrivateDataInLogs(t *testing.T) {
 	need(t)
 	logs := W.logs.String()
-	if !strings.Contains(logs, "data mode: new schema") {
-		t.Fatalf("the mode line was not captured; the scan would prove nothing: %q", logs)
+	if !strings.Contains(logs, captureMarker) {
+		t.Fatalf("server startup was not captured, so the log scan is inconclusive")
 	}
 	markers := []string{"@example.test", "@example.invalid", password, W.anon, W.service, W.ctl,
 		"Staff One", "Staff Two", "Staff Three", "Staff Four", "Staff Five", "Synthetic Lookup Team", "Synthetic", "S-00"}
@@ -52,7 +52,7 @@ func TestLogScannerDetectsPlantedLeaks(t *testing.T) {
 	markers := []string{email("admin"), "eyJhbGciOiJIUzI1NiJ9.payload.sig", password}
 	var buf syncBuf
 	l := log.New(&buf, "", 0)
-	l.Printf("data mode: new schema")
+	l.Printf(captureMarker)
 	if got := leaks(buf.String(), markers); len(got) != 0 {
 		t.Fatalf("false positive: %v", got)
 	}

@@ -380,6 +380,9 @@ declare
   v_now timestamptz := now();
   v_sh_start timestamptz := v_now - interval '10 minutes';
   v_sh_end timestamptz := v_now + interval '2 hours 50 minutes';
+  -- A live shift can straddle local midnight. Each lesson has its own date.
+  v_second_start timestamptz := v_sh_start + interval '30 minutes';
+  v_third_start timestamptz := v_sh_start + interval '60 minutes';
   v_s uuid;
   v_inst1 uuid;
   v_inst2 uuid;
@@ -420,9 +423,9 @@ begin
   insert into public.meetings (class_id, program_id, centre_id, shift_id, lesson_date, starts_at, ends_at)
     values (v_c1, '%s', v_cedar, v_sh, (v_sh_start at time zone 'America/Toronto')::date, v_sh_start, v_sh_start + interval '30 minutes') returning id into v_m1;
   insert into public.meetings (class_id, program_id, centre_id, shift_id, lesson_date, starts_at, ends_at)
-    values (v_c2, '%s', v_cedar, v_sh, (v_sh_start at time zone 'America/Toronto')::date, v_sh_start + interval '30 minutes', v_sh_start + interval '60 minutes') returning id into v_m2;
+    values (v_c2, '%s', v_cedar, v_sh, (v_second_start at time zone 'America/Toronto')::date, v_second_start, v_sh_start + interval '60 minutes') returning id into v_m2;
   insert into public.meetings (class_id, program_id, centre_id, shift_id, lesson_date, starts_at, ends_at)
-    values (v_c3, '%s', v_cedar, v_sh, (v_sh_start at time zone 'America/Toronto')::date, v_sh_start + interval '60 minutes', v_sh_start + interval '90 minutes') returning id into v_m3;
+    values (v_c3, '%s', v_cedar, v_sh, (v_third_start at time zone 'America/Toronto')::date, v_third_start, v_sh_start + interval '90 minutes') returning id into v_m3;
   insert into public.duties (shift_id, role_code, session_instructor_id, created_by_account_id)
     values (v_sh, 'instructor', v_inst1, '%s');
   insert into public.duties (shift_id, role_code, designation_id, created_by_account_id)
