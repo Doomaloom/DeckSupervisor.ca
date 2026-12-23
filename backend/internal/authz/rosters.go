@@ -293,13 +293,13 @@ type RegisterEnrolmentsResult struct {
 }
 
 // DeriveEnrolmentAliasKey derives the HMAC-SHA256 key from CustomRosterPepper if
-// configured, otherwise from NewMode.SessionKey with domain prefix "enrolment-alias-v1:".
+// configured, otherwise from SessionSettings.SessionKey with domain prefix "enrolment-alias-v1:".
 func DeriveEnrolmentAliasKey(cfg config.Config) ([]byte, error) {
 	var raw []byte
 	if cfg.CustomRosterPepper != "" {
 		raw = []byte(cfg.CustomRosterPepper)
 	} else {
-		nm, err := cfg.NewMode()
+		nm, err := cfg.SessionSettings()
 		if err != nil || len(nm.SessionKey) == 0 {
 			return nil, ErrUnavailable
 		}

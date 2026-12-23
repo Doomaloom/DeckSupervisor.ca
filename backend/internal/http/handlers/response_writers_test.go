@@ -22,9 +22,9 @@ func TestWriteJSONShape(t *testing.T) {
 	}
 }
 
-func TestWriteDeviceShareJSONShape(t *testing.T) {
+func TestWritePrivateJSONShape(t *testing.T) {
 	rec := httptest.NewRecorder()
-	writeDeviceShareJSON(rec, 201, map[string]string{"k": "v"})
+	writePrivateJSON(rec, 201, map[string]string{"k": "v"})
 	if rec.Code != 201 || rec.Body.String() != "{\"k\":\"v\"}\n" {
 		t.Fatalf("%d %q", rec.Code, rec.Body.String())
 	}

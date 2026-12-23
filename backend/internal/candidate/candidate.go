@@ -19,7 +19,6 @@ import (
 	appconfig "cob-aquatics/internal/config"
 	httpapi "cob-aquatics/internal/http"
 	"cob-aquatics/internal/http/handlers"
-	"cob-aquatics/internal/http/newmode"
 	"cob-aquatics/internal/http/routeparams"
 	"cob-aquatics/internal/transport"
 )
@@ -112,7 +111,7 @@ func NewStandalone(cfg appconfig.Source, deps app.Deps, opts Options) (*App, fun
 // New builds the candidate over the same API as the production router.
 func New(api *handlers.API, opts Options) (*App, error) {
 	// Both constructors validate the guard before mounting routes or static files.
-	mode, err := newmode.Check(api.ConfigSource())
+	mode, err := api.ConfigSource().Load().SessionSettings()
 	if err != nil {
 		return nil, err
 	}

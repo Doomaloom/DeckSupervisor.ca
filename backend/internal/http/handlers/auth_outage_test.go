@@ -82,13 +82,3 @@ func TestResultsReportOutageNotExpiredSignIn(t *testing.T) {
 		t.Fatalf("refused sign-in: status=%d, want 401", w.Code)
 	}
 }
-
-func TestDeviceShareCreateReportsSignInOutage(t *testing.T) {
-	h := NewAPI(Deps{})
-	authProviderDown(t, http.StatusServiceUnavailable)
-	w := httptest.NewRecorder()
-	h.CreateDeviceShare(w, signedInRequest(http.MethodPost, "/api/device-shares"))
-	if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "Sign in to share") {
-		t.Fatalf("status=%d body=%q", w.Code, w.Body.String())
-	}
-}

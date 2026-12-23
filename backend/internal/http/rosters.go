@@ -1,0 +1,502 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"cob-aquatics/internal/authz"
+	"cob-aquatics/internal/http/routeparams"
+)
+
+func (s *server) matchSessions(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	q := r.URL.Query()
+	var year *int
+	if raw := strings.TrimSpace(q.Get("year")); raw != "" {
+		y, err := strconv.Atoi(raw)
+		if err != nil {
+			fail(w, authz.ErrInvalid)
+			return
+		}
+		year = &y
+	}
+	sessions, err := authz.MatchSessions(
+		r.Context(),
+		c,
+		queryParam(q, "programId", "program_id"),
+		queryParam(q, "centreId", "centre_id"),
+		q.Get("season"),
+		year,
+	)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"sessions": sessions})
+}
+
+func (s *server) resolveEnrolments(matchOnly bool) http.HandlerFunc {
+	resolve := authz.RegisterEnrolments
+	if matchOnly {
+		resolve = authz.MatchEnrolments
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		c, good := s.caller(w, r)
+		if !good {
+			return
+		}
+		var body struct {
+			MatchKeys []*string `json:"match_keys"`
+		}
+		if !decodeLimit(w, r, &body, false, 128<<10) {
+			return
+		}
+		if body.MatchKeys == nil || len(body.MatchKeys) == 0 || len(body.MatchKeys) > 200 {
+			fail(w, authz.ErrInvalid)
+			return
+		}
+		keys := make([]string, len(body.MatchKeys))
+		for i, k := range body.MatchKeys {
+			if k == nil {
+				fail(w, authz.ErrInvalid)
+				return
+			}
+			keys[i] = *k
+		}
+		res, err := resolve(
+			r.Context(),
+			c,
+			func() (authz.Caller, error) { return s.api.Clients().Service() },
+			c.User.ID,
+			routeparams.Param(r, "classId"),
+			keys,
+			s.api.ConfigSource().Load(),
+		)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, res)
+	}
+}
+
+func (s *server) rosterEdits(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	res, err := authz.RosterEdits(r.Context(), c, queryParam(r.URL.Query(), "sessionId", "session_id"))
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, res)
+}
+
+func (s *server) setClassLevel(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		ClassID *string `json:"class_id"`
+		Level   *string `json:"level"`
+	}
+	if !decode(w, r, &body, false) {
+		return
+	}
+	if body.ClassID == nil || body.Level == nil {
+		fail(w, authz.ErrInvalid)
+		return
+	}
+	if err := authz.SetClassLevel(r.Context(), c, *body.ClassID, *body.Level); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	noContent(w)
+}
+
+func (s *server) setStudentLevel(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		ClassID     *string `json:"class_id"`
+		EnrolmentID *string `json:"enrolment_id"`
+		Level       *string `json:"level"`
+	}
+	if !decode(w, r, &body, false) {
+		return
+	}
+	if body.ClassID == nil || body.EnrolmentID == nil || body.Level == nil {
+		fail(w, authz.ErrInvalid)
+		return
+	}
+	if err := authz.SetEnrolmentLevel(r.Context(), c, *body.ClassID, *body.EnrolmentID, *body.Level); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	noContent(w)
+}
+
+func decodeOptionalStrictJSON(r *http.Request, dst any) (hasBody bool, ok bool) {
+	if r.Body == nil {
+		return false, true
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, (8<<10)+1))
+	if err != nil || int64(len(raw)) > (8<<10) {
+		return false, false
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return false, true
+	}
+	if bytes.Equal(trimmed, []byte("null")) {
+		return true, false
+	}
+	d := json.NewDecoder(bytes.NewReader(trimmed))
+	d.DisallowUnknownFields()
+	if err := d.Decode(dst); err != nil || d.Decode(&struct{}{}) != io.EOF {
+		return true, false
+	}
+	return true, true
+}
+
+func (s *server) clearClassLevel(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		ClassID *string `json:"class_id"`
+	}
+	hasBody, valid := decodeOptionalStrictJSON(r, &body)
+	if !valid {
+		fail(w, authz.ErrInvalid)
+		return
+	}
+	var classID string
+	if hasBody {
+		if body.ClassID == nil {
+			fail(w, authz.ErrInvalid)
+			return
+		}
+		classID = *body.ClassID
+	} else {
+		classID = queryParam(r.URL.Query(), "classId", "class_id")
+	}
+	if err := authz.ClearClassLevel(r.Context(), c, classID); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	noContent(w)
+}
+
+func (s *server) clearStudentLevel(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		ClassID     *string `json:"class_id"`
+		EnrolmentID *string `json:"enrolment_id"`
+	}
+	hasBody, valid := decodeOptionalStrictJSON(r, &body)
+	if !valid {
+		fail(w, authz.ErrInvalid)
+		return
+	}
+	var classID, enrolmentID string
+	if hasBody {
+		if body.ClassID == nil || body.EnrolmentID == nil {
+			fail(w, authz.ErrInvalid)
+			return
+		}
+		classID = *body.ClassID
+		enrolmentID = *body.EnrolmentID
+	} else {
+		q := r.URL.Query()
+		classID = queryParam(q, "classId", "class_id")
+		enrolmentID = queryParam(q, "enrolmentId", "enrolment_id")
+	}
+	if err := authz.ClearEnrolmentLevel(r.Context(), c, classID, enrolmentID); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	noContent(w)
+}
+
+func (s *server) printUpdates(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	updates, err := authz.PrintUpdates(r.Context(), c, routeparams.Param(r, "sessionId"))
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"updates": updates})
+}
+
+func (s *server) syncRosterHashes(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body authz.SyncRosterHashesInput
+	if !decodeLimit(w, r, &body, false, 256<<10) {
+		return
+	}
+	if err := authz.SyncRosterHashes(r.Context(), c, routeparams.Param(r, "sessionId"), body); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	if body.IncludeRevisions {
+		revisions, err := authz.MatchingPrintRevisions(r.Context(), c, body.Classes)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, map[string]any{"revisions": revisions})
+		return
+	}
+	noContent(w)
+}
+
+func (s *server) resolvePrintUpdates(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		Updates []authz.PrintUpdateResolveItem `json:"updates"`
+	}
+	if !decodeLimit(w, r, &body, false, 64<<10) {
+		return
+	}
+	if err := authz.ResolvePrintUpdates(r.Context(), c, routeparams.Param(r, "sessionId"), body.Updates); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	noContent(w)
+}
+
+func (s *server) customRosters(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	groups, err := authz.CustomRosters(r.Context(), c, c.User.ID, routeparams.Param(r, "sessionId"))
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"groups": groups})
+}
+
+func (s *server) saveCustomRoster(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body authz.SaveCustomRosterInput
+	if !decodeLimit(w, r, &body, false, 64<<10) {
+		return
+	}
+	group, err := authz.SaveCustomRoster(r.Context(), c, c.User.ID, body)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"group": group})
+}
+
+func (s *server) deleteCustomRoster(w http.ResponseWriter, r *http.Request) {
+	id := routeparams.Param(r, "id")
+	if id == "resolve" {
+		fail(w, authz.ErrNotFound)
+		return
+	}
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	rev, valid := parseDeleteRevision(r)
+	if !valid {
+		fail(w, authz.ErrInvalid)
+		return
+	}
+	if err := authz.DeleteCustomRoster(r.Context(), c, id, rev); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	noContent(w)
+}
+
+func (s *server) requestAssignments(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	q := r.URL.Query()
+	program := queryParam(q, "programId", "program_id")
+	centre := queryParam(q, "centreId", "centre_id")
+	rows, err := authz.RequestAssignments(r.Context(), c, program, centre, q.Get("term"))
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	result := map[string]any{"assignments": rows}
+	if q.Get("include") == "centres" && program != "" {
+		places, err := authz.RequestAssignmentCentres(r.Context(), c, c.User.ID, program, centre)
+		switch {
+		case err == nil:
+			result["centres"] = places
+		case authz.Map(err) != authz.ErrUpstream:
+			// Preserve the independent list on refusal. Only an unavailable
+			// projection should trigger the older schedule read in the browser.
+			result["centres"] = []authz.AssignmentCentre{}
+		}
+	}
+	ok(w, http.StatusOK, result)
+}
+
+func (s *server) createRequestAssignments(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body struct {
+		Assignments []authz.CreateRequestAssignmentInput `json:"assignments"`
+	}
+	if !decodeLimit(w, r, &body, false, 512<<10) {
+		return
+	}
+	result, err := authz.CreateRequestAssignments(r.Context(), c, c.User.ID, body.Assignments)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, result)
+}
+
+func (s *server) createRequestAssignment(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body authz.CreateRequestAssignmentInput
+	if !decode(w, r, &body, false) {
+		return
+	}
+	row, err := authz.CreateRequestAssignment(r.Context(), c, c.User.ID, body)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusCreated, map[string]any{"assignment": row})
+}
+
+func (s *server) updateRequestAssignment(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body authz.UpdateRequestAssignmentInput
+	if !decode(w, r, &body, false) {
+		return
+	}
+	row, err := authz.UpdateRequestAssignment(r.Context(), c, routeparams.Param(r, "id"), body)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"assignment": row})
+}
+
+func (s *server) deleteRequestAssignment(w http.ResponseWriter, r *http.Request) {
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	if err := authz.DeleteRequestAssignment(r.Context(), c, routeparams.Param(r, "id")); err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	noContent(w)
+}
+
+// Up to 200 classes with 500 SHA-256 match keys per class, plus optional
+// booked positions and allow-listed print baselines for a shared CSV save.
+func (s *server) resolveRosterBatch(matchOnly bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		c, good := s.caller(w, r)
+		if !good {
+			return
+		}
+		var body struct {
+			Classes          []authz.RosterKeys                       `json:"classes"`
+			ExpectedRevision *int                                     `json:"expected_revision"`
+			Commit           authz.StrictOpt[authz.RosterCommitInput] `json:"commit"`
+		}
+		if !decodeLimit(w, r, &body, false, 8<<20) {
+			return
+		}
+		session := routeparams.Param(r, "sessionId")
+		service := func() (authz.Caller, error) { return s.api.Clients().Service() }
+		cfg := s.api.ConfigSource().Load()
+		if body.Commit.Set {
+			if matchOnly || body.Commit.Val == nil {
+				fail(w, authz.ErrInvalid)
+				return
+			}
+			body.Commit.Val.IncludeSetup = r.URL.Query().Get("include") == "setup"
+			saved, err := authz.CommitRosterBatch(r.Context(), c, service, c.User.ID, session,
+				body.Classes, body.ExpectedRevision, *body.Commit.Val, cfg)
+			if err != nil {
+				fail(w, authz.Map(err))
+				return
+			}
+			ok(w, http.StatusOK, saved)
+			return
+		}
+		classes, err := authz.ResolveRosterBatch(r.Context(), c, service, c.User.ID, session,
+			body.Classes, matchOnly, body.ExpectedRevision, cfg)
+		if err != nil {
+			fail(w, authz.Map(err))
+			return
+		}
+		ok(w, http.StatusOK, map[string]any{"classes": classes})
+	}
+}
+
+func (s *server) saveRosterBatch(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	c, good := s.caller(w, r)
+	if !good {
+		return
+	}
+	var body authz.SaveRosterBatchInput
+	if !decodeLimit(w, r, &body, false, 4<<20) {
+		return
+	}
+	revisions, err := authz.SaveRosterBatch(r.Context(), c, routeparams.Param(r, "sessionId"), body)
+	if err != nil {
+		fail(w, authz.Map(err))
+		return
+	}
+	ok(w, http.StatusOK, map[string]any{"revisions": revisions})
+}

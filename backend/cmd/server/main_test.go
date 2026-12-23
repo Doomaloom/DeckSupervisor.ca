@@ -218,7 +218,7 @@ func start(t *testing.T, port, upstream string) *proc {
 	p := &proc{done: make(chan struct{})}
 	p.cmd = exec.Command(serverBinary(t))
 	p.cmd.Dir = work
-	p.cmd.Env = []string{"PORT=" + port, "SUPABASE_URL=" + upstream, "SUPABASE_ANON_KEY=anon-test", "PATH=/usr/bin:/bin"}
+	p.cmd.Env = []string{"ALLOWED_ORIGINS=http://localhost:3000", "SESSION_ENVELOPE_KEY=VGVzdCBrZXkgZm9yIEhUVFAgcm91dGVzIG9ubHkhITE=", "PORT=" + port, "SUPABASE_URL=" + upstream, "SUPABASE_ANON_KEY=anon-test", "PATH=/usr/bin:/bin"}
 	p.cmd.Stdout, p.cmd.Stderr = &p.stdout, &p.stderr
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -418,7 +418,7 @@ func TestCurrentBehaviourSIGTERMCutsRequestsInFlight(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/auth/v1/user") {
+		if strings.HasPrefix(r.URL.Path, "/auth/v1/token") {
 			once.Do(func() { close(entered) })
 			<-release
 		}
@@ -431,8 +431,8 @@ func TestCurrentBehaviourSIGTERMCutsRequestsInFlight(t *testing.T) {
 
 	errc := make(chan error, 1)
 	go func() {
-		req, _ := http.NewRequest("GET", "http://127.0.0.1:"+port+"/api/teams/team-u1/details", nil)
-		req.AddCookie(&http.Cookie{Name: "decksupervisor_access_token", Value: "tok-u1"})
+		req, _ := http.NewRequest("POST", "http://127.0.0.1:"+port+"/api/auth/sign-in", strings.NewReader(`{"email":"u1@example.invalid","password":"test"}`))
+		req.Header.Set("Origin", "http://localhost:3000")
 		resp, err := http.DefaultClient.Do(req)
 		if err == nil {
 			resp.Body.Close()

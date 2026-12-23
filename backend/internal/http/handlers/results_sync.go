@@ -84,7 +84,7 @@ func (h *API) resultRPC(w http.ResponseWriter, r *http.Request, name string, arg
 		http.Error(w, "Not found", 404)
 		return
 	}
-	writeDeviceShareJSON(w, 200, out)
+	writePrivateJSON(w, 200, out)
 }
 func (h *API) ResultsRegistry(w http.ResponseWriter, r *http.Request) {
 	args := map[string]any{"p_session": routeparams.Param(r, "sessionId")}
@@ -144,7 +144,7 @@ func (h *API) ResultsAdmin(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	writeDeviceShareJSON(w, 200, out)
+	writePrivateJSON(w, 200, out)
 }
 func (h *API) Results(w http.ResponseWriter, r *http.Request) {
 	device := strings.HasPrefix(r.URL.Path, "/api/device-results")
@@ -213,5 +213,5 @@ func (h *API) Results(w http.ResponseWriter, r *http.Request) {
 		}
 		receipts = append(receipts, receipt)
 	}
-	writeDeviceShareJSON(w, 200, map[string]any{"schemaVersion": 1, "receipts": receipts})
+	writePrivateJSON(w, 200, map[string]any{"schemaVersion": 1, "receipts": receipts})
 }

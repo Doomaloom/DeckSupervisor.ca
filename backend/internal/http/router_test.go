@@ -2,12 +2,13 @@ package httpapi
 
 import (
 	"bytes"
-	"encoding/json"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/gorilla/mux"
 )
 
 const guestRosterCSV = "ServiceName,Booked,DayOfTheWeek,EventTime,EventID,EventSchedule,Facility,AttendeeName,AttendeeStatus\n" +
@@ -31,6 +32,13 @@ func multipartCSV(t *testing.T, field string, content []byte) (*bytes.Buffer, st
 	return body, writer.FormDataContentType()
 }
 
+func testRouter(t *testing.T) *mux.Router {
+	t.Helper()
+	t.Setenv("ALLOWED_ORIGINS", "http://localhost:3000")
+	t.Setenv("SESSION_ENVELOPE_KEY", "VGVzdCBrZXkgZm9yIEhUVFAgcm91dGVzIG9ubHkhITE=")
+	return NewRouter()
+}
+
 func serveGuest(t *testing.T, method, path string, body *bytes.Buffer, contentType string) *httptest.ResponseRecorder {
 	t.Helper()
 	t.Setenv("SUPABASE_URL", "")
@@ -39,83 +47,34 @@ func serveGuest(t *testing.T, method, path string, body *bytes.Buffer, contentTy
 		body = &bytes.Buffer{}
 	}
 	request := httptest.NewRequest(method, path, body)
+	request.Header.Set("Origin", "http://localhost:3000")
 	if contentType != "" {
 		request.Header.Set("Content-Type", contentType)
 	}
 	response := httptest.NewRecorder()
-	NewRouter().ServeHTTP(response, request)
+	testRouter(t).ServeHTTP(response, request)
 	return response
 }
 
-// Signed-out roster upload goes through /api/analyzeCSV (triage W4).
-func TestGuestRosterUploadIsRoutedAndParsedWithoutAccount(t *testing.T) {
-	body, contentType := multipartCSV(t, "csv_file", []byte(guestRosterCSV))
-	response := serveGuest(t, http.MethodPost, "/api/analyzeCSV", body, contentType)
-	if response.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+// Parsing happens in the browser. Even a well-formed upload must be refused
+// without echoing participant data or forwarding it to another service.
+func TestRosterUploadsStayLocal(t *testing.T) {
+	for _, field := range []string{"csv_file", "wrong_field"} {
+		body, contentType := multipartCSV(t, field, []byte(guestRosterCSV))
+		w := serveGuest(t, http.MethodPost, "/api/analyzeCSV", body, contentType)
+		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "Avery") {
+			t.Fatalf("%s: unexpected response %d %q", field, w.Code, w.Body.String())
+		}
 	}
-	var payload struct {
-		Meta struct {
-			AccountScope string `json:"accountScope"`
-		} `json:"meta"`
-		Candidates []struct {
-			CandidateKey string `json:"candidateKey"`
-		} `json:"candidates"`
-		RostersByCandidateKey map[string][]struct {
-			Code     string `json:"courseCode"`
-			Students []struct {
-				Name string `json:"name"`
-			} `json:"students"`
-		} `json:"rostersByCandidateKey"`
+	w := serveGuest(t, http.MethodPost, "/api/analyzeCSV", bytes.NewBufferString("invalid CSV"), "text/plain")
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("malformed upload returned %d", w.Code)
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
-		t.Fatal(err)
-	}
-	if payload.Meta.AccountScope != "guest" {
-		t.Fatalf("expected guest scope, got %q", payload.Meta.AccountScope)
-	}
-	if len(payload.Candidates) != 1 {
-		t.Fatalf("expected one session candidate, got %d", len(payload.Candidates))
-	}
-	rosters := payload.RostersByCandidateKey[payload.Candidates[0].CandidateKey]
-	if len(rosters) != 1 || rosters[0].Code != "98001" || len(rosters[0].Students) != 2 {
-		t.Fatalf("expected the candidate's roster with both swimmers, got %+v", rosters)
+	if w := serveGuest(t, http.MethodGet, "/api/analyzeCSV", nil, ""); w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET returned %d", w.Code)
 	}
 }
 
-func TestGuestRosterUploadRejectsMissingFile(t *testing.T) {
-	body, contentType := multipartCSV(t, "other_field", []byte(guestRosterCSV))
-	response := serveGuest(t, http.MethodPost, "/api/analyzeCSV", body, contentType)
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", response.Code)
-	}
-}
-
-func TestGuestRosterUploadRejectsNonMultipartBody(t *testing.T) {
-	response := serveGuest(t, http.MethodPost, "/api/analyzeCSV", bytes.NewBufferString("not a form"), "text/plain")
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", response.Code)
-	}
-}
-
-func TestGuestRosterUploadRejectsUnparseableCSV(t *testing.T) {
-	body, contentType := multipartCSV(t, "csv_file", []byte("a,b\n\"unterminated,1\n"))
-	response := serveGuest(t, http.MethodPost, "/api/analyzeCSV", body, contentType)
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d: %s", response.Code, response.Body.String())
-	}
-}
-
-func TestGuestRosterUploadRejectsOversizedFile(t *testing.T) {
-	oversized := []byte(guestRosterCSV + strings.Repeat("x", 33<<20))
-	body, contentType := multipartCSV(t, "csv_file", oversized)
-	response := serveGuest(t, http.MethodPost, "/api/analyzeCSV", body, contentType)
-	if response.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", response.Code)
-	}
-}
-
-// The pre-April endpoints stay unregistered; the SPA no longer calls them.
 func TestLegacyGuestCSVEndpointsAreNotRegistered(t *testing.T) {
 	for _, path := range []string{"/api/process-csv", "/api/extract-classes"} {
 		body, contentType := multipartCSV(t, "csv_file", []byte(guestRosterCSV))

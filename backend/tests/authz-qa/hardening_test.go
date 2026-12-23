@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"cob-aquatics/internal/http/newmode"
+	httpapi "cob-aquatics/internal/http"
 )
 
 func providerLog(t *testing.T) []map[string]any {
@@ -251,10 +251,10 @@ func TestTabletProbeNeverSeesCookies(t *testing.T) {
 	probe := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"cookie": r.Header.Get("Cookie"), "cookies": len(r.Cookies()), "auth": r.Header.Get("Authorization") != ""})
 	})
-	newmode.SetTestHandler("/api/device-results", probe)
-	newmode.SetTestHandler("/api/device-results/upload", probe)
-	defer newmode.SetTestHandler("/api/device-results", nil)
-	defer newmode.SetTestHandler("/api/device-results/upload", nil)
+	httpapi.SetTestHandler("/api/device-results", probe)
+	httpapi.SetTestHandler("/api/device-results/upload", probe)
+	defer httpapi.SetTestHandler("/api/device-results", nil)
+	defer httpapi.SetTestHandler("/api/device-results/upload", nil)
 	bearer := "Bearer " + strings.Repeat("a", 64)
 	for _, st := range stacks {
 		t.Run(st, func(t *testing.T) {
@@ -268,8 +268,8 @@ func TestTabletProbeNeverSeesCookies(t *testing.T) {
 				}
 			}
 			// Sanity of the probe: on a non-exempt probe route the cookie is visible.
-			newmode.SetTestHandler("/api/staff/link", probe)
-			defer newmode.SetTestHandler("/api/staff/link", nil)
+			httpapi.SetTestHandler("/api/staff/link", probe)
+			defer httpapi.SetTestHandler("/api/staff/link", nil)
 			srv2 := startApp(t, st, serverOpts{})
 			b2 := signedIn(t, srv2.URL, "admin")
 			if m := decodeJSON(t, b2.do("GET", "/api/staff/link", nil).Body); m["cookies"].(float64) == 0 {

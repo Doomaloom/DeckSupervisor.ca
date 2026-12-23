@@ -1,13 +1,7 @@
 package app_test
 
-// Lifecycle facts of the current App, pinned as they are today. Where a fact is
-// an operational gap rather than a design choice it is marked
-// "current behaviour, operational change pending owner decision"; see
-// docs/swimming-rebuild/backend/b2-operational-changes.md.
-
 import (
 	"encoding/base64"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -58,15 +52,15 @@ func TestConstructServeCloseLeavesNoModuleGoroutines(t *testing.T) {
 		t.Fatalf("goroutines of this module before the test: %v", g)
 	}
 	up := newFakeUpstream(t)
-	a, err := app.New(config.FromLookup(lookupFor(upstreamEnv(up))), app.Deps{StaticDir: filepath.Join(t.TempDir(), "missing-dist")})
+	a, err := app.New(testConfig(upstreamEnv(up)), app.Deps{StaticDir: filepath.Join(t.TempDir(), "missing-dist")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(a.Handler())
-	get := func(path, cookie string) int {
+	get := func(path string, cookies ...*http.Cookie) int {
 		req, _ := http.NewRequest("GET", srv.URL+path, nil)
-		if cookie != "" {
-			req.AddCookie(signedIn(cookie))
+		for _, cookie := range cookies {
+			req.AddCookie(cookie)
 		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -75,12 +69,11 @@ func TestConstructServeCloseLeavesNoModuleGoroutines(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	if get("/api/health", "") != 200 || get("/api/teams/team-u1/details", "u1") != 200 {
+	cookies := signIn(t, a, "u1")
+	if get("/api/health") != 200 || get(teamPath("u1"), cookies...) != 200 {
 		t.Fatal("serve")
 	}
-	// Populate every process-scoped store so Close has something to release.
-	do(a, "POST", "/api/planner-shares", plannerBody, "192.0.2.10:1")
-	do(a, "POST", "/api/device-shares", devicePayload, "192.0.2.10:1", signedIn("u1"))
+	createPlannerRoom(t, a, cookies)
 	srv.Close()
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
@@ -93,19 +86,32 @@ func TestConstructServeCloseLeavesNoModuleGoroutines(t *testing.T) {
 	}
 }
 
-func TestNewNeverFails(t *testing.T) {
-	// Nothing is validated at construction: no variable, no directory, no
-	// origin list. (Construction cannot fail half-way, so there is no
-	// partially built App to close.)
+func TestNewValidatesTheSessionGuardAtStartup(t *testing.T) {
+	setGuardEnvironment(t)
+	for name, env := range map[string]map[string]string{
+		"missing origins":      {config.EnvAllowedOrigins: ""},
+		"missing session key":  {config.EnvSessionKey: ""},
+		"invalid session key":  {config.EnvSessionKey: "short"},
+		"retired schema":       {config.EnvDataVersion: "1"},
+		"invalid idle timeout": {config.EnvSessionIdle: "unexpected"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, err := app.New(testConfig(env), app.Deps{AllowedOrigins: []string{testOrigin}})
+			if a != nil || err == nil {
+				t.Fatalf("invalid guard settings returned an app or no error")
+			}
+		})
+	}
+	// Provider settings and static assets can be supplied after construction.
 	for name, tc := range map[string]struct {
 		cfg  config.Source
 		deps app.Deps
 	}{
-		"empty environment":        {config.FromLookup(lookupFor(nil)), app.Deps{StaticDir: filepath.Join(t.TempDir(), "missing")}},
+		"guard only":               {testConfig(nil), app.Deps{StaticDir: filepath.Join(t.TempDir(), "missing")}},
 		"nil config":               {nil, app.Deps{}},
-		"empty origin list":        {config.FromLookup(lookupFor(nil)), app.Deps{AllowedOrigins: []string{}}},
-		"unparseable port value":   {config.FromLookup(lookupFor(map[string]string{"PORT": "not-a-port"})), app.Deps{}},
-		"unparseable upstream url": {config.FromLookup(lookupFor(map[string]string{"SUPABASE_URL": "::not a url::"})), app.Deps{}},
+		"empty CORS override":      {testConfig(nil), app.Deps{AllowedOrigins: []string{}}},
+		"unparseable port value":   {testConfig(map[string]string{"PORT": "not-a-port"}), app.Deps{}},
+		"unparseable upstream url": {testConfig(map[string]string{"SUPABASE_URL": "::not a url::"}), app.Deps{}},
 	} {
 		a, err := app.New(tc.cfg, tc.deps)
 		if err != nil || a == nil {
@@ -130,85 +136,22 @@ func TestCloseOnANilAppPanics(t *testing.T) {
 	_ = a.Close()
 }
 
-func TestStillServesAfterClose(t *testing.T) {
-	// Current behaviour: Close releases stores and idle connections; it does
-	// not stop the handler. A request after Close is served normally.
-	a := newApp(t, nil)
-	_ = a.Close()
+func TestCloseLeavesTheHandlerAndPlannerAvailable(t *testing.T) {
+	// Close releases idle outbound connections. The caller owns the HTTP server.
+	up := newFakeUpstream(t)
+	a := newApp(t, upstreamEnv(up))
+	cookies := signIn(t, a, "u1")
+	room := createPlannerRoom(t, a, cookies)
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if w := do(a, "GET", "/api/health", "", ""); w.Code != 200 {
 		t.Fatalf("health after Close: %d", w.Code)
 	}
-	if w := do(a, "POST", "/api/planner-shares", plannerBody, "192.0.2.11:1"); w.Code != 200 {
-		t.Fatalf("a planner share can still be created after Close: %d %s", w.Code, w.Body)
+	if w := do(a, "GET", room, "", "", cookies...); w.Code != 200 {
+		t.Fatalf("reading room after Close: %d", w.Code)
 	}
-}
-
-func TestStoresAreReleasedByCloseAndFreshInANewApp(t *testing.T) {
-	up := newFakeUpstream(t)
-	a := newApp(t, upstreamEnv(up))
-	const client = "192.0.2.12:1"
-
-	// Planner room.
-	w := do(a, "POST", "/api/planner-shares", plannerBody, client)
-	if w.Code != 200 {
-		t.Fatalf("planner create: %d", w.Code)
-	}
-	var created struct {
-		ParticipantID string `json:"participantId"`
-		Session       struct {
-			Code string `json:"code"`
-		} `json:"session"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.Session.Code == "" {
-		t.Fatalf("bad create response %s: %v", w.Body, err)
-	}
-	room := "/api/planner-shares/" + created.Session.Code + "?participantId=" + created.ParticipantID
-	if w := do(a, "GET", room, "", client); w.Code != 200 {
-		t.Fatalf("planner get before Close: %d %s", w.Code, w.Body)
-	}
-
-	// Redeem budget: 20 attempts per client address, the 21st is throttled.
-	for i := 1; i <= 20; i++ {
-		if w := do(a, "POST", "/api/device-shares/redeem", `{"code":"nope"}`, client); w.Code != 404 {
-			t.Fatalf("redeem attempt %d: %d", i, w.Code)
-		}
-	}
-	if w := do(a, "POST", "/api/device-shares/redeem", `{"code":"nope"}`, client); w.Code != 429 {
-		t.Fatalf("21st redeem attempt: %d", w.Code)
-	}
-	// Recovery limiter: 10 calls per address.
-	for i := 1; i <= 10; i++ {
-		do(a, "POST", "/api/auth/recovery/verify", `{}`, client)
-	}
-	if w := do(a, "POST", "/api/auth/recovery/verify", `{}`, client); w.Code != 429 {
-		t.Fatalf("recovery limiter: %d", w.Code)
-	}
-
-	_ = a.Close()
-
-	if w := do(a, "GET", room, "", client); w.Code != 404 {
-		t.Fatalf("planner room must be gone after Close: %d", w.Code)
-	}
-	// Current behaviour: Close drops rooms but does not clear the two rate
-	// limit tables; the throttled address stays throttled on the closed App.
-	if w := do(a, "POST", "/api/device-shares/redeem", `{"code":"nope"}`, client); w.Code != 429 {
-		t.Fatalf("redeem budget after Close: %d", w.Code)
-	}
-	if w := do(a, "POST", "/api/auth/recovery/verify", `{}`, client); w.Code != 429 {
-		t.Fatalf("recovery limiter after Close: %d", w.Code)
-	}
-
-	// A new App starts with all of it empty.
-	b := newApp(t, upstreamEnv(up))
-	if w := do(b, "GET", room, "", client); w.Code != 404 {
-		t.Fatalf("new App knows the old room: %d", w.Code)
-	}
-	if w := do(b, "POST", "/api/device-shares/redeem", `{"code":"nope"}`, client); w.Code != 404 {
-		t.Fatalf("new App redeem budget: %d", w.Code)
-	}
-	if w := do(b, "POST", "/api/auth/recovery/verify", `{}`, client); w.Code != 400 {
-		t.Fatalf("new App recovery limiter: %d", w.Code)
-	}
+	createPlannerRoom(t, a, cookies)
 }
 
 func TestRequestInFlightWhenCloseIsCalledCompletes(t *testing.T) {
@@ -217,25 +160,22 @@ func TestRequestInFlightWhenCloseIsCalledCompletes(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	var once sync.Once
+	up := &fakeUpstream{t: t, calls: map[string]int{}}
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/auth/v1/user") {
 			once.Do(func() { close(entered) })
 			<-release
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"id":"u1","email":"u1@example.invalid"}`))
-			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/rest/v1/team_members" {
-			_, _ = w.Write([]byte(`[{"user_id":"u1","role":"owner"}]`))
-			return
-		}
-		_, _ = w.Write([]byte(`[]`))
+		up.serve(w, r)
 	}))
 	defer slow.Close()
-	a := newApp(t, map[string]string{"SUPABASE_URL": slow.URL, "SUPABASE_ANON_KEY": "anon-test"})
+	a := newApp(t, map[string]string{"SUPABASE_URL": slow.URL, "SUPABASE_ANON_KEY": anonKey})
+	cookies := signIn(t, a, "u1")
 	srv := httptest.NewServer(a.Handler())
 	defer srv.Close()
+	var released sync.Once
+	unblock := func() { released.Do(func() { close(release) }) }
+	defer unblock()
 
 	type result struct {
 		code int
@@ -243,8 +183,10 @@ func TestRequestInFlightWhenCloseIsCalledCompletes(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		req, _ := http.NewRequest("GET", srv.URL+"/api/teams/team-u1/details", nil)
-		req.AddCookie(signedIn("u1"))
+		req, _ := http.NewRequest("GET", srv.URL+teamPath("u1"), nil)
+		for _, cookie := range cookies {
+			req.AddCookie(cookie)
+		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			done <- result{err: err}
@@ -261,7 +203,7 @@ func TestRequestInFlightWhenCloseIsCalledCompletes(t *testing.T) {
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
 	}
-	close(release)
+	unblock()
 	select {
 	case r := <-done:
 		if r.err != nil || r.code != 200 {
@@ -275,56 +217,54 @@ func TestRequestInFlightWhenCloseIsCalledCompletes(t *testing.T) {
 	}
 }
 
-// validEnv has every variable some feature reads.
+// The provider, enrolment and recovery fixtures use these optional settings.
 func validEnv(up *fakeUpstream) map[string]string {
-	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"role":"service_role"}`))
 	return map[string]string{
 		"SUPABASE_URL":                   up.server.URL,
-		"SUPABASE_ANON_KEY":              "anon-test",
-		"SUPABASE_SERVICE_ROLE_KEY":      "e30." + payload + ".sig",
+		"SUPABASE_ANON_KEY":              anonKey,
+		"SUPABASE_SERVICE_ROLE_KEY":      serviceKey,
 		"CUSTOM_ROSTER_PEPPER":           "pepper",
 		"AUTH_RECOVERY_KEY":              base64.StdEncoding.EncodeToString(make([]byte, 32)),
 		"SUPABASE_RECOVERY_REDIRECT_URL": "https://example.invalid/reset-password",
 	}
 }
 
-// TestConfigurationFailureTimingPerVariable pins, per variable, that
-// construction succeeds without it and which route fails, with which status,
-// when the feature that needs it is first used. With the variable present the
-// same request reaches the next stage (the status in "ok").
+// Optional provider settings are read by each feature on demand. The
+// enrolment alias key can use the session key when its own pepper is absent.
 func TestConfigurationFailureTimingPerVariable(t *testing.T) {
 	up := newFakeUpstream(t)
 	session := func(a *app.App) int { return do(a, "GET", "/api/auth/session", "", "").Code }
-	roster := func(a *app.App) int { return do(a, "POST", "/api/custom-rosters", `{}`, "").Code }
+	cookies := signIn(t, newApp(t, upstreamEnv(up)), "u1")
+	roster := func(a *app.App) int {
+		return do(a, "POST", "/api/classes/"+classID("u1")+"/enrolments/match", enrolmentRequest, "", cookies...).Code
+	}
 	recovery := func(a *app.App) int {
 		return do(a, "POST", "/api/auth/recovery/request", `{"email":"a@example.invalid"}`, "192.0.2.20:1").Code
 	}
 	rows := []struct {
-		name    string
-		drop    []string
-		probe   func(*app.App) int
-		ok, bad int
+		name                        string
+		drop                        string
+		probe                       func(*app.App) int
+		withSetting, withoutSetting int
 	}{
-		{"SUPABASE_URL (auth)", []string{"SUPABASE_URL"}, session, 401, 500},
-		{"SUPABASE_ANON_KEY (auth)", []string{"SUPABASE_ANON_KEY"}, session, 401, 500},
-		{"SUPABASE_URL (custom rosters)", []string{"SUPABASE_URL"}, roster, 401, 500},
-		{"SUPABASE_SERVICE_ROLE_KEY (custom rosters)", []string{"SUPABASE_SERVICE_ROLE_KEY"}, roster, 401, 500},
-		{"CUSTOM_ROSTER_PEPPER (custom rosters)", []string{"CUSTOM_ROSTER_PEPPER"}, roster, 401, 500},
-		{"AUTH_RECOVERY_KEY (recovery request)", []string{"AUTH_RECOVERY_KEY"}, recovery, 200, 503},
-		{"SUPABASE_RECOVERY_REDIRECT_URL (recovery request)", []string{"SUPABASE_RECOVERY_REDIRECT_URL"}, recovery, 200, 503},
-		{"SUPABASE_URL (recovery request)", []string{"SUPABASE_URL"}, recovery, 200, 503},
+		{"SUPABASE_URL (auth)", "SUPABASE_URL", session, 401, 500},
+		{"SUPABASE_ANON_KEY (auth)", "SUPABASE_ANON_KEY", session, 401, 500},
+		{"SUPABASE_URL (matching)", "SUPABASE_URL", roster, 200, 401},
+		{"SUPABASE_SERVICE_ROLE_KEY (matching)", "SUPABASE_SERVICE_ROLE_KEY", roster, 200, 503},
+		{"CUSTOM_ROSTER_PEPPER (session key fallback)", "CUSTOM_ROSTER_PEPPER", roster, 200, 200},
+		{"AUTH_RECOVERY_KEY (recovery request)", "AUTH_RECOVERY_KEY", recovery, 200, 503},
+		{"SUPABASE_RECOVERY_REDIRECT_URL (recovery request)", "SUPABASE_RECOVERY_REDIRECT_URL", recovery, 200, 503},
+		{"SUPABASE_URL (recovery request)", "SUPABASE_URL", recovery, 200, 503},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			full := newApp(t, validEnv(up))
-			if got := row.probe(full); got != row.ok {
-				t.Fatalf("with the variable: %d, want %d", got, row.ok)
+			if got := row.probe(full); got != row.withSetting {
+				t.Fatalf("with the variable: %d, want %d", got, row.withSetting)
 			}
 			env := validEnv(up)
-			for _, k := range row.drop {
-				delete(env, k)
-			}
-			a, err := app.New(config.FromLookup(lookupFor(env)), app.Deps{})
+			delete(env, row.drop)
+			a, err := app.New(testConfig(env), app.Deps{})
 			if err != nil {
 				t.Fatalf("construction must not fail without %v: %v", row.drop, err)
 			}
@@ -332,8 +272,8 @@ func TestConfigurationFailureTimingPerVariable(t *testing.T) {
 			if w := do(a, "GET", "/api/health", "", ""); w.Code != 200 {
 				t.Fatalf("health without the variable: %d", w.Code)
 			}
-			if got := row.probe(a); got != row.bad {
-				t.Fatalf("first use without the variable: %d, want %d", got, row.bad)
+			if got := row.probe(a); got != row.withoutSetting {
+				t.Fatalf("first use without the variable: %d, want %d", got, row.withoutSetting)
 			}
 		})
 	}
@@ -346,17 +286,17 @@ func TestConfigurationFailureTimingPerVariable(t *testing.T) {
 		}
 		env = validEnv(up)
 		env["SUPABASE_SERVICE_KEY"], env["SUPABASE_SERVICE_ROLE_KEY"] = env["SUPABASE_SERVICE_ROLE_KEY"], ""
-		if got := roster(newApp(t, env)); got != 401 {
+		if got := roster(newApp(t, env)); got != 200 {
 			t.Fatalf("SUPABASE_SERVICE_KEY alias: %d", got)
 		}
 		env = validEnv(up)
 		env["SUPABASE_SERVICE_ROLE_KEY"] = "anon-test" // a publishable key is not a service key
-		if got := roster(newApp(t, env)); got != 500 {
+		if got := roster(newApp(t, env)); got != 503 {
 			t.Fatalf("non-service key accepted: %d", got)
 		}
 	})
 	t.Run("variables read per request, not at construction", func(t *testing.T) {
-		env := map[string]string{}
+		env := map[string]string{config.EnvAllowedOrigins: testOrigin, config.EnvSessionKey: testEnvelopeKey}
 		var mu sync.Mutex
 		a, err := app.New(config.FromLookup(func(k string) (string, bool) {
 			mu.Lock()
@@ -382,9 +322,7 @@ func TestConfigurationFailureTimingPerVariable(t *testing.T) {
 	})
 }
 
-// current behaviour, operational change pending owner decision: the static
-// fallback is a plain http.FileServer, so a directory is listed. No contract
-// golden covers a served file (the suite has no frontend/dist), so this pins it.
+// The static fallback uses http.FileServer, including directory listings.
 func TestCurrentBehaviourStaticDirectoryIsListed(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "assets"), 0o755); err != nil {
@@ -393,7 +331,7 @@ func TestCurrentBehaviourStaticDirectoryIsListed(t *testing.T) {
 	if err := writeFile(filepath.Join(dir, "assets", "app-abc123.js"), "console.log(1)"); err != nil {
 		t.Fatal(err)
 	}
-	a, err := app.New(config.FromLookup(lookupFor(nil)), app.Deps{StaticDir: dir})
+	a, err := app.New(testConfig(nil), app.Deps{StaticDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"cob-aquatics/internal/app"
-	"cob-aquatics/internal/config"
 	"cob-aquatics/internal/http/requestmetrics"
 )
 
@@ -34,7 +33,7 @@ func TestMetricsLabelRegisteredTemplatesOnly(t *testing.T) {
 	if countOf(a, "GET", "/api/health", "200") != 1 {
 		t.Fatalf("health: %+v", snap.Requests)
 	}
-	if countOf(a, "GET", "/api/planner-shares/{code}", "404") != 1 {
+	if countOf(a, "GET", "/api/planner-shares/{code}", "401") != 1 {
 		t.Fatalf("planner template: %+v", snap.Requests)
 	}
 	// Method mismatch and unknown paths are answered by the static fallback
@@ -82,7 +81,7 @@ func TestMetricsAreOwnedByTheApp(t *testing.T) {
 
 func TestMetricsClockIsInjectable(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
-	a, err := app.New(config.FromLookup(lookupFor(nil)), app.Deps{
+	a, err := app.New(testConfig(nil), app.Deps{
 		StaticDir: filepath.Join(t.TempDir(), "missing-dist"),
 		Now:       func() time.Time { now = now.Add(2 * time.Second); return now },
 	})
@@ -90,7 +89,8 @@ func TestMetricsClockIsInjectable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	do(a, "GET", "/api/health", "", "")
+	// Static requests read only the metrics clock. The guard also consults it for API responses.
+	do(a, "GET", "/missing-file", "", "")
 	l := a.Metrics().Latency
 	if len(l) != 1 || l[0].Count != 1 || l[0].SumSeconds != 2 {
 		t.Fatalf("%+v", l)

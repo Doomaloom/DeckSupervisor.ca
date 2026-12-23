@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,86 +17,142 @@ import (
 
 	"cob-aquatics/internal/app"
 	"cob-aquatics/internal/config"
+	"cob-aquatics/internal/http/guard"
 )
 
-const accessCookie = "decksupervisor_access_token"
+const testOrigin = "http://localhost:3000"
 
-// fakeUpstream stands in for Supabase Auth and PostgREST. A bearer "tok-<id>"
-// is the user "<id>". Every PostgREST call must carry the bearer of the user
-// whose team it asks about (team "team-<id>"); anything else is a violation.
+var testEnvelopeKey = base64.StdEncoding.EncodeToString([]byte("app-test-envelope-key-0123456789"))
+
+// Keep the production guard active in every fixture. Explicit empty overrides
+// exercise startup validation without consulting the developer's environment.
+func testConfig(values map[string]string) config.Source {
+	return config.FromLookup(func(key string) (string, bool) {
+		if value, ok := values[key]; ok {
+			return value, true
+		}
+		switch key {
+		case config.EnvAllowedOrigins:
+			return testOrigin, true
+		case config.EnvSessionKey:
+			return testEnvelopeKey, true
+		}
+		return "", false
+	})
+}
+
+func setGuardEnvironment(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{config.EnvDataVersion, config.EnvSessionIdle, config.EnvSessionAbsolute, config.EnvLookupPerMinute, config.EnvLookupPerHour} {
+		t.Setenv(k, "")
+	}
+	t.Setenv(config.EnvAllowedOrigins, testOrigin)
+	t.Setenv(config.EnvSessionKey, testEnvelopeKey)
+}
+
+// Each synthetic user u1 through u4 owns one team. Use distinct valid UUIDs so
+// the production validators and the caller-specific queries both run.
+func accountID(user string) string {
+	return "00000000-0000-4000-8000-00000000000" + strings.TrimPrefix(user, "u")
+}
+func teamID(user string) string {
+	return "00000000-0000-4000-8000-00000000001" + strings.TrimPrefix(user, "u")
+}
+func teamPath(user string) string { return "/api/teams/" + teamID(user) + "/details" }
+
+var testUsers = []string{"u1", "u2", "u3", "u4"}
+
 type fakeUpstream struct {
 	server *httptest.Server
 	mu     sync.Mutex
-	bad    []string
-	calls  int
+	t      *testing.T
+	calls  map[string]int
 }
 
 func newFakeUpstream(t *testing.T) *fakeUpstream {
 	t.Helper()
-	f := &fakeUpstream{}
+	f := &fakeUpstream{t: t, calls: map[string]int{}}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
 	return f
 }
 
-func (f *fakeUpstream) violation(format string, args ...any) {
+func (f *fakeUpstream) record(path, user string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.bad = append(f.bad, fmt.Sprintf(format, args...))
+	f.calls[path+" "+user]++
 }
 
-func (f *fakeUpstream) violations() []string {
+func (f *fakeUpstream) count(path, user string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]string(nil), f.bad...)
+	return f.calls[path+" "+user]
 }
 
 func (f *fakeUpstream) serve(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	f.calls++
-	f.mu.Unlock()
-	bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	user := strings.TrimPrefix(bearer, "tok-")
 	w.Header().Set("Content-Type", "application/json")
-	switch {
-	case r.URL.Path == "/auth/v1/user":
-		if !strings.HasPrefix(bearer, "tok-") {
-			http.Error(w, `{"msg":"bad token"}`, http.StatusUnauthorized)
+	if r.Header.Get("Cookie") != "" {
+		f.t.Errorf("browser cookies reached %s", r.URL.Path)
+	}
+	switch r.URL.Path {
+	case "/auth/v1/token":
+		var req struct{ Email string }
+		if json.NewDecoder(r.Body).Decode(&req) != nil || !strings.HasSuffix(req.Email, "@example.invalid") {
+			http.Error(w, "bad sign-in", http.StatusBadRequest)
 			return
 		}
-		fmt.Fprintf(w, `{"id":%q,"email":%q}`, user, user+"@example.invalid")
-	case strings.HasPrefix(r.URL.Path, "/rest/v1/"):
-		team := r.URL.Query().Get("team_id")
-		if team != "eq.team-"+user {
-			f.violation("path %s team %q carried bearer %q", r.URL.Path, team, bearer)
+		user := strings.TrimSuffix(req.Email, "@example.invalid")
+		f.record(r.URL.Path, user)
+		fmt.Fprintf(w, `{"access_token":%q,"refresh_token":"refresh","expires_in":3600,"user":{"id":%q,"email":%q}}`, "tok-"+user, accountID(user), req.Email)
+		return
+	case "/auth/v1/recover", "/auth/v1/logout":
+		fmt.Fprint(w, `{}`)
+		return
+	case "/rest/v1/rpc/match_enrolments", "/rest/v1/rpc/register_enrolments":
+		f.enrolmentRPC(w, r)
+		return
+	}
+	user, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer tok-")
+	if !ok {
+		f.t.Errorf("missing caller credentials for %s", r.URL.Path)
+		http.Error(w, "bad token", http.StatusUnauthorized)
+		return
+	}
+	f.record(r.URL.Path, user)
+	q := r.URL.Query()
+	switch r.URL.Path {
+	case "/auth/v1/user":
+		fmt.Fprintf(w, `{"id":%q,"email":%q}`, accountID(user), user+"@example.invalid")
+	case "/rest/v1/teams":
+		if q.Get("id") != "eq."+teamID(user) {
+			f.t.Errorf("team query for another caller on %s", r.URL.Path)
 		}
-		if r.URL.Path == "/rest/v1/team_members" {
-			fmt.Fprintf(w, `[{"user_id":%q,"role":"owner"}]`, user)
-			return
+		fmt.Fprintf(w, `[{"id":%q,"name":%q}]`, teamID(user), user)
+	case "/rest/v1/team_invites":
+		if q.Get("team_id") != "eq."+teamID(user) || q.Get("invited_by_account_id") != "eq."+accountID(user) {
+			f.t.Errorf("invite query for another caller on %s", r.URL.Path)
 		}
 		fmt.Fprint(w, `[]`)
+	case "/rest/v1/rpc/my_capabilities":
+		fmt.Fprintf(w, `{"accountId":%q,"emailConfirmed":true,"roles":[{"role":"instructor","scopes":[]}],"designations":[]}`, accountID(user))
+	case "/rest/v1/classes":
+		f.classLookup(w, r, user)
 	default:
+		f.t.Errorf("unexpected upstream request %s %s", r.Method, r.URL.Path)
 		http.NotFound(w, r)
-	}
-}
-
-func lookupFor(values map[string]string) config.Lookup {
-	return func(key string) (string, bool) {
-		v, ok := values[key]
-		return v, ok
 	}
 }
 
 func upstreamEnv(f *fakeUpstream) map[string]string {
 	return map[string]string{
 		"SUPABASE_URL":      f.server.URL,
-		"SUPABASE_ANON_KEY": "anon-test",
+		"SUPABASE_ANON_KEY": anonKey,
 	}
 }
 
 func newApp(t *testing.T, env map[string]string) *app.App {
 	t.Helper()
-	a, err := app.New(config.FromLookup(lookupFor(env)), app.Deps{StaticDir: filepath.Join(t.TempDir(), "missing-dist")})
+	a, err := app.New(testConfig(env), app.Deps{StaticDir: filepath.Join(t.TempDir(), "missing-dist")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +162,10 @@ func newApp(t *testing.T, env map[string]string) *app.App {
 
 func do(a *app.App, method, path, body, remote string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("Origin", testOrigin)
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
 	if remote != "" {
 		r.RemoteAddr = remote
 	}
@@ -116,95 +177,112 @@ func do(a *app.App, method, path, body, remote string, cookies ...*http.Cookie) 
 	return w
 }
 
-func signedIn(user string) *http.Cookie {
-	return &http.Cookie{Name: accessCookie, Value: "tok-" + user}
+// Use sign-in to issue real, matching provider and session cookies.
+func signIn(t *testing.T, a *app.App, user string) []*http.Cookie {
+	t.Helper()
+	body := fmt.Sprintf(`{"email":%q,"password":"synthetic"}`, user+"@example.invalid")
+	w := do(a, "POST", "/api/auth/sign-in", body, "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("sign-in for %s returned %d", user, w.Code)
+	}
+	cookies := w.Result().Cookies()
+	found := map[string]bool{}
+	for _, c := range cookies {
+		found[c.Name] = c.Value != "" && c.MaxAge >= 0
+	}
+	if !found[guard.AccessCookie] || !found[guard.SessionCookie] {
+		t.Fatal("sign-in omitted access or session cookie")
+	}
+	return cookies
 }
 
-const plannerBody = `{"displayName":"Host","dataset":{"classes":[{"classKey":"c1","serviceName":"Splash"}]}}`
-const devicePayload = `{"packages":[{"instructor":"Alex","package":{"schemaVersion":1,"kind":"rec-tablet-classes","datasetId":"demo","instructor":"Alex","courses":[{"sourceId":"course-a"}]}}]}`
+func createPlannerRoom(t *testing.T, a *app.App, cookies []*http.Cookie) string {
+	t.Helper()
+	body := `{"displayName":"Host","dataset":{"classes":[{"classKey":"c1","serviceName":"Splash"}]}}`
+	w := do(a, "POST", "/api/planner-shares", body, "192.0.2.1:1", cookies...)
+	var created struct {
+		Code          string
+		ParticipantID string
+	}
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &created) != nil || created.Code == "" || created.ParticipantID == "" {
+		t.Fatalf("create planner room returned %d", w.Code)
+	}
+	return "/api/planner-shares/" + created.Code + "?participantId=" + created.ParticipantID
+}
 
-func TestTwoAppsInOneProcessShareNothing(t *testing.T) {
+func TestPlannerRoomsAreScopedToAppAndAccount(t *testing.T) {
 	up := newFakeUpstream(t)
 	a := newApp(t, upstreamEnv(up))
 	b := newApp(t, upstreamEnv(up))
-
-	t.Run("planner share", func(t *testing.T) {
-		w := do(a, "POST", "/api/planner-shares", plannerBody, "192.0.2.1:1")
-		if w.Code != 200 {
-			t.Fatalf("create in A: %d %s", w.Code, w.Body)
-		}
-		var created struct {
-			ParticipantID string `json:"participantId"`
-			Session       struct {
-				Code string `json:"code"`
-			} `json:"session"`
-		}
-		if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || created.Session.Code == "" {
-			t.Fatalf("bad create response %s: %v", w.Body, err)
-		}
-		path := "/api/planner-shares/" + created.Session.Code + "?participantId=" + created.ParticipantID
-		if w := do(a, "GET", path, "", ""); w.Code != 200 {
-			t.Fatalf("A must know its own room: %d", w.Code)
-		}
-		if w := do(b, "GET", path, "", ""); w.Code != 404 {
-			t.Fatalf("B must not know A's room: %d %s", w.Code, w.Body)
-		}
-		// B has its own room; closing A must not touch it.
-		wb := do(b, "POST", "/api/planner-shares", plannerBody, "192.0.2.1:1")
-		var inB struct {
-			ParticipantID string `json:"participantId"`
-			Session       struct {
-				Code string `json:"code"`
-			} `json:"session"`
-		}
-		if wb.Code != 200 || json.Unmarshal(wb.Body.Bytes(), &inB) != nil {
-			t.Fatalf("create in B: %d %s", wb.Code, wb.Body)
-		}
-		if err := a.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if w := do(a, "GET", path, "", ""); w.Code != 404 {
-			t.Fatalf("A's rooms must be gone after Close: %d", w.Code)
-		}
-		if w := do(b, "GET", "/api/planner-shares/"+inB.Session.Code+"?participantId="+inB.ParticipantID, "", ""); w.Code != 200 {
-			t.Fatalf("closing A must not affect B: %d %s", w.Code, w.Body)
-		}
-	})
+	alice := signIn(t, a, "u1")
+	bob := signIn(t, a, "u2")
+	roomA := createPlannerRoom(t, a, alice)
+	if w := do(a, "GET", roomA, "", "", alice...); w.Code != 200 {
+		t.Fatalf("room owner in A got %d", w.Code)
+	}
+	if w := do(a, "GET", roomA, "", "", bob...); w.Code != 403 {
+		t.Fatalf("different user in A got %d", w.Code)
+	}
+	if w := do(b, "GET", roomA, "", "", alice...); w.Code != 404 {
+		t.Fatalf("room in A visible in B, got %d", w.Code)
+	}
+	roomB := createPlannerRoom(t, b, alice)
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if w := do(b, "GET", roomB, "", "", alice...); w.Code != 200 {
+		t.Fatalf("closing A disturbed B, status %d", w.Code)
+	}
 }
 
-func TestDeviceShareIsPerApp(t *testing.T) {
+func TestSessionGuardUsesEachAppsOwnKey(t *testing.T) {
 	up := newFakeUpstream(t)
 	a := newApp(t, upstreamEnv(up))
-	b := newApp(t, upstreamEnv(up))
+	env := upstreamEnv(up)
+	env[config.EnvSessionKey] = base64.StdEncoding.EncodeToString([]byte("app-test-envelope-key-9876543210"))
+	b := newApp(t, env)
+	cookies := signIn(t, a, "u1")
+	if w := do(b, "GET", teamPath("u1"), "", "", cookies...); w.Code != 401 {
+		t.Fatalf("session signed with A's key got %d in B", w.Code)
+	}
+	if up.count("/rest/v1/teams", "u1") != 0 {
+		t.Fatal("unverified session reached team data")
+	}
+	for _, server := range []*app.App{a, b} {
+		if w := do(server, "GET", teamPath("u1"), "", "", signIn(t, server, "u1")...); w.Code != 200 {
+			t.Fatalf("valid local session got %d", w.Code)
+		}
+	}
+}
 
-	w := do(a, "POST", "/api/device-shares", devicePayload, "192.0.2.2:1", signedIn("u1"))
-	if w.Code != http.StatusCreated {
-		t.Fatalf("create in A: %d %s", w.Code, w.Body)
+func TestCORSOverrideCannotWidenTheSignInGuard(t *testing.T) {
+	const extraOrigin = "http://localhost:3001"
+	up := newFakeUpstream(t)
+	a, err := app.New(testConfig(upstreamEnv(up)), app.Deps{AllowedOrigins: []string{testOrigin, extraOrigin}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	var started struct {
-		Codes []struct {
-			Code string `json:"code"`
-		} `json:"codes"`
+	defer a.Close()
+	body := `{"email":"u1@example.invalid","password":"synthetic"}`
+	for _, origin := range []string{"", extraOrigin} {
+		req := httptest.NewRequest("POST", "/api/auth/sign-in", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden || len(w.Result().Cookies()) != 0 {
+			t.Errorf("sign-in from %q returned %d", origin, w.Code)
+		}
+		if origin != "" && w.Header().Get("Access-Control-Allow-Origin") != extraOrigin {
+			t.Fatal("CORS override was not applied")
+		}
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &started); err != nil || len(started.Codes) != 1 {
-		t.Fatalf("bad create response %s", w.Body)
+	if up.count("/auth/v1/token", "u1") != 0 {
+		t.Fatal("blocked origin reached the sign-in provider")
 	}
-	redeem := `{"code":"` + started.Codes[0].Code + `"}`
-	if w := do(b, "POST", "/api/device-shares/redeem", redeem, "192.0.2.3:1"); w.Code != 404 {
-		t.Fatalf("B must not know A's code: %d %s", w.Code, w.Body)
-	}
-	if w := do(a, "POST", "/api/device-shares/redeem", redeem, "192.0.2.3:1"); w.Code != 200 {
-		t.Fatalf("A must redeem its own code: %d %s", w.Code, w.Body)
-	}
-	_ = a.Close()
-	if w := do(a, "POST", "/api/device-shares/redeem", redeem, "192.0.2.3:1"); w.Code != 404 {
-		t.Fatalf("A's shares must be gone after Close: %d", w.Code)
-	}
-	// B is unaffected by A's Close: it can still create and redeem.
-	wb := do(b, "POST", "/api/device-shares", devicePayload, "192.0.2.2:1", signedIn("u2"))
-	if wb.Code != http.StatusCreated {
-		t.Fatalf("create in B after closing A: %d %s", wb.Code, wb.Body)
-	}
+	signIn(t, a, "u1")
 }
 
 func TestRecoveryLimiterIsPerApp(t *testing.T) {
@@ -223,6 +301,9 @@ func TestRecoveryLimiterIsPerApp(t *testing.T) {
 		t.Fatalf("B must have its own budget: %d", w.Code)
 	}
 	_ = a.Close()
+	if w := do(a, "POST", "/api/auth/recovery/verify", `{}`, "192.0.2.4:1"); w.Code != 429 {
+		t.Fatalf("Close reset the recovery budget: %d", w.Code)
+	}
 	if w := do(b, "POST", "/api/auth/recovery/verify", `{}`, "192.0.2.4:1"); w.Code != 400 {
 		t.Fatalf("closing A must not affect B: %d", w.Code)
 	}
@@ -235,34 +316,37 @@ func TestAppsReadTheirOwnInjectedConfiguration(t *testing.T) {
 	up := newFakeUpstream(t)
 	configured := newApp(t, upstreamEnv(up))
 	bare := newApp(t, nil)
-	if w := do(configured, "GET", "/api/teams/team-u1/details", "", "", signedIn("u1")); w.Code != 200 {
+	cookies := signIn(t, configured, "u1")
+	if w := do(configured, "GET", teamPath("u1"), "", "", cookies...); w.Code != 200 {
 		t.Fatalf("configured app: %d %s", w.Code, w.Body)
 	}
-	if w := do(bare, "GET", "/api/teams/team-u1/details", "", "", signedIn("u1")); w.Code != 401 {
+	if w := do(bare, "GET", teamPath("u1"), "", "", cookies...); w.Code != 401 {
 		t.Fatalf("unconfigured app: %d %s", w.Code, w.Body)
 	}
 	if w := do(bare, "GET", "/api/health", "", ""); w.Code != 200 {
-		t.Fatalf("health needs no configuration: %d", w.Code)
+		t.Fatalf("health needs no upstream: %d", w.Code)
 	}
 }
 
 func TestEnvironmentSourceIsReadPerRequest(t *testing.T) {
 	up := newFakeUpstream(t)
+	setGuardEnvironment(t)
+	cookies := signIn(t, newApp(t, upstreamEnv(up)), "u1")
+	t.Setenv("SUPABASE_URL", "")
+	t.Setenv("SUPABASE_ANON_KEY", "")
+	t.Setenv("VITE_SUPABASE_ANON_KEY", "")
 	a, err := app.New(config.FromOS(), app.Deps{StaticDir: filepath.Join(t.TempDir(), "missing-dist")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	t.Setenv("SUPABASE_URL", "")
-	t.Setenv("SUPABASE_ANON_KEY", "")
-	t.Setenv("VITE_SUPABASE_ANON_KEY", "")
-	if w := do(a, "GET", "/api/teams/team-u1/details", "", "", signedIn("u1")); w.Code != 401 {
+	if w := do(a, "GET", teamPath("u1"), "", "", cookies...); w.Code != 401 {
 		t.Fatalf("without configuration: %d", w.Code)
 	}
 	// Environment set after New is honoured, including the VITE alias.
 	t.Setenv("SUPABASE_URL", up.server.URL)
 	t.Setenv("VITE_SUPABASE_ANON_KEY", "alias-anon")
-	if w := do(a, "GET", "/api/teams/team-u1/details", "", "", signedIn("u1")); w.Code != 200 {
+	if w := do(a, "GET", teamPath("u1"), "", "", cookies...); w.Code != 200 {
 		t.Fatalf("after configuring: %d %s", w.Code, w.Body)
 	}
 }
@@ -270,29 +354,29 @@ func TestEnvironmentSourceIsReadPerRequest(t *testing.T) {
 func TestConcurrentUnrelatedUsersOnlyEverSendTheirOwnBearer(t *testing.T) {
 	up := newFakeUpstream(t)
 	a := newApp(t, upstreamEnv(up))
-	users := []string{"u1", "u2", "u3", "u4"}
 	const workers = 6
 	const rounds = 25
 	var wg sync.WaitGroup
-	errs := make(chan string, len(users)*workers*rounds)
-	for _, user := range users {
+	for _, user := range testUsers {
+		cookies := signIn(t, a, user)
 		for w := 0; w < workers; w++ {
 			wg.Add(1)
 			go func(user string) {
 				defer wg.Done()
 				for i := 0; i < rounds; i++ {
-					rec := do(a, "GET", "/api/teams/team-"+user+"/details", "", "", signedIn(user))
+					rec := do(a, "GET", teamPath(user), "", "", cookies...)
 					if rec.Code != 200 {
-						errs <- fmt.Sprintf("%s: status %d %s", user, rec.Code, rec.Body)
+						t.Errorf("%s: status %d %s", user, rec.Code, rec.Body)
 						return
 					}
 					var body struct {
-						Members []struct {
-							UserID string `json:"user_id"`
-						} `json:"members"`
+						Team struct {
+							ID   string
+							Name string
+						}
 					}
-					if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Members) != 1 || body.Members[0].UserID != user {
-						errs <- fmt.Sprintf("%s saw another user's data: %s", user, rec.Body)
+					if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Team.ID != teamID(user) || body.Team.Name != user {
+						t.Errorf("%s saw another user's data: %s", user, rec.Body)
 						return
 					}
 				}
@@ -300,18 +384,12 @@ func TestConcurrentUnrelatedUsersOnlyEverSendTheirOwnBearer(t *testing.T) {
 		}
 	}
 	wg.Wait()
-	close(errs)
-	for e := range errs {
-		t.Error(e)
-	}
-	if bad := up.violations(); len(bad) > 0 {
-		t.Fatalf("upstream saw a request carrying another user's bearer (%d), first: %s", len(bad), bad[0])
-	}
-	up.mu.Lock()
-	calls := up.calls
-	up.mu.Unlock()
-	if calls < len(users)*workers*rounds*3 {
-		t.Fatalf("expected user lookup plus two data calls per request, upstream saw only %d calls", calls)
+	for _, user := range testUsers {
+		for _, path := range []string{"/auth/v1/user", "/rest/v1/teams", "/rest/v1/team_invites"} {
+			if got := up.count(path, user); got != workers*rounds {
+				t.Errorf("%s %s: got %d calls, want %d", user, path, got, workers*rounds)
+			}
+		}
 	}
 }
 
@@ -319,7 +397,8 @@ func TestCloseReleasesGoroutinesAndIsIdempotent(t *testing.T) {
 	up := newFakeUpstream(t)
 	// Warm package-level lazy goroutines (proxy env, etc.) before the baseline.
 	warm := newApp(t, upstreamEnv(up))
-	do(warm, "GET", "/api/teams/team-u1/details", "", "", signedIn("u1"))
+	cookies := signIn(t, warm, "u1")
+	do(warm, "GET", teamPath("u1"), "", "", cookies...)
 	_ = warm.Close()
 	settle := func(max int) int {
 		deadline := time.Now().Add(5 * time.Second)
@@ -341,17 +420,14 @@ func TestCloseReleasesGoroutinesAndIsIdempotent(t *testing.T) {
 		}
 	}
 
-	a, err := app.New(config.FromLookup(lookupFor(upstreamEnv(up))), app.Deps{StaticDir: filepath.Join(t.TempDir(), "missing-dist")})
+	a, err := app.New(testConfig(upstreamEnv(up)), app.Deps{StaticDir: filepath.Join(t.TempDir(), "missing-dist")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 5; i++ {
-		if w := do(a, "GET", "/api/teams/team-u1/details", "", "", signedIn("u1")); w.Code != 200 {
+		if w := do(a, "GET", teamPath("u1"), "", "", cookies...); w.Code != 200 {
 			t.Fatalf("request %d: %d", i, w.Code)
 		}
-	}
-	if w := do(a, "POST", "/api/device-shares", devicePayload, "192.0.2.9:1", signedIn("u1")); w.Code != http.StatusCreated {
-		t.Fatalf("device share: %d %s", w.Code, w.Body)
 	}
 	if runtime.NumGoroutine() <= baseline {
 		t.Fatalf("expected idle upstream connections to hold goroutines before Close (baseline %d, now %d)", baseline, runtime.NumGoroutine())
@@ -374,7 +450,7 @@ func TestStaticFallbackAndHealth(t *testing.T) {
 	if err := writeFile(filepath.Join(dir, "index.html"), "<p>spa</p>"); err != nil {
 		t.Fatal(err)
 	}
-	a, err := app.New(config.FromLookup(lookupFor(nil)), app.Deps{StaticDir: dir})
+	a, err := app.New(testConfig(nil), app.Deps{StaticDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

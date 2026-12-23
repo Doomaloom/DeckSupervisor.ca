@@ -49,9 +49,9 @@ func TestConfigAndSourcesRedact(t *testing.T) {
 	}
 }
 
-func TestNewModeRedactsSessionKey(t *testing.T) {
-	mode := NewMode{SessionKey: []byte(marker)}
-	const want = "config.NewMode{[REDACTED]}"
+func TestSessionSettingsRedactsSessionKey(t *testing.T) {
+	mode := SessionSettings{SessionKey: []byte(marker)}
+	const want = "config.SessionSettings{[REDACTED]}"
 	for _, v := range []any{mode, &mode} {
 		for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
 			if got := fmt.Sprintf(verb, v); got != want {

@@ -11,7 +11,7 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// The frozen route inventory (B1 step 1). testdata/routes.txt holds the sorted
+// The guarded route inventory. testdata/routes.txt holds the sorted
 // set of "METHOD path-template" pairs the router registers today. The test
 // compares the SET, so a substituted route cannot hide behind an equal count.
 //
@@ -19,23 +19,23 @@ import (
 // why. Never edit it to make a candidate router pass.
 
 const (
-	frozenRegistrations = 97
-	frozenPairs         = 100
+	frozenRegistrations = 174
+	frozenPairs         = 180
 )
 
 var frozenMethodCounts = map[string]int{
-	http.MethodGet:    35,
-	http.MethodPost:   47,
-	http.MethodPut:    4,
-	http.MethodPatch:  6,
-	http.MethodDelete: 8,
+	http.MethodGet:    61,
+	http.MethodPost:   87,
+	http.MethodPut:    14,
+	http.MethodPatch:  8,
+	http.MethodDelete: 10,
 }
 
 // walkRouterPairs walks the router exactly as NewRouter returns it, before any
 // static fallback is installed, and expands every registration's methods.
 func walkRouterPairs(t *testing.T) (pairs []string, registrations int) {
 	t.Helper()
-	err := NewRouter().Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
+	err := testRouter(t).Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
 		template, err := route.GetPathTemplate()
 		if err != nil {
 			return err

@@ -5,8 +5,6 @@ import (
 	"time"
 
 	"cob-aquatics/internal/config"
-	"cob-aquatics/internal/services/deviceshare"
-	"cob-aquatics/internal/services/plannershare"
 	"cob-aquatics/internal/services/supabase"
 	"cob-aquatics/internal/transport"
 )
@@ -21,11 +19,7 @@ type Deps struct {
 	Config config.Source
 	// HTTPClient is the shared outbound client for upstream calls.
 	HTTPClient *http.Client
-	// Planner, Devices: the in-memory share stores. Nil means a new empty store
-	// owned by this API.
-	Planner *plannershare.Service
-	Devices *deviceshare.Service
-	// Now is the clock of the new-schema mode's session limits. Nil means time.Now.
+	// Now is the clock of session limits. Nil means time.Now.
 	Now func() time.Time
 }
 
@@ -37,8 +31,6 @@ type API struct {
 	cfg        config.Source
 	httpClient *http.Client
 	clients    *supabase.Factory
-	planner    *plannershare.Service
-	devices    *deviceshare.Service
 	recovery   *recoveryLimiter
 	now        func() time.Time
 }
@@ -52,25 +44,28 @@ func NewAPI(d Deps) *API {
 	if d.HTTPClient == nil {
 		d.HTTPClient = transport.New().Client()
 	}
-	if d.Planner == nil {
-		d.Planner = plannershare.NewService()
-	}
-	if d.Devices == nil {
-		d.Devices = deviceshare.New()
-	}
 	return &API{
 		cfg:        d.Config,
 		httpClient: d.HTTPClient,
 		clients:    supabase.NewFactory(d.Config, d.HTTPClient),
-		planner:    d.Planner,
-		devices:    d.Devices,
 		recovery:   newRecoveryLimiter(),
 		now:        d.Now,
 	}
 }
 
-// Release drops the API's share stores and stops their timers.
-func (h *API) Release() {
-	h.devices.Release()
-	h.planner.Release()
+// ConfigSource is the configuration source the API was built with.
+func (h *API) ConfigSource() config.Source { return h.cfg }
+
+// Clients builds per-request upstream clients.
+func (h *API) Clients() *supabase.Factory { return h.clients }
+
+// Now is the injectable clock of the session limits.
+func (h *API) Now() time.Time {
+	if h.now != nil {
+		return h.now()
+	}
+	return time.Now()
 }
+
+// HTTPClient is the shared outbound client.
+func (h *API) HTTPClient() *http.Client { return h.httpClient }
