@@ -1,19 +1,10 @@
-import { useAuth } from "../../../app/providers/AuthContext";
-
+import { loadSessions } from "../../../lib/storage/sessionStorage";
+import { getStorageScope } from "../../../lib/storage/storageScope";
 import { useCurrentSessionScopeSync } from "../session-management/hooks/useCurrentSessionScopeSync";
 
-import { useManageSessionForm } from "../session-management/hooks/useManageSessionForm";
-
 export function useManageSessionsLogic() {
-    const { isGuest } = useAuth();
-    const scopeSync = useCurrentSessionScopeSync();
-    const form = useManageSessionForm({
-        currentSessionId: scopeSync.currentSessionId,
-        scopeVersion: scopeSync.scopeVersion,
-        refreshScope: scopeSync.refreshScope,
-        selectSessionAndSyncDay: scopeSync.selectSessionAndSyncDay,
-    });
-
-    return { view: "ready" as const, form, isGuest };
-
+    const scope = useCurrentSessionScopeSync();
+    const sessions = getStorageScope() === "guest" ? loadSessions() : [];
+    const currentSession = sessions.find((session) => session.id === scope.currentSessionId);
+    return { currentSession, scope };
 }

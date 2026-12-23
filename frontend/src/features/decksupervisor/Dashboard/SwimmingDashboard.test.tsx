@@ -81,7 +81,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
     it("plain instructor can upload CSV and checks for owned sessions", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-1" },
-            accountType: null,
+            profile: { id: "user-1" },
             loading: false,
             capabilities: capsBase,
             workflowCapabilities: { instructor: true, supervisor: false },
@@ -100,7 +100,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
     it("plain instructor lists assigned sessions linking directly to /instructor/my-classes", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-1" },
-            accountType: null,
+            profile: { id: "user-1" },
             loading: false,
             capabilities: capsBase,
             workflowCapabilities: { instructor: true, supervisor: false },
@@ -136,7 +136,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
     it("supervisor sees accessible sessions with access badges and no workspace switcher", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-sup" },
-            accountType: null,
+            profile: { id: "user-sup" },
             loading: false,
             capabilities: {
                 ...capsBase,
@@ -205,7 +205,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
     it("clears prior user session state when userId changes", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-a" },
-            accountType: null,
+            profile: { id: "user-a" },
             loading: false,
             capabilities: {
                 ...capsBase,
@@ -240,7 +240,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
 
         mocks.useAuth.mockReturnValue({
             user: { id: "user-b" },
-            accountType: null,
+            profile: { id: "user-b" },
             loading: false,
             capabilities: {
                 ...capsBase,
@@ -267,7 +267,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
     it("does not call instructor or supervisor session endpoints for an unconfirmed account, and shows centre_name for cross-centre sessions", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-unconfirmed" },
-            accountType: null,
+            profile: { id: "user-unconfirmed" },
             loading: false,
             capabilities: { ...capsBase, accountId: "user-unconfirmed", emailConfirmed: false, roles: [] },
             workflowCapabilities: { instructor: false, supervisor: false },
@@ -283,7 +283,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
 
         mocks.useAuth.mockReturnValue({
             user: { id: "user-cross" },
-            accountType: null,
+            profile: { id: "user-cross" },
             loading: false,
             capabilities: {
                 ...capsBase,
@@ -330,6 +330,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
     it("reopens a past owned session without any programme roles", async () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-1" },
+            profile: { id: "user-1" },
             loading: false,
             capabilities: { ...capsBase, roles: [] },
             workflowCapabilities: { instructor: false, supervisor: false },
@@ -353,6 +354,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         try {
             mocks.useAuth.mockReturnValue({
                 user: { id: "user-1" },
+                profile: { id: "user-1" },
                 loading: false,
                 capabilities: capsBase,
                 workflowCapabilities: { instructor: true, supervisor },
@@ -383,6 +385,7 @@ describe("SwimmingDashboard (capability-driven Dashboard)", () => {
         try {
             mocks.useAuth.mockReturnValue({
                 user: { id: "user-1" },
+                profile: { id: "user-1" },
                 loading: false,
                 capabilities: capsBase,
                 workflowCapabilities: { instructor: false, supervisor: true },
@@ -417,7 +420,8 @@ describe("Home session entry", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.useAuth.mockReturnValue({
-            user: { id: "user-1" }, capabilities: capsBase,
+            user: { id: "user-1" },
+            profile: { id: "user-1" }, capabilities: capsBase,
             workflowCapabilities: { instructor: true, supervisor: true },
         });
         mocks.workspace.mockReturnValue({ accountId: "user-1", isLocked: false });

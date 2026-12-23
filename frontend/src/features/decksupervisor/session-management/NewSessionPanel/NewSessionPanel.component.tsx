@@ -1,49 +1,11 @@
-import type { TeamRecord } from "../../../../app/hooks/useCurrentTeam";
 import InstructorListEditor from "../InstructorListEditor/InstructorListEditor.component";
 import SessionFormFields from "../SessionFormFields/SessionFormFields.component";
 
-type NewSessionPanelProps = {
-    form: {
-        seasonOptions: string[];
-        sessionDay: string;
-        sessionSeason: string;
-        sessionYear: string;
-        startDate: string;
-        endDate: string;
-        sessionStartTime24: string;
-        sessionEndTime24: string;
-        newSessionTimeMessage: string;
-        isInspectingRosterFile: boolean;
-        instructors: Array<{ name: string }>;
-        saveMessage: string;
-        rosterFile: File | null;
-        selectedTeamId: string;
-        availableLocations: string[];
-        location: string;
-        sourceLocations: string[];
-        sourceLocationOptions: string[];
-        setSessionDay: (value: string) => void;
-        setSessionSeason: (value: string) => void;
-        setSessionYear: (value: string) => void;
-        setStartDate: (value: string) => void;
-        setEndDate: (value: string) => void;
-        setSelectedTeamId: (value: string) => void;
-        setLocation: (value: string) => void;
-        setSourceLocations: (values: string[]) => void;
-        handleRosterFileChange: (file: File | null) => void;
-        handleSaveSession: (
-            event: React.FormEvent<HTMLFormElement>,
-        ) => Promise<void>;
-        addInstructor: () => void;
-        updateInstructor: (index: number, value: string) => void;
-        setSessionStartTime24: (value: string) => void;
-        setSessionEndTime24: (value: string) => void;
-    };
-    isGuest: boolean;
-    teams: TeamRecord[];
-};
+import type { useNewSessionForm } from "../hooks/useNewSessionForm";
 
-function NewSessionPanel({ form, isGuest, teams }: NewSessionPanelProps) {
+type NewSessionPanelProps = { form: ReturnType<typeof useNewSessionForm> };
+
+function NewSessionPanel({ form }: NewSessionPanelProps) {
     return (
         <div className="w-full max-w-5xl">
             <h2 className="text-2xl font-semibold text-secondary">
@@ -58,42 +20,7 @@ function NewSessionPanel({ form, isGuest, teams }: NewSessionPanelProps) {
                         <h3 className="text-base font-semibold text-secondary">
                             Session Dates
                         </h3>
-                        <SessionFormFields
-                            seasonOptions={form.seasonOptions}
-                            sessionDay={form.sessionDay}
-                            sessionSeason={form.sessionSeason}
-                            sessionYear={form.sessionYear}
-                            startDate={form.startDate}
-                            endDate={form.endDate}
-                            sessionStartTime24={form.sessionStartTime24}
-                            sessionEndTime24={form.sessionEndTime24}
-                            timeMessage={form.newSessionTimeMessage}
-                            isInspectingRosterFile={form.isInspectingRosterFile}
-                            teamId={form.selectedTeamId}
-                            teams={teams}
-                            showTeamSelect={!isGuest}
-                            location={form.location}
-                            sourceLocations={form.sourceLocations}
-                            sourceLocationOptions={form.sourceLocationOptions}
-                            availableLocations={form.availableLocations}
-                            rosterFileLabel={form.rosterFile
-                                ? form.rosterFile.name
-                                : "Click or drop a .csv file"}
-                            locationListId="dashboard-session-location-options"
-                            sourceLocationsInputId="dashboard-source-location-options"
-                            onSessionDayChange={form.setSessionDay}
-                            onSessionSeasonChange={form.setSessionSeason}
-                            onSessionYearChange={form.setSessionYear}
-                            onStartDateChange={form.setStartDate}
-                            onEndDateChange={form.setEndDate}
-                            onSessionStartTimeChange={form
-                                .setSessionStartTime24}
-                            onSessionEndTimeChange={form.setSessionEndTime24}
-                            onTeamIdChange={form.setSelectedTeamId}
-                            onLocationChange={form.setLocation}
-                            onSourceLocationsChange={form.setSourceLocations}
-                            onRosterFileChange={form.handleRosterFileChange}
-                        />
+                        <SessionFormFields draft={form.draft} onChange={form.setDraft} />
                     </div>
                     <div className="flex flex-col gap-4 rounded-card border-2 border-secondary/20 bg-accent p-6 shadow-md">
                         <h3 className="text-base font-semibold text-secondary">

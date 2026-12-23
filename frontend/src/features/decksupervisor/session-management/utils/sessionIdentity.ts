@@ -1,6 +1,6 @@
 import type { SessionIdentityCriteria } from "../sessionTimeInference";
 import { normalizeSessionLocations, } from "../../../../shared/session/sourceLocations";
-import type { DbSessionEntry, LocalSessionEntry, ResolvedSourceLocations, SessionIdentityInput, } from "../types";
+import type { ResolvedSourceLocations, SessionIdentityInput, } from "../types";
 
 export function buildSessionIdentityCriteria(
     input: SessionIdentityInput,
@@ -18,17 +18,6 @@ export function buildSessionIdentityCriteria(
         location: input.location?.trim() ?? "",
         locations: input.locations ?? [],
     };
-}
-
-export function hasIdentityCriteria(criteria: SessionIdentityCriteria) {
-    const locations = normalizeSessionLocations(criteria.locations ?? []);
-    return Boolean(
-        (criteria.dayOfWeek ?? "").trim() ||
-        (criteria.sessionSeason ?? "").trim() ||
-        (criteria.location ?? "").trim() ||
-        (criteria.sessionYear ?? 0) > 0 ||
-        locations.length > 0,
-    );
 }
 
 export function resolveDisplayAndSourceLocations(input: {
@@ -49,22 +38,3 @@ export function resolveDisplayAndSourceLocations(input: {
             : "",
     };
 }
-
-export function sortLocalSessionsByStartDateDesc(
-    sessions: LocalSessionEntry[],
-) {
-    return sessions.slice().sort((a, b) => {
-        const aTime = a.startDate ? new Date(a.startDate).getTime() : 0;
-        const bTime = b.startDate ? new Date(b.startDate).getTime() : 0;
-        return bTime - aTime;
-    });
-}
-
-export function sortDbSessionsByStartDateDesc(sessions: DbSessionEntry[]) {
-    return sessions.slice().sort((a, b) => {
-        const aTime = a.start_date ? new Date(a.start_date).getTime() : 0;
-        const bTime = b.start_date ? new Date(b.start_date).getTime() : 0;
-        return bTime - aTime;
-    });
-}
-

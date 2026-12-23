@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ExtractedClass, ExtractedSession } from "../../../types/app";
+import type { ExtractedClass } from "../../../types/app";
 import {
-    filterExtractedSessionsByIdentity,
-    findSingleMatchingExtractedSession,
     inferSessionWindowsFromClasses,
     inferSingleSessionWindowFromClasses,
 } from "./sessionTimeInference";
@@ -21,25 +19,6 @@ function buildClass(overrides: Partial<ExtractedClass>): ExtractedClass {
         durationMinutes: 60,
         studentCount: 6,
         waitlistCount: 0,
-        ...overrides,
-    };
-}
-
-function buildSession(overrides: Partial<ExtractedSession>): ExtractedSession {
-    return {
-        sessionKey: "Sa|winter|2026|pool|09:00|10:00",
-        dayOfWeek: "Sa",
-        sessionSeason: "Winter",
-        sessionYear: 2026,
-        startDate: "2026-01-01",
-        endDate: "2026-03-01",
-        location: "Pool",
-        sessionStartTime24: "09:00",
-        sessionEndTime24: "10:00",
-        classCount: 1,
-        studentCount: 6,
-        waitlistCount: 0,
-        courseCodes: ["100"],
         ...overrides,
     };
 }
@@ -120,74 +99,16 @@ describe("sessionTimeInference", () => {
         });
     });
 
-    it("filters sessions by populated identity fields only", () => {
-        const sessions = [
-            buildSession({
-                sessionKey: "1",
-                dayOfWeek: "Sa",
-                location: "Pool",
-            }),
-            buildSession({
-                sessionKey: "2",
-                dayOfWeek: "Su",
-                location: "Pool",
-            }),
-            buildSession({
-                sessionKey: "3",
-                dayOfWeek: "Sa",
-                location: "Warm Pool",
-            }),
+    it("autofills a single matching window only when the populated fields are unambiguous", () => {
+        const classes = [
+            buildClass({ dayOfWeek: "Sa", location: "Pool" }),
+            buildClass({ dayOfWeek: "Sa", location: "Warm Pool", startTime24: "16:00", endTime24: "17:00" }),
+            buildClass({ dayOfWeek: "Su", location: "Pool", startTime24: "13:00", endTime24: "14:00" }),
         ];
-
-        expect(
-            filterExtractedSessionsByIdentity(sessions, {
-                dayOfWeek: "Sa",
-                location: "Pool",
-            }).map((session) => session.sessionKey),
-        ).toEqual(["1"]);
-    });
-
-    it("returns a single matching extracted session only when unambiguous", () => {
-        const sessions = [
-            buildSession({
-                sessionKey: "1",
-                sessionStartTime24: "09:00",
-                sessionEndTime24: "10:00",
-                location: "Pool",
-            }),
-            buildSession({
-                sessionKey: "2",
-                sessionStartTime24: "16:00",
-                sessionEndTime24: "17:00",
-                location: "Warm Pool",
-            }),
-        ];
-
-        expect(
-            findSingleMatchingExtractedSession(sessions, {
-                dayOfWeek: "Sa",
-                sessionSeason: "Winter",
-                sessionYear: 2026,
-            }),
-        ).toBeNull();
-
-        expect(
-            findSingleMatchingExtractedSession(sessions, {
-                dayOfWeek: "Sa",
-                sessionSeason: "Winter",
-                sessionYear: 2026,
-                location: "Other Pool",
-            }),
-        ).toBeNull();
-
-        expect(
-            findSingleMatchingExtractedSession(sessions, {
-                location: "Pool",
-                dayOfWeek: "Sa",
-                sessionSeason: "Winter",
-                sessionYear: 2026,
-            }),
-        ).toMatchObject({ sessionKey: "1" });
+        expect(inferSingleSessionWindowFromClasses(classes, { dayOfWeek: "Sa" })).toBeNull();
+        expect(inferSingleSessionWindowFromClasses(classes, { location: "Other Pool" })).toBeNull();
+        expect(inferSingleSessionWindowFromClasses(classes, { dayOfWeek: "Sa", location: "Pool" }))
+            .toMatchObject({ sessionStartTime24: "09:00", sessionEndTime24: "10:00" });
     });
 
     it("supports matching across multiple raw locations", () => {

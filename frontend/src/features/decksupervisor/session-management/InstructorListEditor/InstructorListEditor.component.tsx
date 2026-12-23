@@ -1,55 +1,29 @@
-import { InstructorListEditorProps, useInstructorListEditorLogic } from "./InstructorListEditor.logic";
-function InstructorListEditor(props: InstructorListEditorProps) {
-    const viewModel = useInstructorListEditorLogic(props);
-    const { showRemove, instructors, currentSessionId, onUpdateInstructor, onRemoveInstructor, onAddInstructor } = viewModel;
+import type { InstructorEntry } from "../types";
+
+type Props = {
+    instructors: InstructorEntry[];
+    onAddInstructor: () => void;
+    onUpdateInstructor: (index: number, value: string) => void;
+};
+
+export default function InstructorListEditor({ instructors, onAddInstructor, onUpdateInstructor }: Props) {
     return (
         <div className="flex flex-col gap-3">
-            <p className="font-semibold text-secondary">
-                {showRemove ? "Instructors" : "Instructors on Shift"}
-            </p>
-            {instructors.map((instructor, index) =>
-                showRemove
-                    ? (
-                        <div
-                            key={`edit-${currentSessionId}-${index}`}
-                            className="flex gap-3"
-                        >
-                            <input
-                                className="flex-1 rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-primary"
-                                type="text"
-                                placeholder="Instructor name"
-                                value={instructor.name}
-                                onChange={(event) =>
-                                    onUpdateInstructor(
-                                        index,
-                                        event.target.value,
-                                    )}
-                            />
-                            <button
-                                type="button"
-                                className="rounded-2xl bg-secondary px-3 py-2 text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
-                                onClick={() => onRemoveInstructor?.(index)}
-                            >
-                                Remove
-                            </button>
-                        </div>
-                    )
-                    : (
-                        <input
-                            key={`instructor-${index}`}
-                            className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-primary"
-                            type="text"
-                            placeholder="Instructor name"
-                            value={instructor.name}
-                            onChange={(event) =>
-                                onUpdateInstructor(index, event.target.value)}
-                        />
-                    )
-            )}
+            <p className="font-semibold text-secondary">Instructors on Shift</p>
+            {instructors.map((instructor, index) => (
+                <input
+                    key={index}
+                    className="rounded-2xl border-2 border-secondary bg-bg px-3 py-2 text-primary"
+                    type="text"
+                    aria-label={`Instructor ${index + 1} name`}
+                    placeholder="Instructor name"
+                    value={instructor.name}
+                    onChange={(event) => onUpdateInstructor(index, event.target.value)}
+                />
+            ))}
             <button
                 type="button"
-                className={`rounded-2xl bg-secondary px-4 py-2 text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary ${showRemove ? "w-fit" : "mt-1"
-                    }`}
+                className="mt-1 rounded-2xl bg-secondary px-4 py-2 text-accent transition hover:-translate-y-0.5 hover:bg-accent hover:text-secondary"
                 onClick={onAddInstructor}
             >
                 Add Instructor
@@ -57,6 +31,3 @@ function InstructorListEditor(props: InstructorListEditorProps) {
         </div>
     );
 }
-
-export default InstructorListEditor;
-

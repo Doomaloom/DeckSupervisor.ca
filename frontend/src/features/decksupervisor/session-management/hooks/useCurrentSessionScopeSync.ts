@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useDay } from "../../../../app/providers/DayContext";
 import { useSessionStoreView } from "../../../../state/api/sessions/sessionsScope";
-import { clearCurrentSessionId, getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId, } from "../../../../lib/storage/sessionStorage";
+import { getCurrentSessionId, onCurrentSessionChanged, setCurrentSessionId } from "../../../../lib/storage/sessionStorage";
 import { onStorageScopeChanged } from "../../../../lib/storage/storageScope";
 
 export function useCurrentSessionScopeSync() {
@@ -34,12 +34,6 @@ export function useCurrentSessionScopeSync() {
         setScopeVersion((version) => version + 1);
     };
 
-    const resetCurrentSessionScope = () => {
-        clearCurrentSessionId();
-        setCurrentSessionIdState("");
-        setSelectedDay("");
-    };
-
     const selectSessionAndSyncDay = (
         sessionId: string,
         sessionDay?: string | null,
@@ -53,7 +47,6 @@ export function useCurrentSessionScopeSync() {
         currentSessionId,
         scopeVersion,
         refreshScope,
-        resetCurrentSessionScope,
         selectSessionAndSyncDay,
     };
 }

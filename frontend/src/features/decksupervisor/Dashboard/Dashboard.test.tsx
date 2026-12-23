@@ -1,223 +1,117 @@
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DayProvider } from "../../../app/providers/DayContext";
+import { getCurrentSessionId, loadSessions, saveSessions } from "../../../lib/storage/sessionStorage";
+import { getSelectedDay } from "../../../lib/storage/storage";
+import { setStorageScope } from "../../../lib/storage/storageScope";
 import { customRender, screen } from "../../../test/render";
 import DashboardPage from "./Dashboard.component";
 
-const mocks = vi.hoisted(() => ({
-    useNavigate: vi.fn(),
-    useAuth: vi.fn(),
-    useCsvImportFlow: vi.fn(),
-    useCurrentTeam: vi.fn(),
-    useCurrentTerm: vi.fn(),
-    useCurrentSessionScopeSync: vi.fn(),
-    useDashboardScope: vi.fn(),
-    useNewSessionForm: vi.fn(),
-    useSessionSelectionData: vi.fn(),
-}));
-
-vi.mock("react-router-dom", () => ({
-    useNavigate: mocks.useNavigate,
-}));
-
-vi.mock("../../../app/providers/AuthContext", () => ({
-    useAuth: mocks.useAuth,
-}));
-
+const mocks = vi.hoisted(() => ({ useAuth: vi.fn(), requestCsvFile: vi.fn(), fetch: vi.fn() }));
+vi.mock("../../../app/providers/AuthContext", () => ({ useAuth: mocks.useAuth }));
 vi.mock("../../../app/csv-import/CsvImportFlowContext", () => ({
-    useCsvImportFlow: mocks.useCsvImportFlow,
+    useCsvImportFlow: () => ({ requestCsvFile: mocks.requestCsvFile }),
 }));
 
-vi.mock("../../../app/hooks/useCurrentTeam", () => ({
-    useCurrentTeam: mocks.useCurrentTeam,
-}));
+function renderHome() {
+    return customRender(
+        <MemoryRouter>
+            <DayProvider>
+                <Routes>
+                    <Route path="/" element={<DashboardPage />} />
+                    <Route path="/manage-sessions" element={<div>Guest editor</div>} />
+                </Routes>
+            </DayProvider>
+        </MemoryRouter>,
+    );
+}
 
-vi.mock("../../../app/hooks/useCurrentTerm", () => ({
-    useCurrentTerm: mocks.useCurrentTerm,
-    formatTermLabel: (season: string, year: number) => `${season} ${year}`,
-}));
+beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal("fetch", mocks.fetch);
+    sessionStorage.clear();
+    setStorageScope("guest");
+    saveSessions([]);
+    mocks.useAuth.mockReturnValue({ isGuest: true, user: null, loading: false });
+});
 
-vi.mock("../session-management/hooks/useCurrentSessionScopeSync", () => ({
-    useCurrentSessionScopeSync: mocks.useCurrentSessionScopeSync,
-}));
+afterEach(() => vi.unstubAllGlobals());
 
-vi.mock("../session-management/hooks/useDashboardScope", () => ({
-    useDashboardScope: mocks.useDashboardScope,
-}));
+it("opens the guest CSV chooser without loading any account resources", async () => {
+    const user = userEvent.setup();
+    renderHome();
+    await user.click(screen.getByRole("button", { name: "Upload CSV and Choose Session" }));
+    expect(mocks.requestCsvFile).toHaveBeenCalledTimes(1);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+});
 
-vi.mock("../session-management/hooks/useNewSessionForm", () => ({
-    useNewSessionForm: mocks.useNewSessionForm,
-}));
+it("selects an existing guest session and its day before navigating", async () => {
+    saveSessions([{
+        id: "guest-1", sessionDay: "Tu", sessionSeason: "Winter", sessionYear: 2026,
+        startDate: "2026-01-06", endDate: "2026-03-03", location: "Pool", instructors: [],
+    }]);
+    const user = userEvent.setup();
+    renderHome();
+    await user.click(screen.getByRole("button", { name: "Select Existing Session" }));
+    await user.click(screen.getByRole("button", { name: /Tuesday.*Winter 2026/ }));
+    expect(screen.getByText("Guest editor")).toBeVisible();
+    expect(getCurrentSessionId()).toBe("guest-1");
+    expect(getSelectedDay()).toBe("Tu");
+    expect(mocks.fetch).not.toHaveBeenCalled();
+});
 
-vi.mock("../session-management/hooks/useSessionSelectionData", () => ({
-    useSessionSelectionData: mocks.useSessionSelectionData,
-}));
+it("validates the guest schedule and creates it locally with no team or account lookup", async () => {
+    const user = userEvent.setup();
+    renderHome();
+    await user.click(screen.getByRole("button", { name: "Start New Session" }));
+    expect(screen.queryByLabelText("Team")).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Session Day"), "Tu");
+    await user.selectOptions(screen.getByLabelText("Session Season"), "Winter");
+    await user.type(screen.getByLabelText("Start Date"), "2026-01-06");
+    await user.type(screen.getByLabelText("End Date"), "2026-03-03");
+    await user.type(screen.getByLabelText("Session Start Time"), "09:00");
+    await user.type(screen.getByLabelText("Instructor 1 name"), "Alex");
+    await user.click(screen.getByRole("button", { name: "Save Session" }));
+    expect(screen.getByText(/Enter both session start and end time/)).toBeVisible();
+    expect(loadSessions()).toEqual([]);
+    await user.type(screen.getByLabelText("Session End Time"), "11:00");
+    await user.click(screen.getByRole("button", { name: "Save Session" }));
+    expect(screen.getByText("Guest editor")).toBeVisible();
+    expect(loadSessions()).toEqual([expect.objectContaining({
+        id: getCurrentSessionId(), sessionDay: "Tu", sessionYear: 2026, sessionSeason: "Winter",
+        sessionStartTime24: "09:00", sessionEndTime24: "11:00", instructors: [{ name: "Alex" }],
+    })]);
+    expect(getSelectedDay()).toBe("Tu");
+    expect(mocks.fetch).not.toHaveBeenCalled();
+});
 
-describe("DashboardPage", () => {
-    beforeEach(() => {
-        mocks.useNavigate.mockReset();
-        mocks.useAuth.mockReset();
-        mocks.useCsvImportFlow.mockReset();
-        mocks.useCurrentTeam.mockReset();
-        mocks.useCurrentTerm.mockReset();
-        mocks.useCurrentSessionScopeSync.mockReset();
-        mocks.useDashboardScope.mockReset();
-        mocks.useNewSessionForm.mockReset();
-        mocks.useSessionSelectionData.mockReset();
+it("skips stale storage when the guest route opens during an account switch", async () => {
+    setStorageScope("previous-account");
+    const read = vi.spyOn(Object.getPrototypeOf(sessionStorage), "getItem");
+    const user = userEvent.setup();
+    renderHome();
+    await user.click(screen.getByRole("button", { name: "Select Existing Session" }));
+    expect(screen.getByText("No existing sessions.")).toBeVisible();
+    expect(read).not.toHaveBeenCalledWith("cob:previous-account:sessions");
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    read.mockRestore();
+});
 
-        mocks.useNavigate.mockReturnValue(vi.fn());
-        mocks.useCsvImportFlow.mockReturnValue({ requestCsvFile: vi.fn() });
-        mocks.useCurrentTeam.mockReturnValue({
-            teams: [],
-            currentTeamId: "",
-            setCurrentTeamId: vi.fn(),
-            loading: false,
-        });
-        mocks.useCurrentTerm.mockReturnValue({
-            currentTerm: null,
-            currentTermKey: "",
-            setCurrentTermKey: vi.fn(),
-            clearCurrentTerm: vi.fn(),
-        });
-        mocks.useCurrentSessionScopeSync.mockReturnValue({
-            currentSessionId: "",
-            scopeVersion: 0,
-            refreshScope: vi.fn(),
-            resetCurrentSessionScope: vi.fn(),
-            selectSessionAndSyncDay: vi.fn(),
-        });
-        mocks.useDashboardScope.mockReturnValue({
-            seasonOptions: ["Winter", "Spring", "Summer", "Fall"],
-            teamTermSessionsLoading: false,
-            selectedFullTimeYear: null,
-            fullTimeSessionTerms: [],
-            fullTimeTermYears: [2026, 2025],
-            fullTimeTermsForSelectedYear: [],
-            handleSelectFullTimeTeam: vi.fn(),
-            handleSelectFullTimeYear: vi.fn(),
-            handleSelectFullTimeSeason: vi.fn(),
-        });
-        mocks.useNewSessionForm.mockReturnValue({} as any);
-        mocks.useSessionSelectionData.mockReturnValue({
-            sessions: [],
-            sharedSessions: [],
-        });
+it.each([
+    { loading: true },
+    { capabilities: undefined },
+    { profile: { id: "stale" } },
+    { capabilities: { accountId: "stale", roles: [], designations: [] } },
+    { isGuest: true },
+])("blocks signed-in Home until account data agrees (%o)", (state) => {
+    mocks.useAuth.mockReturnValue({
+        user: { id: "user-1" }, isGuest: false, profile: { id: "user-1" },
+        capabilities: { accountId: "user-1", roles: [], designations: [], emailConfirmed: true },
+        ...state,
     });
-
-    it("selecting a guest session syncs current session scope and navigates to manage sessions", async () => {
-        const user = userEvent.setup();
-        const navigate = vi.fn();
-        const selectSessionAndSyncDay = vi.fn();
-
-        mocks.useNavigate.mockReturnValue(navigate);
-        mocks.useAuth.mockReturnValue({
-            accountType: "part_time",
-            isGuest: true,
-            user: null,
-        });
-        mocks.useCurrentSessionScopeSync.mockReturnValue({
-            currentSessionId: "",
-            scopeVersion: 0,
-            refreshScope: vi.fn(),
-            resetCurrentSessionScope: vi.fn(),
-            selectSessionAndSyncDay,
-        });
-        mocks.useSessionSelectionData.mockReturnValue({
-            sessions: [
-                {
-                    id: "local-1",
-                    sessionDay: "Monday",
-                    sessionSeason: "Winter",
-                    sessionYear: 2026,
-                    startDate: "2026-01-05",
-                    endDate: "2026-02-16",
-                    location: "Main Pool",
-                    sourceLocations: ["Main Pool"],
-                    instructors: [{ name: "Alex" }],
-                },
-            ],
-            sharedSessions: [],
-        });
-
-        customRender(<DashboardPage />);
-
-        await user.click(
-            screen.getByRole("button", { name: "Select Existing Session" }),
-        );
-        await user.click(
-            screen.getByRole("button", { name: /Monday Winter 2026/i }),
-        );
-
-        expect(selectSessionAndSyncDay).toHaveBeenCalledWith(
-            "local-1",
-            "Monday",
-        );
-        expect(navigate).toHaveBeenCalledWith("/manage-sessions");
-    });
-
-    it("renders the full-time scope panel and forwards upload requests", async () => {
-        const user = userEvent.setup();
-        const requestCsvFile = vi.fn();
-
-        mocks.useAuth.mockReturnValue({
-            accountType: "full_time",
-            isGuest: false,
-            user: { id: "user-1" },
-        });
-        mocks.useCsvImportFlow.mockReturnValue({ requestCsvFile });
-        mocks.useCurrentTeam.mockReturnValue({
-            teams: [{ id: "team-1", name: "Sharks", available_locations: [] }],
-            currentTeamId: "team-1",
-            setCurrentTeamId: vi.fn(),
-            loading: false,
-        });
-        mocks.useCurrentTerm.mockReturnValue({
-            currentTerm: {
-                key: "winter-2026",
-                season: "winter",
-                year: 2026,
-                label: "Winter 2026",
-            },
-            currentTermKey: "winter-2026",
-            setCurrentTermKey: vi.fn(),
-            clearCurrentTerm: vi.fn(),
-        });
-        mocks.useDashboardScope.mockReturnValue({
-            seasonOptions: ["Winter", "Spring", "Summer", "Fall"],
-            teamTermSessionsLoading: false,
-            selectedFullTimeYear: 2026,
-            fullTimeSessionTerms: [
-                {
-                    key: "winter-2026",
-                    season: "winter",
-                    year: 2026,
-                    label: "Winter 2026",
-                    sessionCount: 2,
-                },
-            ],
-            fullTimeTermYears: [2026, 2025],
-            fullTimeTermsForSelectedYear: [
-                {
-                    key: "winter-2026",
-                    season: "winter",
-                    year: 2026,
-                    label: "Winter 2026",
-                    sessionCount: 2,
-                },
-            ],
-            handleSelectFullTimeTeam: vi.fn(),
-            handleSelectFullTimeYear: vi.fn(),
-            handleSelectFullTimeSeason: vi.fn(),
-        });
-
-        customRender(<DashboardPage />);
-
-        expect(screen.getByText("Current term: Winter 2026"))
-            .toBeInTheDocument();
-        await user.click(
-            screen.getByRole("button", {
-                name: "Upload CSV and Choose Session",
-            }),
-        );
-        expect(requestCsvFile).toHaveBeenCalledTimes(1);
-    });
+    renderHome();
+    expect(screen.getByRole(state.loading ? "status" : "alert")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Start New Session" })).toBeNull();
+    expect(mocks.fetch).not.toHaveBeenCalled();
 });

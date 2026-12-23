@@ -1,3 +1,16 @@
+import type { AccountCapabilities } from "../../../../lib/serverApi";
+
+// Account and profile updates can arrive on different renders. Wait for the same
+// identity before mounting a page that reads the account's sessions.
+export function hasSessionCapabilities(
+    userId: string,
+    profileId: string | undefined,
+    capabilities?: AccountCapabilities,
+): capabilities is AccountCapabilities {
+    return !!userId && profileId === userId && capabilities?.accountId === userId &&
+        Array.isArray(capabilities.roles) && Array.isArray(capabilities.designations);
+}
+
 export const WEEKDAY_OPTIONS = [
     { value: 1, label: "Monday" },
     { value: 2, label: "Tuesday" },
@@ -33,7 +46,7 @@ const ACCESS_MODE_LABELS: Record<string, string> = {
     covering: "Covering",
 };
 
-/** Maps a v2 session access mode to its user-facing badge label. */
+/** Maps a session access mode to its user-facing badge label. */
 export function formatAccessBadge(mode: string | null | undefined): string {
     const normalized = (mode ?? "").trim().toLowerCase();
     if (!normalized) return "Accessible";

@@ -2,34 +2,16 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import SessionInstructorsEditor from "./SessionInstructorsEditor.component";
-const api = vi.hoisted(() => ({ searchLinkableProfiles: vi.fn() }));
-vi.mock("../../../../lib/serverApi", () => api);
-const account = {
-    id: "staff",
-    first_name: "Alex",
-    last_name: "Staff",
-    email: "alex@example.invalid",
-};
-const row = {
-    id: "row-a",
-    name: "Alex",
-    account_id: null,
-    account: null,
-    class_count: 0,
-};
+
+const row = { id: "row-a", name: "Alex" };
 const props = {
-    sessionId: "session-a",
     instructors: [row],
-    isGuest: false,
-    onRetry: vi.fn(),
     onCountChange: vi.fn(() => true),
     onNameChange: vi.fn(),
-    onAccountChange: vi.fn(),
 };
-beforeEach(() => {
-    vi.clearAllMocks();
-    api.searchLinkableProfiles.mockResolvedValue({ results: [account] });
-});
+
+beforeEach(() => { vi.clearAllMocks(); });
+
 it("edits the count only on blur or Enter and accepts zero", async () => {
     const user = userEvent.setup();
     render(<SessionInstructorsEditor {...props} />);
@@ -59,59 +41,13 @@ it("rejects invalid counts and restores the count after a canceled reduction", a
     await user.keyboard("{Enter}");
     expect(input).toHaveValue(1);
 });
-it("selects an optional account without replacing the name and stages unlinking", async () => {
+it("edits guest names by row and never offers account search", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<SessionInstructorsEditor {...props} />);
-    await user.type(
-        screen.getByLabelText("Optional account for instructor 1"),
-        "alex@example.invalid",
-    );
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    await user.click(
-        await screen.findByRole("button", { name: "Select account" }),
-    );
-    expect(api.searchLinkableProfiles).toHaveBeenCalledWith(
-        "session-a",
-        account.email,
-    );
-    expect(props.onAccountChange).toHaveBeenCalledWith("row-a", account);
-    expect(props.onNameChange).not.toHaveBeenCalled();
-    rerender(
-        <SessionInstructorsEditor
-            {...props}
-            instructors={[{ ...row, account_id: account.id, account }]}
-        />,
-    );
-    await user.click(screen.getByRole("button", { name: "Unlink" }));
-    expect(props.onAccountChange).toHaveBeenLastCalledWith("row-a", null);
-    expect(screen.queryByRole("button", { name: "Save link" })).not
-        .toBeInTheDocument();
-});
-it("keeps duplicate names distinct and hides account search for guests and shared viewers", () => {
-    const { rerender } = render(
-        <SessionInstructorsEditor
-            {...props}
-            instructors={[row, { ...row, id: "row-b" }]}
-        />,
-    );
-    expect(
-        within(screen.getByRole("group", { name: "Instructor 1" }))
-            .getByLabelText(
-                "Instructor 1 name",
-            ),
-    ).toHaveValue("Alex");
-    expect(
-        within(screen.getByRole("group", { name: "Instructor 2" }))
-            .getByLabelText(
-                "Instructor 2 name",
-            ),
-    ).toHaveValue("Alex");
-    rerender(<SessionInstructorsEditor {...props} isGuest />);
-    expect(
-        screen.queryByPlaceholderText("Search first name, last name or email"),
-    )
-        .not.toBeInTheDocument();
-    rerender(<SessionInstructorsEditor {...props} readOnly />);
-    expect(screen.getByLabelText("Instructor 1 name")).toBeDisabled();
-    expect(screen.getByLabelText("Number of instructors")).toBeDisabled();
+    render(<SessionInstructorsEditor {...props} instructors={[row, { ...row, id: "row-b" }]} />);
+    const first = within(screen.getByRole("group", { name: "Instructor 1" }));
+    const second = within(screen.getByRole("group", { name: "Instructor 2" }));
+    expect(first.getByLabelText("Instructor 1 name")).toHaveValue("Alex");
+    await user.type(second.getByLabelText("Instructor 2 name"), "a");
+    expect(props.onNameChange).toHaveBeenCalledWith(1, "Alexa");
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
 });

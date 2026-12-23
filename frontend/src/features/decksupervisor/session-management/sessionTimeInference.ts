@@ -1,4 +1,4 @@
-import type { ExtractedClass, ExtractedSession } from "../../../types/app";
+import type { ExtractedClass } from "../../../types/app";
 import {
     normalizeSessionLocationKey,
     normalizeSessionLocations,
@@ -31,17 +31,6 @@ function normalizeText(value: string | null | undefined) {
 
 function normalizeDay(value: string | null | undefined) {
     return (value ?? "").trim();
-}
-
-function hasIdentityCriteria(criteria: SessionIdentityCriteria) {
-    const locations = normalizeSessionLocations(criteria.locations ?? []);
-    return Boolean(
-        normalizeDay(criteria.dayOfWeek) ||
-            normalizeText(criteria.sessionSeason) ||
-            (criteria.sessionYear ?? 0) > 0 ||
-            normalizeText(criteria.location) ||
-            locations.length > 0,
-    );
 }
 
 function matchesSessionIdentity(
@@ -81,35 +70,6 @@ function matchesSessionIdentity(
     }
 
     return true;
-}
-
-export function filterExtractedSessionsByIdentity(
-    sessions: ExtractedSession[],
-    criteria: SessionIdentityCriteria,
-) {
-    if (!hasIdentityCriteria(criteria)) {
-        return sessions;
-    }
-
-    return sessions.filter((session) =>
-        matchesSessionIdentity(
-            {
-                dayOfWeek: session.dayOfWeek,
-                sessionSeason: session.sessionSeason,
-                sessionYear: session.sessionYear,
-                location: session.location,
-            },
-            criteria,
-        )
-    );
-}
-
-export function findSingleMatchingExtractedSession(
-    sessions: ExtractedSession[],
-    criteria: SessionIdentityCriteria,
-) {
-    const matches = filterExtractedSessionsByIdentity(sessions, criteria);
-    return matches.length === 1 ? matches[0] : null;
 }
 
 export function inferSessionWindowsFromClasses(

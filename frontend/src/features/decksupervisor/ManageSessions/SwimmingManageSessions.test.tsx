@@ -53,7 +53,8 @@ const SWIMMING = "00000000-0000-0000-0000-000000005001";
 
 const supervisorAuth = (userId = "user-sup") => ({
     user: { id: userId },
-    accountType: null,
+    profile: { id: userId },
+    isGuest: false,
     loading: false,
     capabilities: {
         accountId: userId,
@@ -129,7 +130,7 @@ describe("SwimmingManageSessions", () => {
     it("denies plain instructors without supervisor capability and makes no session API calls", () => {
         mocks.useAuth.mockReturnValue({
             user: { id: "user-inst" },
-            accountType: null,
+            profile: { id: "user-inst" },
             loading: false,
             capabilities: {
                 accountId: "user-inst",
@@ -227,15 +228,15 @@ describe("SwimmingManageSessions", () => {
         expect(getCurrentSessionId()).toBe("linked");
     });
 
-    it("prefers an explicit URL session over the previous selection", async () => {
+    it("ignores a stale URL session when Home has selected another session", async () => {
         mocks.useAuth.mockReturnValue(supervisorAuth());
         const other = { ...baseSession, id: "sess-2", revision: 4 };
         mocks.mine.mockResolvedValue({ centres: [], sessions: [baseSession, other] });
-        mocks.current.mockResolvedValue({ session: baseSession, access: { mode: "responsible" }, instructors: [], classes: [], pools: [] });
+        mocks.current.mockResolvedValue({ session: other, access: { mode: "responsible" }, instructors: [], classes: [], pools: [] });
         setCurrentSessionId("sess-2");
         renderPage("/manage-sessions?session=sess-1");
-        await screen.findByText("Revision 3");
-        expect(getCurrentSessionId()).toBe("sess-1");
+        await screen.findByText("Revision 4");
+        expect(getCurrentSessionId()).toBe("sess-2");
     });
 
     it("updates session with expected_revision, handles 409 stale revision, and archives with confirm", async () => {
@@ -256,7 +257,8 @@ describe("SwimmingManageSessions", () => {
             Object.assign(new Error('{"error":"stale"}'), { status: 409 }),
         );
 
-        renderPage("/manage-sessions?session=sess-1");
+        setCurrentSessionId(baseSession.id);
+        renderPage();
 
         await screen.findByText("Revision 3");
         await user.click(screen.getByRole("button", { name: "Save session" }));
@@ -349,7 +351,8 @@ describe("SwimmingManageSessions", () => {
             ],
         });
 
-        renderPage("/manage-sessions?session=sess-1");
+        setCurrentSessionId(baseSession.id);
+        renderPage();
 
         const inst1Input = await screen.findByLabelText("Instructor 1 name");
         await user.clear(inst1Input);
@@ -434,7 +437,8 @@ describe("SwimmingManageSessions", () => {
             ],
         });
         mocks.replaceClasses.mockResolvedValue({ classes: [{ ...lesson, level: "Swimmer 1" }], revision: 4 });
-        renderPage("/manage-sessions?session=sess-1");
+        setCurrentSessionId(baseSession.id);
+        renderPage();
         const label = "Unassigned (instructor removed)";
         expect(await screen.findByLabelText("Class 1 instructor")).toHaveDisplayValue(label);
         await user.type(screen.getByLabelText("Class 1 level"), " 1");
@@ -471,7 +475,8 @@ describe("SwimmingManageSessions", () => {
         }).mockResolvedValueOnce({ session: moved, pools: [{ id: "pool-2", name: "New pool" }] });
         mocks.update.mockResolvedValueOnce({ session: moved });
         mocks.replaceClasses.mockResolvedValueOnce({ classes: [], revision: 5 });
-        renderPage("/manage-sessions?session=sess-1");
+        setCurrentSessionId(baseSession.id);
+        renderPage();
         await user.click(await screen.findByRole("button", { name: "Add class" }));
         await user.type(screen.getByLabelText("Class 1 code"), "A");
         await user.type(screen.getByLabelText("Class 1 level"), "Swimmer 1");
@@ -511,7 +516,8 @@ describe("SwimmingManageSessions", () => {
             pools: [],
         });
 
-        const { rerender } = renderPage("/manage-sessions?session=sess-1");
+        setCurrentSessionId(baseSession.id);
+        const { rerender } = renderPage();
         expect(await screen.findByText(/Read-only view \(Covering access\)/)).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Save session" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Archive session" })).toBeNull();
@@ -555,7 +561,8 @@ describe("SwimmingManageSessions", () => {
             pools: [],
         });
 
-        renderPage("/manage-sessions?session=sess-1");
+        setCurrentSessionId(baseSession.id);
+        renderPage();
 
         const teamSelect = (await screen.findByLabelText("Team (optional)")) as HTMLSelectElement;
         expect(teamSelect.value).toBe("team-foreign");

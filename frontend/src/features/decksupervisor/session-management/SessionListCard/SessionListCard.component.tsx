@@ -1,7 +1,15 @@
-import { SessionListCardProps, useSessionListCardLogic } from "./SessionListCard.logic";
-function SessionListCard(props: SessionListCardProps) {
-    const viewModel = useSessionListCardLogic(props);
-    const { isCurrent, onClick, textClassName, meta, item } = viewModel;
+import type { StoredSessionEntry } from "../../../../lib/storage/sessionStorage";
+import { getSessionListDisplayMeta } from "../utils/sessionCollections";
+
+type Props = {
+    session: StoredSessionEntry;
+    isCurrent: boolean;
+    onClick: () => void;
+};
+
+export default function SessionListCard({ session, isCurrent, onClick }: Props) {
+    const meta = getSessionListDisplayMeta(session);
+    const textClassName = "min-w-0 whitespace-normal break-words [overflow-wrap:anywhere]";
     return (
         <button
             type="button"
@@ -25,24 +33,11 @@ function SessionListCard(props: SessionListCardProps) {
                         {meta.location}
                     </p>
                 )
-                : item.kind !== "local"
-                    ? (
-                        <p className={`text-sm text-secondary/70 ${textClassName}`}>
-                            No location set
-                        </p>
-                    )
-                    : null}
+                : null}
             {meta.sourceLocations.length > 1
                 ? (
                     <p className={`text-sm text-secondary/70 ${textClassName}`}>
                         Includes: {meta.sourceLocations.join(", ")}
-                    </p>
-                )
-                : null}
-            {meta.shareDate
-                ? (
-                    <p className={`text-sm text-secondary/70 ${textClassName}`}>
-                        Shared for {meta.shareDate}
                     </p>
                 )
                 : null}
@@ -52,6 +47,3 @@ function SessionListCard(props: SessionListCardProps) {
         </button>
     );
 }
-
-export default SessionListCard;
-

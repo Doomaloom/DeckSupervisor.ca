@@ -7,7 +7,7 @@ import {
     onCurrentSessionChanged,
     setCurrentSessionId,
 } from "../../../lib/storage/sessionStorage";
-import { ActionButton, Card, Notice, PageShell, Select } from "../../../general-components";
+import { ActionButton, Card, Notice, PageShell } from "../../../general-components";
 import {
     type AccountCapabilities,
     sessionsApi,
@@ -15,20 +15,17 @@ import {
     type SwimmingSession,
 } from "../../../lib/serverApi";
 import { getSessionAccess, useSessionAccessTime } from "../../../shared/session/sessionAccess";
-import { formatSessionTermLabel } from "../../../shared/session/sessionLabels";
 import {
     SWIMMING,
     managesSwimming,
     type WorkflowCapabilities,
 } from "../../../state/api/accounts/accountCapabilities";
 import { readCurrentTeams } from "../../../state/api/staffing/teams";
-import { getWeekdayLabel } from "../session-management/utils/swimmingSessions";
 import { type TeamOption, type SessionDraft, emptyDraft, sessionFields } from "./sessionDrafts";
 import { SessionScheduleFields } from "./SessionScheduleFields";
 import { SessionWorkspace } from "./SessionWorkspace";
 
 type Props = {
-    selectedFromHome?: boolean;
     userId: string;
     capabilities: AccountCapabilities;
     workflowCapabilities: WorkflowCapabilities;
@@ -39,7 +36,6 @@ type Props = {
  * Keeps all session, centre, class, instructor, and email data strictly out of Redux.
  */
 export default function SwimmingManageSessions({
-    selectedFromHome,
     userId,
     capabilities,
     workflowCapabilities,
@@ -47,7 +43,6 @@ export default function SwimmingManageSessions({
     const [searchParams, setSearchParams] = useSearchParams();
     const { library } = useContext(NavigationSessionContext);
     const { setSelectedDay } = useDay();
-    const urlSessionId = selectedFromHome ? "" : searchParams.get("session") ?? "";
     const urlNew = searchParams.get("new") === "1";
 
     const [sessions, setSessions] = useState<SwimmingSession[]>();
@@ -57,16 +52,14 @@ export default function SwimmingManageSessions({
     const [loadError, setLoadError] = useState("");
     const [listRevision, setListRevision] = useState(0);
 
-    const [selectedId, setSelectedId] = useState(() => urlSessionId || getCurrentSessionId());
-    useEffect(() => onCurrentSessionChanged((id) => {
-        setSelectedId(id);
-        if (!selectedFromHome) setSearchParams(id ? { session: id } : {});
-    }), [selectedFromHome, setSearchParams]);
+    // Home owns selection. A stale URL or a changed session list cannot select another session.
+    const [selectedId, setSelectedId] = useState(getCurrentSessionId);
+    useEffect(() => onCurrentSessionChanged(setSelectedId), []);
     // Owning an imported session permits editing it, not manual creation at other centres.
     const canCreateManually = managesSwimming(capabilities) ||
         capabilities.designations.some(row => row.programId === SWIMMING);
-    const createOnly = canCreateManually && selectedFromHome && urlNew;
-    const [inlineCreate, setInlineCreate] = useState(!selectedFromHome && urlNew);
+    const createOnly = canCreateManually && urlNew;
+    const [inlineCreate, setInlineCreate] = useState(false);
     const showCreate = canCreateManually && (createOnly || inlineCreate);
     const [createDraft, setCreateDraft] = useState<SessionDraft>(() => emptyDraft([]));
     const [createBusy, setCreateBusy] = useState(false);
@@ -113,21 +106,14 @@ export default function SwimmingManageSessions({
 
     const activeSessions = (sessions ?? []).flatMap((session) => {
         const permissions = getSessionAccess(session, sessionAccessTime);
-        if (selectedFromHome && !permissions.canReadReports) return [];
+        if (!permissions.canReadReports) return [];
         return permissions.mode ? [{ ...session, access: permissions.mode, canReadReports: permissions.canReadReports }] : [];
     });
-    const selectedSession = activeSessions.find((session) => session.id === (selectedId || urlSessionId))
-        ?? (selectedFromHome ? undefined : activeSessions[0]);
+    const selectedSession = activeSessions.find((session) => session.id === selectedId);
     const effectiveSessionId = selectedSession?.id ?? "";
     const editCentres = selectedSession?.centre_name && !centres.some(row => row.id === selectedSession.centre_id)
         ? [...centres, { id: selectedSession.centre_id, name: selectedSession.centre_name }]
         : centres;
-    useEffect(() => {
-        if (selectedFromHome || !isSupervisor || !selectedSession || getCurrentSessionId() === selectedSession.id) return;
-        setCurrentSessionId(selectedSession.id);
-        setSelectedDay(["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][selectedSession.weekday] ?? "");
-    }, [selectedFromHome, isSupervisor, selectedSession?.id, selectedSession?.weekday, setSelectedDay]);
-
     if (!isSupervisor) {
         return (
             <PageShell maxWidth="5xl">
@@ -154,13 +140,10 @@ export default function SwimmingManageSessions({
             const createdId = response?.session?.id ?? "";
             setCreateDraft(emptyDraft(centres));
             setInlineCreate(false);
-            if (createdId && selectedFromHome) {
+            if (createdId) {
                 setSelectedDay(["", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][response.session.weekday] ?? "");
                 setCurrentSessionId(createdId);
                 if (urlNew) setSearchParams({}, { replace: true });
-            } else if (createdId) {
-                setSelectedId(createdId);
-                setSearchParams({ session: createdId });
             } else {
                 setSearchParams({});
             }
@@ -189,7 +172,7 @@ export default function SwimmingManageSessions({
                         to="/"
                         className="rounded-2xl border border-secondary/40 bg-accent px-4 py-2 text-sm font-semibold text-secondary transition hover:bg-bg"
                     >
-                        {selectedFromHome && !createOnly ? "Switch session on Home" : "Back to Home"}
+                        {!createOnly ? "Switch session on Home" : "Back to Home"}
                     </Link>
                     {canCreateManually && !createOnly && (
                         <ActionButton
@@ -250,41 +233,7 @@ export default function SwimmingManageSessions({
 
             {sessions && !createOnly && activeSessions.length > 0 && (
                 <>
-                    {selectedFromHome ? (
-                        !effectiveSessionId && <p>Choose a session on Home to manage its instructors and classes.</p>
-                    ) : <Card className="space-y-2">
-                        <label className="grid gap-1 text-sm font-medium text-secondary">
-                            Selected session
-                            <Select
-                                value={effectiveSessionId}
-                                onChange={(e) => {
-                                    const nextId = e.target.value;
-                                    setSelectedId(nextId);
-                                    setSearchParams({ session: nextId });
-                                }}
-                            >
-                                {activeSessions.map((s) => {
-                                    const centreName =
-                                        s.centre_name ??
-                                        centres.find((c) => c.id === s.centre_id)?.name ??
-                                        s.centre_id;
-                                    const label = [
-                                        getWeekdayLabel(s.weekday),
-                                        formatSessionTermLabel(s.season, s.year, s.start_date),
-                                        centreName,
-                                    ]
-                                        .filter(Boolean)
-                                        .join(" · ");
-                                    return (
-                                        <option key={s.id} value={s.id}>
-                                            {label}
-                                        </option>
-                                    );
-                                })}
-                            </Select>
-                        </label>
-                    </Card>}
-
+                    {!effectiveSessionId && <p>Choose a session on Home to manage its instructors and classes.</p>}
                     {effectiveSessionId && (
                         <SessionWorkspace
                             key={`${userId}:${effectiveSessionId}:${selectedSession?.access}:${selectedSession?.canReadReports}`}

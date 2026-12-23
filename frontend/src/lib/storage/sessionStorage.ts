@@ -20,7 +20,7 @@ export type StoredSessionEntry = {
     sessionEndTime24?: string | null;
     location?: string | null;
     sourceLocations?: string[];
-    instructors: { name: string }[];
+    instructors: { id?: string; name: string }[];
     rosterFileName?: string;
 };
 

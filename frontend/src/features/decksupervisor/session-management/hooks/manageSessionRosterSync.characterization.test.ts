@@ -78,39 +78,35 @@ describe("buildAssignedInstructorMap / applyAssignedInstructorsToRosters", () =>
 
 describe("getRemovedCodeDependencyMessage", () => {
     it("returns an empty message when nothing is removed or nothing depends on the codes", () => {
-        expect(getRemovedCodeDependencyMessage("Th", "s1", false, [])).toBe("");
-        expect(getRemovedCodeDependencyMessage("Th", "s1", false, ["1001"]))
+        expect(getRemovedCodeDependencyMessage("Th", [])).toBe("");
+        expect(getRemovedCodeDependencyMessage("Th", ["1001"]))
             .toBe("");
-        expect(getRemovedCodeDependencyMessage("Th", "s1", false, [" ", ""]))
+        expect(getRemovedCodeDependencyMessage("Th", [" ", ""]))
             .toBe("");
     });
 
     it("checks the schematic first, then instructor assignments, then custom rosters", () => {
-        setCustomRostersForDay("Th::s1", [{
+        setCustomRostersForDay("Th", [{
             id: "c1",
             serviceName: "X",
             sourceCodes: [" 1001 "],
             studentIds: [],
             createdAt: "2026-01-01",
         }]);
-        expect(getRemovedCodeDependencyMessage("Th", "s1", false, ["1001"]))
+        expect(getRemovedCodeDependencyMessage("Th", ["1001"]))
             .toBe(
                 "Cannot remove that raw location because custom rosters depend on classes from it. Remove those custom rosters first.",
             );
-        // A guest reads the day-only custom roster key, so the session one is invisible.
-        expect(getRemovedCodeDependencyMessage("Th", "s1", true, ["1001"]))
-            .toBe("");
-
         setInstructorCoursesForDay("Th", {
             instructors: [{ name: "Alex", codes: ["1001"] }],
         });
-        expect(getRemovedCodeDependencyMessage("Th", "s1", false, ["1001"]))
+        expect(getRemovedCodeDependencyMessage("Th", ["1001"]))
             .toBe(
                 "Cannot remove that raw location because classes from it already have instructor assignments. Clear those assignments first.",
             );
 
         setScheduleForDay("Th", { instructors: ["A"], codes: ["1009,1001"] });
-        expect(getRemovedCodeDependencyMessage("Th", "s1", false, ["1001"]))
+        expect(getRemovedCodeDependencyMessage("Th", ["1001"]))
             .toBe(
                 "Cannot remove that raw location because some of its classes are already placed in the schematic. Clear those assignments first.",
             );

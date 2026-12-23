@@ -2,7 +2,7 @@ import { storeProcessedRosters } from "../../../../shared/rosters/rosterProcessi
 import { getCsvImportDatasetForSession } from "../../../../lib/storage/csvImportDatasetStorage";
 import { type CsvReconcileTarget, deriveCsvDataForSession, } from "../../../../shared/rosters/csvImportReconcile";
 import { setExtractedClassesForSession } from "../../../../lib/storage/extractedClassesStorage";
-import { getCustomRosterDayKey, getCustomRostersForDay, getInstructorCoursesForDay, getScheduleForDay, getStudentsForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
+import { getCustomRostersForDay, getInstructorCoursesForDay, getScheduleForDay, getStudentsForDay, setStudentsForDay, } from "../../../../lib/storage/storage";
 import type { ClassRoster, Student } from "../../../../types/app";
 
 export function buildAssignedInstructorMap(day: string) {
@@ -43,8 +43,6 @@ export function applyAssignedInstructorsToRosters(
 
 export function getRemovedCodeDependencyMessage(
     day: string,
-    sessionId: string,
-    isGuest: boolean,
     removedCodes: string[],
 ) {
     if (removedCodes.length === 0) {
@@ -72,8 +70,7 @@ export function getRemovedCodeDependencyMessage(
         return "Cannot remove that raw location because classes from it already have instructor assignments. Clear those assignments first.";
     }
 
-    const customRosterKey = getCustomRosterDayKey(day, sessionId, isGuest);
-    const customRosters = getCustomRostersForDay(customRosterKey);
+    const customRosters = getCustomRostersForDay(day);
     if (
         customRosters.some((roster) =>
             roster.sourceCodes.some((code) => removedSet.has(code.trim()))
